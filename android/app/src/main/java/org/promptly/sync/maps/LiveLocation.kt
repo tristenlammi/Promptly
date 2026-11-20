@@ -23,7 +23,8 @@ import kotlinx.coroutines.flow.callbackFlow
  *  Ferrostar's own provider asks for "balanced" accuracy, which is the battery-saving
  *  mode: mostly Wi-Fi and cell towers, so in a moving car the position barely changes.
  *  This listens to the GPS itself. Other sources only fill in while GPS has nothing to
- *  say, such as when you've just set off or you're in a tunnel. */
+ *  say, such as when you've just set off or you're in a tunnel. A fix somewhere you
+ *  can't have got to since the last one is left out ([JumpGuard]). */
 class LiveLocation(context: Context) : NavigationLocationProviding {
     private val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
@@ -40,6 +41,7 @@ class LiveLocation(context: Context) : NavigationLocationProviding {
     override fun locationUpdates(intervalMillis: Long): Flow<Location> = callbackFlow {
         var lastGps = 0L
         var newest = 0L
+        val jumps = JumpGuard()
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 // Fixes can arrive out of order from two sources.
@@ -51,6 +53,12 @@ class LiveLocation(context: Context) : NavigationLocationProviding {
                     return
                 }
                 newest = location.elapsedRealtimeNanos
+                // A place you can't have got to since the last fix: left out.
+                val accuracy = if (location.hasAccuracy()) location.accuracy.toDouble() else 0.0
+                if (!jumps.accept(JumpGuard.Fix(location.latitude, location.longitude, accuracy, location.elapsedRealtimeNanos / 1_000_000))) {
+                    Log.i(TAG, "left out a fix from ${location.provider}: too far from the last one to be real") // Never where.
+                    return
+                }
                 Log.v(TAG, "fix from ${location.provider}") // Never where: just that it came.
                 trySend(location)
             }

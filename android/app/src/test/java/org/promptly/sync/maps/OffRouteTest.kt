@@ -101,6 +101,71 @@ class OffRouteTest {
         assertEquals(Verdict.OFF_STEP, watch.check(onEast, steps))
     }
 
+    // ---- Peeling off: a slip road or a fork --------------------------------------
+
+    @Test
+    fun peeling_off_at_speed_is_noticed_before_you_are_far_away() {
+        // 30 degrees off the road's line at 60 km/h: still inside the 35 m of room.
+        val watch = driving()
+        assertEquals(Verdict.ON, watch.check(beside(17.0, course = 30.0, speed = 17.0), steps))
+        assertEquals(Verdict.ON, watch.check(beside(24.0, course = 30.0, speed = 17.0), steps))
+        assertEquals(Verdict.OFF, watch.check(beside(31.0, course = 30.0, speed = 17.0), steps))
+    }
+
+    @Test
+    fun the_far_lane_of_a_wide_road_is_not_peeling_off() {
+        // Out by 14 m and pointing 30 degrees off for a moment (changing lanes hard): under the edge.
+        val watch = driving()
+        repeat(6) { assertEquals(Verdict.ON, watch.check(beside(10.0 + it * 0.8, course = 30.0, speed = 17.0), steps)) }
+    }
+
+    @Test
+    fun a_gentle_drift_is_not_peeling_off() {
+        // 24 degrees is a bend drawn with straight lines, not a turn.
+        val watch = driving()
+        listOf(17.0, 21.0, 25.0, 29.0, 33.0).forEach { assertEquals(Verdict.ON, watch.check(beside(it, course = 24.0, speed = 17.0), steps)) }
+    }
+
+    @Test
+    fun slow_driving_is_never_peeling_off() {
+        // 25 km/h in a queue or a car park beside the road.
+        val watch = driving()
+        listOf(17.0, 21.0, 25.0, 29.0, 33.0).forEach { assertEquals(Verdict.ON, watch.check(beside(it, course = 40.0, speed = 7.0), steps)) }
+    }
+
+    @Test
+    fun a_vague_fix_is_never_peeling_off() {
+        // Good to 26 m: where it says you are, and which way, can't be trusted that finely.
+        val watch = driving()
+        listOf(36.0, 39.0, 42.0, 45.0).forEach { assertEquals(Verdict.ON, watch.check(beside(it, accuracy = 26.0, course = 40.0, speed = 17.0), steps)) }
+    }
+
+    @Test
+    fun peeling_off_must_keep_going_out() {
+        // Out, then holding the same distance (a road running alongside): the count starts again.
+        val watch = driving()
+        assertEquals(Verdict.ON, watch.check(beside(17.0, course = 30.0, speed = 17.0), steps))
+        assertEquals(Verdict.ON, watch.check(beside(24.0, course = 30.0, speed = 17.0), steps))
+        assertEquals(Verdict.ON, watch.check(beside(24.5, course = 30.0, speed = 17.0), steps))
+        assertEquals(Verdict.ON, watch.check(beside(27.0, course = 30.0, speed = 17.0), steps))
+        assertEquals(Verdict.ON, watch.check(beside(30.0, course = 30.0, speed = 17.0), steps))
+        assertEquals(Verdict.OFF, watch.check(beside(33.0, course = 30.0, speed = 17.0), steps))
+    }
+
+    @Test
+    fun coming_towards_the_road_at_an_angle_is_not_peeling_off() {
+        // Joining from a slip road: pointing across the road's line, but getting closer.
+        val watch = driving()
+        listOf(33.0, 29.0, 25.0, 21.0, 17.0).forEach { assertEquals(Verdict.ON, watch.check(beside(it, course = 330.0, speed = 17.0), steps)) }
+    }
+
+    @Test
+    fun where_the_edge_of_the_road_is_grows_with_what_the_fix_cannot_tell() {
+        assertEquals(15.0, OffRouteWatch.peelFrom(3.0), 0.0)
+        assertEquals(16.0, OffRouteWatch.peelFrom(8.0), 0.0)
+        assertEquals(33.0, OffRouteWatch.peelFrom(25.0), 0.0)
+    }
+
     @Test
     fun a_new_route_drops_the_points_that_pinned_the_old_one() {
         val pinned = listOf(ThroughPoint(-27.46, 153.02, 0), ThroughPoint(-27.45, 153.03, 90))

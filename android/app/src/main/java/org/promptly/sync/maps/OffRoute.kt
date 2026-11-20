@@ -18,7 +18,9 @@ import kotlin.math.hypot
  *
  * This one takes any usable fix, allows more room the vaguer the fix is, wants two
  * fixes in a row before it believes you've left (one stray fix isn't a wrong turn),
- * and notices you driving against the route.
+ * and notices you driving against the route. It also notices you peeling off: a slip
+ * road or a fork leaves the route so gently that you're still "near" it for several
+ * seconds, but you're moving, pointing somewhere else and getting further away.
  */
 internal class OffRouteWatch {
     /** One reading: where, how sure (metres), which way (degrees) and how fast (m/s). */
@@ -33,10 +35,14 @@ internal class OffRouteWatch {
     private var joined = false
     private var onIt = 0
     private var closest = Double.MAX_VALUE
+    private var peeling = 0
+    private var lastMetres = Double.MAX_VALUE
 
     fun reset() {
         away = 0
         against = 0
+        peeling = 0
+        lastMetres = Double.MAX_VALUE
         joined = false
         onIt = 0
         closest = Double.MAX_VALUE
@@ -57,9 +63,20 @@ internal class OffRouteWatch {
             val course = fix.course
             val moving = (fix.speed ?: 0.0) >= MOVING
             if (course != null && moving && near.bearing != null && turn(course, near.bearing) > AGAINST_DEGREES) against++ else against = 0
-            return if (against >= AGAINST_FIXES) Verdict.OFF else Verdict.ON
+            // Peeling off needs everything at once, each fix: a fix sure of itself, real
+            // speed (not a car park or a queue), pointing clearly off the road's line, past
+            // where a wide road could put you, and further out than the fix before.
+            val off = if (course != null && near.bearing != null) turn(course, near.bearing) else 0.0
+            val leaving = joined && fix.accuracy > 0.0 && fix.accuracy <= PEEL_ACCURACY &&
+                (fix.speed ?: 0.0) >= PEEL_SPEED && off >= PEEL_DEGREES && off <= AGAINST_DEGREES &&
+                near.metres >= peelFrom(fix.accuracy) && near.metres >= lastMetres + PEEL_GROWTH
+            peeling = if (leaving) peeling + 1 else 0
+            lastMetres = near.metres
+            return if (against >= AGAINST_FIXES || peeling >= PEEL_FIXES) Verdict.OFF else Verdict.ON
         }
         against = 0
+        peeling = 0
+        lastMetres = near.metres
         onIt = 0
         if (!joined) {
             // Still getting to the road. Only heading away from it is leaving.
@@ -82,6 +99,15 @@ internal class OffRouteWatch {
         const val MOVING = 4.0
         const val LEAVING_METRES = 50.0
         const val JOINED_FIXES = 2
+        // Peeling off (a slip road, a fork): see [check].
+        const val PEEL_FIXES = 3
+        const val PEEL_DEGREES = 25.0
+        const val PEEL_SPEED = 8.0
+        const val PEEL_ACCURACY = 25.0
+        const val PEEL_GROWTH = 1.5
+
+        /** Further from the line than this, and still going out, is past the edge of the road. */
+        fun peelFrom(accuracy: Double): Double = (8.0 + accuracy).coerceAtLeast(15.0)
 
         /** How far from the line still counts as on it: a wide road plus what the fix can't tell. */
         fun room(accuracy: Double): Double = (20.0 + accuracy).coerceIn(35.0, 75.0)

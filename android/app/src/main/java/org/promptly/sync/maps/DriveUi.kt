@@ -236,7 +236,7 @@ fun TurnBanner(
     modifier: Modifier = Modifier,
 ) {
     val primary = instruction.primaryContent
-    val lanes: List<LaneInfo>? = instruction.subContent?.laneInfo?.takeIf { it.isNotEmpty() } ?: primary.laneInfo?.takeIf { it.isNotEmpty() }
+    val lanes: List<LaneInfo>? = LaneRules.of(instruction)
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = if (LocalDriveDark.current) DriveColours.BannerNight else DriveColours.Banner,
