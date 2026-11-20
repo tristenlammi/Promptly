@@ -51,7 +51,7 @@ describe.each(["light", "dark"] as const)("3D buildings on the %s map", (theme) 
       if (layer.id !== "buildings") expect(now).toEqual(layer);
     }
     const flat = after.layers.find((l) => l.id === "buildings") as unknown as { paint: Record<string, unknown> };
-    expect(flat.paint["fill-opacity"]).toEqual(["interpolate", ["linear"], ["zoom"], 14.5, 0.5, 15.5, 0]);
+    expect(flat.paint["fill-opacity"]).toEqual(["interpolate", ["linear"], ["zoom"], 14, 0.5, 15, 0]);
   });
 
   it("has a sky for the web and none for the phone's engine", () => {

@@ -25,10 +25,10 @@ object Buildings3d {
     private const val FLAT_LAYER = "buildings"
 
     /** Nothing is raised further out than this, so a slow phone only pays up close. */
-    const val FROM_ZOOM = 14.5
+    const val FROM_ZOOM = 14.0
 
     /** Fully risen by here. */
-    const val FULL_ZOOM = 15.5
+    const val FULL_ZOOM = 15.0
 
     /** The height of a building the map has no height for (about two storeys). */
     const val DEFAULT_HEIGHT = 6
@@ -37,7 +37,7 @@ object Buildings3d {
 
     // Warm greys that sit in the styles we already have: not a new map.
     private val LIGHT = Look("#d6d1c8", "#f1ede6", "#ffffff", 0.4)
-    private val DARK = Look("#34322f", "#55524d", "#cfd6e6", 0.3)
+    private val DARK = Look("#3f3c38", "#6b675f", "#cfd6e6", 0.3)
 
     /**
      * [style] with buildings as blocks: one `fill-extrusion` layer above every road and

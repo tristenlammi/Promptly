@@ -191,7 +191,12 @@ object Maps {
             } catch (e: IOException) {
                 // On a weak signal, the copy saved last time, rather than a blank screen
                 // (one made for the phone's own tiles, not an older app's server link).
-                if (!file.isFile || !file.readText().contains(MapTiles.HOST)) throw e
+                if (!file.isFile || !file.readText().contains(MapTiles.HOST)) {
+                    // "3D buildings" turned on with no signal: made from the flat copy saved last time.
+                    val flat = File(context.filesDir, "map-style-$flavor.json")
+                    if (!blocks || !flat.isFile || !flat.readText().contains(MapTiles.HOST)) throw e
+                    file.writeText(Buildings3d.apply(flat.readText(), dark))
+                }
                 null
             }
         }

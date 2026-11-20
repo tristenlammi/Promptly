@@ -66,11 +66,11 @@ class Buildings3dTest {
         val paint = blocks.getJSONObject("paint")
         val height = JSONArray("""["coalesce",["get","height"],6]""").toString()
         assertEquals(
-            JSONArray("""["interpolate",["linear"],["zoom"],14.5,0,15.5,$height]""").toString(),
+            JSONArray("""["interpolate",["linear"],["zoom"],14,0,15,$height]""").toString(),
             paint.getJSONArray("fill-extrusion-height").toString(),
         )
         assertEquals(
-            JSONArray("""["interpolate",["linear"],["zoom"],14.5,0,15.5,["coalesce",["get","min_height"],0]]""").toString(),
+            JSONArray("""["interpolate",["linear"],["zoom"],14,0,15,["coalesce",["get","min_height"],0]]""").toString(),
             paint.getJSONArray("fill-extrusion-base").toString(),
         )
         assertEquals(0.9, paint.getDouble("fill-extrusion-opacity"), 0.0)
@@ -86,7 +86,7 @@ class Buildings3dTest {
                 assertEquals("$flavor $id", layer(before, id).toString(), layer(after, id).toString())
             }
             assertEquals(
-                JSONArray("""["interpolate",["linear"],["zoom"],14.5,0.5,15.5,0]""").toString(),
+                JSONArray("""["interpolate",["linear"],["zoom"],14,0.5,15,0]""").toString(),
                 layer(after, "buildings").getJSONObject("paint").getJSONArray("fill-opacity").toString(),
             )
             // Still the phone's own tiles, fonts and sprites: nothing new is fetched.

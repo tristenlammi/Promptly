@@ -6,9 +6,9 @@ import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 // two in step.
 
 /** Nothing is raised further out than this, so a slow phone only pays up close. */
-export const BUILDINGS_3D_FROM_ZOOM = 14.5;
+export const BUILDINGS_3D_FROM_ZOOM = 14;
 /** Fully risen by here. */
-export const BUILDINGS_3D_FULL_ZOOM = 15.5;
+export const BUILDINGS_3D_FULL_ZOOM = 15;
 /** The height of a building the map has no height for (about two storeys). */
 export const BUILDINGS_3D_DEFAULT_HEIGHT = 6;
 
@@ -28,7 +28,7 @@ interface Look {
 // Warm greys that sit in the styles we already have: not a new map.
 const LOOKS: Record<"light" | "dark", Look> = {
   light: { low: "#d6d1c8", high: "#f1ede6", light: "#ffffff", intensity: 0.4, sky: "#a9cdea", horizon: "#e4edf2", fog: "#eef1ee" },
-  dark: { low: "#34322f", high: "#55524d", light: "#cfd6e6", intensity: 0.3, sky: "#0d1220", horizon: "#272a31", fog: "#1c1d20" },
+  dark: { low: "#3f3c38", high: "#6b675f", light: "#cfd6e6", intensity: 0.3, sky: "#0d1220", horizon: "#272a31", fog: "#1c1d20" },
 };
 
 /**

@@ -291,6 +291,8 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
         map.addLayer({ id: "you", type: "circle", source: "you", paint: { "circle-color": "#4F7FE0", "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
         setReady(true);
       });
+      // How far the map leans, where a check can read it.
+      map.on("pitchend", () => box.current?.setAttribute("data-pitch", String(Math.round(map?.getPitch() ?? 0))));
       map.on("movestart", (e) => {
         if ((e as { originalEvent?: unknown }).originalEvent) gesture.current = true;
       });
@@ -370,20 +372,25 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
   }, [basemap, theme, buildings3d]);
 
   // With 3D buildings on, a route is looked at from an angle; otherwise from above.
-  // (Waits for a move already under way, such as framing the route, to finish.)
+  // Framing the route is a move of its own and would cut a lean short, so the lean
+  // is (re)done whenever a move the app made ends. A tilt you set by hand is left.
   const hasRoute = routes.length > 0;
+  const leaned = useRef(false);
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
     const pitch = buildings3d && hasRoute ? ROUTE_TILT : 0;
-    const lean = () => {
+    // With the choice off the map's tilt is never touched: only a lean made here is undone.
+    if (pitch === 0 && !leaned.current) return;
+    const lean = (e?: { originalEvent?: unknown }) => {
+      if (e?.originalEvent || map.isMoving()) return;
+      if (pitch === 0) leaned.current = false;
       if (Math.abs(map.getPitch() - pitch) > 0.5) map.easeTo({ pitch, duration: 500 });
     };
-    if (!map.isMoving()) {
-      lean();
-      return;
-    }
-    map.once("moveend", lean);
+    if (pitch > 0) leaned.current = true;
+    lean();
+    if (pitch === 0) map.once("moveend", lean);
+    else map.on("moveend", lean);
     return () => {
       map.off("moveend", lean);
     };
@@ -594,5 +601,5 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     };
   }, [ready, pin, stops, parked, saved, friends, marks, routes, selected]);
 
-  return <div ref={box} role="region" aria-label="Map" className="h-full w-full" />;
+  return <div ref={box} role="region" aria-label="Map" data-buildings3d={buildings3d ? "on" : "off"} data-drawn={ready ? "yes" : undefined} className="h-full w-full" />;
 });
