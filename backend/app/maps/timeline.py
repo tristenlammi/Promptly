@@ -69,7 +69,9 @@ async def put_settings(body: SettingsBody, db: AsyncSession = Depends(get_db), u
     current = timeline_settings(user)
     changes = body.model_dump(exclude_unset=True)
     current.update(changes)
-    user.settings = {**(user.settings or {}), "maps": current}
+    # Only the timeline's own keys change: the map's other choices (3D buildings) stay.
+    kept = (user.settings or {}).get("maps") or {}
+    user.settings = {**(user.settings or {}), "maps": {**kept, **current}}
     await db.commit()
     return current
 

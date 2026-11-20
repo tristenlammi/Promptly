@@ -12,6 +12,8 @@ export interface MapsConfig {
   osm_data: string | null;
   attribution: string;
   traffic?: boolean;
+  /** Buildings as solid blocks: this person's choice, the same on their phone. */
+  buildings_3d?: boolean;
 }
 
 export interface Spot {
@@ -187,6 +189,9 @@ export interface Charger {
 }
 
 export const mapsApi = {
+  async setLook(look: { buildings_3d: boolean }) {
+    return (await apiClient.put<{ buildings_3d: boolean }>("/maps/look", look)).data;
+  },
   async config() {
     return (await apiClient.get<MapsConfig>("/maps/config")).data;
   },

@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -163,10 +164,16 @@ internal fun TripOptionsSheet(onClose: () -> Unit) {
     val theme by Nav.themeNow.collectAsState()
     val speeding by Nav.speedWarningNow.collectAsState()
     val cameras by Nav.showCamerasNow.collectAsState()
+    val context = LocalContext.current
+    val blocks by Buildings3d.now(context).collectAsState()
     Sheet(onClose) {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
             Text("Map colours", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 4.dp).semantics { heading() })
             MapTheme.entries.forEach { choice -> Choice(choice.label, theme == choice) { Nav.setTheme(choice) } }
+            Text("3D buildings", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp).semantics { heading() })
+            Text("Buildings drawn as solid blocks when the map is close in. The same choice as on the web map.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Choice("On", blocks) { Buildings3d.set(context, true) }
+            Choice("Off", !blocks) { Buildings3d.set(context, false) }
             Text("Speeding beep", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp).semantics { heading() })
             Text("A short beep when you go over the limit, where the map knows it.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SpeedWarning.entries.forEach { choice -> Choice(choice.label, speeding == choice) { Nav.setSpeedWarning(choice) } }

@@ -78,7 +78,29 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(maps_u
         "osm_data": (manifest or {}).get("osm_data"),
         "attribution": "© OpenStreetMap contributors · Protomaps · Addresses: G-NAF © Geoscape Australia",
         "traffic": has_traffic,
+        **map_look(user),
     }
+
+
+def map_look(user: User) -> dict[str, Any]:
+    """How this person likes the map drawn, the same on the web and the phone."""
+    raw = (user.settings or {}).get("maps") or {}
+    return {"buildings_3d": bool(raw.get("buildings_3d", False))}
+
+
+class LookBody(BaseModel):
+    # Buildings as solid blocks, from the heights in our own map. Off unless asked for.
+    buildings_3d: bool | None = None
+
+
+@router.put("/look")
+async def put_look(body: LookBody, db: AsyncSession = Depends(get_db), user: User = Depends(maps_user)) -> dict[str, Any]:
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    if changes:
+        kept = (user.settings or {}).get("maps") or {}
+        user.settings = {**(user.settings or {}), "maps": {**kept, **changes}}
+        await db.commit()
+    return map_look(user)
 
 
 @router.get("/data-status")

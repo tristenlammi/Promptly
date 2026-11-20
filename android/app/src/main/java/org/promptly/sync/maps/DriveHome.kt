@@ -533,6 +533,7 @@ private fun SearchBar(
     val theme by Nav.themeNow.collectAsState()
     val speeding by Nav.speedWarningNow.collectAsState()
     val cameras by Nav.showCamerasNow.collectAsState()
+    val blocks by Buildings3d.now(context).collectAsState()
     LaunchedEffect(start) { if (start) runCatching { focusRequester.requestFocus() } }
     Surface(shape = RoundedCornerShape(28.dp), shadowElevation = 4.dp, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -588,6 +589,25 @@ private fun SearchBar(
                                 Nav.setTheme(choice)
                             },
                             modifier = Modifier.semantics { selected = theme == choice },
+                        )
+                    }
+                    HorizontalDivider()
+                    // Buildings as solid blocks, close in. Off unless you ask; the same choice as on the web.
+                    Text(
+                        "3D buildings",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp).semantics { heading() },
+                    )
+                    listOf("On" to true, "Off" to false).forEach { (label, on) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            leadingIcon = { RadioButton(selected = blocks == on, onClick = null) },
+                            onClick = {
+                                menu = false
+                                Buildings3d.set(context, on)
+                            },
+                            modifier = Modifier.semantics { selected = blocks == on },
                         )
                     }
                     HorizontalDivider()
