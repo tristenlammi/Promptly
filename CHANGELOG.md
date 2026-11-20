@@ -29,6 +29,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ### Changed
 
 - Rooms: lists carry on as you type. Start a new line after "1. milk" and "2. " is put in for you (bullets too), the numbers below stay in step, and a new line on an empty item ends the list. Before, the numbers only came right once the message was sent.
+- P Maps driving: leaving the route at a slip road or a fork is noticed a few seconds sooner. Before, you had to be well clear of the road before a new route was asked for; now moving at speed, pointing clearly away and getting further out is enough. Slow driving, a vague GPS fix, a wide road and a gentle bend don't set it off.
+- P Maps driving: a GPS position you couldn't have reached since the last one (a stray fix hundreds of metres away) is left out, so it can't skip a turn or set off a new route. Coming out of a tunnel or a long gap is still believed.
+- P Maps driving: the lanes on the turn card (phone and Android Auto) are only shown when they tell you something: two or more lanes, at least one to be in, and none lit for a way it doesn't go.
 
 ## [0.51.0] - 2026-11-19
 
