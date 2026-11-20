@@ -352,3 +352,34 @@ async def test_the_trip_picker_lists_people_here_by_name_only(db, user, client):
     assert all(set(p) == {"user_id", "name"} for p in people)
     typed = (await client.get("/api/maps/trip/people", headers=_hdr(user), params={"q": friend.username[:4]})).json()["people"]
     assert str(friend.id) in [p["user_id"] for p in typed]
+
+
+async def test_3d_buildings_is_off_until_asked_for_and_survives_other_settings(db, user, client, monkeypatch):
+    from app.maps import data, links, traffic
+
+    async def none(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(traffic, "traffic_key", none)
+    monkeypatch.setattr(links, "basemap_link", none)
+    monkeypatch.setattr(data, "status", lambda: {})
+    monkeypatch.setattr(data, "manifest", lambda: None)
+
+    assert (await client.get("/api/maps/config", headers=_hdr(user))).json()["buildings_3d"] is False
+    r = await client.put("/api/maps/look", headers=_hdr(user), json={"buildings_3d": True})
+    assert r.status_code == 200 and r.json() == {"buildings_3d": True}
+    assert (await client.get("/api/maps/config", headers=_hdr(user))).json()["buildings_3d"] is True
+
+    # Changing the timeline's settings leaves it on, and the other way round.
+    await client.put("/api/maps/timeline/settings", headers=_hdr(user), json={"timeline_on": True, "retention_days": 30})
+    assert (await client.get("/api/maps/config", headers=_hdr(user))).json()["buildings_3d"] is True
+    assert (await client.put("/api/maps/look", headers=_hdr(user), json={})).json() == {"buildings_3d": True}
+    assert (await client.put("/api/maps/look", headers=_hdr(user), json={"buildings_3d": False})).json() == {"buildings_3d": False}
+    kept = (await client.get("/api/maps/timeline/settings", headers=_hdr(user))).json()
+    assert kept == {"timeline_on": True, "retention_days": 30}
+
+    # One person's choice is theirs alone.
+    other = await _other(db)
+    await client.put("/api/maps/look", headers=_hdr(user), json={"buildings_3d": True})
+    assert (await client.get("/api/maps/config", headers=_hdr(other))).json()["buildings_3d"] is False
+    assert (await client.put("/api/maps/look", json={"buildings_3d": True})).status_code in (401, 403)

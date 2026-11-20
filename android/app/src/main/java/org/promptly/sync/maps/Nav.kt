@@ -257,19 +257,28 @@ object Nav {
                 delay(if (_style.value == null) 5_000 else 60_000)
             }
         }
+        // "3D buildings" turned on or off (here, or on the web): the map is redrawn.
+        scope.launch { Buildings3d.now(app).collect { applyTheme() } }
+        scope.launch { Buildings3d.refresh(app) }
     }
 
     private val theming = Mutex()
+
+    /** Whether the style now showing has "3D buildings" in it (phone, car). */
+    @Volatile private var styleBlocks: Boolean? = null
+    @Volatile private var carStyleBlocks: Boolean? = null
 
     private suspend fun applyTheme() = theming.withLock {
         val fix = lastFix?.let { it.coordinates.lat to it.coordinates.lng }
             ?: runCatching { locationProvider.lastLocation() }.getOrNull()?.let { it.latitude to it.longitude }
         val dark = Daylight.mapDark(_theme.value, fix)
-        if (dark == _dark.value && _style.value != null) return@withLock
+        val blocks = Buildings3d.on(app)
+        if (dark == _dark.value && blocks == styleBlocks && _style.value != null) return@withLock
         runCatching { Maps.styleFile(app, dark) }
             .onSuccess {
                 _style.value = it
                 _dark.value = dark
+                styleBlocks = blocks
             }
             .onFailure {
                 // Still showing the other colours: better than no map.
@@ -300,6 +309,9 @@ object Nav {
             }
         }
         scope.launch { _theme.collect { applyCarTheme() } }
+        // "3D buildings" turned on or off (here, or on the web): the map is redrawn.
+        scope.launch { Buildings3d.now(app).collect { applyCarTheme() } }
+        scope.launch { Buildings3d.refresh(app) }
     }
 
     /** The car's headlights came on or went off. */
@@ -312,11 +324,13 @@ object Nav {
         val fix = lastFix?.let { it.coordinates.lat to it.coordinates.lng }
             ?: runCatching { locationProvider.lastLocation() }.getOrNull()?.let { it.latitude to it.longitude }
         val dark = Daylight.carDark(_theme.value, fix, carSaysDark)
-        if (dark == _carDark.value && _carStyle.value != null) return@withLock
+        val blocks = Buildings3d.on(app)
+        if (dark == _carDark.value && blocks == carStyleBlocks && _carStyle.value != null) return@withLock
         runCatching { Maps.styleFile(app, dark) }
             .onSuccess {
                 _carStyle.value = it
                 _carDark.value = dark
+                carStyleBlocks = blocks
             }
             .onFailure { if (_carStyle.value == null) _error.value = it.message ?: "Couldn't load the map." }
     }

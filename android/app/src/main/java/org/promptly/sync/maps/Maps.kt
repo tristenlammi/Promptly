@@ -173,7 +173,9 @@ object Maps {
         val server = server(context) ?: throw IOException("Not signed in")
         val dark = forceDark ?: (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
         val flavor = if (dark) "dark" else "light"
-        val file = File(context.filesDir, "map-style-$flavor.json")
+        // "3D buildings" is a different file, so a changed choice is a changed map.
+        val blocks = Buildings3d.on(context)
+        val file = File(context.filesDir, "map-style-$flavor${Buildings3d.fileSuffix(blocks)}.json")
         val kept = File(org.promptly.sync.maps.offline.Offline.store(context).assetsDir, "style-$flavor.json")
         val raw: String? = if (kept.isFile) {
             kept.readText()
@@ -189,13 +191,18 @@ object Maps {
             } catch (e: IOException) {
                 // On a weak signal, the copy saved last time, rather than a blank screen
                 // (one made for the phone's own tiles, not an older app's server link).
-                if (!file.isFile || !file.readText().contains(MapTiles.HOST)) throw e
+                if (!file.isFile || !file.readText().contains(MapTiles.HOST)) {
+                    // "3D buildings" turned on with no signal: made from the flat copy saved last time.
+                    val flat = File(context.filesDir, "map-style-$flavor.json")
+                    if (!blocks || !flat.isFile || !flat.readText().contains(MapTiles.HOST)) throw e
+                    file.writeText(Buildings3d.apply(flat.readText(), dark))
+                }
                 null
             }
         }
         if (raw != null) {
-            val style = MapTiles.style(raw)
-            val fresh = File(context.filesDir, "map-style-$flavor.json.new")
+            val style = MapTiles.style(raw).let { if (blocks) Buildings3d.apply(it, dark) else it }
+            val fresh = File(file.path + ".new")
             fresh.writeText(style)
             if (!fresh.renameTo(file)) {
                 file.writeText(style)

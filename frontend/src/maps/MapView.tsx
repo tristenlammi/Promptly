@@ -5,6 +5,8 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { loadMapLibre, serverMapStyle, signTrafficRequest } from "@/components/maps/mapStyle";
 import { useThemeStore } from "@/store/themeStore";
 
+import { ROUTE_TILT, withBuildings3d } from "./buildings3d";
+
 import { pinTarget, type Covered, type PinHold } from "./pinView";
 import { PLACE_ICON_SVG } from "./placeIcons";
 import { decodeShape, type Charger, type Parked, type Route, type RouteIncident, type SavedPlace, type Spot } from "./api";
@@ -57,6 +59,8 @@ interface Props {
   colours?: "light" | "dark";
   /** Colour the roads by how busy they are. */
   showTraffic?: boolean;
+  /** Buildings as solid blocks (the person's own choice; off unless they asked). */
+  buildings3d?: boolean;
   /** 1-degree squares ("<west>_<south>") shaded on the map: an offline area's. */
   squares?: string[];
   /** Frame these once the map's ready, and whenever they change. */
@@ -166,7 +170,7 @@ function dot(html: string, className: string): HTMLDivElement {
 }
 
 export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
-  const { basemap, routes, selected, pin, stops, chargers, parked, you, saved, friends, marks, trail, fitTo, showTraffic, squares, startAt, rememberView } = props;
+  const { basemap, routes, selected, pin, stops, chargers, parked, you, saved, friends, marks, trail, fitTo, showTraffic, squares, startAt, rememberView, buildings3d } = props;
   const appTheme = useThemeStore((s) => s.resolved());
   const theme = props.colours ?? appTheme;
   const box = useRef<HTMLDivElement>(null);
@@ -250,7 +254,8 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     let off = false;
     void (async () => {
       const maplibre = await loadMapLibre();
-      const style = await serverMapStyle(maplibre, theme, basemap);
+      const flat = await serverMapStyle(maplibre, theme, basemap);
+      const style = buildings3d ? withBuildings3d(flat, theme) : flat;
       if (off || !box.current) return;
       libRef.current = maplibre;
       map = new maplibre.Map({
@@ -286,6 +291,8 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
         map.addLayer({ id: "you", type: "circle", source: "you", paint: { "circle-color": "#4F7FE0", "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
         setReady(true);
       });
+      // How far the map leans, where a check can read it.
+      map.on("pitchend", () => box.current?.setAttribute("data-pitch", String(Math.round(map?.getPitch() ?? 0))));
       map.on("movestart", (e) => {
         if ((e as { originalEvent?: unknown }).originalEvent) gesture.current = true;
       });
@@ -362,7 +369,32 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
       map?.remove();
       mapRef.current = null;
     };
-  }, [basemap, theme]);
+  }, [basemap, theme, buildings3d]);
+
+  // With 3D buildings on, a route is looked at from an angle; otherwise from above.
+  // Framing the route is a move of its own and would cut a lean short, so the lean
+  // is (re)done whenever a move the app made ends. A tilt you set by hand is left.
+  const hasRoute = routes.length > 0;
+  const leaned = useRef(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const pitch = buildings3d && hasRoute ? ROUTE_TILT : 0;
+    // With the choice off the map's tilt is never touched: only a lean made here is undone.
+    if (pitch === 0 && !leaned.current) return;
+    const lean = (e?: { originalEvent?: unknown }) => {
+      if (e?.originalEvent || map.isMoving()) return;
+      if (pitch === 0) leaned.current = false;
+      if (Math.abs(map.getPitch() - pitch) > 0.5) map.easeTo({ pitch, duration: 500 });
+    };
+    if (pitch > 0) leaned.current = true;
+    lean();
+    if (pitch === 0) map.once("moveend", lean);
+    else map.on("moveend", lean);
+    return () => {
+      map.off("moveend", lean);
+    };
+  }, [ready, buildings3d, hasRoute]);
 
   const routeLines = useMemo(() => routes.map((r) => r.legs.flatMap((l) => decodeShape(l.shape))), [routes]);
 
@@ -569,5 +601,5 @@ export const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, 
     };
   }, [ready, pin, stops, parked, saved, friends, marks, routes, selected]);
 
-  return <div ref={box} role="region" aria-label="Map" className="h-full w-full" />;
+  return <div ref={box} role="region" aria-label="Map" data-buildings3d={buildings3d ? "on" : "off"} data-drawn={ready ? "yes" : undefined} className="h-full w-full" />;
 });

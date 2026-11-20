@@ -3,7 +3,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from "@dnd-kit/utilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, ArrowUp, ArrowUpDown, BatteryCharging, Bike, Bookmark, Briefcase, Car, Check, ChevronDown, ChevronUp, Clock, CloudDownload, Copy, SlidersHorizontal, Crosshair, Footprints, GripVertical,
+  ArrowLeft, ArrowUp, ArrowUpDown, BatteryCharging, Bike, Building2, Bookmark, Briefcase, Car, Check, ChevronDown, ChevronUp, Clock, CloudDownload, Copy, SlidersHorizontal, Crosshair, Footprints, GripVertical,
   Home, Layers, List, Loader2, LocateFixed, LocateOff, MapPin, Minus, MoreHorizontal, Navigation, ParkingCircle, Plus, Route as RouteIcon, Search, Share2, Smartphone, SunMoon, TrafficCone, Trash2, User, Users, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +18,7 @@ import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 
 import { useKeyboardInset } from "@/components/files/documents/useKeyboardInset";
-import { NEARBY, mapsApi, decodeShape, formatDuration, formatKm, routeSeconds, trafficLine, type Charger, type Mode, type PlaceMore, type PreferredRoute, type Route, type SavedPlace, type SearchResult, type Spot } from "./api";
+import { NEARBY, mapsApi, decodeShape, formatDuration, formatKm, routeSeconds, trafficLine, type Charger, type MapsConfig, type Mode, type PlaceMore, type PreferredRoute, type Route, type SavedPlace, type SearchResult, type Spot } from "./api";
 import { MAP_THEMES, saveMapTheme, savedMapTheme, useMapColours, type MapTheme } from "./daylight";
 import { mapsPinLink, mapsRouteLink } from "./links";
 import { phoneKey, phoneLocateLink, watchPhoneLocation } from "./phoneLocation";
@@ -87,6 +87,17 @@ export function MapsApp({ embedded = false, promptlyNav = false }: { embedded?: 
     staleTime: 3_600_000,
     refetchInterval: (q) => (q.state.data?.ready ? false : 30_000),
   });
+  // 3D buildings: shown at once, saved for this person (their phone reads the same choice).
+  const setBuildings3d = useCallback(
+    (on: boolean) => {
+      qc.setQueryData<MapsConfig>(["maps-config"], (c) => (c ? { ...c, buildings_3d: on } : c));
+      mapsApi.setLook({ buildings_3d: on }).catch(() => {
+        qc.setQueryData<MapsConfig>(["maps-config"], (c) => (c ? { ...c, buildings_3d: !on } : c));
+        toast.error("Couldn't save that. Check your connection and try again.");
+      });
+    },
+    [qc],
+  );
   const { data: mine } = useQuery({ queryKey: ["maps-mine"], queryFn: mapsApi.mine });
   const refreshMine = useCallback(() => void qc.invalidateQueries({ queryKey: ["maps-mine"] }), [qc]);
   const isAdmin = useAuthStore((st) => st.user?.role === "admin");
@@ -1017,6 +1028,7 @@ export function MapsApp({ embedded = false, promptlyNav = false }: { embedded?: 
           you={you}
           saved={savedOnMap}
           showTraffic={!!config?.traffic && trafficOn}
+          buildings3d={!!config?.buildings_3d}
           onPickIncident={(i) => showPlace({ kind: "pin", name: i.label, address: i.text !== i.label ? i.text : null, lat: i.lat, lon: i.lon })}
           marks={dayOnMap?.stays ?? nearMarks}
           onPickPoint={pickingVia ? (lat, lon) => void addVia(lat, lon) : pickingStop ? (lat, lon) => void addStopAt(lat, lon) : undefined}
@@ -1207,6 +1219,10 @@ export function MapsApp({ embedded = false, promptlyNav = false }: { embedded?: 
                 <div role="group" aria-label="Map layers" className="absolute right-full top-0 z-20 mr-2 w-64 max-w-[calc(100vw-5rem)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 shadow-lg">
                   <SwitchRow checked={chargersOn} onChange={setChargersOn}>
                     <span className="flex items-center gap-2 text-sm text-[var(--text)]"><BatteryCharging className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />Charging stations</span>
+                  </SwitchRow>
+                  <SwitchRow checked={!!config?.buildings_3d} onChange={setBuildings3d}>
+                    <span className="flex items-center gap-2 text-sm text-[var(--text)]"><Building2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />3D buildings</span>
+                    <span className="block pl-6 text-xs text-[var(--text-muted)]">When you zoom in close. On your phone too.</span>
                   </SwitchRow>
                   {config?.traffic && (
                     <SwitchRow checked={trafficOn} onChange={setTrafficOn}>
