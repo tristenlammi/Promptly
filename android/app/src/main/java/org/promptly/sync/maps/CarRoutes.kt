@@ -413,8 +413,7 @@ internal object CarTemplates {
         val primary = instruction.primaryContent
         val step = Step.Builder(primary.text).setManeuver(CarManeuvers.maneuver(context, primary, side, exit))
         instruction.secondaryContent?.text?.takeIf { it.isNotBlank() }?.let { step.setRoad(it) }
-        // The server's router sends lanes with the instruction under the turn, not on it.
-        val lanes = instruction.subContent?.laneInfo?.takeIf { it.isNotEmpty() } ?: primary.laneInfo?.takeIf { it.isNotEmpty() }
+        val lanes = LaneRules.of(instruction)
         if (lanes != null) {
             lanes.forEach { step.addLane(it.toCarLane()) }
             // The car only shows lanes it's given a picture of.
