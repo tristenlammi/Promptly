@@ -12,6 +12,9 @@ import pytest
 
 from app.maps import assistant as talk
 from app.maps import engine, nearby, planning
+# A calendar event points at an album, so the album table has to be known before one
+# is saved. The app loads every model at start; this file run by itself did not.
+from app.photos.album_models import Album  # noqa: F401
 
 
 def feature(name: str | None, lat: float, lon: float, street: str = "Main Road") -> dict[str, Any]:

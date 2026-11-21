@@ -24,6 +24,11 @@ object Buildings3d {
     const val LAYER = "buildings-3d"
     private const val FLAT_LAYER = "buildings"
 
+    /** See-through enough that the road you're on, and the one you're about to turn
+     *  into, still show behind a tall building while the map leans. One value for the
+     *  whole layer, so the blocks stay clean (no walls showing through walls). */
+    const val OPACITY = 0.6
+
     /** Nothing is raised further out than this, so a slow phone only pays up close. */
     const val FROM_ZOOM = 14.0
 
@@ -93,7 +98,7 @@ object Buildings3d {
                 )
                 .put("fill-extrusion-height", rise(height()))
                 .put("fill-extrusion-base", rise(base()))
-                .put("fill-extrusion-opacity", 0.9)
+                .put("fill-extrusion-opacity", OPACITY)
                 .put("fill-extrusion-vertical-gradient", true),
         )
 

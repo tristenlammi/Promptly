@@ -76,6 +76,13 @@ describe("the colour of the blocks", () => {
     (withBuildings3d(load(theme), theme).layers.find((l) => l.id === BUILDINGS_3D_LAYER) as unknown as { paint: Record<string, unknown> }).paint["fill-extrusion-color"];
   const height = ["coalesce", ["get", "height"], BUILDINGS_3D_DEFAULT_HEIGHT];
 
+  it("is see-through enough for the road behind a building to show (the phone's test pins the same)", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const blocks = withBuildings3d(load(theme), theme).layers.find((l) => l.id === BUILDINGS_3D_LAYER) as unknown as { paint: Record<string, unknown> };
+      expect(blocks.paint["fill-extrusion-opacity"]).toBe(0.6);
+    }
+  });
+
   it("is the agreed shading by height on each map", () => {
     expect(colour("light")).toEqual(["interpolate", ["linear"], height, 0, "#d6d1c8", 120, "#f1ede6"]);
     expect(colour("dark")).toEqual(["interpolate", ["linear"], height, 0, "#5d5953", 12, "#716c65", 40, "#89847b", 120, "#a49e94"]);

@@ -283,6 +283,15 @@ fun TurnBanner(
     }
 }
 
+/** The traffic line on the arrival bar ("+12 min traffic"), or null when there's nothing to say. */
+internal fun etaTraffic(addsMinutes: Int?): String? = if (addsMinutes != null && addsMinutes >= 1) "+$addsMinutes min traffic" else null
+
+/** The arrival bar read aloud by a screen reader: everything on it, the delay too. */
+internal fun etaSpoken(arrive: String, left: String, distance: String, trafficAddsMinutes: Int?, options: Boolean): String =
+    "Arriving $arrive, $left, $distance" +
+        (if (trafficAddsMinutes != null && trafficAddsMinutes >= 1) ", $trafficAddsMinutes ${if (trafficAddsMinutes == 1) "minute" else "minutes"} more in traffic" else "") +
+        if (options) ". Trip options" else ""
+
 /** The bottom of a trip: when you'll get there, how long and how far that is, and End. */
 @Composable
 fun EtaBar(
@@ -303,24 +312,25 @@ fun EtaBar(
             val options = if (onOptions == null) Modifier else Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Trip options", onClick = onOptions)
             Column(
                 Modifier.weight(1f).then(options).padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
-                    .clearAndSetSemantics { contentDescription = "Arriving $arrive, $left, $distance" + if (onOptions != null) ". Trip options" else "" },
+                    .clearAndSetSemantics { contentDescription = etaSpoken(arrive, left, distance, trafficAddsMinutes, onOptions != null) },
             ) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(arrive, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     Text(if (onOptions != null) "arrival ▾" else "arrival", fontSize = 15.sp, lineHeight = 26.sp, color = scheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("$left · $distance", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                    if (trafficAddsMinutes != null && trafficAddsMinutes >= 1) {
-                        Text(
-                            "· +$trafficAddsMinutes min traffic",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (LocalDriveDark.current) Color(0xFFF2A65A) else DriveColours.Warning,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                Text("$left · $distance", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                // A line of its own: beside the time and distance it was cut short
+                // ("+1 mi…") on a phone, and it's the part you can do something about.
+                etaTraffic(trafficAddsMinutes)?.let {
+                    Text(
+                        it,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (LocalDriveDark.current) Color(0xFFF2A65A) else DriveColours.Warning,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
             if (onShare != null) {

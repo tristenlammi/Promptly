@@ -12,6 +12,11 @@ export const BUILDINGS_3D_FULL_ZOOM = 15;
 /** The height of a building the map has no height for (about two storeys). */
 export const BUILDINGS_3D_DEFAULT_HEIGHT = 6;
 
+/** See-through enough that the road you're on, and the one you're about to turn
+ *  into, still show behind a tall building while the map leans. One value for the
+ *  whole layer, so the blocks stay clean (no walls showing through walls). */
+export const BUILDINGS_3D_OPACITY = 0.6;
+
 export const BUILDINGS_3D_LAYER = "buildings-3d";
 const FLAT_LAYER = "buildings";
 
@@ -71,7 +76,7 @@ export function withBuildings3d(style: StyleSpecification, theme: "light" | "dar
       "fill-extrusion-color": ["interpolate", ["linear"], height, ...look.walls.flat()],
       "fill-extrusion-height": rise(height),
       "fill-extrusion-base": rise(base),
-      "fill-extrusion-opacity": 0.9,
+      "fill-extrusion-opacity": BUILDINGS_3D_OPACITY,
       "fill-extrusion-vertical-gradient": true,
     },
   } as unknown as LayerSpecification;

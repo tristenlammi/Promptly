@@ -23,13 +23,17 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Added
 
-- P Maps: 3D buildings, as a choice that is off until you turn it on (the Map layers button on the web map; the menu on Drive and the trip options sheet on the phone). Zoomed in close, buildings are drawn as solid blocks from the heights already in your own map, on the light and dark maps alike, with the route and where you are always drawn over them. On the web the map leans over while a route is showing, with a horizon behind it. The choice is yours alone and follows you between the web and your phone, and it works with offline areas. Nothing new is downloaded and nothing leaves your server. On the phone this needs the next app version.
+- P Maps: 3D buildings, as a choice that is off until you turn it on (the Map layers button on the web map; the menu on Drive and the trip options sheet on the phone). Zoomed in close, buildings are drawn as solid blocks from the heights already in your own map, on the light and dark maps alike, with the route and where you are always drawn over them. The blocks are slightly see-through, so the road you are on and the one you are about to turn into still show behind a tall building. On the web the map leans over while a route is showing, with a horizon behind it. The choice is yours alone and follows you between the web and your phone, and it works with offline areas. Nothing new is downloaded and nothing leaves your server. On the phone this needs the next app version.
 
 ### Changed
 
 - P Maps driving: leaving the route at a slip road or a fork is noticed a few seconds sooner. Before, you had to be well clear of the road before a new route was asked for; now moving at speed, pointing clearly away and getting further out is enough. Slow driving, a vague GPS fix, a wide road and a gentle bend don't set it off.
 - P Maps driving: a GPS position you couldn't have reached since the last one (a stray fix hundreds of metres away) is left out, so it can't skip a turn or set off a new route. Coming out of a tunnel or a long gap is still believed.
 - P Maps driving: the lanes on the turn card (phone and Android Auto) are only shown when they tell you something: two or more lanes, at least one to be in, and none lit for a way it doesn't go.
+
+### Fixed
+
+- P Maps driving: the traffic delay on the arrival bar is no longer cut short ("+1 mi…"). It has a line of its own under the time and distance when there is a delay, and a screen reader now reads it out too.
 
 ## [0.52.2] - 2026-11-21
 

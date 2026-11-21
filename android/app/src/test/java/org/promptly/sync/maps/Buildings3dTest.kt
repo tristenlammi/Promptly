@@ -73,7 +73,7 @@ class Buildings3dTest {
             JSONArray("""["interpolate",["linear"],["zoom"],14,0,15,["coalesce",["get","min_height"],0]]""").toString(),
             paint.getJSONArray("fill-extrusion-base").toString(),
         )
-        assertEquals(0.9, paint.getDouble("fill-extrusion-opacity"), 0.0)
+        assertEquals(0.6, paint.getDouble("fill-extrusion-opacity"), 0.0) // the web test pins the same
     }
 
     /** The same colours are pinned in the web's test (`buildings3d.test.ts`): change
