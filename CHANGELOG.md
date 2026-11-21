@@ -31,6 +31,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - P Maps driving: a GPS position you couldn't have reached since the last one (a stray fix hundreds of metres away) is left out, so it can't skip a turn or set off a new route. Coming out of a tunnel or a long gap is still believed.
 - P Maps driving: the lanes on the turn card (phone and Android Auto) are only shown when they tell you something: two or more lanes, at least one to be in, and none lit for a way it doesn't go.
 
+## [0.52.2] - 2026-11-21
+
+### Fixed
+
+- Promptly Passwords extension: the suggestion menu no longer pops up on boxes it has nothing for. A date box ("dd/mm/yyyy", a date picker, a date of birth) was being read as a card's expiry, which on many pages made the whole form look like a payment form. And the menu now offers what fits the box you're in: a sign-in box is offered logins, a card box cards, instead of everything the page has a form for.
+
+## [0.52.1] - 2026-11-21
+
+### Fixed
+
+- Study: the course map is tidy. An idea now sits straight under the one it builds on (or under the middle of them when it builds on several), lines turn in the clear space between rows instead of running through names and other ideas, and a line another route already shows is left out. The short loose lines above some ideas are gone: lines are drawn inside a part only.
+
 ## [0.52.0] - 2026-11-20
 
 ### Added
