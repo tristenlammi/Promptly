@@ -33,11 +33,15 @@ object Buildings3d {
     /** The height of a building the map has no height for (about two storeys). */
     const val DEFAULT_HEIGHT = 6
 
-    private class Look(val low: String, val high: String, val light: String, val intensity: Double)
+    /** [walls] is the wall colour by building height in metres, lowest first. */
+    internal class Look(val walls: List<Pair<Int, String>>, val light: String, val intensity: Double)
 
-    // Warm greys that sit in the styles we already have: not a new map.
-    private val LIGHT = Look("#d6d1c8", "#f1ede6", "#ffffff", 0.4)
-    private val DARK = Look("#3f3c38", "#6b675f", "#cfd6e6", 0.3)
+    // Warm greys that sit in the styles we already have: not a new map. On the dark
+    // map the ground is near black (#1f1f1f), so even a low house is a clear step
+    // lighter than it, and taller buildings lighter again: most buildings are under
+    // 15 m, so the shading has to start low or the whole city is one colour.
+    internal val LIGHT = Look(listOf(0 to "#d6d1c8", 120 to "#f1ede6"), "#ffffff", 0.4)
+    internal val DARK = Look(listOf(0 to "#5d5953", 12 to "#716c65", 40 to "#89847b", 120 to "#a49e94"), "#e6ebf5", 0.45)
 
     /**
      * [style] with buildings as blocks: one `fill-extrusion` layer above every road and
@@ -84,7 +88,8 @@ object Buildings3d {
             JSONObject()
                 .put(
                     "fill-extrusion-color",
-                    JSONArray().put("interpolate").put(JSONArray().put("linear")).put(height()).put(0).put(look.low).put(120).put(look.high),
+                    JSONArray().put("interpolate").put(JSONArray().put("linear")).put(height())
+                        .also { ramp -> look.walls.forEach { (metres, colour) -> ramp.put(metres).put(colour) } },
                 )
                 .put("fill-extrusion-height", rise(height()))
                 .put("fill-extrusion-base", rise(base()))

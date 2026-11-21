@@ -18,6 +18,9 @@ const BASE = process.env.E2E_BASE_URL ?? "http://localhost:8094";
 const AUTH = process.env.E2E_AUTH_DIR ?? path.join(here, ".auth");
 const OUT = path.resolve(here, "../docs/maps-shots");
 fs.mkdirSync(OUT, { recursive: true });
+// MAPS_SHOTS_PREFIX / MAPS_SHOTS_THEMES: another file name, or only "dark", for a retake.
+const PREFIX = process.env.MAPS_SHOTS_PREFIX ?? "3d";
+const THEMES = (process.env.MAPS_SHOTS_THEMES ?? "light,dark").split(",");
 
 const trip = process.env.MAPS_ROUTE ? JSON.parse(fs.readFileSync(process.env.MAPS_ROUTE, "utf8")).trip : null;
 const leg = trip?.legs?.[0];
@@ -50,8 +53,8 @@ async function pass(browser, { name, viewport, theme, on }) {
     await page.waitForTimeout(2500); // tiles drawn, the lean finished
   };
   const shot = async (what) => {
-    await page.screenshot({ path: path.join(OUT, `3d-${name}-${what}.png`) });
-    console.log("shot", `3d-${name}-${what}`);
+    await page.screenshot({ path: path.join(OUT, `${PREFIX}-${name}-${what}.png`) });
+    console.log("shot", `${PREFIX}-${name}-${what}`);
   };
 
   // The choice itself, through the app's own switch (it's saved for this person).
@@ -78,13 +81,25 @@ async function pass(browser, { name, viewport, theme, on }) {
     await settle();
     console.log("  pitch", await map.getAttribute("data-pitch"));
     await shot("route");
+    // Close in along the route, still leaning: what the blocks look like beside it.
+    const box = await map.boundingBox();
+    if (on && box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      for (let i = 0; i < 8; i++) {
+        await page.mouse.wheel(0, -400);
+        await page.waitForTimeout(350);
+      }
+      await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined);
+      await page.waitForTimeout(2500);
+      await shot("route-close");
+    }
   }
   await context.close();
 }
 
 const browser = await chromium.launch();
 try {
-  for (const theme of ["light", "dark"]) {
+  for (const theme of THEMES) {
     for (const [size, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
       for (const on of [false, true]) await pass(browser, { name: `${size}-${theme}-${on ? "on" : "off"}`, viewport, theme, on });
     }

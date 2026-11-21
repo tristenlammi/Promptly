@@ -68,3 +68,26 @@ describe.each(["light", "dark"] as const)("3D buildings on the %s map", (theme) 
     expect(withBuildings3d(bare, theme)).toBe(bare);
   });
 });
+
+// The same colours are pinned in the phone's test (android Buildings3dTest.kt):
+// change one and the other fails until it matches.
+describe("the colour of the blocks", () => {
+  const colour = (theme: "light" | "dark") =>
+    (withBuildings3d(load(theme), theme).layers.find((l) => l.id === BUILDINGS_3D_LAYER) as unknown as { paint: Record<string, unknown> }).paint["fill-extrusion-color"];
+  const height = ["coalesce", ["get", "height"], BUILDINGS_3D_DEFAULT_HEIGHT];
+
+  it("is the agreed shading by height on each map", () => {
+    expect(colour("light")).toEqual(["interpolate", ["linear"], height, 0, "#d6d1c8", 120, "#f1ede6"]);
+    expect(colour("dark")).toEqual(["interpolate", ["linear"], height, 0, "#5d5953", 12, "#716c65", 40, "#89847b", 120, "#a49e94"]);
+  });
+
+  it("on the dark map even the lowest building stands clear of the ground", () => {
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const earth = (load("dark").layers.find((l) => l.id === "earth") as unknown as { paint: { "fill-color": string } }).paint["fill-color"];
+    const lowest = (colour("dark") as unknown[])[4] as string;
+    expect((lum(lowest) + 0.05) / (lum(earth) + 0.05)).toBeGreaterThan(2);
+  });
+});

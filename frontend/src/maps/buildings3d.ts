@@ -16,8 +16,8 @@ export const BUILDINGS_3D_LAYER = "buildings-3d";
 const FLAT_LAYER = "buildings";
 
 interface Look {
-  low: string;
-  high: string;
+  /** Wall colour by building height in metres: [height, colour] pairs, lowest first. */
+  walls: [number, string][];
   light: string;
   intensity: number;
   sky: string;
@@ -25,11 +25,18 @@ interface Look {
   fog: string;
 }
 
-// Warm greys that sit in the styles we already have: not a new map.
-const LOOKS: Record<"light" | "dark", Look> = {
-  light: { low: "#d6d1c8", high: "#f1ede6", light: "#ffffff", intensity: 0.4, sky: "#a9cdea", horizon: "#e4edf2", fog: "#eef1ee" },
-  dark: { low: "#3f3c38", high: "#6b675f", light: "#cfd6e6", intensity: 0.3, sky: "#0d1220", horizon: "#272a31", fog: "#1c1d20" },
+// Warm greys that sit in the styles we already have: not a new map. On the dark
+// map the ground is near black (#1f1f1f), so even a low house is a clear step
+// lighter than it, and taller buildings lighter again: most buildings are under
+// 15 m, so the shading has to start low or the whole city is one colour.
+export const BUILDINGS_3D_LOOKS: Record<"light" | "dark", Look> = {
+  light: { walls: [[0, "#d6d1c8"], [120, "#f1ede6"]], light: "#ffffff", intensity: 0.4, sky: "#a9cdea", horizon: "#e4edf2", fog: "#eef1ee" },
+  dark: {
+    walls: [[0, "#5d5953"], [12, "#716c65"], [40, "#89847b"], [120, "#a49e94"]],
+    light: "#e6ebf5", intensity: 0.45, sky: "#0d1220", horizon: "#272a31", fog: "#1c1d20",
+  },
 };
+const LOOKS = BUILDINGS_3D_LOOKS;
 
 /**
  * The style with buildings as blocks. `sky` adds a horizon for a tilted map (the
@@ -61,7 +68,7 @@ export function withBuildings3d(style: StyleSpecification, theme: "light" | "dar
     minzoom: BUILDINGS_3D_FROM_ZOOM,
     ...(flat.filter ? { filter: flat.filter } : {}),
     paint: {
-      "fill-extrusion-color": ["interpolate", ["linear"], height, 0, look.low, 120, look.high],
+      "fill-extrusion-color": ["interpolate", ["linear"], height, ...look.walls.flat()],
       "fill-extrusion-height": rise(height),
       "fill-extrusion-base": rise(base),
       "fill-extrusion-opacity": 0.9,

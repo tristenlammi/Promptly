@@ -76,6 +76,23 @@ class Buildings3dTest {
         assertEquals(0.9, paint.getDouble("fill-extrusion-opacity"), 0.0)
     }
 
+    /** The same colours are pinned in the web's test (`buildings3d.test.ts`): change
+     *  one and the other fails until it matches. */
+    @Test
+    fun the_blocks_are_the_agreed_shading_by_height_on_each_map() {
+        val height = """["coalesce",["get","height"],6]"""
+        fun colour(flavor: String, dark: Boolean) =
+            layer(Buildings3d.apply(style(flavor), dark), Buildings3d.LAYER).getJSONObject("paint").getJSONArray("fill-extrusion-color").toString()
+        assertEquals(
+            JSONArray("""["interpolate",["linear"],$height,0,"#d6d1c8",120,"#f1ede6"]""").toString(),
+            colour("light", false),
+        )
+        assertEquals(
+            JSONArray("""["interpolate",["linear"],$height,0,"#5d5953",12,"#716c65",40,"#89847b",120,"#a49e94"]""").toString(),
+            colour("dark", true),
+        )
+    }
+
     @Test
     fun the_flat_outlines_fade_as_the_blocks_rise_and_nothing_else_changes() {
         for ((flavor, dark) in listOf("light" to false, "dark" to true)) {
