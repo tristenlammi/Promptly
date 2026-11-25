@@ -1923,6 +1923,12 @@ async def test_a_sandbox_that_never_started_says_why_and_that_nothing_changed(us
     # Nothing changed, and that is known: nothing was ever asked of the folder.
     assert summary["not_started"] == "sandbox" and summary["files"] == []
     assert [m["op"] for m in pc.asked if m["op"] not in ("sandbox.ensure", "folder.pick")] == []
+    # Promptly Desktop itself breaking on it is no different: the same sentence, its reason under Details.
+    pc.fail["sandbox.ensure"] = ("handler stopped unexpectedly", "failed")
+    broke = await _ask(client, user, thread, "And again")
+    t = await _settled(client, user, broke["id"])
+    assert t["summary"]["error"] == engine.SANDBOX_BROKEN and t["summary"]["error_detail"] == "handler stopped unexpectedly"
+    assert t["summary"]["not_started"] == "sandbox"
     # Any other answer to "start the sandbox" that is not a yes is shown the same way.
     pc.fail["sandbox.ensure"] = ("The engine is still starting.", "busy")
     again = await _ask(client, user, thread, "Again")

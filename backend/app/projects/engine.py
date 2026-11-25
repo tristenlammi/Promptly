@@ -621,7 +621,9 @@ SANDBOX_FAILED = "The sandbox on your computer couldn't do that. What was done s
 
 
 def _clean_words(text: Any) -> str:
-    return " ".join(str(text or "").split())[:300].rstrip(".")
+    """A runner's reason put inside a sentence the owner reads: secrets hidden first, then one line, then cut."""
+    hidden, _n = scrub.text(str(text or ""))
+    return " ".join(hidden.split())[:300].rstrip(".")
 
 
 async def _ask(
@@ -663,7 +665,8 @@ async def _ask(
     anything else is not done again: the agent is told its outcome isn't known."""
     ok, data = await _ask_once(run, op, args, request_id=request_id, timeout=timeout, replay_only=replay_only, stream=stream, sandbox=sandbox)
     code = None if ok else data.get("code")
-    if again and (code in ("paused", "halted", "engine", "no_sandbox") or (code == "failed" and op in READ_OPS)):
+    if again and (code in ("paused", "halted", "engine", "no_sandbox") or (code == "failed" and (op in READ_OPS or op == "sandbox.ensure"))):
+        # (Starting the sandbox does nothing twice, so it is asked afresh like a read.)
         ok, data = await _ask_once(run, op, args, timeout=timeout, stream=stream, sandbox=sandbox, say_as=request_id)
         code = None if ok else data.get("code")
     elif again and code == "failed":
@@ -695,6 +698,9 @@ async def _ask(
             raise _Fail(SANDBOX_BROKEN, detail=data.get("error"), sandbox=True)
         raise _Fail(SANDBOX_FAILED, detail=data.get("error"))
     if code == "failed":
+        if op == "sandbox.ensure":
+            # Any "no" to starting the sandbox reads the same way: one plain sentence, the reason under "Details".
+            raise _Fail(SANDBOX_BROKEN, detail=data.get("error"), sandbox=True)
         raise _Fail(f"Promptly Desktop on your computer ran into a problem doing that: {_clean_words(data.get('error')) or 'no reason was given'}. What was done so far is kept: press Continue to try again.")
     return ok, data
 

@@ -77,6 +77,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: switching Projects off, or an owner no longer being an admin, made every connected computer throw away its sign-in, so each had to be connected afresh. Computers are now told "not allowed right now", keep their sign-in, and connect by themselves once it is allowed again. Only removing a computer signs it out.
 - Projects: connecting the same computer again made a second computer and left its projects stuck on the old one. It is now recognised as the same computer (when Promptly Desktop sends its own id), keeps its projects, and the page says so before you allow it.
 - Projects: "the sandbox couldn't start" gave no reason, and the box under it wrongly said the computer was away. The turn now shows what your computer said went wrong, under "Details" (with anything that looks like a secret hidden), and the box says nothing was changed because the sandbox never started.
+- Projects: when Promptly Desktop itself broke while starting the sandbox, the turn showed a different sentence with no "Details". It now reads the same as any other sandbox that couldn't start, with the reason under "Details", and Continue asks the computer to start it afresh. A reason shown inside a failure sentence has anything that looks like a secret hidden.
 
 ## [0.55.0] - 2026-11-25
 
