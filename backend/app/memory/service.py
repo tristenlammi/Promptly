@@ -544,6 +544,7 @@ async def retrieve_relevant_memories(
             # return cfg.dim dimensions instead of their native 4096, which
             # would be rejected by the vector(cfg.dim) column.
             dimensions=cfg.dim,
+            bill_to=user_id,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("memory retrieval embed failed user=%s: %s", user_id, exc)
@@ -855,6 +856,7 @@ async def _nearest_similarity(
             model_id=cfg.model_id,
             texts=[cleaned],
             dimensions=cfg.dim,
+            bill_to=user_id,
         )
     except Exception:  # noqa: BLE001
         return 0.0
