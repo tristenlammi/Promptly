@@ -1,4 +1,4 @@
-"""Projects' tables (migration ``0488_projects``).
+"""Projects' tables (migrations ``0488_projects`` and ``0489_proj_agents``).
 
 Not kept on the server, ever: a path on the owner's computer (a folder is an
 opaque id the computer chose, plus the label it gave), file contents as such,
@@ -97,6 +97,62 @@ class ProjTurn(UUIDPKMixin, CreatedAtMixin, Base):
     resume_count: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The model this prompt runs on.
+    provider_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("model_providers.id", ondelete="SET NULL"), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The command that shows the work is right. The engine runs it, never the model.
+    check_command: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Why it is paused: "budget", "computer", "limit", "steps".
+    pause_reason: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # Set while a rewind has taken the folder back past this prompt.
+    rewind_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_rewinds.id", ondelete="SET NULL"), nullable=True)
+
+
+class _Owned(UUIDPKMixin, CreatedAtMixin):
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_projects.id", ondelete="CASCADE"), nullable=False)
+
+
+class ProjRewind(_Owned, Base):
+    """The folder was taken back to how it was before a prompt."""
+
+    __tablename__ = "proj_rewinds"
+
+    turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_turns.id", ondelete="CASCADE"), nullable=False)
+    checkpoint_before: Mapped[str] = mapped_column(String(64), nullable=False)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProjGate(_Owned, Base):
+    """A question a run stopped to ask its owner."""
+
+    __tablename__ = "proj_gates"
+
+    turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_turns.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending", server_default="pending")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProjDecision(_Owned, Base):
+    """One line of the project's decisions log."""
+
+    __tablename__ = "proj_decisions"
+
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    struck_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProjWork(_Owned, Base):
+    """One thing still to do in the project."""
+
+    __tablename__ = "proj_work"
+
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ProjStep(UUIDPKMixin, CreatedAtMixin, Base):
