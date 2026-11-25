@@ -117,6 +117,8 @@ def system_prompt(
 # How a message the owner sent while the run was going is put to the model.
 # It starts with "[Promptly" like every other line code adds to the history.
 STEER_PREFIX = "[Promptly: a new message from the owner, sent while you were working. It is the owner speaking. Take it into account from here on.]\n"
+# The same for a subagent given new instructions by the orchestrator.
+REBRIEF_PREFIX = "[Promptly: new instructions for this job from the orchestrator, sent while you were working. Take them into account from here on; keep the work you have done unless they say otherwise.]\n"
 
 
 def steers(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -181,7 +183,11 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
 
     results = {s["payload"].get("call_id"): s["payload"] for s in steps if s["kind"] == "result"}
     args_by_call = {s["payload"].get("call_id"): s["payload"].get("args") or {} for s in steps if s["kind"] == "tool"}
-    steer_text = {s["payload"].get("id"): str(s["payload"].get("text") or "") for s in steps if s["kind"] == "steer"}
+    steer_text = {
+        s["payload"].get("id"): (REBRIEF_PREFIX if s["payload"].get("from") == "orchestrator" else STEER_PREFIX) + str(s["payload"].get("text") or "")
+        for s in steps
+        if s["kind"] == "steer"
+    }
     for s in steps:
         kind, p = s["kind"], s["payload"]
         if kind == "model":
@@ -216,7 +222,7 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
             # Where the model first saw them: before the call that followed, never inside one.
             for sid in p.get("ids") or []:
                 if sid in steer_text:
-                    out.append({"role": "user", "content": STEER_PREFIX + steer_text[sid], "_keep": True})
+                    out.append({"role": "user", "content": steer_text[sid], "_keep": True})
         elif kind == "note" and p.get("to_model"):
             out.append({"role": "user", "content": f"[Promptly, not the owner] {p.get('tell') or p.get('text', '')}"})
         elif kind == "check_result" and p.get("to_model"):

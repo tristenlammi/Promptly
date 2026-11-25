@@ -275,7 +275,7 @@ def _adopt_model(turn: ProjTurn, project: ProjProject) -> None:
 async def get_turn(turn_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """A prompt, every step taken for it, and its summary (built by code)."""
     turn, _thread = await my_turn(db, user, turn_id)
-    steps = (await db.execute(select(ProjStep).where(ProjStep.turn_id == turn.id).order_by(ProjStep.seq))).scalars().all()
+    steps = (await db.execute(select(ProjStep).where(ProjStep.turn_id == turn.id, ProjStep.agent_id.is_(None)).order_by(ProjStep.seq))).scalars().all()
     return {**engine.turn_out(turn), "steps": [engine.step_out(s) for s in steps]}
 
 
@@ -426,7 +426,9 @@ async def project_history(project_id: str, user: User = Depends(require_projects
     if rows:
         sent = (
             await db.execute(
-                select(ProjStep).where(ProjStep.turn_id.in_([t.id for t, _ in rows]), ProjStep.kind.in_(("steer", "steer_read", "steer_end"))).order_by(ProjStep.seq)
+                select(ProjStep)
+                .where(ProjStep.turn_id.in_([t.id for t, _ in rows]), ProjStep.agent_id.is_(None), ProjStep.kind.in_(("steer", "steer_read", "steer_end")))
+                .order_by(ProjStep.seq)
             )
         ).scalars().all()
         for tid in {s.turn_id for s in sent}:
@@ -555,7 +557,8 @@ async def _snapshot(user_id: uuid.UUID, thread_id: uuid.UUID, after: tuple[int, 
         wanted = [t.id for t in turns if t.seq >= after[0]]
         steps: list[tuple[int, str, dict[str, Any]]] = []
         if wanted:
-            rows = (await db.execute(select(ProjStep).where(ProjStep.turn_id.in_(wanted)).order_by(ProjStep.created_at, ProjStep.seq))).scalars().all()
+            # The prompt's own steps. A subagent's are on its own stream (crew_router.py).
+            rows = (await db.execute(select(ProjStep).where(ProjStep.turn_id.in_(wanted), ProjStep.agent_id.is_(None)).order_by(ProjStep.created_at, ProjStep.seq))).scalars().all()
             for s in sorted(rows, key=lambda s: (seq_of[s.turn_id], s.seq)):
                 if (seq_of[s.turn_id], s.seq) > after:
                     steps.append((seq_of[s.turn_id], str(s.turn_id), engine.step_out(s)))
@@ -568,8 +571,14 @@ async def _snapshot(user_id: uuid.UUID, thread_id: uuid.UUID, after: tuple[int, 
             if gone is None:
                 runner = await db.get(ProjRunner, project.runner_id)
                 gone = runner.last_seen_at if runner is not None else None
+        from .crew_router import crew_of_turns
+
+        jobs, agents = await crew_of_turns(db, [t.id for t in turns][-50:])
         hello = {
             "ev": "hello",
+            # With a crew: every job of these prompts and every agent that worked one.
+            "jobs": jobs,
+            "agents": agents,
             "thread": str(thread_id),
             "project": str(project.id),
             "turns": [engine.turn_out(t) for t in turns],
@@ -646,6 +655,12 @@ async def _stream(request: Request, user_id: uuid.UUID, thread_id: uuid.UUID, af
                 continue
             turn_id = str(event.get("turn"))
             ev = event.get("ev")
+            if ev in ("job", "crew_agent"):
+                # A job changed state, or an agent's card did (what it is doing now, its cost).
+                yield _frame({k: v for k, v in event.items() if k not in ("type", "thread", "project")})
+                continue
+            if event.get("agent") is not None and ev != "spend":
+                continue  # a subagent's own steps and output: its page listens on its own stream
             if ev == "turn":
                 seq_of[turn_id] = event["state"]["seq"]
                 yield _frame({"ev": "turn", "turn": event["state"]})
@@ -667,7 +682,7 @@ async def _stream(request: Request, user_id: uuid.UUID, thread_id: uuid.UUID, af
                 have[turn_id] = step["seq"]
                 yield _frame({"ev": "step", "turn": turn_id, "step": step}, f"{seq_of.get(turn_id, 0)}.{step['seq']}")
             elif ev in ("out", "delta", "spend"):
-                yield _frame({k: v for k, v in event.items() if k not in ("type", "thread", "project")})
+                yield _frame({k: v for k, v in event.items() if k not in ("type", "thread", "project", "agent")})
     except asyncio.CancelledError:
         return
     finally:

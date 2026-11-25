@@ -248,14 +248,126 @@ class SetOpenWork(_ProjectTool):
     }
 
 
+# ------------------------------------------------------------------ the crew's tools
+#
+# With a crew the prompt's own agent (the orchestrator) only looks and
+# delegates. These are done on the server by ``crew.py``; none of them reaches
+# the computer by itself, and none lets an agent choose a model, widen its own
+# tools or touch the budget: a job names a ROLE, and code picks the model the
+# owner gave that role.
+
+_JOB_N = {"type": "integer", "minimum": 1, "description": "The job's number."}
+
+
+class StartJobs(_ProjectTool):
+    name = "start_jobs"
+    description = (
+        "Hand work to the crew: one job or several at once (they run side by side). Returns at once; call wait to hear how they go. "
+        "Each job names a role (builder: changes files and runs commands in its own copy of the project; scout: reads and reports, changes nothing; "
+        "adviser: reads the files you name and answers in words), a short title, a brief that stands on its own (the agent knows nothing else), "
+        "the files or folders that are its to change (give jobs that run together different files), and for a builder the check command that shows its work is right."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "jobs": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 6,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "role": {"type": "string", "enum": ["builder", "scout", "adviser"]},
+                        "title": {"type": "string", "minLength": 3, "maxLength": 120},
+                        "brief": {"type": "string", "minLength": 10, "maxLength": 12000},
+                        "files": {"type": "array", "maxItems": 40, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
+                        "check": {"type": "string", "maxLength": 2000, "description": "A builder's check command. Leave out to use the project's own."},
+                        "model": {
+                            "type": "string",
+                            "maxLength": 255,
+                            "description": "Optional: the id of one of the crew's models that has this role, exactly as the crew table gives it. Leave out and Promptly spreads the jobs across that role's models.",
+                        },
+                    },
+                    "required": ["role", "title", "brief"],
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": ["jobs"],
+        "additionalProperties": False,
+    }
+
+
+class Wait(_ProjectTool):
+    name = "wait"
+    description = (
+        "Wait until a job changes state (landed, sent back, failed, finished) or the owner sends a message, whichever is first. "
+        "Returns what changed and the table of jobs. Call it after start_jobs instead of looking again and again."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {"seconds": {"type": "integer", "minimum": 5, "maximum": 1800, "description": "The longest to wait. Default 600."}},
+        "additionalProperties": False,
+    }
+
+
+class JobResult(_ProjectTool):
+    name = "job_result"
+    description = "One job's record: its state, its check and how it ended, the files it changed, and what its agent wrote at the end."
+    parameters = {"type": "object", "properties": {"job": _JOB_N}, "required": ["job"], "additionalProperties": False}
+
+
+class StopJob(_ProjectTool):
+    name = "stop_job"
+    description = "Stop a job now. What it changed in its own copy is thrown away; nothing of it reaches the project folder."
+    parameters = {"type": "object", "properties": {"job": _JOB_N}, "required": ["job"], "additionalProperties": False}
+
+
+class RebriefJob(_ProjectTool):
+    name = "rebrief_job"
+    description = "Give a job that is still going new instructions. Its agent reads them before its next step and keeps its work so far."
+    parameters = {
+        "type": "object",
+        "properties": {"job": _JOB_N, "text": {"type": "string", "minLength": 3, "maxLength": 8000}},
+        "required": ["job", "text"],
+        "additionalProperties": False,
+    }
+
+
+class GiveVerdict(_ProjectTool):
+    name = "give_verdict"
+    description = "A reviewer's verdict on the work it was asked to look at: ok true or false, and a few plain sentences saying why."
+    parameters = {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "notes": {"type": "string", "minLength": 3, "maxLength": 4000}},
+        "required": ["ok", "notes"],
+        "additionalProperties": False,
+    }
+
+
 TOOLS: dict[str, _ProjectTool] = {
     t.name: t
-    for t in (ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork())
+    for t in (
+        ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), GiveVerdict(),
+    )
+}  # fmt: skip
+
+_LOOK = ("read_file", "read_files", "list_files", "search_files")
+# Who may use what. The lists are closed: a run is given one of them by code
+# when it starts and nothing a model says can change which.
+LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work")
+BY_ROLE: dict[str, tuple[str, ...]] = {
+    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job"),
+    "builder": (*_LOOK, "write_file", "edit_file", "run_command"),
+    "scout": _LOOK,
+    "reviewer": (*_LOOK, "give_verdict"),
+    "adviser": (),
 }
 
 
-def schemas() -> list[dict[str, Any]]:
-    return [t.to_openai_schema() for t in TOOLS.values()]
+def schemas(names: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
+    return [TOOLS[n].to_openai_schema() for n in (LONE if names is None else names)]
 
 
 @dataclass
@@ -268,11 +380,14 @@ class Parsed:
     code: str = "bad_call"
 
 
-def parse(name: str, raw_arguments: str) -> Parsed:
-    """A model's tool call, checked. Never raises."""
-    tool = TOOLS.get(name)
+def parse(name: str, raw_arguments: str, names: tuple[str, ...] | None = None) -> Parsed:
+    """A model's tool call, checked. Never raises. ``names``: the tools this
+    run may use (None: the lone agent's). A tool outside them does not exist
+    for it, whatever it is called."""
+    mine = LONE if names is None else names
+    tool = TOOLS.get(name) if name in mine else None
     if tool is None:
-        return Parsed(None, {}, f"There is no tool called {name[:60]!r}. The tools are: {', '.join(TOOLS)}.")
+        return Parsed(None, {}, f"There is no tool called {name[:60]!r}. The tools are: {', '.join(mine) or 'none: answer in words'}.")
     try:
         args = json.loads(raw_arguments or "{}")
     except (ValueError, TypeError):
@@ -333,4 +448,4 @@ def for_model(result: dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
 
-__all__ = ["TOOLS", "Parsed", "clip", "for_model", "parse", "schemas", "shape_result"]
+__all__ = ["BY_ROLE", "LONE", "TOOLS", "Parsed", "clip", "for_model", "parse", "schemas", "shape_result"]

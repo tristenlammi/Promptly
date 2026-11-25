@@ -67,6 +67,21 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("POST", "/turns/{u}/stop", None, 200, "object"),
     ("POST", "/turns/{u}/resume", None, 409, "object"),
     ("POST", "/gates/{g}/answer", {"approve": True, "budget_micros": 9_000_000}, 200, "object"),
+    # The crew (crew_router.py). {j} a landed job of that prompt, {a} the agent that worked it.
+    # A person's own counts per model: any admin gets their own, and none of the owner's.
+    ("GET", "/scores", None, 200, "list"),
+    ("GET", "/{p}/crew", None, 200, "object"),
+    ("GET", "/turns/{u}/jobs", None, 200, "object"),
+    ("GET", "/jobs/{j}", None, 200, "object"),
+    ("POST", "/jobs/{j}/stop", None, 200, "object"),
+    # It has ended, so there is nothing to give new instructions to.
+    ("POST", "/jobs/{j}/rebrief", {"text": "Do it another way"}, 409, "object"),
+    ("GET", "/agents/{a}", None, 200, "object"),
+    ("GET", "/agents/{a}/changes", None, 200, "object"),
+    ("GET", "/agents/{a}/events", None, None, "object"),
+    # Not a model of this project's crew.
+    ("POST", "/agents/{a}/handover", {"provider_id": "00000000-0000-4000-8000-000000000001", "model_id": "another"}, 422, "object"),
+    ("PUT", "/{p}/crew", {"members": []}, 200, "object"),
     ("POST", "/{p}/rewind", {"turn_id": "{u}"}, 409, "object"),
     ("POST", "/{p}/rewind/undo", None, 409, "object"),
     # Last: they take away what the rows above look at.
@@ -87,6 +102,8 @@ def _template(path: str) -> str:
         .replace("{p}", "{project_id}")
         .replace("{u}", "{turn_id}")
         .replace("{g}", "{gate_id}")
+        .replace("{j}", "{job_id}")
+        .replace("{a}", "{agent_id}")
         .replace("{d}", "{decision_id}")
         .replace("{t}", "{thread_id}")
         .replace("{r}", "{runner_id}")
@@ -123,7 +140,7 @@ async def _world(client, db, owner):
     assert (await client.post(f"{P}/runners/connect/code/{allowed['code']}/approve", headers=hdr(owner))).status_code == 200
     # The owner's pick-folder row needs a folder to be "chosen" on the computer.
     runner.picks.append(("notes", {}))
-    from app.projects.models import ProjDecision, ProjGate, ProjTurn
+    from app.projects.models import ProjAgent, ProjDecision, ProjGate, ProjJob, ProjTurn
 
     pid, tid = uuid.UUID(proj["id"]), uuid.UUID(thread["id"])
     turn = ProjTurn(thread_id=tid, seq=1, prompt="Add a readme", status="done", summary={"state": "not_checked", "files": []})
@@ -131,17 +148,21 @@ async def _world(client, db, owner):
     await db.flush()
     gate = ProjGate(user_id=owner.id, project_id=pid, turn_id=turn.id, kind="budget", payload={})
     decision = ProjDecision(user_id=owner.id, project_id=pid, seq=1, text="Use pnpm")
-    db.add_all([gate, decision])
+    job = ProjJob(user_id=owner.id, project_id=pid, turn_id=turn.id, seq=1, role="builder", title="Add the readme", brief="Write a readme.", state="landed", files_changed=[])
+    db.add_all([gate, decision, job])
+    await db.flush()
+    agent = ProjAgent(user_id=owner.id, project_id=pid, turn_id=turn.id, job_id=job.id, role="builder", model_id="some-model", brief="Write a readme.", state="done")
+    db.add(agent)
     await db.commit()
     ids = {
         "p": proj["id"], "t": thread["id"], "r": runner.runner_id, "f": proj["folder"]["id"], "c": waiting["code"], "mine": allowed["code"],
-        "u": str(turn.id), "g": str(gate.id), "d": str(decision.id),
+        "u": str(turn.id), "g": str(gate.id), "d": str(decision.id), "j": str(job.id), "a": str(agent.id),
     }  # fmt: skip
     return runner, ids
 
 
 def _mentions(response, ids: dict[str, str]) -> bool:
-    return any(ids[k] in response.text for k in ("p", "t", "r", "f", "u", "g", "d"))
+    return any(ids[k] in response.text for k in ("p", "t", "r", "f", "u", "g", "d", "j", "a"))
 
 
 # ------------------------------------------------------------------ the table is complete
@@ -234,7 +255,7 @@ async def test_another_admin_gets_404_and_never_sees_it_in_a_list(user, client, 
         r = await _call(client, other, method, path, body, ids)
         if kind == "list":
             assert r.status_code == 200, (method, path, r.status_code)
-            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"}, (method, path, r.text)
+            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"} or r.json().get("scores") == [], (method, path, r.text)
         else:
             assert r.status_code == 404, (method, path, r.status_code)
         assert not _mentions(r, ids), (method, path)

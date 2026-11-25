@@ -69,6 +69,8 @@ def summarise(
     cost_micros: int | None,
     model: str | None,
     error: str | None = None,
+    jobs: list[dict[str, Any]] | None = None,
+    by_model: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The summary stored on the turn. ``steps`` as ``{"kind", "payload"}``.
     ``files`` is None when the computer couldn't be asked what changed."""
@@ -136,6 +138,22 @@ def summarise(
             out["flags"].append({"code": "changed_check_files", "files": hit})
         if any(str(f.get("path")) == "PROMPTLY.md" for f in files):
             out["flags"].append({"code": "changed_rules"})
+    if jobs is not None:
+        # With a crew: one record per job, as code kept it (state, check, files,
+        # models, cost), and what each model used. The orchestrator's own words
+        # are ``words`` above and are shown apart from these.
+        out["jobs"] = jobs
+        mine = {
+            "provider_id": None,
+            "model_id": model,
+            "role": "orchestrator",
+            "input": out["tokens"]["input"],
+            "output": out["tokens"]["output"],
+            "cost_micros": sum(int((m.get("usage") or {}).get("cost_micros") or 0) for m in models),
+            "agents": 1,
+        }
+        out["by_model"] = [mine, *(by_model or [])]
+        out["tokens"] = {k: sum(int(r.get(k) or 0) for r in out["by_model"]) for k in ("input", "output")}
     if error:
         out["error"] = error
     return out
@@ -149,6 +167,11 @@ def outcome_line(summary: dict[str, Any] | None, status: str) -> str:
         return "This run did not finish."
     n = len(summary.get("files") or [])
     state = summary.get("state")
+    jobs = summary.get("jobs") or []
+    if jobs:
+        said = ", ".join(f"job {j.get('n')} ({j.get('role')}: {str(j.get('title'))[:60]}) {str(j.get('state')).replace('_', ' ')}" for j in jobs[:20])
+        whole = {"checked": "the project's check passed", "check_failed": "the project's check did NOT pass", "not_checked": "the folder as a whole was not checked"}.get(state, "")
+        return f"Finished: {n} file{'s' if n != 1 else ''} changed; {said}; {whole}."
     said = {"checked": "the check passed", "check_failed": "the check did NOT pass", "not_checked": "it was not checked"}.get(state, "")
     return f"Finished: {n} file{'s' if n != 1 else ''} changed; {said}."
 

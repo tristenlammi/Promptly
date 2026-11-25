@@ -173,7 +173,11 @@ from app.feedback.models import FeedbackMessage  # noqa: F401
 from app.home.models import Home, HomeBox, HomeLayout, HomeMember  # noqa: F401
 # Projects: paired computers, projects, threads, turns, steps (0488).
 from app.projects.models import (  # noqa: F401
+    ProjAgent,
     ProjConnect,
+    ProjCrew,
+    ProjJob,
+    ProjModelCheck,
     ProjProject,
     ProjRunner,
     ProjStep,

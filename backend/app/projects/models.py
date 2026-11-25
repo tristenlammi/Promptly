@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, SmallInteger, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, SmallInteger, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -161,7 +161,107 @@ class ProjStep(UUIDPKMixin, CreatedAtMixin, Base):
     __tablename__ = "proj_steps"
 
     turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_turns.id", ondelete="CASCADE"), nullable=False)
+    # The subagent that took this step. None: the prompt's own agent (the
+    # lone agent, or the orchestrator). ``seq`` counts per prompt for those
+    # and per agent for the rest.
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_agents.id", ondelete="CASCADE"), nullable=True)
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(24), nullable=False)
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+
+
+# ------------------------------------------------------------------ the crew (0491)
+
+ROLES = ("orchestrator", "builder", "scout", "reviewer", "adviser")
+# Roles whose agent must be able to call tools. An adviser only writes words.
+TOOL_ROLES = ("orchestrator", "builder", "scout", "reviewer")
+JOB_STATES = ("waiting", "running", "checked", "landing", "landed", "sent_back", "done", "failed", "stopped")
+# A job in one of these is over: nothing more will happen to it by itself.
+JOB_ENDED = ("landed", "done", "failed", "stopped")
+AGENT_STATES = ("waiting", "running", "paused", "interrupted", "done", "failed", "stopped", "handed_over")
+AGENT_ENDED = ("done", "failed", "stopped", "handed_over")
+
+
+class ProjCrew(_Owned, Base):
+    """One model the project may use, and as what."""
+
+    __tablename__ = "proj_crew"
+
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    rank: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    provider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("model_providers.id", ondelete="CASCADE"), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
+class ProjModelCheck(UUIDPKMixin, CreatedAtMixin, Base):
+    """Whether a model, asked to call one harmless tool, did. Per owner."""
+
+    __tablename__ = "proj_model_checks"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    provider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("model_providers.id", ondelete="CASCADE"), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    detail: Mapped[str] = mapped_column(String(24), nullable=False, default="", server_default="")
+
+
+class ProjJob(_Owned, Base):
+    """What an agent was asked to do for a prompt. Its state is set by code only."""
+
+    __tablename__ = "proj_jobs"
+
+    turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_turns.id", ondelete="CASCADE"), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    brief: Mapped[str] = mapped_column(Text, nullable=False)
+    files: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    check_command: Mapped[str | None] = mapped_column(Text, nullable=True)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting", server_default="waiting")
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    check: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    check_rounds: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    sent_back: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    handovers: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    malformed: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    rebriefed: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    stopped_by: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    files_changed: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)
+    base_checkpoint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    landed_checkpoint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    landed_tree: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    review: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    report: Mapped[str | None] = mapped_column(Text, nullable=True)
+    clean: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Every change of state with its time: [{"at", "state", "why"?}]. For the run timeline.
+    timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProjAgent(_Owned, Base):
+    """One subagent run: a model working on a job."""
+
+    __tablename__ = "proj_agents"
+
+    turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_turns.id", ondelete="CASCADE"), nullable=False)
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_jobs.id", ondelete="CASCADE"), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    provider_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("model_providers.id", ondelete="SET NULL"), nullable=True)
+    model_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    brief: Mapped[str] = mapped_column(Text, nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting", server_default="waiting")
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    copy_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sandbox: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    direct: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    cost_micros: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    model_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    now: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
+    handover_from: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

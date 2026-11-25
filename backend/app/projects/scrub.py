@@ -39,7 +39,7 @@ from typing import Any
 
 MARK = "[secret hidden]"
 # Ops whose answers carry file content or program output.
-OPS = frozenset({"fs.read", "fs.read_many", "fs.search", "proc.run", "check.run", "view.file", "cp.diff"})
+OPS = frozenset({"fs.read", "fs.read_many", "fs.search", "proc.run", "check.run", "view.file", "cp.diff", "copy.diff", "copy.rebase"})
 
 _KEY_BLOCK = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.S)
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")

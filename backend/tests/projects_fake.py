@@ -39,6 +39,7 @@ OPS = frozenset(
     {
         "sandbox.ensure", "fs.read", "fs.read_many", "fs.list_tree", "fs.search", "fs.write", "fs.edit",
         "proc.run", "check.run", "cp.take", "cp.list", "cp.diff", "cp.restore", "view.tree", "view.file",
+        "copy.create", "copy.diff", "copy.rebase", "copy.land", "copy.drop",
     }
 )  # fmt: skip
 
@@ -128,6 +129,8 @@ class Command:
     writes: dict[str, str] = field(default_factory=dict)
     # It ran out of time: no exit code, ``timed_out`` true.
     times_out: bool = False
+    # The exit code worked out from the files it ran on (``exit_from(files) -> int``).
+    exit_from: Any = None
 
 
 @dataclass
@@ -161,6 +164,8 @@ class FakeRunner:
         self.fail_once: dict[str, list[tuple[str, str]]] = {}
         # Request ids of commands that really ran to their end (each once).
         self.ran: list[str] = []
+        # Copies landed in a folder, in the order they landed.
+        self.landed: list[str] = []
         self.asked: list[dict[str, Any]] = []
         self.heard: list[dict[str, Any]] = []
         self._running: dict[str, _Running] = {}
@@ -418,6 +423,28 @@ class FakeRunner:
         return out
 
     @staticmethod
+    def merge3(base: str | None, mine: str | None, theirs: str | None) -> tuple[bool, str | None]:
+        """One file, three ways. ``(clean, text)``; text None: the file is gone.
+        Not clean: both sides changed the same (or touching) lines."""
+        if mine == base:
+            return True, theirs
+        if theirs == base or mine == theirs:
+            return True, mine
+        if base is None or mine is None or theirs is None:
+            return False, theirs
+        b, m, t = base.splitlines(True), mine.splitlines(True), theirs.splitlines(True)
+        ours = [(i1, i2, m[j1:j2]) for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=b, b=m, autojunk=False).get_opcodes() if tag != "equal"]
+        other = [(i1, i2, t[j1:j2]) for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=b, b=t, autojunk=False).get_opcodes() if tag != "equal"]
+        for a1, a2, _ in ours:
+            for c1, c2, _ in other:
+                if a1 <= c2 and c1 <= a2:
+                    return False, theirs
+        out = list(b)
+        for i1, i2, new in sorted(ours + other, key=lambda e: e[0], reverse=True):
+            out[i1:i2] = new
+        return True, "".join(out)
+
+    @staticmethod
     def head_tail(text: str, head: int, tail: int) -> dict[str, Any]:
         if len(text) <= head + tail:
             return {"head": text, "tail": "", "dropped_chars": 0}
@@ -475,10 +502,24 @@ class FakeRunner:
             return
         files: dict[str, str] = folder["files"]
         cps: dict[str, dict[str, Any]] = folder.setdefault("checkpoints", {})
+        copies: dict[str, dict[str, Any]] = folder.setdefault("copies", {})
         path = str(args.get("path", ""))
 
         async def no(error: str, code: str) -> None:
             await self._finish(rid, ok=False, error=error, code=code)
+
+        # An agent op names the sandbox it runs in: the folder's own, or a copy's.
+        where = str(msg.get("sandbox") or "")
+        if where.startswith("sandbox_c_"):
+            mine = copies.get(where[len("sandbox_c_") :])
+            if mine is None:
+                await no("That copy's sandbox is gone.", "sandbox_gone")
+                return
+            files = mine["files"]
+            folder = mine  # a command's writes land in the copy
+        if op.startswith("copy."):
+            await self._copy(rid, op, args, folder, cps, copies, no)
+            return
 
         if op == "sandbox.ensure":
             await self._finish(rid, ok=True, data={"sandbox": "sandbox_" + str(msg.get("folder"))[:16], "status": "ready"})
@@ -540,7 +581,8 @@ class FakeRunner:
                 if how == "cancelled":
                     await no("Stopped.", "cancelled")
                     return
-                data = {"exit": None if script.times_out else script.exit, "timed_out": script.times_out, "duration_ms": 5}
+                code = script.exit_from(files) if script.exit_from is not None else script.exit
+                data = {"exit": None if script.times_out else code, "timed_out": script.times_out, "duration_ms": 5}
             if op == "proc.run":
                 data.update(self.head_tail(said, int(args.get("head_chars") or 4000), int(args.get("tail_chars") or 12000)))
             else:
@@ -579,6 +621,71 @@ class FakeRunner:
                 files.clear()
                 files.update(cp["files"])
                 await self._finish(rid, ok=True, data={"restored": n, "tree": self.tree_hash(files), "not_restored": []})
+
+    async def _copy(self, rid: str, op: str, args: dict[str, Any], folder: dict[str, Any], cps: dict[str, Any], copies: dict[str, Any], no: Any) -> None:
+        """Copies of the project and landing (the contract's "Additions (2026-11-25, copies)")."""
+        files: dict[str, str] = folder["files"]
+        if op == "copy.create":
+            cp = cps.get(str(args.get("from")))
+            if cp is None:
+                await no("That saved point isn't on this computer any more.", "no_checkpoint")
+                return
+            cid = "cpy_" + uuid.uuid4().hex[:20]
+            copies[cid] = {"files": dict(cp["files"]), "base": dict(cp["files"]), "base_id": str(args.get("from"))}
+            await self._finish(rid, ok=True, data={"copy": cid, "sandbox": "sandbox_c_" + cid, "base": str(args.get("from")), "tree": self.tree_hash(cp["files"])})
+            return
+        mine = copies.get(str(args.get("copy")))
+        if mine is None:
+            await no("That copy isn't on this computer any more.", "no_copy")
+            return
+        if op == "copy.drop":
+            copies.pop(str(args.get("copy")), None)
+            await self._finish(rid, ok=True, data={"dropped": True})
+        elif op == "copy.diff":
+            path = str(args.get("path") or "")
+            if path:
+                old, new = mine["base"].get(path), mine["files"].get(path)
+                patch = "".join(difflib.unified_diff((old or "").splitlines(True), (new or "").splitlines(True), "before/" + path, "after/" + path))
+                limit = int(args.get("max_chars") or 60_000)
+                change = "same" if old == new else "added" if old is None else "deleted" if new is None else "modified"
+                await self._finish(rid, ok=True, data={"path": path, "change": change, "patch": patch[:limit], "truncated": len(patch) > limit})
+            else:
+                changed = self._diff(mine["base"], mine["files"])
+                limit = int(args.get("max_files") or 500)
+                await self._finish(rid, ok=True, data={"files": changed[:limit], "truncated": len(changed) > limit})
+        elif op == "copy.rebase":
+            onto = cps.get(str(args.get("onto")))
+            if onto is None:
+                await no("That saved point isn't on this computer any more.", "no_checkpoint")
+                return
+            before = dict(mine["files"])
+            out: dict[str, str] = {}
+            conflicts = []
+            for path in sorted(set(mine["base"]) | set(mine["files"]) | set(onto["files"])):
+                clean, text = self.merge3(mine["base"].get(path), mine["files"].get(path), onto["files"].get(path))
+                if not clean:
+                    old, new = mine["base"].get(path), mine["files"].get(path)
+                    patch = "".join(difflib.unified_diff((old or "").splitlines(True), (new or "").splitlines(True), "before/" + path, "after/" + path))
+                    conflicts.append({"path": path, "patch": patch[:60_000]})
+                if text is not None:
+                    out[path] = text
+            mine["files"].clear()
+            mine["files"].update(out)
+            mine["base"], mine["base_id"] = dict(onto["files"]), str(args.get("onto"))
+            await self._finish(rid, ok=True, data={"tree": self.tree_hash(out), "base": mine["base_id"], "changed": out != before, "conflicts": conflicts})
+        elif op == "copy.land":
+            if self.tree_hash(files) != args.get("onto_tree"):
+                await no("The folder changed while this was being landed. Nothing was written.", "changed")
+            elif args.get("tree") and self.tree_hash(mine["files"]) != args["tree"]:
+                await no("The copy changed after its check ran. Nothing was written.", "changed")
+            else:
+                n = len(self._diff(files, mine["files"]))
+                files.clear()
+                files.update(mine["files"])
+                cid = "cp_" + uuid.uuid4().hex[:24]
+                cps[cid] = {"files": dict(files), "label": "Landed", "at": len(cps) + 1}
+                self.landed.append(str(args.get("copy")))
+                await self._finish(rid, ok=True, data={"tree": self.tree_hash(files), "checkpoint": cid, "files": n})
 
     async def _replay(self, rid: str, after: int) -> None:
         box = self.outbox[rid]

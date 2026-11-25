@@ -878,12 +878,14 @@ from app.projects.admin_router import router as projects_admin_router  # noqa: E
 from app.projects.router import open_router as projects_open_router  # noqa: E402
 from app.projects.router import router as projects_router  # noqa: E402
 from app.projects.runs_router import router as projects_runs_router  # noqa: E402
+from app.projects.crew_router import router as projects_crew_router  # noqa: E402
 from app.projects.runner_router import pc as projects_pc_router  # noqa: E402
 from app.projects.runner_router import router as projects_runner_router  # noqa: E402
 
 app.include_router(projects_open_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_pc_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_runner_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_crew_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_runs_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_admin_router, prefix="/api/admin/projects", tags=["projects"])

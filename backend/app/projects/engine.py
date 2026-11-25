@@ -125,6 +125,11 @@ class _Fail(Exception):
     """The run can't go on. The words are for the owner."""
 
 
+class _Busy(_Fail):
+    """The AI service kept failing after every retry (overloaded, rate limited).
+    A subagent whose role has a fallback model is handed over to it."""
+
+
 @dataclass
 class Run:
     turn_id: uuid.UUID
@@ -151,6 +156,25 @@ class Run:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     # Nothing more is written by this run: a message that arrives now is not its.
     closed: bool = False
+    # ---- the crew (``crew.py``). All None/False for a project with no crew.
+    # A subagent's run: its row and its job. None: the prompt's own run.
+    agent_id: uuid.UUID | None = None
+    job_id: uuid.UUID | None = None
+    # "orchestrator", or a subagent's role. None: the lone agent.
+    role: str | None = None
+    # The tools this run may use. None: the lone agent's (all the folder tools).
+    tool_names: tuple[str, ...] | None = None
+    # The copy a builder works in. Its sandbox is ``sandbox``.
+    copy_id: str | None = None
+    # Builds this run's system prompt from the rules file's text. None: the lone agent's.
+    pinned: Any = None
+    # ``stop`` was set because the prompt is pausing (not by Stop): the agent is left to be carried on.
+    halting: bool = False
+    stopped_by: str | None = None
+    # ``stop`` was set to hand the job to this (provider id, model id).
+    handing: tuple[uuid.UUID, str] | None = None
+    # A reviewer's verdict, once it has given one.
+    verdict: dict[str, Any] | None = None
 
 
 _runs: dict[uuid.UUID, Run] = {}
@@ -162,6 +186,9 @@ def reset() -> None:
         if run.task is not None:
             run.task.cancel()
     _runs.clear()
+    from . import crew
+
+    crew.reset()
 
 
 def running(turn_id: uuid.UUID) -> bool:
@@ -220,7 +247,8 @@ def step_out(s: ProjStep) -> dict[str, Any]:
 
 
 def _say(run: Run, ev: str, **data: Any) -> None:
-    events.publish(run.user_id, {"type": "proj", "project": str(run.project_id), "thread": str(run.thread_id), "turn": str(run.turn_id), "ev": ev, **data})
+    who = {"agent": str(run.agent_id)} if run.agent_id is not None else {}
+    events.publish(run.user_id, {"type": "proj", "project": str(run.project_id), "thread": str(run.thread_id), "turn": str(run.turn_id), **who, "ev": ev, **data})
 
 
 async def _step(run: Run, kind: str, payload: dict[str, Any], request_id: str | None = None, *, also: Any = None) -> dict[str, Any]:
@@ -234,7 +262,7 @@ async def _step_locked(run: Run, kind: str, payload: dict[str, Any], request_id:
     from app.database import SessionLocal
 
     async with SessionLocal() as db:
-        row = ProjStep(turn_id=run.turn_id, seq=run.seq + 1, kind=kind, request_id=request_id, payload=payload)
+        row = ProjStep(turn_id=run.turn_id, agent_id=run.agent_id, seq=run.seq + 1, kind=kind, request_id=request_id, payload=payload)
         db.add(row)
         if also is not None:
             await also(db)
@@ -368,7 +396,7 @@ async def _wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
                     if turn.resume_count >= MAX_AUTO_RESUMES:
                         # Said once; after that it waits for the owner.
                         turn.pause_reason = "resume_limit"
-                        seq = (await db.scalar(select(func.max(ProjStep.seq)).where(ProjStep.turn_id == turn.id))) or 0
+                        seq = (await db.scalar(select(func.max(ProjStep.seq)).where(ProjStep.turn_id == turn.id, ProjStep.agent_id.is_(None)))) or 0
                         db.add(
                             ProjStep(
                                 turn_id=turn.id,
@@ -395,12 +423,17 @@ async def _wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
 async def _main(run: Run, *, resume: bool, why: str) -> None:
     status, error = "failed", None
     try:
+        from . import crew
+
         try:
             await _drive(run, resume=resume, why=why)
             status = "done"
         except _Stopped:
             status = "stopped"
         except _Pause as p:
+            await crew.halt(run, stopped=False)
+            if p.reason == "budget" and run.role == "orchestrator":
+                await _budget_gate(run, None)
             await _step(run, "note", {"code": f"paused_{p.reason}", "text": p.text, **({"why": p.why} if p.why else {})})
             await _set_turn(run, status="paused", pause_reason=p.reason)
             return
@@ -414,6 +447,8 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
             logger.error("project turn %s failed: %s", run.turn_id, type(e).__name__)
             error = "Something went wrong on the server while working on this. What was done so far is kept: press Continue to try again."
         try:
+            # Its agents end with it: stopped by Stop, left to be carried on otherwise.
+            await crew.halt(run, stopped=status == "stopped")
             await _finish(run, status, error)
         except Exception as e:  # noqa: BLE001
             logger.error("closing project turn %s failed: %s", run.turn_id, type(e).__name__)
@@ -421,6 +456,9 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
         run.closed = True
         run.ready.set()
         _runs.pop(run.turn_id, None)
+        from . import crew
+
+        crew.forget(run.turn_id)
 
 
 async def _race(run: Run, coro: Any) -> Any:
@@ -456,6 +494,8 @@ class _Ctx:
     # The most the model may write in one reply, and whether its catalog said so.
     out_limit: int = spend.DEFAULT_OUTPUT_TOKENS
     limit_known: bool = False
+    # The model this run is on (a subagent's own; otherwise the prompt's).
+    model_id: str = ""
 
 
 async def _load(run: Run) -> _Ctx:
@@ -471,7 +511,7 @@ async def _load(run: Run) -> _Ctx:
         turn = await db.get(ProjTurn, run.turn_id)
         # First of all: where the stored steps end, so whatever is written
         # next (even "this can't start") gets the right number.
-        steps = (await db.execute(select(ProjStep).where(ProjStep.turn_id == run.turn_id).order_by(ProjStep.seq))).scalars().all()
+        steps = (await db.execute(select(ProjStep).where(ProjStep.turn_id == run.turn_id, ProjStep.agent_id.is_(None)).order_by(ProjStep.seq))).scalars().all()
         run.steps = [{"kind": s.kind, "payload": s.payload, "request_id": s.request_id} for s in steps]
         run.seq = steps[-1].seq if steps else 0
         run.ready.set()
@@ -512,7 +552,9 @@ async def _load(run: Run) -> _Ctx:
         if earlier:
             rows = (
                 await db.execute(
-                    select(ProjStep).where(ProjStep.turn_id.in_([t.id for t in earlier]), ProjStep.kind.in_(("steer", "steer_read"))).order_by(ProjStep.seq)
+                    select(ProjStep)
+                    .where(ProjStep.turn_id.in_([t.id for t in earlier]), ProjStep.agent_id.is_(None), ProjStep.kind.in_(("steer", "steer_read")))
+                    .order_by(ProjStep.seq)
                 )
             ).scalars().all()
             for tid in {r.turn_id for r in rows}:
@@ -531,7 +573,7 @@ async def _load(run: Run) -> _Ctx:
     run.runner_id, run.folder_id = project.runner_id, project.folder_id
     window = found.context_window or _known_context_window(provider.type, turn.model_id)
     limit, known = spend.output_limit(provider, turn.model_id, window)
-    return _Ctx(turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior, out_limit=limit, limit_known=known)
+    return _Ctx(turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior, out_limit=limit, limit_known=known, model_id=turn.model_id)
 
 
 # Agent ops that only look: safe to ask again, and to ask several at once.
@@ -616,6 +658,9 @@ async def _ask(
 
 
 async def _ensure_sandbox(run: Run) -> None:
+    if run.copy_id is not None:
+        # A copy's sandbox is made with the copy. If it is gone, so is the copy.
+        raise _Fail("The copy this agent was working in is gone from your computer, so its work can't go on. Its job can be started again.")
     ok, got = await _ask(run, "sandbox.ensure", {}, timeout=300, sandbox=False)
     if not ok:
         raise _Fail(SANDBOX_BROKEN)
@@ -718,6 +763,8 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
 
     ok, got = await _ask(run, "fs.read", {"path": memory.RULES_FILE, "max_chars": memory.MAX_RULES_CHARS + 200}, timeout=30)
     rules = got.get("text") if ok and isinstance(got.get("text"), str) else None
+    if run.pinned is not None:
+        return await run.pinned(rules)
     async with SessionLocal() as db:
         decisions = [
             (d.seq, d.text)
@@ -735,23 +782,30 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
 async def _budget_gate(run: Run, e: Any) -> None:
     from app.database import SessionLocal
 
+    if run.agent_id is not None:
+        return  # a subagent met the budget: the prompt itself pauses and asks, once
     async with SessionLocal() as db:
         gate = (
             await db.execute(select(ProjGate).where(ProjGate.turn_id == run.turn_id, ProjGate.kind == "budget", ProjGate.status == "pending"))
         ).scalars().first()
         if gate is None:
-            gate = ProjGate(
-                user_id=run.user_id,
-                project_id=run.project_id,
-                turn_id=run.turn_id,
-                kind="budget",
-                payload={"budget_micros": e.limit, "spent_micros": e.used, "held_micros": e.held, "needed_micros": e.needed},
-            )
+            if e is None:
+                from app.billing.budget import project_spent_micros
+
+                project = await db.get(ProjProject, run.project_id)
+                payload = {"budget_micros": project.budget_micros if project else 0, "spent_micros": await project_spent_micros(db, run.project_id), "held_micros": 0, "needed_micros": None}
+            else:
+                payload = {"budget_micros": e.limit, "spent_micros": e.used, "held_micros": e.held, "needed_micros": e.needed}
+            gate = ProjGate(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, kind="budget", payload=payload)
             db.add(gate)
             await db.commit()
             await db.refresh(gate)
+            made = True
+        else:
+            made = False
         gid, payload = str(gate.id), dict(gate.payload)
-    await _step(run, "gate", {"gate_id": gid, "kind": "budget", **payload})
+    if made:
+        await _step(run, "gate", {"gate_id": gid, "kind": "budget", **payload})
 
 
 async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
@@ -769,7 +823,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
         model_router,
     )
 
-    schema = tools.schemas()
+    schema = tools.schemas(run.tool_names)
     wire = memory.for_wire(messages)
     estimate = _approx_tokens(_prompt_chars(wire, system, schema))
 
@@ -783,12 +837,12 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
         run.live_text = ""
         async for ev in model_router.stream_chat_events(
             provider=ctx.provider,
-            model_id=ctx.turn.model_id,
+            model_id=ctx.model_id,
             messages=wire,
             system=system,
             temperature=0.2,
             max_tokens=ctx.out_limit,
-            tools=schema,
+            tools=schema or None,
             include_usage=True,
             source="project",
             bill_to=run.user_id,
@@ -836,7 +890,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
             hold = await spend.reserve(
                 user=ctx.user,
                 provider=ctx.provider,
-                model_id=ctx.turn.model_id,
+                model_id=ctx.model_id,
                 input_tokens=estimate,
                 out_limit=ctx.out_limit,
                 project_id=run.project_id,
@@ -854,7 +908,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
             # What it really cost against what was held for it. Running past
             # the hold is allowed (the call is finished and recorded in full);
             # it is written down, and it can only ever be this one call's.
-            cost = await spend.call_cost(ctx.provider, ctx.turn.model_id, int(reply["usage"].get("input") or 0), int(reply["usage"].get("output") or 0))
+            cost = await spend.call_cost(ctx.provider, ctx.model_id, int(reply["usage"].get("input") or 0), int(reply["usage"].get("output") or 0))
             reply["usage"]["hold_micros"] = hold.amount_micros
             if cost is not None:
                 reply["usage"]["cost_micros"] = cost
@@ -873,7 +927,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
             if code in (400, 404, 422):
                 raise _Fail("The AI service didn't accept the request for this model. Try another model, or ask an admin to check it.") from e
             if attempt == tries - 1:
-                raise _Fail(BUSY_PROVIDER) from e
+                raise _Busy(BUSY_PROVIDER) from e
             pause = min(MAX_RETRY_WAIT_S, max(BACKOFF_S[attempt], float(e.retry_after or 0)))
             await _step(
                 run,
@@ -884,7 +938,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
         finally:
             run.live_text = ""
             await asyncio.shield(budget.release(hold))
-    raise _Fail(BUSY_PROVIDER)
+    raise _Busy(BUSY_PROVIDER)
 
 
 async def _budget_now(run: Run) -> int:
@@ -944,7 +998,7 @@ async def _set_work(run: Run, args: dict[str, Any], done: dict[str, Any]) -> Any
 
 async def _announce(run: Run, call: dict[str, Any]) -> str:
     """Write a tool call down, under the id the computer will be asked with. That id."""
-    parsed = tools.parse(call["name"], call.get("arguments") or "{}")
+    parsed = tools.parse(call["name"], call.get("arguments") or "{}", run.tool_names)
     rid = uuid.uuid4().hex
     shown = tools._clip_deep(parsed.args, 4000)
     await _step(run, "tool", {"call_id": call["id"], "name": call["name"][:60], "args": shown, "op": parsed.tool.op if parsed.tool else None}, rid)
@@ -981,7 +1035,7 @@ async def _do_calls(run: Run, calls: list[dict[str, Any]]) -> None:
 
 async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = None, replay: bool = False) -> None:
     """One tool call of the model's: written down, done, its answer written down."""
-    parsed = tools.parse(call["name"], call.get("arguments") or "{}")
+    parsed = tools.parse(call["name"], call.get("arguments") or "{}", run.tool_names)
     tool = parsed.tool
     rid = request_id or await _announce(run, call)
     base: dict[str, Any] = {"call_id": call["id"], "name": call["name"][:60]}
@@ -990,6 +1044,17 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         return
     if tool.name == "run_command":
         base["args"] = {"command": str(parsed.args.get("command", ""))[:300]}
+    if tool.op is None and tool.name not in ("record_decision", "set_open_work"):
+        # The crew's own tools (start_jobs, wait, ...): done on the server by ``crew.py``.
+        from . import crew
+
+        try:
+            answer = await crew.do_tool(run, tool.name, parsed.args)
+        except _Stopped:
+            await _step(run, "result", {**base, "ok": False, "error": "Stopped by the owner.", "code": "cancelled"}, rid)
+            raise
+        await _step(run, "result", {**base, **answer}, rid)
+        return
     if tool.op is None:
         done: dict[str, Any] = {}
         write = await (_record_decision(run, parsed.args["text"], done) if tool.name == "record_decision" else _set_work(run, parsed.args, done))
@@ -1013,7 +1078,8 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
     try:
         ok, data = await _ask(run, tool.op, args, request_id=rid, timeout=timeout, stream=stream, replay_only=replay and stream, again=replay)
     except _Stopped:
-        await _step(run, "result", {**base, "ok": False, "error": "Stopped by the owner.", "code": "cancelled"}, rid)
+        why = "The work was paused before this finished. Whether it was done is not known: check before going on." if run.halting or run.handing else "Stopped by the owner."
+        await _step(run, "result", {**base, "ok": False, "error": why, "code": "cancelled"}, rid)
         raise
     if not ok and replay and data.get("code") == "unknown":
         data = {
@@ -1069,6 +1135,10 @@ async def _run_check(run: Run, commands: list[str], attempt: int) -> dict[str, A
 
 async def _drive(run: Run, *, resume: bool, why: str) -> None:
     ctx = await _load(run)
+    from . import crew
+
+    # With a crew the prompt's own agent is the orchestrator: it looks and delegates.
+    with_crew = await crew.adopt(run, ctx)
     await _set_turn(run, status="running", pause_reason=None)
     if resume:
         said = {
@@ -1089,16 +1159,12 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
         await _set_turn(run, checkpoint=ctx.turn.checkpoint)
         await _step(run, "checkpoint", {"id": ctx.turn.checkpoint, "tree": got.get("tree"), "label": "before", "spent_before_micros": await _spent(run.project_id)})
 
-    # A tool call written down but never answered (the server stopped, or the
-    # computer went away): asked again under the same id, so it is done once.
-    answered = {s["payload"].get("call_id") for s in run.steps if s["kind"] == "result"}
-    waiting = {s["payload"].get("call_id"): s["request_id"] for s in run.steps if s["kind"] == "tool"}
-    for s in list(run.steps):
-        if s["kind"] != "model":
-            continue
-        for call in s["payload"].get("calls") or []:
-            if call["id"] not in answered:
-                await _do_call(run, call, request_id=waiting.get(call["id"]), replay=True)
+    await _answer_unanswered(run)
+
+    if with_crew:
+        # Agents that were working when the prompt last stopped going (a
+        # restart, a pause, the budget) carry on from their own step logs.
+        await crew.carry_on(run)
 
     steps_this_go = 0
     while True:
@@ -1108,11 +1174,13 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
         if what == "model":
             if run.stop.is_set():
                 raise _Stopped()
+            if with_crew:
+                crew.raise_if_paused(run)
             # No fixed number of steps. It stops for going in circles, or at
             # the runaway guard. (Not when the owner has just said something:
             # that is new, and the agent reads it first.)
             if not _waiting(run):
-                found = stuck.look(run.steps, model=str(ctx.turn.model_id))
+                found = stuck.look(run.steps, model=str(ctx.model_id))
                 if found is not None:
                     raise _Pause(found.reason, found.text, found.why)
                 if steps_this_go >= stuck.RUNAWAY_MODEL_CALLS:
@@ -1137,23 +1205,52 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
             if said is not None:
                 await _step(run, "note", said)
             continue
-        # The model has said it is finished. Now the engine checks.
+        # The model has said it is finished.
+        if run.role == "orchestrator":
+            # Not while its jobs are still going: wait for them, and tell it how they ended.
+            from . import crew
+
+            if await crew.settle(run):
+                continue
+        # Now the engine checks.
         command = checks.of_turn(ctx.turn.check_command)
         if not command:
             return
-        result = await _run_check(run, command, 1)
-        if not result["passed"]:
-            await _step(run, "check_result", result, None)
-            # One straight re-run: a flaky check shouldn't cost a fix round.
-            again = await _run_check(run, command, 2)
-            rounds = sum(1 for s in run.steps if s["kind"] == "check_result" and s["payload"].get("to_model"))
-            if not again["passed"] and rounds < MAX_FIX_ROUNDS:
-                again["to_model"] = True
-                await _step(run, "check_result", again, None)
-                continue
-            result = again
-        await _step(run, "check_result", result, None)
+        if await _checked(run, command) is None:
+            continue
         return
+
+
+async def _checked(run: Run, command: list[str]) -> dict[str, Any] | None:
+    """The check, run by the engine: once, once more straight away if it
+    failed (a flaky check shouldn't cost a fix round), and then handed back
+    to the agent to fix, at most ``MAX_FIX_ROUNDS`` times. The last word on
+    it, or None when it went back to the agent."""
+    result = await _run_check(run, command, 1)
+    if not result["passed"]:
+        await _step(run, "check_result", result, None)
+        again = await _run_check(run, command, 2)
+        rounds = sum(1 for s in run.steps if s["kind"] == "check_result" and s["payload"].get("to_model"))
+        if not again["passed"] and rounds < MAX_FIX_ROUNDS:
+            again["to_model"] = True
+            await _step(run, "check_result", again, None)
+            return None
+        result = again
+    await _step(run, "check_result", result, None)
+    return result
+
+
+async def _answer_unanswered(run: Run) -> None:
+    """A tool call written down but never answered (the server stopped, or
+    the computer went away): asked again under the same id, so it is done once."""
+    answered = {s["payload"].get("call_id") for s in run.steps if s["kind"] == "result"}
+    waiting = {s["payload"].get("call_id"): s["request_id"] for s in run.steps if s["kind"] == "tool"}
+    for s in list(run.steps):
+        if s["kind"] != "model":
+            continue
+        for call in s["payload"].get("calls") or []:
+            if call["id"] not in answered:
+                await _do_call(run, call, request_id=waiting.get(call["id"]), replay=True)
 
 
 def _next(run: Run) -> str:
@@ -1204,7 +1301,13 @@ async def _finish(run: Run, status: str, error: str | None) -> None:
             pass  # the computer went away: the summary says what changed isn't known
     before = next((s["payload"].get("spent_before_micros") for s in run.steps if s["kind"] == "checkpoint"), None)
     cost = (await _spent(run.project_id)) - before if isinstance(before, int) else None
+    from . import crew
+
+    # With a crew: each job's record, written by code, and what each model used.
+    jobs = await crew.close(run, status)
     summary = evidence.summarise(
+        jobs=jobs,
+        by_model=await crew.by_model(run.turn_id) if jobs is not None else None,
         status=status,
         check_command=command,
         steps=run.steps,
@@ -1312,7 +1415,11 @@ async def add_message(turn_id: uuid.UUID, user_id: uuid.UUID, text: str) -> dict
                 if not run.closed:
                     if sum(1 for s in run.steps if s["kind"] == "steer") >= MAX_STEERS_PER_TURN:
                         raise TooMany()
-                    return await _step_locked(run, "steer", payload)
+                    out = await _step_locked(run, "steer", payload)
+                    from . import crew
+
+                    crew.poke(turn_id)
+                    return out
         # Nothing is running for it (paused, cut off by a restart, or just ended).
         async with SessionLocal() as db:
             turn = await db.get(ProjTurn, turn_id)
@@ -1322,10 +1429,10 @@ async def add_message(turn_id: uuid.UUID, user_id: uuid.UUID, text: str) -> dict
             other = _runs.get(turn_id)
             if other is not None and not other.closed:
                 continue  # it started again meanwhile: go through the run
-            have = await db.scalar(select(func.count()).select_from(ProjStep).where(ProjStep.turn_id == turn_id, ProjStep.kind == "steer")) or 0
+            have = await db.scalar(select(func.count()).select_from(ProjStep).where(ProjStep.turn_id == turn_id, ProjStep.agent_id.is_(None), ProjStep.kind == "steer")) or 0
             if have >= MAX_STEERS_PER_TURN:
                 raise TooMany()
-            seq = (await db.scalar(select(func.max(ProjStep.seq)).where(ProjStep.turn_id == turn_id))) or 0
+            seq = (await db.scalar(select(func.max(ProjStep.seq)).where(ProjStep.turn_id == turn_id, ProjStep.agent_id.is_(None)))) or 0
             row = ProjStep(turn_id=turn_id, seq=seq + 1, kind="steer", payload=payload)
             db.add(row)
             try:
