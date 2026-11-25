@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import type { ChangedFile, Gate, History, Memory, Step, TreeEntry, Turn, TurnSummary } from "@/api/projects";
+import type { ChangedFile, CheckSuggestion, Gate, History, Memory, Step, TreeEntry, Turn, TurnSummary } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
@@ -131,6 +131,47 @@ export function BudgetGate({
         </p>
       )}
     </form>
+  );
+}
+
+/** Check commands found in the folder's own files, offered to a project that has none. One tap saves one. */
+export function CheckSuggestions({
+  suggestions,
+  busy,
+  onChoose,
+  onDismiss,
+}: {
+  suggestions: CheckSuggestion[];
+  busy: boolean;
+  onChoose: (command: string) => void;
+  onDismiss: () => void;
+}) {
+  if (suggestions.length === 0) return null;
+  return (
+    <div data-testid="check-suggestions" className={cn(card, "mb-2 p-3")}>
+      <p className="text-sm font-medium text-[var(--text)]">Add a check?</p>
+      <p className={cn("mt-0.5 text-xs", muted)}>
+        This project has no check yet, so work is marked "not checked". Promptly can run one itself after each request and tell you whether it passed. Found
+        in this folder's files:
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {suggestions.map((s) => (
+          <button
+            key={s.command}
+            type="button"
+            disabled={busy}
+            title={s.why}
+            onClick={() => onChoose(s.command)}
+            className="min-h-[36px] rounded-full border border-[var(--accent)] px-3 font-mono text-[13px] text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+          >
+            {s.command}
+          </button>
+        ))}
+        <button type="button" disabled={busy} onClick={onDismiss} className={cn("min-h-[36px] px-2 text-xs font-medium hover:underline", muted)}>
+          Not now
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -274,12 +315,26 @@ export function SummaryCard({ turn, summary, onOpenChange }: { turn: Turn; summa
         {check && check.ran > 0 && (
           <div className="mt-2 text-xs text-[var(--text)]">
             <p>
-              <span className={muted}>Check, run by Promptly:</span> <code className="font-mono">{check.command}</code>
+              <span className={muted}>{(check.parts ?? []).length > 1 ? `${(check.parts ?? []).length} checks, run by Promptly in order. The one that decided it:` : "Check, run by Promptly:"}</span>{" "}
+              <code className="font-mono">{(check.parts ?? []).length > 1 ? ((check.parts ?? []).find((p) => p.ran && !p.passed)?.command ?? "all passed") : check.command}</code>
               {" · "}
               {check.timed_out ? "ran out of time" : `exit code ${check.exit ?? "unknown"}`}
               {check.passed_on_rerun && " · passed on the second run"}
               {check.fix_rounds > 0 && ` · sent back to be fixed ${check.fix_rounds === 1 ? "once" : `${check.fix_rounds} times`}`}
             </p>
+            {(check.parts ?? []).length > 1 && (
+              <ol className="mt-1.5 flex flex-col gap-0.5" data-testid="check-parts" aria-label="Each check">
+                {(check.parts ?? []).map((p, i) => (
+                  <li key={i} className="flex items-baseline gap-1.5">
+                    <span className={muted}>{i + 1}.</span>
+                    <code className="min-w-0 break-all font-mono">{p.command}</code>
+                    <span className={cn("shrink-0", !p.ran ? muted : p.passed ? "text-[var(--success)]" : "text-[var(--danger)]")}>
+                      {!p.ran ? "not run" : p.passed ? "passed" : p.timed_out ? "ran out of time" : `did not pass (exit ${p.exit ?? "unknown"})`}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
             {check.passed && !check.after_last_change && <p className="mt-1">The folder changed after the check ran, so this pass doesn't count.</p>}
             {check.tail && (
               <button type="button" onClick={() => setShowTail(!showTail)} className="mt-1 font-medium text-[var(--accent-text,var(--accent))] hover:underline">

@@ -89,9 +89,11 @@ export function sentWords(state: SentState, turn: Pick<Turn, "status">): string 
 export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
   const results = new Map<string, Any>();
   const checkResults: Any[] = [];
+  const checkParts = new Map<string, Any>();
   const sent = new Map<string, SentState>();
   for (const s of steps) {
     if (s.kind === "result" && s.request_id) results.set(s.request_id, s.payload);
+    if (s.kind === "check_part" && s.request_id) checkParts.set(s.request_id, s.payload);
     if (s.kind === "check_result") checkResults.push(s.payload);
     if (s.kind === "steer_read") for (const id of (s.payload.ids ?? []) as string[]) sent.set(id, "read");
     if (s.kind === "steer_end") for (const id of (s.payload.ids ?? []) as string[]) sent.set(id, s.payload.outcome === "new_prompt" ? "new_prompt" : "not_read");
@@ -118,12 +120,15 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
       }
       rows.push(row);
     } else if (s.kind === "check") {
-      const r = checkResults[checks++];
+      // Each check command has its own answer; older records only had one for the round.
+      const legacy = checkResults[checks++];
+      const r = (s.request_id ? checkParts.get(s.request_id) : undefined) ?? (checkParts.size ? undefined : legacy);
+      const of = typeof p.of === "number" && p.of > 1 ? ` (${p.index} of ${p.of})` : "";
       rows.push({
         key,
         kind: "command",
         icon: "check",
-        text: `Promptly's check: ${String(p.command)}`,
+        text: `Promptly's check${of}: ${String(p.command)}`,
         state: r ? (r.passed ? "ok" : "failed") : live ? "running" : "failed",
         detail: r ? (r.passed ? "passed" : r.timed_out ? "ran out of time" : `did not pass (exit ${r.exit ?? "unknown"})`) : live ? undefined : "not finished",
         output: r ? String(r.tail ?? "") : undefined,

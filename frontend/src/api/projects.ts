@@ -39,8 +39,12 @@ export interface Project {
   network_mode: "open" | "allowed";
   /** The model that works in it, once one is chosen. */
   model?: { provider_id: string; model_id: string } | null;
-  /** The command Promptly runs after each prompt to see that the work is right. */
+  /** The command Promptly runs after each prompt to see that the work is right (the first, if several). */
   check_command?: string | null;
+  /** All of them, run in order; all must pass. */
+  check_commands?: string[];
+  /** False once the owner said "not now" to check commands found in the folder. */
+  suggest_checks?: boolean;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -82,6 +86,14 @@ export interface CheckResult {
   after_last_change: boolean;
   passed_on_rerun: boolean;
   fix_rounds: number;
+  /** Each command of the last round, in order. One that wasn't reached has ``ran`` false. */
+  parts?: { command: string; ran: boolean; passed?: boolean; exit?: number | null; timed_out?: boolean; tail?: string | null }[];
+}
+
+/** A check command the folder looks set up for, found by code in its own files. */
+export interface CheckSuggestion {
+  command: string;
+  why: string;
 }
 
 export interface TurnSummary {
@@ -108,6 +120,7 @@ export interface Turn {
   pause_reason: string | null;
   model: { provider_id: string; model_id: string } | null;
   check_command: string | null;
+  check_commands?: string[];
   has_checkpoint: boolean;
   rewound: boolean;
   summary: TurnSummary | null;
@@ -181,7 +194,10 @@ export const projectsApi = {
     apiClient.post<Project>("/projects", body).then((r) => r.data),
   remove: (id: string) => apiClient.delete(`/projects/${id}`).then(() => undefined),
   get: (id: string) => apiClient.get<Project>(`/projects/${id}`).then((r) => r.data),
-  update: (id: string, body: { budget_micros?: number; check_command?: string; model?: { provider_id: string; model_id: string } }) =>
+  update: (
+    id: string,
+    body: { budget_micros?: number; check_command?: string; check_commands?: string[]; suggest_checks?: boolean; model?: { provider_id: string; model_id: string } }
+  ) =>
     apiClient.patch<Project>(`/projects/${id}`, body).then((r) => r.data),
 
   threads: (projectId: string) => apiClient.get<{ threads: Thread[] }>(`/projects/${projectId}/threads`).then((r) => r.data.threads),
@@ -202,6 +218,9 @@ export const projectsApi = {
     apiClient.get<{ entries: TreeEntry[]; truncated: boolean }>(`/projects/${projectId}/tree`, { params: { path, depth: 1 } }).then((r) => r.data),
   file: (projectId: string, path: string) =>
     apiClient.get<{ path: string; text: string; truncated: boolean }>(`/projects/${projectId}/file`, { params: { path } }).then((r) => r.data),
+  /** Check commands found in the folder's own files, for a project with none. Asks the computer. */
+  checkSuggestions: (projectId: string) =>
+    apiClient.get<{ suggestions: CheckSuggestion[] }>(`/projects/${projectId}/check-suggestions`).then((r) => r.data.suggestions),
   history: (projectId: string) => apiClient.get<History>(`/projects/${projectId}/history`).then((r) => r.data),
   rewind: (projectId: string, turnId: string) =>
     apiClient.post<{ files_restored: number | null; taken_back: number; not_restored: string[] }>(`/projects/${projectId}/rewind`, { turn_id: turnId }, { timeout: 320_000 }).then((r) => r.data),

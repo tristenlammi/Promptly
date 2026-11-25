@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Gate, History, Step, Turn, TurnSummary } from "@/api/projects";
 
 import { cursor, EMPTY, MAX_OUTPUT_CHARS, reduce, type StreamEvent, type Work } from "./stream";
-import { Away, BudgetGate, BudgetMeter, FileTree, HistoryList, Patch, SummaryCard, TurnView } from "./work";
+import { Away, BudgetGate, BudgetMeter, CheckSuggestions, FileTree, HistoryList, Patch, SummaryCard, TurnView } from "./work";
 import { activity, headline, joinOutput, pausedTitle, pausedWords, sentWords, tally } from "./workWords";
 
 const noop = () => undefined;
@@ -392,5 +392,52 @@ describe("a run that stopped itself", () => {
     expect(pausedTitle("ceiling")).toBe("Paused after a very long run");
     expect(pausedWords({ status: "paused", pause_reason: "ceiling" })).toContain("a guard against work that never ends");
     expect(pausedTitle("budget")).toBeNull();
+  });
+});
+
+describe("checks: several, and ones found in the folder", () => {
+  it("offers what was found as one-tap choices, and nothing when nothing was found", () => {
+    const el = <CheckSuggestions suggestions={[{ command: "npm test", why: 'package.json has a "test" script' }, { command: "npm run lint", why: "x" }]} busy={false} onChoose={noop} onDismiss={noop} />;
+    const text = words(el);
+    expect(text).toContain("Add a check?");
+    expect(text).toContain("npm test");
+    expect(text).toContain("npm run lint");
+    expect(text).toContain("Not now");
+    expect(draw(<CheckSuggestions suggestions={[]} busy={false} onChoose={noop} onDismiss={noop} />)).toBe("");
+  });
+
+  it("pairs each check command with its own answer and numbers them", () => {
+    const steps = [
+      step(1, "check", { command: "npm test", attempt: 1, index: 1, of: 2 }, "k1"),
+      step(2, "check_part", { command: "npm test", passed: true, exit: 0, tail: "ok" }, "k1"),
+      step(3, "check", { command: "npm run lint", attempt: 1, index: 2, of: 2 }, "k2"),
+    ];
+    const rows = activity(steps, TURN);
+    expect(rows[0]).toMatchObject({ text: "Promptly's check (1 of 2): npm test", state: "ok", detail: "passed", output: "ok" });
+    expect(rows[1]).toMatchObject({ text: "Promptly's check (2 of 2): npm run lint", state: "running" });
+  });
+
+  it("shows each check in the evidence: passed, did not pass, not run", () => {
+    const s: TurnSummary = {
+      ...SUMMARY,
+      state: "check_failed",
+      check: {
+        ...SUMMARY.check!,
+        command: "npm test\nnpm run lint\nnpm run build",
+        passed: false,
+        exit: 1,
+        tail: "2 lint errors",
+        parts: [
+          { command: "npm test", ran: true, passed: true, exit: 0 },
+          { command: "npm run lint", ran: true, passed: false, exit: 1 },
+          { command: "npm run build", ran: false },
+        ],
+      },
+    };
+    const text = words(<SummaryCard turn={{ ...TURN, status: "done" }} summary={s} />);
+    expect(text).toContain("3 checks, run by Promptly in order. The one that decided it: npm run lint");
+    expect(text).toContain("1. npm test passed");
+    expect(text).toContain("2. npm run lint did not pass (exit 1)");
+    expect(text).toContain("3. npm run build not run");
   });
 });

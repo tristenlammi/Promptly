@@ -15,7 +15,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { useThreadStream } from "./stream";
-import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
+import { Away, BudgetMeter, CheckSuggestions, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
 
 /**
  * Inside one project (``/projects/p/:id``): the conversation with the agent
@@ -108,7 +108,10 @@ function Inside({
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showSetup, setShowSetup] = useState(false);
-  const [check, setCheck] = useState(project.check_command ?? "");
+  const projectChecks = project.check_commands ?? (project.check_command ? [project.check_command] : []);
+  const [check, setCheck] = useState(projectChecks.join("\n"));
+  // A check for this one request (optional). Null: the box is closed and the project's own check is used.
+  const [once, setOnce] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ turnId: string; path: string } | null>(null);
   const [file, setFile] = useState<string | null>(null);
 
@@ -134,16 +137,23 @@ function Inside({
     onSuccess: refreshProject,
     onError: (e) => toast.error(apiErrorMessage(e, "That model couldn't be chosen. Try again.")),
   });
+  const typedChecks = check.split("\n").map((c) => c.trim()).filter(Boolean);
   const saveCheck = useMutation({
-    mutationFn: () => projectsApi.update(project.id, { check_command: check.trim() }),
-    onSuccess: refreshProject,
+    mutationFn: (commands: string[]) => projectsApi.update(project.id, { check_commands: commands }),
+    onSuccess: (p) => {
+      setCheck((p.check_commands ?? []).join("\n"));
+      refreshProject();
+    },
     onError: (e) => toast.error(apiErrorMessage(e, "The check command couldn't be saved. Try again.")),
   });
 
   const ask = useMutation({
-    mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim() }),
+    mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim(), ...(once !== null && once.trim() && !busyTurn ? { check_command: once.trim() } : {}) }),
     onMutate: () => setError(null),
-    onSuccess: () => setPrompt(""),
+    onSuccess: () => {
+      setPrompt("");
+      setOnce(null);
+    },
     onError: (e) => setError(apiErrorMessage(e, busyTurn ? "That couldn't be sent. Try again." : "That couldn't be started. Try again.")),
   });
   const stop = useMutation({ mutationFn: (turnId: string) => projectsApi.stop(turnId), onError: (e) => setError(apiErrorMessage(e, "It couldn't be stopped. Try again.")) });
@@ -158,6 +168,16 @@ function Inside({
     onSuccess: refreshProject,
     onError: (e) => setError(apiErrorMessage(e, "The budget couldn't be raised. Try again.")),
   });
+
+  // ---- a project with no check is offered ones found in its folder (by code on the server); never set without a tap
+  const suggestions = useQuery({
+    queryKey: ["projects", "check-suggestions", project.id],
+    queryFn: () => projectsApi.checkSuggestions(project.id),
+    enabled: online && projectChecks.length === 0 && project.suggest_checks !== false,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const noSuggestions = useMutation({ mutationFn: () => projectsApi.update(project.id, { suggest_checks: false }), onSuccess: refreshProject });
 
   // ---- history and rewind
   const ended = work.turns.filter((t) => !UNFINISHED.has(t.status)).length;
@@ -315,6 +335,14 @@ function Inside({
           </div>
         )}
         {!work.connected && work.turns.length > 0 && <p className="mb-2 text-xs text-[var(--text-muted)]">Reconnecting to Promptly…</p>}
+        {!busyTurn && projectChecks.length === 0 && project.suggest_checks !== false && (
+          <CheckSuggestions
+            suggestions={suggestions.data ?? []}
+            busy={saveCheck.isPending || noSuggestions.isPending}
+            onChoose={(command) => saveCheck.mutate([command], { onSuccess: () => toast.success(`Saved. Promptly will run "${command}" after each request.`) })}
+            onDismiss={() => noSuggestions.mutate()}
+          />
+        )}
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
@@ -359,10 +387,40 @@ function Inside({
           <button type="button" onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="font-medium text-[var(--accent-text,var(--accent))] hover:underline">
             {project.model ? (usable.find((m) => `${m.provider_id}|${m.model_id}` === modelKey)?.display_name ?? project.model.model_id) : "Choose a model"}
             {" · "}
-            {project.check_command ? "check set" : "no check"}
+            {projectChecks.length > 1 ? `${projectChecks.length} checks` : projectChecks.length === 1 ? "check set" : "no check"}
           </button>
+          {!busyTurn && once === null && (
+            <button type="button" onClick={() => setOnce("")} className="font-medium text-[var(--accent-text,var(--accent))] hover:underline">
+              A different check for this request
+            </button>
+          )}
           {cantAsk && <span>{cantAsk}</span>}
         </div>
+        {!busyTurn && once !== null && (
+          <div className="mt-2" data-testid="check-once">
+            <label htmlFor="proj-check-once" className="mb-1 block text-xs font-medium text-[var(--text)]">
+              Check for this request only (optional)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="proj-check-once"
+                value={once}
+                onChange={(e) => setOnce(e.target.value)}
+                placeholder={projectChecks[0] ?? "npm test"}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                className={cn(field, "font-mono")}
+              />
+              <button type="button" onClick={() => setOnce(null)} className="shrink-0 text-xs font-medium text-[var(--text-muted)] hover:underline">
+                Cancel
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Promptly runs this instead of the project's own check after this one request. The project's check stays as it is.
+            </p>
+          </div>
+        )}
         {showSetup && (
           <div className="mt-2 grid gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3 sm:grid-cols-2" data-testid="setup">
             <div>
@@ -381,21 +439,23 @@ function Inside({
             </div>
             <div>
               <label htmlFor="proj-check" className="mb-1 block text-xs font-medium text-[var(--text)]">
-                Check command
+                Check commands (one per line, up to 5)
               </label>
-              <input
+              <textarea
                 id="proj-check"
                 value={check}
                 onChange={(e) => setCheck(e.target.value)}
-                onBlur={() => check.trim() !== (project.check_command ?? "") && saveCheck.mutate()}
+                onBlur={() => typedChecks.join("\n") !== projectChecks.join("\n") && saveCheck.mutate(typedChecks.slice(0, 5))}
+                rows={Math.min(5, Math.max(1, check.split("\n").length))}
                 placeholder="npm test"
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
-                className={cn(field, "font-mono")}
+                className={cn(field, "h-auto resize-none py-2 font-mono")}
               />
               <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Promptly runs this itself after each prompt and tells you whether it passed. Leave it empty and work is marked "not checked".
+                Promptly runs these itself after each prompt, in order, and tells you whether they passed. All must pass for work to be marked "checked".
+                Leave it empty and work is marked "not checked".
               </p>
             </div>
           </div>
