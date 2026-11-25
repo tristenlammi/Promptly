@@ -11,7 +11,7 @@ import {
   Settings2,
   Terminal,
   Users,
-  Users2, ListChecks, MessageSquare, MessagesSquare, KeyRound, ClipboardList, PhoneCall, House, Router } from "lucide-react";
+  Users2, ListChecks, MessageSquare, MessagesSquare, KeyRound, ClipboardList, PhoneCall, House, Router, FolderGit2 } from "lucide-react";
 
 import { AnalyticsPanel } from "@/components/admin/AnalyticsPanel";
 import { CostSettingsPanel } from "@/components/admin/CostSettingsPanel";
@@ -25,6 +25,7 @@ import { PasswordsPanel } from "@/components/admin/PasswordsPanel";
 import { PorchPanel } from "@/components/admin/PorchPanel";
 import { RoomsPanel } from "@/components/admin/RoomsPanel";
 import { HomePanel } from "@/components/admin/HomePanel";
+import { ProjectsPanel } from "@/components/admin/ProjectsPanel";
 import { SetupPanel } from "@/components/admin/SetupPanel";
 import { StoragePanel } from "@/components/admin/StoragePanel";
 import { TalkAdminPanel } from "@/components/admin/TalkAdminPanel";
@@ -57,6 +58,7 @@ type TabId =
   | "rooms"
   | "calls"
   | "home"
+  | "projects"
   | "setup";
 
 interface TabDef {
@@ -173,6 +175,12 @@ const TABS: TabDef[] = [
     subtitle: "Promptly Home: smart devices. Turn it on here, then use the Home page.",
   },
   {
+    id: "projects",
+    label: "Projects",
+    icon: <FolderGit2 className="h-3.5 w-3.5" />,
+    subtitle: "AI that works in a folder on your own computer. Admin accounts only for now.",
+  },
+  {
     id: "talk",
     label: "Talk",
     icon: <AudioLines className="h-3.5 w-3.5" />,
@@ -268,6 +276,7 @@ export function AdminPage() {
             {tab === "rooms" && <RoomsPanel />}
             {tab === "calls" && <CallsPanel />}
             {tab === "home" && <HomePanel />}
+            {tab === "projects" && <ProjectsPanel />}
             {tab === "talk" && <TalkAdminPanel />}
             {tab === "settings" && <AppSettingsPanel />}
           </div>

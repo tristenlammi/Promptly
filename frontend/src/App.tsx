@@ -189,6 +189,11 @@ const FormsHomePage = lazyWithRetry(
   () => import("@/pages/FormsHomePage").then((m) => ({ default: m.FormsHomePage })),
   "FormsHomePage"
 );
+// Projects: a model works in a folder on your own computer (admins only, off by default).
+const ProjectsApp = lazyWithRetry(
+  () => import("@/projects/ProjectsApp").then((m) => ({ default: m.ProjectsApp })),
+  "ProjectsApp"
+);
 // Study: an AI teacher for any subject (subjects, the map, the lesson player).
 const StudyApp = lazyWithRetry(
   () => import("@/study/StudyApp").then((m) => ({ default: m.StudyApp })),
@@ -963,6 +968,8 @@ export default function App() {
         {/* Promptly Home: your home's devices (off until an admin turns it on). */}
         <Route path="/home" element={<HomePage />} />
         <Route path="/home/automations/:homeId/:autoId" element={<HomeAutomationPage />} />
+        {/* Projects: admin accounts only, and only once turned on (the page itself checks). */}
+        <Route path="/projects/*" element={<ProjectsApp />} />
         <Route path="/tags" element={<TagsPage />} />
         <Route path="/tags/:tagId" element={<TagPage />} />
         <Route path="/places" element={<PlacesPage />} />
