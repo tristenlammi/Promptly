@@ -334,6 +334,14 @@ export function CrewPicker({
       return { ...d, roles };
     });
   const usedRoles = ROLE_ORDER.filter((r) => members.some((m) => m.role === r && !m.fallback));
+  // The crew's own models first, then the ones that could join, then the ones that can't (with why). The order is
+  // fixed when the picker opens, so a row doesn't jump as it is ticked.
+  const [order] = useState(() => {
+    const first = draftFrom(info.has_crew ? info.members : info.suggestion);
+    const rank = (m: CrewModel) => (first.roles[memberKey(m)] || Object.values(first.fallbacks).includes(memberKey(m)) ? 0 : m.roles.builder.ok ? 1 : m.roles.adviser.ok ? 2 : 3);
+    return [...info.models].sort((a, b) => rank(a) - rank(b)).map(memberKey);
+  });
+  const listed = order.map((k) => info.models.find((m) => memberKey(m) === k)).filter((m): m is CrewModel => !!m);
   return (
     <div data-testid="crew-picker" className="flex flex-col gap-4">
       {suggested && (
@@ -343,7 +351,7 @@ export function CrewPicker({
         </p>
       )}
       <ul className="flex flex-col gap-3">
-        {info.models.map((m) => {
+        {listed.map((m) => {
           const k = memberKey(m);
           const mine = draft.roles[k] ?? [];
           const tools = toolsWords(m.tools);

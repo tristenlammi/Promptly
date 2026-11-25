@@ -782,6 +782,8 @@ async def _wait(run: engine.Run, crew: Crew, seconds: int) -> dict[str, Any]:
         data["owner_wrote"] = "The owner has sent a message. It follows this result: read it before anything else."
     if timed_out:
         data["timed_out"] = True
+    if data["still_going"] == 0 and not changed:
+        data["nothing_to_wait_for"] = "No job is going. Start more work with start_jobs, or give the owner your closing words."
     return {"ok": True, "data": data}
 
 

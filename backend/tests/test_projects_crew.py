@@ -322,6 +322,32 @@ async def test_a_subagent_cannot_start_jobs_and_the_orchestrator_cannot_write(us
     assert refused["ok"] is False and "no tool called 'start_jobs'" in refused["error"]
 
 
+async def test_a_reviewer_reads_a_landed_job_and_its_verdict_is_kept_as_its_own_words(user, client, db, provider, monkeypatch):
+    secret = "abcd1234efgh5678"
+    scripts = {
+        LEAD: [call(("start_jobs", {"jobs": [job("builder", "Change a", A, ["a.txt"], "test-it", brief=f"Change line one of a.txt. Use API_KEY={secret} if you must.")]})), call(("wait", {})), say("Done.")],
+        A: [call(("write_file", {"path": "a.txt", "text": "ONE\ntwo\nthree\n"})), say("Changed.")],
+        "rev": [call(("read_file", {"path": "a.txt"})), call(("give_verdict", {"ok": False, "notes": "Line one changed, but nothing tests it."})), say("That is my verdict.")],
+    }
+    crew = (("orchestrator", LEAD), ("builder", A), ("reviewer", "rev"))
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts, crew=crew, models=(LEAD, A, "rev"))
+    pc.commands["test-it"] = Command(exit=0)
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    got = await _jobs(client, user, turn["id"])
+    assert [(j["role"], j["state"]) for j in got["jobs"]] == [("builder", "landed"), ("reviewer", "done")]
+    # The verdict is on the job it was about, with whose words they are. It changed nothing by itself.
+    assert got["jobs"][0]["review"] == {"ok": False, "notes": "Line one changed, but nothing tests it.", "model": "rev", "by_job": 2}
+    assert t["summary"]["jobs"][0]["review"]["ok"] is False and _files(pc, proj)["a.txt"] == "ONE\ntwo\nthree\n"
+    # A reviewer can look and give a verdict, and nothing else.
+    assert {t_["function"]["name"] for t_ in model.of("rev")[0]["tools"]} == {"read_file", "read_files", "list_files", "search_files", "give_verdict"}
+    assert "Review job 1" in model.of("rev")[0]["messages"][0]["content"]
+    # A value that looks like a secret in a brief is hidden before it is stored, shown or given to the agent.
+    assert secret not in json.dumps(got) and "API_KEY=[secret hidden]" in got["jobs"][0]["brief"]
+    assert secret not in json.dumps(model.of(A)[0]["messages"]) and secret not in json.dumps(model.of("rev")[0]["messages"])
+
+
 # ------------------------------------------------------------------ the rules about who may be in a crew
 
 

@@ -121,6 +121,9 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     // The suggestion: the project's own model orchestrates, the cheapest builds.
     await expect(rowLead.getByRole("button", { name: "Orchestrator" })).toHaveAttribute("aria-pressed", "true");
     await expect(rowA.getByRole("button", { name: "Builder" })).toHaveAttribute("aria-pressed", "true");
+    // The suggested models are listed first; the ones that can't join are last, with why.
+    await expect(picker.getByTestId("crew-model").first()).toContainText(/E2E Mock (Tools|Builder A)/);
+    await dana.waitForTimeout(400);
     await shot(dana, "01-picker-suggestion");
     // A second builder on another model, with the owner's own note about it.
     await rowB.getByRole("button", { name: "Builder" }).click();
@@ -258,6 +261,7 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await expect(dana.getByTestId("crew-picker")).toContainText("Save the crew");
     await expect(dana.getByTestId("crew-picker").getByLabel("Your note about this model").last()).toHaveValue("Good at notes. Small context.");
     expect(await fits(dana)).toBe(true);
+    await dana.waitForTimeout(400); // the sheet has finished opening
     await shot(dana, "10-phone-picker");
     await dana.keyboard.press("Escape");
 

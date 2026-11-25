@@ -356,8 +356,12 @@ async def recover_interrupted() -> int:
     connected (:func:`runner_back`), at most ``MAX_AUTO_RESUMES`` times."""
     from app.database import SessionLocal
 
+    from .models import ProjAgent
+
     async with SessionLocal() as db:
         res = await db.execute(update(ProjTurn).where(ProjTurn.status == "running").values(status="interrupted", pause_reason=None))
+        # Its subagents were cut off with it. Each carries on from its own steps when the prompt does.
+        await db.execute(update(ProjAgent).where(ProjAgent.state.in_(("waiting", "running", "paused"))).values(state="interrupted", now="Waiting to carry on"))
         await db.commit()
         return int(res.rowcount or 0)
 
