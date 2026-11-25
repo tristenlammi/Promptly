@@ -130,10 +130,45 @@ def _chain_for(body: dict) -> tuple[str, str] | None:
     return None
 
 
+PROJECTS_AGENT = "You are the agent working in one software project"
+
+
+def _projects_owner_turn(body: dict) -> tuple[str, int] | None:
+    """For a Projects agent call: the owner's prompt, and how many tool
+    results have come back since it. None for any other call."""
+    messages = body.get("messages") or []
+    system = next((_text_of(m.get("content"))[0] for m in messages if m.get("role") == "system"), "")
+    if not system.startswith(PROJECTS_AGENT):
+        return None
+    at = max((i for i, m in enumerate(messages)
+              if m.get("role") == "user" and not _text_of(m.get("content"))[0].startswith("[Promptly")), default=-1)
+    if at < 0:
+        return "", 0
+    return _text_of(messages[at].get("content"))[0], sum(1 for m in messages[at:] if m.get("role") == "tool")
+
+
+def _projects_call(prompt: str, done: int) -> tuple[str, str] | None:
+    """A scripted agent: "projloop" reads, writes and runs the tests;
+    "projslow" starts a command that never ends by itself."""
+    if "projloop" in prompt:
+        steps = [
+            ("read_file", {"path": "README.md"}),
+            ("write_file", {"path": "notes/hello.txt", "text": "hello from the agent\n"}),
+            ("run_command", {"command": "npm test"}),
+        ]
+        return (steps[done][0], json.dumps(steps[done][1])) if done < len(steps) else None
+    if "projslow" in prompt and done == 0:
+        return "run_command", json.dumps({"command": "npm run watch"})
+    return None
+
+
 def _tool_call_for(body: dict) -> tuple[str, str] | None:
     """(name, arguments) when the turn asks for a tool and hasn't had its
     result yet."""
     messages = body.get("messages") or []
+    project = _projects_owner_turn(body)
+    if project is not None:
+        return _projects_call(*project)
     chained = _chain_for(body)
     if chained is not None:
         return chained
@@ -563,6 +598,11 @@ def _reply_for(body: dict) -> tuple[list[str], float, bool]:
     system = next((_text_of(m.get("content"))[0] for m in messages if m.get("role") == "system"), "")
     if system.startswith("You generate ultra-concise chat titles"):
         return ["E2E chat"], 0, False
+    if system.startswith(PROJECTS_AGENT):
+        prompt = (_projects_owner_turn(body) or ("", 0))[0]
+        if "projloop" in prompt:
+            return ["I added notes/hello.txt ", "and ran the tests. ", "They all pass, honest."], 0.05, False
+        return ["Nothing ", "needed ", "changing."], 0.05, False
     if system.startswith("You maintain a long-term memory"):
         return ["[]"], 0, False
     if system.startswith("You describe personal photos"):
