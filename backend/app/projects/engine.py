@@ -34,6 +34,9 @@ Steps (``proj_steps.kind`` and what ``payload`` holds)::
     check         {command, attempt}                          request_id = the runner request
     check_result  {command, attempt, exit, passed, timed_out, tail, tree, to_model?}
     note          {code, text, to_model?}                     words written by code
+    steer         {id, text}                                  the owner typed this while the run was going
+    steer_read    {ids}                                       those messages are in the next model call
+    steer_end     {ids, outcome, turn?}                       the run ended first: "new_prompt" | "not_read"
     gate          {gate_id, kind, ...}                        the run stopped to ask
     end           {status, summary}
 
@@ -52,6 +55,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
@@ -122,6 +126,13 @@ class Run:
     live_text: str = ""
     # path -> hash of the file as the agent last saw it.
     hashes: dict[str, str] = field(default_factory=dict)
+    # Steps are stored one at a time, in order, whoever writes them (the run
+    # itself, a message from the owner, tool calls done side by side).
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Set once the stored steps have been read (so ``seq`` is right).
+    ready: asyncio.Event = field(default_factory=asyncio.Event)
+    # Nothing more is written by this run: a message that arrives now is not its.
+    closed: bool = False
 
 
 _runs: dict[uuid.UUID, Run] = {}
@@ -196,17 +207,22 @@ def _say(run: Run, ev: str, **data: Any) -> None:
 async def _step(run: Run, kind: str, payload: dict[str, Any], request_id: str | None = None, *, also: Any = None) -> dict[str, Any]:
     """Store a step, then tell the owner's pages. ``also(db)`` runs in the
     same transaction (a tool's own small write and its result, together)."""
+    async with run.lock:
+        return await _step_locked(run, kind, payload, request_id, also=also)
+
+
+async def _step_locked(run: Run, kind: str, payload: dict[str, Any], request_id: str | None = None, *, also: Any = None) -> dict[str, Any]:
     from app.database import SessionLocal
 
-    run.seq += 1
     async with SessionLocal() as db:
-        row = ProjStep(turn_id=run.turn_id, seq=run.seq, kind=kind, request_id=request_id, payload=payload)
+        row = ProjStep(turn_id=run.turn_id, seq=run.seq + 1, kind=kind, request_id=request_id, payload=payload)
         db.add(row)
         if also is not None:
             await also(db)
         await db.commit()
         await db.refresh(row)
         out = step_out(row)
+    run.seq += 1
     run.steps.append({"kind": kind, "payload": payload, "request_id": request_id})
     _say(run, "step", step=out)
     return out
@@ -383,6 +399,8 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
         except Exception as e:  # noqa: BLE001
             logger.error("closing project turn %s failed: %s", run.turn_id, type(e).__name__)
     finally:
+        run.closed = True
+        run.ready.set()
         _runs.pop(run.turn_id, None)
 
 
@@ -429,6 +447,12 @@ async def _load(run: Run) -> _Ctx:
 
     async with SessionLocal() as db:
         turn = await db.get(ProjTurn, run.turn_id)
+        # First of all: where the stored steps end, so whatever is written
+        # next (even "this can't start") gets the right number.
+        steps = (await db.execute(select(ProjStep).where(ProjStep.turn_id == run.turn_id).order_by(ProjStep.seq))).scalars().all()
+        run.steps = [{"kind": s.kind, "payload": s.payload, "request_id": s.request_id} for s in steps]
+        run.seq = steps[-1].seq if steps else 0
+        run.ready.set()
         project = await db.get(ProjProject, run.project_id)
         user = await db.get(User, run.user_id)
         if turn is None or project is None or user is None:
@@ -453,9 +477,6 @@ async def _load(run: Run) -> _Ctx:
         # Never rely on the model layer quietly dropping the tools.
         if _model_tool_support(provider, turn.model_id) is False:
             raise _Fail(NO_TOOLS)
-        steps = (await db.execute(select(ProjStep).where(ProjStep.turn_id == turn.id).order_by(ProjStep.seq))).scalars().all()
-        run.steps = [{"kind": s.kind, "payload": s.payload, "request_id": s.request_id} for s in steps]
-        run.seq = steps[-1].seq if steps else 0
         earlier = (
             await db.execute(
                 select(ProjTurn)
@@ -464,9 +485,21 @@ async def _load(run: Run) -> _Ctx:
                 .limit(12)
             )
         ).scalars().all()
+        # What the owner added while each of those was running, and the agent read.
+        said: dict[uuid.UUID, list[str]] = {}
+        if earlier:
+            rows = (
+                await db.execute(
+                    select(ProjStep).where(ProjStep.turn_id.in_([t.id for t in earlier]), ProjStep.kind.in_(("steer", "steer_read"))).order_by(ProjStep.seq)
+                )
+            ).scalars().all()
+            for tid in {r.turn_id for r in rows}:
+                mine = [{"kind": r.kind, "payload": r.payload} for r in rows if r.turn_id == tid]
+                said[tid] = [m["text"] for m in memory.steers(mine) if m["state"] == "read"]
         prior = [
             {
                 "prompt": t.prompt,
+                "added": said.get(t.id, []),
                 "reply": tools.clip((t.summary or {}).get("words") or "", 2000),
                 "outcome": evidence.outcome_line(t.summary, t.status),
             }
@@ -867,7 +900,9 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
     steps_this_go = 0
     while True:
         last = next((s for s in reversed(run.steps) if s["kind"] in ("model", "check_result")), None)
-        if last is None:
+        if _waiting(run):
+            finished = False  # the owner said something more: the agent reads it before anything else
+        elif last is None:
             finished = False
         elif last["kind"] == "model":
             finished = not last["payload"].get("calls")
@@ -883,6 +918,11 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
             if steps_this_go >= MAX_MODEL_STEPS:
                 raise _Pause("steps", f"It has taken {MAX_MODEL_STEPS} steps without finishing. Press Continue to let it take more, or stop here.")
             system = await _pinned(run, ctx)
+            # What the owner typed since the last call goes in now: before a
+            # model call, never in the middle of a tool call.
+            fresh = _waiting(run)
+            if fresh:
+                await _step(run, "steer_read", {"ids": fresh})
             msgs = memory.compact(
                 memory.history(ctx.prior, ctx.turn.prompt, run.steps),
                 memory.history_budget_chars(ctx.context_tokens, len(system), MAX_OUTPUT_TOKENS),
@@ -957,10 +997,136 @@ async def _finish(run: Run, status: str, error: str | None) -> None:
     await _step(run, "end", {"status": status, "state": summary["state"]})
     await _set_turn(run, status=status, pause_reason=None, summary=summary, finished_at=_now())
     await _say_spend(run)
+    await _close(run, status)
+
+
+async def _close(run: Run, status: str) -> None:
+    """The run is over. A message the owner sent that no model call got to
+    read: after a run that finished, it is asked as the next prompt; after
+    Stop, it is marked as not read. (After a failure it waits: Continue
+    picks it up.) From here on a new message is not this run's."""
+    from app.database import SessionLocal
+
+    async with run.lock:
+        left = _waiting(run)
+        try:
+            if left and status == "done":
+                text = "\n\n".join(m["text"] for m in memory.steers(run.steps) if m["id"] in left)
+                made: tuple[ProjTurn, ProjThread] | None = None
+                async with SessionLocal() as db:
+                    thread = await db.get(ProjThread, run.thread_id)
+                    project = await db.get(ProjProject, run.project_id)
+                    if thread is not None and project is not None:
+                        turn = await new_turn_row(db, project, thread, text)
+                        if turn is not None:
+                            await db.commit()
+                            await db.refresh(turn)
+                            await db.refresh(thread)
+                            db.expunge_all()
+                            made = (turn, thread)
+                if made is None:
+                    await _step_locked(run, "steer_end", {"ids": left, "outcome": "not_read"})
+                else:
+                    await _step_locked(run, "steer_end", {"ids": left, "outcome": "new_prompt", "turn": str(made[0].id)})
+                    events.publish(run.user_id, {"type": "proj", "project": str(run.project_id), "thread": str(run.thread_id), "turn": str(made[0].id), "ev": "turn", "state": turn_out(made[0])})
+                    start(*made)
+            elif left and status == "stopped":
+                await _step_locked(run, "steer_end", {"ids": left, "outcome": "not_read"})
+        finally:
+            run.closed = True
+
+
+# ------------------------------------------------------------------ a message while it works
+
+MAX_TURNS_PER_THREAD = 500
+# Messages one prompt will take while it runs.
+MAX_STEERS_PER_TURN = 100
+MAX_STEER_CHARS = 20_000
+
+
+def _waiting(run: Run) -> list[str]:
+    """Ids of the owner's messages no model call has been given yet."""
+    return [m["id"] for m in memory.steers(run.steps) if m["state"] == "waiting"]
+
+
+async def new_turn_row(db: Any, project: ProjProject, thread: ProjThread, prompt: str, check: str | None = None) -> ProjTurn | None:
+    """A new prompt in ``thread``, added to ``db`` (the caller commits).
+    ``check`` None: the project's own check. None back: the conversation is full."""
+    last = await db.scalar(select(func.max(ProjTurn.seq)).where(ProjTurn.thread_id == thread.id)) or 0
+    if last >= MAX_TURNS_PER_THREAD:
+        return None
+    if check is None:
+        check = (project.settings or {}).get("check")
+    turn = ProjTurn(
+        thread_id=thread.id,
+        seq=last + 1,
+        prompt=prompt,
+        status="running",
+        provider_id=project.orchestrator_provider_id,
+        model_id=project.orchestrator_model_id,
+        check_command=(check or "").strip() or None,
+    )
+    db.add(turn)
+    if not thread.title:
+        thread.title = " ".join(prompt.split())[:80]
+    return turn
+
+
+class TooMany(Exception):
+    """This prompt has been sent as many messages as it will take."""
+
+
+async def add_message(turn_id: uuid.UUID, user_id: uuid.UUID, text: str) -> dict[str, Any] | None:
+    """The owner typed something while this prompt is unfinished. It is
+    stored at once (and shown), and the agent is given it before its next
+    model call. ``None``: the prompt has ended, so this is not its to take
+    (the caller asks it as a new prompt)."""
+    from app.database import SessionLocal
+
+    payload = {"id": uuid.uuid4().hex[:16], "text": text[:MAX_STEER_CHARS]}
+    for _ in range(4):
+        run = _runs.get(turn_id)
+        if run is not None:
+            await run.ready.wait()
+            async with run.lock:
+                if not run.closed:
+                    if sum(1 for s in run.steps if s["kind"] == "steer") >= MAX_STEERS_PER_TURN:
+                        raise TooMany()
+                    return await _step_locked(run, "steer", payload)
+        # Nothing is running for it (paused, cut off by a restart, or just ended).
+        async with SessionLocal() as db:
+            turn = await db.get(ProjTurn, turn_id)
+            thread = await db.get(ProjThread, turn.thread_id) if turn is not None else None
+            if turn is None or thread is None or thread.user_id != user_id or turn.status not in UNFINISHED or turn.rewind_id is not None:
+                return None
+            other = _runs.get(turn_id)
+            if other is not None and not other.closed:
+                continue  # it started again meanwhile: go through the run
+            have = await db.scalar(select(func.count()).select_from(ProjStep).where(ProjStep.turn_id == turn_id, ProjStep.kind == "steer")) or 0
+            if have >= MAX_STEERS_PER_TURN:
+                raise TooMany()
+            seq = (await db.scalar(select(func.max(ProjStep.seq)).where(ProjStep.turn_id == turn_id))) or 0
+            row = ProjStep(turn_id=turn_id, seq=seq + 1, kind="steer", payload=payload)
+            db.add(row)
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+                continue  # another step took that number: once more
+            await db.refresh(row)
+            out = step_out(row)
+            project_id, thread_id = thread.project_id, thread.id
+        events.publish(user_id, {"type": "proj", "project": str(project_id), "thread": str(thread_id), "turn": str(turn_id), "ev": "step", "step": out})
+        return out
+    return None
 
 
 __all__ = [
+    "MAX_TURNS_PER_THREAD",
+    "TooMany",
     "UNFINISHED",
+    "add_message",
+    "new_turn_row",
     "live",
     "recover_interrupted",
     "runner_back",

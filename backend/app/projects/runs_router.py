@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 
-from . import engine, events, relay
+from . import engine, events, memory, relay
 from .access import NOT_FOUND, require_projects_user
 from .models import ProjDecision, ProjGate, ProjProject, ProjRewind, ProjStep, ProjThread, ProjTurn, ProjWork
 from .router import MAX_BUDGET_MICROS, ModelChoice, _check_model, _spent, _uuid, my_project
@@ -39,7 +39,6 @@ router = APIRouter(dependencies=[Depends(require_projects_user)])
 PING_SECONDS = 20.0
 MAX_PROMPT_CHARS = 20_000
 MAX_CHECK_CHARS = 2_000
-MAX_TURNS_PER_THREAD = 500
 AWAY = "Your computer isn't connected right now. Open Promptly Desktop on it and try again."
 # What a rewind does not put back. Shown wherever a rewind is offered.
 REWIND_LIMITS = [
@@ -169,7 +168,14 @@ class NewTurn(BaseModel):
 @router.post("/threads/{thread_id}/turns", status_code=status.HTTP_202_ACCEPTED)
 async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Ask for something. The work starts at once and carries on by itself;
-    watch it on the thread's stream."""
+    watch it on the thread's stream.
+
+    While this conversation is still working on the last prompt, what is
+    sent here is not a new prompt: it is a message to the agent (``steered``
+    is true in the answer). It is kept and shown at once, and the agent is
+    given it before its next model call. It takes no new saved point: rewind
+    stays one per prompt. If the work ends before the agent reads it, it is
+    asked as the next prompt."""
     thread = await my_thread(db, user, thread_id)
     project = await db.get(ProjProject, thread.project_id)
     if project is None:
@@ -177,6 +183,26 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
     prompt = body.prompt.strip()
     if not prompt:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what you want done.")
+    # One thing at a time per project: there is one folder.
+    for _ in range(3):
+        busy = await _unfinished(db, project.id)
+        if busy is None:
+            break
+        if busy.thread_id != thread.id:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This project is working on something in another conversation. Let it finish, or stop it first.")
+        try:
+            step = await engine.add_message(busy.id, user.id, prompt)
+        except engine.TooMany as e:
+            raise HTTPException(status.HTTP_409_CONFLICT, "That is a lot of messages for one piece of work. Let it finish, or stop it and ask again.") from e
+        if step is not None:
+            await db.refresh(busy)
+            return {"steered": True, "turn": engine.turn_out(busy), "step": step}
+        # It ended while this was on its way: ask it as a new prompt.
+        db.expire_all()
+        project = await db.get(ProjProject, thread.project_id)
+        thread = await my_thread(db, user, thread_id)
+    else:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This project is still working on the last thing you asked. Try again in a moment.")
     if project.runner_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, engine.NO_COMPUTER)
     if not relay.online(project.runner_id):
@@ -188,25 +214,9 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a model for this project first.")
     if project.orchestrator_model_id.startswith("custom:"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Custom models can't work in a project yet. Choose a plain model.")
-    # One thing at a time per project: there is one folder.
-    if await _unfinished(db, project.id) is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This project is still working on the last thing you asked. Let it finish, or stop it first.")
-    last = await db.scalar(select(func.max(ProjTurn.seq)).where(ProjTurn.thread_id == thread.id)) or 0
-    if last >= MAX_TURNS_PER_THREAD:
+    turn = await engine.new_turn_row(db, project, thread, prompt, body.check_command)
+    if turn is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This conversation is very long. Start a new one in this project.")
-    check = body.check_command if body.check_command is not None else (project.settings or {}).get("check")
-    turn = ProjTurn(
-        thread_id=thread.id,
-        seq=last + 1,
-        prompt=prompt,
-        status="running",
-        provider_id=project.orchestrator_provider_id,
-        model_id=project.orchestrator_model_id,
-        check_command=(check or "").strip() or None,
-    )
-    db.add(turn)
-    if not thread.title:
-        thread.title = " ".join(prompt.split())[:80]
     await db.commit()
     await db.refresh(turn)
     out = engine.turn_out(turn)
@@ -364,10 +374,22 @@ async def project_history(project_id: str, user: User = Depends(require_projects
     ).scalars().first()
     newer = last is not None and any(t.created_at > last.created_at for t, _ in rows)
     busy = await _unfinished(db, project.id)
+    # What the owner sent while each prompt was running, shown under it.
+    added: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    if rows:
+        sent = (
+            await db.execute(
+                select(ProjStep).where(ProjStep.turn_id.in_([t.id for t, _ in rows]), ProjStep.kind.in_(("steer", "steer_read", "steer_end"))).order_by(ProjStep.seq)
+            )
+        ).scalars().all()
+        for tid in {s.turn_id for s in sent}:
+            mine = [{"kind": s.kind, "payload": s.payload} for s in sent if s.turn_id == tid]
+            added[tid] = [{"text": m["text"][:300], "state": m["state"]} for m in memory.steers(mine)]
     return {
         "turns": [
             {
                 "id": str(t.id),
+                "messages": added.get(t.id, []),
                 "thread_id": str(t.thread_id),
                 "thread_title": title,
                 "seq": t.seq,

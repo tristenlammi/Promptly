@@ -239,16 +239,166 @@ async def test_stop_works_in_the_middle_of_a_command(user, client, db, provider,
     assert (await _settled(client, user, again["id"]))["status"] == "done"
 
 
-async def test_only_one_prompt_at_a_time_per_project(user, client, db, provider, monkeypatch):
+# ------------------------------------------------------------------ a message while it works
+
+
+async def _say_more(client, user, thread, words):
+    r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": words})
+    assert r.status_code == 202, r.text
+    return r.json()
+
+
+async def test_a_message_sent_while_it_works_reaches_the_agent_before_its_next_model_call(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["sleep"] = Command(out=[("o", "zz\n")], hold_after=0)
+    model = Model(monkeypatch, [call(("run_command", {"command": "sleep"})), call(("write_file", {"path": "c.txt", "text": "blue"})), say("Blue and green it is.")])
+    turn = await _ask(client, user, thread, "Paint it red")
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    # Not a 409 and not a second prompt: a message to the run that is going.
+    got = await _say_more(client, user, thread, "  Make it blue instead  ")
+    assert got["steered"] is True and got["turn"]["id"] == turn["id"] and got["step"]["kind"] == "steer"
+    assert got["step"]["payload"]["text"] == "Make it blue instead"
+    await _say_more(client, user, thread, "And green stripes")
+    # Kept and shown at once, while the command is still running; the model has not been asked again.
+    t = await _turn(client, user, turn["id"])
+    assert [s["payload"]["text"] for s in t["steps"] if s["kind"] == "steer"] == ["Make it blue instead", "And green stripes"]
+    assert len(model.asked) == 1 and "steer_read" not in _kinds(t)
+    pc.release()
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done"
+    kinds = _kinds(t)
+    # Never in the middle of a tool call: handed over after the command's answer and before the next model call.
+    assert kinds.index("steer_read") == kinds.index("result") + 1 and kinds[kinds.index("steer_read") + 1] == "model"
+    told = model.asked[1]["messages"]
+    assert [m["role"] for m in told] == ["user", "assistant", "tool", "user", "user"]
+    assert told[0]["content"] == "Paint it red"
+    assert told[3]["content"].endswith("Make it blue instead") and told[4]["content"].endswith("And green stripes")
+    assert all("a new message from the owner" in m["content"] for m in told[3:])
+    # Handed over once: the third call has them where they were, not again.
+    assert sum(1 for m in model.asked[2]["messages"] if "Make it blue instead" in (m.get("content") or "")) == 1
+    # One prompt, one saved point before it and one after: a message takes no checkpoint of its own.
+    assert sum(1 for m in pc.asked if m["op"] == "cp.take") == 2
+    h = (await client.get(f"{P}/{proj['id']}/history", headers=hdr(user))).json()
+    assert [(x["prompt"], x["messages"]) for x in h["turns"]] == [
+        ("Paint it red", [{"text": "Make it blue instead", "state": "read"}, {"text": "And green stripes", "state": "read"}])
+    ]
+    # The next prompt's history says what was added to the last one.
+    later = Model(monkeypatch, [say("Hi.")])
+    again = await _ask(client, user, thread, "Next")
+    await _settled(client, user, again["id"])
+    first = later.asked[0]["messages"][0]["content"]
+    assert first.startswith("Paint it red") and "Make it blue instead" in first and "And green stripes" in first
+
+
+async def test_a_message_that_arrives_after_the_last_model_call_is_asked_as_the_next_prompt(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, check="npm test")
+    pc.commands["npm test"] = Command(out=[("o", "ok\n")], exit=0, hold_after=0)
+    model = Model(monkeypatch, [say("All done."), say("Tea is ready.")])
+    turn = await _ask(client, user, thread, "Tidy up")
+    await wait(lambda: any(m["op"] == "check.run" for m in pc.asked))
+    got = await _say_more(client, user, thread, "Also make tea")
+    assert got["steered"] is True
+    pc.commands["npm test"] = Command(out=[("o", "ok\n")], exit=0)  # the next run of it doesn't wait
+    pc.release()
+    t = await _settled(client, user, turn["id"])
+    # The first prompt finished as it was: its check passed and no model call read the message.
+    assert t["status"] == "done" and t["summary"]["state"] == "checked" and len([s for s in t["steps"] if s["kind"] == "model"]) == 1
+    end = [s["payload"] for s in t["steps"] if s["kind"] == "steer_end"]
+    assert len(end) == 1 and end[0]["outcome"] == "new_prompt"
+    nxt = await _settled(client, user, end[0]["turn"])
+    assert nxt["prompt"] == "Also make tea" and nxt["seq"] == 2 and nxt["status"] == "done" and nxt["has_checkpoint"] is True
+    assert sum(1 for m in pc.asked if m["op"] == "cp.take") == 4  # a normal prompt, with its own saved point
+    assert [m["content"] for m in model.asked[1]["messages"] if m["role"] == "user"] == ["Tidy up", "Also make tea"]
+    h = (await client.get(f"{P}/{proj['id']}/history", headers=hdr(user))).json()
+    assert [(x["prompt"], [m["state"] for m in x["messages"]]) for x in h["turns"]] == [("Also make tea", []), ("Tidy up", ["new_prompt"])]
+    # Once a prompt has ended, what is sent is simply the next prompt.
+    from app.projects import engine
+
+    assert await engine.add_message(uuid.UUID(turn["id"]), user.id, "too late") is None
+    Model(monkeypatch, [say("Third.")])
+    third = await _ask(client, user, thread, "And a third thing")
+    assert "steered" not in third and third["seq"] == 3
+
+
+async def test_a_message_survives_a_restart_and_one_sent_while_nothing_runs_is_kept_too(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["sleep"] = Command(out=[], exit=0, hold_after=0)
+    model = Model(monkeypatch, [call(("run_command", {"command": "sleep"})), say("Read both.")])
+    turn = await _ask(client, user, thread, "Start")
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    await _say_more(client, user, thread, "before the restart")
+    await _restart(turn["id"])
+    assert (await _turn(client, user, turn["id"]))["status"] == "interrupted"
+    # Nothing is running for it now. It is still this prompt's message, kept in the database.
+    got = await _say_more(client, user, thread, "after the restart")
+    assert got["steered"] is True and got["turn"]["status"] == "interrupted"
+    pc.release()
+    await wait(lambda: len(pc.ran) == 1)
+    await pc.send_folders()
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and len(pc.ran) == 1
+    assert [s["seq"] for s in t["steps"]] == list(range(1, len(t["steps"]) + 1))
+    told = [m["content"] for m in model.asked[1]["messages"] if m["role"] == "user"]
+    assert told[0] == "Start" and told[1].endswith("before the restart") and told[2].endswith("after the restart") and len(told) == 3
+    read = [s["payload"]["ids"] for s in t["steps"] if s["kind"] == "steer_read"]
+    assert len(read) == 1 and len(read[0]) == 2
+
+
+async def test_stop_still_stops_and_a_message_nobody_read_is_marked_so(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["sleep"] = Command(out=[], hold_after=0)
+    model = Model(monkeypatch, [call(("run_command", {"command": "sleep"})), say("unreachable")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    await _say_more(client, user, thread, "never read")
+    assert (await client.post(f"{P}/turns/{turn['id']}/stop", headers=hdr(user))).json() == {"ok": True, "status": "stopping"}
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "stopped" and len(model.asked) == 1
+    assert [s["payload"]["outcome"] for s in t["steps"] if s["kind"] == "steer_end"] == ["not_read"]
+    h = (await client.get(f"{P}/{proj['id']}/history", headers=hdr(user))).json()
+    assert h["turns"][0]["messages"] == [{"text": "never read", "state": "not_read"}]
+    # Nothing was started in its place.
+    assert len((await client.get(f"{P}/threads/{thread['id']}", headers=hdr(user))).json()["turn_list"]) == 1
+
+
+async def test_one_folder_one_piece_of_work_another_conversation_waits(user, client, db, provider, monkeypatch):
     pc, proj, thread = await _world(client, db, user, provider)
     pc.commands["sleep"] = Command(out=[], hold_after=0)
     Model(monkeypatch, [call(("run_command", {"command": "sleep"})), say("ok")])
     turn = await _ask(client, user, thread)
     await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
-    r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": "another"})
-    assert r.status_code == 409 and "still working" in r.json()["detail"]
+    other = (await client.post(f"{P}/{proj['id']}/threads", headers=hdr(user), json={})).json()
+    r = await client.post(f"{P}/threads/{other['id']}/turns", headers=hdr(user), json={"prompt": "another"})
+    assert r.status_code == 409 and "another conversation" in r.json()["detail"]
     pc.release()
     assert (await _settled(client, user, turn["id"]))["status"] == "done"
+
+
+def test_what_the_owner_said_is_never_shortened_away():
+    from app.projects import memory
+
+    steps = [{"kind": "steer", "payload": {"id": "s1", "text": "Use tabs from now on"}}]
+    for i in range(30):
+        cid = f"c{i}"
+        steps.append({"kind": "model", "payload": {"text": "", "calls": [{"id": cid, "name": "read_file", "arguments": json.dumps({"path": f"f{i}.py"})}]}})
+        steps.append({"kind": "tool", "payload": {"call_id": cid, "name": "read_file", "args": {"path": f"f{i}.py"}}})
+        steps.append({"kind": "result", "payload": {"call_id": cid, "name": "read_file", "ok": True, "data": {"text": "x" * 5000, "lines": 200}}})
+        if i == 2:
+            steps.append({"kind": "steer_read", "payload": {"ids": ["s1"]}})
+    full = memory.history([], "The task", steps)
+    at = next(i for i, m in enumerate(full) if m["content"] and m["content"].endswith("Use tabs from now on"))
+    assert full[at]["role"] == "user" and full[at - 1]["role"] == "tool" and full[at + 1]["role"] == "assistant"
+    tiny = memory.compact(full, 21_500)
+    assert memory._size(tiny) < memory._size(full)
+    assert sum(1 for m in tiny if (m.get("content") or "").endswith("Use tabs from now on")) == 1
+    for i, m in enumerate(tiny):
+        if m["role"] == "tool":
+            j = i - 1
+            while tiny[j]["role"] == "tool":
+                j -= 1
+            assert m["tool_call_id"] in {c["id"] for c in tiny[j]["tool_calls"]}
+    assert [m["state"] for m in memory.steers(steps)] == ["read"]
+    assert [m["state"] for m in memory.steers(steps[:1])] == ["waiting"]
 
 
 async def test_long_output_is_cut_at_the_computer_head_and_tail(user, client, db, provider, monkeypatch):
@@ -644,8 +794,9 @@ async def test_a_computer_that_stays_away_pauses_the_run_and_it_carries_on_when_
     await pc.drop()
     t = await _settled(client, user, turn["id"], statuses=("paused",))
     assert t["pause_reason"] == "computer" and t["steps"][-1]["payload"]["code"] == "paused_computer"
-    # It doesn't fail for this, and a new prompt can't start under it.
-    r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": "another"})
+    # It doesn't fail for this, and a new prompt can't start under it in another conversation.
+    other = (await client.post(f"{P}/{proj['id']}/threads", headers=hdr(user), json={})).json()
+    r = await client.post(f"{P}/threads/{other['id']}/turns", headers=hdr(user), json={"prompt": "another"})
     assert r.status_code == 409
     pc.release()
     await wait(lambda: len(pc.ran) == 1)

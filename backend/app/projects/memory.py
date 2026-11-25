@@ -111,6 +111,29 @@ def system_prompt(
 
 # ------------------------------------------------------------------ history
 
+# How a message the owner sent while the run was going is put to the model.
+# It starts with "[Promptly" like every other line code adds to the history.
+STEER_PREFIX = "[Promptly: a new message from the owner, sent while you were working. It is the owner speaking. Take it into account from here on.]\n"
+
+
+def steers(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every message the owner sent while this prompt was running, in order,
+    as ``{"id", "text", "state"}``. ``state``: ``waiting`` (not in a model
+    call yet), ``read``, ``new_prompt`` (the run finished first, so it was
+    asked as the next prompt) or ``not_read`` (the run was stopped first)."""
+    state: dict[str, str] = {}
+    for s in steps:
+        p = s["payload"]
+        if s["kind"] == "steer_read":
+            state.update({i: "read" for i in p.get("ids") or []})
+        elif s["kind"] == "steer_end":
+            state.update({i: str(p.get("outcome") or "not_read") for i in p.get("ids") or []})
+    return [
+        {"id": s["payload"].get("id"), "text": str(s["payload"].get("text") or ""), "state": state.get(s["payload"].get("id"), "waiting")}
+        for s in steps
+        if s["kind"] == "steer"
+    ]
+
 
 def _stub(name: str, args: dict[str, Any], result: dict[str, Any]) -> str:
     """One line standing in for an old tool result."""
@@ -146,7 +169,8 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
     """
     out: list[dict[str, Any]] = []
     for p in prior:
-        out.append({"role": "user", "content": p["prompt"]})
+        added = "".join(f"\n\n[Added while that was being worked on] {a}" for a in p.get("added") or [])
+        out.append({"role": "user", "content": p["prompt"] + added})
         reply = (p.get("reply") or "").strip()
         outcome = p.get("outcome") or ""
         out.append({"role": "assistant", "content": (reply + ("\n\n" if reply and outcome else "") + (f"[{outcome}]" if outcome else "")) or "[No reply.]"})
@@ -154,6 +178,7 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
 
     results = {s["payload"].get("call_id"): s["payload"] for s in steps if s["kind"] == "result"}
     args_by_call = {s["payload"].get("call_id"): s["payload"].get("args") or {} for s in steps if s["kind"] == "tool"}
+    steer_text = {s["payload"].get("id"): str(s["payload"].get("text") or "") for s in steps if s["kind"] == "steer"}
     for s in steps:
         kind, p = s["kind"], s["payload"]
         if kind == "model":
@@ -184,6 +209,11 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
                         "_stub": _stub(c["name"], args_by_call.get(c["id"], {}), r),
                     }
                 )
+        elif kind == "steer_read":
+            # Where the model first saw them: before the call that followed, never inside one.
+            for sid in p.get("ids") or []:
+                if sid in steer_text:
+                    out.append({"role": "user", "content": STEER_PREFIX + steer_text[sid], "_keep": True})
         elif kind == "note" and p.get("to_model"):
             out.append({"role": "user", "content": f"[Promptly, not the owner] {p.get('text', '')}"})
         elif kind == "check_result" and p.get("to_model"):
@@ -230,21 +260,27 @@ def compact(messages: list[dict[str, Any]], max_chars: int) -> list[dict[str, An
         m = out[i]
         if m["role"] == "tool" and m.get("_stub") and len(m.get("content") or "") > len(m["_stub"]):
             m["content"] = m["_stub"]
-    # Still too big: drop whole old steps after the prompt.
+    # Still too big: drop whole old steps after the prompt. What the owner
+    # said (the prompt, a message sent while working) is never dropped.
     start = next((i for i, m in enumerate(out) if m.get("_keep")), 0) + 1
+    at = start
     dropped = 0
-    while _size(out) > max_chars and start < len(out) - KEEP_RECENT:
+    while _size(out) > max_chars:
+        while at < len(out) - KEEP_RECENT and out[at].get("_keep"):
+            at += 1
+        if at >= len(out) - KEEP_RECENT:
+            break
         # One group: an assistant message and the tool messages answering it.
-        end = start + 1
+        end = at + 1
         while end < len(out) and out[end]["role"] == "tool":
             end += 1
         if end > len(out) - KEEP_RECENT:
             break
-        del out[start:end]
+        del out[at:end]
         dropped += 1
     # Never start the kept tail with a tool result whose call was dropped.
-    while start < len(out) and out[start]["role"] == "tool":
-        del out[start]
+    while at < len(out) and out[at]["role"] == "tool":
+        del out[at]
     if dropped:
         out.insert(start, {"role": "user", "content": f"[Promptly, not the owner] {dropped} earlier steps of this run were left out to save room. The decisions log and the list of what is still to do are above."})
     return out
@@ -261,4 +297,4 @@ def history_budget_chars(context_tokens: int | None, system_chars: int, reply_to
     return max(8_000, int(window * 0.7 - reply_tokens) * 4 - system_chars)
 
 
-__all__ = ["RULES_FILE", "compact", "for_wire", "history", "history_budget_chars", "system_prompt"]
+__all__ = ["RULES_FILE", "STEER_PREFIX", "compact", "for_wire", "history", "history_budget_chars", "steers", "system_prompt"]
