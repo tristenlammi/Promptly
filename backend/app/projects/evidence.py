@@ -6,7 +6,8 @@ by three facts the engine itself collected:
 
 * a check command was set, and **the engine ran it** (an agent running its
   own tests through ``run_command`` is not evidence and is not counted);
-* it ended with exit code 0;
+  when there are several, the engine ran every one of them, in order;
+* it ended with exit code 0 (every one of them did);
 * the folder at the end is the folder the check ran on: the runner gives a
   hash of the folder's contents with the check's result and again with the
   closing checkpoint, and the two must be equal. So "after the last change"
@@ -34,7 +35,10 @@ def verdict(*, check_command: str | None, last_check: dict[str, Any] | None, fin
     """``(state, after_last_change)`` for a run that got to its end."""
     if not check_command or last_check is None:
         return "not_checked", False
-    same = bool(final_tree) and last_check.get("tree") == final_tree
+    # Every command of the round must have run on the folder as it was left:
+    # one that changed files (a formatter) means the ones before it did not.
+    trees = [p.get("tree") for p in last_check.get("parts") or [] if p.get("ran")] or [last_check.get("tree")]
+    same = bool(final_tree) and last_check.get("tree") == final_tree and all(t == final_tree for t in trees)
     if last_check.get("passed") is True and same:
         return "checked", True
     return "check_failed", same
@@ -118,6 +122,11 @@ def summarise(
             # A first run that failed and a straight re-run that passed.
             "passed_on_rerun": bool(last and last.get("passed") and last.get("attempt") == 2),
             "fix_rounds": sum(1 for c in checks if c.get("to_model")),
+            # Each command of the last round: whether it ran, and how it ended.
+            "parts": [
+                {k: p.get(k) for k in ("command", "ran", "passed", "exit", "timed_out", "tail") if k in p}
+                for p in ((last or {}).get("parts") or [])
+            ],
         }
     if files:
         hit = touched_its_check(check_command, files)

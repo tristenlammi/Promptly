@@ -28,7 +28,7 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
 
-from . import access, events, relay
+from . import access, checks, events, relay
 from .access import NOT_FOUND, require_projects_user
 from .models import NETWORK_MODES, ProjProject, ProjRunner, ProjThread, ProjTurn
 from .runner_router import my_runner, runner_out
@@ -92,7 +92,11 @@ def _out(p: ProjProject, runner: ProjRunner | None, spent: int) -> dict[str, Any
         else None,
         "network_mode": p.network_mode,
         # The command that shows the work is right; run by Promptly after each prompt.
-        "check_command": (p.settings or {}).get("check") or None,
+        # (``check_command`` is the first of them, for older pages.)
+        "check_command": (checks.of_project(p.settings) or [None])[0],
+        "check_commands": checks.of_project(p.settings),
+        # Whether to offer check commands found in the folder (the owner said "not now": no).
+        "suggest_checks": not (p.settings or {}).get("no_check_suggestions"),
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
@@ -200,6 +204,10 @@ class ProjectPatch(BaseModel):
     network_mode: str | None = None
     # An empty string takes the check away.
     check_command: str | None = Field(default=None, max_length=2000)
+    # All of the project's checks, run in order; all must pass. An empty list: none.
+    check_commands: list[str] | None = Field(default=None, max_length=20)
+    # False: stop offering check commands found in the folder.
+    suggest_checks: bool | None = None
 
 
 @router.patch("/{project_id}")
@@ -217,12 +225,19 @@ async def patch_project(
         await _check_model(db, user, body.model)
         row.orchestrator_provider_id = body.model.provider_id
         row.orchestrator_model_id = body.model.model_id
-    if body.check_command is not None:
+    if body.check_commands is not None or body.check_command is not None:
+        if any(len(c) > checks.MAX_CHECK_CHARS for c in body.check_commands or []):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A check command is too long.")
+        wanted = [c for c in (body.check_commands if body.check_commands is not None else [body.check_command or ""]) if c.strip()]
+        if len(wanted) > checks.MAX_CHECKS:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"A project can have up to {checks.MAX_CHECKS} check commands.")
         settings = dict(row.settings or {})
-        if body.check_command.strip():
-            settings["check"] = body.check_command.strip()
-        else:
-            settings.pop("check", None)
+        settings.pop("check", None)
+        settings["checks"] = checks.clean(wanted)
+        row.settings = settings
+    if body.suggest_checks is not None:
+        settings = dict(row.settings or {})
+        settings["no_check_suggestions"] = not body.suggest_checks
         row.settings = settings
     if body.budget_micros is not None:
         spent = (await _spent(db, [row.id])).get(row.id, 0)

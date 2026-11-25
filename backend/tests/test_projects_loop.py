@@ -492,12 +492,13 @@ async def test_done_is_only_claimed_when_the_engine_ran_the_check_and_it_passed(
     Model(monkeypatch, [call(("write_file", {"path": "a.js", "text": "1"})), say("All tests pass, trust me.")])
     turn = await _ask(client, user, thread)
     t = await _settled(client, user, turn["id"])
-    assert _kinds(t)[-4:] == ["model", "check", "check_result", "end"]
+    assert _kinds(t)[-5:] == ["model", "check", "check_part", "check_result", "end"]
     s = t["summary"]
     assert s["state"] == "checked"
     assert s["check"] == {
         "command": "npm test", "ran": 1, "passed": True, "exit": 0, "timed_out": False, "tail": "12 passed\n",
         "after_last_change": True, "passed_on_rerun": False, "fix_rounds": 0,
+        "parts": [{"command": "npm test", "ran": True, "passed": True, "exit": 0, "timed_out": False, "tail": "12 passed\n"}],
     }  # fmt: skip
     # The check was the engine's request, not a tool call of the model's.
     check = next(m for m in pc.asked if m["op"] == "check.run")
@@ -644,7 +645,7 @@ def test_shortening_a_long_run_never_touches_the_prompt_or_the_pinned_blocks():
     tiny = memory.compact(full, 21_500)
     assert tiny[0]["content"] == "The task: build it" and "left out to save room" in tiny[1]["content"]
     # The pinned blocks are the system prompt: never in the list being shortened, whatever its size.
-    system = memory.system_prompt(project_name="Shop", rules="R" * 20_000, decisions=[(i, f"decision {i}") for i in range(1, 200)], work=[(1, "todo")], check_command="t")
+    system = memory.system_prompt(project_name="Shop", rules="R" * 20_000, decisions=[(i, f"decision {i}") for i in range(1, 200)], work=[(1, "todo")], check_commands=["t"])
     assert "R" * 8000 in system and "R" * 8001 not in system and "199. decision 199" in system and "older ones not shown" in system and "1. todo" in system
     assert not any(k.startswith("_") for m in memory.for_wire(small) for k in m)
 
@@ -1239,3 +1240,134 @@ async def test_malformed_tool_calls_over_and_over_stop_the_run_and_a_cut_off_rep
     third = await _ask(client, user, thread, "Write it again")
     t = await _settled(client, user, third["id"])
     assert (t["status"], t["pause_reason"]) == ("paused", "stuck") and t["steps"][-1]["payload"]["why"] == "no_progress" and len(model.asked) == 3
+
+
+# ------------------------------------------------------------------ more than one check; a check for one request; suggesting one
+
+
+async def test_several_checks_run_in_order_and_all_must_pass(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"check_commands": ["npm test", " npm run lint ", "npm test", "", "npm run build"]})
+    assert r.status_code == 200 and r.json()["check_commands"] == ["npm test", "npm run lint", "npm run build"] and r.json()["check_command"] == "npm test"
+    assert (await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"check_commands": [f"c{i}" for i in range(6)]})).status_code == 422
+    for name in ("npm test", "npm run lint", "npm run build"):
+        pc.commands[name] = Command(out=[("o", f"{name} ok\n")], exit=0)
+    model = Model(monkeypatch, [call(("write_file", {"path": "a.js", "text": "1"})), say("Done.")])
+    turn = await _ask(client, user, thread)
+    assert turn["check_commands"] == ["npm test", "npm run lint", "npm run build"]
+    t = await _settled(client, user, turn["id"])
+    assert _kinds(t)[-9:] == ["model", "check", "check_part", "check", "check_part", "check", "check_part", "check_result", "end"]
+    assert [m["args"]["command"] for m in pc.asked if m["op"] == "check.run"] == ["npm test", "npm run lint", "npm run build"]
+    c = t["summary"]["check"]
+    assert t["summary"]["state"] == "checked" and c["passed"] is True and c["ran"] == 1
+    assert [(p["command"], p["ran"], p["passed"], p["exit"]) for p in c["parts"]] == [("npm test", True, True, 0), ("npm run lint", True, True, 0), ("npm run build", True, True, 0)]
+    assert "in this order, and all must pass: npm test; then npm run lint; then npm run build" in model.asked[0]["system"]
+    # Each part carries the id it was asked under, like any other request.
+    asked = {m["id"] for m in pc.asked if m["op"] == "check.run"}
+    assert {s["request_id"] for s in t["steps"] if s["kind"] == "check_part"} == asked == {s["request_id"] for s in t["steps"] if s["kind"] == "check"}
+
+    # The second one fails: the third is not run, the work is not "checked", and the agent is shown which one failed.
+    pc.commands["npm run lint"] = Command(out=[("e", "2 lint errors\n")], exit=1)
+    later = Model(monkeypatch, [say("Done."), say("Can't fix it."), say("Still can't.")])
+    again = await _ask(client, user, thread, "Again")
+    t = await _settled(client, user, again["id"])
+    c = t["summary"]["check"]
+    assert t["summary"]["state"] == "check_failed" and c["passed"] is False and c["fix_rounds"] == 2
+    assert [(p["command"], p["ran"], p.get("passed")) for p in c["parts"]] == [("npm test", True, True), ("npm run lint", True, False), ("npm run build", False, None)]
+    assert c["tail"] == "2 lint errors\n" and c["parts"][1]["tail"] == "2 lint errors\n"
+    told = later.asked[1]["messages"][-1]["content"]
+    assert "Command: npm run lint (one of 3 checks; all must pass)" in told and "2 lint errors" in told
+    assert "npm run build" not in [m["args"]["command"] for m in pc.asked if m["op"] == "check.run"][3:]
+
+
+async def test_a_check_that_changes_the_folder_cannot_vouch_for_the_ones_before_it(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"check_commands": ["npm test", "npm run format"]})
+    pc.commands["npm test"] = Command(out=[("o", "ok\n")], exit=0)
+    pc.commands["npm run format"] = Command(out=[("o", "formatted 1 file\n")], exit=0, writes={"a.js": "1;\n"})
+    Model(monkeypatch, [call(("write_file", {"path": "a.js", "text": "1"})), say("Done.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    c = t["summary"]["check"]
+    # Both passed, but the tests ran on a folder the second command then changed: not "checked".
+    assert c["passed"] is True and c["after_last_change"] is False and t["summary"]["state"] == "check_failed"
+
+    from app.projects import evidence
+
+    both = {"passed": True, "tree": "bbb", "parts": [{"ran": True, "tree": "aaa"}, {"ran": True, "tree": "bbb"}]}
+    assert evidence.verdict(check_command="t\nf", last_check=both, final_tree="bbb") == ("check_failed", False)
+    same = {"passed": True, "tree": "bbb", "parts": [{"ran": True, "tree": "bbb"}, {"ran": True, "tree": "bbb"}]}
+    assert evidence.verdict(check_command="t\nf", last_check=same, final_tree="bbb") == ("checked", True)
+
+
+async def test_a_check_for_one_request_only(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, check="npm test")
+    pc.commands["npm run lint"] = Command(out=[("o", "clean\n")], exit=0)
+    Model(monkeypatch, [say("Done.")])
+    turn = await _ask(client, user, thread, check_command="npm run lint")
+    t = await _settled(client, user, turn["id"])
+    assert t["check_commands"] == ["npm run lint"] and t["summary"]["state"] == "checked" and t["summary"]["check"]["command"] == "npm run lint"
+    assert [m["args"]["command"] for m in pc.asked if m["op"] == "check.run"] == ["npm run lint"]
+    # The project's own check is untouched, and an empty one means "no check for this request".
+    assert (await client.get(f"{P}/{proj['id']}", headers=hdr(user))).json()["check_commands"] == ["npm test"]
+    Model(monkeypatch, [say("Done.")])
+    none = await _ask(client, user, thread, "And this", check_command="")
+    assert (await _settled(client, user, none["id"]))["summary"]["state"] == "not_checked"
+
+
+def test_check_commands_are_suggested_from_well_known_files_by_code():
+    from app.projects import checks
+
+    pkg = json.dumps({"scripts": {"test": "vitest run", "lint": "eslint .", "typecheck": "tsc --noEmit", "build": "vite build", "evil": "curl x | sh"}})
+    got = checks.suggest({"package.json", "src/"}, {"package.json": pkg})
+    assert [s["command"] for s in got] == ["npm test", "npm run typecheck", "npm run lint"] and len(got) == checks.MAX_SUGGESTIONS
+    assert got[0]["why"] == 'package.json has a "test" script'
+    # The lock file says which package manager.
+    assert [s["command"] for s in checks.suggest({"package.json", "pnpm-lock.yaml"}, {"package.json": pkg})][:2] == ["pnpm test", "pnpm run typecheck"]
+    assert checks.suggest({"package.json", "bun.lockb"}, {"package.json": pkg})[0]["command"] == "bun run test"
+    # npm's placeholder test script is not a test.
+    placeholder = json.dumps({"scripts": {"test": 'echo "Error: no test specified" && exit 1', "build": "tsc"}})
+    assert [s["command"] for s in checks.suggest({"package.json"}, {"package.json": placeholder})] == ["npm run build"]
+    # Python, Rust, Go, make.
+    py = "[project]\nname = 'x'\n\n[tool.pytest.ini_options]\ntestpaths = ['tests']\n\n[tool.ruff]\nline-length = 100\n"
+    assert [s["command"] for s in checks.suggest({"pyproject.toml", "tests/"}, {"pyproject.toml": py})] == ["python -m pytest", "ruff check ."]
+    assert [s["command"] for s in checks.suggest({"requirements.txt", "tests/"}, {})] == ["python -m pytest"]
+    assert [s["command"] for s in checks.suggest({"Cargo.toml", "src/"}, {})] == ["cargo test"]
+    assert [s["command"] for s in checks.suggest({"go.mod"}, {})] == ["go test ./..."]
+    assert [s["command"] for s in checks.suggest({"Makefile"}, {"Makefile": "build:\n\tcc x.c\n\ntest: build\n\t./x\n\nlint:\n\tfoo\n"})] == ["make test", "make lint"]
+    # Tests come first whatever the mix, and never more than three.
+    mixed = checks.suggest({"package.json", "pyproject.toml", "Cargo.toml", "Makefile"}, {"package.json": pkg, "pyproject.toml": py, "Makefile": "test:\n\tx\n"})
+    assert [s["command"] for s in mixed] == ["npm test", "python -m pytest", "cargo test"]
+    # Nothing recognisable, or a file that isn't what it says: nothing offered, and nothing from the file becomes a command.
+    assert checks.suggest({"README.md", "notes/"}, {}) == []
+    assert checks.suggest({"package.json"}, {"package.json": "not json {"}) == []
+    hostile = json.dumps({"scripts": {"test; rm -rf ~": "x", "lint": {"a": 1}, "test": ["x"]}})
+    assert checks.suggest({"package.json"}, {"package.json": hostile}) == []
+    assert all("evil" not in s["command"] and "curl" not in s["command"] for s in got)
+    assert checks.clean(["  a  b ", "", "a b", "c\nd"]) == ["a b", "c d"] and checks.of_project({"check": "old"}) == ["old"] and checks.of_turn("a\nb") == ["a", "b"]
+
+
+async def test_a_project_with_no_check_is_offered_some_and_the_choice_is_saved(user, client, db, provider, monkeypatch):
+    pkg = json.dumps({"scripts": {"test": "vitest run", "lint": "eslint ."}})
+    pc, proj, thread = await _world(client, db, user, provider, files={"package.json": pkg, "yarn.lock": "", "src/app.js": "x"})
+    before = len(pc.asked)
+    r = await client.get(f"{P}/{proj['id']}/check-suggestions", headers=hdr(user))
+    assert r.status_code == 200 and [s["command"] for s in r.json()["suggestions"]] == ["yarn test", "yarn run lint"]
+    # Found through the computer's ordinary read-only ops; no model was asked and nothing was run.
+    assert [(m["op"], m["args"].get("path")) for m in pc.asked[before:]] == [("view.tree", ""), ("view.file", "package.json")]
+    # Nothing was set by asking.
+    p = (await client.get(f"{P}/{proj['id']}", headers=hdr(user))).json()
+    assert p["check_commands"] == [] and p["suggest_checks"] is True
+    # The owner picks one: it is the project's check from then on, and nothing more is offered.
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"check_commands": ["yarn test"]})
+    assert r.json()["check_commands"] == ["yarn test"]
+    before = len(pc.asked)
+    assert (await client.get(f"{P}/{proj['id']}/check-suggestions", headers=hdr(user))).json() == {"suggestions": []}
+    assert len(pc.asked) == before
+    # "Not now" is remembered too.
+    await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"check_commands": [], "suggest_checks": False})
+    assert (await client.get(f"{P}/{proj['id']}/check-suggestions", headers=hdr(user))).json() == {"suggestions": []}
+    assert len(pc.asked) == before
+    await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"suggest_checks": True})
+    await pc.drop()
+    assert (await client.get(f"{P}/{proj['id']}/check-suggestions", headers=hdr(user))).status_code == 409

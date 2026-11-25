@@ -54,6 +54,7 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("GET", "/{p}/tree", None, 200, "object"),
     ("GET", "/{p}/file?path=README.md", None, 200, "object"),
     ("GET", "/{p}/memory", None, 200, "object"),
+    ("GET", "/{p}/check-suggestions", None, 200, "object"),
     ("PATCH", "/{p}/decisions/{d}", {"struck": True}, 200, "object"),
     ("GET", "/{p}/gates", None, 200, "object"),
     ("GET", "/{p}/history", None, 200, "object"),

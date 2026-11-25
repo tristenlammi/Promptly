@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 
-from . import engine, events, memory, relay
+from . import checks, engine, events, memory, relay
 from .access import NOT_FOUND, require_projects_user
 from .models import ProjDecision, ProjGate, ProjProject, ProjRewind, ProjStep, ProjThread, ProjTurn, ProjWork
 from .router import MAX_BUDGET_MICROS, ModelChoice, _check_model, _spent, _uuid, my_project
@@ -120,6 +120,31 @@ async def project_file(
     project = await my_project(db, user, project_id)
     got = await _ask(project, user, "view.file", {"path": path, "max_chars": 200_000})
     return {"path": path, "text": str(got.get("text") or "")[:200_000], "lines": got.get("lines"), "truncated": got.get("truncated") is True}
+
+
+@router.get("/{project_id}/check-suggestions")
+async def check_suggestions(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Check commands this folder looks set up for, for a project that has
+    none: found by code in a few well-known files at the top of the folder
+    (``checks.suggest``), never by a model. Nothing is set by asking: the
+    owner picks one and it is saved as the project's check."""
+    project = await my_project(db, user, project_id)
+    if checks.of_project(project.settings) or (project.settings or {}).get("no_check_suggestions"):
+        return {"suggestions": []}
+    got = await _ask(project, user, "view.tree", {"path": "", "depth": 1, "max_entries": 2000})
+    names = {
+        str(e.get("path")) + ("/" if e.get("dir") is True else "")
+        for e in (got.get("entries") if isinstance(got.get("entries"), list) else [])[:2000]
+        if isinstance(e, dict) and "/" not in str(e.get("path"))
+    }
+    texts: dict[str, str] = {}
+    for name in checks.READ:
+        if name in names:
+            try:
+                texts[name] = str((await _ask(project, user, "view.file", {"path": name, "max_chars": checks.READ_CHARS})).get("text") or "")
+            except HTTPException:
+                continue  # unreadable: as if it weren't there
+    return {"suggestions": checks.suggest(names, texts)}
 
 
 # ------------------------------------------------------------------ memory: decisions and what is still to do

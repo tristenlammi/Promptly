@@ -31,8 +31,10 @@ Steps (``proj_steps.kind`` and what ``payload`` holds)::
     model         {text, reasoning?, calls:[{id,name,arguments}], finish, usage:{input,output}}
     tool          {call_id, name, args, op?}                  request_id = the runner request
     result        {call_id, name, ok, data | error+code, args?}   request_id as its tool step
-    check         {command, attempt}                          request_id = the runner request
-    check_result  {command, attempt, exit, passed, timed_out, tail, tree, to_model?}
+    check         {command, attempt, index, of}               request_id = the runner request
+    check_part    {command, attempt, index, of, exit, passed, timed_out, tail, tree}   request_id as its check step
+    check_result  {command, commands, attempt, exit, passed, timed_out, tail, tree, parts, to_model?}
+                  one per round: every check command in order, stopping at the first that fails
     note          {code, text, to_model?}                     words written by code
     steer         {id, text}                                  the owner typed this while the run was going
     steer_read    {ids}                                       those messages are in the next model call
@@ -64,7 +66,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import events, evidence, memory, relay, stuck, tools
+from . import checks, events, evidence, memory, relay, stuck, tools
 from .models import ProjDecision, ProjGate, ProjProject, ProjStep, ProjThread, ProjTurn, ProjWork
 
 logger = logging.getLogger("promptly.projects.engine")
@@ -80,6 +82,8 @@ MAX_FIX_ROUNDS = 2
 MAX_AUTO_RESUMES = 2
 CHECK_TIMEOUT_S = 900
 CHECK_TAIL_CHARS = 6000
+# How much of each check command's output the summary keeps (the deciding one keeps CHECK_TAIL_CHARS).
+CHECK_PART_TAIL_CHARS = 1500
 MAX_DECISIONS = 500
 MAX_OPEN_WORK = 100
 # How much of a running command's output a page that opens mid-run is shown.
@@ -185,6 +189,7 @@ def turn_out(t: ProjTurn) -> dict[str, Any]:
         "pause_reason": t.pause_reason if t.status in ("paused", "interrupted") else None,
         "model": {"provider_id": str(t.provider_id), "model_id": t.model_id} if t.provider_id and t.model_id else None,
         "check_command": t.check_command,
+        "check_commands": checks.of_turn(t.check_command),
         "has_checkpoint": bool(t.checkpoint),
         "rewound": t.rewind_id is not None,
         "summary": t.summary,
@@ -605,7 +610,7 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
             (w.seq, w.text)
             for w in (await db.execute(select(ProjWork).where(ProjWork.project_id == run.project_id, ProjWork.done_at.is_(None)).order_by(ProjWork.seq))).scalars()
         ]
-    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_command=ctx.turn.check_command)
+    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_commands=checks.of_turn(ctx.turn.check_command))
 
 
 async def _budget_gate(run: Run, e: Any) -> None:
@@ -849,19 +854,44 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
     await _step(run, "result", {**base, "ok": True, "data": data} if ok else {**base, "ok": False, **data}, rid)
 
 
-async def _run_check(run: Run, command: str, attempt: int) -> dict[str, Any]:
-    rid = uuid.uuid4().hex
-    await _step(run, "check", {"command": command, "attempt": attempt}, rid)
-    ok, data = await _ask(run, "check.run", {"command": command, "timeout_s": CHECK_TIMEOUT_S, "tail_chars": CHECK_TAIL_CHARS}, request_id=rid, timeout=CHECK_TIMEOUT_S + 30, stream=True)
-    code = data.get("exit") if ok else None
+async def _run_check(run: Run, commands: list[str], attempt: int) -> dict[str, Any]:
+    """One round of the project's checks: each command in order, stopping at
+    the first that doesn't pass. The round passed only if every one did."""
+    parts: list[dict[str, Any]] = []
+    for i, command in enumerate(commands):
+        rid = uuid.uuid4().hex
+        where = {"command": command, "attempt": attempt, "index": i + 1, "of": len(commands)}
+        await _step(run, "check", where, rid)
+        ok, data = await _ask(run, "check.run", {"command": command, "timeout_s": CHECK_TIMEOUT_S, "tail_chars": CHECK_TAIL_CHARS}, request_id=rid, timeout=CHECK_TIMEOUT_S + 30, stream=True)
+        code = data.get("exit") if ok else None
+        part = {
+            **where,
+            "exit": code if isinstance(code, int) else None,
+            "passed": bool(ok and code == 0 and not data.get("timed_out")),
+            "timed_out": bool(ok and data.get("timed_out")),
+            "tail": tools.clip(data.get("tail") if ok else data.get("error"), CHECK_TAIL_CHARS),
+            "tree": data.get("tree") if ok and isinstance(data.get("tree"), str) else None,
+        }
+        await _step(run, "check_part", part, rid)
+        parts.append(part)
+        if not part["passed"]:
+            break
+    last = parts[-1]
+    listed = [
+        {"command": p["command"], "ran": True, "passed": p["passed"], "exit": p["exit"], "timed_out": p["timed_out"], "tree": p["tree"], "tail": tools.clip(p["tail"], CHECK_PART_TAIL_CHARS)}
+        for p in parts
+    ] + [{"command": c, "ran": False} for c in commands[len(parts) :]]
     return {
-        "command": command,
+        # The one that decided it: the first that didn't pass, or the last of them all.
+        "command": last["command"],
+        "commands": commands,
         "attempt": attempt,
-        "exit": code if isinstance(code, int) else None,
-        "passed": bool(ok and code == 0 and not data.get("timed_out")),
-        "timed_out": bool(ok and data.get("timed_out")),
-        "tail": tools.clip(data.get("tail") if ok else data.get("error"), CHECK_TAIL_CHARS),
-        "tree": data.get("tree") if ok and isinstance(data.get("tree"), str) else None,
+        "exit": last["exit"],
+        "passed": len(parts) == len(commands) and all(p["passed"] for p in parts),
+        "timed_out": last["timed_out"],
+        "tail": last["tail"],
+        "tree": last["tree"],
+        "parts": listed,
     }
 
 
@@ -940,7 +970,7 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
                 await _step(run, "note", said)
             continue
         # The model has said it is finished. Now the engine checks.
-        command = ctx.turn.check_command
+        command = checks.of_turn(ctx.turn.check_command)
         if not command:
             return
         result = await _run_check(run, command, 1)
@@ -1078,8 +1108,7 @@ async def new_turn_row(db: Any, project: ProjProject, thread: ProjThread, prompt
     last = await db.scalar(select(func.max(ProjTurn.seq)).where(ProjTurn.thread_id == thread.id)) or 0
     if last >= MAX_TURNS_PER_THREAD:
         return None
-    if check is None:
-        check = (project.settings or {}).get("check")
+    wanted = checks.of_project(project.settings) if check is None else checks.clean(check)
     turn = ProjTurn(
         thread_id=thread.id,
         seq=last + 1,
@@ -1087,7 +1116,7 @@ async def new_turn_row(db: Any, project: ProjProject, thread: ProjThread, prompt
         status="running",
         provider_id=project.orchestrator_provider_id,
         model_id=project.orchestrator_model_id,
-        check_command=(check or "").strip() or None,
+        check_command="\n".join(wanted) or None,
     )
     db.add(turn)
     if not thread.title:
