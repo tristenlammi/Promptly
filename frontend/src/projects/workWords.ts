@@ -1,4 +1,4 @@
-import type { Step, Turn, TurnState, TurnSummary } from "@/api/projects";
+import type { SentState, Step, Turn, TurnState, TurnSummary } from "@/api/projects";
 
 import { money } from "./words";
 
@@ -9,7 +9,9 @@ import { money } from "./words";
 
 export interface Row {
   key: string;
-  kind: "words" | "note" | "tool" | "command";
+  kind: "words" | "note" | "tool" | "command" | "message";
+  /** For a message the owner sent while it worked: what became of it. */
+  sent?: SentState;
   icon: "read" | "search" | "edit" | "run" | "check" | "note";
   text: string;
   /** Show ``text`` as code (a command). */
@@ -63,13 +65,34 @@ function toolLine(name: string, args: Any): Pick<Row, "icon" | "text" | "code" |
   }
 }
 
+/** What became of a message sent while the work was going, in a few words. */
+export function sentWords(state: SentState, turn: Pick<Turn, "status">): string {
+  switch (state) {
+    case "read":
+      return "Sent while it was working · read by the AI";
+    case "new_prompt":
+      return "Sent while it was working · the work finished first, so this was asked next";
+    case "not_read":
+      return "Sent while it was working · not read: the work was stopped first";
+    default:
+      return turn.status === "running"
+        ? "Sent while it was working · the AI reads this before its next step"
+        : turn.status === "failed"
+          ? "Sent while it was working · not read yet: it is read if you press Continue"
+          : "Sent while it was working · not read yet: it is read when the work carries on";
+  }
+}
+
 /** A prompt's steps as the rows a person reads, in order. */
 export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
   const results = new Map<string, Any>();
   const checkResults: Any[] = [];
+  const sent = new Map<string, SentState>();
   for (const s of steps) {
     if (s.kind === "result" && s.request_id) results.set(s.request_id, s.payload);
     if (s.kind === "check_result") checkResults.push(s.payload);
+    if (s.kind === "steer_read") for (const id of (s.payload.ids ?? []) as string[]) sent.set(id, "read");
+    if (s.kind === "steer_end") for (const id of (s.payload.ids ?? []) as string[]) sent.set(id, s.payload.outcome === "new_prompt" ? "new_prompt" : "not_read");
   }
   const live = turn.status === "running";
   const rows: Row[] = [];
@@ -104,6 +127,9 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
         output: r ? String(r.tail ?? "") : undefined,
         requestId: s.request_id ?? undefined,
       });
+    } else if (s.kind === "steer") {
+      const state = sent.get(String(p.id)) ?? "waiting";
+      rows.push({ key, kind: "message", icon: "note", text: String(p.text ?? ""), state: "ok", sent: state, detail: sentWords(state, turn) });
     } else if (s.kind === "note") {
       rows.push({ key, kind: "note", icon: "note", text: String(p.text ?? ""), state: "ok" });
     } else if (s.kind === "checkpoint" && p.label === "before") {

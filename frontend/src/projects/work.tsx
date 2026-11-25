@@ -186,6 +186,15 @@ function RowView({ row, output }: { row: Row; output: string | undefined }) {
   if (row.kind === "note") {
     return <p className={cn("text-xs", muted)}>{row.text}</p>;
   }
+  if (row.kind === "message") {
+    // The owner's own words, on the owner's side, with what became of them.
+    return (
+      <div className="flex flex-col items-end gap-1" data-testid="sent-message" data-state={row.sent}>
+        <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[var(--hover)] px-4 py-2.5 text-[15px] text-[var(--text)]">{row.text}</p>
+        <p className={cn("max-w-[88%] text-right text-xs", muted)}>{row.detail}</p>
+      </div>
+    );
+  }
   return (
     <div className={cn(card, "overflow-hidden")} data-testid="step" data-state={row.state}>
       <button
@@ -549,6 +558,24 @@ export function HistoryList({
           {history.turns.map((t) => (
             <li key={t.id} className={cn("flex flex-col gap-1.5 p-3", t.rewound && "opacity-50")} data-testid="history-row">
               <p className="line-clamp-2 break-words text-sm text-[var(--text)]">{t.prompt}</p>
+              {(t.messages ?? []).length > 0 && (
+                <ul className="flex flex-col gap-1 border-l-2 border-[var(--border)] pl-2.5" data-testid="history-messages" aria-label="Sent while it was working">
+                  {(t.messages ?? []).map((m, i) => (
+                    <li key={i} className="text-xs">
+                      <span className="line-clamp-2 break-words text-[var(--text)]">{m.text}</span>
+                      <span className={muted}>
+                        {m.state === "read"
+                          ? "sent while it worked"
+                          : m.state === "new_prompt"
+                            ? "sent while it worked; asked as the next prompt"
+                            : m.state === "not_read"
+                              ? "sent while it worked; not read"
+                              : "sent while it worked; not read yet"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <p className={cn("text-xs", muted)}>
                 {t.created_at ? new Date(t.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : ""}
                 {" · "}

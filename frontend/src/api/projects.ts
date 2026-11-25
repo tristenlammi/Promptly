@@ -150,7 +150,12 @@ export interface HistoryTurn {
   rewound: boolean;
   can_rewind: boolean;
   created_at: string | null;
+  /** What the owner sent while this prompt was running. */
+  messages?: { text: string; state: SentState }[];
 }
+
+/** What became of a message sent while a prompt was running. */
+export type SentState = "waiting" | "read" | "new_prompt" | "not_read";
 
 export interface History {
   turns: HistoryTurn[];
@@ -181,9 +186,11 @@ export const projectsApi = {
 
   threads: (projectId: string) => apiClient.get<{ threads: Thread[] }>(`/projects/${projectId}/threads`).then((r) => r.data.threads),
   newThread: (projectId: string) => apiClient.post<Thread>(`/projects/${projectId}/threads`, {}).then((r) => r.data),
-  /** Ask for something. The work starts at once; the thread's stream shows it. */
+  /** Ask for something. The work starts at once; the thread's stream shows it.
+   *  While the conversation is still working, this is a message to that work
+   *  instead (``steered``): the AI reads it before its next step. */
   ask: (threadId: string, body: { prompt: string; model?: { provider_id: string; model_id: string }; check_command?: string }) =>
-    apiClient.post<Turn>(`/projects/threads/${threadId}/turns`, body).then((r) => r.data),
+    apiClient.post<Turn | { steered: true; turn: Turn; step: Step }>(`/projects/threads/${threadId}/turns`, body).then((r) => r.data),
   stop: (turnId: string) => apiClient.post(`/projects/turns/${turnId}/stop`).then(() => undefined),
   carryOn: (turnId: string) => apiClient.post(`/projects/turns/${turnId}/resume`).then(() => undefined),
   /** One changed file's differences, asked of the computer. */

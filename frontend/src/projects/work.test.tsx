@@ -6,7 +6,7 @@ import type { Gate, History, Step, Turn, TurnSummary } from "@/api/projects";
 
 import { cursor, EMPTY, MAX_OUTPUT_CHARS, reduce, type StreamEvent, type Work } from "./stream";
 import { Away, BudgetGate, BudgetMeter, FileTree, HistoryList, Patch, SummaryCard, TurnView } from "./work";
-import { activity, headline, joinOutput, pausedWords, tally } from "./workWords";
+import { activity, headline, joinOutput, pausedWords, sentWords, tally } from "./workWords";
 
 const noop = () => undefined;
 const draw = (el: ReactElement) => renderToStaticMarkup(el);
@@ -327,5 +327,41 @@ describe("the budget, the files, the history", () => {
     expect(html).toContain("x = 1");
     expect((html.match(/bg-\[var\(--success\)\]\/15/g) ?? []).length).toBe(1);
     expect(words(<Patch text="" />)).toContain("No differences to show.");
+  });
+});
+
+describe("a message sent while it works", () => {
+  const sent = (more: Step[]) => activity([...STEPS, step(9, "steer", { id: "s1", text: "Make it blue instead" }), ...more], TURN).find((r) => r.kind === "message")!;
+
+  it("is shown at once on the owner's side, saying when the AI reads it", () => {
+    const row = sent([]);
+    expect(row).toMatchObject({ kind: "message", text: "Make it blue instead", sent: "waiting" });
+    expect(row.detail).toContain("the AI reads this before its next step");
+    const html = draw(<TurnView turn={TURN} steps={[...STEPS, step(9, "steer", { id: "s1", text: "Make it blue instead" })]} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />);
+    expect(html).toContain('data-testid="sent-message"');
+    expect(html).toContain('data-state="waiting"');
+    expect(html).toContain("Make it blue instead");
+  });
+
+  it("says what became of it: read, asked next, or not read", () => {
+    expect(sent([step(10, "steer_read", { ids: ["s1"] })]).detail).toContain("read by the AI");
+    expect(sent([step(10, "steer_end", { ids: ["s1"], outcome: "new_prompt", turn: "t2" })]).detail).toContain("the work finished first, so this was asked next");
+    expect(sent([step(10, "steer_end", { ids: ["s1"], outcome: "not_read" })]).detail).toContain("not read: the work was stopped first");
+    expect(sentWords("waiting", { status: "paused" })).toContain("read when the work carries on");
+    expect(sentWords("waiting", { status: "failed" })).toContain("if you press Continue");
+  });
+
+  it("is listed under its prompt in the history", () => {
+    const h: History = {
+      turns: [
+        { id: "t1", thread_id: "th", thread_title: "", seq: 1, prompt: "Paint it red", status: "done", state: "not_checked", files: 1, rewound: false, can_rewind: true, created_at: null, messages: [{ text: "Make it blue instead", state: "read" }, { text: "And tea", state: "new_prompt" }] },
+      ],
+      can_undo: false,
+      rewind_does_not_restore: [],
+    };
+    const text = words(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />);
+    expect(text).toContain("Make it blue instead sent while it worked");
+    expect(text).toContain("And tea sent while it worked; asked as the next prompt");
+    expect(draw(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />).split("Rewind to here").length - 1).toBe(2);
   });
 });

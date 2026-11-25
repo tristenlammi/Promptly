@@ -144,7 +144,7 @@ function Inside({
     mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim() }),
     onMutate: () => setError(null),
     onSuccess: () => setPrompt(""),
-    onError: (e) => setError(apiErrorMessage(e, "That couldn't be started. Try again.")),
+    onError: (e) => setError(apiErrorMessage(e, busyTurn ? "That couldn't be sent. Try again." : "That couldn't be started. Try again.")),
   });
   const stop = useMutation({ mutationFn: (turnId: string) => projectsApi.stop(turnId), onError: (e) => setError(apiErrorMessage(e, "It couldn't be stopped. Try again.")) });
   const carryOn = useMutation({
@@ -265,7 +265,8 @@ function Inside({
   }, [stepCount, liveSize, work.turns.length, tab]);
 
   const cantAsk = !project.model ? "Choose a model first." : null;
-  const canSend = !!prompt.trim() && !!project.model && online && !busyTurn && !ask.isPending;
+  // While it works, what is typed goes to the work that is going: no model or computer needed to keep it.
+  const canSend = !!prompt.trim() && !ask.isPending && (busyTurn ? true : !!project.model && online);
   const send = () => {
     if (canSend) ask.mutate();
   };
@@ -297,7 +298,7 @@ function Inside({
             budgetMicros={budget}
             spentMicros={spent}
             busy={stop.isPending || carryOn.isPending || raise.isPending}
-            error={busyTurn?.id === t.id ? error : null}
+            error={busyTurn?.id === t.id && !ask.isError ? error : null}
             onStop={() => stop.mutate(t.id)}
             onCarryOn={() => carryOn.mutate(t.id)}
             onRaise={(gate, micros) => raise.mutate({ gate, micros })}
@@ -335,15 +336,21 @@ function Inside({
               }
             }}
             rows={Math.min(6, Math.max(1, prompt.split("\n").length))}
-            placeholder={busyTurn ? "Working on the last thing you asked…" : "What do you want done?"}
-            disabled={!!busyTurn}
+            placeholder={busyTurn ? "Tell it something while it works…" : "What do you want done?"}
             className="min-h-[44px] flex-1 resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
           />
           <Button type="submit" variant="primary" disabled={!canSend} loading={ask.isPending} aria-label="Send" className="h-11 w-11 shrink-0 !px-0">
             <ArrowUp className="h-5 w-5" />
           </Button>
         </form>
-        {error && !busyTurn && (
+        {busyTurn && (
+          <p className="mt-1.5 text-xs text-[var(--text-muted)]" data-testid="steer-hint">
+            {busyTurn.status === "running"
+              ? "It is still working. What you send now is read by the AI before its next step; it doesn't start anything new."
+              : "This work is paused. What you send now is read when it carries on."}
+          </p>
+        )}
+        {error && (!busyTurn || ask.isError) && (
           <p role="alert" className="mt-2 text-sm text-[var(--danger)]">
             {error}
           </p>
