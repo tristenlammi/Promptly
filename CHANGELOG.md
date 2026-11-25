@@ -22,6 +22,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Projects (early, off by default, admin accounts only): the groundwork for letting Promptly's AI work in one folder on your own computer. An admin turns it on in Admin > Projects. You can then connect a computer (it shows a short code, you type it in and allow it), choose a folder on that computer, and make a project with a budget in dollars, which is required. The AI does not work in a project yet, and the part of Promptly Desktop that connects is not released yet.
+- Projects: a project is its owner's alone. Another admin can't see or open it, it never appears in anyone else's list, and no admin page shows projects, folders, computers or what a project cost. A connected computer only ever takes requests from the person who connected it, and can be removed at any time, which cuts it off at once.
+- Projects: the server never stores or sends a location on your computer. A folder is chosen in a window on the computer itself and is known to the server only by a made-up id and its name.
 - Usage: every AI call is now recorded, one row each, in a usage ledger: who it was for, when, which provider and model, which feature made it, the tokens (cached and thinking tokens too, where the provider says) and what it cost. No message text, prompts, search words or places are ever stored in it. The per-day totals are fed by the same step, so the two always add up.
 - Usage: a cost now says what kind of figure it is. "Reported" is the provider's own number, "estimated" is tokens times the price on file, "free" is a local model, and "unknown" means there was nothing to work a cost out from. Unknown is shown as Unknown, never as $0.
 - Usage: a "What it was for" table on your Usage screen and on the admin Analytics screen: chat replies, helper agents, memory, search indexing, automations, mail sorting and the rest, each with its calls, tokens and cost.
