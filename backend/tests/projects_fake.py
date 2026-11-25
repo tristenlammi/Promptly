@@ -4,7 +4,8 @@ It speaks protocol 2 to the real endpoint, ``/api/projects/runner/ws``, through
 the app itself (ASGI, in the test's own event loop: no network, no thread).
 Nothing in it touches a real disk or runs a real command:
 
-* folders are dictionaries of ``path -> text`` held in memory;
+* folders are dictionaries of ``path -> text`` held in memory, and so are
+  their checkpoints (``cp.take`` copies the dictionary);
 * a command is looked up in ``commands`` and "runs" by sending the output
   chunks written there, then its exit code. A command can be told to wait
   (``hold``) so a test can cancel it or drop the line half way.
@@ -19,7 +20,11 @@ what the hostile-runner tests use.
 from __future__ import annotations
 
 import asyncio
+import difflib
+import fnmatch
+import hashlib
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -28,6 +33,14 @@ import httpx
 import pytest
 
 WS_PATH = "/api/projects/runner/ws"
+# Every op the server may ask for besides ``folder.pick``. The written
+# contract is docs/projects-runner-contract.md.
+OPS = frozenset(
+    {
+        "room.ensure", "fs.read", "fs.read_many", "fs.list_tree", "fs.search", "fs.write", "fs.edit",
+        "proc.run", "check.run", "cp.take", "cp.list", "cp.diff", "cp.restore", "view.tree", "view.file",
+    }
+)  # fmt: skip
 
 
 class Line:
@@ -111,6 +124,10 @@ class Command:
     exit: int = 0
     # Chunks sent before it waits for ``release()`` (None: doesn't wait).
     hold_after: int | None = None
+    # Files it leaves changed when it ends (a formatter, a build).
+    writes: dict[str, str] = field(default_factory=dict)
+    # It ran out of time: no exit code, ``timed_out`` true.
+    times_out: bool = False
 
 
 @dataclass
@@ -138,6 +155,10 @@ class FakeRunner:
         self.commands: dict[str, Command] = {}
         # request id -> {"out": [(seq, s, d)], "res": frame | None}
         self.outbox: dict[str, dict[str, Any]] = {}
+        # op -> (error, code): make an op fail on purpose.
+        self.fail: dict[str, tuple[str, str]] = {}
+        # Request ids of commands that really ran to their end (each once).
+        self.ran: list[str] = []
         self.asked: list[dict[str, Any]] = []
         self.heard: list[dict[str, Any]] = []
         self._running: dict[str, _Running] = {}
@@ -275,6 +296,9 @@ class FakeRunner:
         if rid in self.outbox:  # the same request again: done once, answered again
             await self._replay(rid, after=0)
             return
+        if msg.get("replay"):  # "only if you already have it": never done now
+            await self._emit({"t": "res", "id": rid, "ok": False, "error": "This computer has no record of that.", "code": "unknown"})
+            return
         self.outbox[rid] = {"out": [], "res": None}
         gate = asyncio.Event()
         task = asyncio.create_task(self._do(msg, gate))
@@ -290,6 +314,134 @@ class FakeRunner:
         self._running.pop(rid, None)
         await self._emit(frame)
 
+    # ---- the folder, in memory
+
+    @staticmethod
+    def _bad_path(path: str) -> bool:
+        parts = path.replace("\\", "/").split("/")
+        return path.startswith(("/", "\\")) or ".." in parts or ":" in path or "\x00" in path
+
+    @staticmethod
+    def file_hash(text: str) -> str:
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    @staticmethod
+    def tree_hash(files: dict[str, str]) -> str:
+        h = hashlib.sha256()
+        for path in sorted(files):
+            h.update(path.encode() + b"\0" + files[path].encode() + b"\0")
+        return h.hexdigest()
+
+    @staticmethod
+    def _cut_lines(text: str, start: int, max_lines: int | None, max_chars: int) -> dict[str, Any]:
+        lines = text.split("\n")
+        if text.endswith("\n"):
+            lines = lines[:-1]
+        total = len(lines)
+        first = max(1, start)
+        chosen = lines[first - 1 : (first - 1 + max_lines) if max_lines else None]
+        out: list[str] = []
+        used = 0
+        for line in chosen:
+            if used + len(line) + 1 > max_chars and out:
+                break
+            out.append(line[:max_chars])
+            used += len(line) + 1
+        end = first + len(out) - 1
+        return {"text": "\n".join(out), "lines": total, "start_line": first, "end_line": end, "truncated": end < total}
+
+    def _read_one(self, files: dict[str, str], spec: dict[str, Any], max_chars: int) -> dict[str, Any]:
+        path = str(spec.get("path", ""))
+        if self._bad_path(path):
+            return {"ok": False, "error": "That is outside the folder.", "code": "outside"}
+        if path not in files:
+            return {"ok": False, "error": "No such file.", "code": "not_found"}
+        got = self._cut_lines(files[path], int(spec.get("start_line") or 1), spec.get("max_lines"), max_chars)
+        return {"ok": True, **got, "hash": self.file_hash(files[path])}
+
+    @staticmethod
+    def _tree(files: dict[str, str], under: str, depth: int, max_entries: int) -> dict[str, Any]:
+        base = under.strip("/")
+        prefix = base + "/" if base else ""
+        seen: dict[str, dict[str, Any]] = {}
+        for path in sorted(files):
+            if not path.startswith(prefix):
+                continue
+            parts = path[len(prefix) :].split("/")
+            for i in range(1, min(len(parts), depth) + 1):
+                sub = prefix + "/".join(parts[:i])
+                is_dir = i < len(parts)
+                seen.setdefault(sub, {"path": sub, "dir": is_dir, **({} if is_dir else {"size": len(files[path].encode())})})
+        entries = sorted(seen.values(), key=lambda e: e["path"])
+        return {"entries": entries[:max_entries], "truncated": len(entries) > max_entries}
+
+    def _search(self, files: dict[str, str], args: dict[str, Any]) -> dict[str, Any]:
+        query = str(args.get("query", ""))
+        flags = 0 if args.get("case") else re.IGNORECASE
+        try:
+            pattern = re.compile(query if args.get("regex") else re.escape(query), flags)
+        except re.error:
+            return {"error": "That is not a valid regular expression.", "code": "bad_regex"}
+        under = str(args.get("path") or "").strip("/")
+        glob = args.get("glob")
+        ctx = int(args.get("context") or 0)
+        limit = int(args.get("max_matches") or 200)
+        matches: list[dict[str, Any]] = []
+        searched = 0
+        for path in sorted(files):
+            if under and not path.startswith(under + "/") and path != under:
+                continue
+            if glob and not (fnmatch.fnmatch(path, glob) or fnmatch.fnmatch(path.rsplit("/", 1)[-1], glob)):
+                continue
+            searched += 1
+            lines = files[path].split("\n")
+            for i, line in enumerate(lines):
+                if pattern.search(line):
+                    if len(matches) >= limit:
+                        return {"matches": matches, "truncated": True, "files_searched": searched}
+                    matches.append({"path": path, "line": i + 1, "text": line[:500], "before": lines[max(0, i - ctx) : i], "after": lines[i + 1 : i + 1 + ctx]})
+        return {"matches": matches, "truncated": False, "files_searched": searched}
+
+    @staticmethod
+    def _diff(a: dict[str, str], b: dict[str, str]) -> list[dict[str, Any]]:
+        out = []
+        for path in sorted(set(a) | set(b)):
+            if a.get(path) == b.get(path):
+                continue
+            old, new = a.get(path, "").splitlines(), b.get(path, "").splitlines()
+            ops = difflib.SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes()
+            added = sum(j2 - j1 for tag, _i1, _i2, j1, j2 in ops if tag in ("insert", "replace"))
+            removed = sum(i2 - i1 for tag, i1, i2, _j1, _j2 in ops if tag in ("delete", "replace"))
+            out.append({"path": path, "change": "added" if path not in a else "deleted" if path not in b else "modified", "added": added, "removed": removed})
+        return out
+
+    @staticmethod
+    def head_tail(text: str, head: int, tail: int) -> dict[str, Any]:
+        if len(text) <= head + tail:
+            return {"head": text, "tail": "", "dropped_chars": 0}
+        return {"head": text[:head], "tail": text[-tail:] if tail else "", "dropped_chars": len(text) - head - tail}
+
+    async def _play(self, rid: str, script: Command, gate: asyncio.Event, folder: dict[str, Any]) -> tuple[str, str]:
+        """Send a command's output. ``("done" | "cancelled", everything it printed)``."""
+        run = self._running[rid]
+        said: list[str] = []
+        for i, (stream, text) in enumerate(script.out):
+            if script.hold_after is not None and i == script.hold_after:
+                await gate.wait()
+            if run.cancelled:
+                break
+            seq = i + 1
+            said.append(text)
+            self.outbox[rid]["out"].append((seq, stream, text))
+            await self._emit({"t": "out", "id": rid, "seq": seq, "s": stream, "d": text})
+        if script.hold_after is not None and script.hold_after >= len(script.out):
+            await gate.wait()
+        if run.cancelled:
+            return "cancelled", "".join(said)
+        folder["files"].update(script.writes)
+        self.ran.append(rid)
+        return "done", "".join(said)
+
     async def _do(self, msg: dict[str, Any], gate: asyncio.Event) -> None:
         rid, op, args = msg["id"], msg["op"], msg.get("args") or {}
         folder = self.folders.get(msg.get("folder") or "")
@@ -301,48 +453,123 @@ class FakeRunner:
             label, files = choice
             fid = self.add_folder(label, files)
             await self._finish(rid, ok=True, data={"id": fid, "name": label, "git": False})
-        elif op in ("fs.read", "fs.write", "fs.list_tree"):
-            if folder is None:
-                await self._finish(rid, ok=False, error="No such folder on this computer.", code="no_folder")
-                return
-            files, path = folder["files"], str(args.get("path", ""))
-            if op == "fs.list_tree":
-                await self._finish(rid, ok=True, data={"paths": sorted(files)})
-            elif path.startswith(("/", "\\")) or ".." in path.replace("\\", "/").split("/") or ":" in path:
-                await self._finish(rid, ok=False, error="That is outside the folder.", code="outside")
-            elif op == "fs.read":
-                if path in files:
-                    await self._finish(rid, ok=True, data={"text": files[path]})
-                else:
-                    await self._finish(rid, ok=False, error="No such file.", code="not_found")
+            return
+        if op not in OPS:
+            await self._finish(rid, ok=False, error="This computer doesn't know how to do that.", code="unknown_op")
+            return
+        if folder is None:
+            await self._finish(rid, ok=False, error="No such folder on this computer.", code="no_folder")
+            return
+        if op in self.fail:
+            error, code = self.fail[op]
+            await self._finish(rid, ok=False, error=error, code=code)
+            return
+        files: dict[str, str] = folder["files"]
+        cps: dict[str, dict[str, Any]] = folder.setdefault("checkpoints", {})
+        path = str(args.get("path", ""))
+
+        async def no(error: str, code: str) -> None:
+            await self._finish(rid, ok=False, error=error, code=code)
+
+        if op == "room.ensure":
+            await self._finish(rid, ok=True, data={"room": "room_" + str(msg.get("folder"))[:16], "status": "ready"})
+        elif op in ("fs.list_tree", "view.tree"):
+            if self._bad_path(path):
+                await no("That is outside the folder.", "outside")
             else:
+                await self._finish(rid, ok=True, data=self._tree(files, path, int(args.get("depth") or 3), int(args.get("max_entries") or 2000)))
+        elif op in ("fs.read", "view.file"):
+            got = self._read_one(files, args, int(args.get("max_chars") or 60_000))
+            if got.pop("ok"):
+                await self._finish(rid, ok=True, data=got)
+            else:
+                await no(got["error"], got["code"])
+        elif op == "fs.read_many":
+            budget = int(args.get("max_chars") or 60_000)
+            out = []
+            for spec in args.get("files") or []:
+                got = self._read_one(files, spec, max(1000, budget))
+                budget -= len(got.get("text") or "")
+                out.append({"path": str(spec.get("path", "")), **got})
+            await self._finish(rid, ok=True, data={"files": out})
+        elif op == "fs.search":
+            got = self._search(files, args)
+            if "error" in got:
+                await no(got["error"], got["code"])
+            else:
+                await self._finish(rid, ok=True, data=got)
+        elif op in ("fs.write", "fs.edit"):
+            if self._bad_path(path) or not path:
+                await no("That is outside the folder.", "outside")
+            elif path == ".git" or path.startswith(".git/"):
+                await no("The project's .git folder can't be changed from here.", "protected")
+            elif args.get("if_hash") and path in files and self.file_hash(files[path]) != args["if_hash"]:
+                await no("The file has changed since it was read. Read it again first.", "changed")
+            elif op == "fs.write":
+                created = path not in files
                 files[path] = str(args.get("text", ""))
-                await self._finish(rid, ok=True, data={"bytes": len(files[path])})
-        elif op == "proc.run":
-            if folder is None:
-                await self._finish(rid, ok=False, error="No such folder on this computer.", code="no_folder")
-                return
+                await self._finish(rid, ok=True, data={"bytes": len(files[path].encode()), "hash": self.file_hash(files[path]), "created": created})
+            elif path not in files:
+                await no("No such file.", "not_found")
+            else:
+                old, new = str(args.get("old", "")), str(args.get("new", ""))
+                n = files[path].count(old) if old else 0
+                if n == 0:
+                    await no("The text to replace was not found in the file.", "no_match")
+                elif n > 1 and not args.get("all"):
+                    await no(f"The text to replace appears {n} times. Give more of the lines around it, or set all.", "many_matches")
+                else:
+                    files[path] = files[path].replace(old, new)
+                    await self._finish(rid, ok=True, data={"replaced": n, "hash": self.file_hash(files[path])})
+        elif op in ("proc.run", "check.run"):
             script = self.commands.get(str(args.get("command", "")))
             if script is None:
-                await self._finish(rid, ok=True, data={"exit": 127, "tail": "command not found"})
-                return
-            run = self._running[rid]
-            for i, (stream, text) in enumerate(script.out):
-                if script.hold_after is not None and i == script.hold_after:
-                    await gate.wait()
-                if run.cancelled:
-                    break
-                seq = i + 1
-                self.outbox[rid]["out"].append((seq, stream, text))
-                await self._emit({"t": "out", "id": rid, "seq": seq, "s": stream, "d": text})
-            if script.hold_after is not None and script.hold_after >= len(script.out):
-                await gate.wait()
-            if run.cancelled:
-                await self._finish(rid, ok=False, error="Stopped.", code="cancelled")
+                said = "command not found"
+                data: dict[str, Any] = {"exit": 127, "timed_out": False, "duration_ms": 1}
             else:
-                await self._finish(rid, ok=True, data={"exit": script.exit})
-        else:
-            await self._finish(rid, ok=False, error="This computer doesn't know how to do that.", code="unknown_op")
+                how, said = await self._play(rid, script, gate, folder)
+                if how == "cancelled":
+                    await no("Stopped.", "cancelled")
+                    return
+                data = {"exit": None if script.times_out else script.exit, "timed_out": script.times_out, "duration_ms": 5}
+            if op == "proc.run":
+                data.update(self.head_tail(said, int(args.get("head_chars") or 4000), int(args.get("tail_chars") or 12000)))
+            else:
+                data.update(tail=said[-int(args.get("tail_chars") or 6000) :], tree=self.tree_hash(files))
+            await self._finish(rid, ok=True, data=data)
+        elif op == "cp.take":
+            cid = "cp_" + uuid.uuid4().hex[:24]
+            cps[cid] = {"files": dict(files), "label": str(args.get("label", ""))[:120], "at": len(cps) + 1}
+            await self._finish(rid, ok=True, data={"id": cid, "tree": self.tree_hash(files)})
+        elif op == "cp.list":
+            await self._finish(rid, ok=True, data={"checkpoints": [{"id": k, "label": v["label"], "tree": self.tree_hash(v["files"])} for k, v in cps.items()]})
+        elif op == "cp.diff":
+            a = cps.get(str(args.get("from")))
+            b = cps.get(str(args.get("to"))) if args.get("to") else {"files": files}
+            if a is None or b is None:
+                await no("That saved point isn't on this computer any more.", "no_checkpoint")
+            elif args.get("path"):
+                if self._bad_path(path):
+                    await no("That is outside the folder.", "outside")
+                    return
+                old, new = a["files"].get(path), b["files"].get(path)
+                patch = "".join(difflib.unified_diff((old or "").splitlines(True), (new or "").splitlines(True), "before/" + path, "after/" + path))
+                limit = int(args.get("max_chars") or 60_000)
+                change = "same" if old == new else "added" if old is None else "deleted" if new is None else "modified"
+                await self._finish(rid, ok=True, data={"path": path, "change": change, "patch": patch[:limit], "truncated": len(patch) > limit})
+            else:
+                changed = self._diff(a["files"], b["files"])
+                limit = int(args.get("max_files") or 500)
+                await self._finish(rid, ok=True, data={"files": changed[:limit], "truncated": len(changed) > limit})
+        elif op == "cp.restore":
+            cp = cps.get(str(args.get("id")))
+            if cp is None:
+                await no("That saved point isn't on this computer any more.", "no_checkpoint")
+            else:
+                n = len(self._diff(files, cp["files"]))
+                files.clear()
+                files.update(cp["files"])
+                await self._finish(rid, ok=True, data={"restored": n, "tree": self.tree_hash(files), "not_restored": []})
 
     async def _replay(self, rid: str, after: int) -> None:
         box = self.outbox[rid]

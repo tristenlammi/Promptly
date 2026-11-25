@@ -23,6 +23,7 @@ P = "/api/projects"
 # (method, path, body, what the owner gets, kind)
 #   {p} the owner's project   {t} a thread in it   {r} the owner's computer
 #   {c} a pairing code nobody has answered   {mine} a code the owner allowed
+#   {u} a finished prompt in {t}   {g} a question that prompt asked   {d} a decision in the log
 # kind:
 #   "object"  about one thing of the owner's: another admin gets 404
 #   "list"    the caller's own things: another admin gets 200 and none of the owner's
@@ -48,6 +49,23 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("GET", "/{p}/threads", None, 200, "object"),
     ("POST", "/{p}/threads", {"title": "Second"}, 201, "object"),
     ("GET", "/threads/{t}", None, 200, "object"),
+    # Working in a project (runs_router.py). The stream never ends; test_projects_loop.py reads it.
+    ("GET", "/threads/{t}/events", None, None, "object"),
+    ("GET", "/{p}/tree", None, 200, "object"),
+    ("GET", "/{p}/file?path=README.md", None, 200, "object"),
+    ("GET", "/{p}/memory", None, 200, "object"),
+    ("PATCH", "/{p}/decisions/{d}", {"struck": True}, 200, "object"),
+    ("GET", "/{p}/gates", None, 200, "object"),
+    ("GET", "/{p}/history", None, 200, "object"),
+    # No model is chosen for the project yet, so the owner is told to choose one (and nothing starts).
+    ("POST", "/threads/{t}/turns", {"prompt": "Tidy the readme"}, 422, "object"),
+    ("GET", "/turns/{u}", None, 200, "object"),
+    ("GET", "/turns/{u}/changes", None, 200, "object"),
+    ("POST", "/turns/{u}/stop", None, 200, "object"),
+    ("POST", "/turns/{u}/resume", None, 409, "object"),
+    ("POST", "/gates/{g}/answer", {"approve": True, "budget_micros": 9_000_000}, 200, "object"),
+    ("POST", "/{p}/rewind", {"turn_id": "{u}"}, 409, "object"),
+    ("POST", "/{p}/rewind/undo", None, 409, "object"),
     # Last: they take away what the rows above look at.
     ("DELETE", "/{p}", None, 200, "object"),
     ("DELETE", "/runners/{r}", None, 200, "object"),
@@ -62,7 +80,11 @@ COMPUTER_ROUTES = [("POST", "/runners/connect/start"), ("POST", "/runners/connec
 
 def _template(path: str) -> str:
     return (
-        path.replace("{p}", "{project_id}")
+        path.split("?")[0]
+        .replace("{p}", "{project_id}")
+        .replace("{u}", "{turn_id}")
+        .replace("{g}", "{gate_id}")
+        .replace("{d}", "{decision_id}")
         .replace("{t}", "{thread_id}")
         .replace("{r}", "{runner_id}")
         .replace("{c}", "{code}")
@@ -98,12 +120,25 @@ async def _world(client, db, owner):
     assert (await client.post(f"{P}/runners/connect/code/{allowed['code']}/approve", headers=hdr(owner))).status_code == 200
     # The owner's pick-folder row needs a folder to be "chosen" on the computer.
     runner.picks.append(("notes", {}))
-    ids = {"p": proj["id"], "t": thread["id"], "r": runner.runner_id, "f": proj["folder"]["id"], "c": waiting["code"], "mine": allowed["code"]}
+    from app.projects.models import ProjDecision, ProjGate, ProjTurn
+
+    pid, tid = uuid.UUID(proj["id"]), uuid.UUID(thread["id"])
+    turn = ProjTurn(thread_id=tid, seq=1, prompt="Add a readme", status="done", summary={"state": "not_checked", "files": []})
+    db.add(turn)
+    await db.flush()
+    gate = ProjGate(user_id=owner.id, project_id=pid, turn_id=turn.id, kind="budget", payload={})
+    decision = ProjDecision(user_id=owner.id, project_id=pid, seq=1, text="Use pnpm")
+    db.add_all([gate, decision])
+    await db.commit()
+    ids = {
+        "p": proj["id"], "t": thread["id"], "r": runner.runner_id, "f": proj["folder"]["id"], "c": waiting["code"], "mine": allowed["code"],
+        "u": str(turn.id), "g": str(gate.id), "d": str(decision.id),
+    }  # fmt: skip
     return runner, ids
 
 
 def _mentions(response, ids: dict[str, str]) -> bool:
-    return any(ids[k] in response.text for k in ("p", "t", "r", "f"))
+    return any(ids[k] in response.text for k in ("p", "t", "r", "f", "u", "g", "d"))
 
 
 # ------------------------------------------------------------------ the table is complete
@@ -290,7 +325,10 @@ def test_no_admin_code_reads_the_projects_tables():
             # The switch itself: it may read the setting and close lines, nothing more.
             assert "from .models" not in src and "projects.models" not in src and "billing" not in src, path
             continue
-        for word in ("app.projects", "proj_projects", "proj_threads", "proj_turns", "proj_steps", "proj_runners", "ProjProject", "project_id"):
+        for word in (
+            "app.projects", "proj_projects", "proj_threads", "proj_turns", "proj_steps", "proj_runners", "ProjProject", "project_id",
+            "proj_gates", "proj_decisions", "proj_work", "proj_rewinds",
+        ):  # fmt: skip
             assert word not in src, f"{path.name} mentions {word}"
 
 
@@ -310,5 +348,5 @@ async def test_it_all_goes_when_the_account_goes(user, client, db):
     await FakeRunner("Laptop").ask_to_pair(client)
     await db.execute(text("delete from users where id = :id"), {"id": other.id})
     await db.commit()
-    for table in ("proj_runners", "proj_projects", "proj_threads", "proj_turns", "proj_steps"):
+    for table in ("proj_runners", "proj_projects", "proj_threads", "proj_turns", "proj_steps", "proj_gates", "proj_decisions", "proj_work", "proj_rewinds"):
         assert (await db.execute(text(f"select count(*) from {table}"))).scalar() == 0, table

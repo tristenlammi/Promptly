@@ -82,6 +82,14 @@ async def lifespan(_: FastAPI):
     from app.home.automations import close_interrupted
 
     await close_interrupted()
+    # Projects: a prompt that was being worked on when the server stopped is
+    # marked interrupted; it carries on when its computer next connects.
+    try:
+        from app.projects.engine import recover_interrupted as recover_project_turns
+
+        await recover_project_turns()
+    except Exception:  # noqa: BLE001 - a fresh database, a missing table
+        logger.exception("Couldn't mark interrupted project work")
     # Phase 7 (v2) — start the semantic conversation indexer. Continuously
     # embeds messages lacking an up-to-date vector so the search palette
     # can blend keyword + meaning-based recall. No-op when embeddings
@@ -869,12 +877,14 @@ app.include_router(study_router, prefix="/api/study", tags=["study"])
 from app.projects.admin_router import router as projects_admin_router  # noqa: E402
 from app.projects.router import open_router as projects_open_router  # noqa: E402
 from app.projects.router import router as projects_router  # noqa: E402
+from app.projects.runs_router import router as projects_runs_router  # noqa: E402
 from app.projects.runner_router import pc as projects_pc_router  # noqa: E402
 from app.projects.runner_router import router as projects_runner_router  # noqa: E402
 
 app.include_router(projects_open_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_pc_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_runner_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_runs_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_admin_router, prefix="/api/admin/projects", tags=["projects"])
 # Forms (WP-F1.3): the answer side (no sign-in dependency: people without

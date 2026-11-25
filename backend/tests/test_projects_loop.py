@@ -1,0 +1,901 @@
+"""Projects: one agent working through a prompt, against the stand-in runner.
+
+The model is a script (``model_router._provider_stream`` is replaced, so the
+real recording of usage and the real budget hold still run); the computer is
+``tests/projects_fake.py``: folders, commands and checkpoints in memory.
+Nothing here touches a real disk, a real command or a real model.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+
+import pytest
+from sqlalchemy import select, text
+
+from tests.projects_fake import Command, FakeRunner, client, hdr, paired, person, project, turn_on, wait  # noqa: F401
+
+P = "/api/projects"
+
+
+@pytest.fixture(autouse=True)
+def _clean_engine():
+    from app.billing import pricing
+    from app.projects import engine
+
+    pricing.invalidate_price_cache()
+    engine.reset()
+    yield
+    engine.reset()
+    pricing.invalidate_price_cache()
+
+
+# ------------------------------------------------------------------ a scripted model
+
+
+def say(words: str):
+    from app.models_config import provider as prov
+
+    return [prov.TextDelta(text=words), prov.FinishEvent(reason="stop"), prov.UsageEvent(prompt_tokens=100, completion_tokens=20)]
+
+
+def call(*calls: tuple[str, dict], words: str = "", reasoning: str = ""):
+    from app.models_config import provider as prov
+
+    out: list = []
+    if reasoning:
+        out.append(prov.ReasoningDelta(text=reasoning))
+    if words:
+        out.append(prov.TextDelta(text=words))
+    for i, (name, args) in enumerate(calls):
+        out.append(prov.ToolCallDelta(index=i, id=f"c{uuid.uuid4().hex[:8]}", name=name, arguments=json.dumps(args)))
+    return out + [prov.FinishEvent(reason="tool_calls"), prov.UsageEvent(prompt_tokens=200, completion_tokens=30)]
+
+
+class Model:
+    """Replies in order. An exception in the list is raised instead."""
+
+    def __init__(self, monkeypatch, replies: list) -> None:
+        from app.models_config import provider as prov
+
+        self.replies = list(replies)
+        self.asked: list[dict] = []
+        monkeypatch.setattr(prov.model_router, "_provider_stream", self._stream)
+
+    async def _stream(self, **kw):
+        self.asked.append(kw)
+        reply = self.replies.pop(0) if self.replies else say("Nothing more to do.")
+        if isinstance(reply, Exception):
+            raise reply
+        for ev in reply:
+            await asyncio.sleep(0)
+            yield ev
+
+
+async def _world(client, db, user, provider, *, files=None, budget=5_000_000, priced=True, check=None):
+    """Projects on, a connected computer, a project on it with a model (and a price), one thread."""
+    from app.billing import pricing
+    from app.billing.models import ModelPrice
+
+    await turn_on(client, user)
+    pc = await paired(client, user)
+    proj = await project(client, user, pc, budget=budget)
+    if files is not None:
+        pc.folders[proj["folder"]["id"]]["files"] = dict(files)
+    if priced:
+        db.add(ModelPrice(provider_id=provider.id, model_id="test-model", source="manual", input_micros_per_mtok=1_000_000, output_micros_per_mtok=2_000_000))
+        await db.commit()
+        pricing.invalidate_price_cache()
+    body = {"model": {"provider_id": str(provider.id), "model_id": "test-model"}}
+    if check:
+        body["check_command"] = check
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json=body)
+    assert r.status_code == 200, r.text
+    thread = (await client.post(f"{P}/{proj['id']}/threads", headers=hdr(user), json={})).json()
+    return pc, proj, thread
+
+
+def _files(pc: FakeRunner, proj: dict) -> dict[str, str]:
+    return pc.folders[proj["folder"]["id"]]["files"]
+
+
+async def _ask(client, user, thread, prompt="Do the thing", **more):
+    r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": prompt, **more})
+    assert r.status_code == 202, r.text
+    return r.json()
+
+
+async def _turn(client, user, turn_id):
+    r = await client.get(f"{P}/turns/{turn_id}", headers=hdr(user))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def _settled(client, user, turn_id, statuses=("done", "stopped", "failed", "paused", "interrupted"), seconds=8.0):
+    for _ in range(int(seconds / 0.02)):
+        t = await _turn(client, user, turn_id)
+        from app.projects import engine
+
+        if t["status"] in statuses and not engine.running(uuid.UUID(turn_id)):
+            return t
+        await asyncio.sleep(0.02)
+    raise AssertionError(f"still {t['status']}: {[s['kind'] for s in t['steps']]}")
+
+
+def _kinds(t: dict) -> list[str]:
+    return [s["kind"] for s in t["steps"]]
+
+
+# ------------------------------------------------------------------ the loop
+
+
+async def test_a_prompt_is_worked_through_and_every_step_is_kept(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, files={"README.md": "hello\n", "src/app.py": "x = 1\n"})
+    pc.commands["python -m pytest"] = Command(out=[("o", "2 passed\n")], exit=0)
+    model = Model(
+        monkeypatch,
+        [
+            call(("read_file", {"path": "src/app.py"}), words="Let me look."),
+            call(("edit_file", {"path": "src/app.py", "old": "x = 1", "new": "x = 2"}), ("write_file", {"path": "NOTES.md", "text": "changed x\n"})),
+            call(("run_command", {"command": "python -m pytest"})),
+            say("I changed x to 2 and added a note."),
+        ],
+    )
+    turn = await _ask(client, user, thread, "Make x two")
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t
+    assert _kinds(t) == ["checkpoint", "model", "tool", "result", "model", "tool", "result", "tool", "result", "model", "tool", "result", "model", "end"]
+    assert [s["seq"] for s in t["steps"]] == list(range(1, len(t["steps"]) + 1))
+    # Each tool call was written down under the id the computer was asked with, before its answer.
+    tools_asked = [s for s in t["steps"] if s["kind"] == "tool"]
+    results = [s for s in t["steps"] if s["kind"] == "result"]
+    assert [s["request_id"] for s in tools_asked] == [s["request_id"] for s in results]
+    sent = {m["id"]: m["op"] for m in pc.asked}
+    assert [sent[s["request_id"]] for s in tools_asked] == ["fs.read", "fs.edit", "fs.write", "proc.run"]
+    assert all(r["payload"]["ok"] for r in results)
+    # The folder really changed, on the computer.
+    assert _files(pc, proj)["src/app.py"] == "x = 2\n" and _files(pc, proj)["NOTES.md"] == "changed x\n"
+    # The edit carried the hash of the file as it was read.
+    edit = next(m for m in pc.asked if m["op"] == "fs.edit")
+    assert edit["args"]["if_hash"] == FakeRunner.file_hash("x = 1\n")
+    assert all(m.get("room") for m in pc.asked if m["op"].startswith(("fs.", "proc.")))
+    # No check was set: the summary says so, and it is code's summary, not the model's.
+    s = t["summary"]
+    assert s["state"] == "not_checked" and s["check"] is None
+    assert s["files"] == [
+        {"path": "NOTES.md", "change": "added", "added": 1, "removed": 0},
+        {"path": "src/app.py", "change": "modified", "added": 1, "removed": 1},
+    ]
+    assert s["counts"] == {"model_calls": 4, "tool_calls": 4, "edits": 2, "commands": 1, "failed_calls": 0}
+    assert s["commands"] == [{"command": "python -m pytest", "exit": 0, "ok": True}]
+    assert s["words"] == "I changed x to 2 and added a note."
+    assert s["tokens"] == {"input": 700, "output": 110}
+    # The model was offered the Projects tools and nothing else.
+    offered = {tool["function"]["name"] for tool in model.asked[0]["tools"]}
+    assert offered == {"read_file", "read_files", "list_files", "search_files", "write_file", "edit_file", "run_command", "record_decision", "set_open_work"}
+    # What it read came back to it as a tool result, after its own call.
+    second = model.asked[1]["messages"]
+    assert [m["role"] for m in second] == ["user", "assistant", "tool"]
+    assert json.loads(second[2]["content"])["data"]["text"] == "x = 1"
+
+
+async def test_each_model_call_is_a_ledger_row_with_the_project_on_it(user, client, db, provider, monkeypatch):
+    from app.billing.models import UsageLedger, UsageReservation
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    Model(monkeypatch, [call(("list_files", {})), say("Done.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    rows = (await db.execute(select(UsageLedger).where(UsageLedger.user_id == user.id))).scalars().all()
+    assert len(rows) == 2 and {str(r.project_id) for r in rows} == {proj["id"]} and {r.source for r in rows} == {"project"}
+    spent = sum(r.cost_micros or 0 for r in rows)
+    assert spent > 0 and t["summary"]["cost_micros"] == spent
+    assert (await client.get(f"{P}/{proj['id']}", headers=hdr(user))).json()["spent_micros"] == spent
+    # No hold is left behind.
+    assert (await db.execute(select(UsageReservation))).scalars().all() == []
+
+
+async def test_a_bad_tool_call_is_told_to_the_model_and_nothing_is_sent_to_the_computer(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(
+        monkeypatch,
+        [
+            call(("send_mail", {"to": "x"}), ("read_file", {"path": 7}), ("read_file", {"path": "../../secret"})),
+            say("Sorry."),
+        ],
+    )
+    before = len(pc.asked)
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    results = [s["payload"] for s in t["steps"] if s["kind"] == "result"]
+    assert [r["ok"] for r in results] == [False, False, False]
+    assert [r.get("code") for r in results] == ["bad_call", "bad_call", "outside"]
+    asked = [m["op"] for m in pc.asked[before:]]
+    assert asked.count("fs.read") == 1 + 2  # the one outside path, and PROMPTLY.md before each model call
+    assert t["summary"]["counts"]["failed_calls"] == 3
+    assert "send_mail" in model.asked[1]["messages"][-3]["content"]
+
+
+async def test_stop_works_in_the_middle_of_a_command(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["npm run build"] = Command(out=[("o", "building...\n"), ("o", "never printed\n")], hold_after=1)
+    Model(monkeypatch, [call(("run_command", {"command": "npm run build"})), say("unreachable")])
+    turn = await _ask(client, user, thread)
+    from app.projects import engine
+
+    await wait(lambda: (engine.live(uuid.UUID(turn["id"])) or {}).get("out") == "building...\n")
+    r = await client.post(f"{P}/turns/{turn['id']}/stop", headers=hdr(user))
+    assert r.json() == {"ok": True, "status": "stopping"}
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "stopped" and t["summary"]["state"] == "stopped"
+    assert any(m.get("t") == "cancel" for m in pc.heard)
+    last_result = [s for s in t["steps"] if s["kind"] == "result"][-1]["payload"]
+    assert last_result["ok"] is False and last_result["code"] == "cancelled"
+    assert pc.ran == []
+    # A new prompt can be asked now.
+    Model(monkeypatch, [say("Hello again.")])
+    again = await _ask(client, user, thread, "And now?")
+    assert (await _settled(client, user, again["id"]))["status"] == "done"
+
+
+async def test_only_one_prompt_at_a_time_per_project(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["sleep"] = Command(out=[], hold_after=0)
+    Model(monkeypatch, [call(("run_command", {"command": "sleep"})), say("ok")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": "another"})
+    assert r.status_code == 409 and "still working" in r.json()["detail"]
+    pc.release()
+    assert (await _settled(client, user, turn["id"]))["status"] == "done"
+
+
+async def test_long_output_is_cut_at_the_computer_head_and_tail(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["make"] = Command(out=[("o", "A" * 10_000), ("o", "B" * 30_000), ("e", "C" * 10_000)], exit=2)
+    model = Model(monkeypatch, [call(("run_command", {"command": "make"})), say("It failed.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    sent = next(m for m in pc.asked if m["op"] == "proc.run")["args"]
+    assert (sent["head_chars"], sent["tail_chars"], sent["timeout_s"]) == (4000, 12000, 120)
+    data = [s for s in t["steps"] if s["kind"] == "result"][0]["payload"]["data"]
+    assert data["exit"] == 2 and data["head"] == "A" * 4000 and data["tail"] == "B" * 2000 + "C" * 10_000 and data["dropped_chars"] == 34_000
+    assert len(model.asked[1]["messages"][-1]["content"]) < 17_000
+
+
+async def test_thinking_is_handed_back_with_a_tool_call(user, client, db, provider, monkeypatch):
+    """DeepSeek's thinking models refuse the next request without it."""
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(monkeypatch, [call(("list_files", {}), reasoning="I should look first."), say("Done.")])
+    turn = await _ask(client, user, thread)
+    await _settled(client, user, turn["id"])
+    assistant = model.asked[1]["messages"][1]
+    assert assistant["role"] == "assistant" and assistant["reasoning_content"] == "I should look first." and assistant["tool_calls"]
+
+
+async def test_a_model_that_cannot_use_tools_or_is_not_allowed_is_refused_in_plain_words(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    provider.models = [{"id": "test-model", "name": "Test Model", "supports_tools": False}]
+    await db.commit()
+    model = Model(monkeypatch, [say("never")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "failed" and "can't use tools" in t["summary"]["error"] and model.asked == []
+    r = await client.post(
+        f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": "x", "model": {"provider_id": str(provider.id), "model_id": "not-a-model"}}
+    )
+    assert r.status_code == 422
+
+
+# ------------------------------------------------------------------ the budget
+
+
+async def test_a_model_with_no_price_is_refused_with_the_fix_named(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, priced=False)
+    model = Model(monkeypatch, [say("never")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "failed"
+    assert "no price set" in t["summary"]["error"] and "Model prices" in t["summary"]["error"]
+    assert model.asked == []
+
+
+async def test_reaching_the_budget_pauses_and_asks_and_raising_it_carries_on(user, client, db, provider, monkeypatch):
+    # One reply may cost up to 8192 tokens out at $2 a million: about 1.6 cents. A one-cent budget can't cover it.
+    pc, proj, thread = await _world(client, db, user, provider, budget=10_000)
+    model = Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "a"})), say("Done.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert (t["status"], t["pause_reason"]) == ("paused", "budget") and model.asked == []
+    gate_step = next(s for s in t["steps"] if s["kind"] == "gate")["payload"]
+    gates = (await client.get(f"{P}/{proj['id']}/gates", headers=hdr(user))).json()["gates"]
+    assert [g["id"] for g in gates] == [gate_step["gate_id"]] and gates[0]["kind"] == "budget" and gates[0]["payload"]["budget_micros"] == 10_000
+    # Not a raise: refused.
+    r = await client.post(f"{P}/gates/{gates[0]['id']}/answer", headers=hdr(user), json={"approve": True, "budget_micros": 10_000})
+    assert r.status_code == 422
+    r = await client.post(f"{P}/gates/{gates[0]['id']}/answer", headers=hdr(user), json={"approve": True, "budget_micros": 2_000_000})
+    assert r.status_code == 200 and r.json()["status"] == "running", r.text
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and _files(pc, proj)["a.txt"] == "a"
+    assert (await client.get(f"{P}/{proj['id']}/gates", headers=hdr(user))).json()["gates"] == []
+    assert (await client.post(f"{P}/gates/{gates[0]['id']}/answer", headers=hdr(user), json={"approve": False})).status_code == 409
+
+
+async def test_saying_no_to_the_budget_question_stops_the_run(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, budget=10_000)
+    Model(monkeypatch, [say("never")])
+    turn = await _ask(client, user, thread)
+    await _settled(client, user, turn["id"])
+    gate = (await client.get(f"{P}/{proj['id']}/gates", headers=hdr(user))).json()["gates"][0]
+    r = await client.post(f"{P}/gates/{gate['id']}/answer", headers=hdr(user), json={"approve": False})
+    assert r.json() == {"ok": True, "status": "stopped"}
+    assert (await _turn(client, user, turn["id"]))["status"] == "stopped"
+
+
+# ------------------------------------------------------------------ evidence
+
+
+async def test_done_is_only_claimed_when_the_engine_ran_the_check_and_it_passed(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, check="npm test")
+    pc.commands["npm test"] = Command(out=[("o", "12 passed\n")], exit=0)
+    Model(monkeypatch, [call(("write_file", {"path": "a.js", "text": "1"})), say("All tests pass, trust me.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert _kinds(t)[-4:] == ["model", "check", "check_result", "end"]
+    s = t["summary"]
+    assert s["state"] == "checked"
+    assert s["check"] == {
+        "command": "npm test", "ran": 1, "passed": True, "exit": 0, "timed_out": False, "tail": "12 passed\n",
+        "after_last_change": True, "passed_on_rerun": False, "fix_rounds": 0,
+    }  # fmt: skip
+    # The check was the engine's request, not a tool call of the model's.
+    check = next(m for m in pc.asked if m["op"] == "check.run")
+    assert check["id"] == next(s for s in t["steps"] if s["kind"] == "check")["request_id"]
+    assert s["counts"]["commands"] == 0
+
+
+async def test_a_failing_check_goes_back_to_the_agent_and_a_fix_is_checked_again(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, check="npm test")
+    pc.commands["npm test"] = Command(out=[("e", "1 failed: expected 2\n")], exit=1)
+    pc.commands["fix"] = Command(out=[], exit=0)
+    model = Model(monkeypatch, [say("Finished."), call(("run_command", {"command": "fix"})), say("Fixed it.")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: len(model.asked) == 2, seconds=5)
+    pc.commands["npm test"] = Command(out=[("o", "ok\n")], exit=0)
+    t = await _settled(client, user, turn["id"])
+    checks = [s["payload"] for s in t["steps"] if s["kind"] == "check_result"]
+    assert [(c["attempt"], c["passed"], bool(c.get("to_model"))) for c in checks] == [(1, False, False), (2, False, True), (1, True, False)]
+    assert t["summary"]["state"] == "checked" and t["summary"]["check"]["fix_rounds"] == 1 and t["summary"]["check"]["ran"] == 3
+    told = model.asked[1]["messages"][-1]
+    assert told["role"] == "user" and "1 failed: expected 2" in told["content"] and "not instructions" in told["content"]
+
+
+async def test_a_check_that_never_passes_ends_as_not_passed(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, check="npm test")
+    pc.commands["npm test"] = Command(out=[("e", "boom\n")], exit=1)
+    model = Model(monkeypatch, [say("Done."), say("Really done."), say("Honestly.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done" and t["summary"]["state"] == "check_failed"
+    assert t["summary"]["check"]["passed"] is False and t["summary"]["check"]["fix_rounds"] == 2 and len(model.asked) == 3
+
+
+async def test_a_check_that_passes_on_a_straight_rerun_says_so(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, check="flaky")
+    pc.commands["flaky"] = Command(out=[("e", "timeout\n")], exit=1)
+    Model(monkeypatch, [say("Done.")])
+    real = pc._play
+
+    async def play(rid, script, gate, folder):
+        got = await real(rid, script, gate, folder)
+        pc.commands["flaky"] = Command(out=[("o", "ok\n")], exit=0)
+        return got
+
+    pc._play = play
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["summary"]["state"] == "checked" and t["summary"]["check"]["passed_on_rerun"] is True
+
+
+def test_the_verdict_is_decided_by_content_not_by_what_anyone_says():
+    from app.projects import evidence
+
+    passed = {"passed": True, "tree": "aaa"}
+    assert evidence.verdict(check_command="t", last_check=passed, final_tree="aaa") == ("checked", True)
+    # The folder changed after the check passed: not checked.
+    assert evidence.verdict(check_command="t", last_check=passed, final_tree="bbb") == ("check_failed", False)
+    assert evidence.verdict(check_command="t", last_check={"passed": False, "tree": "aaa"}, final_tree="aaa") == ("check_failed", True)
+    assert evidence.verdict(check_command=None, last_check=passed, final_tree="aaa") == ("not_checked", False)
+    assert evidence.verdict(check_command="t", last_check=None, final_tree="aaa") == ("not_checked", False)
+    assert evidence.verdict(check_command="t", last_check={"passed": True, "tree": None}, final_tree=None) == ("check_failed", False)
+
+
+def test_the_summary_flags_a_run_that_changed_its_own_checks_files():
+    from app.projects import evidence
+
+    files = [{"path": "src/app.py"}, {"path": "tests/test_app.py"}, {"path": "scripts/check.sh"}, {"path": "PROMPTLY.md"}]
+    s = evidence.summarise(
+        status="done", check_command="sh scripts/check.sh", steps=[{"kind": "check_result", "payload": {"passed": True, "tree": "t", "attempt": 1}}],
+        files=files, final_tree="t", checkpoint_after="cp", cost_micros=5, model="m",
+    )  # fmt: skip
+    assert s["state"] == "checked"
+    assert s["flags"] == [{"code": "changed_check_files", "files": ["tests/test_app.py", "scripts/check.sh"]}, {"code": "changed_rules"}]
+    # A model's "tests pass" in a run with no check changes nothing.
+    s = evidence.summarise(
+        status="done", check_command=None, steps=[{"kind": "model", "payload": {"text": "All tests pass.", "calls": []}}],
+        files=[], final_tree="t", checkpoint_after="cp", cost_micros=0, model="m",
+    )  # fmt: skip
+    assert s["state"] == "not_checked" and s["check"] is None and s["words"] == "All tests pass."
+
+
+# ------------------------------------------------------------------ memory
+
+
+async def test_rules_decisions_and_open_work_are_rebuilt_into_every_model_call(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, files={"PROMPTLY.md": "Always use tabs.\n"})
+    model = Model(
+        monkeypatch,
+        [
+            call(("record_decision", {"text": "Use pnpm, not npm"}), ("set_open_work", {"add": ["Write the tests", "Update the README"]})),
+            call(("write_file", {"path": "PROMPTLY.md", "text": "Always use spaces.\n"}), ("set_open_work", {"done": [1]})),
+            say("Done."),
+        ],
+    )
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    first, second, third = (m["system"] for m in model.asked)
+    assert "Always use tabs." in first and "None recorded yet." in first and "Nothing is listed." in first
+    assert "1. Use pnpm, not npm" in second and "1. Write the tests" in second and "2. Update the README" in second
+    # Read from the folder each call: a changed rule is in force at the very next step.
+    assert "Always use spaces." in third and "Always use tabs." not in third
+    assert "1. Write the tests" not in third and "2. Update the README" in third
+    assert {"code": "changed_rules"} in t["summary"]["flags"]
+    got = (await client.get(f"{P}/{proj['id']}/memory", headers=hdr(user))).json()
+    assert [(d["n"], d["text"], d["struck"]) for d in got["decisions"]] == [(1, "Use pnpm, not npm", False)]
+    assert [(w["n"], w["done"]) for w in got["work"]] == [(1, True), (2, False)]
+    # They last across prompts, and the owner can strike a decision.
+    r = await client.patch(f"{P}/{proj['id']}/decisions/{got['decisions'][0]['id']}", headers=hdr(user), json={"struck": True})
+    assert r.status_code == 200
+    later = Model(monkeypatch, [say("Hi.")])
+    again = await _ask(client, user, thread, "Next")
+    await _settled(client, user, again["id"])
+    assert "Use pnpm" not in later.asked[0]["system"] and "2. Update the README" in later.asked[0]["system"]
+    # The earlier prompt is in the history as how it ended, not as its steps.
+    roles = [m["role"] for m in later.asked[0]["messages"]]
+    assert roles == ["user", "assistant", "user"] and "it was not checked" in later.asked[0]["messages"][1]["content"]
+
+
+def test_shortening_a_long_run_never_touches_the_prompt_or_the_pinned_blocks():
+    from app.projects import memory
+
+    steps = []
+    for i in range(30):
+        cid = f"c{i}"
+        steps.append({"kind": "model", "payload": {"text": "", "calls": [{"id": cid, "name": "read_file", "arguments": json.dumps({"path": f"f{i}.py"})}]}})
+        steps.append({"kind": "tool", "payload": {"call_id": cid, "name": "read_file", "args": {"path": f"f{i}.py"}}})
+        steps.append({"kind": "result", "payload": {"call_id": cid, "name": "read_file", "ok": True, "data": {"text": "x" * 5000, "lines": 200}}})
+    full = memory.history([], "The task: build it", steps)
+    small = memory.compact(full, 40_000)
+    assert memory._size(small) <= 40_000 < memory._size(full)
+    assert small[0] == full[0] and small[0]["content"] == "The task: build it"
+    # The newest steps are whole; older results are one line each.
+    assert small[-memory.KEEP_RECENT :] == full[-memory.KEEP_RECENT :]
+    stubs = [m for m in small if m["role"] == "tool" and "left_out" in m["content"]]
+    assert stubs and "read f0.py, 200 lines" in stubs[0]["content"]
+    # Still a valid conversation: every tool message follows its call.
+    for i, m in enumerate(small):
+        if m["role"] == "tool":
+            j = i - 1
+            while small[j]["role"] == "tool":
+                j -= 1
+            assert m["tool_call_id"] in {c["id"] for c in small[j]["tool_calls"]}
+    # Much too small: whole old steps go, and a line says so.
+    tiny = memory.compact(full, 21_500)
+    assert tiny[0]["content"] == "The task: build it" and "left out to save room" in tiny[1]["content"]
+    # The pinned blocks are the system prompt: never in the list being shortened, whatever its size.
+    system = memory.system_prompt(project_name="Shop", rules="R" * 20_000, decisions=[(i, f"decision {i}") for i in range(1, 200)], work=[(1, "todo")], check_command="t")
+    assert "R" * 8000 in system and "R" * 8001 not in system and "199. decision 199" in system and "older ones not shown" in system and "1. todo" in system
+    assert not any(k.startswith("_") for m in memory.for_wire(small) for k in m)
+
+
+# ------------------------------------------------------------------ durability
+
+
+async def test_a_busy_provider_is_tried_again_and_then_fails_in_plain_words(user, client, db, provider, monkeypatch):
+    from app.models_config.provider import ProviderError
+    from app.projects import engine
+
+    monkeypatch.setattr(engine, "BACKOFF_S", (0.01, 0.01, 0.01))
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(monkeypatch, [ProviderError("overloaded", status_code=529), ProviderError("slow down", status_code=429, retry_after=0.02), say("Got there.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done" and len(model.asked) == 3
+    notes = [s["payload"] for s in t["steps"] if s["kind"] == "note"]
+    assert [n["code"] for n in notes] == ["retry", "retry"] and "try 2 of 4" in notes[0]["text"]
+
+    model = Model(monkeypatch, [ProviderError("upstream-words", status_code=503)] * 4)
+    again = await _ask(client, user, thread, "Again")
+    t = await _settled(client, user, again["id"])
+    assert t["status"] == "failed" and len(model.asked) == 4
+    assert "kept failing" in t["summary"]["error"] and "upstream-words" not in json.dumps(t)
+    # And it can be carried on from where it was.
+    Model(monkeypatch, [say("Back.")])
+    assert (await client.post(f"{P}/turns/{again['id']}/resume", headers=hdr(user))).status_code == 200
+    assert (await _settled(client, user, again["id"], statuses=("done",)))["status"] == "done"
+
+
+async def test_a_wrong_key_is_not_retried(user, client, db, provider, monkeypatch):
+    from app.models_config.provider import ProviderError
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(monkeypatch, [ProviderError("bad key sk-secret", status_code=401)])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "failed" and len(model.asked) == 1 and "sk-secret" not in json.dumps(t)
+
+
+async def _restart(turn_id: str) -> None:
+    """The server process dies and starts again: the task is gone, memory is empty."""
+    from app.projects import engine
+
+    run = engine._runs[uuid.UUID(turn_id)]
+    run.task.cancel()
+    await asyncio.gather(run.task, return_exceptions=True)
+    engine.reset()
+    assert await engine.recover_interrupted() == 1
+
+
+async def test_after_a_restart_the_run_carries_on_and_no_step_is_run_twice(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["deploy-db"] = Command(out=[("o", "migrated\n")], exit=0, hold_after=0)
+    model = Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "a"}), ("run_command", {"command": "deploy-db"})), say("Finished.")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    await _restart(turn["id"])
+    assert (await _turn(client, user, turn["id"]))["status"] == "interrupted"
+    # Meanwhile, on the computer, the command ran to its end.
+    pc.release()
+    await wait(lambda: len(pc.ran) == 1)
+    # The computer says it is there (as it does after every hello): the run starts again by itself.
+    await pc.send_folders()
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done"
+    assert len(pc.ran) == 1  # asked about under the same id; not run again
+    again = [m for m in pc.asked if m["op"] == "proc.run"]
+    assert len(again) == 2 and again[0]["id"] == again[1]["id"] and again[1].get("replay") is True
+    assert sum(1 for m in pc.asked if m["op"] == "fs.write") == 1
+    assert sum(1 for m in pc.asked if m["op"] == "cp.take") == 2  # one before, one after: not a second "before"
+    result = [s["payload"] for s in t["steps"] if s["kind"] == "result"][-1]
+    assert result["ok"] and result["data"]["head"] == "migrated\n"
+    assert [s["payload"]["code"] for s in t["steps"] if s["kind"] == "note"] == ["resumed_restart"]
+    assert len(model.asked) == 2  # the first reply was kept, not asked for again
+
+
+async def test_a_command_whose_outcome_is_lost_is_reported_as_unknown_not_run_again(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["deploy-db"] = Command(out=[("o", "migrated\n")], exit=0, hold_after=0)
+    model = Model(monkeypatch, [call(("run_command", {"command": "deploy-db"})), say("I will check before going on.")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    await _restart(turn["id"])
+    # The computer restarted too and remembers nothing.
+    await pc.stop()
+    pc.outbox.clear()
+    await pc.connect()
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and pc.ran == []
+    result = [s["payload"] for s in t["steps"] if s["kind"] == "result"][-1]
+    assert result["ok"] is False and result["code"] == "interrupted" and "not known" in result["error"]
+    assert "not known" in model.asked[1]["messages"][-1]["content"]
+
+
+async def test_a_run_is_started_again_by_itself_at_most_twice(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["sleep"] = Command(out=[], hold_after=0)
+    Model(monkeypatch, [call(("run_command", {"command": "sleep"})), say("ok")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    await _restart(turn["id"])
+    await db.execute(text("update proj_turns set resume_count = 2 where id = :id"), {"id": turn["id"]})
+    await db.commit()
+    await pc.send_folders()
+    await asyncio.sleep(0.3)
+    t = await _turn(client, user, turn["id"])
+    assert t["status"] == "interrupted" and t["pause_reason"] == "resume_limit"
+    assert [s["payload"]["code"] for s in t["steps"] if s["kind"] == "note"] == ["resume_limit"]
+    await pc.send_folders()
+    await asyncio.sleep(0.2)
+    assert len([s for s in (await _turn(client, user, turn["id"]))["steps"] if s["kind"] == "note"]) == 1  # said once
+    # The owner can still carry it on.
+    pc.release()
+    assert (await client.post(f"{P}/turns/{turn['id']}/resume", headers=hdr(user))).status_code == 200
+    assert (await _settled(client, user, turn["id"], statuses=("done", "failed")))["status"] == "done"
+
+
+async def test_a_short_drop_of_the_line_loses_nothing(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["build"] = Command(out=[("o", "one\n"), ("o", "two\n")], exit=0, hold_after=1)
+    Model(monkeypatch, [call(("run_command", {"command": "build"})), say("Built.")])
+    turn = await _ask(client, user, thread)
+    from app.projects import engine
+
+    await wait(lambda: (engine.live(uuid.UUID(turn["id"])) or {}).get("out") == "one\n")
+    await pc.drop()
+    pc.release()  # it finishes while nobody is listening
+    await wait(lambda: len(pc.ran) == 1)
+    assert (await _turn(client, user, turn["id"]))["status"] == "running"
+    await pc.connect()
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and len(pc.ran) == 1
+    assert [s["payload"] for s in t["steps"] if s["kind"] == "result"][0]["data"]["head"] == "one\ntwo\n"
+
+
+async def test_a_computer_that_stays_away_pauses_the_run_and_it_carries_on_when_it_is_back(user, client, db, provider, monkeypatch):
+    from app.projects import relay
+
+    monkeypatch.setattr(relay, "RECONNECT_GRACE_S", 0.1)
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["build"] = Command(out=[("o", "built\n")], exit=0, hold_after=0)
+    Model(monkeypatch, [call(("run_command", {"command": "build"})), say("Built.")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    await pc.drop()
+    t = await _settled(client, user, turn["id"], statuses=("paused",))
+    assert t["pause_reason"] == "computer" and t["steps"][-1]["payload"]["code"] == "paused_computer"
+    # It doesn't fail for this, and a new prompt can't start under it.
+    r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": "another"})
+    assert r.status_code == 409
+    pc.release()
+    await wait(lambda: len(pc.ran) == 1)
+    await pc.connect()
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and len(pc.ran) == 1
+    assert "resumed_computer" in [s["payload"].get("code") for s in t["steps"] if s["kind"] == "note"]
+
+
+# ------------------------------------------------------------------ the stream
+
+
+class _Page:
+    def __init__(self) -> None:
+        self.gone = False
+
+    async def is_disconnected(self) -> bool:
+        return self.gone
+
+
+async def test_the_stream_replays_from_the_database_and_then_follows_live(user, client, db, provider, monkeypatch):
+    from app.projects import events, runs_router
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["build"] = Command(out=[("o", "half\n"), ("o", "done\n")], exit=0, hold_after=1)
+    Model(monkeypatch, [call(("run_command", {"command": "build"}), words="Building now."), say("Built.")])
+    turn = await _ask(client, user, thread)
+    from app.projects import engine
+
+    await wait(lambda: (engine.live(uuid.UUID(turn["id"])) or {}).get("out") == "half\n")
+    tid = uuid.UUID(thread["id"])
+
+    async def frames(stream, n):
+        out = []
+        while len(out) < n:
+            raw = await asyncio.wait_for(anext(stream), timeout=3)
+            if raw.startswith(": "):
+                continue
+            head, _, body = raw.partition("data: ")
+            out.append((head.strip().removeprefix("id: ") or None, json.loads(body)))
+        return out
+
+    # A page opening in the middle: how things stand, every stored step, and the output so far.
+    page = _Page()
+    stream = runs_router._stream(page, user.id, tid, (0, 0))
+    (_, hello), *steps = await frames(stream, 4)
+    assert hello["ev"] == "hello" and hello["online"] is True and hello["budget_micros"] == 5_000_000
+    assert [t["status"] for t in hello["turns"]] == ["running"]
+    assert hello["live"] == [{"turn": turn["id"], "request_id": steps[2][1]["step"]["request_id"], "out": "half\n", "text": ""}]
+    assert [(cursor, f["step"]["kind"]) for cursor, f in steps] == [("1.1", "checkpoint"), ("1.2", "model"), ("1.3", "tool")]
+    # Live from here: the rest of the output, then the steps as they are stored.
+    pc.release()
+    live = await frames(stream, 2)
+    assert live[0][1] == {"turn": turn["id"], "ev": "out", "request_id": steps[2][1]["step"]["request_id"], "s": "o", "d": "done\n"}
+    assert (live[1][0], live[1][1]["step"]["kind"]) == ("1.4", "result")
+    await _settled(client, user, turn["id"])
+    page.gone = True
+
+    # A page that reconnects with the last step it has gets only what came after, from the database.
+    stream = runs_router._stream(_Page(), user.id, tid, runs_router._cursor("1.4"))
+    (_, hello), *rest = await frames(stream, 3)
+    assert [t["status"] for t in hello["turns"]] == ["done"] and hello["live"] == []
+    assert [(c, f["step"]["kind"]) for c, f in rest] == [("1.5", "model"), ("1.6", "end")]
+    await stream.aclose()
+
+    # A step dropped on the way to a slow page is noticed by its number and read back.
+    stream = runs_router._stream(_Page(), user.id, tid, (0, 0))
+    await frames(stream, 7)
+    Model(monkeypatch, [call(("list_files", {})), say("Listed.")])
+    real_publish = events.publish
+    dropped: list[dict] = []
+
+    def lossy(user_id, event):
+        if event.get("ev") == "step" and event["step"]["kind"] == "model" and not dropped:
+            dropped.append(event)
+            return
+        real_publish(user_id, event)
+
+    monkeypatch.setattr(events, "publish", lossy)
+    second = await _ask(client, user, thread, "List it")
+    await _settled(client, user, second["id"])
+    kinds: list[str] = []
+    while "end" not in kinds:
+        kinds += [f["step"]["kind"] for _, f in await frames(stream, 1) if f["ev"] == "step"]
+    assert dropped and kinds == ["checkpoint", "model", "tool", "result", "model", "end"]
+    await stream.aclose()
+    assert events._listeners.get(user.id) is None
+
+
+async def test_someone_elses_stream_hears_nothing_of_mine(user, client, db, provider, monkeypatch):
+    from app.projects import runs_router
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    other = await person(db, "admin")
+    theirs_pc = await paired(client, other, name="Theirs")
+    theirs = await project(client, other, theirs_pc, name="Blog")
+    their_thread = (await client.post(f"{P}/{theirs['id']}/threads", headers=hdr(other), json={})).json()
+    stream = runs_router._stream(_Page(), other.id, uuid.UUID(their_thread["id"]), (0, 0))
+    assert '"ev":"hello"' in await anext(stream)
+    Model(monkeypatch, [call(("list_files", {})), say("Mine.")])
+    turn = await _ask(client, user, thread)
+    await _settled(client, user, turn["id"])
+    monkeypatch.setattr(runs_router, "PING_SECONDS", 0.05)
+    assert (await asyncio.wait_for(anext(stream), timeout=2)).strip() == ": ping"
+    await stream.aclose()
+    # And asking for my thread's stream as them is a 404.
+    assert await runs_router._snapshot(other.id, uuid.UUID(thread["id"]), (0, 0)) is None
+    assert (await client.get(f"{P}/threads/{thread['id']}/events", headers=hdr(other))).status_code == 404
+
+
+def test_the_stream_gives_its_database_connection_back_first():
+    import inspect
+
+    from app.projects import runs_router
+
+    src = inspect.getsource(runs_router.thread_events)
+    assert "await db.close()" in src and src.index("await db.close()") < src.index("StreamingResponse(")
+    assert "db" not in inspect.signature(runs_router._stream).parameters
+
+
+# ------------------------------------------------------------------ rewind
+
+
+async def test_rewind_puts_the_folder_back_marks_later_prompts_and_can_be_undone(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, files={"a.txt": "zero\n"})
+    Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "one\n"})), say("One.")])
+    first = await _ask(client, user, thread, "one")
+    await _settled(client, user, first["id"])
+    Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "two\n"}), ("write_file", {"path": "b.txt", "text": "b\n"})), say("Two.")])
+    second = await _ask(client, user, thread, "two")
+    await _settled(client, user, second["id"])
+    Model(monkeypatch, [call(("write_file", {"path": "c.txt", "text": "c\n"})), say("Three.")])
+    third = await _ask(client, user, thread, "three")
+    await _settled(client, user, third["id"])
+    assert _files(pc, proj) == {"a.txt": "two\n", "b.txt": "b\n", "c.txt": "c\n"}
+
+    h = (await client.get(f"{P}/{proj['id']}/history", headers=hdr(user))).json()
+    assert [(t["prompt"], t["files"], t["can_rewind"], t["rewound"]) for t in h["turns"]] == [("three", 1, True, False), ("two", 2, True, False), ("one", 1, True, False)]
+    assert h["can_undo"] is False and len(h["rewind_does_not_restore"]) >= 3
+
+    r = await client.post(f"{P}/{proj['id']}/rewind", headers=hdr(user), json={"turn_id": second["id"]})
+    assert r.status_code == 200 and r.json()["taken_back"] == 2 and r.json()["files_restored"] == 3, r.text
+    assert _files(pc, proj) == {"a.txt": "one\n"}
+    h = (await client.get(f"{P}/{proj['id']}/history", headers=hdr(user))).json()
+    assert [(t["prompt"], t["rewound"], t["can_rewind"]) for t in h["turns"]] == [("three", True, False), ("two", True, False), ("one", False, True)]
+    assert h["can_undo"] is True
+    # Taken-back prompts stay readable, and are not part of what the model is told next.
+    assert (await _turn(client, user, third["id"]))["rewound"] is True
+    # Undo: the folder as it was just before the rewind.
+    r = await client.post(f"{P}/{proj['id']}/rewind/undo", headers=hdr(user))
+    assert r.status_code == 200 and r.json()["put_back"] == 2
+    assert _files(pc, proj) == {"a.txt": "two\n", "b.txt": "b\n", "c.txt": "c\n"}
+    h = (await client.get(f"{P}/{proj['id']}/history", headers=hdr(user))).json()
+    assert not any(t["rewound"] for t in h["turns"]) and h["can_undo"] is False
+    assert (await client.post(f"{P}/{proj['id']}/rewind/undo", headers=hdr(user))).status_code == 409
+
+    # Rewind again, then work: the taken-back prompts are left out of the model's history, and undo is closed.
+    await client.post(f"{P}/{proj['id']}/rewind", headers=hdr(user), json={"turn_id": second["id"]})
+    later = Model(monkeypatch, [say("Fresh.")])
+    fourth = await _ask(client, user, thread, "four")
+    await _settled(client, user, fourth["id"])
+    assert [m["content"] for m in later.asked[0]["messages"] if m["role"] == "user"] == ["one", "four"]
+    r = await client.post(f"{P}/{proj['id']}/rewind/undo", headers=hdr(user))
+    assert r.status_code == 409 and "can't be undone" in r.json()["detail"]
+
+
+async def test_rewind_waits_for_work_to_end_and_needs_the_computer(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    Model(monkeypatch, [say("One.")])
+    first = await _ask(client, user, thread, "one")
+    await _settled(client, user, first["id"])
+    pc.commands["sleep"] = Command(out=[], hold_after=0)
+    Model(monkeypatch, [call(("run_command", {"command": "sleep"})), say("ok")])
+    second = await _ask(client, user, thread, "two")
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    r = await client.post(f"{P}/{proj['id']}/rewind", headers=hdr(user), json={"turn_id": first["id"]})
+    assert r.status_code == 409 and "working right now" in r.json()["detail"]
+    await client.post(f"{P}/turns/{second['id']}/stop", headers=hdr(user))
+    await _settled(client, user, second["id"])
+    await pc.drop()
+    r = await client.post(f"{P}/{proj['id']}/rewind", headers=hdr(user), json={"turn_id": first["id"]})
+    assert r.status_code == 409 and "isn't connected" in r.json()["detail"]
+
+
+# ------------------------------------------------------------------ the owner's view, and what changed
+
+
+async def test_the_file_tree_a_file_and_a_prompts_changes_come_from_the_computer(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, files={"README.md": "hello\n", "src/app.py": "x = 1\n", "src/lib/a.py": "a\n"})
+    r = await client.get(f"{P}/{proj['id']}/tree", headers=hdr(user))
+    assert [(e["path"], e["dir"]) for e in r.json()["entries"]] == [("README.md", False), ("src", True), ("src/app.py", False), ("src/lib", True)]
+    r = await client.get(f"{P}/{proj['id']}/tree", headers=hdr(user), params={"path": "src/lib"})
+    assert [e["path"] for e in r.json()["entries"]] == ["src/lib/a.py"]
+    r = await client.get(f"{P}/{proj['id']}/file", headers=hdr(user), params={"path": "src/app.py"})
+    assert r.json()["text"] == "x = 1"
+    assert (await client.get(f"{P}/{proj['id']}/file", headers=hdr(user), params={"path": "../../secret"})).status_code == 404
+    assert [m["op"] for m in pc.asked[-4:]] == ["view.tree", "view.tree", "view.file", "view.file"]
+    assert all("room" not in m for m in pc.asked[-4:])
+
+    Model(monkeypatch, [call(("edit_file", {"path": "src/app.py", "old": "x = 1", "new": "x = 2"})), say("Done.")])
+    turn = await _ask(client, user, thread)
+    await _settled(client, user, turn["id"])
+    r = await client.get(f"{P}/turns/{turn['id']}/changes", headers=hdr(user))
+    assert r.json() == {"files": [{"path": "src/app.py", "change": "modified", "added": 1, "removed": 1}], "known": True}
+    r = await client.get(f"{P}/turns/{turn['id']}/changes", headers=hdr(user), params={"path": "src/app.py"})
+    assert r.json()["change"] == "modified" and "-x = 1" in r.json()["patch"] and "+x = 2" in r.json()["patch"]
+    await pc.drop()
+    assert (await client.get(f"{P}/{proj['id']}/tree", headers=hdr(user))).status_code == 409
+
+
+# ------------------------------------------------------------------ what never happens
+
+
+async def test_nothing_typed_read_or_printed_reaches_the_log(user, client, db, provider, monkeypatch, caplog):
+    import logging
+
+    from app.models_config.provider import ProviderError
+    from app.projects import engine
+
+    monkeypatch.setattr(engine, "BACKOFF_S", ())
+    caplog.set_level(logging.DEBUG)
+    pc, proj, thread = await _world(client, db, user, provider, files={"secret.env": "TOKEN=hunter2-from-file\n"})
+    pc.commands["env"] = Command(out=[("o", "PRINTED-swordfish\n")], exit=0)
+    Model(monkeypatch, [call(("read_file", {"path": "secret.env"}), ("run_command", {"command": "env"})), ProviderError("upstream said: TYPED-opensesame", status_code=500)])
+    turn = await _ask(client, user, thread, "TYPED-opensesame please")
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "failed"
+
+    async def boom(*a, **k):
+        raise RuntimeError("TYPED-opensesame in an error")
+
+    monkeypatch.setattr(engine, "_load", boom)
+    again = await _ask(client, user, thread, "TYPED-opensesame again")
+    t = await _settled(client, user, again["id"])
+    assert t["status"] == "failed" and "opensesame" not in json.dumps(t["summary"])
+    said = "\n".join(r.getMessage() + str(r.exc_text or "") for r in caplog.records if r.name.startswith("promptly.projects"))
+    for word in ("hunter2", "swordfish", "opensesame"):
+        assert word not in said, word
+    assert "RuntimeError" in said
+
+
+async def test_deleting_a_project_stops_its_run_and_takes_everything_with_it(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["sleep"] = Command(out=[], hold_after=0)
+    Model(monkeypatch, [call(("record_decision", {"text": "keep it small"}), ("run_command", {"command": "sleep"})), say("ok")])
+    turn = await _ask(client, user, thread)
+    await wait(lambda: any(m["op"] == "proc.run" for m in pc.asked))
+    assert (await client.delete(f"{P}/{proj['id']}", headers=hdr(user))).status_code == 200
+    from app.projects import engine
+
+    assert not engine.running(uuid.UUID(turn["id"]))
+    for table in ("proj_turns", "proj_steps", "proj_gates", "proj_decisions", "proj_work", "proj_rewinds"):
+        assert (await db.execute(text(f"select count(*) from {table}"))).scalar() == 0, table

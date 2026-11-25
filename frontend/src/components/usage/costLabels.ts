@@ -80,6 +80,7 @@ const SOURCE_NAMES: Record<string, string> = {
   chat: "Chat replies",
   chat_retry: "Chat: second attempt at an answer",
   agent: "Helper agents",
+  project: "Projects",
   title: "Naming chats",
   compaction: "Shortening long chats",
   enhance: "Improve my prompt",

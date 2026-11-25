@@ -54,6 +54,7 @@ SOURCES: frozenset[str] = frozenset(
         "chat",  # a hop of a chat reply
         "chat_retry",  # the write-it-up pass after tool output went unanswered
         "agent",  # a run_agents helper agent
+        "project",  # a step of an agent working in a Projects folder
         "title",  # naming a chat
         "compaction",  # shortening a long chat's history
         "enhance",  # "improve my prompt"

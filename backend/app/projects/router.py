@@ -91,6 +91,8 @@ def _out(p: ProjProject, runner: ProjRunner | None, spent: int) -> dict[str, Any
         if p.orchestrator_provider_id and p.orchestrator_model_id
         else None,
         "network_mode": p.network_mode,
+        # The command that shows the work is right; run by Promptly after each prompt.
+        "check_command": (p.settings or {}).get("check") or None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
@@ -196,6 +198,8 @@ class ProjectPatch(BaseModel):
     budget_micros: int | None = Field(default=None, gt=0, le=MAX_BUDGET_MICROS)
     model: ModelChoice | None = None
     network_mode: str | None = None
+    # An empty string takes the check away.
+    check_command: str | None = Field(default=None, max_length=2000)
 
 
 @router.patch("/{project_id}")
@@ -213,6 +217,13 @@ async def patch_project(
         await _check_model(db, user, body.model)
         row.orchestrator_provider_id = body.model.provider_id
         row.orchestrator_model_id = body.model.model_id
+    if body.check_command is not None:
+        settings = dict(row.settings or {})
+        if body.check_command.strip():
+            settings["check"] = body.check_command.strip()
+        else:
+            settings.pop("check", None)
+        row.settings = settings
     if body.budget_micros is not None:
         spent = (await _spent(db, [row.id])).get(row.id, 0)
         if body.budget_micros < spent:
@@ -228,6 +239,9 @@ async def delete_project(project_id: str, user: User = Depends(require_projects_
     """Forget the project here: its threads and their history. Nothing on the
     computer is touched; the folder and everything in it stay as they are."""
     row = await my_project(db, user, project_id)
+    from . import engine
+
+    await engine.stop_project(row.id)
     await db.delete(row)
     await db.commit()
     return {"ok": True}

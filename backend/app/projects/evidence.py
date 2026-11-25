@@ -1,0 +1,145 @@
+"""What a prompt's run can honestly be said to have done.
+
+Nothing here is written by a model. The end-of-run summary is built by code
+from the step records, and the one claim that matters ("checked") is decided
+by three facts the engine itself collected:
+
+* a check command was set, and **the engine ran it** (an agent running its
+  own tests through ``run_command`` is not evidence and is not counted);
+* it ended with exit code 0;
+* the folder at the end is the folder the check ran on: the runner gives a
+  hash of the folder's contents with the check's result and again with the
+  closing checkpoint, and the two must be equal. So "after the last change"
+  is decided by content, not by a clock or by counting edit calls.
+
+No check command means ``not_checked``, and the page says "not checked".
+
+A check that passes proves the check passed, not that the work is right:
+an agent can make one pass by weakening the tests. That can't be prevented
+here, only flagged: the summary says when the run changed files its own
+check reads (test files, CI files, anything the command names).
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+STATES = ("checked", "check_failed", "not_checked", "stopped", "failed")
+
+_TESTY = re.compile(r"(^|/)(tests?|__tests__|spec|specs|e2e)(/|$)|(\.|_)(test|spec)\.|(^|/)test_[^/]+$|^\.github/|(^|/)(conftest\.py|pytest\.ini|jest\.config\.[cm]?[jt]s|vitest\.config\.[cm]?[jt]s)$", re.I)
+_WORD = re.compile(r"[A-Za-z0-9_.\-/]{3,}")
+
+
+def verdict(*, check_command: str | None, last_check: dict[str, Any] | None, final_tree: str | None) -> tuple[str, bool]:
+    """``(state, after_last_change)`` for a run that got to its end."""
+    if not check_command or last_check is None:
+        return "not_checked", False
+    same = bool(final_tree) and last_check.get("tree") == final_tree
+    if last_check.get("passed") is True and same:
+        return "checked", True
+    return "check_failed", same
+
+
+def touched_its_check(check_command: str | None, files: list[dict[str, Any]]) -> list[str]:
+    """Changed files the check itself reads or is: reasons to look twice at a pass."""
+    if not check_command:
+        return []
+    named = {w.strip("./") for w in _WORD.findall(check_command)}
+    hits = []
+    for f in files:
+        path = str(f.get("path") or "")
+        base = path.rsplit("/", 1)[-1]
+        if _TESTY.search(path) or path in named or base in named:
+            hits.append(path)
+    return hits[:50]
+
+
+def summarise(
+    *,
+    status: str,
+    check_command: str | None,
+    steps: list[dict[str, Any]],
+    files: list[dict[str, Any]] | None,
+    final_tree: str | None,
+    checkpoint_after: str | None,
+    cost_micros: int | None,
+    model: str | None,
+    error: str | None = None,
+) -> dict[str, Any]:
+    """The summary stored on the turn. ``steps`` as ``{"kind", "payload"}``.
+    ``files`` is None when the computer couldn't be asked what changed."""
+    checks = [s["payload"] for s in steps if s["kind"] == "check_result"]
+    last = checks[-1] if checks else None
+    if status == "done":
+        state, after_last = verdict(check_command=check_command, last_check=last, final_tree=final_tree)
+    else:
+        state, after_last = ("stopped" if status == "stopped" else "failed"), False
+
+    models = [s["payload"] for s in steps if s["kind"] == "model"]
+    results = [s["payload"] for s in steps if s["kind"] == "result"]
+    commands = [
+        {"command": str((r.get("args") or {}).get("command", ""))[:300], "exit": (r.get("data") or {}).get("exit") if isinstance(r.get("data"), dict) else None, "ok": bool(r.get("ok"))}
+        for r in results
+        if r.get("name") == "run_command"
+    ]
+    words = next((m.get("text") for m in reversed(models) if not m.get("calls") and m.get("text")), None)
+    out: dict[str, Any] = {
+        "state": state,
+        "check": None,
+        "files": files,
+        "counts": {
+            "model_calls": len(models),
+            "tool_calls": len(results),
+            "edits": sum(1 for r in results if r.get("name") in ("write_file", "edit_file") and r.get("ok")),
+            "commands": len(commands),
+            "failed_calls": sum(1 for r in results if not r.get("ok")),
+        },
+        "commands": commands[-30:],
+        "tokens": {
+            "input": sum(int((m.get("usage") or {}).get("input") or 0) for m in models),
+            "output": sum(int((m.get("usage") or {}).get("output") or 0) for m in models),
+        },
+        "cost_micros": cost_micros,
+        "model": model,
+        "checkpoint_after": checkpoint_after,
+        "flags": [],
+        # The model's own closing words. Shown under the summary, apart from it.
+        "words": words,
+    }
+    if check_command:
+        out["check"] = {
+            "command": check_command,
+            "ran": len(checks),
+            "passed": bool(last and last.get("passed")),
+            "exit": last.get("exit") if last else None,
+            "timed_out": bool(last and last.get("timed_out")),
+            "tail": (last.get("tail") if last else None),
+            "after_last_change": after_last,
+            # A first run that failed and a straight re-run that passed.
+            "passed_on_rerun": bool(last and last.get("passed") and last.get("attempt") == 2),
+            "fix_rounds": sum(1 for c in checks if c.get("to_model")),
+        }
+    if files:
+        hit = touched_its_check(check_command, files)
+        if hit:
+            out["flags"].append({"code": "changed_check_files", "files": hit})
+        if any(str(f.get("path")) == "PROMPTLY.md" for f in files):
+            out["flags"].append({"code": "changed_rules"})
+    if error:
+        out["error"] = error
+    return out
+
+
+def outcome_line(summary: dict[str, Any] | None, status: str) -> str:
+    """One line about how an earlier prompt ended, for the model's history."""
+    if status == "stopped":
+        return "The owner stopped this run before it finished."
+    if status != "done" or not summary:
+        return "This run did not finish."
+    n = len(summary.get("files") or [])
+    state = summary.get("state")
+    said = {"checked": "the check passed", "check_failed": "the check did NOT pass", "not_checked": "it was not checked"}.get(state, "")
+    return f"Finished: {n} file{'s' if n != 1 else ''} changed; {said}."
+
+
+__all__ = ["STATES", "outcome_line", "summarise", "touched_its_check", "verdict"]

@@ -1,0 +1,974 @@
+"""The Projects engine: one agent working through one prompt.
+
+A prompt (a ``proj_turns`` row) is run by one asyncio task in this process
+(one uvicorn worker, see CLAUDE.md). The task asks the model what to do,
+does it on the owner's computer through the runner (``relay.start``), and
+asks again, until the model answers with words instead of tool calls. Then
+the engine itself runs the project's check and writes the summary.
+
+Rules this file keeps:
+
+* **Written down before it is done.** A model reply is a ``model`` step
+  before any of its tool calls runs; a tool call is a ``tool`` step, with the
+  id the runner will be asked under, before the runner is asked; its answer
+  is a ``result`` step. So a run can be picked up from the database alone,
+  and the same request id on a retry means the runner never does one thing
+  twice.
+* **Every step goes to the owner's open pages** (``events.publish``) after it
+  is stored. The stream route replays from the database, so nothing here has
+  to be heard live.
+* **No model call without a hold** on the project's budget
+  (``billing.budget.reserve_call``). Budget reached: the run pauses and asks
+  (a gate). A model with no price: refused in plain words.
+* **Evidence is the engine's.** The check is run here, never by the model
+  (``evidence.py``).
+* **Nothing typed, read or printed goes to the log**: only ids and the kind
+  of thing that went wrong.
+
+Steps (``proj_steps.kind`` and what ``payload`` holds)::
+
+    checkpoint    {id, tree, label, spent_before_micros?}     the folder was saved
+    model         {text, reasoning?, calls:[{id,name,arguments}], finish, usage:{input,output}}
+    tool          {call_id, name, args, op?}                  request_id = the runner request
+    result        {call_id, name, ok, data | error+code, args?}   request_id as its tool step
+    check         {command, attempt}                          request_id = the runner request
+    check_result  {command, attempt, exit, passed, timed_out, tail, tree, to_model?}
+    note          {code, text, to_model?}                     words written by code
+    gate          {gate_id, kind, ...}                        the run stopped to ask
+    end           {status, summary}
+
+How a run ends up: ``done`` (it got to the end; the summary's ``state`` says
+whether the check passed), ``stopped`` (the owner pressed Stop), ``failed``
+(with a plain reason), ``paused`` (``pause_reason``: ``budget``, ``computer``,
+``limit``, ``steps``), ``interrupted`` (the server restarted under it).
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import func, select, update
+
+from app.background import spawn
+
+from . import events, evidence, memory, relay, tools
+from .models import ProjDecision, ProjGate, ProjProject, ProjStep, ProjThread, ProjTurn, ProjWork
+
+logger = logging.getLogger("promptly.projects.engine")
+
+# Model replies in one go before it stops and asks whether to carry on.
+MAX_MODEL_STEPS = 40
+# The most a model may write in one reply; also what is held against the budget.
+MAX_OUTPUT_TOKENS = 8192
+# Seconds to wait before trying a busy provider again (so: four tries).
+BACKOFF_S: tuple[float, ...] = (2.0, 6.0, 18.0)
+MAX_RETRY_WAIT_S = 90.0
+# Times a failing check is handed back to the agent to fix.
+MAX_FIX_ROUNDS = 2
+# Times a run the server restarted under is started again by itself.
+MAX_AUTO_RESUMES = 2
+CHECK_TIMEOUT_S = 900
+CHECK_TAIL_CHARS = 6000
+MAX_DECISIONS = 500
+MAX_OPEN_WORK = 100
+# How much of a running command's output a page that opens mid-run is shown.
+LIVE_TAIL_CHARS = 20_000
+UNFINISHED = ("running", "paused", "interrupted")
+
+UNPRICED = (
+    "This model has no price set, so the project's budget can't be kept. "
+    "An admin can set its price under Admin → Usage → Model prices, or choose another model for this project."
+)
+NO_TOOLS = "This model can't use tools, so it can't work in a project. Choose another model."
+NOT_ALLOWED = "That model isn't one you can use any more. Choose another model for this project."
+NO_COMPUTER = "This project's computer was removed. Connect it again and make the project afresh."
+BUSY_PROVIDER = "The AI service kept failing (it is overloaded, or its rate limit was reached). What was done so far is kept: press Continue to try again."
+
+
+class _Stopped(Exception):
+    pass
+
+
+class _Pause(Exception):
+    def __init__(self, reason: str, text: str) -> None:
+        super().__init__(reason)
+        self.reason, self.text = reason, text
+
+
+class _Fail(Exception):
+    """The run can't go on. The words are for the owner."""
+
+
+@dataclass
+class Run:
+    turn_id: uuid.UUID
+    user_id: uuid.UUID
+    project_id: uuid.UUID
+    thread_id: uuid.UUID
+    runner_id: uuid.UUID | None = None
+    folder_id: str = ""
+    room: str | None = None
+    stop: asyncio.Event = field(default_factory=asyncio.Event)
+    task: asyncio.Task | None = None
+    seq: int = 0
+    steps: list[dict[str, Any]] = field(default_factory=list)
+    # What a page that opens mid-run is told at once.
+    live_request: str | None = None
+    live_out: str = ""
+    live_text: str = ""
+    # path -> hash of the file as the agent last saw it.
+    hashes: dict[str, str] = field(default_factory=dict)
+
+
+_runs: dict[uuid.UUID, Run] = {}
+
+
+def reset() -> None:
+    """Tests."""
+    for run in list(_runs.values()):
+        if run.task is not None:
+            run.task.cancel()
+    _runs.clear()
+
+
+def running(turn_id: uuid.UUID) -> bool:
+    return turn_id in _runs
+
+
+def live(turn_id: uuid.UUID) -> dict[str, Any] | None:
+    """What is in flight for this prompt right now (for a page opening mid-run)."""
+    run = _runs.get(turn_id)
+    if run is None:
+        return None
+    return {"turn": str(turn_id), "request_id": run.live_request, "out": run.live_out, "text": run.live_text}
+
+
+async def wait(turn_id: uuid.UUID, seconds: float = 10.0) -> None:
+    """Until this prompt's task has ended (tests)."""
+    run = _runs.get(turn_id)
+    if run is not None and run.task is not None:
+        await asyncio.wait_for(asyncio.shield(run.task), timeout=seconds)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# ------------------------------------------------------------------ what pages hear
+
+
+def turn_out(t: ProjTurn) -> dict[str, Any]:
+    return {
+        "id": str(t.id),
+        "thread_id": str(t.thread_id),
+        "seq": t.seq,
+        "prompt": t.prompt,
+        "status": t.status,
+        "pause_reason": t.pause_reason if t.status in ("paused", "interrupted") else None,
+        "model": {"provider_id": str(t.provider_id), "model_id": t.model_id} if t.provider_id and t.model_id else None,
+        "check_command": t.check_command,
+        "has_checkpoint": bool(t.checkpoint),
+        "rewound": t.rewind_id is not None,
+        "summary": t.summary,
+        "created_at": t.created_at.isoformat() if t.created_at else None,
+        "finished_at": t.finished_at.isoformat() if t.finished_at else None,
+    }
+
+
+def step_out(s: ProjStep) -> dict[str, Any]:
+    return {
+        "seq": s.seq,
+        "kind": s.kind,
+        "request_id": s.request_id,
+        "payload": s.payload,
+        "at": s.created_at.isoformat() if s.created_at else None,
+    }
+
+
+def _say(run: Run, ev: str, **data: Any) -> None:
+    events.publish(run.user_id, {"type": "proj", "project": str(run.project_id), "thread": str(run.thread_id), "turn": str(run.turn_id), "ev": ev, **data})
+
+
+async def _step(run: Run, kind: str, payload: dict[str, Any], request_id: str | None = None, *, also: Any = None) -> dict[str, Any]:
+    """Store a step, then tell the owner's pages. ``also(db)`` runs in the
+    same transaction (a tool's own small write and its result, together)."""
+    from app.database import SessionLocal
+
+    run.seq += 1
+    async with SessionLocal() as db:
+        row = ProjStep(turn_id=run.turn_id, seq=run.seq, kind=kind, request_id=request_id, payload=payload)
+        db.add(row)
+        if also is not None:
+            await also(db)
+        await db.commit()
+        await db.refresh(row)
+        out = step_out(row)
+    run.steps.append({"kind": kind, "payload": payload, "request_id": request_id})
+    _say(run, "step", step=out)
+    return out
+
+
+async def _set_turn(run: Run, **values: Any) -> None:
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        row = await db.get(ProjTurn, run.turn_id)
+        if row is None:
+            return
+        for k, v in values.items():
+            setattr(row, k, v)
+        await db.commit()
+        await db.refresh(row)
+        out = turn_out(row)
+    _say(run, "turn", state=out)
+
+
+async def _spent(project_id: uuid.UUID) -> int:
+    from app.billing.budget import project_spent_micros
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        return await project_spent_micros(db, project_id)
+
+
+async def _say_spend(run: Run) -> None:
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        from app.billing.budget import project_spent_micros
+
+        project = await db.get(ProjProject, run.project_id)
+        if project is None:
+            return
+        spent = await project_spent_micros(db, run.project_id)
+        budget = project.budget_micros
+    _say(run, "spend", spent_micros=spent, budget_micros=budget)
+
+
+# ------------------------------------------------------------------ starting, stopping
+
+
+def start(turn: ProjTurn, thread: ProjThread, *, resume: bool = False, why: str = "") -> bool:
+    """Run this prompt in the background. False if it is already running."""
+    if turn.id in _runs:
+        return False
+    run = Run(turn_id=turn.id, user_id=thread.user_id, project_id=thread.project_id, thread_id=thread.id)
+    _runs[turn.id] = run
+    run.task = spawn(_main(run, resume=resume, why=why), name=f"proj-turn-{turn.id}")
+    if run.task is None:
+        _runs.pop(turn.id, None)
+        return False
+    return True
+
+
+def stop(turn_id: uuid.UUID) -> bool:
+    """Ask a running prompt to stop now, mid-step if need be."""
+    run = _runs.get(turn_id)
+    if run is None:
+        return False
+    run.stop.set()
+    return True
+
+
+async def stop_project(project_id: uuid.UUID) -> None:
+    """Stop whatever is running for a project and wait for it to end."""
+    mine = [r for r in _runs.values() if r.project_id == project_id]
+    for run in mine:
+        run.stop.set()
+    for run in mine:
+        if run.task is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(run.task), timeout=15)
+            except Exception:  # noqa: BLE001 - it is being deleted either way
+                pass
+
+
+async def recover_interrupted() -> int:
+    """Server start: nothing can be running, so whatever says it is was cut
+    off. Marked ``interrupted``; each carries on when its computer is next
+    connected (:func:`runner_back`), at most ``MAX_AUTO_RESUMES`` times."""
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        res = await db.execute(update(ProjTurn).where(ProjTurn.status == "running").values(status="interrupted", pause_reason=None))
+        await db.commit()
+        return int(res.rowcount or 0)
+
+
+def runner_back(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """A computer is connected again: carry on what was waiting for it."""
+    spawn(_wake(runner_id, user_id), name=f"proj-wake-{runner_id}")
+
+
+async def _wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    from app.database import SessionLocal
+
+    try:
+        async with SessionLocal() as db:
+            rows = (
+                await db.execute(
+                    select(ProjTurn, ProjThread)
+                    .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
+                    .join(ProjProject, ProjProject.id == ProjThread.project_id)
+                    .where(
+                        ProjProject.runner_id == runner_id,
+                        ProjProject.user_id == user_id,
+                        ProjTurn.rewind_id.is_(None),
+                        ((ProjTurn.status == "paused") & (ProjTurn.pause_reason == "computer")) | (ProjTurn.status == "interrupted"),
+                    )
+                    .order_by(ProjTurn.created_at)
+                )
+            ).all()
+            todo: list[tuple[ProjTurn, ProjThread, str]] = []
+            for turn, thread in rows:
+                if turn.id in _runs:
+                    continue
+                if turn.status == "interrupted":
+                    if turn.pause_reason == "resume_limit":
+                        continue
+                    if turn.resume_count >= MAX_AUTO_RESUMES:
+                        # Said once; after that it waits for the owner.
+                        turn.pause_reason = "resume_limit"
+                        seq = (await db.scalar(select(func.max(ProjStep.seq)).where(ProjStep.turn_id == turn.id))) or 0
+                        db.add(
+                            ProjStep(
+                                turn_id=turn.id,
+                                seq=seq + 1,
+                                kind="note",
+                                payload={"code": "resume_limit", "text": "The server restarted during this work more than twice, so it won't start again by itself. Press Continue to carry on."},
+                            )
+                        )
+                        continue
+                    turn.resume_count += 1
+                    todo.append((turn, thread, "restart"))
+                else:
+                    todo.append((turn, thread, "computer"))
+            await db.commit()
+            for turn, thread, why in todo:
+                start(turn, thread, resume=True, why=why)
+    except Exception as e:  # noqa: BLE001
+        logger.error("waking runs for runner %s failed: %s", runner_id, type(e).__name__)
+
+
+# ------------------------------------------------------------------ one run
+
+
+async def _main(run: Run, *, resume: bool, why: str) -> None:
+    status, error = "failed", None
+    try:
+        try:
+            await _drive(run, resume=resume, why=why)
+            status = "done"
+        except _Stopped:
+            status = "stopped"
+        except _Pause as p:
+            await _step(run, "note", {"code": f"paused_{p.reason}", "text": p.text})
+            await _set_turn(run, status="paused", pause_reason=p.reason)
+            return
+        except _Fail as f:
+            error = str(f)
+        except asyncio.CancelledError:
+            # The server is going down. Left as it is; marked interrupted at the next start.
+            raise
+        except Exception as e:  # noqa: BLE001
+            # Only what kind of error: its words can hold what was typed or read.
+            logger.error("project turn %s failed: %s", run.turn_id, type(e).__name__)
+            error = "Something went wrong on the server while working on this. What was done so far is kept: press Continue to try again."
+        try:
+            await _finish(run, status, error)
+        except Exception as e:  # noqa: BLE001
+            logger.error("closing project turn %s failed: %s", run.turn_id, type(e).__name__)
+    finally:
+        _runs.pop(run.turn_id, None)
+
+
+async def _race(run: Run, coro: Any) -> Any:
+    """``coro``'s result, unless Stop is pressed first."""
+    if run.stop.is_set():
+        if hasattr(coro, "close"):
+            coro.close()
+        raise _Stopped()
+    task = asyncio.ensure_future(coro)
+    stopper = asyncio.ensure_future(run.stop.wait())
+    try:
+        await asyncio.wait({task, stopper}, return_when=asyncio.FIRST_COMPLETED)
+    except asyncio.CancelledError:
+        task.cancel()
+        raise
+    finally:
+        stopper.cancel()
+    if task.done():
+        return task.result()
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    raise _Stopped()
+
+
+@dataclass
+class _Ctx:
+    turn: ProjTurn
+    project: ProjProject
+    user: Any
+    provider: Any
+    context_tokens: int | None
+    prior: list[dict[str, Any]]
+
+
+async def _load(run: Run) -> _Ctx:
+    from app.auth.models import User
+    from app.database import SessionLocal
+    from app.models_config.models import ModelProvider
+    from app.models_config.provider import _known_context_window, _model_tool_support
+    from app.models_config.router import list_available_models_for
+
+    from . import access
+
+    async with SessionLocal() as db:
+        turn = await db.get(ProjTurn, run.turn_id)
+        project = await db.get(ProjProject, run.project_id)
+        user = await db.get(User, run.user_id)
+        if turn is None or project is None or user is None:
+            raise _Fail("This project was deleted.")
+        if not await access.allowed(db, user):
+            raise _Fail("Projects is not available for this account any more.")
+        if project.runner_id is None:
+            raise _Fail(NO_COMPUTER)
+        if turn.provider_id is None or not turn.model_id:
+            raise _Fail("No model is chosen for this project. Choose one and ask again.")
+        # Checked every time a run starts: an admin may have narrowed the list since.
+        found = None
+        for m in await list_available_models_for(user, db):
+            if m.provider_id == turn.provider_id and m.model_id == turn.model_id:
+                found = m
+                break
+        if found is None or found.is_custom or found.needs_setup:
+            raise _Fail(NOT_ALLOWED)
+        provider = await db.get(ModelProvider, turn.provider_id)
+        if provider is None:
+            raise _Fail(NOT_ALLOWED)
+        # Never rely on the model layer quietly dropping the tools.
+        if _model_tool_support(provider, turn.model_id) is False:
+            raise _Fail(NO_TOOLS)
+        steps = (await db.execute(select(ProjStep).where(ProjStep.turn_id == turn.id).order_by(ProjStep.seq))).scalars().all()
+        run.steps = [{"kind": s.kind, "payload": s.payload, "request_id": s.request_id} for s in steps]
+        run.seq = steps[-1].seq if steps else 0
+        earlier = (
+            await db.execute(
+                select(ProjTurn)
+                .where(ProjTurn.thread_id == turn.thread_id, ProjTurn.seq < turn.seq, ProjTurn.rewind_id.is_(None))
+                .order_by(ProjTurn.seq.desc())
+                .limit(12)
+            )
+        ).scalars().all()
+        prior = [
+            {
+                "prompt": t.prompt,
+                "reply": tools.clip((t.summary or {}).get("words") or "", 2000),
+                "outcome": evidence.outcome_line(t.summary, t.status),
+            }
+            for t in reversed(earlier)
+        ]
+        db.expunge_all()
+    run.runner_id, run.folder_id = project.runner_id, project.folder_id
+    window = found.context_window or _known_context_window(provider.type, turn.model_id)
+    return _Ctx(turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior)
+
+
+async def _ask(
+    run: Run,
+    op: str,
+    args: dict[str, Any] | None = None,
+    *,
+    request_id: str | None = None,
+    timeout: float = 60.0,
+    replay_only: bool = False,
+    stream: bool = False,
+    room: bool = True,
+) -> tuple[bool, dict[str, Any]]:
+    """One request to this project's computer. ``(ok, data-or-error)``.
+
+    Stop cancels it at the runner. A computer that is away (and stays away
+    past the grace the line gives a long request) pauses the run."""
+    away = _Pause("computer", "Your computer is away. This carries on by itself when it is connected again.")
+    assert run.runner_id is not None
+    if run.stop.is_set():
+        raise _Stopped()
+    try:
+        call = await relay.start(
+            run.runner_id,
+            run.user_id,
+            op,
+            args or {},
+            folder=run.folder_id,
+            room=run.room if room else None,
+            durable=True,
+            call_id=request_id,
+            replay_only=replay_only,
+        )
+    except relay.RunnerOffline as e:
+        raise away from e
+    except relay.RunnerSaidNo as e:
+        return False, {"error": e.error, "code": e.code}
+    except relay.NotYours as e:
+        raise _Fail(NO_COMPUTER) from e
+    except ValueError:
+        return False, {"error": "That is too much to send to the computer in one go. Do it in smaller parts.", "code": "too_big"}
+
+    pump: asyncio.Task | None = None
+    if stream:
+        run.live_request, run.live_out = call.id, ""
+
+        async def _pump() -> None:
+            async for _seq, s, d in call.output():
+                run.live_out = (run.live_out + d)[-LIVE_TAIL_CHARS:]
+                _say(run, "out", request_id=call.id, s=s, d=d)
+
+        pump = asyncio.ensure_future(_pump())
+    try:
+        try:
+            return True, tools.shape_result(await _race(run, call.result(timeout=timeout)))
+        except _Stopped:
+            await call.cancel()
+            try:
+                await asyncio.wait_for(asyncio.shield(call.fut), timeout=10)
+            except Exception:  # noqa: BLE001 - "cancelled" is the usual answer
+                pass
+            raise
+        except relay.RunnerSaidNo as e:
+            return False, {"error": e.error, "code": e.code}
+        except relay.RunnerTimeout:
+            return False, {"error": "It took too long and was stopped.", "code": "timeout"}
+        except relay.RunnerOffline as e:
+            raise away from e
+    finally:
+        if pump is not None:
+            try:
+                await asyncio.wait_for(pump, timeout=2)
+            except Exception:  # noqa: BLE001
+                pump.cancel()
+            run.live_request, run.live_out = None, ""
+
+
+async def _pinned(run: Run, ctx: _Ctx) -> str:
+    from app.database import SessionLocal
+
+    ok, got = await _ask(run, "fs.read", {"path": memory.RULES_FILE, "max_chars": memory.MAX_RULES_CHARS + 200}, timeout=30)
+    rules = got.get("text") if ok and isinstance(got.get("text"), str) else None
+    async with SessionLocal() as db:
+        decisions = [
+            (d.seq, d.text)
+            for d in (
+                await db.execute(select(ProjDecision).where(ProjDecision.project_id == run.project_id, ProjDecision.struck_at.is_(None)).order_by(ProjDecision.seq))
+            ).scalars()
+        ]
+        work = [
+            (w.seq, w.text)
+            for w in (await db.execute(select(ProjWork).where(ProjWork.project_id == run.project_id, ProjWork.done_at.is_(None)).order_by(ProjWork.seq))).scalars()
+        ]
+    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_command=ctx.turn.check_command)
+
+
+async def _budget_gate(run: Run, e: Any) -> None:
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        gate = (
+            await db.execute(select(ProjGate).where(ProjGate.turn_id == run.turn_id, ProjGate.kind == "budget", ProjGate.status == "pending"))
+        ).scalars().first()
+        if gate is None:
+            gate = ProjGate(
+                user_id=run.user_id,
+                project_id=run.project_id,
+                turn_id=run.turn_id,
+                kind="budget",
+                payload={"budget_micros": e.limit, "spent_micros": e.used, "held_micros": e.held, "needed_micros": e.needed},
+            )
+            db.add(gate)
+            await db.commit()
+            await db.refresh(gate)
+        gid, payload = str(gate.id), dict(gate.payload)
+    await _step(run, "gate", {"gate_id": gid, "kind": "budget", **payload})
+
+
+async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
+    """One reply from the model, with a hold on the budget around it."""
+    from app.billing import budget
+    from app.models_config.provider import (
+        FinishEvent,
+        ProviderError,
+        ReasoningDelta,
+        TextDelta,
+        ToolCallDelta,
+        UsageEvent,
+        _approx_tokens,
+        _prompt_chars,
+        model_router,
+    )
+
+    schema = tools.schemas()
+    wire = memory.for_wire(messages)
+    estimate = _approx_tokens(_prompt_chars(wire, system, schema))
+
+    async def _once(hold_id: uuid.UUID | None) -> dict[str, Any]:
+        text: list[str] = []
+        reasoning: list[str] = []
+        calls: dict[int, dict[str, str]] = {}
+        finish: str | None = None
+        usage: dict[str, Any] = {}
+        unsent = ""
+        run.live_text = ""
+        async for ev in model_router.stream_chat_events(
+            provider=ctx.provider,
+            model_id=ctx.turn.model_id,
+            messages=wire,
+            system=system,
+            temperature=0.2,
+            max_tokens=MAX_OUTPUT_TOKENS,
+            tools=schema,
+            include_usage=True,
+            source="project",
+            bill_to=run.user_id,
+            project_id=run.project_id,
+            reservation_id=hold_id,
+        ):
+            if isinstance(ev, TextDelta):
+                text.append(ev.text)
+                unsent += ev.text
+                run.live_text += ev.text
+                if len(unsent) >= 60:
+                    _say(run, "delta", text=unsent)
+                    unsent = ""
+            elif isinstance(ev, ReasoningDelta):
+                reasoning.append(ev.text)
+            elif isinstance(ev, ToolCallDelta):
+                slot = calls.setdefault(ev.index, {"id": "", "name": "", "arguments": ""})
+                if ev.id:
+                    slot["id"] = ev.id
+                if ev.name:
+                    slot["name"] = ev.name
+                if ev.arguments:
+                    slot["arguments"] += ev.arguments
+            elif isinstance(ev, UsageEvent):
+                usage = {"input": ev.prompt_tokens or 0, "output": ev.completion_tokens or 0}
+            elif isinstance(ev, FinishEvent):
+                finish = ev.reason
+        if unsent:
+            _say(run, "delta", text=unsent)
+        made = []
+        for _i, c in sorted(calls.items()):
+            if not c["name"]:
+                continue
+            made.append({"id": c["id"] or f"call_{uuid.uuid4().hex[:12]}", "name": c["name"], "arguments": c["arguments"] or "{}"})
+        out: dict[str, Any] = {"text": "".join(text), "calls": made, "finish": finish, "usage": usage}
+        if reasoning:
+            out["reasoning"] = "".join(reasoning)
+        return out
+
+    tries = len(BACKOFF_S) + 1
+    for attempt in range(tries):
+        try:
+            hold = await budget.reserve_call(
+                user=ctx.user,
+                provider=ctx.provider,
+                model_id=ctx.turn.model_id,
+                input_tokens=estimate,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+                project_id=run.project_id,
+                project_limit_micros=await _budget_now(run),
+            )
+        except budget.BudgetExceeded as e:
+            if e.reason == "unpriced":
+                raise _Fail(UNPRICED) from e
+            if e.reason == "project_dollars":
+                await _budget_gate(run, e)
+                raise _Pause("budget", "The project's budget is used up. Raise it to carry on, or stop here.") from e
+            raise _Pause("limit", f"{e.message} Press Continue when there is room again.") from e
+        try:
+            return await _race(run, _once(hold.id))
+        except ProviderError as e:
+            code = e.status_code
+            if code in (401, 403):
+                raise _Fail("The AI service refused the key for this model. An admin needs to check that provider's settings.") from e
+            if code in (400, 404, 422):
+                raise _Fail("The AI service didn't accept the request for this model. Try another model, or ask an admin to check it.") from e
+            if attempt == tries - 1:
+                raise _Fail(BUSY_PROVIDER) from e
+            pause = min(MAX_RETRY_WAIT_S, max(BACKOFF_S[attempt], float(e.retry_after or 0)))
+            await _step(
+                run,
+                "note",
+                {"code": "retry", "text": f"The AI service is busy. Trying again in {int(round(pause))} seconds (try {attempt + 2} of {tries}).", "status": code},
+            )
+            await _race(run, asyncio.sleep(pause))
+        finally:
+            run.live_text = ""
+            await asyncio.shield(budget.release(hold))
+    raise _Fail(BUSY_PROVIDER)
+
+
+async def _budget_now(run: Run) -> int:
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        return int(await db.scalar(select(ProjProject.budget_micros).where(ProjProject.id == run.project_id)) or 0)
+
+
+def _note_hashes(run: Run, name: str, args: dict[str, Any], ok: bool, data: dict[str, Any]) -> None:
+    if not ok:
+        return
+    if name in ("read_file", "write_file", "edit_file") and isinstance(data.get("hash"), str):
+        whole = name != "read_file" or not args.get("start_line")
+        if whole:
+            run.hashes[str(args.get("path"))] = data["hash"]
+    elif name == "read_files":
+        for f in data.get("files") or []:
+            if isinstance(f, dict) and f.get("ok") and isinstance(f.get("hash"), str):
+                run.hashes[str(f.get("path"))] = f["hash"]
+    elif name == "run_command":
+        run.hashes.clear()  # a command may have changed anything
+
+
+async def _record_decision(run: Run, text: str, done: dict[str, Any]) -> Any:
+    async def _write(db: Any) -> None:
+        last = (await db.scalar(select(func.max(ProjDecision.seq)).where(ProjDecision.project_id == run.project_id))) or 0
+        if last >= MAX_DECISIONS:
+            done.update(ok=False, error="The decisions log is full.", code="full")
+            return
+        db.add(ProjDecision(user_id=run.user_id, project_id=run.project_id, seq=last + 1, text=" ".join(text.split())[:400]))
+        done.update(ok=True, data={"recorded": last + 1})
+
+    return _write
+
+
+async def _set_work(run: Run, args: dict[str, Any], done: dict[str, Any]) -> Any:
+    async def _write(db: Any) -> None:
+        rows = (await db.execute(select(ProjWork).where(ProjWork.project_id == run.project_id).order_by(ProjWork.seq))).scalars().all()
+        for n in args.get("done") or []:
+            for w in rows:
+                if w.seq == n and w.done_at is None:
+                    w.done_at = _now()
+        still = [w for w in rows if w.done_at is None]
+        last = rows[-1].seq if rows else 0
+        for text in args.get("add") or []:
+            if len(still) >= MAX_OPEN_WORK:
+                break
+            last += 1
+            w = ProjWork(user_id=run.user_id, project_id=run.project_id, seq=last, text=" ".join(text.split())[:300])
+            db.add(w)
+            still.append(w)
+        done.update(ok=True, data={"still_to_do": [{"n": w.seq, "text": w.text} for w in still]})
+
+    return _write
+
+
+async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = None, replay: bool = False) -> None:
+    """One tool call of the model's: written down, done, its answer written down."""
+    parsed = tools.parse(call["name"], call.get("arguments") or "{}")
+    tool = parsed.tool
+    rid = request_id or uuid.uuid4().hex
+    if request_id is None:
+        shown = tools._clip_deep(parsed.args, 4000)
+        await _step(run, "tool", {"call_id": call["id"], "name": call["name"][:60], "args": shown, "op": tool.op if tool else None}, rid)
+    base: dict[str, Any] = {"call_id": call["id"], "name": call["name"][:60]}
+    if parsed.error or tool is None:
+        await _step(run, "result", {**base, "ok": False, "error": parsed.error or "Unknown tool.", "code": "bad_call"}, rid)
+        return
+    if tool.name == "run_command":
+        base["args"] = {"command": str(parsed.args.get("command", ""))[:300]}
+    if tool.op is None:
+        done: dict[str, Any] = {}
+        write = await (_record_decision(run, parsed.args["text"], done) if tool.name == "record_decision" else _set_work(run, parsed.args, done))
+        # The list's row and the step that says so are one transaction: never one without the other.
+        payload: dict[str, Any] = dict(base)
+
+        async def _both(db: Any) -> None:
+            await write(db)
+            payload.update(done)
+
+        await _step(run, "result", payload, rid, also=_both)
+        return
+
+    args = tool.op_args(parsed.args)
+    if tool.name in ("write_file", "edit_file"):
+        seen = run.hashes.get(str(parsed.args.get("path")))
+        if seen:
+            args["if_hash"] = seen
+    stream = tool.name == "run_command"
+    timeout = float(args.get("timeout_s", 0)) + 30.0 if stream else tool.timeout_s
+    try:
+        ok, data = await _ask(run, tool.op, args, request_id=rid, timeout=timeout, stream=stream, replay_only=replay and stream)
+    except _Stopped:
+        await _step(run, "result", {**base, "ok": False, "error": "Stopped by the owner.", "code": "cancelled"}, rid)
+        raise
+    if not ok and replay and data.get("code") == "unknown":
+        data = {
+            "error": "This command was running when the work was interrupted. Whether it finished is not known. Check the state of things before going on.",
+            "code": "interrupted",
+        }
+    _note_hashes(run, tool.name, parsed.args, ok, data)
+    await _step(run, "result", {**base, "ok": True, "data": data} if ok else {**base, "ok": False, **data}, rid)
+
+
+async def _run_check(run: Run, command: str, attempt: int) -> dict[str, Any]:
+    rid = uuid.uuid4().hex
+    await _step(run, "check", {"command": command, "attempt": attempt}, rid)
+    ok, data = await _ask(run, "check.run", {"command": command, "timeout_s": CHECK_TIMEOUT_S, "tail_chars": CHECK_TAIL_CHARS}, request_id=rid, timeout=CHECK_TIMEOUT_S + 30, stream=True)
+    code = data.get("exit") if ok else None
+    return {
+        "command": command,
+        "attempt": attempt,
+        "exit": code if isinstance(code, int) else None,
+        "passed": bool(ok and code == 0 and not data.get("timed_out")),
+        "timed_out": bool(ok and data.get("timed_out")),
+        "tail": tools.clip(data.get("tail") if ok else data.get("error"), CHECK_TAIL_CHARS),
+        "tree": data.get("tree") if ok and isinstance(data.get("tree"), str) else None,
+    }
+
+
+async def _drive(run: Run, *, resume: bool, why: str) -> None:
+    ctx = await _load(run)
+    await _set_turn(run, status="running", pause_reason=None)
+    if resume:
+        said = {
+            "restart": "The server restarted while this was being worked on. Carrying on from the last finished step.",
+            "computer": "Your computer is connected again. Carrying on.",
+            "budget": "The budget was raised. Carrying on.",
+        }.get(why, "Carrying on.")
+        await _step(run, "note", {"code": f"resumed_{why or 'owner'}", "text": said})
+
+    ok, got = await _ask(run, "room.ensure", {}, timeout=300, room=False)
+    if not ok:
+        raise _Fail("The work room on your computer couldn't be started. Open Promptly Desktop on it to see why.")
+    run.room = got.get("room") if isinstance(got.get("room"), str) else None
+
+    if not ctx.turn.checkpoint:
+        ok, got = await _ask(run, "cp.take", {"label": f"Before prompt {ctx.turn.seq}"}, timeout=180, room=False)
+        if not ok or not isinstance(got.get("id"), str):
+            raise _Fail("Your computer couldn't save the folder as it is now, so nothing was started: without that, the work couldn't be undone.")
+        ctx.turn.checkpoint = got["id"][:64]
+        await _set_turn(run, checkpoint=ctx.turn.checkpoint)
+        await _step(run, "checkpoint", {"id": ctx.turn.checkpoint, "tree": got.get("tree"), "label": "before", "spent_before_micros": await _spent(run.project_id)})
+
+    # A tool call written down but never answered (the server stopped, or the
+    # computer went away): asked again under the same id, so it is done once.
+    answered = {s["payload"].get("call_id") for s in run.steps if s["kind"] == "result"}
+    waiting = {s["payload"].get("call_id"): s["request_id"] for s in run.steps if s["kind"] == "tool"}
+    for s in list(run.steps):
+        if s["kind"] != "model":
+            continue
+        for call in s["payload"].get("calls") or []:
+            if call["id"] not in answered:
+                await _do_call(run, call, request_id=waiting.get(call["id"]), replay=True)
+
+    steps_this_go = 0
+    while True:
+        last = next((s for s in reversed(run.steps) if s["kind"] in ("model", "check_result")), None)
+        if last is None:
+            finished = False
+        elif last["kind"] == "model":
+            finished = not last["payload"].get("calls")
+        elif last["payload"].get("to_model"):
+            finished = False  # a failed check was handed back: the agent's move
+        elif last["payload"].get("passed") or last["payload"].get("attempt") == 2:
+            return  # the last word on the check was already written down
+        else:
+            finished = True  # a first failed run with no re-run yet: check again
+        if not finished:
+            if run.stop.is_set():
+                raise _Stopped()
+            if steps_this_go >= MAX_MODEL_STEPS:
+                raise _Pause("steps", f"It has taken {MAX_MODEL_STEPS} steps without finishing. Press Continue to let it take more, or stop here.")
+            system = await _pinned(run, ctx)
+            msgs = memory.compact(
+                memory.history(ctx.prior, ctx.turn.prompt, run.steps),
+                memory.history_budget_chars(ctx.context_tokens, len(system), MAX_OUTPUT_TOKENS),
+            )
+            reply = await _model_call(run, ctx, system, msgs)
+            steps_this_go += 1
+            await _step(run, "model", reply)
+            await _say_spend(run)
+            for call in reply["calls"]:
+                await _do_call(run, call)
+            if reply["calls"]:
+                continue
+        # The model has said it is finished. Now the engine checks.
+        command = ctx.turn.check_command
+        if not command:
+            return
+        result = await _run_check(run, command, 1)
+        if not result["passed"]:
+            await _step(run, "check_result", result, None)
+            # One straight re-run: a flaky check shouldn't cost a fix round.
+            again = await _run_check(run, command, 2)
+            rounds = sum(1 for s in run.steps if s["kind"] == "check_result" and s["payload"].get("to_model"))
+            if not again["passed"] and rounds < MAX_FIX_ROUNDS:
+                again["to_model"] = True
+                await _step(run, "check_result", again, None)
+                continue
+            result = again
+        await _step(run, "check_result", result, None)
+        return
+
+
+async def _finish(run: Run, status: str, error: str | None) -> None:
+    """Close the prompt: the closing checkpoint, what changed, and the summary
+    code builds from the steps."""
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        turn = await db.get(ProjTurn, run.turn_id)
+        if turn is None:
+            return
+        checkpoint, command, model = turn.checkpoint, turn.check_command, turn.model_id
+    files: list[dict[str, Any]] | None = None
+    tree = after = None
+    run.stop = asyncio.Event()  # the closing questions are short and always asked
+    if checkpoint and run.runner_id is not None:
+        try:
+            ok, got = await _ask(run, "cp.take", {"label": "After the work"}, timeout=120, room=False)
+            if ok and isinstance(got.get("id"), str):
+                after, tree = got["id"][:64], got.get("tree")
+                ok, diff = await _ask(run, "cp.diff", {"from": checkpoint, "to": after, "max_files": 500}, timeout=120, room=False)
+                if ok and isinstance(diff.get("files"), list):
+                    files = [
+                        {"path": str(f.get("path"))[:400], "change": f.get("change") if f.get("change") in ("added", "modified", "deleted") else "modified", "added": f.get("added"), "removed": f.get("removed")}
+                        for f in diff["files"][:500]
+                        if isinstance(f, dict)
+                    ]
+        except (_Pause, _Stopped, _Fail):
+            pass  # the computer went away: the summary says what changed isn't known
+    before = next((s["payload"].get("spent_before_micros") for s in run.steps if s["kind"] == "checkpoint"), None)
+    cost = (await _spent(run.project_id)) - before if isinstance(before, int) else None
+    summary = evidence.summarise(
+        status=status,
+        check_command=command,
+        steps=run.steps,
+        files=files,
+        final_tree=tree if isinstance(tree, str) else None,
+        checkpoint_after=after,
+        cost_micros=cost,
+        model=model,
+        error=error,
+    )
+    await _step(run, "end", {"status": status, "state": summary["state"]})
+    await _set_turn(run, status=status, pause_reason=None, summary=summary, finished_at=_now())
+    await _say_spend(run)
+
+
+__all__ = [
+    "UNFINISHED",
+    "live",
+    "recover_interrupted",
+    "runner_back",
+    "running",
+    "start",
+    "step_out",
+    "stop",
+    "stop_project",
+    "turn_out",
+    "wait",
+]

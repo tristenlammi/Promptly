@@ -218,9 +218,9 @@ async def test_a_request_is_answered_and_its_output_arrives_in_order(user, clien
     await turn_on(client, user)
     pc = await paired(client, user, folders={"shop-site": {"README.md": "hello"}})
     rid, fid = uuid.UUID(pc.runner_id), next(iter(pc.folders))
-    assert await relay.request(rid, user.id, "fs.read", {"path": "README.md"}, folder=fid) == {"text": "hello"}
+    assert (await relay.request(rid, user.id, "fs.read", {"path": "README.md"}, folder=fid))["text"] == "hello"
     await relay.request(rid, user.id, "fs.write", {"path": "src/a.py", "text": "x = 1"}, folder=fid)
-    assert (await relay.request(rid, user.id, "fs.list_tree", folder=fid))["paths"] == ["README.md", "src/a.py"]
+    assert [e["path"] for e in (await relay.request(rid, user.id, "fs.list_tree", folder=fid))["entries"]] == ["README.md", "src", "src/a.py"]
     # What the computer refuses comes back as its words and a short code.
     with pytest.raises(relay.RunnerSaidNo) as no:
         await relay.request(rid, user.id, "fs.read", {"path": "../../Users/sam/.ssh/id_rsa"}, folder=fid)
@@ -232,7 +232,7 @@ async def test_a_request_is_answered_and_its_output_arrives_in_order(user, clien
     pc.commands["npm test"] = Command(out=[("o", "> test\n"), ("o", "3 passed\n"), ("e", "1 warning\n")], exit=0)
     call = await relay.start(rid, user.id, "proc.run", {"command": "npm test"}, folder=fid)
     assert [chunk async for chunk in call.output()] == [(1, "o", "> test\n"), (2, "o", "3 passed\n"), (3, "e", "1 warning\n")]
-    assert await call.result() == {"exit": 0}
+    assert (await call.result())["exit"] == 0
     assert relay.in_flight(rid) == 0
 
 
@@ -243,10 +243,10 @@ async def test_the_same_request_id_is_done_once(user, client, db):
     pc = await paired(client, user, folders={"shop-site": {}})
     rid, fid = uuid.UUID(pc.runner_id), next(iter(pc.folders))
     first = await relay.start(rid, user.id, "fs.write", {"path": "n.txt", "text": "1"}, folder=fid, call_id="step-7")
-    assert await first.result() == {"bytes": 1}
+    assert (await first.result())["bytes"] == 1
     pc.folders[fid]["files"]["n.txt"] = "changed since"
     again = await relay.start(rid, user.id, "fs.write", {"path": "n.txt", "text": "1"}, folder=fid, call_id="step-7")
-    assert await again.result() == {"bytes": 1}
+    assert (await again.result())["bytes"] == 1
     assert pc.folders[fid]["files"]["n.txt"] == "changed since"
 
 
@@ -309,7 +309,7 @@ async def test_a_long_command_survives_the_line_dropping(user, client, db):
     resume = next(m for m in pc.heard if m["t"] == "resume")
     assert resume["ids"] == [call.id] and resume["seq"] == {call.id: 1}
     assert [c async for c in stream] == [(2, "o", "two\n"), (3, "e", "three\n")]
-    assert await call.result() == {"exit": 1}
+    assert (await call.result())["exit"] == 1
     assert relay.in_flight(rid) == 0
 
 
@@ -441,7 +441,7 @@ async def test_output_past_the_cap_is_dropped_and_marked(user, client, db, monke
     rid, fid = uuid.UUID(pc.runner_id), next(iter(pc.folders))
     pc.commands["yes"] = Command(out=[("o", "12345678"), ("o", "abcdefgh"), ("o", "more")])
     call = await relay.start(rid, user.id, "proc.run", {"command": "yes"}, folder=fid)
-    assert await call.result() == {"exit": 0}
+    assert (await call.result())["exit"] == 0
     assert [c async for c in call.output()] == [(1, "o", "12345678")]
     assert call.truncated is True
 
@@ -549,7 +549,7 @@ async def test_a_runner_cannot_answer_or_report_for_what_is_not_its_own(user, cl
     # My request ends the way my own computer says it did.
     mine.release()
     assert [c async for c in call.output()] == [(1, "o", "real\n")]
-    assert await call.result() == {"exit": 0}
+    assert (await call.result())["exit"] == 0
 
     # It keeps at it: the line is closed.
     monkeypatch.setattr(relay, "MAX_STRIKES", 8)

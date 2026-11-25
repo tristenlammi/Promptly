@@ -15,7 +15,11 @@ Protocol 2 (JSON text frames, each with a ``t``)::
     srv -> {"t":"welcome","ping":25,"proto":2,"min_proto":2,"max_frame":524288}
     run -> {"t":"folders","folders":[{"id","name","git"?}]}   every folder picked on it
                                            (ids and labels only: paths stay on the computer)
-    srv -> {"t":"req","id":"<req>","op":"<group.what>","folder"?:"<id>","room"?:"<id>","args":{...}}
+    srv -> {"t":"req","id":"<req>","op":"<group.what>","folder"?:"<id>","room"?:"<id>","args":{...},"replay"?:true}
+                                           "replay": only say what became of this id if you
+                                           already have it (output and answer, as for an id seen
+                                           twice); if you never saw it, do NOT do it now: answer
+                                           ``res ok:false code:"unknown"``
     run -> {"t":"out","id":"<req>","seq":1,"s":"o"|"e","d":"<text>"}    streamed output; seq counts up from 1
     run -> {"t":"res","id":"<req>","ok":true,"data":...}
          | {"t":"res","id":"<req>","ok":false,"error":"<words>","code":"<short>"}
@@ -325,6 +329,7 @@ async def start(
     room: str | None = None,
     durable: bool = False,
     call_id: str | None = None,
+    replay_only: bool = False,
 ) -> Call:
     """Send one request to a runner. **The only way anything is sent to one**,
     and it goes only when ``user_id`` is the runner's owner.
@@ -332,6 +337,9 @@ async def start(
     ``durable``: the request outlives a dropped line (a long command): it
     waits for the runner to dial back in and asks what became of it.
     ``call_id``: pass the same id on a retry and the runner does it once.
+    ``replay_only``: ask what became of ``call_id`` without doing it if the
+    runner never saw it (a command that was in flight when this server
+    stopped: its outcome is either known there, or unknown).
     """
     live = _links.get(runner_id)
     if live is None:
@@ -356,6 +364,8 @@ async def start(
         msg["folder"] = folder
     if room is not None:
         msg["room"] = room
+    if replay_only:
+        msg["replay"] = True
     try:
         await live.send(msg)
     except ValueError:
@@ -531,10 +541,14 @@ def _line_gone(live: Link) -> None:
             call.grace = loop.call_later(RECONNECT_GRACE_S, _expire, call)
 
 
-async def _take_over(live: Link) -> None:
-    """A runner is (back) on the line: ask what became of what it was doing."""
+async def _take_over(live: Link, before: list[Call]) -> None:
+    """A runner is (back) on the line: ask what became of what it was doing.
+    ``before``: the requests that were in flight when this line took over.
+    One sent on this line since (it is usable from the welcome on) is left alone."""
     waiting: list[Call] = []
-    for call in list(_calls.get(live.runner_id, {}).values()):
+    for call in before:
+        if call.fut.done():
+            continue
         if not call.durable:
             _settle(call, exc=RunnerOffline())
             continue
@@ -597,12 +611,13 @@ async def serve(ws: WebSocket) -> None:
         engine=_clean_engine(hello.get("engine")),
     )
     _links[runner_id] = live
+    before = list(_calls.get(runner_id, {}).values())
     pinger = asyncio.create_task(_ping(live))
     code = 1000
     try:
         await live.send({"t": "welcome", "ping": int(PING_S), "proto": live.proto, "min_proto": MIN_PROTO, "max_frame": MAX_FRAME})
         await _save(live, hello=True)
-        await _take_over(live)
+        await _take_over(live, before)
         events.publish(user_id, {"type": "runner", "runner": str(runner_id), "online": True})
         while True:
             raw = await asyncio.wait_for(ws.receive_text(), timeout=SILENT_S)
@@ -686,6 +701,13 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
                 break
         live.folders = found
         events.publish(live.user_id, {"type": "folders", "runner": str(live.runner_id)})
+        # It has said what it holds: work that was waiting for this computer carries on.
+        try:
+            from . import engine
+
+            engine.runner_back(live.runner_id, live.user_id)
+        except Exception:  # noqa: BLE001 - never drop the line over this
+            logger.exception("waking runs for runner %s failed", live.runner_id)
     elif t == "evt":
         kind = msg.get("kind")
         try:
