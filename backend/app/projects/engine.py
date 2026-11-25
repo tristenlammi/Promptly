@@ -17,9 +17,12 @@ Rules this file keeps:
 * **Every step goes to the owner's open pages** (``events.publish``) after it
   is stored. The stream route replays from the database, so nothing here has
   to be heard live.
-* **No model call without a hold** on the project's budget
-  (``billing.budget.reserve_call``). Budget reached: the run pauses and asks
-  (a gate). A model with no price: refused in plain words.
+* **No model call without a hold** on the project's budget: a realistic
+  estimate of the call, not its worst case (``spend.py``, on top of
+  ``billing.budget.reserve_call``). When what is left of the budget is less
+  than the estimate, the run pauses and asks (a gate) before the call. A call
+  may run past its hold; it still finishes, and the overshoot is written on
+  its step. A model with no price: refused in plain words.
 * **Evidence is the engine's.** The check is run here, never by the model
   (``evidence.py``).
 * **Nothing typed, read or printed goes to the log**: only ids and the kind
@@ -28,7 +31,8 @@ Rules this file keeps:
 Steps (``proj_steps.kind`` and what ``payload`` holds)::
 
     checkpoint    {id, tree, label, spent_before_micros?}     the folder was saved
-    model         {text, reasoning?, calls:[{id,name,arguments}], finish, usage:{input,output}}
+    model         {text, reasoning?, calls:[{id,name,arguments}], finish,
+                   usage:{input, output, hold_micros?, cost_micros?, over_hold_micros?}}
     tool          {call_id, name, args, op?}                  request_id = the runner request
     result        {call_id, name, ok, data | error+code, args?}   request_id as its tool step
     check         {command, attempt, index, of}               request_id = the runner request
@@ -66,13 +70,11 @@ from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import checks, events, evidence, memory, relay, stuck, tools
+from . import checks, events, evidence, memory, relay, spend, stuck, tools
 from .models import ProjDecision, ProjGate, ProjProject, ProjStep, ProjThread, ProjTurn, ProjWork
 
 logger = logging.getLogger("promptly.projects.engine")
 
-# The most a model may write in one reply; also what is held against the budget.
-MAX_OUTPUT_TOKENS = 8192
 # Seconds to wait before trying a busy provider again (so: four tries).
 BACKOFF_S: tuple[float, ...] = (2.0, 6.0, 18.0)
 MAX_RETRY_WAIT_S = 90.0
@@ -442,6 +444,9 @@ class _Ctx:
     provider: Any
     context_tokens: int | None
     prior: list[dict[str, Any]]
+    # The most the model may write in one reply, and whether its catalog said so.
+    out_limit: int = spend.DEFAULT_OUTPUT_TOKENS
+    limit_known: bool = False
 
 
 async def _load(run: Run) -> _Ctx:
@@ -516,7 +521,8 @@ async def _load(run: Run) -> _Ctx:
         db.expunge_all()
     run.runner_id, run.folder_id = project.runner_id, project.folder_id
     window = found.context_window or _known_context_window(provider.type, turn.model_id)
-    return _Ctx(turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior)
+    limit, known = spend.output_limit(provider, turn.model_id, window)
+    return _Ctx(turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior, out_limit=limit, limit_known=known)
 
 
 async def _ask(
@@ -668,7 +674,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
             messages=wire,
             system=system,
             temperature=0.2,
-            max_tokens=MAX_OUTPUT_TOKENS,
+            max_tokens=ctx.out_limit,
             tools=schema,
             include_usage=True,
             source="project",
@@ -712,14 +718,16 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
     tries = len(BACKOFF_S) + 1
     for attempt in range(tries):
         try:
-            hold = await budget.reserve_call(
+            # Held: what this call will probably cost. Refused here, before
+            # anything is sent, when the budget has less than that left.
+            hold = await spend.reserve(
                 user=ctx.user,
                 provider=ctx.provider,
                 model_id=ctx.turn.model_id,
                 input_tokens=estimate,
-                max_output_tokens=MAX_OUTPUT_TOKENS,
+                out_limit=ctx.out_limit,
                 project_id=run.project_id,
-                project_limit_micros=await _budget_now(run),
+                budget_micros=await _budget_now(run),
             )
         except budget.BudgetExceeded as e:
             if e.reason == "unpriced":
@@ -729,9 +737,24 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
                 raise _Pause("budget", "The project's budget is used up. Raise it to carry on, or stop here.") from e
             raise _Pause("limit", f"{e.message} Press Continue when there is room again.") from e
         try:
-            return await _race(run, _once(hold.id))
+            reply = await _race(run, _once(hold.id))
+            # What it really cost against what was held for it. Running past
+            # the hold is allowed (the call is finished and recorded in full);
+            # it is written down, and it can only ever be this one call's.
+            cost = await spend.call_cost(ctx.provider, ctx.turn.model_id, int(reply["usage"].get("input") or 0), int(reply["usage"].get("output") or 0))
+            reply["usage"]["hold_micros"] = hold.amount_micros
+            if cost is not None:
+                reply["usage"]["cost_micros"] = cost
+                if cost > hold.amount_micros:
+                    reply["usage"]["over_hold_micros"] = cost - hold.amount_micros
+            return reply
         except ProviderError as e:
             code = e.status_code
+            if code in (400, 422) and not ctx.limit_known and ctx.out_limit > spend.FALLBACK_OUTPUT_TOKENS and attempt < tries - 1:
+                # Its catalog doesn't say how much it may write and it refused
+                # our guess: once more with the smaller allowance.
+                ctx.out_limit = spend.FALLBACK_OUTPUT_TOKENS
+                continue
             if code in (401, 403):
                 raise _Fail("The AI service refused the key for this model. An admin needs to check that provider's settings.") from e
             if code in (400, 404, 422):
@@ -956,7 +979,7 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
                 await _step(run, "steer_read", {"ids": fresh})
             msgs = memory.compact(
                 memory.history(ctx.prior, ctx.turn.prompt, run.steps),
-                memory.history_budget_chars(ctx.context_tokens, len(system), MAX_OUTPUT_TOKENS),
+                memory.history_budget_chars(ctx.context_tokens, len(system), ctx.out_limit),
             )
             reply = await _model_call(run, ctx, system, msgs)
             steps_this_go += 1

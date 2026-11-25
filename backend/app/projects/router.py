@@ -17,7 +17,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -28,7 +28,7 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
 
-from . import access, checks, events, relay
+from . import access, checks, events, relay, spend
 from .access import NOT_FOUND, require_projects_user
 from .models import NETWORK_MODES, ProjProject, ProjRunner, ProjThread, ProjTurn
 from .runner_router import my_runner, runner_out
@@ -122,6 +122,29 @@ async def _check_model(db: AsyncSession, user: User, choice: ModelChoice) -> Non
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That model isn't one you can use.")
 
 
+async def _budget_floor(db: AsyncSession, choice: ModelChoice | None) -> tuple[int, str]:
+    from app.models_config.models import ModelProvider
+
+    provider = await db.get(ModelProvider, choice.provider_id) if choice is not None else None
+    return await spend.minimum_budget(db, provider, choice.model_id if choice is not None else None)
+
+
+@router.get("/budget-floor")
+async def budget_floor(
+    provider_id: uuid.UUID | None = None,
+    model_id: str | None = Query(default=None, max_length=255),
+    user: User = Depends(require_projects_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """The smallest budget a new project may be given, and why, for a model
+    (or for none chosen yet). Only for a model this person may use."""
+    choice = ModelChoice(provider_id=provider_id, model_id=model_id) if provider_id is not None and model_id else None
+    if choice is not None:
+        await _check_model(db, user, choice)
+    least, why = await _budget_floor(db, choice)
+    return {"min_micros": least, "why": why}
+
+
 # ------------------------------------------------------------------ projects
 
 
@@ -167,6 +190,9 @@ async def create_project(body: NewProject, user: User = Depends(require_projects
         raise HTTPException(status.HTTP_409_CONFLICT, "Choose the folder on that computer first.")
     if body.model is not None:
         await _check_model(db, user, body.model)
+    least, why = await _budget_floor(db, body.model)
+    if body.budget_micros < least:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, why)
     have = await db.scalar(select(func.count()).select_from(ProjProject).where(ProjProject.user_id == user.id))
     if (have or 0) >= MAX_PROJECTS:
         raise HTTPException(status.HTTP_409_CONFLICT, "That's the most projects you can have. Delete one first.")

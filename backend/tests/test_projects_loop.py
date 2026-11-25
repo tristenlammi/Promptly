@@ -80,7 +80,10 @@ async def _world(client, db, user, provider, *, files=None, budget=5_000_000, pr
 
     await turn_on(client, user)
     pc = await paired(client, user)
-    proj = await project(client, user, pc, budget=budget)
+    # A project can't be made with a budget too small to do anything; one can be lowered to it afterwards.
+    proj = await project(client, user, pc, budget=max(budget, 5_000_000))
+    if budget < 5_000_000:
+        proj = (await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"budget_micros": budget})).json()
     if files is not None:
         pc.folders[proj["folder"]["id"]]["files"] = dict(files)
     if priced:
@@ -452,17 +455,19 @@ async def test_a_model_with_no_price_is_refused_with_the_fix_named(user, client,
 
 
 async def test_reaching_the_budget_pauses_and_asks_and_raising_it_carries_on(user, client, db, provider, monkeypatch):
-    # One reply may cost up to 8192 tokens out at $2 a million: about 1.6 cents. A one-cent budget can't cover it.
-    pc, proj, thread = await _world(client, db, user, provider, budget=10_000)
+    # The first step is expected to cost about half a cent (the prompt, and some 2,000 tokens out at $2 a million). A tenth of a cent can't cover it.
+    pc, proj, thread = await _world(client, db, user, provider, budget=1_000)
     model = Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "a"})), say("Done.")])
     turn = await _ask(client, user, thread)
     t = await _settled(client, user, turn["id"])
     assert (t["status"], t["pause_reason"]) == ("paused", "budget") and model.asked == []
     gate_step = next(s for s in t["steps"] if s["kind"] == "gate")["payload"]
     gates = (await client.get(f"{P}/{proj['id']}/gates", headers=hdr(user))).json()["gates"]
-    assert [g["id"] for g in gates] == [gate_step["gate_id"]] and gates[0]["kind"] == "budget" and gates[0]["payload"]["budget_micros"] == 10_000
+    assert [g["id"] for g in gates] == [gate_step["gate_id"]] and gates[0]["kind"] == "budget" and gates[0]["payload"]["budget_micros"] == 1_000
+    # Asked before the call, with what the call was expected to need: more than is left.
+    assert gates[0]["payload"]["spent_micros"] == 0 and gates[0]["payload"]["needed_micros"] > 1_000
     # Not a raise: refused.
-    r = await client.post(f"{P}/gates/{gates[0]['id']}/answer", headers=hdr(user), json={"approve": True, "budget_micros": 10_000})
+    r = await client.post(f"{P}/gates/{gates[0]['id']}/answer", headers=hdr(user), json={"approve": True, "budget_micros": 1_000})
     assert r.status_code == 422
     r = await client.post(f"{P}/gates/{gates[0]['id']}/answer", headers=hdr(user), json={"approve": True, "budget_micros": 2_000_000})
     assert r.status_code == 200 and r.json()["status"] == "running", r.text
@@ -473,7 +478,7 @@ async def test_reaching_the_budget_pauses_and_asks_and_raising_it_carries_on(use
 
 
 async def test_saying_no_to_the_budget_question_stops_the_run(user, client, db, provider, monkeypatch):
-    pc, proj, thread = await _world(client, db, user, provider, budget=10_000)
+    pc, proj, thread = await _world(client, db, user, provider, budget=1_000)
     Model(monkeypatch, [say("never")])
     turn = await _ask(client, user, thread)
     await _settled(client, user, turn["id"])
@@ -1371,3 +1376,164 @@ async def test_a_project_with_no_check_is_offered_some_and_the_choice_is_saved(u
     await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"suggest_checks": True})
     await pc.drop()
     assert (await client.get(f"{P}/{proj['id']}/check-suggestions", headers=hdr(user))).status_code == 409
+
+
+# ------------------------------------------------------------------ the hold is an estimate; the output limit is the model's own; a minimum budget
+
+
+def test_how_much_is_held_and_how_much_a_model_may_write():
+    from types import SimpleNamespace
+
+    from app.projects import spend
+
+    # The model's own maximum where its catalog says it, never more than the ceiling.
+    known = SimpleNamespace(models=[{"id": "big", "max_output_tokens": 32_000}, {"id": "huge", "max_output_tokens": 400_000}, {"id": "plain"}, {"id": "odd", "max_output_tokens": "lots"}])
+    assert spend.output_limit(known, "big", 200_000) == (32_000, True)
+    assert spend.output_limit(known, "huge", 1_000_000) == (spend.OUTPUT_CEILING, True)
+    # Not in the catalog: a default for writing code, not the model's worst case and not 8192.
+    assert spend.output_limit(known, "plain", 200_000) == (spend.DEFAULT_OUTPUT_TOKENS, False)
+    assert spend.output_limit(known, "odd", None) == (spend.DEFAULT_OUTPUT_TOKENS, False)
+    assert spend.output_limit(known, "missing", None) == (spend.DEFAULT_OUTPUT_TOKENS, False)
+    assert spend.DEFAULT_OUTPUT_TOKENS > spend.FALLBACK_OUTPUT_TOKENS == 8192
+    # A small local model keeps most of its window for the work.
+    assert spend.output_limit(known, "plain", 8_000) == (2_000, False)
+
+    # What is held: the 90th percentile of the project's recent output sizes, within bounds.
+    assert spend.percentile([], 0.9) == 0 and spend.percentile([5], 0.9) == 5
+    assert spend.percentile(list(range(1, 11)), 0.9) == 9 and spend.percentile([100] * 9 + [9000], 0.9) == 100
+    assert spend.expected_from([], 16_384) == spend.FIRST_CALLS_OUTPUT  # no history yet
+    assert spend.expected_from([9000, 9000], 16_384) == spend.FIRST_CALLS_OUTPUT  # too little history
+    assert spend.expected_from([800, 900, 1000, 4000, 4100], 16_384) == 4100
+    assert spend.expected_from([10, 20, 30], 16_384) == spend.MIN_EXPECTED_OUTPUT
+    assert spend.expected_from([50_000] * 5, 16_384) == 16_384  # never more than the model may write
+    assert spend.FIRST_CALLS_OUTPUT < spend.FALLBACK_OUTPUT_TOKENS
+
+
+async def test_a_small_budget_no_longer_stalls_before_the_first_step(user, client, db, provider, monkeypatch):
+    from app.billing.models import UsageReservation
+
+    # Two cents. Held the old way (8192 tokens out at $2 a million, 1.6 cents, plus the prompt) nothing could start.
+    pc, proj, thread = await _world(client, db, user, provider, budget=20_000)
+    model = Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "a"})), say("Done.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t
+    usage = [s["payload"]["usage"] for s in t["steps"] if s["kind"] == "model"]
+    # Held: the prompt as sent plus the expected output, far below the worst case.
+    assert all(0 < u["hold_micros"] < 8192 * 2 for u in usage)
+    assert all(u["cost_micros"] <= u["hold_micros"] and "over_hold_micros" not in u for u in usage)
+    assert t["summary"]["over_hold_micros"] == 0
+    # The provider was told the output limit (the default: this model's catalog doesn't say), not the size of the hold.
+    assert [a["max_tokens"] for a in model.asked] == [16_384, 16_384]
+    assert (await db.execute(select(UsageReservation))).scalars().all() == []
+
+
+async def test_the_models_own_limit_is_used_when_the_catalog_knows_it_and_a_refused_guess_is_tried_smaller(user, client, db, provider, monkeypatch):
+    from app.models_config.provider import ProviderError
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    # The catalog doesn't say: the default is tried, and when the provider refuses it, the smaller one, once.
+    model = Model(monkeypatch, [ProviderError("max_tokens is too large", status_code=400), say("Fine.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done" and [a["max_tokens"] for a in model.asked] == [16_384, 8_192]
+    # The catalog says: that is what is asked for, and a refusal is a refusal.
+    provider.models = [{"id": "test-model", "name": "Test Model", "max_output_tokens": 32_000}]
+    await db.commit()
+    model = Model(monkeypatch, [say("Fine.")])
+    again = await _ask(client, user, thread, "Again")
+    assert (await _settled(client, user, again["id"]))["status"] == "done" and model.asked[0]["max_tokens"] == 32_000
+    model = Model(monkeypatch, [ProviderError("no", status_code=400), say("never")])
+    third = await _ask(client, user, thread, "Third")
+    t = await _settled(client, user, third["id"])
+    assert t["status"] == "failed" and len(model.asked) == 1
+
+
+async def test_a_call_that_runs_past_its_hold_finishes_is_recorded_in_full_and_only_that_call_can_go_over(user, client, db, provider, monkeypatch):
+    from app.billing.models import UsageLedger
+    from app.models_config import provider as prov
+
+    pc, proj, thread = await _world(client, db, user, provider, budget=30_000)
+    # A reply far longer than anything this project has written: 12,000 tokens out, 2.4 cents, when about 2,000 were expected.
+    long = [prov.ToolCallDelta(index=0, id="c1", name="write_file", arguments=json.dumps({"path": "big.txt", "text": "x"})), prov.FinishEvent(reason="tool_calls"), prov.UsageEvent(prompt_tokens=3000, completion_tokens=12_000)]
+    model = Model(monkeypatch, [long, say("never")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    first = next(s["payload"] for s in t["steps"] if s["kind"] == "model")
+    u = first["usage"]
+    # It was not cut short: its tool call was made and its real cost is on the books.
+    assert _files(pc, proj)["big.txt"] == "x"
+    assert u["cost_micros"] == 3000 * 1 + 12_000 * 2 and u["over_hold_micros"] == u["cost_micros"] - u["hold_micros"] > 0
+    rows = (await db.execute(select(UsageLedger).where(UsageLedger.project_id == uuid.UUID(proj["id"])))).scalars().all()
+    assert [r.cost_micros for r in rows] == [27_000]
+    # The next call is checked against what was really spent: it is not made. The budget is asked about instead.
+    assert (t["status"], t["pause_reason"]) == ("paused", "budget") and len(model.asked) == 1
+    gate = next(s["payload"] for s in t["steps"] if s["kind"] == "gate")
+    assert gate["spent_micros"] == 27_000 and gate["budget_micros"] == 30_000 and gate["needed_micros"] > 3_000
+    # So the most a project can go over is what one call ran past its hold.
+    assert sum(r.cost_micros for r in rows) - 30_000 < u["over_hold_micros"]
+
+
+async def test_two_calls_at_once_cannot_both_take_the_last_of_the_budget(user, client, db, provider, monkeypatch):
+    from app.billing import budget
+    from app.billing.models import UsageReservation
+    from app.projects import spend
+
+    pc, proj, thread = await _world(client, db, user, provider, budget=7_000)
+    pid = uuid.UUID(proj["id"])
+
+    async def one():
+        try:
+            return await spend.reserve(user=user, provider=provider, model_id="test-model", input_tokens=1000, out_limit=16_384, project_id=pid, budget_micros=7_000)
+        except budget.BudgetExceeded as e:
+            return e
+
+    # Each would hold 1,000 in and 2,000 out: half a cent. The budget has room for one.
+    got = await asyncio.gather(*(one() for _ in range(4)))
+    held = [g for g in got if not isinstance(g, Exception)]
+    refused = [g for g in got if isinstance(g, budget.BudgetExceeded)]
+    assert len(held) == 1 and len(refused) == 3 and held[0].amount_micros == 1000 * 1 + spend.FIRST_CALLS_OUTPUT * 2
+    assert {e.reason for e in refused} == {"project_dollars"} and all(e.held == 5_000 and e.needed == 5_000 for e in refused)
+    await budget.release(held[0])
+    assert (await db.execute(select(UsageReservation))).scalars().all() == []
+    # With the hold gone there is room again.
+    again = await one()
+    assert not isinstance(again, Exception)
+    await budget.release(again)
+
+
+async def test_a_project_needs_a_budget_that_can_do_some_work_and_the_reason_is_said(user, client, db, provider, monkeypatch):
+    from app.billing import pricing
+    from app.billing.models import ModelPrice
+    from app.projects import spend
+
+    await turn_on(client, user)
+    pc = await paired(client, user)
+    db.add(ModelPrice(provider_id=provider.id, model_id="test-model", source="manual", input_micros_per_mtok=1_000_000, output_micros_per_mtok=2_000_000))
+    await db.commit()
+    pricing.invalidate_price_cache()
+    choice = {"provider_id": str(provider.id), "model_id": "test-model"}
+    # Ten typical steps at this model's price: 20,000 tokens in and 1,500 out each.
+    least = 10 * (20_000 * 1 + 1_500 * 2)
+    r = await client.get(f"{P}/budget-floor", headers=hdr(user), params=choice)
+    assert r.status_code == 200 and r.json()["min_micros"] == least == 230_000
+    assert "$0.23" in r.json()["why"] and "about 10 steps of work at its price" in r.json()["why"]
+    # No model chosen yet, or one with no price: a flat minimum, and the sentence says how to get a better one.
+    flat = (await client.get(f"{P}/budget-floor", headers=hdr(user))).json()
+    assert flat["min_micros"] == spend.FLAT_MIN_BUDGET_MICROS and "$1.00" in flat["why"]
+    provider.models = [{"id": "test-model", "name": "Test Model"}, {"id": "unpriced", "name": "Unpriced"}]
+    await db.commit()
+    assert (await client.get(f"{P}/budget-floor", headers=hdr(user), params={**choice, "model_id": "unpriced"})).json()["min_micros"] == spend.FLAT_MIN_BUDGET_MICROS
+    assert (await client.get(f"{P}/budget-floor", headers=hdr(user), params={**choice, "model_id": "not-a-model"})).status_code == 422
+
+    pc.picks.append(("shop", {"README.md": "hi"}))
+    folder = (await client.post(f"{P}/runners/{pc.runner_id}/pick-folder", headers=hdr(user))).json()["folder"]
+    body = {"name": "Shop", "runner_id": pc.runner_id, "folder_id": folder["id"], "model": choice}
+    r = await client.post(P, headers=hdr(user), json={**body, "budget_micros": least - 10_000})
+    assert r.status_code == 422 and "The smallest budget with this model is $0.23" in r.json()["detail"]
+    r = await client.post(P, headers=hdr(user), json={**body, "model": None, "budget_micros": 500_000})
+    assert r.status_code == 422 and "The smallest budget is $1.00" in r.json()["detail"]
+    r = await client.post(P, headers=hdr(user), json={**body, "budget_micros": least})
+    assert r.status_code == 201 and r.json()["budget_micros"] == least and r.json()["model"]["model_id"] == "test-model"
+    # A model that costs nothing still needs a budget above nothing.
+    assert (await spend.minimum_budget(db, type("P", (), {"id": uuid.uuid4(), "type": "ollama", "models": []})(), "llama"))[0] == spend.LEAST_BUDGET_MICROS

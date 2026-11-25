@@ -237,3 +237,25 @@ describe("a new project", () => {
     expect(text).toContain("Connect this computer");
   });
 });
+
+describe("the smallest budget, and which models", () => {
+  const pc = { id: "c1", name: "Desk PC", platform: "windows", online: true, version: null, last_seen_at: null, created_at: null };
+  const draft = { computerId: "c1", folder: { id: "f_12345678", name: "shop" }, name: "Shop", budget: "0.10", model: "p|m" };
+  const floor = { min_micros: 230_000, why: "The smallest budget with this model is $0.23: about 10 steps of work at its price. With less, the work would stop to ask for more almost as soon as it began." };
+
+  it("refuses a budget under the minimum and says the reason the server gave", () => {
+    expect(whatIsMissing(draft, [pc], floor)).toBe("The budget needs to be at least $0.23.");
+    expect(whatIsMissing({ ...draft, budget: "0.23" }, [pc], floor)).toBeNull();
+    expect(whatIsMissing(draft, [pc])).toBeNull();
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <NewProjectForm computers={[pc]} draft={draft} onChange={() => undefined} picking={false} saving={false} error={null} onPick={() => undefined} onCreate={() => undefined} onConnect={() => undefined} models={[{ key: "p|m", label: "Fast (Acme)" }]} hasCustomModels floor={floor} />
+      </MemoryRouter>
+    );
+    expect(html).toContain("about 10 steps of work at its price");
+    expect(html).toContain("Fast (Acme)");
+    expect(html).toContain("Choose later");
+    // Custom models stay out of projects, and the list says so in one line.
+    expect(html).toContain("Custom models aren&#x27;t listed: they can&#x27;t work in a project.");
+  });
+});

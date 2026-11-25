@@ -104,6 +104,8 @@ def summarise(
             "output": sum(int((m.get("usage") or {}).get("output") or 0) for m in models),
         },
         "cost_micros": cost_micros,
+        # By how much calls ran past what was held for them, in all (each is bounded to its own call).
+        "over_hold_micros": sum(int((m.get("usage") or {}).get("over_hold_micros") or 0) for m in models),
         "model": model,
         "checkpoint_after": checkpoint_after,
         "flags": [],

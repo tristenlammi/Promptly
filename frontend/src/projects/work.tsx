@@ -95,8 +95,9 @@ export function BudgetGate({
     >
       <p className="text-sm font-semibold text-[var(--text)]">The budget is used up</p>
       <p className="mt-1 text-sm text-[var(--text)]">
-        This project has spent {spentMicros > 0 ? money(spentMicros) : "$0.00"} of its {money(now)} budget, and the next step could go over it. Nothing more
-        is spent until you say so. What was done so far is kept.
+        This project has spent {spentMicros > 0 ? money(spentMicros) : "$0.00"} of its {money(now)} budget
+        {typeof gate.payload.needed_micros === "number" && gate.payload.needed_micros > 0 ? `, and the next step is expected to cost about ${money(gate.payload.needed_micros)}, which is more than is left` : ", and the next step could go over it"}
+        . Nothing more is spent until you say so. What was done so far is kept.
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div>
@@ -373,7 +374,10 @@ export function SummaryCard({ turn, summary, onOpenChange }: { turn: Turn; summa
             ))}
           </ul>
         )}
-        <p className={cn("border-t border-[var(--border)] px-3 py-2 text-xs", muted)}>{tally(summary, turn)}</p>
+        <p className={cn("border-t border-[var(--border)] px-3 py-2 text-xs", muted)}>
+          {tally(summary, turn)}
+          {(summary.over_hold_micros ?? 0) > 0 && ` · replies ran ${money(summary.over_hold_micros ?? 0)} past what was set aside for them (counted in the cost)`}
+        </p>
       </div>
 
       {summary.words && (

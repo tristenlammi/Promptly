@@ -2,13 +2,13 @@ import { FolderGit2, FolderOpen, Laptop, Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import type { Computer, ConnectRequest, Folder, Project } from "@/api/projects";
+import type { BudgetFloor, Computer, ConnectRequest, Folder, Project } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
 import { Callout } from "@/components/shared/Callout";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { cn } from "@/utils/cn";
 
-import { codeIsWhole, computerLine, dollarsToMicros, MAX_BUDGET_DOLLARS, platformName, spendLine, spendPercent } from "./words";
+import { codeIsWhole, computerLine, dollarsToMicros, MAX_BUDGET_DOLLARS, money, platformName, spendLine, spendPercent } from "./words";
 
 /**
  * What the Projects pages draw, with nothing fetched in here: each piece
@@ -244,19 +244,32 @@ export interface NewProjectDraft {
   folder: Folder | null;
   name: string;
   budget: string;
+  /** ``provider|model``, or "" to choose later. */
+  model?: string;
+}
+
+/** A model that can be chosen for a project. */
+export interface ModelOption {
+  key: string;
+  label: string;
 }
 
 /** Why the project can't be made yet, or null when it can. */
-export function whatIsMissing(draft: NewProjectDraft, computers: Computer[]): string | null {
+export function whatIsMissing(draft: NewProjectDraft, computers: Computer[], floor?: BudgetFloor | null): string | null {
   const computer = computers.find((c) => c.id === draft.computerId);
   if (!computer) return "Choose a computer.";
   if (!computer.online) return "That computer isn't connected right now.";
   if (!draft.folder) return "Choose the folder on that computer.";
   if (!draft.name.trim()) return "Give the project a name.";
   if (!draft.budget.trim()) return "Set a budget.";
-  if (dollarsToMicros(draft.budget) === null) return `The budget is an amount in dollars, up to $${MAX_BUDGET_DOLLARS.toLocaleString("en-US")}.`;
+  const micros = dollarsToMicros(draft.budget);
+  if (micros === null) return `The budget is an amount in dollars, up to $${MAX_BUDGET_DOLLARS.toLocaleString("en-US")}.`;
+  if (floor && micros < floor.min_micros) return `The budget needs to be at least ${money(floor.min_micros)}.`;
   return null;
 }
+
+/** Said under a model list that leaves custom models out. */
+export const NO_CUSTOM_MODELS = "Custom models aren't listed: they can't work in a project. Choose a plain model.";
 
 export function NewProjectForm({
   computers,
@@ -268,7 +281,15 @@ export function NewProjectForm({
   onPick,
   onCreate,
   onConnect,
+  models = [],
+  hasCustomModels = false,
+  floor = null,
 }: {
+  /** Models this person may use in a project (plain ones only). */
+  models?: ModelOption[];
+  hasCustomModels?: boolean;
+  /** The smallest budget for the chosen model, and why. */
+  floor?: BudgetFloor | null;
   computers: Computer[];
   draft: NewProjectDraft;
   onChange: (next: Partial<NewProjectDraft>) => void;
@@ -294,7 +315,7 @@ export function NewProjectForm({
     );
   }
   const computer = computers.find((c) => c.id === draft.computerId) ?? null;
-  const missing = whatIsMissing(draft, computers);
+  const missing = whatIsMissing(draft, computers, floor);
   const step = (n: number, title: string, children: ReactNode) => (
     <section className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold text-[var(--text)]">
@@ -357,6 +378,26 @@ export function NewProjectForm({
       )}
       {step(
         4,
+        "Model",
+        <div>
+          <label htmlFor="proj-new-model" className="sr-only">
+            Model
+          </label>
+          <select id="proj-new-model" value={draft.model ?? ""} onChange={(e) => onChange({ model: e.target.value })} className={field}>
+            <option value="">Choose later</option>
+            {models.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+          <p className={hint}>
+            The AI model that does the work. You can change it later. {hasCustomModels ? NO_CUSTOM_MODELS : ""}
+          </p>
+        </div>
+      )}
+      {step(
+        5,
         "Budget",
         <div>
           <label htmlFor="proj-budget" className="sr-only">
@@ -381,6 +422,11 @@ export function NewProjectForm({
           <p className={hint}>
             Needed. The most this project may spend on AI, in US dollars. Work stops when it is reached, and you can raise it later.
           </p>
+          {floor && (
+            <p className={hint} data-testid="budget-floor">
+              {floor.why}
+            </p>
+          )}
         </div>
       )}
       {error && <Callout>{error}</Callout>}

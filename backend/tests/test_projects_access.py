@@ -41,6 +41,8 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("GET", "/runners/{r}/folders", None, 200, "object"),
     ("POST", "/runners/{r}/pick-folder", None, 200, "object"),
     ("GET", "", None, 200, "list"),
+    # About a model and its price, not about anyone's project: any admin gets the same answer.
+    ("GET", "/budget-floor", None, 200, "list"),
     ("POST", "", {"name": "Another", "runner_id": "{r}", "folder_id": "{f}", "budget_micros": 1_000_000}, 409, "object"),
     ("GET", "/{p}", None, 200, "object"),
     ("PATCH", "/{p}", {"name": "Renamed"}, 200, "object"),
@@ -232,7 +234,7 @@ async def test_another_admin_gets_404_and_never_sees_it_in_a_list(user, client, 
         r = await _call(client, other, method, path, body, ids)
         if kind == "list":
             assert r.status_code == 200, (method, path, r.status_code)
-            assert r.json() in ({"runners": []}, {"projects": []}), (method, path, r.text)
+            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"}, (method, path, r.text)
         else:
             assert r.status_code == 404, (method, path, r.status_code)
         assert not _mentions(r, ids), (method, path)

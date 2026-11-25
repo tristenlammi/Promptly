@@ -49,6 +49,12 @@ export interface Project {
   updated_at: string | null;
 }
 
+export interface BudgetFloor {
+  min_micros: number;
+  /** One plain sentence: what the smallest budget is and why. */
+  why: string;
+}
+
 /** What is asking to be connected, behind a code. */
 export interface ConnectRequest {
   name: string;
@@ -104,6 +110,8 @@ export interface TurnSummary {
   counts?: { model_calls: number; tool_calls: number; edits: number; commands: number; failed_calls: number };
   tokens?: { input: number; output: number };
   cost_micros?: number | null;
+  /** By how much replies ran past what was set aside for them, in all. */
+  over_hold_micros?: number;
   model?: string | null;
   flags?: { code: string; files?: string[] }[];
   /** The model's own closing words: shown apart from the summary. */
@@ -142,7 +150,7 @@ export interface Gate {
   turn_id: string;
   kind: "budget" | string;
   status: "pending" | "approved" | "denied";
-  payload: { budget_micros?: number; spent_micros?: number; needed_micros?: number };
+  payload: { budget_micros?: number; spent_micros?: number; held_micros?: number; needed_micros?: number };
 }
 
 export interface TreeEntry {
@@ -190,8 +198,11 @@ export const projectsApi = {
   /** Whether to show Projects to this person at all. */
   available: () => apiClient.get<{ available: boolean }>("/projects/available").then((r) => r.data.available === true).catch(() => false),
   list: () => apiClient.get<{ projects: Project[] }>("/projects").then((r) => r.data.projects),
-  create: (body: { name: string; runner_id: string; folder_id: string; budget_micros: number }) =>
+  create: (body: { name: string; runner_id: string; folder_id: string; budget_micros: number; model?: { provider_id: string; model_id: string } }) =>
     apiClient.post<Project>("/projects", body).then((r) => r.data),
+  /** The smallest budget a new project may have with this model (or with none chosen), and why. */
+  budgetFloor: (model?: { provider_id: string; model_id: string } | null) =>
+    apiClient.get<BudgetFloor>("/projects/budget-floor", { params: model ?? {} }).then((r) => r.data),
   remove: (id: string) => apiClient.delete(`/projects/${id}`).then(() => undefined),
   get: (id: string) => apiClient.get<Project>(`/projects/${id}`).then((r) => r.data),
   update: (

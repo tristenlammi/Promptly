@@ -15,6 +15,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { useThreadStream } from "./stream";
+import { NO_CUSTOM_MODELS } from "./views";
 import { Away, BudgetMeter, CheckSuggestions, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
 
 /**
@@ -436,6 +437,11 @@ function Inside({
                 ))}
               </select>
               <p className="mt-1 text-xs text-[var(--text-muted)]">Only models you may use are listed. A model needs a price, or the budget can't be kept.</p>
+              {(models.data ?? []).some((m) => m.is_custom) && (
+                <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="no-custom-models">
+                  {NO_CUSTOM_MODELS}
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="proj-check" className="mb-1 block text-xs font-medium text-[var(--text)]">

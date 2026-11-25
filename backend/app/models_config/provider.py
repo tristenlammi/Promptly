@@ -802,6 +802,12 @@ def _detect_reasoning_by_id(provider_type: str, model_id: str) -> bool:
     return False
 
 
+def _own_output_limit(value: Any) -> int | None:
+    """A provider's own figure for the most a model may write in one reply,
+    or None when its model list doesn't give one. Never a number of ours."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
 def _model_tool_support(provider: "ModelProvider", model_id: str) -> bool | None:
     """Does this model expose native function-calling?
 
@@ -2081,6 +2087,9 @@ class ModelRouter:
                 "id": m["id"],
                 "display_name": m.get("name") or m["id"],
                 "context_window": m.get("context_length"),
+                # The most it may write in one reply, as OpenRouter reports it
+                # (None when it doesn't). Projects sizes its replies from this.
+                "max_output_tokens": _own_output_limit((m.get("top_provider") or {}).get("max_completion_tokens") if isinstance(m.get("top_provider"), dict) else None),
                 "pricing": _coerce_pricing(m.get("pricing")),
                 "description": m.get("description"),
                 "supports_vision": _detect_vision(m),
@@ -2159,6 +2168,7 @@ class ModelRouter:
                     ),
                     "context_window": m.get("context_length")
                     or m.get("context_window"),
+                    "max_output_tokens": _own_output_limit(m.get("max_output_tokens") or m.get("max_completion_tokens")),
                     "pricing": _coerce_pricing(m.get("pricing")),
                     "description": m.get("description"),
                     "supports_vision": _detect_vision_by_id(
@@ -2239,6 +2249,8 @@ class ModelRouter:
                         if isinstance(m.get("max_input_tokens"), int)
                         else _known_context_window("anthropic", model_id)
                     ),
+                    # Likewise, only if the API's model list gives it.
+                    "max_output_tokens": _own_output_limit(m.get("max_tokens")),
                     "pricing": None,
                     "description": None,
                     "supports_vision": _detect_vision_by_id(

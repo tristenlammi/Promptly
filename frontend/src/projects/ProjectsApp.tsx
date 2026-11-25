@@ -3,6 +3,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
+import { modelsApi } from "@/api/models";
 import { projectsApi, type Computer, type ConnectRequest, type Project } from "@/api/projects";
 import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
@@ -229,8 +230,16 @@ function NewProjectPage() {
   const qc = useQueryClient();
   const go = useNavigate();
   const computers = useComputers();
-  const [draft, setDraft] = useState<NewProjectDraft>({ computerId: "", folder: null, name: "", budget: "" });
+  const [draft, setDraft] = useState<NewProjectDraft>({ computerId: "", folder: null, name: "", budget: "", model: "" });
   const [error, setError] = useState<string | null>(null);
+  const models = useQuery({ queryKey: ["projects", "models"], queryFn: modelsApi.available, staleTime: 60_000 });
+  const usable = (models.data ?? []).filter((m) => !m.is_custom && !m.supports_image_output);
+  const chosen = (() => {
+    const [provider_id, ...rest] = (draft.model ?? "").split("|");
+    return provider_id && rest.length ? { provider_id, model_id: rest.join("|") } : null;
+  })();
+  // The smallest budget depends on the model's price; the server works it out and says why.
+  const floor = useQuery({ queryKey: ["projects", "budget-floor", draft.model ?? ""], queryFn: () => projectsApi.budgetFloor(chosen), staleTime: 60_000, retry: false });
   const list = computers.data;
   // Start on a connected computer, if there is one.
   useEffect(() => {
@@ -251,7 +260,7 @@ function NewProjectPage() {
     mutationFn: () => {
       const budget = dollarsToMicros(draft.budget);
       if (!draft.folder || budget === null) throw new Error("not ready");
-      return projectsApi.create({ name: draft.name.trim(), runner_id: draft.computerId, folder_id: draft.folder.id, budget_micros: budget });
+      return projectsApi.create({ name: draft.name.trim(), runner_id: draft.computerId, folder_id: draft.folder.id, budget_micros: budget, ...(chosen ? { model: chosen } : {}) });
     },
     onMutate: () => setError(null),
     onSuccess: (made) => {
@@ -282,6 +291,9 @@ function NewProjectPage() {
             onPick={() => pick.mutate()}
             onCreate={() => create.mutate()}
             onConnect={() => go("/projects/connect")}
+            models={usable.map((m) => ({ key: `${m.provider_id}|${m.model_id}`, label: `${m.display_name} (${m.provider_name})` }))}
+            hasCustomModels={(models.data ?? []).some((m) => m.is_custom)}
+            floor={floor.data ?? null}
           />
         )}
       </div>
