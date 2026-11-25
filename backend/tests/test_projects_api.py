@@ -283,5 +283,179 @@ def test_the_stream_gives_its_database_connection_back_first():
     assert "await db.close()" in src and src.index("await db.close()") < src.index("StreamingResponse(")
     # Nor while someone takes a minute over a folder dialog.
     src = inspect.getsource(runner_router.pick_folder)
-    assert src.index("await db.close()") < src.index("relay.request(")
+    assert src.index("await db.close()") < src.index("picks.start(") < src.index("pick.done.wait()")
     assert "db" not in inspect.signature(router._stream).parameters
+
+
+# ------------------------------------------------------------------ a folder chosen slowly
+
+
+def _never_answers(pc: FakeRunner) -> list[str]:
+    """The folder window stays open on the computer: nothing comes back by itself."""
+    asked: list[str] = []
+    real = pc._do
+
+    async def do(msg, gate):
+        if msg["op"] == "folder.pick":
+            asked.append(msg["id"])
+            return
+        await real(msg, gate)
+
+    pc._do = do  # type: ignore[method-assign]
+    return asked
+
+
+async def test_a_folder_chosen_late_still_counts(user, client, db, monkeypatch):
+    """The person at the computer answered the window after the page's
+    request was long over (the first real run). The computer names the new
+    folder, and that is the pick."""
+    from app.projects import picks, relay
+
+    await turn_on(client, user)
+    pc = await paired(client, user, folders={"old-site": {}})
+    old = next(iter(pc.folders))
+    asked = _never_answers(pc)
+    pick = f"{P}/runners/{pc.runner_id}/pick-folder"
+    assert (await client.get(pick, headers=hdr(user))).json() == {"state": "none", "online": True}
+    # Starting it answers at once: the window is open, nothing chosen yet.
+    r = await client.post(pick, headers=hdr(user), params={"wait": 0})
+    assert r.status_code == 200, r.text
+    got = r.json()
+    assert got["picked"] is False and got["waiting"] is True and got["state"] == "waiting" and got["wait_seconds"] >= 15 * 60
+    await wait(lambda: len(asked) == 1)
+    assert (await client.get(pick, headers=hdr(user))).json()["state"] == "waiting"
+    # Pressing again doesn't open a second window.
+    assert (await client.post(pick, headers=hdr(user), params={"wait": 0})).json()["waiting"] is True
+    await asyncio.sleep(0.05)
+    assert len(asked) == 1
+    # The line drops and comes back while the window is open: naming what it already had is not a choice.
+    await pc.drop()
+    await wait(lambda: not relay.online(uuid.UUID(pc.runner_id)))
+    got = (await client.get(pick, headers=hdr(user))).json()
+    assert (got["state"], got["online"]) == ("waiting", False)
+    # (Past the grace a long request gets, the request itself is given up on. The pick is not.)
+    for call in list(relay._calls.get(uuid.UUID(pc.runner_id), {}).values()):
+        relay._expire(call)
+    await pc.connect()
+    await wait(lambda: relay.folders_told(uuid.UUID(pc.runner_id)))
+    assert (await client.get(pick, headers=hdr(user))).json()["state"] == "waiting"
+    # Much later the person chooses. The runner registers the folder and names its folders: that is the pick.
+    late = pc.add_folder("shop-site", {"README.md": "hello"})
+    await pc.send_folders()
+    await wait(lambda: relay.folder(uuid.UUID(pc.runner_id), late) is not None)
+    got = (await client.get(pick, headers=hdr(user))).json()
+    assert got["state"] == "picked" and got["folder"] == {"id": late, "name": "shop-site", "git": False}
+    # And a project can be made on it.
+    r = await client.post(P, headers=hdr(user), json={"name": "Shop site", "runner_id": pc.runner_id, "folder_id": late, "budget_micros": 5_000_000})
+    assert r.status_code == 201, r.text
+    # Folders already chosen on that computer are offered too, with which of them has a project.
+    listed = (await client.get(f"{P}/runners/{pc.runner_id}/folders", headers=hdr(user))).json()
+    assert listed["online"] is True
+    assert {f["id"]: (f["name"], (f["project"] or {}).get("name")) for f in listed["folders"]} == {old: ("old-site", None), late: ("shop-site", "Shop site")}
+    assert "path" not in json.dumps(listed)
+    # One that was picked earlier can be used without the window.
+    r = await client.post(P, headers=hdr(user), json={"name": "Old site", "runner_id": pc.runner_id, "folder_id": old, "budget_micros": 5_000_000})
+    assert r.status_code == 201, r.text
+    assert picks.WAIT_S >= 15 * 60
+
+
+async def test_the_computers_own_late_answer_counts_and_waiting_can_be_cancelled(user, client, db, monkeypatch):
+    from app.projects import picks, relay
+
+    await turn_on(client, user)
+    other = await person(db, "admin")
+    pc = await paired(client, user)
+    asked = _never_answers(pc)
+    pick = f"{P}/runners/{pc.runner_id}/pick-folder"
+    assert (await client.post(pick, headers=hdr(user), params={"wait": 0})).json()["waiting"] is True
+    await wait(lambda: len(asked) == 1)
+    # Nobody else may look at it or stop it: to them the computer isn't there.
+    assert (await client.get(pick, headers=hdr(other))).status_code == 404
+    assert (await client.delete(pick, headers=hdr(other))).status_code == 404
+    assert (await client.post(pick, headers=hdr(other))).status_code == 404
+    assert (await client.get(pick, headers=hdr(user))).json()["state"] == "waiting"
+    # The computer answers its request late: the same pick ends with that folder.
+    fid = pc.add_folder("blog", {})
+    await pc._finish(asked[0], ok=True, data={"id": fid, "name": "C:\\Users\\sam\\blog", "git": True})
+    await wait(lambda: picks.current(uuid.UUID(pc.runner_id), user.id).state == "picked")
+    got = (await client.get(pick, headers=hdr(user))).json()
+    assert got["state"] == "picked" and got["folder"] == {"id": fid, "name": "blog", "git": True}
+    # A new one, and the person on the page gives up: the computer is told to close the window.
+    assert (await client.post(pick, headers=hdr(user), params={"wait": 0})).json()["waiting"] is True
+    await wait(lambda: len(asked) == 2)
+    assert (await client.delete(pick, headers=hdr(user))).json() == {"ok": True}
+    await wait(lambda: any(m.get("t") == "cancel" and m.get("id") == asked[1] for m in pc.heard))
+    assert (await client.get(pick, headers=hdr(user))).json()["state"] == "cancelled"
+    # A folder that turns up after that is not taken as the answer (it is in the list to choose from).
+    extra = pc.add_folder("later", {})
+    await pc.send_folders()
+    await wait(lambda: relay.folder(uuid.UUID(pc.runner_id), extra) is not None)
+    assert (await client.get(pick, headers=hdr(user))).json()["state"] == "cancelled"
+    # A folder the computer won't have: its reason, on the pick and on the request that started it.
+    pc._do = FakeRunner._do.__get__(pc)  # type: ignore[method-assign]
+    pc.picks.append("it is a whole drive")
+    r = await client.post(pick, headers=hdr(user))
+    assert r.status_code == 422 and "it is a whole drive" in r.json()["detail"]
+    got = (await client.get(pick, headers=hdr(user))).json()
+    assert got["state"] == "refused" and "it is a whole drive" in got["error"]
+    # Fifteen minutes with no choice: it stops waiting, and says so.
+    _never_answers(pc)
+    assert (await client.post(pick, headers=hdr(user), params={"wait": 0})).json()["waiting"] is True
+    picks.current(uuid.UUID(pc.runner_id), user.id).started -= picks.WAIT_S + 1
+    got = (await client.get(pick, headers=hdr(user))).json()
+    assert got["state"] == "expired" and "in time" in got["error"]
+
+
+# ------------------------------------------------------------------ moving a project to another computer
+
+
+async def test_a_project_whose_computer_is_gone_can_be_moved_to_another(user, client, db):
+    from sqlalchemy import select
+
+    from app.projects import relay
+    from app.projects.models import ProjThread, ProjTurn
+
+    await turn_on(client, user)
+    other = await person(db, "admin")
+    old = await paired(client, user, name="Old PC")
+    proj = await project(client, user, old)
+    thread = (await client.post(f"{P}/{proj['id']}/threads", headers=hdr(user), json={"title": "First"})).json()
+    await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"budget_micros": 7_000_000})
+    # The old computer is gone for good.
+    assert (await client.delete(f"{P}/runners/{old.runner_id}", headers=hdr(user))).status_code == 200
+    assert (await client.get(f"{P}/{proj['id']}", headers=hdr(user))).json()["computer"] is None
+    new = await paired(client, user, name="New PC", folders={"shop-site": {"README.md": "hello"}})
+    fid = next(iter(new.folders))
+    theirs = await paired(client, other, name="Theirs", folders={"theirs": {}})
+    move = f"{P}/{proj['id']}/move"
+    # Only onto the owner's own connected computer, and a folder it has named.
+    r = await client.post(move, headers=hdr(user), json={"runner_id": theirs.runner_id, "folder_id": next(iter(theirs.folders))})
+    assert r.status_code == 404
+    r = await client.post(move, headers=hdr(user), json={"runner_id": new.runner_id, "folder_id": "f_inventedbyserver"})
+    assert r.status_code == 409 and "Choose the folder" in r.json()["detail"]
+    assert (await client.post(move, headers=hdr(other), json={"runner_id": theirs.runner_id, "folder_id": next(iter(theirs.folders))})).status_code == 404
+    # Not while something is unfinished in it.
+    turn = ProjTurn(thread_id=uuid.UUID(thread["id"]), seq=1, prompt="Tidy", status="paused", pause_reason="computer")
+    db.add(turn)
+    await db.commit()
+    r = await client.post(move, headers=hdr(user), json={"runner_id": new.runner_id, "folder_id": fid})
+    assert r.status_code == 409 and "Stop it first" in r.json()["detail"]
+    turn.status = "stopped"
+    await db.commit()
+    r = await client.post(move, headers=hdr(user), json={"runner_id": new.runner_id, "folder_id": fid})
+    assert r.status_code == 200, r.text
+    moved = r.json()
+    assert moved["id"] == proj["id"] and moved["computer"]["id"] == new.runner_id and moved["computer"]["online"] is True
+    assert moved["folder"] == {"id": fid, "name": "shop-site"} and moved["budget_micros"] == 7_000_000
+    # Its conversations came along, and the folder can be read on the new computer.
+    assert [t["id"] for t in (await client.get(f"{P}/{proj['id']}/threads", headers=hdr(user))).json()["threads"]] == [thread["id"]]
+    assert (await client.get(f"{P}/{proj['id']}/status", headers=hdr(user))).json()["folder_known"] is True
+    tree = (await client.get(f"{P}/{proj['id']}/tree", headers=hdr(user))).json()
+    assert [e["path"] for e in tree["entries"]] == ["README.md"]
+    assert (await db.scalar(select(ProjThread.project_id).where(ProjThread.id == uuid.UUID(thread["id"])))) == uuid.UUID(proj["id"])
+    # A folder that already has a project can't take a second.
+    second = await project(client, user, new, name="Blog")
+    r = await client.post(f"{P}/{second['id']}/move", headers=hdr(user), json={"runner_id": new.runner_id, "folder_id": fid})
+    assert r.status_code == 409 and "already has a project" in r.json()["detail"]
+    # What a computer says about a project is only heard from the computer the project is on now.
+    assert relay.link(uuid.UUID(new.runner_id)) is not None

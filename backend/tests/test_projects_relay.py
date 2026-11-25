@@ -598,3 +598,99 @@ async def test_junk_frames_are_counted_not_obeyed(user, client, db, monkeypatch)
     for junk in ("not json", "[]", json.dumps({"t": "req", "id": "x", "op": "fs.read"}), json.dumps({"t": "welcome"})):
         await pc.say(junk)
     assert await pc.closed() == relay.CLOSE_MISBEHAVING
+
+
+# ------------------------------------------------------------------ the same computer, connected again
+
+
+async def _pair_as(client, who, name: str, machine: str | None) -> tuple[FakeRunner, dict]:
+    pc = FakeRunner(name)
+    body = {"name": name, "platform": "windows"}
+    if machine is not None:
+        body["machine"] = machine
+    r = await client.post(f"{P}/runners/connect/start", json=body)
+    assert r.status_code == 201, r.text
+    started = r.json()
+    seen = (await client.get(f"{P}/runners/connect/code/{started['code']}", headers=hdr(who))).json()
+    assert (await client.post(f"{P}/runners/connect/code/{started['code']}/approve", headers=hdr(who))).status_code == 200
+    assert (await pc.collect(client, started))["status"] == "approved"
+    return pc, seen
+
+
+async def test_connecting_the_same_computer_again_keeps_it_the_same_computer(user, client, db):
+    from app.projects import relay
+
+    await turn_on(client, user)
+    other = await person(db, "admin")
+    machine = "ab12" * 8
+    pc, seen = await _pair_as(client, user, "Sam's PC", machine)
+    assert "again" not in seen
+    await pc.connect()
+    await wait(lambda: relay.folders_told(uuid.UUID(pc.runner_id)))
+    proj = await project(client, user, pc)
+    first_id, first_token = pc.runner_id, pc.token
+    row = await _runner_row(db, first_id)
+    assert row.machine == machine
+    # The app lost its sign-in and asks to be connected afresh. The page says which computer this is.
+    again, seen = await _pair_as(client, user, "Sam's PC (desk)", machine)
+    assert seen["again"] == {"name": "Sam's PC", "removed": False}
+    assert again.runner_id == first_id and again.token != first_token
+    # One computer, renamed, and the line on the old sign-in was closed.
+    listed = (await client.get(f"{P}/runners", headers=hdr(user))).json()["runners"]
+    assert [(r["id"], r["name"]) for r in listed] == [(first_id, "Sam's PC (desk)")]
+    assert await pc.closed() == relay.CLOSE_REPLACED
+    # The old sign-in is worth nothing; the new one is this computer.
+    await pc.connect()
+    assert pc.welcome is None and await pc.closed() == relay.CLOSE_BAD
+    again.folders = pc.folders
+    await again.connect()
+    assert again.welcome is not None
+    await wait(lambda: relay.folder(uuid.UUID(first_id), proj["folder"]["id"]) is not None)
+    # Its project carries on: same computer, connected, folder known.
+    got = (await client.get(f"{P}/{proj['id']}", headers=hdr(user))).json()
+    assert got["computer"]["id"] == first_id and got["computer"]["online"] is True
+    assert (await client.get(f"{P}/{proj['id']}/status", headers=hdr(user))).json()["folder_known"] is True
+    # Never across people: someone else sending the same value gets a computer of their own.
+    theirs, seen = await _pair_as(client, other, "Not Sam's", machine)
+    assert "again" not in seen and theirs.runner_id != first_id
+    assert (await _runner_row(db, first_id)).user_id == user.id and (await _runner_row(db, theirs.runner_id)).user_id == other.id
+    assert [r["id"] for r in (await client.get(f"{P}/runners", headers=hdr(user))).json()["runners"]] == [first_id]
+    # No value, or a different one: a new computer, as before.
+    plain, _ = await _pair_as(client, user, "Laptop", None)
+    different, _ = await _pair_as(client, user, "Tower", "cd34" * 8)
+    assert len({first_id, plain.runner_id, different.runner_id}) == 3
+    assert (await _runner_row(db, plain.runner_id)).machine is None
+
+
+async def test_a_removed_computer_connected_again_is_the_one_it_was(user, client, db, monkeypatch):
+    from app.projects import relay, runner_router
+
+    await turn_on(client, user)
+    machine = "0f" * 16
+    pc, _ = await _pair_as(client, user, "Sam's PC", machine)
+    first_id = pc.runner_id
+    assert (await client.delete(f"{P}/runners/{first_id}", headers=hdr(user))).status_code == 200
+    assert (await _runner_row(db, first_id)).revoked_at is not None
+    again, seen = await _pair_as(client, user, "Sam's PC", machine)
+    assert seen["again"] == {"name": "Sam's PC", "removed": True}
+    assert again.runner_id == first_id and (await _runner_row(db, first_id)).revoked_at is None
+    await again.connect()
+    assert again.welcome is not None and relay.online(uuid.UUID(first_id))
+    # Connecting one you already have again takes no new place; a removed one coming back does.
+    monkeypatch.setattr(runner_router, "MAX_RUNNERS", 1)
+    once_more, _ = await _pair_as(client, user, "Sam's PC", machine)
+    assert once_more.runner_id == first_id
+    gone = "1e" * 16
+    r = await client.post(f"{P}/runners/connect/start", json={"name": "Spare", "platform": "windows", "machine": gone})
+    r = await client.post(f"{P}/runners/connect/code/{r.json()['code']}/approve", headers=hdr(user))
+    assert r.status_code == 409 and "Remove one" in r.json()["detail"]
+
+
+async def test_the_machine_value_must_look_like_one(user, client, db):
+    await turn_on(client, user)
+    for bad in ("short", "AB12" * 8, "zz" * 16, "ab12" * 17, "ab12 " * 4, 12345):
+        r = await client.post(f"{P}/runners/connect/start", json={"name": "PC", "platform": "windows", "machine": bad})
+        assert r.status_code == 422, bad
+    for good in ("a" * 16, "0123456789abcdef" * 4):
+        r = await client.post(f"{P}/runners/connect/start", json={"name": "PC", "platform": "windows", "machine": good})
+        assert r.status_code == 201, good

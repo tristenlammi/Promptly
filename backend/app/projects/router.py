@@ -288,6 +288,58 @@ async def delete_project(project_id: str, user: User = Depends(require_projects_
     return {"ok": True}
 
 
+class MoveProject(BaseModel):
+    runner_id: uuid.UUID
+    # The id that computer gave the folder when it was picked there.
+    folder_id: str = Field(min_length=8, max_length=64)
+
+
+@router.post("/{project_id}/move")
+async def move_project(
+    project_id: str, body: MoveProject, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    """Point the project at a folder on another of this person's connected
+    computers (its own computer is gone, or was connected afresh as a new
+    one). The conversations, the budget and what was spent stay. Only while
+    nothing is being worked on, and only onto a folder that computer itself
+    has named in this connection: the folder is picked there first.
+
+    What does not come along: the saved states of the folder ("rewind")
+    live on the old computer, so earlier prompts can't be rewound from the
+    new one."""
+    row = await my_project(db, user, project_id)
+    runner = await my_runner(db, user, str(body.runner_id))
+    if not relay.online(runner.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "That computer isn't connected right now. Open Promptly Desktop on it and try again.")
+    found = relay.folder(runner.id, body.folder_id)
+    if found is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Choose the folder on that computer first.")
+    from . import engine
+
+    waiting = await db.scalar(
+        select(func.count())
+        .select_from(ProjTurn)
+        .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
+        .where(ProjThread.project_id == row.id, ProjTurn.status.in_(engine.UNFINISHED), ProjTurn.rewind_id.is_(None))
+    )
+    if waiting or engine.project_running(row.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This project is in the middle of something (working, paused or waiting). Stop it first, then move the project.")
+    if row.runner_id == runner.id and row.folder_id == found["id"]:
+        return await _one(db, row)
+    row.runner_id = runner.id
+    row.folder_id = found["id"]
+    row.folder_label = found["name"]
+    try:
+        await db.commit()
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "That folder already has a project. Choose another folder.") from e
+    await db.refresh(row)
+    # No line may go on speaking for this project from what it remembered.
+    relay.forget_project(row.id)
+    return _out(row, runner, (await _spent(db, [row.id])).get(row.id, 0))
+
+
 def _status(p: ProjProject, runner: ProjRunner | None) -> dict[str, Any]:
     usable = runner is not None and runner.revoked_at is None
     on = usable and relay.online(runner.id)

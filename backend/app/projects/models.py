@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects`` and ``0489_proj_agents``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew`` and ``0492_proj_machine``).
 
 Not kept on the server, ever: a path on the owner's computer (a folder is an
 opaque id the computer chose, plus the label it gave), file contents as such,
@@ -34,8 +34,11 @@ class ProjRunner(UUIDPKMixin, CreatedAtMixin, Base):
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     proto: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
-    # What it said about the engine its rooms run on (kind, version, self-test).
+    # What it said about the engine its sandboxes run on (kind, version, self-test).
     engine: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # A value the app on that computer made up once and sends each time it asks
+    # to be connected (0492). The same value from the same person: the same computer.
+    machine: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -50,6 +53,7 @@ class ProjConnect(UUIDPKMixin, CreatedAtMixin, Base):
     poll_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    machine: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending", server_default="pending")
     # Who approved it, and from which sign-in: it doesn't outlive "sign out everywhere".
     token_version: Mapped[int | None] = mapped_column(Integer, nullable=True)

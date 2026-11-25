@@ -86,15 +86,22 @@ MAX_CALLS = 64
 # Output kept for one request. The runner is meant to send head and tail only.
 MAX_CALL_OUTPUT = 8 * 1024 * 1024
 MAX_FOLDERS = 200
+# A runner's own words for why something failed (an engine's reason can be a long line).
+MAX_ERROR_CHARS = 1000
 # Wrong-credential hellos from one address before it's turned away for a while.
 MAX_BAD_HELLOS = 10
 BAD_WINDOW_S = 600.0
 
 CLOSE_TOO_BIG = 1009
 CLOSE_BAD = 4401
+# This computer was removed: its credential is no good and never will be again.
 CLOSE_REVOKED = 4403
 CLOSE_MISBEHAVING = 4408
 CLOSE_REPLACED = 4409
+# Its owner may not use Projects right now (switched off on the server, or the
+# owner is not an admin at the moment). The credential is still good: the
+# runner keeps it and tries again slowly.
+CLOSE_NOT_ALLOWED = 4423
 CLOSE_PROTO = 4426
 CLOSE_BUSY = 4429
 
@@ -233,6 +240,8 @@ class Link:
     connected: float = field(default_factory=time.monotonic)
     heard: float = field(default_factory=time.monotonic)
     folders: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Whether it has said what folders it holds on this line yet.
+    told: bool = False
     # Projects of its owner's that live on it, as far as we've checked.
     projects: set[uuid.UUID] = field(default_factory=set)
     strikes: int = 0
@@ -271,6 +280,9 @@ def reset() -> None:
     _bad.clear()
     _gone.clear()
     events.reset()
+    from . import picks
+
+    picks.reset()
 
 
 def link(runner_id: uuid.UUID) -> Link | None:
@@ -295,6 +307,18 @@ def folders(runner_id: uuid.UUID) -> list[dict[str, Any]]:
 def folder(runner_id: uuid.UUID, folder_id: str) -> dict[str, Any] | None:
     live = _links.get(runner_id)
     return live.folders.get(folder_id) if live is not None else None
+
+
+def folders_told(runner_id: uuid.UUID) -> bool:
+    """Whether this computer, on its current line, has named its folders yet."""
+    live = _links.get(runner_id)
+    return live is not None and live.told
+
+
+def forget_project(project_id: uuid.UUID) -> None:
+    """A project moved to another computer: no line may speak for it from memory."""
+    for live in _links.values():
+        live.projects.discard(project_id)
 
 
 def remember_folder(runner_id: uuid.UUID, found: dict[str, Any]) -> None:
@@ -424,9 +448,10 @@ async def drop(runner_id: uuid.UUID, code: int = CLOSE_REVOKED) -> None:
 
 
 async def drop_all() -> None:
-    """Projects was switched off: every computer's line is closed now."""
+    """Projects was switched off: every computer's line is closed now. Not
+    as "removed": each keeps its sign-in and comes back when it is on again."""
     for runner_id in list(_links):
-        await drop(runner_id)
+        await drop(runner_id, CLOSE_NOT_ALLOWED)
 
 
 # ------------------------------------------------------------------ the runner's side
@@ -464,8 +489,10 @@ async def _close(ws: WebSocket, code: int) -> None:
 
 
 async def _known_runner(runner_id: uuid.UUID, key: str) -> tuple[str, uuid.UUID | None, str]:
-    """``("ok" | "bad" | "revoked", owner, name)``. Its own short session.
-    A runner whose owner may no longer use Projects is turned away too."""
+    """``("ok" | "bad" | "revoked" | "not_allowed", owner, name)``. Its own
+    short session. ``revoked`` is only ever about the runner itself (it was
+    removed). A runner that is fine but whose owner may not use Projects
+    right now is ``not_allowed``: turned away, but not told to forget itself."""
     from app.auth.models import User
     from app.database import SessionLocal
 
@@ -480,7 +507,7 @@ async def _known_runner(runner_id: uuid.UUID, key: str) -> tuple[str, uuid.UUID 
             return "revoked", None, ""
         owner = await db.get(User, row.user_id)
         if not await access.allowed(db, owner):
-            return "revoked", None, ""
+            return "not_allowed", None, ""
         return "ok", row.user_id, row.name
 
 
@@ -603,6 +630,11 @@ async def serve(ws: WebSocket) -> None:
         await _close(ws, CLOSE_BAD)
         return
     verdict, user_id, name = await _known_runner(runner_id, key)
+    if verdict == "not_allowed":
+        # Its credential was right, so this is not counted as a wrong hello:
+        # it will ask again every minute until its owner may use Projects.
+        await _close(ws, CLOSE_NOT_ALLOWED)
+        return
     if verdict != "ok" or user_id is None:
         _note_bad(ip, now)
         await _close(ws, CLOSE_REVOKED if verdict == "revoked" else CLOSE_BAD)
@@ -712,7 +744,7 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
         elif msg.get("ok") is True:
             _settle(call, result=msg.get("data"))
         else:
-            _settle(call, exc=RunnerSaidNo(_text(msg.get("error"), 300) or "The computer couldn't do that.", _text(msg.get("code"), 32)))
+            _settle(call, exc=RunnerSaidNo(_text(msg.get("error"), MAX_ERROR_CHARS) or "The computer couldn't do that.", _text(msg.get("code"), 32)))
     elif t == "folders":
         found: dict[str, dict[str, Any]] = {}
         for raw in msg.get("folders") if isinstance(msg.get("folders"), list) else []:
@@ -722,6 +754,7 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
             if len(found) >= MAX_FOLDERS:
                 break
         live.folders = found
+        live.told = True
         events.publish(live.user_id, {"type": "folders", "runner": str(live.runner_id)})
         # It has said what it holds: work that was waiting for this computer carries on.
         try:

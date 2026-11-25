@@ -1600,13 +1600,18 @@ async def test_a_computer_whose_safety_stop_is_on_stops_the_work_and_is_never_tr
 
 async def test_a_sandbox_that_could_not_do_it_or_a_runner_that_broke_fails_the_work_and_continue_carries_on(user, client, db, provider, monkeypatch):
     pc, proj, thread = await _world(client, db, user, provider)
-    for code, words in (("engine", "The sandbox on your computer couldn't do that: the engine is out of disk"), ("failed", "Promptly Desktop on your computer ran into a problem doing that: handler stopped unexpectedly")):
+    for code, words in (("engine", "The sandbox on your computer couldn't do that."), ("failed", "Promptly Desktop on your computer ran into a problem doing that: handler stopped unexpectedly")):
         pc.fail_once["fs.write"] = [("the engine is out of disk." if code == "engine" else "handler stopped unexpectedly", code)]
         model = Model(monkeypatch, [call(("write_file", {"path": f"{code}.txt", "text": "a"})), say("Wrote it.")])
         turn = await _ask(client, user, thread, f"Write {code}")
         t = await _settled(client, user, turn["id"])
         assert t["status"] == "failed" and words in t["summary"]["error"] and "press Continue" in t["summary"]["error"], t["summary"]
         assert f"{code}.txt" not in _files(pc, proj) and len(model.asked) == 1
+        if code == "engine":
+            # The engine's own reason is kept apart from the plain sentence, for "Details".
+            assert t["summary"]["error_detail"] == "the engine is out of disk." and "out of disk" not in t["summary"]["error"]
+            # The work had started (a "before" was saved), so what changed was asked of the computer as usual.
+            assert "not_started" not in t["summary"] and t["summary"]["files"] == []
         # Continue. The sandbox refusing is "not done": the step is asked afresh and done once. The runner
         # breaking on a write is "not known": it is not done again blind; the agent is told and carries on.
         assert (await client.post(f"{P}/turns/{turn['id']}/resume", headers=hdr(user))).status_code == 200
@@ -1885,3 +1890,60 @@ async def test_the_page_is_told_since_when_the_computer_has_been_away(user, clie
     frame = json.loads((await asyncio.wait_for(anext(stream), timeout=3)).partition("data: ")[2])
     assert frame == {"ev": "computer", "online": True} and relay.away_since(rid) is None
     await stream.aclose()
+
+
+async def test_a_sandbox_that_never_started_says_why_and_that_nothing_changed(user, client, db, provider, monkeypatch):
+    """The first real run: "iptables ... No such file or directory" was on the
+    computer, and the page said only "open Promptly Desktop to see why" and
+    "the computer was away when this ended"."""
+    from app.projects import engine
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    key = "sk-" + "a1B2c3D4" * 4
+    why = (
+        "iptables -N failed: <3>WSL (11) ERROR: CreateProcessCommon:640: execvpe(iptables) failed: No such file or directory\n"
+        f"\x1b[31mtried with API_TOKEN={key}\x1b[0m\n" + "and then more of the same " * 60
+    )
+    pc.fail["sandbox.ensure"] = (why, "engine")
+    model = Model(monkeypatch, [say("never")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    summary = t["summary"]
+    assert t["status"] == "failed" and model.asked == []
+    # One plain sentence, with no engine words in it and nothing about going to look somewhere else.
+    assert summary["error"] == engine.SANDBOX_BROKEN
+    assert "couldn't start" in summary["error"] and "press Continue" in summary["error"]
+    assert "iptables" not in summary["error"] and "Open Promptly Desktop" not in summary["error"]
+    # The engine's own reason: there, with the secret hidden, no control characters, and cut to size.
+    detail = summary["error_detail"]
+    assert detail.startswith("iptables -N failed:") and "execvpe(iptables) failed: No such file or directory" in detail
+    assert key not in detail and "[secret hidden]" in detail and "\x1b" not in detail
+    assert len(detail) <= engine.MAX_DETAIL_CHARS + 1 and detail.endswith("…")
+    assert key not in json.dumps(t)
+    # Nothing changed, and that is known: nothing was ever asked of the folder.
+    assert summary["not_started"] == "sandbox" and summary["files"] == []
+    assert [m["op"] for m in pc.asked if m["op"] not in ("sandbox.ensure", "folder.pick")] == []
+    # Any other answer to "start the sandbox" that is not a yes is shown the same way.
+    pc.fail["sandbox.ensure"] = ("The engine is still starting.", "busy")
+    again = await _ask(client, user, thread, "Again")
+    t = await _settled(client, user, again["id"])
+    assert t["summary"]["error"] == engine.SANDBOX_BROKEN and t["summary"]["error_detail"] == "The engine is still starting."
+    assert t["summary"]["not_started"] == "sandbox"
+    # Mended on the computer: Continue starts it and the work is done.
+    del pc.fail["sandbox.ensure"]
+    Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "a"})), say("Wrote it.")])
+    assert (await client.post(f"{P}/turns/{again['id']}/resume", headers=hdr(user))).status_code == 200
+    t = await _settled(client, user, again["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and "not_started" not in t["summary"] and "error_detail" not in t["summary"]
+    assert [f["path"] for f in t["summary"]["files"]] == ["a.txt"]
+
+
+def test_a_computers_own_reason_is_scrubbed_before_it_is_cut():
+    from app.projects import engine
+
+    assert engine.clean_detail(None) is None and engine.clean_detail("   ") is None and engine.clean_detail(7) is None
+    # A secret that would straddle the cut is hidden whole, not left half showing.
+    key = "ghp_" + "Z9" * 20
+    text = "x" * (engine.MAX_DETAIL_CHARS - 10) + " " + key
+    out = engine.clean_detail(text)
+    assert out is not None and "ghp_" not in out and "Z9Z9" not in out

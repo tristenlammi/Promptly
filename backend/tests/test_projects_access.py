@@ -40,6 +40,8 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("PATCH", "/runners/{r}", {"name": "Desk PC"}, 200, "object"),
     ("GET", "/runners/{r}/folders", None, 200, "object"),
     ("POST", "/runners/{r}/pick-folder", None, 200, "object"),
+    ("GET", "/runners/{r}/pick-folder", None, 200, "object"),
+    ("DELETE", "/runners/{r}/pick-folder", None, 200, "object"),
     ("GET", "", None, 200, "list"),
     # About a model and its price, not about anyone's project: any admin gets the same answer.
     ("GET", "/budget-floor", None, 200, "list"),
@@ -84,6 +86,8 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("PUT", "/{p}/crew", {"members": []}, 200, "object"),
     ("POST", "/{p}/rewind", {"turn_id": "{u}"}, 409, "object"),
     ("POST", "/{p}/rewind/undo", None, 409, "object"),
+    # Onto the computer and folder it is already on: allowed, and nothing changes.
+    ("POST", "/{p}/move", {"runner_id": "{r}", "folder_id": "{f}"}, 200, "object"),
     # Last: they take away what the rows above look at.
     ("DELETE", "/{p}", None, 200, "object"),
     ("DELETE", "/runners/{r}", None, 200, "object"),
@@ -293,8 +297,10 @@ async def test_off_by_default_and_off_means_404_for_the_owner_too(user, client, 
 
     assert relay.online(uuid.UUID(ids["r"]))
     await turn_on(client, user, False)
-    # The computer's line was closed there and then.
-    assert await runner.closed() == relay.CLOSE_REVOKED
+    # The computer's line was closed there and then: "not allowed right now", never "removed"
+    # (a runner told "removed" throws its sign-in away and has to be connected afresh).
+    assert relay.CLOSE_NOT_ALLOWED == 4423 and relay.CLOSE_REVOKED == 4403
+    assert await runner.closed() == relay.CLOSE_NOT_ALLOWED
     assert not relay.online(uuid.UUID(ids["r"]))
     for method, path, body, _owner, _kind in PERSON_ROUTES:
         r = await _call(client, user, method, path, body, ids)
@@ -302,11 +308,17 @@ async def test_off_by_default_and_off_means_404_for_the_owner_too(user, client, 
     # A computer can't ask, can't collect, and can't dial in.
     assert (await client.post(f"{P}/runners/connect/start", json={"name": "PC", "platform": "windows"})).status_code == 404
     assert (await client.post(f"{P}/runners/connect/poll", json={"id": str(uuid.uuid4()), "poll_secret": "x" * 40})).status_code == 404
-    await runner.connect()
-    assert runner.welcome is None and await runner.closed() == relay.CLOSE_REVOKED
-    # Nothing was lost: back on, it is all still there.
+    # However often it asks while Projects is off, it is "not allowed right now" each time,
+    # and that is never counted as a wrong sign-in (it asks again every minute).
+    for _ in range(relay.MAX_BAD_HELLOS + 2):
+        await runner.connect()
+        assert runner.welcome is None and await runner.closed() == relay.CLOSE_NOT_ALLOWED
+    # Nothing was lost: back on, it is all still there, and the same sign-in works.
     await turn_on(client, user)
     assert [p["id"] for p in (await client.get(P, headers=hdr(user))).json()["projects"]] == [ids["p"]]
+    await runner.connect()
+    assert runner.welcome is not None and runner.welcome["t"] == "welcome"
+    assert relay.online(uuid.UUID(ids["r"]))
 
 
 async def test_an_admin_who_stops_being_one_loses_it_and_so_does_their_computer(user, client, db):
@@ -322,7 +334,14 @@ async def test_an_admin_who_stops_being_one_loses_it_and_so_does_their_computer(
 
     await runner.drop()
     await runner.connect()
-    assert runner.welcome is None and await runner.closed() == relay.CLOSE_REVOKED
+    # Its owner may not use Projects right now. The computer itself was not removed: it keeps its sign-in.
+    assert runner.welcome is None and await runner.closed() == relay.CLOSE_NOT_ALLOWED
+    # An admin again: the same computer, the same sign-in, the same project.
+    other.role = "admin"
+    await db.commit()
+    await runner.connect()
+    assert runner.welcome is not None and relay.online(uuid.UUID(runner.runner_id))
+    assert (await client.get(f"{P}/{proj['id']}", headers=hdr(other))).json()["computer"]["online"] is True
 
 
 # ------------------------------------------------------------------ admins see none of it

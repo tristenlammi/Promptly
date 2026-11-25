@@ -18,11 +18,12 @@ only checks the server-wide switch; who approved is checked when they do),
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, status
 from limits import parse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
@@ -32,7 +33,7 @@ from app.auth.models import User
 from app.database import get_db
 from app.rate_limit import rate_limit
 
-from . import access, relay, tokens
+from . import access, picks, relay, tokens
 from .access import NOT_FOUND, require_on, require_projects_user
 from .models import PLATFORMS, ProjConnect, ProjProject, ProjRunner
 
@@ -42,8 +43,9 @@ router = APIRouter(dependencies=[Depends(require_projects_user)])
 CONNECT_TTL = timedelta(minutes=10)
 MAX_RUNNERS = 10
 MAX_WAITING = 100
-# A person choosing a folder in a dialog on the computer.
-PICK_S = 180.0
+# How long the request that opens the folder window waits for an answer
+# before it says "still waiting" (the pick itself stays open: see picks.py).
+PICK_ANSWER_S = 10.0
 
 _LIMIT_CONNECT = rate_limit(parse("20/minute"), bucket="proj_connect")
 _LIMIT_POLL = rate_limit(parse("120/minute"), bucket="proj_poll")
@@ -72,6 +74,10 @@ async def runner_line(ws: WebSocket) -> None:
 class ConnectStart(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     platform: str = Field(min_length=1, max_length=16)
+    # Something the app made up once and keeps for as long as it is installed
+    # on this computer. Lets "connect this computer again" be the same
+    # computer here (its projects carry on) instead of a second one.
+    machine: str | None = Field(default=None, pattern=r"^[a-f0-9]{16,64}$")
 
 
 @pc.post("/runners/connect/start", status_code=status.HTTP_201_CREATED)
@@ -92,6 +98,7 @@ async def connect_start(
         poll_hash=tokens.digest(poll),
         name=relay.folder_label(body.name)[:120],
         platform=body.platform,
+        machine=body.machine,
         expires_at=_now() + CONNECT_TTL,
     )
     db.add(row)
@@ -121,15 +128,44 @@ async def connect_poll(
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     # The credential is made here and handed over once: only its hash is kept.
     token = tokens.new_token()
-    runner = ProjRunner(user_id=user.id, name=row.name, platform=row.platform, token_hash=tokens.digest(token))
-    db.add(runner)
+    # The same computer connected again (by this same person): it stays the
+    # computer it was, so the projects on it carry on. Its old credential
+    # stops working here and now.
+    runner = await _same_machine(db, user.id, row.machine, lock=True)
+    again = runner is not None
+    if runner is not None:
+        runner.token_hash = tokens.digest(token)
+        runner.revoked_at = None
+        runner.name = row.name
+        runner.platform = row.platform
+    else:
+        runner = ProjRunner(user_id=user.id, name=row.name, platform=row.platform, machine=row.machine, token_hash=tokens.digest(token))
+        db.add(runner)
     await db.flush()
+    runner_id = runner.id
     await db.delete(row)
     await db.commit()
-    return {"status": "approved", "runner_id": str(runner.id), "token": token}
+    if again:
+        # A line still open on the old credential is not this computer's any more.
+        await relay.drop(runner_id, relay.CLOSE_REPLACED)
+    return {"status": "approved", "runner_id": str(runner_id), "token": token}
 
 
 # ------------------------------------------------------------------ the person's side
+
+
+async def _same_machine(db: AsyncSession, user_id: uuid.UUID, machine: str | None, *, lock: bool = False) -> ProjRunner | None:
+    """This person's computer with this ``machine`` value, removed or not.
+    **Never anyone else's**: the value is whatever a computer chose to send."""
+    if not machine:
+        return None
+    q = (
+        select(ProjRunner)
+        .where(ProjRunner.user_id == user_id, ProjRunner.machine == machine)
+        .order_by(ProjRunner.revoked_at.is_(None).desc(), ProjRunner.created_at.desc())
+        .limit(1)
+    )
+    return await db.scalar(q.with_for_update() if lock else q)
 
 
 async def _pending(db: AsyncSession, code: str, user: User) -> ProjConnect:
@@ -147,7 +183,12 @@ async def connect_info(
     code: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db), _rl: None = Depends(_LIMIT_CONNECT)
 ) -> dict[str, Any]:
     row = await _pending(db, code, user)
-    return {"name": row.name, "platform": row.platform, "status": row.status}
+    out: dict[str, Any] = {"name": row.name, "platform": row.platform, "status": row.status}
+    known = await _same_machine(db, user.id, row.machine)
+    if known is not None:
+        # A computer this person connected before: allowing it connects that one again.
+        out["again"] = {"name": known.name, "removed": known.revoked_at is not None}
+    return out
 
 
 @router.post("/runners/connect/code/{code}/approve")
@@ -158,7 +199,9 @@ async def connect_approve(
     if row.status != "pending":
         raise HTTPException(status.HTTP_409_CONFLICT, "That code was already used.")
     have = await db.scalar(select(func.count()).select_from(ProjRunner).where(ProjRunner.user_id == user.id, ProjRunner.revoked_at.is_(None)))
-    if (have or 0) >= MAX_RUNNERS:
+    known = await _same_machine(db, user.id, row.machine)
+    # One that is connected already and is only being connected again takes no new place.
+    if (have or 0) >= MAX_RUNNERS and (known is None or known.revoked_at is not None):
         raise HTTPException(status.HTTP_409_CONFLICT, f"You can connect up to {MAX_RUNNERS} computers. Remove one first.")
     row.status = "approved"
     row.user_id = user.id
@@ -239,42 +282,76 @@ async def remove_runner(runner_id: str, user: User = Depends(require_projects_us
 
 @router.get("/runners/{runner_id}/folders")
 async def runner_folders(runner_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    """The folders already picked on this computer (ids and labels; never paths)."""
+    """The folders already picked on this computer (ids and labels; never
+    paths), and which of them already has a project of this person's."""
     row = await my_runner(db, user, runner_id)
-    return {"online": relay.online(row.id), "folders": relay.folders(row.id)}
+    used = {
+        fid: {"id": str(pid), "name": name}
+        for pid, fid, name in (
+            await db.execute(select(ProjProject.id, ProjProject.folder_id, ProjProject.name).where(ProjProject.runner_id == row.id, ProjProject.user_id == user.id))
+        ).all()
+    }
+    return {"online": relay.online(row.id), "folders": [{**f, "project": used.get(f["id"])} for f in relay.folders(row.id)]}
+
+
+def _pick_answer(pick: picks.Pick) -> dict[str, Any]:
+    """What the page is told about a pick. One that failed is an error with the computer's reason."""
+    if pick.state == "picked" and pick.folder is not None:
+        return {"picked": True, "folder": pick.folder}
+    if pick.state == picks.WAITING:
+        return {"picked": False, "waiting": True, **picks.out(pick)}
+    if pick.state == "cancelled":
+        return {"picked": False}
+    raise HTTPException(pick.status if pick.status >= 400 else status.HTTP_502_BAD_GATEWAY, pick.error or "The folder couldn't be chosen. Try again.")
 
 
 @router.post("/runners/{runner_id}/pick-folder")
 async def pick_folder(
-    runner_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
+    runner_id: str,
+    wait: float = Query(default=PICK_ANSWER_S, ge=0, le=30),
+    user: User = Depends(require_projects_user),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Open the folder dialog **on that computer**. What comes back is an id
     the computer made up and a label: the server never learns the path, and
-    never names one."""
+    never names one.
+
+    The person there may take a while, so this answers within ``wait``
+    seconds either way: with the folder, or with ``waiting`` (the window is
+    still open; ask ``GET`` on this same address every couple of seconds).
+    A folder chosen late still counts, for fifteen minutes."""
     row = await my_runner(db, user, runner_id)
     rid, uid = row.id, user.id
-    # The person may take a minute over the dialog: don't hold a pooled connection for it.
+    # Don't hold a pooled connection while waiting on a person.
     await db.close()
     try:
-        answer = await relay.request(rid, uid, "folder.pick", timeout=PICK_S)
+        pick = await picks.start(rid, uid)
     except relay.RunnerOffline as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "That computer isn't connected right now.") from e
-    except relay.RunnerTimeout as e:
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "No folder was chosen in time.") from e
     except relay.NotYours as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND) from e
     except relay.RunnerSaidNo as e:
-        if e.code == "cancelled":
-            return {"picked": False}
-        if e.code == "refused":
-            # The computer won't have this folder as a project (a whole drive, a system folder…): its reason is shown.
-            why = " ".join(str(e.error or "").split())[:300].rstrip(".")
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"That folder can't be used for a project: {why or 'the computer refused it'}. Choose another folder.") from e
-        if e.code in ("paused", "halted"):
-            raise HTTPException(status.HTTP_409_CONFLICT, relay.PAUSED_ON_PC if e.code == "paused" else relay.HALTED_ON_PC) from e
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.error) from e
-    found = relay.clean_folder(answer)
-    if found is None:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The computer sent back something that isn't a folder.")
-    relay.remember_folder(rid, found)
-    return {"picked": True, "folder": found}
+        raise HTTPException(status.HTTP_409_CONFLICT, e.error) from e
+    if wait > 0:
+        try:
+            await asyncio.wait_for(pick.done.wait(), timeout=wait)
+        except asyncio.TimeoutError:
+            pass
+    return _pick_answer(picks.look(pick))
+
+
+@router.get("/runners/{runner_id}/pick-folder")
+async def pick_folder_state(runner_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """What has become of the folder window opened on that computer:
+    ``state`` is ``none``, ``waiting``, ``picked`` (with ``folder``),
+    ``cancelled``, ``refused``, ``failed`` or ``expired`` (the last three with ``error``)."""
+    row = await my_runner(db, user, runner_id)
+    return {**picks.out(picks.current(row.id, user.id)), "online": relay.online(row.id)}
+
+
+@router.delete("/runners/{runner_id}/pick-folder")
+async def pick_folder_cancel(runner_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+    """Stop waiting for a folder: the window on the computer is told to close."""
+    row = await my_runner(db, user, runner_id)
+    await picks.cancel(row.id, user.id)
+    return {"ok": True}

@@ -69,6 +69,8 @@ def summarise(
     cost_micros: int | None,
     model: str | None,
     error: str | None = None,
+    error_detail: str | None = None,
+    not_started: str | None = None,
     jobs: list[dict[str, Any]] | None = None,
     by_model: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -156,6 +158,15 @@ def summarise(
         out["tokens"] = {k: sum(int(r.get(k) or 0) for r in out["by_model"]) for k in ("input", "output")}
     if error:
         out["error"] = error
+        if error_detail:
+            # The computer's own reason (an engine's error line), already scrubbed and cut to size.
+            out["error_detail"] = error_detail
+    if not_started and status != "done":
+        # The prompt ended before anything was done in the folder: "sandbox"
+        # (the sandbox never started) or "work" (it never got that far).
+        # Nothing changed, and that is known.
+        out["not_started"] = not_started
+        out["files"] = []
     return out
 
 

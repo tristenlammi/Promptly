@@ -1109,7 +1109,9 @@ async def _work(crew: Crew, run: engine.Run, resume: bool) -> None:
         else:
             await _end_failed(crew, run, str(b).replace("press Continue to try again", "the job can be handed to another model"), code="busy")
     except engine._Fail as f:
-        await _end_failed(crew, run, str(f), code="failed")
+        # A job has no "Details" of its own: the computer's reason (already scrubbed and cut) goes after the plain words.
+        detail = getattr(f, "detail", None)
+        await _end_failed(crew, run, str(f) + (f" What the computer said: {detail[:300]}" if detail else ""), code="failed")
     except asyncio.CancelledError:
         raise
     except Exception as e:  # noqa: BLE001

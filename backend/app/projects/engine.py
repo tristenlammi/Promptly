@@ -107,7 +107,7 @@ UNPRICED = (
 )
 NO_TOOLS = "This model can't use tools, so it can't work in a project. Choose another model."
 NOT_ALLOWED = "That model isn't one you can use any more. Choose another model for this project."
-NO_COMPUTER = "This project's computer was removed. Connect it again and make the project afresh."
+NO_COMPUTER = "This project's computer was removed. Move the project to another of your computers (under the model and check settings, \"Move to another computer\"), then press Continue."
 BUSY_PROVIDER = "The AI service kept failing (it is overloaded, or its rate limit was reached). What was done so far is kept: press Continue to try again."
 
 
@@ -122,7 +122,35 @@ class _Pause(Exception):
 
 
 class _Fail(Exception):
-    """The run can't go on. The words are for the owner."""
+    """The run can't go on. The words are for the owner.
+
+    ``detail``: the computer's own reason, word for word (an engine's error
+    line). Shown under the plain sentence, behind "Details", after anything
+    that looks like a secret has been hidden and it has been cut to size.
+    ``sandbox``: it was the sandbox that could not start."""
+
+    def __init__(self, text: str, *, detail: Any = None, sandbox: bool = False) -> None:
+        super().__init__(text)
+        self.detail = clean_detail(detail)
+        self.sandbox = sandbox
+
+
+# How much of a computer's own reason is kept for the "Details" under a failure.
+MAX_DETAIL_CHARS = 600
+
+
+def clean_detail(raw: Any) -> str | None:
+    """A runner's own words for why something failed, made safe to keep and
+    show: secrets hidden first (``scrub``), then control characters out,
+    then cut to size (a cut must never leave half a secret showing)."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    hidden, _n = scrub.text(raw)
+    lines = ["".join(ch for ch in line if ch == "\t" or ord(ch) >= 32).rstrip() for line in hidden.replace("\r", "\n").split("\n")]
+    text = "\n".join(line for line in lines if line.strip()).strip()
+    if len(text) > MAX_DETAIL_CHARS:
+        text = text[:MAX_DETAIL_CHARS].rstrip() + "…"
+    return text or None
 
 
 class _Busy(_Fail):
@@ -193,6 +221,11 @@ def reset() -> None:
 
 def running(turn_id: uuid.UUID) -> bool:
     return turn_id in _runs
+
+
+def project_running(project_id: uuid.UUID) -> bool:
+    """Whether anything is going for this project in this process right now."""
+    return any(r.project_id == project_id for r in _runs.values())
 
 
 def live(turn_id: uuid.UUID) -> dict[str, Any] | None:
@@ -426,6 +459,7 @@ async def _wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
 
 async def _main(run: Run, *, resume: bool, why: str) -> None:
     status, error = "failed", None
+    failure: _Fail | None = None
     try:
         from . import crew
 
@@ -442,7 +476,7 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
             await _set_turn(run, status="paused", pause_reason=p.reason)
             return
         except _Fail as f:
-            error = str(f)
+            error, failure = str(f), f
         except asyncio.CancelledError:
             # The server is going down. Left as it is; marked interrupted at the next start.
             raise
@@ -453,7 +487,7 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
         try:
             # Its agents end with it: stopped by Stop, left to be carried on otherwise.
             await crew.halt(run, stopped=status == "stopped")
-            await _finish(run, status, error)
+            await _finish(run, status, error, failure)
         except Exception as e:  # noqa: BLE001
             logger.error("closing project turn %s failed: %s", run.turn_id, type(e).__name__)
     finally:
@@ -582,7 +616,8 @@ async def _load(run: Run) -> _Ctx:
 
 # Agent ops that only look: safe to ask again, and to ask several at once.
 READ_OPS = frozenset({"fs.read", "fs.read_many", "fs.list_tree", "fs.search"})
-SANDBOX_BROKEN = "The sandbox on your computer couldn't start. Open Promptly Desktop on it to see why. What was done so far is kept: press Continue to try again."
+SANDBOX_BROKEN = "The sandbox on your computer couldn't start, so nothing was run. What was done so far is kept: press Continue to try again."
+SANDBOX_FAILED = "The sandbox on your computer couldn't do that. What was done so far is kept: press Continue to try again."
 
 
 def _clean_words(text: Any) -> str:
@@ -655,7 +690,10 @@ async def _ask(
     if code == "halted":
         raise _Fail(relay.HALTED_ON_PC)
     if code == "engine":
-        raise _Fail(f"The sandbox on your computer couldn't do that: {_clean_words(data.get('error')) or 'no reason was given'}. What was done so far is kept: press Continue to try again.")
+        # The engine's own reason goes with it, for the "Details" under the plain sentence.
+        if op == "sandbox.ensure":
+            raise _Fail(SANDBOX_BROKEN, detail=data.get("error"), sandbox=True)
+        raise _Fail(SANDBOX_FAILED, detail=data.get("error"))
     if code == "failed":
         raise _Fail(f"Promptly Desktop on your computer ran into a problem doing that: {_clean_words(data.get('error')) or 'no reason was given'}. What was done so far is kept: press Continue to try again.")
     return ok, data
@@ -667,7 +705,7 @@ async def _ensure_sandbox(run: Run) -> None:
         raise _Fail("The copy this agent was working in is gone from your computer, so its work can't go on. Its job can be started again.")
     ok, got = await _ask(run, "sandbox.ensure", {}, timeout=300, sandbox=False)
     if not ok:
-        raise _Fail(SANDBOX_BROKEN)
+        raise _Fail(SANDBOX_BROKEN, detail=got.get("error"), sandbox=True)
     run.sandbox = got.get("sandbox") if isinstance(got.get("sandbox"), str) else None
 
 
@@ -1276,9 +1314,9 @@ def _next(run: Run) -> str:
     return "model"
 
 
-async def _finish(run: Run, status: str, error: str | None) -> None:
+async def _finish(run: Run, status: str, error: str | None, failure: _Fail | None = None) -> None:
     """Close the prompt: the closing checkpoint, what changed, and the summary
-    code builds from the steps."""
+    code builds from the steps. ``failure``: what stopped it, when something did."""
     from app.database import SessionLocal
 
     async with SessionLocal() as db:
@@ -1321,6 +1359,10 @@ async def _finish(run: Run, status: str, error: str | None) -> None:
         cost_micros=cost,
         model=model,
         error=error,
+        error_detail=failure.detail if failure is not None else None,
+        # No "before" was ever saved, so no step of this prompt touched the folder:
+        # nothing changed, and the page says so instead of "what changed isn't known".
+        not_started=None if checkpoint else ("sandbox" if failure is not None and failure.sandbox else "work"),
     )
     await _step(run, "end", {"status": status, "state": summary["state"]})
     await _set_turn(run, status=status, pause_reason=None, summary=summary, finished_at=_now())
