@@ -35,7 +35,7 @@ def fake_vision(monkeypatch):
     async def configured(db):
         return captions.Vision(SimpleNamespace(name="Cloudy"), "cloudy-vision-1", state["local"], "cloudy-vision-1 (Cloudy)", state["limit"])
 
-    async def describe(vision, preview, db):
+    async def describe(vision, preview, db, bill_to=None):
         state["calls"] += 1
         return "A golden retriever running on a sandy beach.", ["dog", "beach", "sand"]
 
@@ -95,7 +95,7 @@ async def test_a_slow_down_from_the_provider_doesnt_fail_the_photos(client, db, 
     fid = await _photo(db, user, preview=_webp((200, 150, 90)))
     await client.put("/api/photos/settings", json={"captions": True}, headers=_auth(user))
 
-    async def busy(vision, preview, db_):
+    async def busy(vision, preview, db_, bill_to=None):
         raise RuntimeError("Upstream error starting stream: Error code: 429 - rate limited")
 
     monkeypatch.setattr(captions, "describe", busy)
@@ -103,7 +103,7 @@ async def test_a_slow_down_from_the_provider_doesnt_fail_the_photos(client, db, 
     rows = (await db.execute(text("SELECT state FROM photo_understanding WHERE file_id = :f AND stage = 'captions'"), {"f": fid})).all()
     assert rows == []  # not failed — still to do
 
-    async def fine(vision, preview, db_):
+    async def fine(vision, preview, db_, bill_to=None):
         return "A dog.", ["dog"]
 
     monkeypatch.setattr(captions, "describe", fine)

@@ -141,8 +141,9 @@ async def _resolve_copilot_model(
 
 async def _metered(db: AsyncSession, user: User, **kw) -> str:
     """One copilot model call, charged to the user like a chat turn: refused
-    when their budget is used up, and recorded in usage (R-011)."""
-    from app.billing.usage import check_budget, record_usage
+    when their budget is used up, and recorded in usage (R-011) by the model
+    router, which writes the usage-ledger row for the call."""
+    from app.billing.usage import check_budget
     from app.models_config.provider import model_router
 
     if (await check_budget(db, user)).verdict == "blocked":
@@ -152,21 +153,9 @@ async def _metered(db: AsyncSession, user: User, **kw) -> str:
     # Today's date and time, as chat has: "due Friday" means this Friday.
     if isinstance(kw.get("system"), str):
         kw["system"] = with_now(kw["system"], user)
-    usage: dict = {}
     chunks: list[str] = []
-    # Recorded below as a full turn, so not billed again as a side call.
-    async for tok in model_router.stream_chat(usage_out=usage, bill=False, **kw):
+    async for tok in model_router.stream_chat(source="automation", bill_to=user.id, **kw):
         chunks.append(tok)
-    try:
-        await record_usage(
-            db,
-            user_id=user.id,
-            prompt_tokens=usage.get("prompt_tokens"),
-            completion_tokens=usage.get("completion_tokens"),
-        )
-        await db.commit()
-    except Exception:  # noqa: BLE001 — metering must not break the copilot
-        logger.exception("recording copilot usage failed")
     return "".join(chunks)
 
 

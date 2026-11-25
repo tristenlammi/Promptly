@@ -1,8 +1,10 @@
 """Admin analytics endpoints.
 
-Backed by the ``usage_daily`` rollup (always the source of truth for
-costs and tokens) plus a join through ``messages → conversations``
-when we need a per-model breakdown. All endpoints accept a ``days``
+Backed by the ``usage_daily`` rollup for totals and trends and by the
+per-call ``usage_ledger`` for the per-model and per-feature breakdowns
+(one function writes both, so they add up). Everything here is a total:
+per-model and per-feature figures are fleet-wide only, and the per-user
+views are day totals, never what someone used a model for. All endpoints accept a ``days``
 window (default 30) and gate on :func:`require_admin`.
 
 Cost is stored as integer micros in the DB and returned as float
@@ -19,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.schemas import (
     AnalyticsModelRow,
+    AnalyticsSourceRow,
     AnalyticsSummary,
     AnalyticsTimeseriesPoint,
     AnalyticsUserRow,
@@ -28,7 +31,7 @@ from app.auth.models import User
 from app.billing import aggregates
 from app.billing.aggregates import micros_to_usd as _micros_to_usd
 from app.billing.aggregates import window_start as _window_start
-from app.billing.models import UsageDaily
+from app.billing.models import UsageDaily, UsageLedger
 from app.database import get_db
 
 router = APIRouter()
@@ -67,9 +70,23 @@ async def analytics_summary(
                 func.coalesce(func.sum(UsageDaily.completion_tokens), 0),
                 func.coalesce(func.sum(UsageDaily.cost_usd_micros), 0),
                 func.count(func.distinct(UsageDaily.user_id)),
+                func.coalesce(func.sum(UsageDaily.estimated_cost_micros), 0),
+                func.coalesce(func.sum(UsageDaily.unknown_cost_calls), 0),
+                func.coalesce(func.sum(UsageDaily.embedding_tokens), 0),
             ).where(UsageDaily.day >= start.date())
         )
     ).one()
+    # Calls made for no one (no owner to bill): in the ledger, in nobody's
+    # totals. Shown so the fleet figure isn't quietly short.
+    orphan_row = (
+        await db.execute(
+            select(
+                func.count(),
+                func.coalesce(func.sum(UsageLedger.cost_micros), 0),
+            ).where(UsageLedger.user_id.is_(None), UsageLedger.day >= start.date())
+        )
+    ).one()
+    display = await aggregates.cost_display(db)
 
     today_row = (
         await db.execute(
@@ -91,6 +108,14 @@ async def analytics_summary(
         total_tokens_window=int((window_row[1] or 0) + (window_row[2] or 0)),
         cost_usd_today=_micros_to_usd(today_row[1]),
         cost_usd_window=_micros_to_usd(window_row[3]),
+        estimated_cost_usd_window=_micros_to_usd(window_row[5]),
+        unknown_cost_calls_window=int(window_row[6] or 0),
+        embedding_tokens_window=int(window_row[7] or 0),
+        unattributed_calls_window=int(orphan_row[0] or 0),
+        unattributed_cost_usd_window=_micros_to_usd(orphan_row[1]),
+        ledger_since=display.ledger_since,
+        display_currency=display.currency,
+        display_currency_rate=display.rate,
     )
 
 
@@ -143,6 +168,8 @@ async def analytics_users(
             func.coalesce(func.sum(UsageDaily.prompt_tokens), 0).label("prompt_tokens"),
             func.coalesce(func.sum(UsageDaily.completion_tokens), 0).label("completion_tokens"),
             func.coalesce(func.sum(UsageDaily.cost_usd_micros), 0).label("cost_micros"),
+            func.coalesce(func.sum(UsageDaily.estimated_cost_micros), 0).label("estimated_micros"),
+            func.coalesce(func.sum(UsageDaily.unknown_cost_calls), 0).label("unknown_calls"),
             func.max(UsageDaily.updated_at).label("last_active"),
         )
         .where(UsageDaily.day >= start.date())
@@ -160,6 +187,8 @@ async def analytics_users(
             func.coalesce(sub.c.completion_tokens, 0),
             func.coalesce(sub.c.cost_micros, 0),
             sub.c.last_active,
+            func.coalesce(sub.c.estimated_micros, 0),
+            func.coalesce(sub.c.unknown_calls, 0),
         )
         .outerjoin(sub, sub.c.user_id == User.id)
     )
@@ -183,6 +212,8 @@ async def analytics_users(
             completion_tokens_window=int(r[5] or 0),
             cost_usd_window=_micros_to_usd(r[6]),
             last_active_at=r[7],
+            estimated_cost_usd_window=_micros_to_usd(r[8]),
+            unknown_cost_calls_window=int(r[9] or 0),
         )
         for r in rows
     ]
@@ -197,16 +228,26 @@ async def analytics_by_model(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[AnalyticsModelRow]:
-    """Per-model breakdown.
-
-    There's no model column on ``usage_daily`` — usage is rolled per
-    user, not per model — so we count assistant messages and sum
-    token / cost columns straight from the ``messages`` table joined
-    to ``conversations``. Bounded to the requested window via
-    ``messages.created_at`` and grouped by ``conversations.model_id``.
-    """
+    """Per-model breakdown for the whole server, from the usage ledger:
+    every call to each model (not only chat replies), with what kind of
+    figure its cost is. Fleet-wide only: there is no per-user version."""
     _analytics_scope(user)
     return await aggregates.by_model(db, start=_window_start(days))
+
+
+@router.get(
+    "/analytics/by-source",
+    response_model=list[AnalyticsSourceRow],
+)
+async def analytics_by_source(
+    days: int = Query(default=30, ge=1, le=180),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[AnalyticsSourceRow]:
+    """Per-feature totals for the whole server (chat, helper agents,
+    memory, embeddings, search…). Fleet-wide only, totals only."""
+    _analytics_scope(user)
+    return await aggregates.by_source(db, start=_window_start(days))
 
 
 # --------------------------------------------------------------------

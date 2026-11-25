@@ -288,6 +288,11 @@ async def _process(db: AsyncSession, attachment_id: uuid.UUID, *, transcribe: bo
     if not src.is_file():
         return "gone"
     note_id, file_id = att.note_id, file.id
+    # The transcription is recorded against the recording's owner (a
+    # worker job has no signed-in user).
+    from app.billing.usage_context import bill_fallback_to
+
+    bill_fallback_to(file.user_id)
 
     # 1–2: playback copy, length and waveform (cheap; saved straight away).
     try:

@@ -71,6 +71,8 @@ class AdminUserResponse(BaseModel):
     storage_cap_bytes: int | None = None
     daily_token_budget: int | None = None
     monthly_token_budget: int | None = None
+    # Monthly dollar limit in USD micros (NULL = the server default).
+    monthly_cost_budget_micros: int | None = None
 
     # ----- Storage, for the Users list -----
     # A total and the limit that applies (theirs, else the app's; NULL =
@@ -108,6 +110,9 @@ class AdminUserUsageResponse(BaseModel):
     storage_used_bytes: int
     storage_cap_bytes: int | None
     history: list[AdminUserUsageDay]
+    # This month's cost (USD micros) and the dollar limit, if one is set.
+    monthly_cost_micros: int = 0
+    monthly_cost_cap_micros: int | None = None
 
 
 class AuthEventResponse(BaseModel):
@@ -188,6 +193,14 @@ class AppSettingsResponse(BaseModel):
     max_upload_bytes_large: int | None = None
     default_daily_token_budget: int | None = None
     default_monthly_token_budget: int | None = None
+    # Monthly dollar limit (USD micros) for anyone without their own.
+    default_monthly_cost_budget_micros: int | None = None
+    # Costs are kept in USD; these add a second, clearly approximate figure
+    # in another currency at a rate the admin sets (1 USD = rate). Both
+    # null = USD only.
+    display_currency: str | None = None
+    display_currency_rate: float | None = None
+    usage_ledger_since: datetime | None = None
 
     # ----- Public origins (CORS allow-list, wizard-driven) -----
     # The fully-qualified origins the operator wants the API to
@@ -303,6 +316,9 @@ class AppSettingsUpdate(BaseModel):
     max_upload_bytes_large: int | None = Field(default=None, ge=1)
     default_daily_token_budget: int | None = Field(default=None, ge=0)
     default_monthly_token_budget: int | None = Field(default=None, ge=0)
+    default_monthly_cost_budget_micros: int | None = Field(default=None, ge=0)
+    display_currency: str | None = Field(default=None, min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    display_currency_rate: float | None = Field(default=None, gt=0, le=1_000_000)
 
     # ----- Public origins (CORS allow-list) -----
     # Set from the first-run wizard's "Public URL" step and editable
@@ -403,6 +419,7 @@ class AdminUserCreate(BaseModel):
     storage_cap_bytes: int | None = Field(default=None, ge=0)
     daily_token_budget: int | None = Field(default=None, ge=0)
     monthly_token_budget: int | None = Field(default=None, ge=0)
+    monthly_cost_budget_micros: int | None = Field(default=None, ge=0)
     # Capability toggles from the create dialog — previously dropped on the
     # floor, so a user meant to be locked down got everything (R-260).
     can_generate_images: bool | None = None
@@ -467,6 +484,7 @@ class AdminUserUpdate(BaseModel):
     storage_cap_bytes: int | None = Field(default=None, ge=0)
     daily_token_budget: int | None = Field(default=None, ge=0)
     monthly_token_budget: int | None = Field(default=None, ge=0)
+    monthly_cost_budget_micros: int | None = Field(default=None, ge=0)
 
 
 class AdminModelOption(BaseModel):
@@ -519,6 +537,23 @@ class AnalyticsSummary(BaseModel):
     cost_usd_today: float
     cost_usd_window: float
 
+    # What the cost figure is made of (see ``billing.pricing``). The part
+    # of ``cost_usd_window`` that is an estimate from the price table (the
+    # rest was reported by the provider), and how many calls had no known
+    # cost: those add nothing to the figure, so it is a floor, not a total.
+    estimated_cost_usd_window: float = 0.0
+    unknown_cost_calls_window: int = 0
+    embedding_tokens_window: int = 0
+    # Calls made for no one (background work with no owner): kept in the
+    # ledger, in nobody's totals.
+    unattributed_calls_window: int = 0
+    unattributed_cost_usd_window: float = 0.0
+    # When per-call recording started; earlier days hold provider-reported
+    # dollars only. And the admin-set second currency (1 USD = rate), if any.
+    ledger_since: datetime | None = None
+    display_currency: str | None = None
+    display_currency_rate: float | None = None
+
 
 class AnalyticsTimeseriesPoint(BaseModel):
     """One row per day for the headline trend chart."""
@@ -528,6 +563,9 @@ class AnalyticsTimeseriesPoint(BaseModel):
     prompt_tokens: int
     completion_tokens: int
     cost_usd: float
+    estimated_cost_usd: float = 0.0
+    unknown_cost_calls: int = 0
+    embedding_tokens: int = 0
 
 
 class AnalyticsUserRow(BaseModel):
@@ -541,6 +579,8 @@ class AnalyticsUserRow(BaseModel):
     completion_tokens_window: int
     cost_usd_window: float
     last_active_at: datetime | None
+    estimated_cost_usd_window: float = 0.0
+    unknown_cost_calls_window: int = 0
 
 
 class AnalyticsModelRow(BaseModel):
@@ -553,6 +593,28 @@ class AnalyticsModelRow(BaseModel):
     prompt_tokens_window: int
     completion_tokens_window: int
     cost_usd_window: float
+    # Every call to the model in the window (chat replies and everything
+    # else), from the usage ledger.
+    calls_window: int = 0
+    # "reported" (the provider's own figure), "estimated" (some or all of
+    # it worked out from the price table), "free", or "unknown" (no price:
+    # the cost is not known, which is not the same as zero).
+    cost_kind: Literal["reported", "estimated", "free", "unknown"] = "reported"
+    estimated_cost_usd_window: float = 0.0
+    unknown_cost_calls_window: int = 0
+
+
+class AnalyticsSourceRow(BaseModel):
+    """Per-feature roll-up (chat, helper agents, memory, embeddings…)."""
+
+    source: str
+    calls_window: int
+    prompt_tokens_window: int
+    completion_tokens_window: int
+    cost_usd_window: float
+    cost_kind: Literal["reported", "estimated", "free", "unknown"] = "reported"
+    estimated_cost_usd_window: float = 0.0
+    unknown_cost_calls_window: int = 0
 
 
 # --------------------------------------------------------------------

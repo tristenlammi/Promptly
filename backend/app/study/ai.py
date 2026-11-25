@@ -101,6 +101,7 @@ async def raw_call(t: Teacher, call: str, *, system: str, messages: list[dict[st
         parts: list[str] = []
         async with asyncio.timeout(patience):
             async for token in model_router.stream_chat(
+                source="study", bill_to=t.user.id,
                 provider=t.provider, model_id=t.model_id, messages=msgs, system=system,
                 temperature=temperature, max_tokens=room, reasoning_effort=reasoning,
             ):

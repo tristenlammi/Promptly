@@ -146,6 +146,7 @@ async def enhance_prompt(
     async def _collect(reasoning: str | None) -> str:
         parts: list[str] = []
         async for token in model_router.stream_chat(
+            source="enhance",
             provider=provider,
             model_id=model_id,
             messages=messages,

@@ -12,6 +12,7 @@ want connecting straight to ``http://localhost:6379``.
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -573,6 +574,10 @@ async def _search_openrouter(
         data = resp.json()
     except ValueError as e:
         raise SearchError("OpenRouter returned non-JSON") from e
+    # This search is a model call: keep its usage (tokens and OpenRouter's
+    # own cost figure) for the usage ledger.
+    if isinstance(data.get("usage"), dict):
+        usage_slot.set({**data["usage"], "model": model})
 
     out: list[SearchResult] = []
     seen: set[str] = set()
@@ -722,6 +727,7 @@ async def tavily_extract(provider: SearchProvider, url: str) -> str | None:
         if not resp.is_success:
             return None
         data = resp.json()
+        _record_search(provider, None, unit="fetches")
     except (SearchError, ValueError):
         return None
     results = data.get("results") if isinstance(data, dict) else None
@@ -766,12 +772,51 @@ async def ollama_web_fetch(provider: SearchProvider, url: str) -> str | None:
         if not resp.is_success:
             return None
         data = resp.json()
+        _record_search(provider, None, unit="fetches")
     except (SearchError, ValueError):
         return None
     if not isinstance(data, dict):
         return None
     text = str(data.get("content") or "").strip()
     return text or None
+
+
+# What the adapter that just ran learned about its own cost (OpenRouter's
+# search is a chat completion with a usage block). Per task, so parallel
+# searches don't mix.
+usage_slot: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "promptly_search_usage", default=None
+)
+
+# Search engines that run on this server: no bill per search.
+_FREE_SEARCH_TYPES = frozenset({"searxng"})
+
+
+def _record_search(provider: SearchProvider, usage: dict[str, Any] | None, *, unit: str = "searches") -> None:
+    """One usage-ledger row for a search that reached its provider (in the
+    background). Never the query. Cost: the provider's own figure when it
+    sends one (OpenRouter), free for the bundled SearXNG, otherwise unknown
+    (Brave, Tavily, Google and Ollama bill by plan, not per reply)."""
+    try:
+        from app.billing import ledger
+        from app.billing.usage_context import payer
+
+        usage = usage or {}
+        cost = usage.get("cost")
+        ledger.record_call_soon(
+            user_id=payer(),
+            source="search",
+            provider_type=str(provider.type)[:32],
+            model_id=usage.get("model"),
+            input_tokens=usage.get("prompt_tokens"),
+            output_tokens=usage.get("completion_tokens"),
+            reported_cost_usd=float(cost) if isinstance(cost, (int, float)) else None,
+            quantity=1,
+            unit=unit,
+            free=provider.type in _FREE_SEARCH_TYPES,
+        )
+    except Exception:  # noqa: BLE001 — metering must never fail a search
+        logger.exception("Recording search usage failed")
 
 
 async def run_search(
@@ -791,7 +836,9 @@ async def run_search(
     n = _result_count(provider, count)
     # Not the query: it's what someone is looking for (admin privacy).
     logger.info("Running search via %s (provider=%s) n=%d", provider.type, provider.name, n)
+    usage_slot.set(None)
     raw = await adapter(provider, query, n)
+    _record_search(provider, usage_slot.get())
     deduped = _dedupe_results(raw)
     if len(deduped) != len(raw):
         logger.debug(

@@ -76,7 +76,8 @@ async def _find_candidates(
     sql = text(
         f"""
         SELECT m.id AS id, m.conversation_id AS conversation_id,
-               m.content AS content
+               m.content AS content,
+               (SELECT c.user_id FROM conversations c WHERE c.id = m.conversation_id) AS owner_id
         FROM messages m
         LEFT JOIN message_embeddings e ON e.message_id = m.id
         WHERE m.role IN ('user', 'assistant')
@@ -199,6 +200,8 @@ async def _index_batch(db, cfg: EmbeddingConfig, since: datetime | None = None) 
                 model_id=cfg.model_id,
                 texts=[t for _, t in embeddable],
                 dimensions=cfg.dim,
+                # Recorded against each chat's owner (a batch mixes people).
+                bill_to=[c.get("owner_id") for c, _ in embeddable],
             )
             if len(got) == len(embeddable):
                 vectors = list(got)

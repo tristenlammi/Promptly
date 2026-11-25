@@ -64,7 +64,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
 import logging
+import uuid
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any, Union
@@ -341,6 +343,127 @@ class UsageEvent:
     # assistant message + folds it into the daily rollup so admins can
     # see real spend without round-tripping a price table.
     cost_usd: float | None = None
+    # The part of ``prompt_tokens`` read from the provider's prompt cache
+    # and the part of ``completion_tokens`` spent thinking, when the
+    # provider says (``None`` otherwise). They are priced differently, so
+    # the usage ledger keeps them.
+    cached_tokens: int | None = None
+    reasoning_tokens: int | None = None
+
+
+def _detail(usage: Any, block: str, *names: str) -> int | None:
+    """One count out of a usage block's ``*_details`` sub-object, which the
+    SDK hands over as a model, a dict, or not at all."""
+    details = getattr(usage, block, None)
+    if details is None:
+        extra = getattr(usage, "model_extra", None) or {}
+        details = extra.get(block)
+    for name in names:
+        value = details.get(name) if isinstance(details, dict) else getattr(details, name, None)
+        if value is not None:
+            return _safe_int(value)
+    return None
+
+
+def _reported_cost(usage: Any) -> float | None:
+    """The cost a provider sent with a reply, or None.
+
+    OpenRouter reports ``usage.cost`` on every completion ("the total
+    amount charged to your account", in credits, which are US dollars).
+    Direct OpenAI / Anthropic send none, so this stays None for them and
+    the ledger estimates from the price table.
+
+    With the owner's own provider key behind OpenRouter (BYOK), ``cost`` is
+    only what OpenRouter itself charged; what the upstream provider charged
+    is in ``cost_details.upstream_inference_cost`` ("the actual cost
+    charged by the upstream AI provider", OpenRouter usage-accounting
+    docs). The two are added when the reply is marked ``is_byok``, so a
+    BYOK reply isn't recorded at a twentieth of its real cost. OpenRouter's
+    docs don't spell the BYOK case out, so this is a best reading of them.
+    """
+    cost = _safe_float(getattr(usage, "cost", None))
+    if cost is None:
+        return None
+    extra = getattr(usage, "model_extra", None) or {}
+    byok = getattr(usage, "is_byok", None)
+    if byok is None:
+        byok = extra.get("is_byok")
+    if byok is True:
+        details = getattr(usage, "cost_details", None)
+        if details is None:
+            details = extra.get("cost_details")
+        upstream = (
+            details.get("upstream_inference_cost")
+            if isinstance(details, dict)
+            else getattr(details, "upstream_inference_cost", None)
+        )
+        upstream = _safe_float(upstream)
+        if upstream is not None and upstream > 0:
+            cost += upstream
+    return cost
+
+
+def _usage_event(usage: Any) -> "UsageEvent":
+    """A provider's ``usage`` block as a ``UsageEvent``.
+
+    Cached input: OpenAI-style ``prompt_tokens_details.cached_tokens``;
+    DeepSeek puts ``prompt_cache_hit_tokens`` on the block itself.
+    Reasoning: ``completion_tokens_details.reasoning_tokens``.
+    """
+    cached = _detail(usage, "prompt_tokens_details", "cached_tokens")
+    if cached is None:
+        top = getattr(usage, "prompt_cache_hit_tokens", None)
+        if top is None:
+            top = (getattr(usage, "model_extra", None) or {}).get("prompt_cache_hit_tokens")
+        cached = _safe_int(top)
+    return UsageEvent(
+        prompt_tokens=_safe_int(getattr(usage, "prompt_tokens", None)),
+        completion_tokens=_safe_int(getattr(usage, "completion_tokens", None)),
+        total_tokens=_safe_int(getattr(usage, "total_tokens", None)),
+        cost_usd=_reported_cost(usage),
+        cached_tokens=cached,
+        reasoning_tokens=_detail(usage, "completion_tokens_details", "reasoning_tokens"),
+    )
+
+
+def _approx_tokens(chars: int) -> int:
+    """About four characters to a token: only for a call the provider sent
+    no usage for (a stream cut short), and marked as a guess."""
+    return (max(0, chars) + 3) // 4
+
+
+def _prompt_chars(messages: Any, system: str | None, tools: Any) -> int:
+    """How much text a request carried, for the same guess. Images are
+    skipped (their bytes say nothing about their token count)."""
+
+    def _content(c: Any) -> int:
+        if isinstance(c, str):
+            return len(c)
+        if isinstance(c, list):
+            total = 0
+            for part in c:
+                if isinstance(part, TextPart):
+                    total += len(part.text or "")
+                elif isinstance(part, dict) and part.get("type") == "text":
+                    total += len(str(part.get("text") or ""))
+            return total
+        return 0
+
+    total = len(system or "")
+    for m in messages or []:
+        if isinstance(m, dict):
+            total += _content(m.get("content"))
+            for tc in m.get("tool_calls") or []:
+                fn = (tc or {}).get("function") or {}
+                total += len(str(fn.get("name") or "")) + len(str(fn.get("arguments") or ""))
+        else:
+            total += _content(getattr(m, "content", None))
+    if tools:
+        try:
+            total += len(json.dumps(tools))
+        except (TypeError, ValueError):
+            pass
+    return total
 
 
 StreamEvent = Union[
@@ -1059,36 +1182,14 @@ def _client_for(provider: ModelProvider) -> AsyncOpenAI:
 _PROVIDER_TIMEOUT = httpx.Timeout(connect=10.0, read=300.0, write=60.0, pool=10.0)
 
 
-def _bill_side_call(ev: "UsageEvent") -> None:
-    """Record a utility call's usage against the user the work is for, in
-    the background with its own session (R-276)."""
-    from app.billing.usage_context import billed_user
+def _who_pays(bill_to: uuid.UUID | None) -> uuid.UUID | None:
+    """The person a call is recorded against: the one the caller named,
+    else the one the request (or job) is for (``billing.usage_context``)."""
+    if bill_to is not None:
+        return bill_to
+    from app.billing.usage_context import payer
 
-    user_id = billed_user()
-    if user_id is None:
-        return
-
-    async def _record() -> None:
-        from app.billing.usage import record_usage
-        from app.database import SessionLocal
-
-        try:
-            async with SessionLocal() as db:
-                await record_usage(
-                    db,
-                    user_id=user_id,
-                    prompt_tokens=ev.prompt_tokens,
-                    completion_tokens=ev.completion_tokens,
-                    cost_usd=ev.cost_usd,
-                    count_message=False,
-                )
-                await db.commit()
-        except Exception:  # noqa: BLE001 — metering must never break a call
-            logger.exception("Recording side-call usage failed for user=%s", user_id)
-
-    from app.background import spawn
-
-    spawn(_record(), name=f"bill-side-call-{user_id}")
+    return payer()
 
 
 async def _fill_ollama_context_windows(
@@ -1149,8 +1250,136 @@ class ModelRouter:
         tool_choice: str | dict[str, Any] | None = None,
         include_usage: bool = False,
         reasoning_effort: str | None = None,
+        source: str = "other",
+        bill_to: uuid.UUID | None = None,
+        count_message: bool = False,
+        project_id: uuid.UUID | None = None,
+        reservation_id: uuid.UUID | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
-        """Stream a chat completion as structured events.
+        """Stream a chat completion as structured events, and record it.
+
+        Every chat-style model call in the app comes through here, and this
+        is where each one is written to the usage ledger
+        (``billing.ledger.record_call``): exactly one row per call that
+        reached the provider, whoever the caller is and whether or not it
+        looks at usage itself. Callers never record usage on their own.
+
+        * ``source`` — the feature making the call (``billing.ledger.SOURCES``).
+        * ``bill_to`` — who pays; defaults to the person the request or job
+          is for (``billing.usage_context``).
+        * ``count_message`` — True on the first call of a chat turn.
+        * ``project_id`` / ``reservation_id`` — for Projects and for calls
+          made under a budget hold (``billing.budget``).
+
+        The provider is always asked for usage. ``include_usage`` only says
+        whether the caller wants to see it: when True, ONE ``UsageEvent`` is
+        yielded, after everything else (a provider that repeats a running
+        total on several chunks is not counted twice). If the stream is cut
+        short before usage arrives (Stop, a dropped connection), the tokens
+        are estimated from the length of the text and the row is marked as
+        an estimate. A call that failed before the provider sent anything
+        is not recorded: nothing was used.
+
+        See :meth:`_provider_stream` for the wire behaviour.
+        """
+        user_id = _who_pays(bill_to)
+        last_usage: UsageEvent | None = None
+        out_chars = 0
+        started = False
+        completed = False
+
+        def _row() -> dict[str, Any] | None:
+            if not started and last_usage is None:
+                return None
+            guessed = last_usage is None or (
+                last_usage.prompt_tokens is None and last_usage.completion_tokens is None
+            )
+            if guessed:
+                inp = _approx_tokens(_prompt_chars(messages, system, tools))
+                out = _approx_tokens(out_chars)
+            else:
+                inp = last_usage.prompt_tokens or 0
+                out = last_usage.completion_tokens or 0
+            return dict(
+                user_id=user_id,
+                source=source,
+                provider_id=getattr(provider, "id", None),
+                provider_type=getattr(provider, "type", None),
+                model_id=model_id,
+                input_tokens=inp,
+                output_tokens=out,
+                cached_tokens=None if guessed else last_usage.cached_tokens,
+                reasoning_tokens=None if guessed else last_usage.reasoning_tokens,
+                reported_cost_usd=None if last_usage is None else last_usage.cost_usd,
+                tokens_estimated=guessed,
+                count_message=count_message,
+                project_id=project_id,
+                reservation_id=reservation_id,
+            )
+
+        from app.billing import ledger
+
+        inner = self._provider_stream(
+            provider=provider,
+            model_id=model_id,
+            messages=messages,
+            system=system,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            tools=tools,
+            tool_choice=tool_choice,
+            include_usage=True,
+            reasoning_effort=reasoning_effort,
+        )
+        try:
+            async for ev in inner:
+                if isinstance(ev, UsageEvent):
+                    last_usage = ev
+                    continue
+                started = True
+                if isinstance(ev, (TextDelta, ReasoningDelta)):
+                    out_chars += len(ev.text or "")
+                elif isinstance(ev, ToolCallDelta):
+                    out_chars += len(ev.name or "") + len(ev.arguments or "")
+                yield ev
+            completed = True
+        finally:
+            if not completed:
+                # Stopped, dropped or failed part-way: we may be inside a
+                # cancellation, so don't wait on the database here.
+                row = _row()
+                if row is not None:
+                    ledger.record_call_soon(**row)
+                # Hang up on the provider now rather than when the garbage
+                # collector gets round to it.
+                try:
+                    await inner.aclose()
+                except BaseException:  # noqa: BLE001 — already on the way out
+                    pass
+        row = _row()
+        if row is not None:
+            await ledger.record_call_safely(**row)
+        if include_usage and last_usage is not None:
+            yield last_usage
+
+    async def _provider_stream(
+        self,
+        *,
+        provider: ModelProvider,
+        model_id: str,
+        messages: list[ChatMessage] | list[dict[str, Any]],
+        system: str | None = None,
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        include_usage: bool = False,
+        reasoning_effort: str | None = None,
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """The provider call itself: one streamed chat completion.
+
+        Not called directly by features: :meth:`stream_chat_events` wraps it
+        and records the usage.
 
         This is the modern entrypoint that the chat router uses to drive
         the tool-calling loop. Unlike :meth:`stream_chat`, it surfaces
@@ -1358,24 +1587,7 @@ class ModelRouter:
                 if include_usage:
                     usage = getattr(chunk, "usage", None)
                     if usage is not None:
-                        # OpenRouter reports ``usage.cost`` on every
-                        # streamed completion (USD, float). Direct
-                        # OpenAI / Anthropic don't, so this stays None
-                        # for them and the surface degrades gracefully.
-                        yield UsageEvent(
-                            prompt_tokens=_safe_int(
-                                getattr(usage, "prompt_tokens", None)
-                            ),
-                            completion_tokens=_safe_int(
-                                getattr(usage, "completion_tokens", None)
-                            ),
-                            total_tokens=_safe_int(
-                                getattr(usage, "total_tokens", None)
-                            ),
-                            cost_usd=_safe_float(
-                                getattr(usage, "cost", None)
-                            ),
-                        )
+                        yield _usage_event(usage)
                 if not chunk.choices:
                     continue
                 choice = chunk.choices[0]
@@ -1445,14 +1657,16 @@ class ModelRouter:
         max_tokens: int | None = 4096,
         usage_out: dict[str, Any] | None = None,
         reasoning_effort: str | None = None,
-        bill: bool = True,
+        source: str = "other",
+        bill_to: uuid.UUID | None = None,
+        project_id: uuid.UUID | None = None,
     ) -> AsyncGenerator[str, None]:
         """Yield content tokens from the provider's streaming endpoint.
 
         Utility calls (titles, memory, captions, compaction, Ask…) are
-        charged to the user the request is for — see
-        ``app.billing.usage_context``. ``bill=False`` when the caller
-        records the usage itself.
+        recorded in the usage ledger by :meth:`stream_chat_events`, under
+        ``source``, against ``bill_to`` or (by default) the user the
+        request is for — see ``app.billing.usage_context``.
 
         Backwards-compatible wrapper around :meth:`stream_chat_events` so
         the titler / search distiller keep their text-only
@@ -1465,7 +1679,6 @@ class ModelRouter:
         thinking-capable model doesn't burn the whole budget reasoning
         about a two-word label.
         """
-        seen_usage: UsageEvent | None = None
         async for ev in self.stream_chat_events(
             provider=provider,
             model_id=model_id,
@@ -1475,11 +1688,13 @@ class ModelRouter:
             max_tokens=max_tokens,
             include_usage=True,
             reasoning_effort=reasoning_effort,
+            source=source,
+            bill_to=bill_to,
+            project_id=project_id,
         ):
             if isinstance(ev, TextDelta):
                 yield ev.text
             elif isinstance(ev, UsageEvent):
-                seen_usage = ev
                 if usage_out is not None:
                     if ev.prompt_tokens is not None:
                         usage_out["prompt_tokens"] = ev.prompt_tokens
@@ -1487,8 +1702,8 @@ class ModelRouter:
                         usage_out["completion_tokens"] = ev.completion_tokens
                     if ev.total_tokens is not None:
                         usage_out["total_tokens"] = ev.total_tokens
-        if bill and seen_usage is not None:
-            _bill_side_call(seen_usage)
+                    if ev.cost_usd is not None:
+                        usage_out["cost_usd"] = ev.cost_usd
             # ToolCallDelta / FinishEvent are intentionally swallowed:
             # legacy callers don't pass tools and don't care about the
             # finish reason. If a misconfigured provider ever emits a
@@ -1496,6 +1711,49 @@ class ModelRouter:
             # is harmless to discard.
 
     async def generate_image(
+        self,
+        *,
+        provider: ModelProvider,
+        model_id: str,
+        prompt: str,
+        source_image: tuple[bytes, str] | None = None,
+        modalities: list[str] | None = None,
+        use_images_api: bool = False,
+        timeout: float = 120.0,
+        bill_to: uuid.UUID | None = None,
+        project_id: uuid.UUID | None = None,
+    ) -> "GeneratedImage":
+        """Generate (or edit) an image, and record it in the usage ledger
+        (one row, source ``image``; the cost is the provider's own figure
+        when it sends one, otherwise an estimate or "unknown" like any
+        other call). See :meth:`_generate_image_raw`."""
+        result = await self._generate_image_raw(
+            provider=provider,
+            model_id=model_id,
+            prompt=prompt,
+            source_image=source_image,
+            modalities=modalities,
+            use_images_api=use_images_api,
+            timeout=timeout,
+        )
+        from app.billing import ledger
+
+        await ledger.record_call_safely(
+            user_id=_who_pays(bill_to),
+            source="image",
+            provider_id=getattr(provider, "id", None),
+            provider_type=getattr(provider, "type", None),
+            model_id=model_id,
+            input_tokens=result.prompt_tokens,
+            output_tokens=result.completion_tokens,
+            reported_cost_usd=result.cost_usd,
+            quantity=1,
+            unit="images",
+            project_id=project_id,
+        )
+        return result
+
+    async def _generate_image_raw(
         self,
         *,
         provider: ModelProvider,

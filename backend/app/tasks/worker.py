@@ -259,6 +259,15 @@ run_import_job.__name__ = RUN_IMPORT
 transcribe_note_audio_job.__name__ = NOTE_AUDIO
 
 
+async def refresh_model_prices(ctx) -> dict[str, int]:
+    """Once a day: re-read each enabled provider's model list and copy its
+    prices into the price table, so cost estimates don't go stale
+    (app/billing/pricing.py). Manual prices are never touched."""
+    from app.billing.pricing import refresh_all_catalog_prices
+
+    return await refresh_all_catalog_prices()
+
+
 async def memory_capture_sweep(ctx) -> dict[str, int]:
     from app.memory.capture import sweep
 
@@ -490,6 +499,8 @@ class WorkerSettings:
         cron(memory_capture_sweep, minute=set(range(0, 60, 5)), run_at_startup=False, unique=True, timeout=1800),
         cron(memory_nightly, hour=3, minute=5, run_at_startup=False, unique=True, timeout=3600),
         cron(memory_learning, hour=4, minute=5, run_at_startup=False, unique=True, timeout=3600),
+        # Model prices for cost estimates, from the providers' own lists.
+        cron(refresh_model_prices, hour=5, minute=10, run_at_startup=False, unique=True, timeout=600),
         # 02:00 nightly database dump, then 03:30 storage housekeeping, so
         # anything purged today is still in last night's dump.
         cron(nightly_backup, hour=2, minute=0, run_at_startup=False, unique=True),

@@ -155,7 +155,7 @@ async def answer(ask_id: uuid.UUID) -> uuid.UUID | None:
             else:
                 system, messages = await build(db, room, ask, asker)
                 try:
-                    text = await complete(provider, model_id, system=system, messages=messages, max_tokens=1200, temperature=0.4, timeout=90.0, user=asker)
+                    text = await complete(provider, model_id, source="rooms", system=system, messages=messages, max_tokens=1200, temperature=0.4, timeout=90.0, user=asker)
                 except Exception as e:  # noqa: BLE001
                     logger.info("@promptly failed in %s: %s", room.id, e)
                     text = f"@{asker.username} Sorry — the model didn't answer ({getattr(e, 'detail', 'error')})."

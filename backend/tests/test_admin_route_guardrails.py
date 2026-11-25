@@ -62,7 +62,13 @@ ADMIN_ROUTES: dict[str, str] = {
     "DELETE /api/admin/groups/{group_id}": "account",
     "PUT /api/admin/groups/{group_id}/members": "account",
     # --- usage and analytics
-    "GET /api/admin/analytics/by-model": "counts",
+    "GET /api/admin/analytics/by-model": "counts",  # server-wide, from the usage ledger; no per-user version
+    "GET /api/admin/analytics/by-source": "counts",  # server-wide totals per feature
+    # The price table behind cost estimates, with server-wide call counts per model.
+    "GET /api/admin/usage/prices": "config",
+    "PUT /api/admin/usage/prices": "config",
+    "DELETE /api/admin/usage/prices/{provider_id}/{model_id:path}": "config",
+    "POST /api/admin/usage/prices/refresh": "config",
     "GET /api/admin/analytics/summary": "counts",
     "GET /api/admin/analytics/timeseries": "counts",
     "GET /api/admin/analytics/users": "counts",

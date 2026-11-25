@@ -144,7 +144,12 @@ async def index_some(db: AsyncSession) -> int:
     if not rows:
         await db.commit()
         return 0
-    found = await embed_texts(provider=cfg.provider, model_id=cfg.model, texts=[_as_text(m) for m in rows], dimensions=cfg.dim)
+    # Recorded against each message's account owner (a batch mixes people).
+    owner_of = dict((await db.execute(text("SELECT id, user_id FROM mail_accounts"))).all())
+    found = await embed_texts(
+        provider=cfg.provider, model_id=cfg.model, texts=[_as_text(m) for m in rows], dimensions=cfg.dim,
+        bill_to=[owner_of.get(m.account_id) for m in rows],
+    )
     column = f"embedding_{cfg.dim}"
     for m, vector in zip(rows, found, strict=True):
         await db.execute(text(

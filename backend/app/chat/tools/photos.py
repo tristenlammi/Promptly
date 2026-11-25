@@ -266,6 +266,7 @@ async def _ask(vision: Any, preview: bytes, question: str, db: Any) -> tuple[str
     msg = ChatMessage(role="user", content=[TextPart(text=f"Question: {question}"), ImagePart(url=url)])
     async with asyncio.timeout(60):
         reply = "".join([t async for t in model_router.stream_chat(
+            source="photos",
             provider=provider, model_id=model_id, messages=[msg], system=_INSPECT_SYSTEM, temperature=0.0, max_tokens=120,
         )])
     m = re.search(r"\{.*\}", reply, re.S)

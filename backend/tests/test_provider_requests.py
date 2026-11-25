@@ -145,15 +145,14 @@ async def test_side_calls_count_towards_the_users_usage(db, user, monkeypatch):
         yield prov.TextDelta(text="A title")
         yield prov.UsageEvent(prompt_tokens=120, completion_tokens=8, cost_usd=0.0001)
 
-    monkeypatch.setattr(prov.model_router, "stream_chat_events", _events)
+    # The provider call itself is stubbed; the router around it does the recording.
+    monkeypatch.setattr(prov.model_router, "_provider_stream", _events)
     p = ModelProvider(name="x", type="openai", base_url=None, api_key=None, models=[])
     bill_usage_to(user.id)
 
-    out = [t async for t in prov.model_router.stream_chat(provider=p, model_id="m", messages=[])]
+    out = [t async for t in prov.model_router.stream_chat(provider=p, model_id="m", messages=[], source="title")]
     assert out == ["A title"]
-    # A caller that records usage itself opts out.
-    [t async for t in prov.model_router.stream_chat(provider=p, model_id="m", messages=[], bill=False)]
-    await asyncio.sleep(0.3)
+    await asyncio.sleep(0)
 
     rows = list((await db.execute(select(UsageDaily).where(UsageDaily.user_id == user.id))).scalars())
     assert sum(r.prompt_tokens for r in rows) == 120

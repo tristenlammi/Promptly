@@ -84,6 +84,7 @@ async def edit_artifact(
 
     chunks: list[str] = []
     async for token in model_router.stream_chat(
+        source="artifact",
         provider=provider,
         model_id=model_id,
         messages=[ChatMessage(role="user", content=user_msg)],

@@ -42,7 +42,7 @@ from app.auth.audit import (
 )
 from app.auth.deps import get_current_user
 from app.auth.models import User
-from app.billing.usage import check_budget, maybe_alert_admins, record_usage
+from app.billing.usage import check_budget, maybe_alert_admins
 from app.chat.models import (
     ChatFolder,
     CompareGroup,
@@ -1759,7 +1759,7 @@ async def send_message(
 ) -> SendMessageResponse:
     await _enforce_send_quotas(request, user, db)
     # Single-owner chats: a workspace collaborator can read this thread
-    # but only its creator sends into it. ``record_usage`` keys on the
+    # but only its creator sends into it. The usage ledger keys on the
     # sender, so the owner always pays for their own chat.
     conv, role = await get_accessible_conversation(conversation_id, user, db)
     _require_chat_owner(role)
@@ -6433,17 +6433,8 @@ async def _stream_generator(
                     leaf_id = msg.id
                 conv_row.active_leaf_message_id = leaf_id
                 conv_row.updated_at = datetime.now(timezone.utc)
-                # What it cost is real whether or not it finished.
-                try:
-                    await record_usage(
-                        fdb,
-                        user_id=user.id,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        cost_usd=cost_usd,
-                    )
-                except Exception:  # noqa: BLE001 — billing must never block the save
-                    logger.exception("Failed to record usage for partial reply %s", stream_id)
+                # What it cost is already in the usage ledger: the model
+                # router records each call as it ends, finished or not.
                 await fdb.commit()
             saved_reply["id"] = leaf_id
             logger.info(
@@ -6592,6 +6583,11 @@ async def _stream_generator(
                     tools=hop_tools,
                     tool_choice=hop_tool_choice,
                     include_usage=True,
+                    # Each hop is its own row in the usage ledger, written by
+                    # the model router; the first one counts the message.
+                    source="chat",
+                    bill_to=user.id,
+                    count_message=hop == 0,
                     # ``.get`` so stream contexts written by older
                     # backend builds (the Redis TTL is 60s, but
                     # there's a window during deploy where pre-update
@@ -7006,6 +7002,8 @@ async def _stream_generator(
                     max_tokens=ctx["max_tokens"],
                     tools=None,
                     include_usage=False,
+                    source="chat_retry",
+                    bill_to=user.id,
                     reasoning_effort=ctx.get("reasoning_effort"),
                 ):
                     if isinstance(ev, TextDelta):
@@ -7183,22 +7181,11 @@ async def _stream_generator(
             conv.active_leaf_message_id = assistant.id
             conv.updated_at = datetime.now(timezone.utc)
 
-        # Fold this turn's tokens into ``usage_daily`` in the *same*
-        # transaction as the assistant message — either both land or
-        # neither does, so the budget view never disagrees with what
-        # the chat actually shows.
-        try:
-            await record_usage(
-                db,
-                user_id=user.id,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                cost_usd=cost_usd,
-            )
-        except Exception:  # noqa: BLE001 — billing must never break the response
-            logger.exception(
-                "Failed to record usage for stream=%s user=%s", stream_id, user.id
-            )
+        # Usage is NOT recorded here any more. Every model call of this
+        # turn (each hop, the retry pass, helper agents, image generation)
+        # wrote its own row to the usage ledger as it ended, through the
+        # one recording function, so the money is counted even when this
+        # message never lands (the chat was deleted mid-reply).
 
         # Marked before the commit, not after: a Stop landing while the
         # commit is in flight saw the reply in the database but not the mark,

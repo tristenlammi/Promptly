@@ -214,6 +214,10 @@ async def run_agent(
                     tools=hop_tools,
                     tool_choice=None,
                     include_usage=True,
+                    # Each hop is its own usage-ledger row (tokens as well as
+                    # cost: the tokens used to be dropped here).
+                    source="agent",
+                    bill_to=user_id,
                 ):
                     if isinstance(ev, TextDelta):
                         hop_text_parts.append(ev.text)

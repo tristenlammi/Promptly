@@ -118,7 +118,7 @@ async def _for_user(db, user: User, choice: dict) -> int:
         else:
             try:
                 answer = await complete(
-                    provider, model_id, system=_SYSTEM,
+                    provider, model_id, source="mail_triage", system=_SYSTEM,
                     messages=[ChatMessage(role="user", content=await _prompt(db, m, own))],
                     max_tokens=120, temperature=0.0, timeout=45.0, user=user,
                 )

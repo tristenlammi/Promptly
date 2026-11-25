@@ -201,6 +201,7 @@ async def embed_memory_row(
             # vector(cfg.dim) column (e.g. qwen3-embedding-8b at 4096) must
             # be shortened here or the CAST below rejects every write.
             dimensions=cfg.dim,
+            bill_to=memory.user_id,
         )
     except Exception as exc:  # noqa: BLE001 — never break the caller
         logger.warning("memory embed failed id=%s: %s", memory.id, exc)
@@ -1071,6 +1072,7 @@ async def capture_memories(
     chunks: list[str] = []
     try:
         async for token in model_router.stream_chat(
+            source="memory", bill_to=user_id,
             provider=provider,
             model_id=model_id,
             messages=[ChatMessage(role="user", content=payload)],
@@ -1409,6 +1411,7 @@ async def consolidate_memories(db: AsyncSession, *, user_id, limit: int = MAX_ME
     )
     chunks: list[str] = []
     async for token in model_router.stream_chat(
+        source="memory", bill_to=user_id,
         provider=provider,
         model_id=model_id,
         messages=[
@@ -1556,6 +1559,7 @@ async def plan_memory_edits(
     )
     chunks: list[str] = []
     async for token in model_router.stream_chat(
+        source="memory", bill_to=user_id,
         provider=provider,
         model_id=model_id,
         messages=[

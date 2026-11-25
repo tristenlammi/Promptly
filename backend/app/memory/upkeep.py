@@ -115,6 +115,7 @@ async def refresh_profile(db: AsyncSession, user_id: uuid.UUID, *, force: bool =
     chunks: list[str] = []
     async with asyncio.timeout(MODEL_CALL_SECONDS):
         async for token in model_router.stream_chat(
+            source="memory", bill_to=user_id,
             provider=provider,
             model_id=model_id,
             messages=[ChatMessage(role="user", content=f"FACTS:\n{listing}")],

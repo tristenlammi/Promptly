@@ -66,15 +66,20 @@ async def transcribe_audio(
     backend = (settings.STT_BACKEND or "local").strip().lower()
 
     if backend == "openai":
-        return await _transcribe_openai(
+        out = await _transcribe_openai(
             data=data,
             filename=filename,
             content_type=content_type,
             language=language,
             timeout_s=timeout_s,
         )
+        # A paid cloud call, billed by the minute by the provider; there is
+        # no price for it here, so its cost is recorded as unknown.
+        _record_voice("voice_stt", provider_type="openai", model=settings.STT_OPENAI_MODEL or "whisper-1",
+                      quantity=len(data), unit="bytes", free=False)
+        return out
     # Default / unknown value → local worker.
-    return await _transcribe_local(
+    out = await _transcribe_local(
         data=data,
         filename=filename,
         content_type=content_type,
@@ -82,6 +87,24 @@ async def transcribe_audio(
         timeout_s=timeout_s,
         batch=batch,
     )
+    _record_voice("voice_stt", provider_type="local", model="whisper", quantity=len(data), unit="bytes", free=True)
+    return out
+
+
+def _record_voice(source: str, *, provider_type: str, model: str, quantity: int, unit: str, free: bool) -> None:
+    """One usage-ledger row for a speech call (in the background): how much
+    audio or text, never what was said. The bundled Whisper and Kokoro
+    containers run on this server, so they are recorded as free."""
+    try:
+        from app.billing import ledger
+        from app.billing.usage_context import payer
+
+        ledger.record_call_soon(
+            user_id=payer(), source=source, provider_type=provider_type, model_id=model,
+            quantity=quantity, unit=unit, free=free,
+        )
+    except Exception:  # noqa: BLE001 — metering must never fail a voice call
+        logger.exception("Recording voice usage failed")
 
 
 async def _transcribe_local(
@@ -183,6 +206,7 @@ async def synthesize_speech(
             f"Speech synthesis failed ({resp.status_code}).",
             status_code=502,
         )
+    _record_voice("voice_tts", provider_type="local", model="kokoro", quantity=len(text), unit="chars", free=True)
     return resp.content
 
 

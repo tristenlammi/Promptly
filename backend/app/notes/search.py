@@ -193,7 +193,7 @@ async def index_some(db: AsyncSession) -> int:
         f"AND (n.trashed_at IS NOT NULL OR n.search_text = '' OR n.owner_id IN {_OPTED_OUT})"
     ))
     rows = (await db.execute(text(
-        "SELECT n.id, n.title, n.search_text, md5(n.search_text) FROM notes n "
+        "SELECT n.id, n.title, n.search_text, md5(n.search_text), n.owner_id FROM notes n "
         "LEFT JOIN note_vectors v ON v.note_id = n.id "
         f"WHERE n.trashed_at IS NULL AND n.search_text <> '' AND n.owner_id NOT IN {_OPTED_OUT} "
         "AND (v.note_id IS NULL OR v.text_hash <> md5(n.search_text)) "
@@ -205,6 +205,7 @@ async def index_some(db: AsyncSession) -> int:
     # search_text starts with the title; embedding it once is enough.
     found = await embed_texts(
         provider=cfg.provider, model_id=cfg.model, texts=[normalise_for_embedding(r[2][:TEXT_CHARS]) for r in rows], dimensions=cfg.dim,
+        bill_to=[r[4] for r in rows],  # each note's owner (a batch mixes people)
     )
     column = f"embedding_{cfg.dim}"
     others = ", ".join(f"embedding_{d} = NULL" for d in sorted(SUPPORTED_DIMS) if d != cfg.dim)

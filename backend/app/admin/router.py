@@ -169,6 +169,7 @@ async def create_user(
         storage_cap_bytes=payload.storage_cap_bytes,
         daily_token_budget=payload.daily_token_budget,
         monthly_token_budget=payload.monthly_token_budget,
+        monthly_cost_budget_micros=payload.monthly_cost_budget_micros,
     )
     if payload.can_generate_images is not None:
         user.can_generate_images = payload.can_generate_images
@@ -558,6 +559,8 @@ async def update_user(
         target.daily_token_budget = payload.daily_token_budget
     if "monthly_token_budget" in fields:
         target.monthly_token_budget = payload.monthly_token_budget
+    if "monthly_cost_budget_micros" in fields:
+        target.monthly_cost_budget_micros = payload.monthly_cost_budget_micros
 
     if "can_generate_images" in fields and payload.can_generate_images is not None:
         target.can_generate_images = payload.can_generate_images
@@ -1203,6 +1206,8 @@ async def user_usage(
         monthly_cap=snapshot.monthly_cap,
         storage_used_bytes=storage_quota.used_bytes,
         storage_cap_bytes=storage_quota.cap_bytes,
+        monthly_cost_micros=snapshot.monthly_cost_micros,
+        monthly_cost_cap_micros=snapshot.monthly_cost_cap_micros,
         history=history,
     )
 

@@ -354,6 +354,7 @@ async def _bench_model(args: argparse.Namespace) -> dict[str, Any]:
                 system=VOICE_SYSTEM_PROMPT,
                 temperature=0.7,
                 max_tokens=VOICE_MAX_TOKENS,
+                source="bench",
             ):
                 if not isinstance(ev, TextDelta) or not ev.text:
                     continue

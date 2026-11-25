@@ -234,6 +234,7 @@ async def resolve_summary_model(db: AsyncSession, ws):
 
 async def _summarise(db: AsyncSession, ws, transcript: str) -> str:
     """One model call: transcript → structured minutes (Markdown)."""
+    from app.billing.usage_context import payer
     from app.models_config.provider import ChatMessage, model_router
 
     provider, model_id = await resolve_summary_model(db, ws)
@@ -248,6 +249,7 @@ async def _summarise(db: AsyncSession, ws, transcript: str) -> str:
     chunks: list[str] = []
     try:
         async for token in model_router.stream_chat(
+            source="meeting", bill_to=payer() or ws.user_id,
             provider=provider,
             model_id=model_id,
             messages=[
@@ -294,6 +296,11 @@ async def execute_meeting(job_id: uuid.UUID) -> None:
         job = await db.get(MeetingJob, job_id)
         if job is None or job.status not in ("pending",):
             return  # gone, or an Arq redelivery of an already-running job
+        # The transcription and the notes are recorded against whoever
+        # recorded the meeting (worker jobs have no signed-in user).
+        from app.billing.usage_context import bill_usage_to
+
+        bill_usage_to(job.user_id)
         try:
             await _execute(db, job)
         except MeetingCancelled:

@@ -33,7 +33,6 @@ from app.database import SessionLocal
 from app.files.generated import GeneratedFileError, persist_generated_file
 from app.files.generated_kinds import GeneratedKind
 from app.models_config.models import ModelProvider
-from app.billing.usage import record_usage
 from app.models_config.provider import ChatMessage, TextDelta, UsageEvent, model_router
 from app.search.service import pick_search_provider, run_search_with_failover
 
@@ -191,6 +190,7 @@ async def _decompose(
             temperature=0.3,
             max_tokens=_FAST_MAX_TOKENS,
             include_usage=True,
+            source="research",
         ):
             if isinstance(event, TextDelta):
                 chunks.append(event.text)
@@ -240,6 +240,7 @@ async def _decompose_refine(
             temperature=0.3,
             max_tokens=_FAST_MAX_TOKENS,
             include_usage=True,
+            source="research",
         ):
             if isinstance(event, TextDelta):
                 chunks.append(event.text)
@@ -295,6 +296,7 @@ async def _gap_check(
             temperature=0.3,
             max_tokens=_FAST_MAX_TOKENS,
             include_usage=True,
+            source="research",
         ):
             if isinstance(event, TextDelta):
                 chunks.append(event.text)
@@ -833,6 +835,9 @@ async def run_research(
                 temperature=0.3,
                 max_tokens=_SYNTHESIS_MAX_TOKENS,
                 include_usage=True,
+                source="research",
+                bill_to=user.id,
+                count_message=True,
             ):
                 if isinstance(event, TextDelta):
                     report_chunks.append(event.text)
@@ -969,16 +974,8 @@ async def run_research(
             await db.flush()
             conv.active_leaf_message_id = asst_msg.id
             conv.updated_at = datetime.now(timezone.utc)
-            try:
-                await record_usage(
-                    db,
-                    user_id=user.id,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    cost_usd=cost_usd,
-                )
-            except Exception:  # noqa: BLE001 — billing must never lose the report
-                logger.exception("Failed to record research usage for user=%s", user.id)
+            # Usage: every model call of the run already wrote its own row
+            # to the usage ledger (the model router records each one).
             await db.commit()
             await db.refresh(user_msg)
             await db.refresh(asst_msg)

@@ -42,6 +42,7 @@ from app.models_config.schemas import (
     ProviderUpdate,
     TestConnectionResponse,
 )
+from app.billing.pricing import sync_catalog_prices
 from app.models_config.service import encrypt_api_key, provider_to_response
 
 router = APIRouter()
@@ -163,6 +164,8 @@ async def create_provider(
         try:
             catalog = await model_router.list_models(provider)
             provider.models = catalog
+            # Copy the catalog's prices into the price table (cost estimates).
+            await sync_catalog_prices(db, provider, catalog)
             await db.commit()
             await db.refresh(provider)
         except ProviderError:
@@ -289,6 +292,7 @@ async def fetch_provider_models(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
 
     provider.models = catalog
+    await sync_catalog_prices(db, provider, catalog)
     await db.commit()
     await db.refresh(provider)
     return provider_to_response(provider)

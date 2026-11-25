@@ -458,6 +458,7 @@ from app.files.links_router import router as links_router  # noqa: E402
 from app.files.router import router as files_router  # noqa: E402
 from app.files.share_router import router as file_share_router  # noqa: E402
 from app.local_models.router import router as local_models_router  # noqa: E402
+from app.billing.prices_router import router as billing_prices_router  # noqa: E402
 from app.billing.router import router as billing_router  # noqa: E402
 from app.research.router import router as research_router  # noqa: E402
 from app.mfa.router import router as mfa_router  # noqa: E402
@@ -627,6 +628,8 @@ app.include_router(
 # Voice — speech-to-text dictation (Phase 1). POST /api/voice/transcribe.
 app.include_router(voice_router, prefix="/api/voice", tags=["voice"])
 app.include_router(billing_router, prefix="/api/usage", tags=["usage"])
+# Model prices behind estimated costs (admin).
+app.include_router(billing_prices_router, prefix="/api/admin/usage", tags=["admin"])
 app.include_router(research_router, prefix="/api", tags=["research"])
 app.include_router(search_router, prefix="/api/search", tags=["search"])
 app.include_router(files_router, prefix="/api/files", tags=["files"])

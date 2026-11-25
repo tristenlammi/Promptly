@@ -533,6 +533,12 @@ async def _run_captions(ids: list[uuid.UUID]) -> int:
             return 0
         ids = ids[:room] if room is not None else ids
         slots = asyncio.Semaphore(2)
+        # Each photo's caption is recorded against the photo's owner.
+        owners = dict(
+            (
+                await db.execute(text("SELECT id, user_id FROM files WHERE id = ANY(:ids)"), {"ids": list(ids)})
+            ).all()
+        ) if ids else {}
 
         async def one(fid: uuid.UUID) -> tuple[uuid.UUID, tuple[str, list[str]] | str]:
             path = rendition_path(fid, "preview.webp")
@@ -541,7 +547,9 @@ async def _run_captions(ids: list[uuid.UUID]) -> int:
             async with slots:
                 try:
                     async with SessionLocal() as own:
-                        return fid, await captions.describe(vision, await asyncio.to_thread(path.read_bytes), own)
+                        return fid, await captions.describe(
+                            vision, await asyncio.to_thread(path.read_bytes), own, bill_to=owners.get(fid)
+                        )
                 except Exception as exc:  # noqa: BLE001 — one photo's failure never stops the rest
                     logger.warning("captioning %s failed: %s", fid, exc)
                     return fid, f"{exc.__class__.__name__}: {exc}"
