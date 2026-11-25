@@ -483,3 +483,11 @@ describe("hidden secrets, and a computer that stays away", () => {
     expect(pausedWords({ status: "paused", pause_reason: "computer_paused" })).toContain("Pause was pressed in Promptly Desktop");
   });
 });
+
+describe("a prompt stopped while it was paused", () => {
+  it("has only its state for a summary, and the page still draws", () => {
+    const text = words(<SummaryCard turn={{ ...TURN, status: "stopped" }} summary={{ state: "stopped" } as TurnSummary} />);
+    expect(text).toContain("Stopped");
+    expect(text).toContain("stopped while it was paused");
+  });
+});

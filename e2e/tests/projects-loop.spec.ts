@@ -180,7 +180,7 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
 
     // The computer goes away: the page says so honestly, and the run is not failed.
     pc.down();
-    await expect(second.getByTestId("computer-away")).toContainText("is away");
+    await expect(second.getByTestId("computer-away")).toContainText("went away at");
     await shot(dana, "06-computer-away");
     await pc.up();
     await expect(second.getByTestId("computer-away")).toHaveCount(0);
@@ -255,6 +255,7 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(paused.getByRole("button", { name: "Continue" })).toBeVisible();
     expect(pc.asked.filter((m) => m.op === "proc.run" && m.args?.command === "npm run broken").length).toBe(4);
     expect(await dana.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await paused.scrollIntoViewIfNeeded();
     await shot(dana, "14-phone-going-in-circles");
     await paused.getByRole("button", { name: "Stop here" }).click();
     await expect(fourth).toHaveAttribute("data-status", "stopped", { timeout: 20_000 });
@@ -274,6 +275,7 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     expect(secretTurn).not.toContain(SECRET);
     expect(await dana.content()).not.toContain(SECRET);
     expect(pc.files[".env"]).toContain(SECRET); // still in the file on the computer
+    await fifth.getByTestId("masked").first().scrollIntoViewIfNeeded();
     await shot(dana, "15-phone-secret-hidden");
     // The owner's own look at the file hides it too, and says so.
     await dana.getByRole("tab", { name: "Files" }).click();

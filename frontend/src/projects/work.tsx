@@ -316,6 +316,8 @@ export function SummaryCard({ turn, summary, onOpenChange }: { turn: Turn; summa
   const [showTail, setShowTail] = useState(summary.state === "check_failed");
   const h = headline(summary);
   const check = summary.check;
+  // A prompt stopped while it was paused has a summary with only its state: nothing was asked of the computer.
+  const files = summary.files ?? null;
   return (
     <section data-testid="summary" data-state={summary.state} aria-label="What was done" className="flex flex-col gap-3">
       <div className={cn("rounded-card border p-3", TONE[stateTone(summary.state)])}>
@@ -381,13 +383,15 @@ export function SummaryCard({ turn, summary, onOpenChange }: { turn: Turn; summa
 
       <div className={cn(card, "overflow-hidden")} data-testid="changes">
         <p className="px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          {summary.files === null ? "What changed" : summary.files.length === 0 ? "No files were changed" : `${summary.files.length} file${summary.files.length === 1 ? "" : "s"} changed`}
+          {files === null ? "What changed" : files.length === 0 ? "No files were changed" : `${files.length} file${files.length === 1 ? "" : "s"} changed`}
         </p>
-        {summary.files === null ? (
-          <p className={cn("px-3 pb-3 pt-1 text-sm", muted)}>The computer was away when this ended, so what changed isn't known here.</p>
+        {files === null ? (
+          <p className={cn("px-3 pb-3 pt-1 text-sm", muted)}>
+            {summary.files === null ? "The computer was away when this ended, so what changed isn't known here." : "This was stopped while it was paused, so what it had changed by then wasn't listed. The History tab's rewind still takes it back."}
+          </p>
         ) : (
           <ul className="py-1">
-            {summary.files.map((f) => (
+            {files.map((f) => (
               <Change key={f.path} f={f} onOpen={onOpenChange} />
             ))}
           </ul>

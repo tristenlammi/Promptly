@@ -191,7 +191,7 @@ export function tally(s: TurnSummary, turn: Pick<Turn, "model">): string {
 /** "1 value that looked like a secret was hidden…": said wherever something was masked. */
 export function maskedWords(n: number, fromAi = true): string {
   const what = n === 1 ? "1 value that looked like a secret was hidden here" : `${n} values that looked like secrets were hidden here`;
-  return fromAi ? `${what}, from the AI too. The real value never left your computer's files.` : `${what}. Open the file on your computer to see it.`;
+  return fromAi ? `${what}, from the AI too. The real value is still in the file on your computer.` : `${what}. Open the file on your computer to see it.`;
 }
 
 /** "since 14:32 (12 minutes)": how long a computer has been away, exactly. */

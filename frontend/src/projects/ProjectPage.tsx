@@ -385,7 +385,9 @@ function Inside({
           <p className="mt-1.5 text-xs text-[var(--text-muted)]" data-testid="steer-hint">
             {busyTurn.status === "running"
               ? "It is still working. What you send now is read by the AI before its next step; it doesn't start anything new."
-              : "This work is paused. What you send now is read when it carries on."}
+              : busyTurn.pause_reason === "stuck" || busyTurn.pause_reason === "ceiling"
+                ? "This work is paused. Sending a message carries it on, and the AI reads it first."
+                : "This work is paused. What you send now is read when it carries on."}
           </p>
         )}
         {error && (!busyTurn || ask.isError) && (

@@ -104,9 +104,9 @@ export interface CheckSuggestion {
 
 export interface TurnSummary {
   state: TurnState;
-  check: CheckResult | null;
-  /** null: the computer couldn't be asked what changed. */
-  files: ChangedFile[] | null;
+  check?: CheckResult | null;
+  /** null: the computer couldn't be asked what changed. Absent: stopped while paused, never asked. */
+  files?: ChangedFile[] | null;
   counts?: { model_calls: number; tool_calls: number; edits: number; commands: number; failed_calls: number };
   tokens?: { input: number; output: number };
   cost_micros?: number | null;
