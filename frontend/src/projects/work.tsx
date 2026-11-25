@@ -25,7 +25,7 @@ import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 import { dollarsToMicros, money, spendPercent } from "./words";
-import { activity, headline, pausedWords, stateTone, tally, type Row } from "./workWords";
+import { activity, headline, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
 
 /**
  * What the inside of a project draws: the conversation with the agent, each
@@ -366,9 +366,13 @@ export function TurnView({
   onRaise: (gate: Gate, micros: number) => void;
   onOpenChange?: (path: string) => void;
 }) {
-  const rows = activity(steps, turn);
+  const all = activity(steps, turn);
   const ended = turn.status === "done" || turn.status === "stopped" || turn.status === "failed";
   const running = turn.status === "running";
+  // Why it paused, in the run's own words (written by code on the server): shown in the box with the buttons, not twice.
+  const pauseNote = turn.status === "paused" && all.length && all[all.length - 1].note === `paused_${turn.pause_reason}` ? all[all.length - 1] : null;
+  const rows = pauseNote ? all.slice(0, -1) : all;
+  const title = turn.status === "paused" ? pausedTitle(turn.pause_reason) : null;
   // Its closing words are shown under the summary, not twice.
   const shown = ended && turn.summary?.words ? rows.filter((r, i) => !(r.kind === "words" && i === rows.map((x) => x.kind).lastIndexOf("words") && r.text === turn.summary?.words)) : rows;
   return (
@@ -404,8 +408,17 @@ export function TurnView({
         <BudgetGate gate={gate} budgetMicros={budgetMicros} spentMicros={spentMicros} busy={busy} error={error} onRaise={(m) => onRaise(gate, m)} onStop={onStop} />
       )}
       {(turn.status === "paused" || turn.status === "interrupted") && !(turn.pause_reason === "budget" && gate) && !turn.rewound && (
-        <div data-testid="paused" className="flex flex-col gap-2">
-          {turn.pause_reason === "computer" ? <Away name={computerName} working /> : <p className="text-sm text-[var(--text)]">{pausedWords(turn)}</p>}
+        <div
+          data-testid="paused"
+          data-reason={turn.pause_reason ?? turn.status}
+          className={cn("flex flex-col gap-2", title && "rounded-card border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4")}
+        >
+          {title && <p className="text-sm font-semibold text-[var(--text)]">{title}</p>}
+          {turn.pause_reason === "computer" ? (
+            <Away name={computerName} working />
+          ) : (
+            <p className="text-sm text-[var(--text)]">{title && pauseNote ? pauseNote.text : pausedWords(turn)}</p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {turn.pause_reason !== "computer" && (
               <Button size="sm" variant="primary" onClick={onCarryOn} loading={busy} disabled={!online}>

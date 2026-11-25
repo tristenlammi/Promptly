@@ -43,7 +43,12 @@ Steps (``proj_steps.kind`` and what ``payload`` holds)::
 How a run ends up: ``done`` (it got to the end; the summary's ``state`` says
 whether the check passed), ``stopped`` (the owner pressed Stop), ``failed``
 (with a plain reason), ``paused`` (``pause_reason``: ``budget``, ``computer``,
-``limit``, ``steps``), ``interrupted`` (the server restarted under it).
+``limit``, ``stuck`` (going in circles), ``tools`` (the model isn't using its
+tools), ``ceiling`` (the runaway guard)), ``interrupted`` (the server
+restarted under it).
+
+There is no fixed number of steps. A run goes on until the work is done; what
+stops it is the budget, Stop, and ``stuck.py``.
 """
 from __future__ import annotations
 
@@ -59,13 +64,11 @@ from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import events, evidence, memory, relay, tools
+from . import events, evidence, memory, relay, stuck, tools
 from .models import ProjDecision, ProjGate, ProjProject, ProjStep, ProjThread, ProjTurn, ProjWork
 
 logger = logging.getLogger("promptly.projects.engine")
 
-# Model replies in one go before it stops and asks whether to carry on.
-MAX_MODEL_STEPS = 40
 # The most a model may write in one reply; also what is held against the budget.
 MAX_OUTPUT_TOKENS = 8192
 # Seconds to wait before trying a busy provider again (so: four tries).
@@ -98,9 +101,9 @@ class _Stopped(Exception):
 
 
 class _Pause(Exception):
-    def __init__(self, reason: str, text: str) -> None:
+    def __init__(self, reason: str, text: str, why: str | None = None) -> None:
         super().__init__(reason)
-        self.reason, self.text = reason, text
+        self.reason, self.text, self.why = reason, text, why
 
 
 class _Fail(Exception):
@@ -382,7 +385,7 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
         except _Stopped:
             status = "stopped"
         except _Pause as p:
-            await _step(run, "note", {"code": f"paused_{p.reason}", "text": p.text})
+            await _step(run, "note", {"code": f"paused_{p.reason}", "text": p.text, **({"why": p.why} if p.why else {})})
             await _set_turn(run, status="paused", pause_reason=p.reason)
             return
         except _Fail as f:
@@ -870,6 +873,7 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
             "restart": "The server restarted while this was being worked on. Carrying on from the last finished step.",
             "computer": "Your computer is connected again. Carrying on.",
             "budget": "The budget was raised. Carrying on.",
+            "message": "You sent a message. Carrying on.",
         }.get(why, "Carrying on.")
         await _step(run, "note", {"code": f"resumed_{why or 'owner'}", "text": said})
 
@@ -899,24 +903,21 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
 
     steps_this_go = 0
     while True:
-        last = next((s for s in reversed(run.steps) if s["kind"] in ("model", "check_result")), None)
-        if _waiting(run):
-            finished = False  # the owner said something more: the agent reads it before anything else
-        elif last is None:
-            finished = False
-        elif last["kind"] == "model":
-            finished = not last["payload"].get("calls")
-        elif last["payload"].get("to_model"):
-            finished = False  # a failed check was handed back: the agent's move
-        elif last["payload"].get("passed") or last["payload"].get("attempt") == 2:
+        what = _next(run)
+        if what == "end":
             return  # the last word on the check was already written down
-        else:
-            finished = True  # a first failed run with no re-run yet: check again
-        if not finished:
+        if what == "model":
             if run.stop.is_set():
                 raise _Stopped()
-            if steps_this_go >= MAX_MODEL_STEPS:
-                raise _Pause("steps", f"It has taken {MAX_MODEL_STEPS} steps without finishing. Press Continue to let it take more, or stop here.")
+            # No fixed number of steps. It stops for going in circles, or at
+            # the runaway guard. (Not when the owner has just said something:
+            # that is new, and the agent reads it first.)
+            if not _waiting(run):
+                found = stuck.look(run.steps, model=str(ctx.turn.model_id))
+                if found is not None:
+                    raise _Pause(found.reason, found.text, found.why)
+                if steps_this_go >= stuck.RUNAWAY_MODEL_CALLS:
+                    raise _Pause("ceiling", stuck.RUNAWAY)
             system = await _pinned(run, ctx)
             # What the owner typed since the last call goes in now: before a
             # model call, never in the middle of a tool call.
@@ -933,8 +934,11 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
             await _say_spend(run)
             for call in reply["calls"]:
                 await _do_call(run, call)
-            if reply["calls"]:
-                continue
+            # No tool call, and not an ending either (cut off, empty, or a tool call written as text): say so and ask again.
+            said = stuck.nudge(reply, list(tools.TOOLS), did_anything=any(s["kind"] == "result" for s in run.steps))
+            if said is not None:
+                await _step(run, "note", said)
+            continue
         # The model has said it is finished. Now the engine checks.
         command = ctx.turn.check_command
         if not command:
@@ -952,6 +956,25 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
             result = again
         await _step(run, "check_result", result, None)
         return
+
+
+def _next(run: Run) -> str:
+    """What the run does now, from what is stored: ``model`` (the agent's
+    move), ``check`` (it has said it is finished) or ``end``."""
+    if _waiting(run):
+        return "model"  # the owner said something more: the agent reads it before anything else
+    for s in reversed(run.steps):
+        kind, p = s["kind"], s["payload"]
+        if kind == "note" and p.get("to_model"):
+            return "model"  # it was told its reply did nothing
+        if kind == "model":
+            return "model" if p.get("calls") else "check"
+        if kind == "check_result":
+            if p.get("to_model"):
+                return "model"  # a failed check was handed back
+            # A first failed run with no re-run yet is checked again.
+            return "end" if p.get("passed") or p.get("attempt") == 2 else "check"
+    return "model"
 
 
 async def _finish(run: Run, status: str, error: str | None) -> None:

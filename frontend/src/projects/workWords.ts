@@ -12,6 +12,8 @@ export interface Row {
   kind: "words" | "note" | "tool" | "command" | "message";
   /** For a message the owner sent while it worked: what became of it. */
   sent?: SentState;
+  /** For a line written by code: which one (``paused_stuck``, ``retry``…). */
+  note?: string;
   icon: "read" | "search" | "edit" | "run" | "check" | "note";
   text: string;
   /** Show ``text`` as code (a command). */
@@ -131,7 +133,7 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
       const state = sent.get(String(p.id)) ?? "waiting";
       rows.push({ key, kind: "message", icon: "note", text: String(p.text ?? ""), state: "ok", sent: state, detail: sentWords(state, turn) });
     } else if (s.kind === "note") {
-      rows.push({ key, kind: "note", icon: "note", text: String(p.text ?? ""), state: "ok" });
+      rows.push({ key, kind: "note", icon: "note", text: String(p.text ?? ""), state: "ok", note: typeof p.code === "string" ? p.code : undefined });
     } else if (s.kind === "checkpoint" && p.label === "before") {
       rows.push({ key, kind: "note", icon: "note", text: "Saved the folder as it was, so this work can be taken back.", state: "ok" });
     }
@@ -177,6 +179,20 @@ export function tally(s: TurnSummary, turn: Pick<Turn, "model">): string {
   return parts.join(" · ");
 }
 
+/** The heading over a pause the run chose itself. */
+export function pausedTitle(reason: string | null): string | null {
+  switch (reason) {
+    case "stuck":
+      return "Paused: it seems to be going in circles";
+    case "tools":
+      return "Paused: this model isn't using its tools";
+    case "ceiling":
+      return "Paused after a very long run";
+    default:
+      return null;
+  }
+}
+
 export function pausedWords(turn: Pick<Turn, "status" | "pause_reason">): string {
   if (turn.status === "interrupted") {
     return turn.pause_reason === "resume_limit"
@@ -188,6 +204,12 @@ export function pausedWords(turn: Pick<Turn, "status" | "pause_reason">): string
       return "The project's budget is used up.";
     case "steps":
       return "This has taken a lot of steps without finishing, so it paused to ask before spending more.";
+    case "stuck":
+      return "The AI seems to be going in circles, so it was paused before spending more. Press Continue to let it keep trying, send it a message saying what to try instead, or stop here.";
+    case "tools":
+      return "This model isn't using its tools, so nothing is getting done. Choose another model for this project (under the message box), then press Continue.";
+    case "ceiling":
+      return "This has taken a very large number of steps in one go, so it paused to ask (a guard against work that never ends). Press Continue to let it carry on.";
     case "limit":
       return "Your account's AI limit was reached, so this is paused.";
     default:

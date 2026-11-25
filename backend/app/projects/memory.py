@@ -215,7 +215,7 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
                 if sid in steer_text:
                     out.append({"role": "user", "content": STEER_PREFIX + steer_text[sid], "_keep": True})
         elif kind == "note" and p.get("to_model"):
-            out.append({"role": "user", "content": f"[Promptly, not the owner] {p.get('text', '')}"})
+            out.append({"role": "user", "content": f"[Promptly, not the owner] {p.get('tell') or p.get('text', '')}"})
         elif kind == "check_result" and p.get("to_model"):
             out.append(
                 {

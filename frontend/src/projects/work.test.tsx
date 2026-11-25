@@ -6,7 +6,7 @@ import type { Gate, History, Step, Turn, TurnSummary } from "@/api/projects";
 
 import { cursor, EMPTY, MAX_OUTPUT_CHARS, reduce, type StreamEvent, type Work } from "./stream";
 import { Away, BudgetGate, BudgetMeter, FileTree, HistoryList, Patch, SummaryCard, TurnView } from "./work";
-import { activity, headline, joinOutput, pausedWords, sentWords, tally } from "./workWords";
+import { activity, headline, joinOutput, pausedTitle, pausedWords, sentWords, tally } from "./workWords";
 
 const noop = () => undefined;
 const draw = (el: ReactElement) => renderToStaticMarkup(el);
@@ -363,5 +363,34 @@ describe("a message sent while it works", () => {
     expect(text).toContain("Make it blue instead sent while it worked");
     expect(text).toContain("And tea sent while it worked; asked as the next prompt");
     expect(draw(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />).split("Rewind to here").length - 1).toBe(2);
+  });
+});
+
+describe("a run that stopped itself", () => {
+  const view = (turn: Turn, steps: Step[]) => (
+    <TurnView turn={turn} steps={steps} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />
+  );
+  const WHY = "The same command has failed in the same way 4 times in a row (npm test). The AI seems to be going in circles. Nothing more is spent until you say so.";
+
+  it("going in circles: the reason in plain words, once, with Continue and Stop", () => {
+    const el = view({ ...TURN, status: "paused", pause_reason: "stuck" }, [...STEPS, step(9, "note", { code: "paused_stuck", why: "same_failure", text: WHY })]);
+    const text = words(el);
+    expect(draw(el)).toContain('data-reason="stuck"');
+    expect(text).toContain("Paused: it seems to be going in circles");
+    expect(text.split("failed in the same way 4 times in a row (npm test)").length - 1).toBe(1);
+    expect(text).toContain("Continue");
+    expect(text).toContain("Stop here");
+    // Without the note (an older page of history), there are still words.
+    expect(words(view({ ...TURN, status: "paused", pause_reason: "stuck" }, STEPS))).toContain("going in circles, so it was paused");
+  });
+
+  it("a model that isn't using its tools is named, and the runaway guard says it is one", () => {
+    const tools = words(view({ ...TURN, status: "paused", pause_reason: "tools" }, [...STEPS, step(9, "note", { code: "paused_tools", text: "acme/fast-1 isn't using its tools: 2 times in a row it wrote a tool call out as text. Choose another model for this project (under the message box), then press Continue." })]));
+    expect(tools).toContain("Paused: this model isn't using its tools");
+    expect(tools).toContain("acme/fast-1 isn't using its tools");
+    expect(tools).toContain("Continue");
+    expect(pausedTitle("ceiling")).toBe("Paused after a very long run");
+    expect(pausedWords({ status: "paused", pause_reason: "ceiling" })).toContain("a guard against work that never ends");
+    expect(pausedTitle("budget")).toBeNull();
   });
 });

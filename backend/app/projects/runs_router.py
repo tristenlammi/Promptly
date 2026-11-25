@@ -196,6 +196,13 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
             raise HTTPException(status.HTTP_409_CONFLICT, "That is a lot of messages for one piece of work. Let it finish, or stop it and ask again.") from e
         if step is not None:
             await db.refresh(busy)
+            # Paused for going in circles: being told what to try is the owner's "carry on".
+            if busy.status == "paused" and busy.pause_reason in ("stuck", "ceiling") and relay.online(project.runner_id) and not engine.running(busy.id):
+                _adopt_model(busy, project)
+                busy.status, busy.finished_at = "running", None
+                await db.commit()
+                await db.refresh(busy)
+                engine.start(busy, thread, resume=True, why="message")
             return {"steered": True, "turn": engine.turn_out(busy), "step": step}
         # It ended while this was on its way: ask it as a new prompt.
         db.expire_all()
@@ -223,6 +230,13 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
     events.publish(user.id, {"type": "proj", "project": str(project.id), "thread": str(thread.id), "turn": str(turn.id), "ev": "turn", "state": out})
     engine.start(turn, thread)
     return out
+
+
+def _adopt_model(turn: ProjTurn, project: ProjProject) -> None:
+    """Carrying on uses the model the project has now: "choose another model
+    and press Continue" is how a model that can't do the work is replaced."""
+    if project.orchestrator_provider_id is not None and project.orchestrator_model_id and not project.orchestrator_model_id.startswith("custom:"):
+        turn.provider_id, turn.model_id = project.orchestrator_provider_id, project.orchestrator_model_id
 
 
 @router.get("/turns/{turn_id}")
@@ -265,6 +279,7 @@ async def resume_turn(turn_id: str, user: User = Depends(require_projects_user),
     other = await _unfinished(db, thread.project_id)
     if other is not None and other.id != turn.id:
         raise HTTPException(status.HTTP_409_CONFLICT, "This project is working on something else. Let it finish, or stop it first.")
+    _adopt_model(turn, project)
     turn.status, turn.finished_at = "running", None
     await db.commit()
     engine.start(turn, thread, resume=True, why="owner")

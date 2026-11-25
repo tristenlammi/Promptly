@@ -1050,3 +1050,192 @@ async def test_deleting_a_project_stops_its_run_and_takes_everything_with_it(use
     assert not engine.running(uuid.UUID(turn["id"]))
     for table in ("proj_turns", "proj_steps", "proj_gates", "proj_decisions", "proj_work", "proj_rewinds"):
         assert (await db.execute(text(f"select count(*) from {table}"))).scalar() == 0, table
+
+
+# ------------------------------------------------------------------ no fixed number of steps; stopping when it goes in circles
+
+
+def _result(cid, name, args, **payload):
+    return [
+        {"kind": "model", "payload": {"text": "", "calls": [{"id": cid, "name": name, "arguments": json.dumps(args)}]}},
+        {"kind": "tool", "payload": {"call_id": cid, "name": name, "args": args}},
+        {"kind": "result", "payload": {"call_id": cid, "name": name, **payload}},
+    ]
+
+
+def _failing(i, out="1 failed\n", command="npm test"):
+    return _result(f"c{i}", "run_command", {"command": command}, ok=True, data={"exit": 1, "timed_out": False, "head": out, "tail": ""})
+
+
+def test_the_rules_for_going_in_circles_and_their_thresholds():
+    from app.projects import stuck
+
+    assert (stuck.SAME_FAILURE_TIMES, stuck.EDIT_RETURNS, stuck.NO_PROGRESS_REPLIES, stuck.TOOLS_AS_TEXT_REPLIES, stuck.MALFORMED_CALLS) == (4, 2, 3, 2, 5)
+    assert stuck.RUNAWAY_MODEL_CALLS >= 500 and str(stuck.RUNAWAY_MODEL_CALLS) in stuck.RUNAWAY and "guard" in stuck.RUNAWAY
+
+    # The same command failing with the same output: the fourth time in a row, not the third.
+    steps = [s for i in range(3) for s in _failing(i)]
+    assert stuck.look(steps, model="m") is None
+    # Other work in between doesn't hide it.
+    steps += _result("r", "read_file", {"path": "a.py"}, ok=True, data={"text": "x", "hash": "h"})
+    steps += _result("e", "edit_file", {"path": "a.py", "old": "x", "new": "y"}, ok=True, data={"replaced": 1, "hash": "h2"})
+    steps += _failing(3)
+    found = stuck.look(steps, model="m")
+    assert found is not None and (found.reason, found.why) == ("stuck", "same_failure")
+    assert "4 times in a row" in found.text and "npm test" in found.text and "Continue" in found.text
+    # A different output is progress: the count starts again.
+    moved = [s for i in range(3) for s in _failing(i)] + _failing(3, out="2 failed\n") + _failing(4, out="2 failed\n")
+    assert stuck.look(moved, model="m") is None
+    # So is the command passing once, and so is a different command.
+    passed = [s for i in range(3) for s in _failing(i)] + _result("ok", "run_command", {"command": "npm test"}, ok=True, data={"exit": 0, "head": "ok", "tail": ""}) + _failing(9)
+    assert stuck.look(passed, model="m") is None
+    assert stuck.look([s for i in range(3) for s in _failing(i)] + _failing(3, command="npm run lint"), model="m") is None
+    # Carrying on, or a new message from the owner, is a fresh start.
+    assert stuck.look(steps + [{"kind": "note", "payload": {"code": "resumed_owner", "text": "Carrying on."}}], model="m") is None
+    assert stuck.look(steps + [{"kind": "steer_read", "payload": {"ids": ["s"]}}] + _failing(7), model="m") is None
+    # Any tool call counts, not only commands: the same edit that never matches.
+    nomatch = [s for i in range(4) for s in _result(f"n{i}", "edit_file", {"path": "a.py", "old": "q", "new": "z"}, ok=False, error="The text to replace was not found in the file.", code="no_match")]
+    assert stuck.look(nomatch, model="m").why == "same_failure" and "The same step" in stuck.look(nomatch, model="m").text
+
+    # A change made, undone, made again, undone again.
+    def edit(i, h):
+        return _result(f"e{i}", "edit_file", {"path": "src/a.py", "old": "x", "new": "y"}, ok=True, data={"replaced": 1, "hash": h})
+
+    assert stuck.look(edit(1, "B") + edit(2, "A") + edit(3, "B"), model="m") is None
+    loop = stuck.look(edit(1, "B") + edit(2, "A") + edit(3, "B") + edit(4, "A"), model="m")
+    assert loop is not None and loop.why == "edit_loop" and "src/a.py" in loop.text
+    assert stuck.look(edit(1, "B") + edit(2, "C") + edit(3, "D") + edit(4, "E"), model="m") is None
+
+    # Replies that do nothing and don't finish.
+    def quiet(code):
+        return [{"kind": "model", "payload": {"text": "", "calls": []}}, {"kind": "note", "payload": {"code": code, "text": "x", "to_model": True}}]
+
+    assert stuck.look(quiet(stuck.CUT_OFF) * 2, model="m") is None
+    assert stuck.look(quiet(stuck.CUT_OFF) * 2 + quiet(stuck.EMPTY), model="m").why == "no_progress"
+    assert stuck.look(quiet(stuck.CUT_OFF) * 2 + _failing(1) + quiet(stuck.EMPTY), model="m") is None
+
+    # A model that isn't using its tools is named.
+    astext = stuck.look(quiet(stuck.AS_TEXT) * 2, model="acme/fast-1")
+    assert (astext.reason, astext.why) == ("tools", "tools_as_text") and "acme/fast-1 isn't using its tools" in astext.text and "another model" in astext.text
+    bad = [s for i in range(5) for s in _result(f"b{i}", "nope", {}, ok=False, error="Unknown tool.", code="bad_call")]
+    assert stuck.look(bad[:-3], model="m") is None
+    assert stuck.look(bad, model="acme/fast-1").why == "malformed_calls"
+
+    names = ["read_file", "run_command"]
+    for text in ('<tool_call>{"name": "read_file"}</tool_call>', 'I will call it:\n```json\n{"name": "run_command", "arguments": {"command": "ls"}}\n```', "read_file(path='a.py')", "[TOOL_CALLS] x"):
+        assert stuck.looks_like_a_tool_call(text, names), text
+    for text in ("I read the file and changed x to 2.", "Use run_command to build it yourself.", 'The "name": "Shop" field is set.', ""):
+        assert not stuck.looks_like_a_tool_call(text, names), text
+    assert stuck.nudge({"text": "Done.", "calls": [], "finish": "stop"}, names, did_anything=True) is None
+    assert stuck.nudge({"text": "half a fi", "calls": [], "finish": "length"}, names, did_anything=True)["code"] == stuck.CUT_OFF
+    assert stuck.nudge({"text": "", "calls": [], "finish": "stop"}, names, did_anything=False)["code"] == stuck.EMPTY
+    assert stuck.nudge({"text": "", "calls": [{"id": "c"}], "finish": "length"}, names, did_anything=False) is None
+
+
+async def test_a_long_run_is_not_stopped_at_any_number_of_steps(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(monkeypatch, [call(("read_file", {"path": f"f{i}.py"})) for i in range(45)] + [say("Read them all.")])
+    for i in range(45):
+        _files(pc, proj)[f"f{i}.py"] = f"x = {i}\n"
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"], seconds=40)
+    assert t["status"] == "done" and len(model.asked) == 46 and t["summary"]["counts"]["model_calls"] == 46
+
+
+async def test_going_in_circles_pauses_with_a_plain_reason_and_continue_carries_on(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["npm test"] = Command(out=[("e", "1 failed: expected 2\n")], exit=1)
+    model = Model(monkeypatch, [call(("run_command", {"command": "npm test"})) for _ in range(6)] + [say("Gave up.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert (t["status"], t["pause_reason"]) == ("paused", "stuck") and len(model.asked) == 4
+    note = t["steps"][-1]["payload"]
+    assert note["code"] == "paused_stuck" and note["why"] == "same_failure" and "failed in the same way 4 times in a row (npm test)" in note["text"]
+    # Nothing more was spent, and no question about money was asked.
+    assert (await client.get(f"{P}/{proj['id']}/gates", headers=hdr(user))).json()["gates"] == []
+    # Continue is a fresh start: it may try again (and is stopped again only after another four).
+    assert (await client.post(f"{P}/turns/{turn['id']}/resume", headers=hdr(user))).status_code == 200
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done" and len(model.asked) == 7 and t["summary"]["words"] == "Gave up."
+
+
+async def test_a_message_to_work_paused_for_going_in_circles_carries_it_on(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["npm test"] = Command(out=[("e", "boom\n")], exit=1)
+    model = Model(monkeypatch, [call(("run_command", {"command": "npm test"})) for _ in range(4)] + [say("Using yarn now.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["pause_reason"] == "stuck"
+    got = await _say_more(client, user, thread, "Use yarn instead")
+    assert got["steered"] is True and got["turn"]["status"] == "running"
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done"
+    assert model.asked[4]["messages"][-1]["content"].endswith("Use yarn instead")
+    assert "resumed_message" in [s["payload"].get("code") for s in t["steps"] if s["kind"] == "note"]
+
+
+async def test_the_runaway_guard_says_what_it_is(user, client, db, provider, monkeypatch):
+    from app.projects import stuck
+
+    monkeypatch.setattr(stuck, "RUNAWAY_MODEL_CALLS", 3)
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(monkeypatch, [call(("read_file", {"path": f"f{i}.py"})) for i in range(4)] + [say("Done.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert (t["status"], t["pause_reason"]) == ("paused", "ceiling") and len(model.asked) == 3
+    assert "guard against work that never ends" in t["steps"][-1]["payload"]["text"]
+    assert (await client.post(f"{P}/turns/{turn['id']}/resume", headers=hdr(user))).status_code == 200
+    assert (await _settled(client, user, turn["id"]))["status"] == "done"
+
+
+async def test_a_model_that_writes_its_tool_calls_as_text_is_named_and_another_can_take_over(user, client, db, provider, monkeypatch):
+    from app.billing import pricing
+    from app.billing.models import ModelPrice
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    provider.models = [{"id": "test-model", "name": "Test Model"}, {"id": "better-model", "name": "Better Model"}]
+    db.add(ModelPrice(provider_id=provider.id, model_id="better-model", source="manual", input_micros_per_mtok=1_000_000, output_micros_per_mtok=2_000_000))
+    await db.commit()
+    pricing.invalidate_price_cache()
+    fake = '<tool_call>{"name": "read_file", "arguments": {"path": "README.md"}}</tool_call>'
+    model = Model(monkeypatch, [say(fake), say(fake), call(("read_file", {"path": "README.md"})), say("Read it.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert (t["status"], t["pause_reason"]) == ("paused", "tools") and len(model.asked) == 2
+    assert "test-model isn't using its tools" in t["steps"][-1]["payload"]["text"]
+    # It was told once, in words meant for it, before being given up on.
+    assert "You wrote a tool call out as text" in model.asked[1]["messages"][-1]["content"]
+    assert [m["op"] for m in pc.asked if m["op"] == "fs.read" and m["args"]["path"] == "README.md"] == []
+    # Choose another model, press Continue: the same prompt carries on with it.
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"model": {"provider_id": str(provider.id), "model_id": "better-model"}})
+    assert r.status_code == 200
+    assert (await client.post(f"{P}/turns/{turn['id']}/resume", headers=hdr(user))).status_code == 200
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done" and t["model"]["model_id"] == "better-model" and model.asked[2]["model_id"] == "better-model"
+
+
+async def test_malformed_tool_calls_over_and_over_stop_the_run_and_a_cut_off_reply_is_asked_again(user, client, db, provider, monkeypatch):
+    from app.models_config import provider as prov
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    bad = call(("send_mail", {"to": "x"}), ("read_file", {"path": 7}), ("launch", {}), ("read_file", {}), ("nope", {}))
+    model = Model(monkeypatch, [bad, say("never")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert (t["status"], t["pause_reason"]) == ("paused", "tools") and len(model.asked) == 1
+    assert t["steps"][-1]["payload"]["why"] == "malformed_calls"
+    await client.post(f"{P}/turns/{turn['id']}/stop", headers=hdr(user))
+
+    def cut():
+        return [prov.TextDelta(text="Here is the whole fi"), prov.FinishEvent(reason="length"), prov.UsageEvent(prompt_tokens=10, completion_tokens=10)]
+
+    model = Model(monkeypatch, [cut(), call(("write_file", {"path": "a.txt", "text": "a"})), say("Done in parts.")])
+    again = await _ask(client, user, thread, "Write it")
+    t = await _settled(client, user, again["id"])
+    assert t["status"] == "done" and len(model.asked) == 3 and t["summary"]["words"] == "Done in parts."
+    assert "cut off" in model.asked[1]["messages"][-1]["content"]
+    assert [s["payload"]["code"] for s in t["steps"] if s["kind"] == "note"] == ["reply_cut_off"]
+    model = Model(monkeypatch, [cut(), cut(), cut(), say("never")])
+    third = await _ask(client, user, thread, "Write it again")
+    t = await _settled(client, user, third["id"])
+    assert (t["status"], t["pause_reason"]) == ("paused", "stuck") and t["steps"][-1]["payload"]["why"] == "no_progress" and len(model.asked) == 3
