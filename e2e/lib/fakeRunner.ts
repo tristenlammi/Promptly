@@ -58,17 +58,23 @@ export class FakeRunner {
   private held: (() => void)[] = [];
   private runnerId = "";
   private token = "";
+  /** The folder window stays open: ``folder.pick`` is not answered (until it is cancelled). */
+  holdPicks = false;
+  /** Why the sandbox can't start, in the engine's own words. null: it starts. */
+  failEnsure: string | null = null;
+  /** Folders chosen on this computer besides the one it works in (names only). */
+  private extra: { id: string; name: string }[] = [];
 
   constructor(readonly name: string, readonly folderName: string, files: Files) {
     this.files = { ...files };
   }
 
   /** Ask to be paired; the caller approves ``code`` as the signed-in owner, then calls ``collect``. */
-  async askToPair(): Promise<{ id: string; code: string; poll_secret: string }> {
+  async askToPair(machine?: string): Promise<{ id: string; code: string; poll_secret: string }> {
     const r = await fetch(`${BASE_URL}/api/projects/runners/connect/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: this.name, platform: "windows" }),
+      body: JSON.stringify({ name: this.name, platform: "windows", ...(machine ? { machine } : {}) }),
     });
     if (!r.ok) throw new Error(`the stand-in computer couldn't ask to be paired (${r.status})`);
     return await r.json();
@@ -105,7 +111,7 @@ export class FakeRunner {
         const m = JSON.parse(String(ev.data)) as Req & { ids?: string[] };
         if (m.t === "welcome") {
           clearTimeout(timer);
-          this.send({ t: "folders", folders: [{ id: this.folderId, name: this.folderName, git: false }] });
+          this.nameFolders();
           resolve();
         } else if (m.t === "ping") this.send({ t: "pong" });
         else if (m.t === "cancel") this.cancels[m.id]?.();
@@ -113,6 +119,19 @@ export class FakeRunner {
         else if (m.t === "req") void this.answer(m);
       });
     });
+  }
+
+  /** Say which folders have been chosen on this computer (the ``folders`` frame). */
+  nameFolders() {
+    this.send({ t: "folders", folders: [{ id: this.folderId, name: this.folderName, git: false }, ...this.extra.map((f) => ({ ...f, git: false }))] });
+  }
+
+  /** Someone chooses another folder in the window on the computer, however late: it is registered and named. */
+  chooseLate(name: string): string {
+    const id = "f_" + crypto.randomBytes(10).toString("hex");
+    this.extra.push({ id, name });
+    this.nameFolders();
+    return id;
   }
 
   /** Let every held command carry on to its end. */
@@ -224,9 +243,17 @@ export class FakeRunner {
     const ok = (data: unknown) => this.emit(id, { t: "res", id, ok: true, data });
     const no = (error: string, code: string) => this.emit(id, { t: "res", id, ok: false, error, code });
     const path = String(args.path ?? "");
-    if (op === "folder.pick") return ok({ id: this.folderId, name: this.folderName, git: false });
+    if (op === "folder.pick") {
+      if (!this.holdPicks) return ok({ id: this.folderId, name: this.folderName, git: false });
+      // The window stays open on the computer until someone chooses (``chooseLate``) or the page stops waiting.
+      this.cancels[id] = () => {
+        delete this.cancels[id];
+        no("No folder was chosen.", "cancelled");
+      };
+      return;
+    }
     if (m.folder !== this.folderId) return no("No such folder on this computer.", "no_folder");
-    if (op === "sandbox.ensure") return ok({ sandbox: "sandbox_e2e", status: "ready" });
+    if (op === "sandbox.ensure") return this.failEnsure ? no(this.failEnsure, "engine") : ok({ sandbox: "sandbox_e2e", status: "ready" });
     // Copies and landing (the contract's "Additions (2026-11-26, copies and landing)"): host ops.
     if (op === "copy.create") {
       const cp = this.checkpoints[String(args.from)];

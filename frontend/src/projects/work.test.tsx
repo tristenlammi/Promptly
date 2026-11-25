@@ -490,4 +490,32 @@ describe("a prompt stopped while it was paused", () => {
     expect(text).toContain("Stopped");
     expect(text).toContain("stopped while it was paused");
   });
+
+  it("a sandbox that never started gives the computer's own reason under Details, and says nothing changed", () => {
+    const s: TurnSummary = {
+      state: "failed",
+      files: [],
+      not_started: "sandbox",
+      error: "The sandbox on your computer couldn't start, so nothing was run. What was done so far is kept: press Continue to try again.",
+      error_detail: "iptables -N failed: execvpe(iptables) failed: No such file or directory",
+    };
+    const html = renderToStaticMarkup(<SummaryCard turn={{ ...TURN, status: "failed" }} summary={s} />);
+    const text = words(<SummaryCard turn={{ ...TURN, status: "failed" }} summary={s} />);
+    expect(text).toContain("The sandbox on your computer couldn't start, so nothing was run.");
+    // The engine's words are there, behind a disclosure, not in the plain sentence.
+    expect(html).toMatch(/<details[^>]*data-testid="error-detail"[^>]*><summary[^>]*>Details<\/summary>/);
+    expect(text).toContain("What the computer said, word for word: iptables -N failed: execvpe(iptables) failed: No such file or directory");
+    expect(text).toContain("Nothing was changed");
+    expect(text).toContain("The sandbox never started, so nothing was run and nothing in the folder was touched.");
+    expect(text).not.toContain("The computer was away when this ended");
+    expect(text).not.toContain("Open Promptly Desktop on it to see why");
+    // It ended before any work began, for another reason.
+    expect(words(<SummaryCard turn={{ ...TURN, status: "failed" }} summary={{ ...s, not_started: "work", error_detail: undefined }} />)).toContain(
+      "This ended before any work began, so nothing in the folder was touched."
+    );
+    // No reason from the computer: no empty Details.
+    expect(renderToStaticMarkup(<SummaryCard turn={{ ...TURN, status: "failed" }} summary={{ ...s, error_detail: undefined }} />)).not.toContain("error-detail");
+    // The computer really was away at the end: that is still said.
+    expect(words(<SummaryCard turn={{ ...TURN, status: "failed" }} summary={{ state: "failed", files: null, error: "x" }} />)).toContain("The computer was away when this ended");
+  });
 });

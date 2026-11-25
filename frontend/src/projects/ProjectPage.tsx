@@ -16,6 +16,7 @@ import { cn } from "@/utils/cn";
 
 import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, JobLines, SummaryJobs } from "./crew";
 import { crewLine, shortModel } from "./crewWords";
+import { MoveProject } from "./move";
 import { useThreadStream } from "./stream";
 import { NO_CUSTOM_MODELS } from "./views";
 import { maskedWords } from "./workWords";
@@ -124,6 +125,8 @@ function Inside({
   const crew = useQuery({ queryKey: ["projects", "crew", project.id], queryFn: () => projectsApi.crew(project.id), staleTime: 60_000, retry: false });
   const hasCrew = crew.data?.has_crew === true;
   const [picking, setPicking] = useState(false);
+  // "Move to another computer": the way out when this project's computer is gone for good.
+  const [moving, setMoving] = useState(false);
   const [crewError, setCrewError] = useState<string | null>(null);
   const promptKey = `promptly.projects.crew-prompt.${project.id}`;
   const [noCrewPrompt, setNoCrewPrompt] = useState(() => {
@@ -377,9 +380,20 @@ function Inside({
       </div>
 
       <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-5">
-        {!online && !busyTurn && (
+        {!online && !busyTurn && project.computer && (
           <div className="mb-2">
             <Away name={computerName} working={false} since={work.awaySince} />
+          </div>
+        )}
+        {!project.computer && (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-card border border-[var(--border)] bg-[var(--hover)] p-3" data-testid="no-computer" role="status">
+            <p className="min-w-0 text-sm text-[var(--text)]">
+              This project's computer was removed, so nothing can be done in its folder. If the folder is on another of your computers now, move the project
+              there. You can still read everything here.
+            </p>
+            <Button size="sm" onClick={() => setMoving(true)}>
+              Move to another computer
+            </Button>
           </div>
         )}
         {!work.connected && work.turns.length > 0 && <p className="mb-2 text-xs text-[var(--text-muted)]">Reconnecting to Promptly…</p>}
@@ -535,6 +549,16 @@ function Inside({
                 Leave it empty and work is marked "not checked".
               </p>
             </div>
+            <div className="sm:col-span-2" data-testid="setup-computer">
+              <p className="text-xs font-medium text-[var(--text)]">Computer</p>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                {project.computer ? `${project.computer.name}, in the folder ${project.folder.name}.` : `Its computer was removed. The folder was ${project.folder.name}.`}{" "}
+                If that computer is gone for good, or the folder is on another of your computers now, the project can be moved there.
+              </p>
+              <button type="button" onClick={() => setMoving(true)} data-testid="open-move" className="mt-1 text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline">
+                Move to another computer
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -663,6 +687,21 @@ function Inside({
           <CrewPicker key={picking ? "open" : "closed"} info={crew.data} busy={saveCrew.isPending} error={crewError} onSave={(members) => saveCrew.mutate(members)} onCancel={() => setPicking(false)} />
         ) : (
           <Skeleton className="h-40 rounded-xl" />
+        )}
+      </Modal>
+      <Modal open={moving} onClose={() => setMoving(false)} title="Move to another computer" description="Point this project at its folder on another of your connected computers." widthClass="max-w-xl">
+        {moving && (
+          <MoveProject
+            project={project}
+            busy={!!busyTurn}
+            onClose={() => setMoving(false)}
+            onMoved={(p) => {
+              setMoving(false);
+              setTree({});
+              void qc.invalidateQueries({ queryKey: ["projects"] });
+              toast.success(`${p.name} is now on ${p.computer?.name ?? "that computer"}, in the folder ${p.folder.name}.`);
+            }}
+          />
         )}
       </Modal>
       <Modal open={!!diff} onClose={() => setDiff(null)} title={diff?.path} description="What this prompt changed in the file." widthClass="max-w-3xl">

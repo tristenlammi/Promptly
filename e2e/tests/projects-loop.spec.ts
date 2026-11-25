@@ -5,7 +5,11 @@
 // the tests. Covered: the budget question and raising it, each step and a
 // command's output live, the check Promptly runs itself and its evidence,
 // what changed, reloading in the middle of a run, Stop, the computer going
-// away and coming back, rewind and undo, and the phone layout. Then, at
+// away and coming back, rewind and undo, and the phone layout. Also: a folder
+// chosen late on the computer (the page keeps waiting and picks it up), a
+// folder chosen earlier used without the window, a sandbox that can't start
+// (its reason under Details, and "nothing was changed"), and moving the
+// project to another computer. Then, at
 // phone width: the smallest budget and its reason, a check found in the
 // folder and chosen with one tap, a message sent while it works, the pause
 // for going in circles, a check for one request, and a hidden secret.
@@ -90,8 +94,38 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await dana.goto("/projects/new");
     await expect(dana.locator("#proj-computer")).toContainText(pc.name);
     await dana.locator("#proj-computer").selectOption({ label: `${pc.name} (connected)` });
-    await dana.getByRole("button", { name: "Choose folder" }).click();
-    await expect(dana.getByText("shop-site", { exact: true })).toBeVisible();
+    // The folder window is opened on the computer and nobody answers it for a while: the page says it is still
+    // waiting, and when a folder is chosen there at last (the computer only names it), the page takes it.
+    const chooser = dana.getByTestId("folder-chooser");
+    pc.holdPicks = true;
+    await chooser.getByRole("button", { name: "Choose folder" }).click();
+    const waitingBox = dana.getByTestId("pick-waiting");
+    await expect(waitingBox).toContainText(`A window has opened on ${pc.name}. Choose the folder there.`);
+    await expect(waitingBox).toContainText("This page picks it up by itself");
+    await expect(chooser.getByRole("button", { name: "Choose folder" })).toBeDisabled();
+    await shot(dana, "00a-folder-still-waiting");
+    await dana.reload(); // the wait survives a reload: nothing hangs on one request
+    await dana.locator("#proj-computer").selectOption({ label: `${pc.name} (connected)` });
+    await expect(dana.getByTestId("pick-waiting")).toBeVisible({ timeout: 15_000 });
+    pc.chooseLate("late-site");
+    await expect(dana.getByTestId("pick-waiting")).toHaveCount(0, { timeout: 15_000 });
+    await expect(chooser.getByText("late-site", { exact: true })).toBeVisible();
+    await expect(dana.locator("#proj-name")).toHaveValue("Late site");
+    // Asking again and giving up: the window on the computer is told to close.
+    await chooser.getByRole("button", { name: "Choose a different folder" }).click();
+    await expect(dana.getByTestId("pick-waiting")).toBeVisible();
+    await dana.getByTestId("pick-waiting").getByRole("button", { name: "Stop waiting" }).click();
+    await expect(dana.getByTestId("pick-waiting")).toHaveCount(0);
+    await expect.poll(() => pc.asked.filter((m) => m.op === "folder.pick").length).toBe(2);
+    pc.holdPicks = false;
+    // A folder chosen on that computer earlier is offered, and is used without the window.
+    const knownFolders = dana.getByTestId("known-folders");
+    await expect(knownFolders).toContainText(`Or use a folder already chosen on ${pc.name}:`);
+    await shot(dana, "00b-folders-already-chosen");
+    await knownFolders.getByRole("button", { name: "shop-site" }).click();
+    await expect(chooser.getByText("shop-site", { exact: true }).first()).toBeVisible();
+    await expect(knownFolders.getByRole("button", { name: "late-site" })).toBeVisible();
+    expect(pc.asked.filter((m) => m.op === "folder.pick").length).toBe(2);
     await dana.locator("#proj-name").fill(`E2e shop ${stamp}`);
     // A budget too small to do anything is refused, with the reason (worked out from the model's price).
     await dana.locator("#proj-new-model").selectOption({ label: "E2E Mock Tools (E2E Mock)" });
@@ -285,6 +319,50 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await dana.keyboard.press("Escape");
     // The project's own check is as it was.
     expect((await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).check_commands).toEqual(["npm test"]);
+
+    // The sandbox can't start: the turn says so in one plain sentence, the engine's own reason is under
+    // "Details", and the changes box says nothing was changed (not "the computer was away").
+    await dana.getByRole("tab", { name: "Chat" }).click();
+    pc.failEnsure = "iptables -N failed: <3>WSL (11) ERROR: CreateProcessCommon:640: execvpe(iptables) failed: No such file or directory";
+    await box.fill("projloop: once more");
+    await dana.getByRole("button", { name: "Send" }).click();
+    const sixth = dana.getByTestId("turn").nth(5);
+    await expect(sixth).toHaveAttribute("data-status", "failed", { timeout: 30_000 });
+    const broke = sixth.getByTestId("summary");
+    await expect(broke).toContainText("The sandbox on your computer couldn't start, so nothing was run.");
+    await expect(broke).not.toContainText("Open Promptly Desktop on it to see why");
+    await broke.getByTestId("error-detail").locator("summary").click();
+    await expect(broke.getByTestId("error-detail")).toContainText("execvpe(iptables) failed: No such file or directory");
+    await expect(broke.getByTestId("changes")).toContainText("Nothing was changed");
+    await expect(broke.getByTestId("not-started")).toContainText("The sandbox never started, so nothing was run and nothing in the folder was touched.");
+    await expect(broke).not.toContainText("The computer was away when this ended");
+    await broke.scrollIntoViewIfNeeded();
+    await shot(dana, "16-phone-sandbox-could-not-start");
+    pc.failEnsure = null;
+
+    // The folder is on another computer now: the project is moved there (computer, then the folder chosen on it).
+    const pc2 = new FakeRunner(`e2e PC two ${stamp}`, "shop-moved", { "README.md": "# Moved\n" });
+    const again = await pc2.askToPair();
+    expect((await call(dana, auth, "POST", `/projects/runners/connect/code/${again.code}/approve`)).ok()).toBe(true);
+    const secondId = await pc2.collect(again);
+    await pc2.up();
+    try {
+      await dana.getByRole("button", { name: /E2E Mock Tools · check set/ }).click();
+      await dana.getByTestId("open-move").click();
+      const move = dana.getByTestId("move-project");
+      await expect(move).toContainText("The conversations, the budget and what was spent stay as they are.");
+      await move.locator("#move-computer").selectOption({ label: `${pc2.name} (connected)` });
+      await move.getByTestId("known-folders").getByRole("button", { name: "shop-moved" }).click();
+      await shot(dana, "17-phone-move-to-another-computer");
+      await move.getByRole("button", { name: "Move the project here" }).click();
+      await expect(dana.getByTestId("move-project")).toHaveCount(0, { timeout: 15_000 });
+      const moved = await (await call(dana, auth, "GET", `/projects/${projectId}`)).json();
+      expect(moved.computer.id).toBe(secondId);
+      expect(moved.folder.name).toBe("shop-moved");
+      await expect(dana.getByTestId("turn")).toHaveCount(6); // its conversation came along
+    } finally {
+      pc2.down();
+    }
 
     // No admin page shows any of it: the only admin route about Projects is the switch.
     expect((await call(dana, auth, "GET", `/admin/projects/${projectId}`)).status()).toBe(404);

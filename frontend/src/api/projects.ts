@@ -60,6 +60,25 @@ export interface ConnectRequest {
   name: string;
   platform: string;
   status: "pending" | "approved" | "denied";
+  /** Set when this is a computer you connected before: allowing it connects that one again. */
+  again?: { name: string; removed: boolean };
+}
+
+/** A folder already chosen on a computer, and the project of yours that is on it (if any). */
+export interface KnownFolder extends Folder {
+  project?: { id: string; name: string } | null;
+}
+
+/** What has become of the folder window opened on a computer. */
+export interface PickState {
+  state: "none" | "waiting" | "picked" | "cancelled" | "refused" | "failed" | "expired";
+  folder?: Folder;
+  /** Why it ended without a folder, in plain words. */
+  error?: string;
+  /** How long it has been open, and how long it stays open, in seconds. */
+  seconds?: number;
+  wait_seconds?: number;
+  online?: boolean;
 }
 
 export interface Thread {
@@ -117,6 +136,10 @@ export interface TurnSummary {
   /** The model's own closing words: shown apart from the summary. */
   words?: string | null;
   error?: string;
+  /** The computer's own reason for the failure (its engine's error line), secrets hidden and cut to size. */
+  error_detail?: string;
+  /** Set when it ended before anything was done in the folder: the sandbox never started, or the work never got that far. */
+  not_started?: "sandbox" | "work";
   /** With a crew: each job's record as code kept it. */
   jobs?: SummaryJob[];
   /** With a crew: what each model used for this prompt. */
@@ -360,7 +383,7 @@ export interface Memory {
   work: { id: string; n: number; text: string; done: boolean }[];
 }
 
-export type Picked = { picked: true; folder: Folder } | { picked: false };
+export type Picked = { picked: true; folder: Folder } | { picked: false; waiting?: boolean };
 
 const code = (typed: string) => encodeURIComponent(typed.trim());
 
@@ -425,8 +448,17 @@ export const projectsApi = {
 
   computers: () => apiClient.get<{ runners: Computer[] }>("/projects/runners").then((r) => r.data.runners),
   removeComputer: (id: string) => apiClient.delete(`/projects/runners/${id}`).then(() => undefined),
-  /** Opens the folder window on that computer and waits for a choice (up to three minutes). */
-  pickFolder: (computerId: string) => apiClient.post<Picked>(`/projects/runners/${computerId}/pick-folder`, null, { timeout: 200_000 }).then((r) => r.data),
+  /** Opens the folder window on that computer. Answers at once: the choice is watched with ``pickState``. */
+  pickFolder: (computerId: string) => apiClient.post<Picked>(`/projects/runners/${computerId}/pick-folder`, null, { params: { wait: 0 } }).then((r) => r.data),
+  /** What has become of that window. A folder chosen late still counts (for fifteen minutes). */
+  pickState: (computerId: string) => apiClient.get<PickState>(`/projects/runners/${computerId}/pick-folder`).then((r) => r.data),
+  /** Stop waiting: the window on the computer is told to close. */
+  cancelPick: (computerId: string) => apiClient.delete(`/projects/runners/${computerId}/pick-folder`).then(() => undefined),
+  /** Folders already chosen on that computer (names only, never where they are). */
+  folders: (computerId: string) =>
+    apiClient.get<{ online: boolean; folders: KnownFolder[] }>(`/projects/runners/${computerId}/folders`).then((r) => r.data.folders),
+  /** Point a project at a folder on another of your connected computers. Only while nothing is being worked on. */
+  move: (projectId: string, body: { runner_id: string; folder_id: string }) => apiClient.post<Project>(`/projects/${projectId}/move`, body).then((r) => r.data),
 
   lookUpCode: (typed: string) => apiClient.get<ConnectRequest>(`/projects/runners/connect/code/${code(typed)}`).then((r) => r.data),
   allow: (typed: string) => apiClient.post(`/projects/runners/connect/code/${code(typed)}/approve`).then(() => undefined),

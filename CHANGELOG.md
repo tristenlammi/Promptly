@@ -59,6 +59,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Admin > Analytics > Costs and model prices: a price table for cost estimates. Prices a provider publishes in its model list are copied in and refreshed once a day; for providers that publish none (OpenAI, Anthropic, Gemini, DeepSeek direct) you type in the price per million tokens. A price for "every model of this provider" and a price of 0 (free) both work. No prices are built into Promptly.
 - Admin: an optional monthly spending limit in US dollars, per person or as a server default, alongside the existing token limits.
 - For features that run many AI calls at once (Projects, later): a budget check that sets aside the most a call could cost before it starts, so several calls started together can't all slip under a limit.
+- Projects: choosing a folder can take as long as you need. The page no longer gives up after three minutes: it says "still waiting, the window is open on" your computer, and takes the folder when you choose it there, for up to 15 minutes, even after a reload. "Stop waiting" closes the window. Folders already chosen on that computer are listed too, so one can be used again without the window.
+- Projects: "Move to another computer". If a project's computer is gone for good, or the folder now lives on another of your computers, open the project's settings (the line under the message box), choose the computer, choose the folder again there, and the project carries on with its conversations, budget and spending. Only while nothing is being worked on. Rewinding prompts from before the move is not possible from the new computer.
 
 ### Changed
 - Usage and Analytics now show costs in US dollars, the currency providers charge in. The fixed conversion to Australian dollars at 1.55 is gone. To also see an approximate figure in your own currency, an admin sets the currency and the rate under Admin > Analytics > Costs and model prices; Promptly never looks a rate up online.
@@ -71,6 +73,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Usage: the Cost column's tooltip said every figure was "estimated from provider list pricing" when nothing was estimated at all. Each figure now says what it really is.
 - Usage: a reply you stopped part-way is recorded with an estimate of what it used, instead of losing that part.
 - Automations copilot: its cost was dropped (only tokens were recorded).
+- Projects: a folder chosen slowly was lost. If you took more than three minutes over the folder window, the page reported a timeout and never learned of the folder, although the computer had registered it. A late choice now counts.
+- Projects: switching Projects off, or an owner no longer being an admin, made every connected computer throw away its sign-in, so each had to be connected afresh. Computers are now told "not allowed right now", keep their sign-in, and connect by themselves once it is allowed again. Only removing a computer signs it out.
+- Projects: connecting the same computer again made a second computer and left its projects stuck on the old one. It is now recognised as the same computer (when Promptly Desktop sends its own id), keeps its projects, and the page says so before you allow it.
+- Projects: "the sandbox couldn't start" gave no reason, and the box under it wrongly said the computer was away. The turn now shows what your computer said went wrong, under "Details" (with anything that looks like a secret hidden), and the box says nothing was changed because the sandbox never started.
 
 ## [0.55.0] - 2026-11-25
 

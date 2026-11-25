@@ -344,6 +344,13 @@ export function SummaryCard({
         </p>
         <p className="mt-1 text-sm text-[var(--text)]">{h.body}</p>
         {summary.error && <p className="mt-1 text-sm text-[var(--text)]">{summary.error}</p>}
+        {summary.error && summary.error_detail && (
+          <details className="mt-1.5 text-xs" data-testid="error-detail">
+            <summary className="cursor-pointer font-medium text-[var(--accent-text,var(--accent))] hover:underline">Details</summary>
+            <p className={cn("mt-1", muted)}>What the computer said, word for word:</p>
+            <pre className={cn(mono, "mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg)] p-2 text-[var(--text)]")}>{summary.error_detail}</pre>
+          </details>
+        )}
         {check && check.ran > 0 && (
           <div className="mt-2 text-xs text-[var(--text)]">
             <p>
@@ -396,9 +403,15 @@ export function SummaryCard({
 
       <div className={cn(card, "overflow-hidden")} data-testid="changes">
         <p className="px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          {files === null ? "What changed" : files.length === 0 ? "No files were changed" : `${files.length} file${files.length === 1 ? "" : "s"} changed`}
+          {summary.not_started ? "Nothing was changed" : files === null ? "What changed" : files.length === 0 ? "No files were changed" : `${files.length} file${files.length === 1 ? "" : "s"} changed`}
         </p>
-        {files === null ? (
+        {summary.not_started ? (
+          <p className={cn("px-3 pb-3 pt-1 text-sm", muted)} data-testid="not-started">
+            {summary.not_started === "sandbox"
+              ? "The sandbox never started, so nothing was run and nothing in the folder was touched."
+              : "This ended before any work began, so nothing in the folder was touched."}
+          </p>
+        ) : files === null ? (
           <p className={cn("px-3 pb-3 pt-1 text-sm", muted)}>
             {summary.files === null ? "The computer was away when this ended, so what changed isn't known here." : "This was stopped while it was paused, so what it had changed by then wasn't listed. The History tab's rewind still takes it back."}
           </p>

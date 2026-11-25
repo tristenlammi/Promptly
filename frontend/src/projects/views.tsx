@@ -2,7 +2,7 @@ import { FolderGit2, FolderOpen, Laptop, Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import type { BudgetFloor, Computer, ConnectRequest, Folder, Project } from "@/api/projects";
+import type { BudgetFloor, Computer, ConnectRequest, Folder, KnownFolder, Project } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
 import { Callout } from "@/components/shared/Callout";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -218,6 +218,13 @@ export function ConnectForm({
           <p className="text-sm text-[var(--text)]">
             <span className="font-semibold">{found.name}</span> ({platformName(found.platform)}) is asking to be connected to your account.
           </p>
+          {found.again && (
+            <p className="text-sm text-[var(--text)]" data-testid="connect-again">
+              {found.again.removed
+                ? `You connected this computer before, as ${found.again.name}, and removed it. Allowing it connects it again as the same computer.`
+                : `This is ${found.again.name}, which is already one of your computers. Allowing it connects it again as the same computer, and its projects carry on.`}
+            </p>
+          )}
           <p className="text-sm text-[var(--text-muted)]">
             Allow it only if that computer is yours and is showing this code right now. Once connected, Promptly's AI can work in the folders you choose
             on it, and only in those.
@@ -254,6 +261,87 @@ export interface ModelOption {
   label: string;
 }
 
+/**
+ * Choosing the folder: the window opens on the computer itself, and a folder
+ * chosen there earlier can be used straight away. While the window is open
+ * this says so, for as long as it takes, with a way to stop waiting.
+ */
+export function FolderChooser({
+  computerName,
+  online,
+  folder,
+  waiting,
+  starting = false,
+  minutes = 0,
+  known = [],
+  onPick,
+  onCancel,
+  onUse,
+}: {
+  computerName: string | null;
+  online: boolean;
+  folder: Folder | null;
+  /** The folder window is open on the computer. */
+  waiting: boolean;
+  starting?: boolean;
+  /** How long it has been open. */
+  minutes?: number;
+  /** Folders already chosen on that computer. */
+  known?: KnownFolder[];
+  onPick: () => void;
+  onCancel?: () => void;
+  onUse?: (folder: Folder) => void;
+}) {
+  const where = computerName ?? "that computer";
+  const others = known.filter((f) => f.id !== folder?.id);
+  return (
+    <div data-testid="folder-chooser">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={onPick} loading={starting} disabled={!online || waiting} leftIcon={<FolderOpen className="h-4 w-4" />}>
+          {folder ? "Choose a different folder" : "Choose folder"}
+        </Button>
+        {folder && <span className="text-sm font-medium text-[var(--text)]">{folder.name}</span>}
+      </div>
+      {waiting ? (
+        <div role="status" data-testid="pick-waiting" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-card border border-[var(--border)] bg-[var(--hover)] px-3 py-2">
+          <p className="min-w-0 text-sm text-[var(--text)]">
+            {minutes >= 1 ? `Still waiting (${minutes} minute${minutes === 1 ? "" : "s"}). The window is open on ${where}.` : `A window has opened on ${where}.`} Choose the folder there.
+            This page picks it up by itself, however long it takes (up to 15 minutes).
+          </p>
+          {onCancel && (
+            <Button type="button" size="sm" onClick={onCancel}>
+              Stop waiting
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className={hint}>The folder is chosen on the computer itself. The AI can work in that folder and nowhere else on the computer.</p>
+      )}
+      {online && onUse && others.length > 0 && (
+        <div className="mt-3" data-testid="known-folders">
+          <p className="text-xs font-medium text-[var(--text)]">Or use a folder already chosen on {where}:</p>
+          <ul className="mt-1.5 flex flex-col gap-1">
+            {others.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  disabled={!!f.project}
+                  onClick={() => onUse({ id: f.id, name: f.name, git: f.git })}
+                  className="flex min-h-[40px] w-full items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-[var(--surface)]"
+                >
+                  <FolderOpen className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                  {f.project && <span className="shrink-0 text-xs text-[var(--text-muted)]">already the project {f.project.name}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Why the project can't be made yet, or null when it can. */
 export function whatIsMissing(draft: NewProjectDraft, computers: Computer[], floor?: BudgetFloor | null): string | null {
   const computer = computers.find((c) => c.id === draft.computerId);
@@ -284,7 +372,20 @@ export function NewProjectForm({
   models = [],
   hasCustomModels = false,
   floor = null,
+  pickStarting = false,
+  pickMinutes = 0,
+  knownFolders = [],
+  onCancelPick,
+  onUseFolder,
 }: {
+  /** The request to open the folder window is on its way. */
+  pickStarting?: boolean;
+  /** How long the folder window has been open on the computer. */
+  pickMinutes?: number;
+  /** Folders already chosen on the computer, to use without the window. */
+  knownFolders?: KnownFolder[];
+  onCancelPick?: () => void;
+  onUseFolder?: (folder: Folder) => void;
   /** Models this person may use in a project (plain ones only). */
   models?: ModelOption[];
   hasCustomModels?: boolean;
@@ -352,19 +453,18 @@ export function NewProjectForm({
       {step(
         2,
         "Which folder",
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" onClick={onPick} loading={picking} disabled={!computer?.online} leftIcon={<FolderOpen className="h-4 w-4" />}>
-              {draft.folder ? "Choose a different folder" : "Choose folder"}
-            </Button>
-            {draft.folder && <span className="text-sm font-medium text-[var(--text)]">{draft.folder.name}</span>}
-          </div>
-          <p className={hint}>
-            {picking
-              ? `A window has opened on ${computer?.name ?? "that computer"}. Choose the folder there.`
-              : "The folder is chosen on the computer itself. The AI can work in that folder and nowhere else on the computer."}
-          </p>
-        </div>
+        <FolderChooser
+          computerName={computer?.name ?? null}
+          online={computer?.online === true}
+          folder={draft.folder}
+          waiting={picking}
+          starting={pickStarting}
+          minutes={pickMinutes}
+          known={knownFolders}
+          onPick={onPick}
+          onCancel={onCancelPick}
+          onUse={onUseFolder}
+        />
       )}
       {step(
         3,

@@ -13,6 +13,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { AgentPage } from "./AgentPage";
+import { useFolderPick } from "./pick";
 import { ProjectPage } from "./ProjectPage";
 import { ComputerList, ConnectForm, NewProjectForm, NotAvailable, ProjectList, type NewProjectDraft } from "./views";
 import { dollarsToMicros, nameFromFolder, tidyCode } from "./words";
@@ -249,15 +250,11 @@ function NewProjectPage() {
     setDraft((d) => (list.some((c) => c.id === d.computerId) ? d : { ...d, computerId: (list.find((c) => c.online) ?? list[0]).id, folder: null }));
   }, [list]);
 
-  const pick = useMutation({
-    mutationFn: () => projectsApi.pickFolder(draft.computerId),
-    onMutate: () => setError(null),
-    onSuccess: (got) => {
-      if (!got.picked) return;
-      setDraft((d) => ({ ...d, folder: got.folder, name: d.name.trim() ? d.name : nameFromFolder(got.folder.name) }));
-    },
-    onError: (e) => setError(apiErrorMessage(e, "The folder couldn't be chosen. Try again.")),
-  });
+  // The folder window opens on the computer. Nothing here waits on one long request:
+  // a folder chosen there late (minutes later) is still picked up.
+  const pick = useFolderPick(draft.computerId, list?.find((c) => c.id === draft.computerId)?.online === true, (folder) =>
+    setDraft((d) => ({ ...d, folder, name: d.name.trim() ? d.name : nameFromFolder(folder.name) }))
+  );
   const create = useMutation({
     mutationFn: () => {
       const budget = dollarsToMicros(draft.budget);
@@ -287,10 +284,18 @@ function NewProjectPage() {
               setDraft((d) => ({ ...d, ...next }));
               setError(null);
             }}
-            picking={pick.isPending}
+            picking={pick.waiting}
+            pickStarting={pick.starting}
+            pickMinutes={pick.minutes}
+            knownFolders={pick.known}
+            onCancelPick={pick.cancel}
+            onUseFolder={(folder) => setDraft((d) => ({ ...d, folder, name: d.name.trim() ? d.name : nameFromFolder(folder.name) }))}
             saving={create.isPending}
-            error={error}
-            onPick={() => pick.mutate()}
+            error={error ?? pick.error}
+            onPick={() => {
+              setError(null);
+              pick.start();
+            }}
             onCreate={() => create.mutate()}
             onConnect={() => go("/projects/connect")}
             models={usable.map((m) => ({ key: `${m.provider_id}|${m.model_id}`, label: `${m.display_name} (${m.provider_name})` }))}

@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import type { Computer, Project } from "@/api/projects";
 import { BUILT_IN_APPS, visibleBuiltInApps } from "@/items/builtInApps";
 
-import { ComputerList, ConnectForm, NewProjectForm, NotAvailable, ProjectList, whatIsMissing, type NewProjectDraft } from "./views";
+import { MoveForm, whyNotMove } from "./move";
+import { ComputerList, ConnectForm, FolderChooser, NewProjectForm, NotAvailable, ProjectList, whatIsMissing, type NewProjectDraft } from "./views";
 import { codeIsWhole, computerLine, dollarsToMicros, money, nameFromFolder, platformName, spendLine, spendPercent, tidyCode } from "./words";
 
 const noop = () => undefined;
@@ -257,5 +258,127 @@ describe("the smallest budget, and which models", () => {
     expect(html).toContain("Choose later");
     // Custom models stay out of projects, and the list says so in one line.
     expect(html).toContain("Custom models aren&#x27;t listed: they can&#x27;t work in a project.");
+  });
+});
+
+describe("choosing a folder that takes a while", () => {
+  const chooser = (over: Partial<Parameters<typeof FolderChooser>[0]> = {}) => (
+    <FolderChooser computerName="Sam's PC" online folder={null} waiting={false} onPick={noop} onCancel={noop} onUse={noop} {...over} />
+  );
+
+  it("says the window is open on the computer, keeps saying so, and can be stopped", () => {
+    const first = words(chooser({ waiting: true }));
+    expect(first).toContain("A window has opened on Sam's PC. Choose the folder there.");
+    expect(first).toContain("This page picks it up by itself, however long it takes (up to 15 minutes).");
+    expect(first).toContain("Stop waiting");
+    const later = words(chooser({ waiting: true, minutes: 4 }));
+    expect(later).toContain("Still waiting (4 minutes). The window is open on Sam's PC.");
+    expect(words(chooser({ waiting: true, minutes: 1 }))).toContain("Still waiting (1 minute).");
+    // While it is open, a second window can't be asked for.
+    const open = (draw(chooser({ waiting: true })).match(/<button[^>]*>/g) ?? [])[0];
+    expect(open).toMatch(/\sdisabled(=|\s|>)/);
+    expect(draw(chooser({ waiting: true }))).toContain('data-testid="pick-waiting"');
+    expect(words(chooser())).not.toContain("Still waiting");
+  });
+
+  it("offers the folders already chosen on that computer, and not one that already has a project", () => {
+    const known = [
+      { id: "f_aaaaaaaa", name: "shop-site", git: true, project: null },
+      { id: "f_bbbbbbbb", name: "blog", git: false, project: { id: "p9", name: "Blog" } },
+    ];
+    const text = words(chooser({ known }));
+    expect(text).toContain("Or use a folder already chosen on Sam's PC:");
+    expect(text).toContain("shop-site");
+    expect(text).toContain("already the project Blog");
+    const tags = draw(chooser({ known })).split("<button").slice(1);
+    expect(tags.find((b) => b.includes("shop-site"))?.split(">")[0]).not.toMatch(/\sdisabled(=|\s|$)/);
+    expect(tags.find((b) => b.includes(">blog<"))?.split(">")[0]).toMatch(/\sdisabled(=|\s|$)/);
+    // The one already chosen isn't offered again, and nothing is offered from a computer that is away.
+    expect(words(chooser({ known: [known[0]], folder: { id: "f_aaaaaaaa", name: "shop-site" } }))).not.toContain("Or use a folder");
+    expect(words(chooser({ known, online: false }))).not.toContain("Or use a folder");
+    // Never a place to type a path.
+    expect(draw(chooser({ known }))).not.toContain("<input");
+  });
+
+  it("the new-project page shows both", () => {
+    const text = words(
+      <NewProjectForm
+        computers={[PC]}
+        draft={{ computerId: "r1", folder: null, name: "", budget: "" }}
+        onChange={noop}
+        picking
+        pickMinutes={2}
+        knownFolders={[{ id: "f_aaaaaaaa", name: "shop-site" }]}
+        onCancelPick={noop}
+        onUseFolder={noop}
+        saving={false}
+        error={null}
+        onPick={noop}
+        onCreate={noop}
+        onConnect={noop}
+      />
+    );
+    expect(text).toContain("Still waiting (2 minutes). The window is open on Sam's PC.");
+    expect(text).toContain("Or use a folder already chosen on Sam's PC:");
+  });
+});
+
+describe("a computer connected again", () => {
+  const found = (again: { name: string; removed: boolean }) => (
+    <ConnectForm code="ABCD-EFGH" onCode={noop} found={{ name: "Sam's PC", platform: "windows", status: "pending", again }} busy={false} error={null} onLookUp={noop} onAllow={noop} onRefuse={noop} />
+  );
+
+  it("says it is the same computer, so nobody expects a second one", () => {
+    expect(words(found({ name: "Desk PC", removed: false }))).toContain("This is Desk PC, which is already one of your computers. Allowing it connects it again as the same computer, and its projects carry on.");
+    expect(words(found({ name: "Desk PC", removed: true }))).toContain("You connected this computer before, as Desk PC, and removed it.");
+  });
+});
+
+describe("moving a project to another computer", () => {
+  const form = (over: Partial<Parameters<typeof MoveForm>[0]> = {}) => (
+    <MoveForm
+      project={{ ...SHOP, computer: null }}
+      computers={[PC, LAPTOP]}
+      computerId="r1"
+      onComputer={noop}
+      folder={null}
+      busy={false}
+      saving={false}
+      error={null}
+      waiting={false}
+      starting={false}
+      minutes={0}
+      known={[]}
+      onPick={noop}
+      onCancelPick={noop}
+      onUse={noop}
+      onMove={noop}
+      onClose={noop}
+      {...over}
+    />
+  );
+
+  it("needs a connected computer and the folder chosen again there, and nothing going on", () => {
+    const folder = { id: "f_newfolder", name: "shop-site" };
+    expect(whyNotMove(SHOP, PC, folder, true)).toBe("Stop the work that is going on (or waiting) first.");
+    expect(whyNotMove(SHOP, null, folder, false)).toBe("Choose a computer.");
+    expect(whyNotMove(SHOP, LAPTOP, folder, false)).toBe("That computer isn't connected right now.");
+    expect(whyNotMove(SHOP, PC, null, false)).toBe("Choose the folder on that computer.");
+    expect(whyNotMove(SHOP, PC, SHOP.folder, false)).toBe("The project is already on that folder.");
+    expect(whyNotMove(SHOP, PC, folder, false)).toBeNull();
+    expect(submitOff(draw(form()))).toBe(true);
+    expect(submitOff(draw(form({ folder })))).toBe(false);
+    expect(submitOff(draw(form({ folder, busy: true })))).toBe(true);
+  });
+
+  it("says what stays, what doesn't, and uses plain words", () => {
+    const text = words(form());
+    expect(text).toContain("This project's computer was removed. Its folder was shop-site.");
+    expect(text).toContain("The conversations, the budget and what was spent stay as they are.");
+    expect(text).toContain("One thing does not come along: rewinding prompts from before the move.");
+    expect(text).toContain("Move the project here");
+    expect(words(form({ project: SHOP }))).toContain("This project is on Sam's PC, in the folder shop-site.");
+    expect(words(form({ computers: [] }))).toContain("None of your computers is connected to Promptly.");
+    expect(text).not.toMatch(/\brunner\b|\bworkroom\b|\broom\b/i);
   });
 });
