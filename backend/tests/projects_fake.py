@@ -157,6 +157,8 @@ class FakeRunner:
         self.outbox: dict[str, dict[str, Any]] = {}
         # op -> (error, code): make an op fail on purpose.
         self.fail: dict[str, tuple[str, str]] = {}
+        # op -> [(error, code), ...]: fail it that many times, then behave.
+        self.fail_once: dict[str, list[tuple[str, str]]] = {}
         # Request ids of commands that really ran to their end (each once).
         self.ran: list[str] = []
         self.asked: list[dict[str, Any]] = []
@@ -450,6 +452,9 @@ class FakeRunner:
             if choice is None:
                 await self._finish(rid, ok=False, error="No folder was chosen.", code="cancelled")
                 return
+            if isinstance(choice, str):  # a folder the computer won't have as a project: its reason
+                await self._finish(rid, ok=False, error=choice, code="refused")
+                return
             label, files = choice
             fid = self.add_folder(label, files)
             await self._finish(rid, ok=True, data={"id": fid, "name": label, "git": False})
@@ -462,6 +467,10 @@ class FakeRunner:
             return
         if op in self.fail:
             error, code = self.fail[op]
+            await self._finish(rid, ok=False, error=error, code=code)
+            return
+        if self.fail_once.get(op):
+            error, code = self.fail_once[op].pop(0)
             await self._finish(rid, ok=False, error=error, code=code)
             return
         files: dict[str, str] = folder["files"]

@@ -1537,3 +1537,351 @@ async def test_a_project_needs_a_budget_that_can_do_some_work_and_the_reason_is_
     assert r.status_code == 201 and r.json()["budget_micros"] == least and r.json()["model"]["model_id"] == "test-model"
     # A model that costs nothing still needs a budget above nothing.
     assert (await spend.minimum_budget(db, type("P", (), {"id": uuid.uuid4(), "type": "ollama", "models": []})(), "llama"))[0] == spend.LEAST_BUDGET_MICROS
+
+
+# ------------------------------------------------------------------ what a computer says about its own state
+
+
+def _ensures(pc):
+    return sum(1 for m in pc.asked if m["op"] == "sandbox.ensure")
+
+
+async def test_pause_pressed_on_the_computer_pauses_the_work_and_it_carries_on_when_work_is_taken_again(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.commands["build"] = Command(out=[("o", "built\n")], exit=0)
+    pc.fail["proc.run"] = ("Paused on this computer.", "paused")
+    model = Model(monkeypatch, [call(("run_command", {"command": "build"})), say("Built.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"], statuses=("paused",))
+    assert t["pause_reason"] == "computer_paused" and "Pause was pressed in Promptly Desktop" in t["steps"][-1]["payload"]["text"]
+    # The command was not run, and it is not written down as having failed.
+    assert pc.ran == [] and [s for s in t["steps"] if s["kind"] == "result"] == []
+    # Still paused there: saying "I'm here" again changes nothing but another polite refusal.
+    await pc.send_folders()
+    await asyncio.sleep(0.3)
+    assert (await _settled(client, user, turn["id"], statuses=("paused",)))["pause_reason"] == "computer_paused" and pc.ran == []
+    # Resumed on the computer: the same step is asked afresh (the old id only ever answers "paused") and is done once.
+    del pc.fail["proc.run"]
+    await pc.send_folders()
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and len(pc.ran) == 1 and len(model.asked) == 2
+    result = [s for s in t["steps"] if s["kind"] == "result"]
+    assert len(result) == 1 and result[0]["payload"]["data"]["head"] == "built\n"
+    assert result[0]["request_id"] == next(s for s in t["steps"] if s["kind"] == "tool")["request_id"]
+    # A page asking the paused computer for the files is told the same thing.
+    pc.fail["view.tree"] = ("Paused on this computer.", "paused")
+    r = await client.get(f"{P}/{proj['id']}/tree", headers=hdr(user))
+    assert r.status_code == 409 and "Pause was pressed" in r.json()["detail"]
+
+
+async def test_a_computer_whose_safety_stop_is_on_stops_the_work_and_is_never_tried_again_by_itself(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    pc.fail["fs.write"] = ("Halted: a sandbox could not be torn down.", "halted")
+    model = Model(monkeypatch, [call(("write_file", {"path": "a.txt", "text": "a"})), say("never")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "failed" and len(model.asked) == 1
+    said = t["summary"]["error"]
+    assert "needs attention" in said and "nothing more will run on that computer until you clear it in Promptly Desktop" in said
+    before = len(pc.asked)
+    await pc.send_folders()
+    await pc.drop()
+    await pc.connect()
+    await asyncio.sleep(0.3)
+    assert (await _turn(client, user, turn["id"]))["status"] == "failed"
+    assert [m["op"] for m in pc.asked[before:]] == []
+    # Cleared on the computer, and the owner presses Continue: the step it refused is asked afresh.
+    del pc.fail["fs.write"]
+    Model(monkeypatch, [say("Wrote it.")])
+    assert (await client.post(f"{P}/turns/{turn['id']}/resume", headers=hdr(user))).status_code == 200
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and _files(pc, proj)["a.txt"] == "a"
+
+
+async def test_a_sandbox_that_could_not_do_it_or_a_runner_that_broke_fails_the_work_and_continue_carries_on(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    for code, words in (("engine", "The sandbox on your computer couldn't do that: the engine is out of disk"), ("failed", "Promptly Desktop on your computer ran into a problem doing that: handler stopped unexpectedly")):
+        pc.fail_once["fs.write"] = [("the engine is out of disk." if code == "engine" else "handler stopped unexpectedly", code)]
+        model = Model(monkeypatch, [call(("write_file", {"path": f"{code}.txt", "text": "a"})), say("Wrote it.")])
+        turn = await _ask(client, user, thread, f"Write {code}")
+        t = await _settled(client, user, turn["id"])
+        assert t["status"] == "failed" and words in t["summary"]["error"] and "press Continue" in t["summary"]["error"], t["summary"]
+        assert f"{code}.txt" not in _files(pc, proj) and len(model.asked) == 1
+        # Continue. The sandbox refusing is "not done": the step is asked afresh and done once. The runner
+        # breaking on a write is "not known": it is not done again blind; the agent is told and carries on.
+        assert (await client.post(f"{P}/turns/{turn['id']}/resume", headers=hdr(user))).status_code == 200
+        t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+        assert t["status"] == "done", t["summary"]
+        result = [s["payload"] for s in t["steps"] if s["kind"] == "result"][0]
+        if code == "engine":
+            assert result["ok"] and _files(pc, proj)["engine.txt"] == "a" and sum(1 for m in pc.asked if m["op"] == "fs.write") == 3  # asked, asked about, asked afresh: done once
+        else:
+            assert result["ok"] is False and result["code"] == "interrupted" and "NOT done again" in result["error"] and "failed.txt" not in _files(pc, proj)
+
+
+async def test_a_sandbox_that_is_not_this_folders_is_made_ready_once_more_and_then_the_run_fails(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, files={"a.py": "x = 1\n"})
+    pc.commands["build"] = Command(out=[("o", "built\n")], exit=0)
+    pc.fail_once["fs.read"] = [("x", "not_found")]  # the rules file, read before the model is asked
+    pc.fail_once["proc.run"] = [("That sandbox is not this folder's.", "no_sandbox")]
+    model = Model(monkeypatch, [call(("run_command", {"command": "build"})), say("Built.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    # Nothing had been run, so asking again after making the sandbox ready is safe, even for a command.
+    assert t["status"] == "done" and _ensures(pc) == 2 and len(pc.ran) == 1
+    assert [s["payload"]["ok"] for s in t["steps"] if s["kind"] == "result"] == [True]
+    # Twice running: the run fails, in plain words.
+    pc.fail["proc.run"] = ("That sandbox is not this folder's.", "no_sandbox")
+    Model(monkeypatch, [call(("run_command", {"command": "build"})), say("never")])
+    again = await _ask(client, user, thread, "Again")
+    t = await _settled(client, user, again["id"])
+    assert t["status"] == "failed" and "keeps going away" in t["summary"]["error"] and len(pc.ran) == 1
+
+
+async def test_a_sandbox_that_went_away_is_started_again_a_read_is_retried_and_a_command_is_never_run_twice(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider, files={"a.py": "x = 1\n", "PROMPTLY.md": "rules\n"})
+    pc.commands["deploy-db"] = Command(out=[("o", "migrated\n")], exit=0)
+    # A read: asked again by itself once the sandbox is back.
+    pc.fail_once["fs.search"] = [("The sandbox is gone.", "sandbox_gone")]
+    model = Model(monkeypatch, [call(("search_files", {"query": "x"})), say("Found it.")])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done" and _ensures(pc) == 2
+    found = [s["payload"] for s in t["steps"] if s["kind"] == "result"]
+    assert len(found) == 1 and found[0]["ok"] and found[0]["data"]["matches"][0]["path"] == "a.py"
+    assert sum(1 for m in pc.asked if m["op"] == "fs.search") == 2
+    # A command: the sandbox is started again, but the command is NOT run again. The agent is told its outcome isn't known.
+    pc.fail_once["proc.run"] = [("The sandbox is gone.", "sandbox_gone")]
+    model = Model(monkeypatch, [call(("run_command", {"command": "deploy-db"})), say("I will check first.")])
+    again = await _ask(client, user, thread, "Deploy")
+    t = await _settled(client, user, again["id"])
+    assert t["status"] == "done" and _ensures(pc) == 4 and pc.ran == []
+    assert sum(1 for m in pc.asked if m["op"] == "proc.run") == 1
+    result = [s["payload"] for s in t["steps"] if s["kind"] == "result"][0]
+    assert result["ok"] is False and result["code"] == "sandbox_gone" and "NOT run again" in result["error"]
+    assert "not known" in model.asked[1]["messages"][-1]["content"]
+    # During Promptly's own check: no result is made up; the run stops and Continue runs the check again.
+    await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"check_commands": ["npm test"]})
+    pc.commands["npm test"] = Command(out=[("o", "ok\n")], exit=0)
+    pc.fail_once["check.run"] = [("The sandbox is gone.", "sandbox_gone")]
+    Model(monkeypatch, [say("Done.")])
+    third = await _ask(client, user, thread, "Check it")
+    t = await _settled(client, user, third["id"])
+    assert t["status"] == "failed" and "the check has no result" in t["summary"]["error"] and t["summary"]["state"] == "failed"
+    assert (await client.post(f"{P}/turns/{third['id']}/resume", headers=hdr(user))).status_code == 200
+    t = await _settled(client, user, third["id"], statuses=("done", "failed"))
+    assert t["status"] == "done" and t["summary"]["state"] == "checked"
+
+
+async def test_a_folder_the_computer_refuses_is_refused_with_its_reason(user, client, db, provider):
+    await turn_on(client, user)
+    pc = await paired(client, user)
+    pc.picks.append("That is a whole drive. Choose a folder inside it.")
+    r = await client.post(f"{P}/runners/{pc.runner_id}/pick-folder", headers=hdr(user))
+    assert r.status_code == 422
+    assert r.json()["detail"] == "That folder can't be used for a project: That is a whole drive. Choose a folder inside it. Choose another folder."
+    pc.picks.append(("shop", {"README.md": "hi"}))
+    assert (await client.post(f"{P}/runners/{pc.runner_id}/pick-folder", headers=hdr(user))).json()["picked"] is True
+
+
+# ------------------------------------------------------------------ secrets are hidden; reads go together
+
+
+def test_what_looks_like_a_secret_is_hidden_and_ordinary_code_is_left_alone():
+    from app.projects import scrub
+
+    hidden = [
+        "API_KEY=abcd1234efgh",
+        "export STRIPE_SECRET=whsec_abcdefgh",
+        'DB_PASSWORD="hunter2hunter2"',
+        'SECRET_KEY = "django-insecure-abcdef"',
+        "key: sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA",
+        "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "AKIAIOSFODNN7EXAMPLE is the id",
+        "Authorization: Bearer abc.def.ghi-jkl",
+        "curl -H 'authorization: token 0123456789abcdef'",
+        "postgres://app:s3cretpw@db:5432/x",
+        '{"api_key": "abcdefgh12345678"}',
+        "  password: 'correct-horse-battery'",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk",
+        "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nabc\n-----END RSA PRIVATE KEY-----",
+        "API_TOKEN=abc123 npm start",
+    ]
+    for line in hidden:
+        out, n = scrub.text(line)
+        assert n >= 1 and scrub.MARK in out, line
+    assert scrub.text("API_KEY=abcd1234efgh") == ("API_KEY=[secret hidden]", 1)
+    assert scrub.text("postgres://app:s3cretpw@db:5432/x") == ("postgres://app:[secret hidden]@db:5432/x", 1)
+    assert scrub.text('{"api_key": "abcdefgh12345678"}')[0] == '{"api_key": "[secret hidden]"}'
+    assert "MIIEow" not in scrub.text(hidden[13])[0]
+    kept = [
+        "password = get_password()",
+        "const token = req.headers['x-token'];",
+        "MAX_TOKENS = 4096",
+        "TOKEN_LIMIT = compute_limit()",
+        "def check_password(self, password: str) -> bool:",
+        "API_KEY=",
+        "API_KEY=${API_KEY}",
+        "DEBUG=true",
+        '"tokenizer": "gpt-tokenizer-v2"',
+        "sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "import { useToken } from './auth';",
+        "PASSWORD_MIN_LENGTH=12",
+        "1 failed: expected 2",
+        "https://example.com/a/b?x=1",
+    ]
+    for line in kept:
+        assert scrub.text(line) == (line, 0), line
+    # Hiding twice changes nothing more.
+    once = scrub.text("\n".join(hidden))[0]
+    assert scrub.text(once) == (once, 0)
+    # Everywhere in an answer, except what isn't content.
+    got, n = scrub.deep({"files": [{"path": "API_KEY=abcd1234efgh", "text": "API_KEY=abcd1234efgh", "hash": "sk-" + "a" * 30}], "exit": 0})
+    assert n == 1 and got["files"][0] == {"path": "API_KEY=abcd1234efgh", "text": "API_KEY=[secret hidden]", "hash": "sk-" + "a" * 30}
+    assert scrub.answer("fs.list_tree", {"entries": [{"path": "sk-" + "a" * 30}]})[1] == 0
+    # Live output: whole lines only, a secret split across two chunks, and a key block across many.
+    s = scrub.Stream()
+    said = s.feed("line one\nAPI_KE") + s.feed("Y=abcd1234efgh\n-----BEGIN PRIVATE KEY-----\nMIIabc\n") + s.feed("def\n-----END PRIVATE KEY-----\nafter\ntail") + s.end()
+    assert said == "line one\nAPI_KEY=[secret hidden]\n[secret hidden]\nafter\ntail" and s.hidden == 2
+    s = scrub.Stream()
+    assert s.feed("no newline yet") == "" and s.end() == "no newline yet"
+
+
+async def test_a_secret_in_a_file_or_printed_by_a_command_is_never_stored_shown_or_given_to_the_model(user, client, db, provider, monkeypatch):
+    from app.projects import events, scrub
+
+    env = "NAME=shop\nAPI_KEY=abcd1234efgh\n"
+    pc, proj, thread = await _world(client, db, user, provider, files={".env": env, "PROMPTLY.md": "Deploy with DEPLOY_TOKEN=zzzz9999yyyy\n"})
+    pc.commands["printenv"] = Command(out=[("o", "PATH=/bin\nAPI_K"), ("o", "EY=abcd1234efgh\n"), ("e", "warning: Bearer abcdefghijklmnopqrstuvwxyz012345\n")], exit=0)
+    pc.commands["npm test"] = Command(out=[("o", "using token ghp_abcdefghijklmnopqrstuvwxyz0123456789\n1 passed\n")], exit=0)
+    await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"check_commands": ["npm test"]})
+    heard: list[dict] = []
+    real = events.publish
+    monkeypatch.setattr(events, "publish", lambda uid, ev: (heard.append(ev), real(uid, ev))[1])
+    model = Model(
+        monkeypatch,
+        [
+            call(("read_file", {"path": ".env"}), ("read_files", {"files": [{"path": ".env"}]}), ("search_files", {"query": "API_KEY"})),
+            call(("run_command", {"command": "printenv"})),
+            call(("write_file", {"path": ".env", "text": "NAME=store\nAPI_KEY=[secret hidden]\n"}), ("edit_file", {"path": ".env", "old": "NAME=shop", "new": "NAME=store"})),
+            say("Renamed it."),
+        ],
+    )
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done"
+    everything = json.dumps(t) + json.dumps(heard) + json.dumps([a["messages"] for a in model.asked]) + "".join(a["system"] for a in model.asked)
+    for secret in ("abcd1234efgh", "abcdefghijklmnopqrstuvwxyz012345", "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "zzzz9999yyyy"):
+        assert secret not in everything, secret
+    results = [s["payload"] for s in t["steps"] if s["kind"] == "result"]
+    read = next(r for r in results if r["name"] == "read_file")
+    # Hidden, and said to be: the page tells the owner something was masked.
+    assert read["data"]["text"] == "NAME=shop\nAPI_KEY=[secret hidden]" and read["data"]["masked"] == 1
+    assert next(r for r in results if r["name"] == "run_command")["data"]["masked"] == 2
+    assert "API_KEY=[secret hidden]" in next(r for r in results if r["name"] == "run_command")["data"]["head"]
+    live = "".join(e["d"] for e in heard if e.get("ev") == "out")
+    assert "API_KEY=[secret hidden]" in live and "Bearer [secret hidden]" in live and "using token [secret hidden]" in live
+    assert t["summary"]["check"]["tail"] == "using token [secret hidden]\n1 passed\n" and t["summary"]["state"] == "checked"
+    # The mark can't be written back over the real value: refused before anything is sent...
+    refused = next(r for r in results if r["name"] == "write_file")
+    assert refused["ok"] is False and refused["code"] == "hidden_value" and "hid from you" in refused["error"]
+    assert not any(m["op"] == "fs.write" for m in pc.asked)
+    # ...while a change to another line of the same file works, and the secret is still in the file on the computer.
+    assert next(r for r in results if r["name"] == "edit_file")["ok"] is True
+    assert _files(pc, proj)[".env"] == "NAME=store\nAPI_KEY=abcd1234efgh\n"
+    assert "[secret hidden] in their place" in model.asked[0]["system"]
+    # The owner's own look at the file, and at what changed, is masked too.
+    r = await client.get(f"{P}/{proj['id']}/file", headers=hdr(user), params={"path": ".env"})
+    assert r.json()["text"] == "NAME=store\nAPI_KEY=[secret hidden]" and r.json()["masked"] == 1
+    pc.folders[proj["folder"]["id"]]["files"]["b.env"] = "X=1\n"
+    r = await client.get(f"{P}/turns/{turn['id']}/changes", headers=hdr(user), params={"path": ".env"})
+    assert "abcd1234efgh" not in r.text and "+NAME=store" in r.json()["patch"]
+    assert scrub.MARK == "[secret hidden]"
+
+
+async def test_reads_are_asked_together_and_changes_wait_their_turn(user, client, db, provider, monkeypatch):
+    from app.projects import engine
+
+    files = {f"f{i}.py": f"x = {i}\n" for i in range(12)}
+    pc, proj, thread = await _world(client, db, user, provider, files=files)
+    reads = [("read_file", {"path": f"f{i}.py"}) for i in range(3)]
+    model = Model(
+        monkeypatch,
+        [
+            call(*reads, ("write_file", {"path": "out.txt", "text": "1"}), ("list_files", {}), ("search_files", {"query": "x"}), ("record_decision", {"text": "keep reads fast"}), ("read_file", {"path": "missing.py"})),
+            call(*[("read_file", {"path": f"f{i}.py"}) for i in range(12)]),
+            say("Read them."),
+        ],
+    )
+    # How many requests were in flight at the computer at once.
+    peak = {"now": 0, "most": 0, "by_op": {}}
+    real = pc._do
+
+    async def counted(msg, gate):
+        peak["now"] += 1
+        peak["most"] = max(peak["most"], peak["now"])
+        peak["by_op"][msg["op"]] = max(peak["by_op"].get(msg["op"], 0), peak["now"])
+        await asyncio.sleep(0.02)
+        try:
+            return await real(msg, gate)
+        finally:
+            peak["now"] -= 1
+
+    pc._do = counted
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done"
+    first = [s for s in t["steps"] if s["kind"] in ("tool", "result")][:16]
+    names = [(s["kind"], s["payload"]["name"]) for s in first]
+    # The three reads are written down, then answered; the write comes only after all three answers; then the next two reads together.
+    assert names[:3] == [("tool", "read_file")] * 3 and sorted(names[3:6]) == [("result", "read_file")] * 3
+    assert names[6:8] == [("tool", "write_file"), ("result", "write_file")]
+    assert names[8:10] == [("tool", "list_files"), ("tool", "search_files")] and {n for _, n in names[10:12]} == {"list_files", "search_files"}
+    assert names[12:16] == [("tool", "record_decision"), ("result", "record_decision"), ("tool", "read_file"), ("result", "read_file")]
+    # Every call got its own answer, whatever order they came back in.
+    results = {s["payload"]["call_id"]: s["payload"] for s in t["steps"] if s["kind"] == "result"}
+    assert len(results) == 8 + 12 and sum(1 for r in results.values() if not r["ok"]) == 1
+    told = model.asked[1]["messages"]
+    assert [m["role"] for m in told] == ["user", "assistant"] + ["tool"] * 8
+    assert [json.loads(m["content"]).get("data", {}).get("text") for m in told[2:5]] == ["x = 0", "x = 1", "x = 2"]
+    # Side by side, but never more than the limit; a write or a command is always alone.
+    assert engine.PARALLEL_READS == 8 and peak["most"] == 8
+    assert peak["by_op"]["fs.write"] == 1 and peak["by_op"]["fs.read"] == 8
+    assert t["summary"]["counts"]["tool_calls"] == 20
+
+
+# ------------------------------------------------------------------ a computer that stays away: since exactly when
+
+
+async def test_the_page_is_told_since_when_the_computer_has_been_away(user, client, db, provider, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.projects import relay, runs_router
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    tid, rid = uuid.UUID(thread["id"]), uuid.UUID(pc.runner_id)
+    stream = runs_router._stream(_Page(), user.id, tid, (0, 0))
+    hello = json.loads((await anext(stream)).partition("data: ")[2])
+    assert hello["online"] is True and hello["away_since"] is None and relay.away_since(rid) is None
+    before = datetime.now(timezone.utc)
+    await pc.drop()
+    frame = json.loads((await asyncio.wait_for(anext(stream), timeout=3)).partition("data: ")[2])
+    assert frame["ev"] == "computer" and frame["online"] is False
+    since = datetime.fromisoformat(frame["since"])
+    assert before - timedelta(seconds=1) <= since <= datetime.now(timezone.utc)
+    # A page opening later is told the same moment, however long ago it was.
+    later = runs_router._stream(_Page(), user.id, tid, (0, 0))
+    hello = json.loads((await anext(later)).partition("data: ")[2])
+    assert hello["online"] is False and datetime.fromisoformat(hello["away_since"]) == since
+    await later.aclose()
+    # After a server restart the moment comes from when the computer was last heard from.
+    relay._gone.clear()
+    again = runs_router._stream(_Page(), user.id, tid, (0, 0))
+    hello = json.loads((await anext(again)).partition("data: ")[2])
+    assert hello["away_since"] is not None and abs((datetime.fromisoformat(hello["away_since"]) - since).total_seconds()) < 5
+    await again.aclose()
+    # Back: the time is gone with the absence.
+    await pc.connect()
+    frame = json.loads((await asyncio.wait_for(anext(stream), timeout=3)).partition("data: ")[2])
+    assert frame == {"ev": "computer", "online": True} and relay.away_since(rid) is None
+    await stream.aclose()

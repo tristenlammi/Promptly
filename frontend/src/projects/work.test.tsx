@@ -6,7 +6,7 @@ import type { Gate, History, Step, Turn, TurnSummary } from "@/api/projects";
 
 import { cursor, EMPTY, MAX_OUTPUT_CHARS, reduce, type StreamEvent, type Work } from "./stream";
 import { Away, BudgetGate, BudgetMeter, CheckSuggestions, FileTree, HistoryList, Patch, SummaryCard, TurnView } from "./work";
-import { activity, headline, joinOutput, pausedTitle, pausedWords, sentWords, tally } from "./workWords";
+import { activity, awayFor, headline, joinOutput, maskedWords, pausedTitle, pausedWords, sentWords, tally } from "./workWords";
 
 const noop = () => undefined;
 const draw = (el: ReactElement) => renderToStaticMarkup(el);
@@ -439,5 +439,47 @@ describe("checks: several, and ones found in the folder", () => {
     expect(text).toContain("1. npm test passed");
     expect(text).toContain("2. npm run lint did not pass (exit 1)");
     expect(text).toContain("3. npm run build not run");
+  });
+});
+
+describe("hidden secrets, and a computer that stays away", () => {
+  it("says when something that looked like a secret was hidden in a step", () => {
+    const steps = [
+      step(1, "tool", { call_id: "c1", name: "read_file", args: { path: ".env" } }, "r1"),
+      step(2, "result", { call_id: "c1", name: "read_file", ok: true, data: { text: "API_KEY=[secret hidden]", masked: 1 } }, "r1"),
+      step(3, "tool", { call_id: "c2", name: "run_command", args: { command: "printenv" } }, "r2"),
+      step(4, "result", { call_id: "c2", name: "run_command", ok: true, data: { exit: 0, head: "API_KEY=[secret hidden]\n", tail: "", masked: 2 } }, "r2"),
+    ];
+    const rows = activity(steps, { status: "done" });
+    expect(rows.map((r) => r.masked)).toEqual([1, 2]);
+    const text = words(<TurnView turn={{ ...TURN, status: "running" }} steps={steps} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />);
+    expect(text).toContain("1 value that looked like a secret was hidden here, from the AI too.");
+    expect(text).toContain("2 values that looked like secrets were hidden here, from the AI too.");
+    expect(maskedWords(1, false)).toBe("1 value that looked like a secret was hidden here. Open the file on your computer to see it.");
+  });
+
+  it("says exactly since when the computer has been away, and that the work carries on", () => {
+    const now = new Date("2026-11-25T14:44:30").getTime();
+    const since = new Date("2026-11-25T14:32:00").toISOString();
+    expect(awayFor(since, now)).toMatchObject({ long: "12 minutes", minutes: 12 });
+    expect(awayFor(new Date("2026-11-25T12:02:00").toISOString(), now)?.long).toBe("2 hours 42 min");
+    expect(awayFor(null, now)).toBeNull();
+    const long = words(<Away name="Desk PC" working since={since} now={now} />);
+    expect(long).toContain("Desk PC has been away since");
+    expect(long).toContain("(12 minutes)");
+    expect(long).toContain("The work carries on by itself when the computer is back");
+    expect(draw(<Away name="Desk PC" working since={since} now={now} />)).toContain('data-long="yes"');
+    // In the first minutes it is said more lightly, with the time all the same.
+    const short = draw(<Away name="Desk PC" working since={new Date(now - 60_000).toISOString()} now={now} />);
+    expect(short).toContain('data-long="no"');
+    expect(short).toContain("went away at");
+    // The stream carries the time.
+    let w = feed([hello({ online: false, away_since: since })]);
+    expect(w.awaySince).toBe(since);
+    w = feed([{ ev: "computer", online: true }], w);
+    expect(w.awaySince).toBeNull();
+    w = feed([{ ev: "computer", online: false, since }], w);
+    expect(w.awaySince).toBe(since);
+    expect(pausedWords({ status: "paused", pause_reason: "computer_paused" })).toContain("Pause was pressed in Promptly Desktop");
   });
 });

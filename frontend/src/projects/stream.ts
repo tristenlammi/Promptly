@@ -29,6 +29,8 @@ export interface Work {
   steps: Record<string, Step[]>;
   gates: Gate[];
   online: boolean;
+  /** When the computer went away (ISO time); null while it is connected or when that isn't known. */
+  awaySince: string | null;
   spentMicros: number;
   budgetMicros: number;
   /** A running command's output so far, by the request it belongs to. */
@@ -44,6 +46,7 @@ export const EMPTY: Work = {
   steps: {},
   gates: [],
   online: false,
+  awaySince: null,
   spentMicros: 0,
   budgetMicros: 0,
   output: {},
@@ -82,6 +85,7 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
         turns: e.turns as Turn[],
         gates: e.gates as Gate[],
         online: e.online === true,
+        awaySince: e.online === true ? null : typeof e.away_since === "string" ? e.away_since : state.awaySince,
         spentMicros: e.spent_micros ?? state.spentMicros,
         budgetMicros: e.budget_micros ?? state.budgetMicros,
         output,
@@ -119,7 +123,7 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
     case "spend":
       return { ...state, spentMicros: e.spent_micros, budgetMicros: e.budget_micros };
     case "computer":
-      return { ...state, online: e.online === true };
+      return { ...state, online: e.online === true, awaySince: e.online === true ? null : typeof e.since === "string" ? e.since : (state.awaySince ?? new Date().toISOString()) };
     default:
       return state;
   }

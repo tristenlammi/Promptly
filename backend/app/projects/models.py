@@ -102,7 +102,7 @@ class ProjTurn(UUIDPKMixin, CreatedAtMixin, Base):
     model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The command that shows the work is right. The engine runs it, never the model.
     check_command: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Why it is paused: "budget", "computer", "limit", "stuck", "tools", "ceiling".
+    # Why it is paused: "budget", "computer", "computer_paused", "limit", "stuck", "tools", "ceiling".
     pause_reason: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # Set while a rewind has taken the folder back past this prompt.
     rewind_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_rewinds.id", ondelete="SET NULL"), nullable=True)

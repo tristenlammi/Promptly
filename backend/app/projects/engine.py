@@ -27,6 +27,13 @@ Rules this file keeps:
   (``evidence.py``).
 * **Nothing typed, read or printed goes to the log**: only ids and the kind
   of thing that went wrong.
+* **What looks like a secret is hidden** (``scrub.py``) in everything a tool
+  returns and in a command's live output, before it is stored, shown or
+  handed to the model.
+* **Reads go together, changes go in order.** The read-only tool calls of
+  one model reply are asked of the computer side by side
+  (``PARALLEL_READS`` at once); a write or a command waits for everything
+  before it and runs alone.
 
 Steps (``proj_steps.kind`` and what ``payload`` holds)::
 
@@ -49,7 +56,7 @@ Steps (``proj_steps.kind`` and what ``payload`` holds)::
 How a run ends up: ``done`` (it got to the end; the summary's ``state`` says
 whether the check passed), ``stopped`` (the owner pressed Stop), ``failed``
 (with a plain reason), ``paused`` (``pause_reason``: ``budget``, ``computer``,
-``limit``, ``stuck`` (going in circles), ``tools`` (the model isn't using its
+``computer_paused`` (Pause was pressed on the computer), ``limit``, ``stuck`` (going in circles), ``tools`` (the model isn't using its
 tools), ``ceiling`` (the runaway guard)), ``interrupted`` (the server
 restarted under it).
 
@@ -70,11 +77,13 @@ from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import checks, events, evidence, memory, relay, spend, stuck, tools
+from . import checks, events, evidence, memory, relay, scrub, spend, stuck, tools
 from .models import ProjDecision, ProjGate, ProjProject, ProjStep, ProjThread, ProjTurn, ProjWork
 
 logger = logging.getLogger("promptly.projects.engine")
 
+# Read-only tool calls of one model reply asked of the computer at once.
+PARALLEL_READS = 8
 # Seconds to wait before trying a busy provider again (so: four tries).
 BACKOFF_S: tuple[float, ...] = (2.0, 6.0, 18.0)
 MAX_RETRY_WAIT_S = 90.0
@@ -344,7 +353,7 @@ async def _wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
                         ProjProject.runner_id == runner_id,
                         ProjProject.user_id == user_id,
                         ProjTurn.rewind_id.is_(None),
-                        ((ProjTurn.status == "paused") & (ProjTurn.pause_reason == "computer")) | (ProjTurn.status == "interrupted"),
+                        ((ProjTurn.status == "paused") & ProjTurn.pause_reason.in_(("computer", "computer_paused"))) | (ProjTurn.status == "interrupted"),
                     )
                     .order_by(ProjTurn.created_at)
                 )
@@ -525,6 +534,15 @@ async def _load(run: Run) -> _Ctx:
     return _Ctx(turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior, out_limit=limit, limit_known=known)
 
 
+# Agent ops that only look: safe to ask again, and to ask several at once.
+READ_OPS = frozenset({"fs.read", "fs.read_many", "fs.list_tree", "fs.search"})
+SANDBOX_BROKEN = "The sandbox on your computer couldn't start. Open Promptly Desktop on it to see why. What was done so far is kept: press Continue to try again."
+
+
+def _clean_words(text: Any) -> str:
+    return " ".join(str(text or "").split())[:300].rstrip(".")
+
+
 async def _ask(
     run: Run,
     op: str,
@@ -535,8 +553,89 @@ async def _ask(
     replay_only: bool = False,
     stream: bool = False,
     sandbox: bool = True,
+    again: bool = False,
 ) -> tuple[bool, dict[str, Any]]:
-    """One request to this project's computer. ``(ok, data-or-error)``.
+    """One request to this project's computer, with what the computer says
+    about its own state acted on. ``(ok, data-or-error)``.
+
+    Besides an op's own errors (which go to the agent as its result) a runner
+    may answer with one of these codes, and the run does the right thing:
+
+    ``paused``        the owner pressed Pause on the computer: the run pauses
+                      and carries on when the computer takes work again;
+    ``halted``        the computer's safety stop is on: the run stops and
+                      says the computer needs attention; never tried again by itself;
+    ``engine``, ``failed``   the sandbox couldn't do it / the runner broke on
+                      it: the run fails with the words given, and Continue is offered;
+    ``no_sandbox``    the sandbox isn't this folder's: it is made ready once
+                      more and the step asked again; a second time fails the run;
+    ``sandbox_gone``  the sandbox went away: it is made ready once more, and
+                      the step is asked again **only if it was a read**. A
+                      command is never run a second time by itself: the agent
+                      is told its outcome isn't known.
+
+    ``again``: this id was asked before (a run picked up after a restart, a
+    pause or Continue), so the runner answers it from its records. If what it
+    said then was a refusal made without doing anything (``paused``,
+    ``halted``, ``engine``, ``no_sandbox``), the step is asked afresh under a
+    new id. If the runner broke on it (``failed``), a read is asked afresh;
+    anything else is not done again: the agent is told its outcome isn't known."""
+    ok, data = await _ask_once(run, op, args, request_id=request_id, timeout=timeout, replay_only=replay_only, stream=stream, sandbox=sandbox)
+    code = None if ok else data.get("code")
+    if again and (code in ("paused", "halted", "engine", "no_sandbox") or (code == "failed" and op in READ_OPS)):
+        ok, data = await _ask_once(run, op, args, timeout=timeout, stream=stream, sandbox=sandbox, say_as=request_id)
+        code = None if ok else data.get("code")
+    elif again and code == "failed":
+        return False, {
+            "error": "Promptly Desktop ran into a problem while doing this. Whether it was done is not known, and it was NOT done again. Check how things stand before going on.",
+            "code": "interrupted",
+        }
+    if code in ("no_sandbox", "sandbox_gone") and sandbox and op != "sandbox.ensure":
+        await _ensure_sandbox(run)
+        if code == "no_sandbox" or op in READ_OPS:
+            ok, data = await _ask_once(run, op, args, timeout=timeout, stream=stream, sandbox=True, say_as=request_id)
+            code = None if ok else data.get("code")
+            if code in ("no_sandbox", "sandbox_gone"):
+                raise _Fail("The sandbox on your computer keeps going away, so the work can't go on. Open Promptly Desktop on it to see why. What was done so far is kept: press Continue to try again.")
+        elif op == "check.run":
+            raise _Fail("The sandbox on your computer stopped while Promptly's check was running, so the check has no result. The sandbox was started again: press Continue to run the check again.")
+        else:
+            return False, {
+                "error": "The sandbox stopped while this was running, and has been started again. Whether this finished is not known, and it was NOT run again. Check how things stand before going on.",
+                "code": "sandbox_gone",
+            }
+    if code == "paused":
+        raise _Pause("computer_paused", relay.PAUSED_ON_PC)
+    if code == "halted":
+        raise _Fail(relay.HALTED_ON_PC)
+    if code == "engine":
+        raise _Fail(f"The sandbox on your computer couldn't do that: {_clean_words(data.get('error')) or 'no reason was given'}. What was done so far is kept: press Continue to try again.")
+    if code == "failed":
+        raise _Fail(f"Promptly Desktop on your computer ran into a problem doing that: {_clean_words(data.get('error')) or 'no reason was given'}. What was done so far is kept: press Continue to try again.")
+    return ok, data
+
+
+async def _ensure_sandbox(run: Run) -> None:
+    ok, got = await _ask(run, "sandbox.ensure", {}, timeout=300, sandbox=False)
+    if not ok:
+        raise _Fail(SANDBOX_BROKEN)
+    run.sandbox = got.get("sandbox") if isinstance(got.get("sandbox"), str) else None
+
+
+async def _ask_once(
+    run: Run,
+    op: str,
+    args: dict[str, Any] | None = None,
+    *,
+    request_id: str | None = None,
+    timeout: float = 60.0,
+    replay_only: bool = False,
+    stream: bool = False,
+    sandbox: bool = True,
+    say_as: str | None = None,
+) -> tuple[bool, dict[str, Any]]:
+    """One request, as the runner answered it. ``say_as``: the id the pages
+    know this step by, when it is being asked again under a new one.
 
     Stop cancels it at the runner. A computer that is away (and stays away
     past the grace the line gives a long request) pauses the run."""
@@ -567,17 +666,31 @@ async def _ask(
 
     pump: asyncio.Task | None = None
     if stream:
-        run.live_request, run.live_out = call.id, ""
+        shown = say_as or call.id
+        run.live_request, run.live_out = shown, ""
 
         async def _pump() -> None:
+            # Whole lines only, with what looks like a secret hidden before anyone sees it.
+            clean, last = scrub.Stream(), "o"
             async for _seq, s, d in call.output():
+                last, d = s, clean.feed(d)
+                if d:
+                    run.live_out = (run.live_out + d)[-LIVE_TAIL_CHARS:]
+                    _say(run, "out", request_id=shown, s=s, d=d)
+            d = clean.end()
+            if d:
                 run.live_out = (run.live_out + d)[-LIVE_TAIL_CHARS:]
-                _say(run, "out", request_id=call.id, s=s, d=d)
+                _say(run, "out", request_id=shown, s=last, d=d)
 
         pump = asyncio.ensure_future(_pump())
     try:
         try:
-            return True, tools.shape_result(await _race(run, call.result(timeout=timeout)))
+            # Hidden first, cut to size second: a cut must never leave half a secret showing.
+            got, hidden = scrub.answer(op, await _race(run, call.result(timeout=timeout)))
+            shaped = tools.shape_result(got)
+            if hidden:
+                shaped["masked"] = hidden
+            return True, shaped
         except _Stopped:
             await call.cancel()
             try:
@@ -829,17 +942,51 @@ async def _set_work(run: Run, args: dict[str, Any], done: dict[str, Any]) -> Any
     return _write
 
 
+async def _announce(run: Run, call: dict[str, Any]) -> str:
+    """Write a tool call down, under the id the computer will be asked with. That id."""
+    parsed = tools.parse(call["name"], call.get("arguments") or "{}")
+    rid = uuid.uuid4().hex
+    shown = tools._clip_deep(parsed.args, 4000)
+    await _step(run, "tool", {"call_id": call["id"], "name": call["name"][:60], "args": shown, "op": parsed.tool.op if parsed.tool else None}, rid)
+    return rid
+
+
+def _only_reads(call: dict[str, Any]) -> bool:
+    tool = tools.TOOLS.get(call.get("name") or "")
+    return tool is not None and tool.op in READ_OPS
+
+
+async def _do_calls(run: Run, calls: list[dict[str, Any]]) -> None:
+    """A model reply's tool calls. Reads that sit next to each other are asked
+    of the computer together; a write, a command or a note to the lists runs
+    alone, after everything before it has been answered."""
+    at = 0
+    while at < len(calls):
+        batch = [calls[at]]
+        if _only_reads(calls[at]):
+            while at + len(batch) < len(calls) and len(batch) < PARALLEL_READS and _only_reads(calls[at + len(batch)]):
+                batch.append(calls[at + len(batch)])
+        at += len(batch)
+        if len(batch) == 1:
+            await _do_call(run, batch[0])
+            continue
+        # All written down first, in the model's order; then asked together.
+        ids = [await _announce(run, c) for c in batch]
+        ended = await asyncio.gather(*(_do_call(run, c, request_id=rid) for c, rid in zip(batch, ids)), return_exceptions=True)
+        for kind in (_Stopped, _Pause, _Fail, BaseException):
+            for e in ended:
+                if isinstance(e, kind):
+                    raise e
+
+
 async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = None, replay: bool = False) -> None:
     """One tool call of the model's: written down, done, its answer written down."""
     parsed = tools.parse(call["name"], call.get("arguments") or "{}")
     tool = parsed.tool
-    rid = request_id or uuid.uuid4().hex
-    if request_id is None:
-        shown = tools._clip_deep(parsed.args, 4000)
-        await _step(run, "tool", {"call_id": call["id"], "name": call["name"][:60], "args": shown, "op": tool.op if tool else None}, rid)
+    rid = request_id or await _announce(run, call)
     base: dict[str, Any] = {"call_id": call["id"], "name": call["name"][:60]}
     if parsed.error or tool is None:
-        await _step(run, "result", {**base, "ok": False, "error": parsed.error or "Unknown tool.", "code": "bad_call"}, rid)
+        await _step(run, "result", {**base, "ok": False, "error": parsed.error or "Unknown tool.", "code": parsed.code}, rid)
         return
     if tool.name == "run_command":
         base["args"] = {"command": str(parsed.args.get("command", ""))[:300]}
@@ -864,7 +1011,7 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
     stream = tool.name == "run_command"
     timeout = float(args.get("timeout_s", 0)) + 30.0 if stream else tool.timeout_s
     try:
-        ok, data = await _ask(run, tool.op, args, request_id=rid, timeout=timeout, stream=stream, replay_only=replay and stream)
+        ok, data = await _ask(run, tool.op, args, request_id=rid, timeout=timeout, stream=stream, replay_only=replay and stream, again=replay)
     except _Stopped:
         await _step(run, "result", {**base, "ok": False, "error": "Stopped by the owner.", "code": "cancelled"}, rid)
         raise
@@ -895,6 +1042,8 @@ async def _run_check(run: Run, commands: list[str], attempt: int) -> dict[str, A
             "tail": tools.clip(data.get("tail") if ok else data.get("error"), CHECK_TAIL_CHARS),
             "tree": data.get("tree") if ok and isinstance(data.get("tree"), str) else None,
         }
+        if ok and data.get("masked"):
+            part["masked"] = data["masked"]
         await _step(run, "check_part", part, rid)
         parts.append(part)
         if not part["passed"]:
@@ -930,10 +1079,7 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
         }.get(why, "Carrying on.")
         await _step(run, "note", {"code": f"resumed_{why or 'owner'}", "text": said})
 
-    ok, got = await _ask(run, "sandbox.ensure", {}, timeout=300, sandbox=False)
-    if not ok:
-        raise _Fail("The sandbox on your computer couldn't start. Open Promptly Desktop on it to see why.")
-    run.sandbox = got.get("sandbox") if isinstance(got.get("sandbox"), str) else None
+    await _ensure_sandbox(run)
 
     if not ctx.turn.checkpoint:
         ok, got = await _ask(run, "cp.take", {"label": f"Before prompt {ctx.turn.seq}"}, timeout=180, sandbox=False)
@@ -985,8 +1131,7 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
             steps_this_go += 1
             await _step(run, "model", reply)
             await _say_spend(run)
-            for call in reply["calls"]:
-                await _do_call(run, call)
+            await _do_calls(run, reply["calls"])
             # No tool call, and not an ending either (cut off, empty, or a tool call written as text): say so and ask again.
             said = stuck.nudge(reply, list(tools.TOOLS), did_anything=any(s["kind"] == "result" for s in run.steps))
             if said is not None:

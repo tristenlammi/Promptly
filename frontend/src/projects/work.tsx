@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleSlash,
+  EyeOff,
   File as FileIcon,
   FileDiff,
   Folder as FolderIcon,
@@ -25,7 +26,7 @@ import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 import { dollarsToMicros, money, spendPercent } from "./words";
-import { activity, headline, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
+import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
 
 /**
  * What the inside of a project draws: the conversation with the agent, each
@@ -176,16 +177,27 @@ export function CheckSuggestions({
   );
 }
 
-/** The honest "your computer isn't there" state. */
-export function Away({ name, working }: { name: string | null; working: boolean }) {
+/** The honest "your computer isn't there" state: since exactly when, and what happens to the work. */
+export function Away({ name, working, since, now }: { name: string | null; working: boolean; since?: string | null; now?: number }) {
+  const gone = awayFor(since, now);
+  const long = gone !== null && gone.minutes >= AWAY_HONEST_MINUTES;
   return (
-    <div role="status" data-testid="computer-away" className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--hover)] p-3">
+    <div
+      role="status"
+      data-testid="computer-away"
+      data-long={long ? "yes" : "no"}
+      className={cn("flex items-start gap-3 rounded-card border p-3", long && working ? "border-[var(--warning-border)] bg-[var(--warning-bg)]" : "border-[var(--border)] bg-[var(--hover)]")}
+    >
       <WifiOff className={cn("mt-0.5 h-4 w-4 shrink-0", muted)} aria-hidden />
       <div className="min-w-0 text-sm">
-        <p className="font-medium text-[var(--text)]">{name ?? "The computer"} is away</p>
-        <p className={muted}>
+        <p className="font-medium text-[var(--text)]">
+          {name ?? "The computer"} {gone ? (long ? `has been away since ${gone.at} (${gone.long})` : `went away at ${gone.at}`) : "is away"}
+        </p>
+        <p className={long && working ? "text-[var(--text)]" : muted}>
           {working
-            ? "Nothing more can be done in the folder until it is back. A command that was already running there keeps running. The work carries on by itself when the computer reconnects."
+            ? long
+              ? "The work is waiting for it. Nothing is lost and nothing more is spent meanwhile. A command that was already running there keeps running. The work carries on by itself when the computer is back: wake it, or open Promptly Desktop on it."
+              : "Nothing more can be done in the folder until it is back. A command that was already running there keeps running. The work carries on by itself when the computer reconnects."
             : "Promptly can't reach the folder right now. Open Promptly Desktop on that computer. You can still read everything here."}
         </p>
       </div>
@@ -261,6 +273,12 @@ function RowView({ row, output }: { row: Row; output: string | undefined }) {
         {hasBody && (shown ? <ChevronDown className={cn("h-3.5 w-3.5 shrink-0", muted)} aria-hidden /> : <ChevronRight className={cn("h-3.5 w-3.5 shrink-0", muted)} aria-hidden />)}
       </button>
       {row.error && <p className="border-t border-[var(--border)] px-3 py-2 text-xs text-[var(--danger)]">{row.error}</p>}
+      {row.masked ? (
+        <p data-testid="masked" className={cn("flex items-start gap-1.5 border-t border-[var(--border)] px-3 py-2 text-xs", muted)}>
+          <EyeOff className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          {maskedWords(row.masked)}
+        </p>
+      ) : null}
       {hasBody && shown && <Output text={running ? (output ?? "") : (row.output ?? "")} live={running} />}
     </div>
   );
@@ -400,6 +418,7 @@ export function TurnView({
   gate,
   online,
   computerName,
+  awaySince,
   budgetMicros,
   spentMicros,
   busy,
@@ -409,6 +428,8 @@ export function TurnView({
   onRaise,
   onOpenChange,
 }: {
+  /** When the computer went away, if it is away (ISO time). */
+  awaySince?: string | null;
   turn: Turn;
   steps: Step[];
   output: Record<string, string>;
@@ -451,7 +472,7 @@ export function TurnView({
 
       {running && (
         <div className="flex flex-col gap-2">
-          {!online && <Away name={computerName} working />}
+          {!online && <Away name={computerName} working since={awaySince} />}
           <div className="flex items-center gap-3">
             <span className={cn("flex items-center gap-2 text-sm", muted)} role="status">
               <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" aria-hidden /> {online ? "Working…" : "Waiting for your computer…"}
@@ -474,7 +495,7 @@ export function TurnView({
         >
           {title && <p className="text-sm font-semibold text-[var(--text)]">{title}</p>}
           {turn.pause_reason === "computer" ? (
-            <Away name={computerName} working />
+            <Away name={computerName} working since={online ? null : awaySince} />
           ) : (
             <p className="text-sm text-[var(--text)]">{title && pauseNote ? pauseNote.text : pausedWords(turn)}</p>
           )}

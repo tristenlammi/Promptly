@@ -99,6 +99,17 @@ CLOSE_PROTO = 4426
 CLOSE_BUSY = 4429
 
 EVENT_KINDS = frozenset({"proc", "sandbox", "gate", "land"})
+
+# What the owner is told for the answers a runner gives about its own state
+# (error codes ``paused`` and ``halted``; see the contract's Additions).
+PAUSED_ON_PC = (
+    "Work is paused on your computer: Pause was pressed in Promptly Desktop there. "
+    "Resume it there and this carries on (press Continue here if it doesn't start by itself)."
+)
+HALTED_ON_PC = (
+    "Your computer needs attention. Promptly Desktop's safety stop is on there (something couldn't be shut down cleanly), "
+    "so nothing more will run on that computer until you clear it in Promptly Desktop on the computer itself. What was done so far is kept."
+)
 _OP = re.compile(r"^[a-z]{1,16}(\.[a-z_]{1,24}){1,2}$")
 _FOLDER_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -244,6 +255,8 @@ _links: dict[uuid.UUID, Link] = {}
 _calls: dict[uuid.UUID, dict[str, Call]] = {}
 _recent: dict[uuid.UUID, dict[str, None]] = {}
 _bad: dict[str, list[float]] = {}
+# When each computer's line last dropped (gone from here once it is back).
+_gone: dict[uuid.UUID, datetime] = {}
 
 
 def reset() -> None:
@@ -256,6 +269,7 @@ def reset() -> None:
     _calls.clear()
     _recent.clear()
     _bad.clear()
+    _gone.clear()
     events.reset()
 
 
@@ -265,6 +279,12 @@ def link(runner_id: uuid.UUID) -> Link | None:
 
 def online(runner_id: uuid.UUID | None) -> bool:
     return runner_id is not None and runner_id in _links
+
+
+def away_since(runner_id: uuid.UUID | None) -> datetime | None:
+    """When this computer's line dropped, if it is away now and that happened
+    since this server started (before that: its ``last_seen_at``)."""
+    return None if runner_id is None or runner_id in _links else _gone.get(runner_id)
 
 
 def folders(runner_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -611,6 +631,7 @@ async def serve(ws: WebSocket) -> None:
         engine=_clean_engine(hello.get("engine")),
     )
     _links[runner_id] = live
+    _gone.pop(runner_id, None)
     before = list(_calls.get(runner_id, {}).values())
     pinger = asyncio.create_task(_ping(live))
     code = 1000
@@ -649,7 +670,8 @@ async def serve(ws: WebSocket) -> None:
         if _links.get(runner_id) is live:
             _links.pop(runner_id, None)
             _line_gone(live)
-            events.publish(user_id, {"type": "runner", "runner": str(runner_id), "online": False})
+            _gone[runner_id] = datetime.now(timezone.utc)
+            events.publish(user_id, {"type": "runner", "runner": str(runner_id), "online": False, "since": _gone[runner_id].isoformat()})
         await _save(live)
         await _close(ws, code)
 

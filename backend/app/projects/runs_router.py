@@ -29,9 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 
-from . import checks, engine, events, memory, relay
+from . import checks, engine, events, memory, relay, scrub
 from .access import NOT_FOUND, require_projects_user
-from .models import ProjDecision, ProjGate, ProjProject, ProjRewind, ProjStep, ProjThread, ProjTurn, ProjWork
+from .models import ProjDecision, ProjGate, ProjProject, ProjRewind, ProjRunner, ProjStep, ProjThread, ProjTurn, ProjWork
 from .router import MAX_BUDGET_MICROS, ModelChoice, _check_model, _spent, _uuid, my_project
 
 router = APIRouter(dependencies=[Depends(require_projects_user)])
@@ -82,12 +82,19 @@ async def _ask(project: ProjProject, user: User, op: str, args: dict[str, Any], 
     try:
         got = await relay.request(project.runner_id, user.id, op, args, folder=project.folder_id, timeout=timeout)
     except relay.RunnerSaidNo as e:
+        if e.code in ("paused", "halted"):
+            raise HTTPException(status.HTTP_409_CONFLICT, relay.PAUSED_ON_PC if e.code == "paused" else relay.HALTED_ON_PC) from e
         raise HTTPException(status.HTTP_404_NOT_FOUND if e.code in ("not_found", "outside", "no_checkpoint") else status.HTTP_409_CONFLICT, e.error) from e
     except (relay.RunnerOffline, relay.RunnerTimeout) as e:
         raise HTTPException(status.HTTP_409_CONFLICT, AWAY) from e
     except relay.NotYours as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND) from e
-    return got if isinstance(got, dict) else {}
+    # What looks like a secret is hidden here too: nothing of the kind goes from the computer to a page.
+    got, hidden = scrub.answer(op, got)
+    out = got if isinstance(got, dict) else {}
+    if hidden:
+        out["masked"] = hidden
+    return out
 
 
 # ------------------------------------------------------------------ the owner's view of the folder
@@ -119,7 +126,7 @@ async def project_file(
     """One file's text, asked of the computer now. Read-only, cut to size there."""
     project = await my_project(db, user, project_id)
     got = await _ask(project, user, "view.file", {"path": path, "max_chars": 200_000})
-    return {"path": path, "text": str(got.get("text") or "")[:200_000], "lines": got.get("lines"), "truncated": got.get("truncated") is True}
+    return {"path": path, "text": str(got.get("text") or "")[:200_000], "lines": got.get("lines"), "truncated": got.get("truncated") is True, "masked": int(got.get("masked") or 0)}
 
 
 @router.get("/{project_id}/check-suggestions")
@@ -331,7 +338,7 @@ async def turn_changes(
     if after:
         args["to"] = after
     got = await _ask(project, user, "cp.diff", args, timeout=60)
-    return {"path": path, "change": got.get("change"), "patch": str(got.get("patch") or "")[:120_000], "truncated": got.get("truncated") is True}
+    return {"path": path, "change": got.get("change"), "patch": str(got.get("patch") or "")[:120_000], "truncated": got.get("truncated") is True, "masked": int(got.get("masked") or 0)}
 
 
 # ------------------------------------------------------------------ questions a run stopped to ask
@@ -554,6 +561,13 @@ async def _snapshot(user_id: uuid.UUID, thread_id: uuid.UUID, after: tuple[int, 
                     steps.append((seq_of[s.turn_id], str(s.turn_id), engine.step_out(s)))
         gates = (await db.execute(select(ProjGate).where(ProjGate.project_id == project.id, ProjGate.status == "pending"))).scalars().all()
         spent = (await _spent(db, [project.id])).get(project.id, 0)
+        # Since exactly when the computer has been away, so the page can say so.
+        gone = None
+        if project.runner_id is not None and not relay.online(project.runner_id):
+            gone = relay.away_since(project.runner_id)
+            if gone is None:
+                runner = await db.get(ProjRunner, project.runner_id)
+                gone = runner.last_seen_at if runner is not None else None
         hello = {
             "ev": "hello",
             "thread": str(thread_id),
@@ -561,6 +575,7 @@ async def _snapshot(user_id: uuid.UUID, thread_id: uuid.UUID, after: tuple[int, 
             "turns": [engine.turn_out(t) for t in turns],
             "gates": [_gate_out(g) for g in gates],
             "online": relay.online(project.runner_id),
+            "away_since": gone.isoformat() if gone is not None else None,
             "runner": str(project.runner_id) if project.runner_id else None,
             "spent_micros": spent,
             "budget_micros": project.budget_micros,
@@ -617,7 +632,7 @@ async def _stream(request: Request, user_id: uuid.UUID, thread_id: uuid.UUID, af
             kind = event.get("type")
             if kind == "runner":
                 if runner_id and event.get("runner") == runner_id:
-                    yield _frame({"ev": "computer", "online": bool(event.get("online"))})
+                    yield _frame({"ev": "computer", "online": bool(event.get("online")), **({"since": event["since"]} if event.get("since") and not event.get("online") else {})})
                 continue
             if kind != "proj":
                 continue

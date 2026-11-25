@@ -222,13 +222,13 @@ export const projectsApi = {
   carryOn: (turnId: string) => apiClient.post(`/projects/turns/${turnId}/resume`).then(() => undefined),
   /** One changed file's differences, asked of the computer. */
   patch: (turnId: string, path: string) =>
-    apiClient.get<{ path: string; change: string; patch: string; truncated: boolean }>(`/projects/turns/${turnId}/changes`, { params: { path } }).then((r) => r.data),
+    apiClient.get<{ path: string; change: string; patch: string; truncated: boolean; masked?: number }>(`/projects/turns/${turnId}/changes`, { params: { path } }).then((r) => r.data),
   answerGate: (gateId: string, body: { approve: boolean; budget_micros?: number }) => apiClient.post(`/projects/gates/${gateId}/answer`, body).then(() => undefined),
 
   tree: (projectId: string, path = "") =>
     apiClient.get<{ entries: TreeEntry[]; truncated: boolean }>(`/projects/${projectId}/tree`, { params: { path, depth: 1 } }).then((r) => r.data),
   file: (projectId: string, path: string) =>
-    apiClient.get<{ path: string; text: string; truncated: boolean }>(`/projects/${projectId}/file`, { params: { path } }).then((r) => r.data),
+    apiClient.get<{ path: string; text: string; truncated: boolean; masked?: number }>(`/projects/${projectId}/file`, { params: { path } }).then((r) => r.data),
   /** Check commands found in the folder's own files, for a project with none. Asks the computer. */
   checkSuggestions: (projectId: string) =>
     apiClient.get<{ suggestions: CheckSuggestion[] }>(`/projects/${projectId}/check-suggestions`).then((r) => r.data.suggestions),

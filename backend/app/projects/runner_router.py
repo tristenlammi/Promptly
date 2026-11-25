@@ -266,6 +266,12 @@ async def pick_folder(
     except relay.RunnerSaidNo as e:
         if e.code == "cancelled":
             return {"picked": False}
+        if e.code == "refused":
+            # The computer won't have this folder as a project (a whole drive, a system folder…): its reason is shown.
+            why = " ".join(str(e.error or "").split())[:300].rstrip(".")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"That folder can't be used for a project: {why or 'the computer refused it'}. Choose another folder.") from e
+        if e.code in ("paused", "halted"):
+            raise HTTPException(status.HTTP_409_CONFLICT, relay.PAUSED_ON_PC if e.code == "paused" else relay.HALTED_ON_PC) from e
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.error) from e
     found = relay.clean_folder(answer)
     if found is None:

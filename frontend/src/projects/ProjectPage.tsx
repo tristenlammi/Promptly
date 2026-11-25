@@ -16,6 +16,7 @@ import { cn } from "@/utils/cn";
 
 import { useThreadStream } from "./stream";
 import { NO_CUSTOM_MODELS } from "./views";
+import { maskedWords } from "./workWords";
 import { Away, BudgetMeter, CheckSuggestions, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
 
 /**
@@ -117,6 +118,13 @@ function Inside({
   const [file, setFile] = useState<string | null>(null);
 
   const online = work.connected ? work.online : project.computer?.online === true;
+  // While the computer is away, "away since 14:32 (12 minutes)" keeps counting.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (online) return;
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, [online]);
   const computerName = project.computer?.name ?? null;
   const spent = work.connected ? work.spentMicros : project.spent_micros;
   const budget = work.connected ? work.budgetMicros : project.budget_micros;
@@ -316,6 +324,7 @@ function Inside({
             gate={work.gates.find((g) => g.turn_id === t.id && g.status === "pending") ?? null}
             online={online}
             computerName={computerName}
+            awaySince={work.awaySince ?? project.computer?.last_seen_at ?? null}
             budgetMicros={budget}
             spentMicros={spent}
             busy={stop.isPending || carryOn.isPending || raise.isPending}
@@ -332,7 +341,7 @@ function Inside({
       <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-5">
         {!online && !busyTurn && (
           <div className="mb-2">
-            <Away name={computerName} working={false} />
+            <Away name={computerName} working={false} since={work.awaySince} />
           </div>
         )}
         {!work.connected && work.turns.length > 0 && <p className="mb-2 text-xs text-[var(--text-muted)]">Reconnecting to Promptly…</p>}
@@ -579,6 +588,7 @@ function Inside({
         ) : (
           <>
             <Patch text={patch.data?.patch ?? ""} />
+            {(patch.data?.masked ?? 0) > 0 && <p className="mt-2 text-xs text-[var(--text-muted)]" data-testid="masked">{maskedWords(patch.data?.masked ?? 0, false)}</p>}
             {patch.data?.truncated && <p className="mt-2 text-xs text-[var(--text-muted)]">This is long; only the first part is shown.</p>}
           </>
         )}
@@ -589,9 +599,12 @@ function Inside({
         ) : fileText.isError ? (
           <p className="text-sm text-[var(--text-muted)]">{apiErrorMessage(fileText.error, "The file couldn't be read from your computer.")}</p>
         ) : (
-          <pre data-testid="file-text" className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 font-mono text-[12.5px] leading-relaxed text-[var(--text)]">
-            {fileText.data?.text}
-          </pre>
+          <>
+            <pre data-testid="file-text" className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 font-mono text-[12.5px] leading-relaxed text-[var(--text)]">
+              {fileText.data?.text}
+            </pre>
+            {(fileText.data?.masked ?? 0) > 0 && <p className="mt-2 text-xs text-[var(--text-muted)]" data-testid="masked">{maskedWords(fileText.data?.masked ?? 0, false)}</p>}
+          </>
         )}
       </Modal>
     </>

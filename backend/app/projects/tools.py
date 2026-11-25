@@ -34,6 +34,8 @@ from typing import Any
 from app.chat.tools.base import Tool, ToolContext, ToolResult
 from app.chat.tools.validation import ToolArgsInvalid, validate_tool_args
 
+from . import scrub
+
 # How much of one result the model is given. The runner cuts to these; the
 # server cuts again in case a runner doesn't.
 READ_CHARS = 60_000
@@ -262,6 +264,8 @@ class Parsed:
     args: dict[str, Any]
     # Words for the model when the call can't be run as asked.
     error: str | None = None
+    # ``bad_call``: malformed. ``hidden_value``: well-formed, but it would write a hidden-secret mark into a file.
+    code: str = "bad_call"
 
 
 def parse(name: str, raw_arguments: str) -> Parsed:
@@ -282,6 +286,15 @@ def parse(name: str, raw_arguments: str) -> Parsed:
     extra = set(args) - set(tool.parameters.get("properties", {}))
     if extra:
         return Parsed(tool, args, f"Unknown argument: {sorted(extra)[0][:60]}.")
+    if tool.name in ("write_file", "edit_file") and any(scrub.MARK in str(args.get(k) or "") for k in ("text", "old", "new")):
+        return Parsed(
+            tool,
+            args,
+            f"That text contains {scrub.MARK}, which stands for a value Promptly hid from you because it looks like a secret. "
+            "It can't be written into a file (it would replace the real value) and it can't be matched (the file holds the real value). "
+            "Change only lines that have no hidden value, and leave the others exactly alone.",
+            code="hidden_value",
+        )
     return Parsed(tool, args)
 
 

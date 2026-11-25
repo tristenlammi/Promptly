@@ -263,7 +263,8 @@ async def test_the_live_stream_tells_only_about_this_project_and_its_computer(us
     await pc.say({"t": "evt", "kind": "sandbox", "project": proj["id"], "data": {"state": "ready"}})
     assert await nxt() == {"type": "evt", "project": proj["id"], "kind": "sandbox", "data": {"state": "ready"}}
     await pc.drop()
-    assert await nxt() == {"type": "runner", "runner": pc.runner_id, "online": False}
+    gone = await nxt()
+    assert gone.pop("since") and gone == {"type": "runner", "runner": pc.runner_id, "online": False}
     assert await nxt() == ": ping"
     # The tab closes: the stream ends and stops listening.
     page.gone = True

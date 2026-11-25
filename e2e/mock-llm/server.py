@@ -147,9 +147,22 @@ def _projects_owner_turn(body: dict) -> tuple[str, int] | None:
     return _text_of(messages[at].get("content"))[0], sum(1 for m in messages[at:] if m.get("role") == "tool")
 
 
-def _projects_call(prompt: str, done: int) -> tuple[str, str] | None:
+def _projects_call(prompt: str, done: int, steered: str = "") -> tuple[str, str] | None:
     """A scripted agent: "projloop" reads, writes and runs the tests;
-    "projslow" starts a command that never ends by itself."""
+    "projslow" starts a command that never ends by itself; "projsteer" runs
+    a slow command and then writes the colour the owner asked for meanwhile;
+    "projstuck" runs the same failing command for ever; "projsecret" reads
+    the settings file."""
+    if "projsteer" in prompt:
+        if done == 0:
+            return "run_command", json.dumps({"command": "npm run slow"})
+        if done == 1:
+            return "write_file", json.dumps({"path": "colour.txt", "text": ("blue" if "blue" in steered else "red") + "\n"})
+        return None
+    if "projstuck" in prompt:
+        return "run_command", json.dumps({"command": "npm run broken"})
+    if "projsecret" in prompt:
+        return ("read_file", json.dumps({"path": ".env"})) if done == 0 else None
     if "projloop" in prompt:
         steps = [
             ("read_file", {"path": "README.md"}),
@@ -168,7 +181,11 @@ def _tool_call_for(body: dict) -> tuple[str, str] | None:
     messages = body.get("messages") or []
     project = _projects_owner_turn(body)
     if project is not None:
-        return _projects_call(*project)
+        # What the owner sent while the agent was working (Promptly marks those lines).
+        steered = " ".join(
+            _text_of(m.get("content"))[0] for m in messages if m.get("role") == "user" and "sent while you were working" in _text_of(m.get("content"))[0]
+        )
+        return _projects_call(*project, steered)
     chained = _chain_for(body)
     if chained is not None:
         return chained

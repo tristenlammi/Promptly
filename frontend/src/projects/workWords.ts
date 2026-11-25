@@ -14,6 +14,8 @@ export interface Row {
   sent?: SentState;
   /** For a line written by code: which one (``paused_stuck``, ``retry``…). */
   note?: string;
+  /** How many values that looked like secrets were hidden in what this step returned. */
+  masked?: number;
   icon: "read" | "search" | "edit" | "run" | "check" | "note";
   text: string;
   /** Show ``text`` as code (a command). */
@@ -112,6 +114,7 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
       const row: Row = { key, ...line, state: r ? (r.ok ? "ok" : "failed") : live ? "running" : "failed", requestId: s.request_id ?? undefined };
       if (!r && !live) row.detail = "not finished";
       if (r && !r.ok) row.error = r.code === "cancelled" ? "Stopped." : String(r.error ?? "It didn't work.");
+      if (r && r.ok && typeof r.data?.masked === "number" && r.data.masked > 0) row.masked = r.data.masked;
       if (r && r.ok && line.kind === "command") {
         const d = (r.data ?? {}) as Any;
         row.output = joinOutput(d);
@@ -133,6 +136,7 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
         detail: r ? (r.passed ? "passed" : r.timed_out ? "ran out of time" : `did not pass (exit ${r.exit ?? "unknown"})`) : live ? undefined : "not finished",
         output: r ? String(r.tail ?? "") : undefined,
         requestId: s.request_id ?? undefined,
+        masked: r && typeof r.masked === "number" && r.masked > 0 ? r.masked : undefined,
       });
     } else if (s.kind === "steer") {
       const state = sent.get(String(p.id)) ?? "waiting";
@@ -184,6 +188,28 @@ export function tally(s: TurnSummary, turn: Pick<Turn, "model">): string {
   return parts.join(" · ");
 }
 
+/** "1 value that looked like a secret was hidden…": said wherever something was masked. */
+export function maskedWords(n: number, fromAi = true): string {
+  const what = n === 1 ? "1 value that looked like a secret was hidden here" : `${n} values that looked like secrets were hidden here`;
+  return fromAi ? `${what}, from the AI too. The real value never left your computer's files.` : `${what}. Open the file on your computer to see it.`;
+}
+
+/** "since 14:32 (12 minutes)": how long a computer has been away, exactly. */
+export function awayFor(since: string | null | undefined, now: number = Date.now()): { at: string; long: string; minutes: number } | null {
+  if (!since) return null;
+  const then = new Date(since).getTime();
+  if (!Number.isFinite(then)) return null;
+  const minutes = Math.max(0, Math.floor((now - then) / 60_000));
+  const sameDay = new Date(then).toDateString() === new Date(now).toDateString();
+  const at = new Date(then).toLocaleString(undefined, sameDay ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
+  const long =
+    minutes < 1 ? "less than a minute" : minutes < 60 ? `${minutes} minute${minutes === 1 ? "" : "s"}` : `${Math.floor(minutes / 60)} hour${Math.floor(minutes / 60) === 1 ? "" : "s"}${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  return { at, long, minutes };
+}
+
+/** After this long away during a run, the page stops saying "reconnecting" and says since when. */
+export const AWAY_HONEST_MINUTES = 3;
+
 /** The heading over a pause the run chose itself. */
 export function pausedTitle(reason: string | null): string | null {
   switch (reason) {
@@ -217,6 +243,8 @@ export function pausedWords(turn: Pick<Turn, "status" | "pause_reason">): string
       return "This has taken a very large number of steps in one go, so it paused to ask (a guard against work that never ends). Press Continue to let it carry on.";
     case "limit":
       return "Your account's AI limit was reached, so this is paused.";
+    case "computer_paused":
+      return "Work is paused on your computer: Pause was pressed in Promptly Desktop there. Resume it there and this carries on. Press Continue here if it doesn't start by itself.";
     default:
       return "This is paused.";
   }

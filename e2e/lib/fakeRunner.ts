@@ -10,7 +10,15 @@ import { BASE_URL } from "./stack";
 
 type Files = Record<string, string>;
 type Req = { t: string; id: string; op: string; folder?: string; args?: Record<string, unknown>; replay?: boolean };
-export type Script = { out: string[]; exit: number; /** Wait here until cancelled (a command that never ends by itself). */ hang?: boolean; writes?: Files };
+export type Script = {
+  out: string[];
+  exit: number;
+  /** Wait here until cancelled (a command that never ends by itself). */
+  hang?: boolean;
+  /** Wait here until the test calls ``release()`` (a slow command), then end normally. */
+  hold?: boolean;
+  writes?: Files;
+};
 
 const sha = (text: string) => crypto.createHash("sha256").update(text).digest("hex");
 const tree = (files: Files) => sha(Object.keys(files).sort().map((p) => `${p}\0${files[p]}\0`).join(""));
@@ -25,6 +33,7 @@ export class FakeRunner {
   private checkpoints: Record<string, Files> = {};
   private outbox: Record<string, unknown[]> = {};
   private cancels: Record<string, () => void> = {};
+  private held: (() => void)[] = [];
   private runnerId = "";
   private token = "";
 
@@ -82,6 +91,11 @@ export class FakeRunner {
         else if (m.t === "req") void this.answer(m);
       });
     });
+  }
+
+  /** Let every held command carry on to its end. */
+  release() {
+    for (const go of this.held.splice(0)) go();
   }
 
   /** The computer goes away (lid shut). */
@@ -155,6 +169,14 @@ export class FakeRunner {
       said += chunk;
       this.emit(id, { t: "out", id, seq: ++seq, s: "o", d: chunk });
       await new Promise((r) => setTimeout(r, 150));
+    }
+    if (script.hold) {
+      const how = await new Promise<"done" | "cancelled">((resolve) => {
+        this.held.push(() => resolve("done"));
+        this.cancels[id] = () => resolve("cancelled");
+      });
+      delete this.cancels[id];
+      if (how === "cancelled") return { how, said, script };
     }
     if (script.hang) {
       await new Promise<void>((resolve) => (this.cancels[id] = resolve));
