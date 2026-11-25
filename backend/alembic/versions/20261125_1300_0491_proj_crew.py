@@ -60,7 +60,7 @@ def upgrade() -> None:
             sa.Column("provider_id", _UUID, sa.ForeignKey("model_providers.id", ondelete="CASCADE"), nullable=False),
             sa.Column("model_id", sa.String(255), nullable=False),
             sa.Column("note", sa.Text(), nullable=False, server_default=""),
-            sa.UniqueConstraint("project_id", "role", "provider_id", "model_id", name="uq_proj_crew_member"),
+            sa.UniqueConstraint("project_id", "role", "provider_id", "model_id", "rank", name="uq_proj_crew_member"),
             sa.CheckConstraint("role in ('orchestrator', 'builder', 'scout', 'reviewer', 'adviser')", name="ck_proj_crew_role"),
             sa.CheckConstraint("rank in (0, 1)", name="ck_proj_crew_rank"),
         ),

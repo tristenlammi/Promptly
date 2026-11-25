@@ -228,7 +228,7 @@ const ICONS: Record<Row["icon"], ReactNode> = {
   note: <HistoryIcon className="h-3.5 w-3.5" aria-hidden />,
 };
 
-function RowView({ row, output }: { row: Row; output: string | undefined }) {
+export function RowView({ row, output }: { row: Row; output: string | undefined }) {
   const running = row.state === "running";
   const hasBody = row.kind === "command" && (running || !!row.output);
   const [open, setOpen] = useState<boolean | null>(null);
@@ -312,7 +312,18 @@ function Change({ f, onOpen }: { f: ChangedFile; onOpen?: (path: string) => void
   );
 }
 
-export function SummaryCard({ turn, summary, onOpenChange }: { turn: Turn; summary: TurnSummary; onOpenChange?: (path: string) => void }) {
+export function SummaryCard({
+  turn,
+  summary,
+  onOpenChange,
+  crew,
+}: {
+  turn: Turn;
+  summary: TurnSummary;
+  onOpenChange?: (path: string) => void;
+  /** With a crew: each job's record and the cost by model, drawn by the caller. */
+  crew?: ReactNode;
+}) {
   const [showTail, setShowTail] = useState(summary.state === "check_failed");
   const h = headline(summary);
   const check = summary.check;
@@ -381,6 +392,8 @@ export function SummaryCard({ turn, summary, onOpenChange }: { turn: Turn; summa
         ))}
       </div>
 
+      {crew}
+
       <div className={cn(card, "overflow-hidden")} data-testid="changes">
         <p className="px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           {files === null ? "What changed" : files.length === 0 ? "No files were changed" : `${files.length} file${files.length === 1 ? "" : "s"} changed`}
@@ -404,7 +417,9 @@ export function SummaryCard({ turn, summary, onOpenChange }: { turn: Turn; summa
 
       {summary.words && (
         <div data-testid="closing-words">
-          <p className={cn("mb-1 text-xs font-semibold uppercase tracking-wide", muted)}>What the AI said (its own words, not checked)</p>
+          <p className={cn("mb-1 text-xs font-semibold uppercase tracking-wide", muted)}>
+            {summary.jobs ? "What the orchestrator said (its own words, not checked)" : "What the AI said (its own words, not checked)"}
+          </p>
           <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">{summary.words}</p>
         </div>
       )}
@@ -431,7 +446,13 @@ export function TurnView({
   onCarryOn,
   onRaise,
   onOpenChange,
+  jobs,
+  summaryCrew,
 }: {
+  /** With a crew: this prompt's jobs as lines that change while it works. */
+  jobs?: ReactNode;
+  /** With a crew: each job's record and the cost by model, for the summary. */
+  summaryCrew?: ReactNode;
   /** When the computer went away, if it is away (ISO time). */
   awaySince?: string | null;
   turn: Turn;
@@ -473,6 +494,7 @@ export function TurnView({
         <RowView key={row.key} row={row} output={row.requestId ? output[row.requestId] : undefined} />
       ))}
       {running && writing && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">{writing}</p>}
+      {!(ended && turn.summary?.jobs) && jobs}
 
       {running && (
         <div className="flex flex-col gap-2">
@@ -522,7 +544,7 @@ export function TurnView({
         </div>
       )}
 
-      {ended && turn.summary && <SummaryCard turn={turn} summary={turn.summary} onOpenChange={turn.rewound ? undefined : onOpenChange} />}
+      {ended && turn.summary && <SummaryCard turn={turn} summary={turn.summary} onOpenChange={turn.rewound ? undefined : onOpenChange} crew={summaryCrew} />}
       {turn.status === "failed" && !turn.rewound && (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="primary" onClick={onCarryOn} loading={busy} disabled={!online}>

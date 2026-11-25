@@ -185,7 +185,7 @@ async def put_crew(project_id: str, body: CrewIn, user: User = Depends(require_p
     whose tool use isn't known is asked, once, to call a harmless tool."""
     project = await my_project(db, user, project_id)
     seen: set[tuple[str, bool]] = set()
-    pairs: set[tuple[str, uuid.UUID, str]] = set()
+    pairs: set[tuple[str, uuid.UUID, str, bool]] = set()
     for m in body.members:
         if m.role not in ROLES:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "There is no such role.")
@@ -193,10 +193,10 @@ async def put_crew(project_id: str, body: CrewIn, user: User = Depends(require_p
         # a role has one fallback, and there is one orchestrator.
         if (m.role, m.fallback) in seen and (m.fallback or m.role == "orchestrator"):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"The {m.role} has more than one {'fallback' if m.fallback else 'model'}. Choose one.")
-        if (m.role, m.provider_id, m.model_id) in pairs:
+        if (m.role, m.provider_id, m.model_id, m.fallback) in pairs:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"The same model is in the crew twice as {m.role}. Once is enough.")
         seen.add((m.role, m.fallback))
-        pairs.add((m.role, m.provider_id, m.model_id))
+        pairs.add((m.role, m.provider_id, m.model_id, m.fallback))
     for m in body.members:
         if m.fallback and (m.role, False) not in seen:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"The {m.role} has a fallback but no model of its own. Choose its model first.")

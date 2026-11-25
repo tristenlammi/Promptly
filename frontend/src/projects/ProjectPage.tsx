@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { modelsApi } from "@/api/models";
-import { projectsApi, type Gate, type Project, type TreeEntry } from "@/api/projects";
+import { projectsApi, type CrewMember, type Gate, type Project, type TreeEntry } from "@/api/projects";
 import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
@@ -14,6 +14,8 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
+import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, JobLines, SummaryJobs } from "./crew";
+import { crewLine, shortModel } from "./crewWords";
 import { useThreadStream } from "./stream";
 import { NO_CUSTOM_MODELS } from "./views";
 import { maskedWords } from "./workWords";
@@ -26,7 +28,7 @@ import { Away, BudgetMeter, CheckSuggestions, FileTree, HistoryList, MemoryPanel
  * screen.
  */
 
-type Tab = "chat" | "files" | "history";
+type Tab = "chat" | "crew" | "files" | "history";
 const UNFINISHED = new Set(["running", "paused", "interrupted"]);
 const field =
   "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none md:text-sm";
@@ -116,6 +118,33 @@ function Inside({
   const [once, setOnce] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ turnId: string; path: string } | null>(null);
   const [file, setFile] = useState<string | null>(null);
+  const go = useNavigate();
+
+  // ---- the crew: which models work on this project, and as what
+  const crew = useQuery({ queryKey: ["projects", "crew", project.id], queryFn: () => projectsApi.crew(project.id), staleTime: 60_000, retry: false });
+  const hasCrew = crew.data?.has_crew === true;
+  const [picking, setPicking] = useState(false);
+  const [crewError, setCrewError] = useState<string | null>(null);
+  const promptKey = `promptly.projects.crew-prompt.${project.id}`;
+  const [noCrewPrompt, setNoCrewPrompt] = useState(() => {
+    try {
+      return localStorage.getItem(promptKey) === "no";
+    } catch {
+      return false;
+    }
+  });
+  const saveCrew = useMutation({
+    mutationFn: (members: CrewMember[]) => projectsApi.saveCrew(project.id, members),
+    onMutate: () => setCrewError(null),
+    onSuccess: (info) => {
+      qc.setQueryData(["projects", "crew", project.id], info);
+      void qc.invalidateQueries({ queryKey: ["projects", "one", project.id] });
+      setPicking(false);
+      toast.success(info.has_crew ? "The crew is set. The next thing you ask for goes to the orchestrator." : "This project works with one model again.");
+    },
+    onError: (e) => setCrewError(apiErrorMessage(e, "The crew couldn't be saved. Try again.")),
+  });
+  const openAgent = (agentId: string) => go(`/projects/p/${project.id}/agent/${agentId}`);
 
   const online = work.connected ? work.online : project.computer?.online === true;
   // While the computer is away, "away since 14:32 (12 minutes)" keeps counting.
@@ -333,6 +362,15 @@ function Inside({
             onCarryOn={() => carryOn.mutate(t.id)}
             onRaise={(gate, micros) => raise.mutate({ gate, micros })}
             onOpenChange={(path) => setDiff({ turnId: t.id, path })}
+            jobs={<JobLines jobs={work.jobs.filter((j) => j.turn_id === t.id)} agents={work.agents} onOpen={openAgent} />}
+            summaryCrew={
+              t.summary?.jobs ? (
+                <>
+                  <SummaryJobs jobs={t.summary.jobs} />
+                  <CostByModel rows={t.summary.by_model ?? []} />
+                </>
+              ) : undefined
+            }
           />
         ))}
         <div ref={bottom} aria-hidden className="h-px" />
@@ -345,6 +383,19 @@ function Inside({
           </div>
         )}
         {!work.connected && work.turns.length > 0 && <p className="mb-2 text-xs text-[var(--text-muted)]">Reconnecting to Promptly…</p>}
+        {!busyTurn && crew.isSuccess && !hasCrew && !noCrewPrompt && (crew.data?.models.length ?? 0) > 0 && (
+          <CrewPrompt
+            onSetUp={() => setPicking(true)}
+            onDismiss={() => {
+              setNoCrewPrompt(true);
+              try {
+                localStorage.setItem(promptKey, "no");
+              } catch {
+                // Private mode: it is asked again next time.
+              }
+            }}
+          />
+        )}
         {!busyTurn && projectChecks.length === 0 && project.suggest_checks !== false && (
           <CheckSuggestions
             suggestions={suggestions.data ?? []}
@@ -397,7 +448,11 @@ function Inside({
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
           <button type="button" onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="font-medium text-[var(--accent-text,var(--accent))] hover:underline">
-            {project.model ? (usable.find((m) => `${m.provider_id}|${m.model_id}` === modelKey)?.display_name ?? project.model.model_id) : "Choose a model"}
+            {hasCrew
+              ? "Crew: " + crewLine(crew.data?.members ?? [], (m) => crew.data?.models.find((x) => x.provider_id === m.provider_id && x.model_id === m.model_id)?.name ?? shortModel(m.model_id))
+              : project.model
+                ? (usable.find((m) => `${m.provider_id}|${m.model_id}` === modelKey)?.display_name ?? project.model.model_id)
+                : "Choose a model"}
             {" · "}
             {projectChecks.length > 1 ? `${projectChecks.length} checks` : projectChecks.length === 1 ? "check set" : "no check"}
           </button>
@@ -439,7 +494,7 @@ function Inside({
               <label htmlFor="proj-model" className="mb-1 block text-xs font-medium text-[var(--text)]">
                 Model
               </label>
-              <select id="proj-model" value={modelKey} onChange={(e) => e.target.value && setModel.mutate(e.target.value)} className={field} disabled={!!busyTurn}>
+              <select id="proj-model" value={modelKey} onChange={(e) => e.target.value && setModel.mutate(e.target.value)} className={field} disabled={!!busyTurn || hasCrew}>
                 <option value="">Choose a model</option>
                 {usable.map((m) => (
                   <option key={`${m.provider_id}|${m.model_id}`} value={`${m.provider_id}|${m.model_id}`}>
@@ -447,7 +502,12 @@ function Inside({
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">Only models you may use are listed. A model needs a price, or the budget can't be kept.</p>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                {hasCrew ? "This project has a crew: this is its orchestrator. Change it with the crew." : "Only models you may use are listed. A model needs a price, or the budget can't be kept."}
+              </p>
+              <button type="button" onClick={() => setPicking(true)} disabled={!!busyTurn} data-testid="open-crew" className="mt-1 text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline disabled:opacity-50">
+                {hasCrew ? "Change the crew" : "Work with a crew of several models"}
+              </button>
               {(models.data ?? []).some((m) => m.is_custom) && (
                 <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="no-custom-models">
                   {NO_CUSTOM_MODELS}
@@ -514,6 +574,12 @@ function Inside({
     </div>
   );
 
+  const crewPane = (
+    <div className="p-3">
+      <CrewColumn jobs={work.jobs} agents={work.agents} hasCrew={hasCrew} onOpen={openAgent} onSetUp={busyTurn ? undefined : () => setPicking(true)} />
+    </div>
+  );
+
   const past = (
     <div className="flex min-w-0 flex-col gap-5 p-3">
       {history.data ? (
@@ -572,16 +638,33 @@ function Inside({
         </div>
         <div role="tablist" aria-label="Project" className="flex shrink-0 border-b border-[var(--border)] lg:hidden">
           {tabButton("chat", "Chat")}
+          {tabButton("crew", "Crew")}
           {tabButton("files", "Files")}
           {tabButton("history", "History")}
         </div>
         <div className="flex min-h-0 flex-1">
           <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden")}>{files}</aside>
           <div className={cn("min-h-0 min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
-          <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-80 lg:border-l lg:border-[var(--border)]", tab === "history" ? "block" : "hidden")}>{past}</aside>
+          <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-80 lg:border-l lg:border-[var(--border)]", tab === "history" || tab === "crew" ? "block" : "hidden")}>
+            <div className={cn("lg:block lg:border-b lg:border-[var(--border)]", tab === "crew" ? "block" : "hidden")}>{crewPane}</div>
+            <div className={cn("lg:block", tab === "history" ? "block" : "hidden")}>{past}</div>
+          </aside>
         </div>
       </div>
 
+      <Modal
+        open={picking}
+        onClose={() => !saveCrew.isPending && setPicking(false)}
+        title={hasCrew ? "This project's crew" : "Set up a crew"}
+        description="Which models work on this project, and what each one does."
+        widthClass="max-w-2xl"
+      >
+        {crew.data ? (
+          <CrewPicker key={picking ? "open" : "closed"} info={crew.data} busy={saveCrew.isPending} error={crewError} onSave={(members) => saveCrew.mutate(members)} onCancel={() => setPicking(false)} />
+        ) : (
+          <Skeleton className="h-40 rounded-xl" />
+        )}
+      </Modal>
       <Modal open={!!diff} onClose={() => setDiff(null)} title={diff?.path} description="What this prompt changed in the file." widthClass="max-w-3xl">
         {patch.isLoading ? (
           <Skeleton className="h-32 rounded-xl" />

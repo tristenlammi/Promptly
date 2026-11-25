@@ -64,6 +64,21 @@ function toolLine(name: string, args: Any): Pick<Row, "icon" | "text" | "code" |
       return { kind: "tool", icon: "note", text: `Recorded a decision: ${String(args.text ?? "")}` };
     case "set_open_work":
       return { kind: "tool", icon: "note", text: "Updated the list of what is still to do" };
+    // The orchestrator's own tools: what it asked of the crew.
+    case "start_jobs": {
+      const jobs = Array.isArray(args.jobs) ? args.jobs : [];
+      return { kind: "tool", icon: "note", text: jobs.length === 1 ? `Handed out a job: ${String(jobs[0]?.title ?? "")}` : `Handed out ${jobs.length} jobs` };
+    }
+    case "wait":
+      return { kind: "tool", icon: "note", text: "Waited for the crew" };
+    case "job_result":
+      return { kind: "tool", icon: "read", text: `Looked at job ${String(args.job ?? "")}` };
+    case "stop_job":
+      return { kind: "tool", icon: "note", text: `Stopped job ${String(args.job ?? "")}` };
+    case "rebrief_job":
+      return { kind: "tool", icon: "note", text: `Gave job ${String(args.job ?? "")} new instructions` };
+    case "give_verdict":
+      return { kind: "tool", icon: "check", text: args.ok === true ? "Verdict: it looks right" : "Verdict: it has concerns" };
     default:
       return { kind: "tool", icon: "note", text: `Tried something that doesn't exist (${name})` };
   }
@@ -140,9 +155,18 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
       });
     } else if (s.kind === "steer") {
       const state = sent.get(String(p.id)) ?? "waiting";
-      rows.push({ key, kind: "message", icon: "note", text: String(p.text ?? ""), state: "ok", sent: state, detail: sentWords(state, turn) });
+      const from = p.from === "orchestrator" ? "New instructions from the orchestrator" : p.from === "owner" ? "New instructions from you" : null;
+      rows.push({ key, kind: "message", icon: "note", text: String(p.text ?? ""), state: "ok", sent: state, detail: from ? `${from} · ${state === "read" ? "read by the agent" : "read before its next step"}` : sentWords(state, turn) });
     } else if (s.kind === "note") {
       rows.push({ key, kind: "note", icon: "note", text: String(p.text ?? ""), state: "ok", note: typeof p.code === "string" ? p.code : undefined });
+    } else if (s.kind === "merge_check") {
+      rows.push({
+        key,
+        kind: "note",
+        icon: "check",
+        text: p.passed ? "Promptly's check passed on this work combined with what landed before it." : "Promptly's check did not pass once this work was combined with what landed before it.",
+        state: "ok",
+      });
     } else if (s.kind === "checkpoint" && p.label === "before") {
       rows.push({ key, kind: "note", icon: "note", text: "Saved the folder as it was, so this work can be taken back.", state: "ok" });
     }
@@ -155,7 +179,16 @@ export function stateTone(state: TurnState): "good" | "bad" | "plain" | "warn" {
 }
 
 /** The one claim about a finished prompt, in plain words. Decided by code on the server. */
-export function headline(s: Pick<TurnSummary, "state" | "check">): { title: string; body: string } {
+export function headline(s: Pick<TurnSummary, "state" | "check" | "jobs">): { title: string; body: string } {
+  if (s.jobs && s.state === "not_checked") {
+    // A crew worked on it: each job has its own check, listed below. This line is about the folder as a whole.
+    const landed = s.jobs.filter((j) => j.state === "landed").length;
+    const builders = s.jobs.filter((j) => j.role === "builder").length;
+    return {
+      title: builders ? `${landed} of ${builders} job${builders === 1 ? "" : "s"} landed` : "Nothing was changed",
+      body: "Each job's own check is listed below. The project has no check of its own, so nothing was run on the folder with all of the work together.",
+    };
+  }
   switch (s.state) {
     case "checked":
       return { title: "Checked: the check passed", body: "Promptly ran the project's check itself after the last change, and it passed." };
@@ -176,6 +209,13 @@ export function headline(s: Pick<TurnSummary, "state" | "check">): { title: stri
 export function tally(s: TurnSummary, turn: Pick<Turn, "model">): string {
   const parts: string[] = [];
   const c = s.counts;
+  if (s.jobs) {
+    // With a crew the steps were taken by several models: the cost by model is shown above.
+    parts.push(`${s.jobs.length} job${s.jobs.length === 1 ? "" : "s"}`);
+    if (s.tokens) parts.push(`${(s.tokens.input + s.tokens.output).toLocaleString("en-US")} tokens`);
+    if (typeof s.cost_micros === "number") parts.push(s.cost_micros > 0 ? money(s.cost_micros) : "$0.00");
+    return parts.join(" · ");
+  }
   if (c) {
     parts.push(`${c.model_calls} step${c.model_calls === 1 ? "" : "s"}`);
     if (c.edits) parts.push(`${c.edits} edit${c.edits === 1 ? "" : "s"}`);

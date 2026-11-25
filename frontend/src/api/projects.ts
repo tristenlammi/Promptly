@@ -117,6 +117,176 @@ export interface TurnSummary {
   /** The model's own closing words: shown apart from the summary. */
   words?: string | null;
   error?: string;
+  /** With a crew: each job's record as code kept it. */
+  jobs?: SummaryJob[];
+  /** With a crew: what each model used for this prompt. */
+  by_model?: ModelUse[];
+}
+
+// ------------------------------------------------------------------ the crew
+
+export type Role = "orchestrator" | "builder" | "scout" | "reviewer" | "adviser";
+export type JobState = "waiting" | "running" | "checked" | "landing" | "landed" | "sent_back" | "done" | "failed" | "stopped";
+export type AgentState = "waiting" | "running" | "paused" | "interrupted" | "done" | "failed" | "stopped" | "handed_over";
+
+export interface JobCheck {
+  command?: string | null;
+  passed?: boolean | null;
+  exit?: number | null;
+  timed_out?: boolean | null;
+  tail?: string | null;
+  /** It passed on this job's work together with what landed before it. */
+  combined?: boolean;
+  after_last_change?: boolean;
+}
+
+export interface Review {
+  ok?: boolean | null;
+  notes?: string;
+  model?: string;
+  /** On a reviewer's own job: the job it read. */
+  of?: string;
+}
+
+/** What an agent was asked to do for a prompt. Its state is set by code only. */
+export interface Job {
+  id: string;
+  turn_id: string;
+  n: number;
+  role: Role;
+  title: string;
+  brief: string;
+  files: string[];
+  check_command: string | null;
+  state: JobState;
+  reason: string | null;
+  check: JobCheck | null;
+  check_rounds: number;
+  sent_back: number;
+  handovers: number;
+  rebriefed?: number;
+  stopped_by: string | null;
+  files_changed: ChangedFile[] | null;
+  review: Review | null;
+  /** The agent's own closing words. Its account, not checked. */
+  report: string | null;
+  clean: boolean | null;
+  timeline: { at: string; state: JobState; why?: string }[];
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+/** One subagent run: a model working on a job. */
+export interface Agent {
+  id: string;
+  turn_id: string;
+  job_id: string;
+  role: Role;
+  model: { provider_id: string | null; model_id: string };
+  state: AgentState;
+  reason: string | null;
+  /** One line, written by code, saying what it is doing right now. */
+  now: string;
+  in_copy: boolean;
+  in_folder: boolean;
+  tokens: { input: number; output: number };
+  cost_micros: number;
+  model_calls: number;
+  handover_from: string | null;
+  running: boolean;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export interface AgentDetail extends Agent {
+  brief: string;
+  job: Job | null;
+  steps: Step[];
+  live: { request_id: string | null; out: string; text: string } | null;
+}
+
+export interface SummaryJob {
+  n: number;
+  id: string;
+  role: Role;
+  title: string;
+  state: JobState;
+  reason: string | null;
+  models: string[];
+  check: (JobCheck & { ran?: boolean; fix_rounds?: number }) | null;
+  files: ChangedFile[] | null;
+  tokens: { input: number; output: number };
+  cost_micros: number;
+  sent_back: number;
+  handovers: number;
+  clean: boolean | null;
+  review: Review | null;
+  words: string | null;
+}
+
+export interface ModelUse {
+  provider_id: string | null;
+  model_id: string | null;
+  role: string;
+  input: number;
+  output: number;
+  cost_micros: number;
+  agents: number;
+}
+
+export interface Judged {
+  ok: boolean;
+  why: string | null;
+  code: string | null;
+  name: string;
+  tools: "yes" | "checked" | "failed" | "no" | "unknown";
+  context: number | null;
+  price: { input_micros_per_mtok: number; output_micros_per_mtok: number } | null;
+}
+
+export interface CrewMember {
+  role: Role;
+  fallback: boolean;
+  provider_id: string;
+  model_id: string;
+  /** The owner's own note about this model. The orchestrator is shown it. */
+  note: string;
+}
+
+/** A model this person could put in a crew, with what it can be and why not. */
+export interface CrewModel {
+  provider_id: string;
+  provider_name: string;
+  model_id: string;
+  name: string;
+  context: number | null;
+  tools: Judged["tools"];
+  price: Judged["price"];
+  roles: { builder: Judged; adviser: Judged };
+}
+
+/** This owner's own runs with a model. Counts and shares, never a ranking. */
+export interface Score {
+  provider_id: string | null;
+  model_id: string;
+  role: string;
+  enough: boolean;
+  need: number;
+  jobs: number;
+  clean: number | null;
+  clean_share: number | null;
+}
+
+export interface CrewInfo {
+  members: (CrewMember & Partial<Judged>)[];
+  has_crew: boolean;
+  roles: Role[];
+  tool_roles: Role[];
+  models: CrewModel[];
+  /** A crew to start from, worked out by code. Never saved unless the owner confirms it. */
+  suggestion: CrewMember[];
+  scores: Score[];
+  max_at_once: number;
 }
 
 export interface Turn {
@@ -239,6 +409,19 @@ export const projectsApi = {
   memory: (projectId: string) => apiClient.get<Memory>(`/projects/${projectId}/memory`).then((r) => r.data),
   strike: (projectId: string, decisionId: string, struck: boolean) =>
     apiClient.patch(`/projects/${projectId}/decisions/${decisionId}`, { struck }).then(() => undefined),
+
+  /** The project's crew, every model that could be in it, and a suggestion to start from. */
+  crew: (projectId: string) => apiClient.get<CrewInfo>(`/projects/${projectId}/crew`).then((r) => r.data),
+  /** Save the crew (an empty list: back to one agent). A model whose tool use isn't known is asked once, so this can take a moment. */
+  saveCrew: (projectId: string, members: CrewMember[]) => apiClient.put<CrewInfo>(`/projects/${projectId}/crew`, { members }, { timeout: 180_000 }).then((r) => r.data),
+  agent: (agentId: string) => apiClient.get<AgentDetail>(`/projects/agents/${agentId}`).then((r) => r.data),
+  agentChanges: (agentId: string) =>
+    apiClient.get<{ files: ChangedFile[] | null; known: boolean; where: "copy" | "folder" | "landed" | "none" }>(`/projects/agents/${agentId}/changes`).then((r) => r.data),
+  agentPatch: (agentId: string, path: string) =>
+    apiClient.get<{ path: string; change: string; patch: string; truncated: boolean; masked?: number }>(`/projects/agents/${agentId}/changes`, { params: { path } }).then((r) => r.data),
+  stopJob: (jobId: string) => apiClient.post(`/projects/jobs/${jobId}/stop`).then(() => undefined),
+  rebriefJob: (jobId: string, text: string) => apiClient.post(`/projects/jobs/${jobId}/rebrief`, { text }).then(() => undefined),
+  handOver: (agentId: string, model: { provider_id: string; model_id: string }) => apiClient.post(`/projects/agents/${agentId}/handover`, model).then(() => undefined),
 
   computers: () => apiClient.get<{ runners: Computer[] }>("/projects/runners").then((r) => r.data.runners),
   removeComputer: (id: string) => apiClient.delete(`/projects/runners/${id}`).then(() => undefined),

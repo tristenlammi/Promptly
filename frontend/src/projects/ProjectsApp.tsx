@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { AgentPage } from "./AgentPage";
 import { ProjectPage } from "./ProjectPage";
 import { ComputerList, ConnectForm, NewProjectForm, NotAvailable, ProjectList, type NewProjectDraft } from "./views";
 import { dollarsToMicros, nameFromFolder, tidyCode } from "./words";
@@ -78,6 +79,7 @@ export function ProjectsApp() {
       <Route index element={<ListPage />} />
       <Route path="connect" element={<ConnectPage />} />
       <Route path="new" element={<NewProjectPage />} />
+      <Route path="p/:id/agent/:agentId" element={<AgentPage />} />
       <Route path="p/:id" element={<ProjectPage />} />
       <Route path="p/:id/:threadId" element={<ProjectPage />} />
       <Route path="*" element={<Navigate to="/projects" replace />} />

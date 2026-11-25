@@ -1,0 +1,132 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+
+import { projectsApi } from "@/api/projects";
+import { TopNav } from "@/components/layout/TopNav";
+import { Modal } from "@/components/shared/Modal";
+import { Skeleton } from "@/components/shared/Skeleton";
+import { apiErrorMessage } from "@/utils/apiError";
+
+import { AgentView } from "./crew";
+import { jobEnded, memberKey, roleName, shortModel } from "./crewWords";
+import { useAgentStream } from "./stream";
+import { Patch } from "./work";
+import { maskedWords } from "./workWords";
+
+/**
+ * One agent of the crew (``/projects/p/:id/agent/:agentId``): its brief, every
+ * step it took as it happens, its command output live, what it has changed in
+ * its own copy, the reviewer's verdict, and Stop, Re-brief and "Hand to
+ * another model".
+ */
+export function AgentPage() {
+  const { id = "", agentId = "" } = useParams();
+  const work = useAgentStream(agentId);
+  const first = useQuery({ queryKey: ["projects", "agent", agentId], queryFn: () => projectsApi.agent(agentId), retry: false });
+  const crew = useQuery({ queryKey: ["projects", "crew", id], queryFn: () => projectsApi.crew(id), staleTime: 60_000, retry: false });
+  const [error, setError] = useState<string | null>(null);
+  const [diff, setDiff] = useState<string | null>(null);
+
+  const agent = work.who ?? first.data ?? null;
+  const job = work.job ?? first.data?.job ?? null;
+  const steps = work.steps.length ? work.steps : (first.data?.steps ?? []);
+  const going = !!job && !jobEnded(job.state);
+  // What it changed: asked of the computer again whenever it takes a step or its job moves on.
+  const changes = useQuery({
+    queryKey: ["projects", "agent-changes", agentId, steps.length, job?.state],
+    queryFn: () => projectsApi.agentChanges(agentId),
+    enabled: !!agent,
+    retry: false,
+  });
+  const patch = useQuery({ queryKey: ["projects", "agent-patch", agentId, diff, job?.state], queryFn: () => projectsApi.agentPatch(agentId, diff ?? ""), enabled: !!diff, retry: false });
+
+  const fail = (fallback: string) => (e: unknown) => setError(apiErrorMessage(e, fallback));
+  const stop = useMutation({ mutationFn: () => projectsApi.stopJob(job?.id ?? ""), onMutate: () => setError(null), onError: fail("It couldn't be stopped. Try again.") });
+  const rebrief = useMutation({ mutationFn: (text: string) => projectsApi.rebriefJob(job?.id ?? "", text), onMutate: () => setError(null), onError: fail("That couldn't be sent. Try again.") });
+  const hand = useMutation({
+    mutationFn: (key: string) => {
+      const [provider_id, ...rest] = key.split("|");
+      return projectsApi.handOver(agentId, { provider_id, model_id: rest.join("|") });
+    },
+    onMutate: () => setError(null),
+    onError: fail("It couldn't be handed over. Try again."),
+  });
+
+  const back = (
+    <Link to={`/projects/p/${id}`} className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">
+      <ArrowLeft className="h-4 w-4" /> Back to the project
+    </Link>
+  );
+  if (first.isError || work.gone) {
+    return (
+      <>
+        <TopNav title="Projects" />
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 py-6">
+          <p className="text-sm text-[var(--text)]">That agent isn't here. Its project may have been deleted.</p>
+          {back}
+        </div>
+      </>
+    );
+  }
+  if (!agent) {
+    return (
+      <>
+        <TopNav title="Projects" />
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-4">
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-40 rounded-2xl" />
+        </div>
+      </>
+    );
+  }
+  // Another model of the crew that could take this job: any member that isn't the model it is on.
+  const seen = new Set<string>();
+  const others = (crew.data?.members ?? [])
+    .filter((m) => m.ok !== false && memberKey(m) !== `${agent.model.provider_id}|${agent.model.model_id}`)
+    .filter((m) => (seen.has(memberKey(m)) ? false : (seen.add(memberKey(m)), true)))
+    .map((m) => ({ key: memberKey(m), name: m.name ?? shortModel(m.model_id), modelId: m.model_id }));
+  return (
+    <>
+      <TopNav title={`${roleName(agent.role)}${job ? ` · job ${job.n}` : ""}`} subtitle={shortModel(agent.model.model_id)} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-4 md:px-5">
+          {back}
+          {!work.connected && going && <p className="text-xs text-[var(--text-muted)]">Connecting to Promptly…</p>}
+          <AgentView
+            agent={agent}
+            job={job}
+            brief={first.data?.brief ?? ""}
+            steps={steps}
+            output={work.output}
+            writing={work.writing}
+            changes={changes.isError ? null : (changes.data?.files ?? (changes.isLoading ? [] : null))}
+            changesWhere={changes.data?.where ?? "none"}
+            models={others}
+            busy={stop.isPending || rebrief.isPending || hand.isPending}
+            error={error}
+            turnRunning={going || agent.state === "failed"}
+            onStop={() => stop.mutate()}
+            onRebrief={(text) => rebrief.mutate(text)}
+            onHandOver={(key) => hand.mutate(key)}
+            onOpenChange={setDiff}
+          />
+        </div>
+      </div>
+      <Modal open={!!diff} onClose={() => setDiff(null)} title={diff ?? undefined} description="What this agent changed in the file." widthClass="max-w-3xl">
+        {patch.isLoading ? (
+          <Skeleton className="h-32 rounded-xl" />
+        ) : patch.isError ? (
+          <p className="text-sm text-[var(--text-muted)]">{apiErrorMessage(patch.error, "The differences couldn't be read from your computer.")}</p>
+        ) : (
+          <>
+            <Patch text={patch.data?.patch ?? ""} />
+            {(patch.data?.masked ?? 0) > 0 && <p className="mt-2 text-xs text-[var(--text-muted)]">{maskedWords(patch.data?.masked ?? 0, false)}</p>}
+            {patch.data?.truncated && <p className="mt-2 text-xs text-[var(--text-muted)]">This is long; only the first part is shown.</p>}
+          </>
+        )}
+      </Modal>
+    </>
+  );
+}

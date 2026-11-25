@@ -18,7 +18,7 @@
 import { useEffect, useReducer, useRef } from "react";
 
 import { API_BASE_URL, authHeader, refreshAccessToken } from "@/api/client";
-import type { Gate, Step, Turn } from "@/api/projects";
+import type { Agent, Gate, Job, Step, Turn } from "@/api/projects";
 
 export interface Work {
   /** False until the first "hello" (and again while reconnecting). */
@@ -37,6 +37,9 @@ export interface Work {
   output: Record<string, string>;
   /** What the model is writing right now, by prompt. */
   writing: Record<string, string>;
+  /** With a crew: every job of these prompts, and every agent that worked one. */
+  jobs: Job[];
+  agents: Agent[];
 }
 
 export const EMPTY: Work = {
@@ -51,6 +54,8 @@ export const EMPTY: Work = {
   budgetMicros: 0,
   output: {},
   writing: {},
+  jobs: [],
+  agents: [],
 };
 
 /** Output kept per command on the page. The whole of it stays on the computer. */
@@ -90,7 +95,19 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
         budgetMicros: e.budget_micros ?? state.budgetMicros,
         output,
         writing,
+        jobs: Array.isArray(e.jobs) ? (e.jobs as Job[]) : state.jobs,
+        agents: Array.isArray(e.agents) ? (e.agents as Agent[]) : state.agents,
       };
+    }
+    case "job": {
+      const job = e.job as Job;
+      const known = state.jobs.some((j) => j.id === job.id);
+      return { ...state, jobs: known ? state.jobs.map((j) => (j.id === job.id ? job : j)) : [...state.jobs, job] };
+    }
+    case "crew_agent": {
+      const who = e.who as Agent;
+      const known = state.agents.some((a) => a.id === who.id);
+      return { ...state, agents: known ? state.agents.map((a) => (a.id === who.id ? who : a)) : [...state.agents, who] };
     }
     case "turn": {
       const turn = e.turn as Turn;
@@ -146,9 +163,82 @@ export function useThreadStream(threadId: string | null): Work {
   const [state, dispatch] = useReducer(reduce, EMPTY);
   const latest = useRef(state);
   latest.current = state;
+  useFollow(threadId ? `/projects/threads/${threadId}/events` : null, () => cursor(latest.current), dispatch);
+  return state;
+}
 
+// ------------------------------------------------------------------ one agent's own stream
+
+/** What an agent's page knows: the agent and its job, every step it took, and what is in flight. */
+export interface AgentWork {
+  connected: boolean;
+  gone: boolean;
+  who: Agent | null;
+  job: Job | null;
+  steps: Step[];
+  output: Record<string, string>;
+  writing: string;
+}
+
+export const NO_AGENT: AgentWork = { connected: false, gone: false, who: null, job: null, steps: [], output: {}, writing: "" };
+
+export function reduceAgent(state: AgentWork, e: StreamEvent | { ev: "_lost" } | { ev: "_gone" }): AgentWork {
+  switch (e.ev) {
+    case "_lost":
+      return { ...state, connected: false };
+    case "_gone":
+      return { ...state, connected: false, gone: true };
+    case "hello": {
+      const live = e.live as { request_id: string | null; out: string; text: string } | null;
+      return {
+        ...state,
+        connected: true,
+        gone: false,
+        who: e.who as Agent,
+        job: (e.job as Job | null) ?? null,
+        output: live?.request_id ? { ...state.output, [live.request_id]: live.out } : state.output,
+        writing: live?.text ?? "",
+      };
+    }
+    case "who":
+      return { ...state, who: e.who as Agent };
+    case "job":
+      return { ...state, job: e.job as Job };
+    case "step": {
+      const step = e.step as Step;
+      if (state.steps.some((s) => s.seq === step.seq)) return state;
+      return { ...state, steps: [...state.steps, step].sort((a, b) => a.seq - b.seq), writing: step.kind === "model" ? "" : state.writing };
+    }
+    case "out":
+      return { ...state, output: { ...state.output, [e.request_id]: tail((state.output[e.request_id] ?? "") + e.d) } };
+    case "delta":
+      return { ...state, writing: state.writing + e.text };
+    default:
+      return state;
+  }
+}
+
+export function useAgentStream(agentId: string | null): AgentWork {
+  const [state, dispatch] = useReducer(reduceAgent, NO_AGENT);
+  const latest = useRef(state);
+  latest.current = state;
+  useFollow(
+    agentId ? `/projects/agents/${agentId}/events` : null,
+    () => {
+      const steps = latest.current.steps;
+      return steps.length ? String(steps[steps.length - 1].seq) : null;
+    },
+    dispatch
+  );
+  return state;
+}
+
+/** Connect to a stream and keep it: reconnect saying what the page already has, so nothing is replayed twice and nothing is missed. */
+function useFollow(path: string | null, after: () => string | null, dispatch: (e: StreamEvent | { ev: "_lost" } | { ev: "_gone" }) => void): void {
+  const afterRef = useRef(after);
+  afterRef.current = after;
   useEffect(() => {
-    if (!threadId) return;
+    if (!path) return;
     let cancelled = false;
     let controller: AbortController | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
@@ -162,8 +252,8 @@ export function useThreadStream(threadId: string | null): Work {
     }, 10_000);
 
     const open = () => {
-      const after = cursor(latest.current);
-      return fetch(`${API_BASE_URL}/projects/threads/${threadId}/events${after ? `?after=${after}` : ""}`, {
+      const have = afterRef.current();
+      return fetch(`${API_BASE_URL}${path}${have ? `?after=${have}` : ""}`, {
         method: "GET",
         headers: { ...authHeader(), Accept: "text/event-stream" },
         signal: controller?.signal,
@@ -236,7 +326,6 @@ export function useThreadStream(threadId: string | null): Work {
       document.removeEventListener("visibilitychange", onVisible);
       controller?.abort();
     };
-  }, [threadId]);
-
-  return state;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
 }
