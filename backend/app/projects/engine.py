@@ -124,7 +124,7 @@ class Run:
     thread_id: uuid.UUID
     runner_id: uuid.UUID | None = None
     folder_id: str = ""
-    room: str | None = None
+    sandbox: str | None = None
     stop: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task | None = None
     seq: int = 0
@@ -534,7 +534,7 @@ async def _ask(
     timeout: float = 60.0,
     replay_only: bool = False,
     stream: bool = False,
-    room: bool = True,
+    sandbox: bool = True,
 ) -> tuple[bool, dict[str, Any]]:
     """One request to this project's computer. ``(ok, data-or-error)``.
 
@@ -551,7 +551,7 @@ async def _ask(
             op,
             args or {},
             folder=run.folder_id,
-            room=run.room if room else None,
+            sandbox=run.sandbox if sandbox else None,
             durable=True,
             call_id=request_id,
             replay_only=replay_only,
@@ -735,7 +735,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
             if e.reason == "project_dollars":
                 await _budget_gate(run, e)
                 raise _Pause("budget", "The project's budget is used up. Raise it to carry on, or stop here.") from e
-            raise _Pause("limit", f"{e.message} Press Continue when there is room again.") from e
+            raise _Pause("limit", f"{e.message} Press Continue once the limit has reset.") from e
         try:
             reply = await _race(run, _once(hold.id))
             # What it really cost against what was held for it. Running past
@@ -930,13 +930,13 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
         }.get(why, "Carrying on.")
         await _step(run, "note", {"code": f"resumed_{why or 'owner'}", "text": said})
 
-    ok, got = await _ask(run, "room.ensure", {}, timeout=300, room=False)
+    ok, got = await _ask(run, "sandbox.ensure", {}, timeout=300, sandbox=False)
     if not ok:
-        raise _Fail("The work room on your computer couldn't be started. Open Promptly Desktop on it to see why.")
-    run.room = got.get("room") if isinstance(got.get("room"), str) else None
+        raise _Fail("The sandbox on your computer couldn't start. Open Promptly Desktop on it to see why.")
+    run.sandbox = got.get("sandbox") if isinstance(got.get("sandbox"), str) else None
 
     if not ctx.turn.checkpoint:
-        ok, got = await _ask(run, "cp.take", {"label": f"Before prompt {ctx.turn.seq}"}, timeout=180, room=False)
+        ok, got = await _ask(run, "cp.take", {"label": f"Before prompt {ctx.turn.seq}"}, timeout=180, sandbox=False)
         if not ok or not isinstance(got.get("id"), str):
             raise _Fail("Your computer couldn't save the folder as it is now, so nothing was started: without that, the work couldn't be undone.")
         ctx.turn.checkpoint = got["id"][:64]
@@ -1045,10 +1045,10 @@ async def _finish(run: Run, status: str, error: str | None) -> None:
     run.stop = asyncio.Event()  # the closing questions are short and always asked
     if checkpoint and run.runner_id is not None:
         try:
-            ok, got = await _ask(run, "cp.take", {"label": "After the work"}, timeout=120, room=False)
+            ok, got = await _ask(run, "cp.take", {"label": "After the work"}, timeout=120, sandbox=False)
             if ok and isinstance(got.get("id"), str):
                 after, tree = got["id"][:64], got.get("tree")
-                ok, diff = await _ask(run, "cp.diff", {"from": checkpoint, "to": after, "max_files": 500}, timeout=120, room=False)
+                ok, diff = await _ask(run, "cp.diff", {"from": checkpoint, "to": after, "max_files": 500}, timeout=120, sandbox=False)
                 if ok and isinstance(diff.get("files"), list):
                     files = [
                         {"path": str(f.get("path"))[:400], "change": f.get("change") if f.get("change") in ("added", "modified", "deleted") else "modified", "added": f.get("added"), "removed": f.get("removed")}

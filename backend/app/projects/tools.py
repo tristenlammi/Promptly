@@ -2,7 +2,7 @@
 
 Nothing from chat is offered to a Projects agent: no mail, notes, files,
 calendar, web, memory, rooms or home tools. An agent can read and change the
-project folder and run commands there (all of that happens in the work room
+project folder and run commands there (all of that happens in the sandbox
 on the owner's computer, through the runner), and it can write to two small
 lists kept on the server: the decisions log and the open-work list.
 
@@ -193,7 +193,7 @@ class RunCommand(_ProjectTool):
     op = "proc.run"
     changes = True
     description = (
-        "Run a shell command in the project's work room, from the project folder, and wait for it to end. "
+        "Run a shell command in the project's sandbox, from the project folder, and wait for it to end. "
         "Gives the exit code and the output (the start and the end of it when it is long). "
         "Not for programs that never end, like a dev server."
     )

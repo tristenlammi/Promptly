@@ -162,7 +162,7 @@ async def test_a_prompt_is_worked_through_and_every_step_is_kept(user, client, d
     # The edit carried the hash of the file as it was read.
     edit = next(m for m in pc.asked if m["op"] == "fs.edit")
     assert edit["args"]["if_hash"] == FakeRunner.file_hash("x = 1\n")
-    assert all(m.get("room") for m in pc.asked if m["op"].startswith(("fs.", "proc.")))
+    assert all(m.get("sandbox") for m in pc.asked if m["op"].startswith(("fs.", "proc.")))
     # No check was set: the summary says so, and it is code's summary, not the model's.
     s = t["summary"]
     assert s["state"] == "not_checked" and s["check"] is None
@@ -648,7 +648,7 @@ def test_shortening_a_long_run_never_touches_the_prompt_or_the_pinned_blocks():
             assert m["tool_call_id"] in {c["id"] for c in small[j]["tool_calls"]}
     # Much too small: whole old steps go, and a line says so.
     tiny = memory.compact(full, 21_500)
-    assert tiny[0]["content"] == "The task: build it" and "left out to save room" in tiny[1]["content"]
+    assert tiny[0]["content"] == "The task: build it" and "left out to save space" in tiny[1]["content"]
     # The pinned blocks are the system prompt: never in the list being shortened, whatever its size.
     system = memory.system_prompt(project_name="Shop", rules="R" * 20_000, decisions=[(i, f"decision {i}") for i in range(1, 200)], work=[(1, "todo")], check_commands=["t"])
     assert "R" * 8000 in system and "R" * 8001 not in system and "199. decision 199" in system and "older ones not shown" in system and "1. todo" in system
@@ -1000,7 +1000,7 @@ async def test_the_file_tree_a_file_and_a_prompts_changes_come_from_the_computer
     assert r.json()["text"] == "x = 1"
     assert (await client.get(f"{P}/{proj['id']}/file", headers=hdr(user), params={"path": "../../secret"})).status_code == 404
     assert [m["op"] for m in pc.asked[-4:]] == ["view.tree", "view.tree", "view.file", "view.file"]
-    assert all("room" not in m for m in pc.asked[-4:])
+    assert all("sandbox" not in m and "room" not in m for m in pc.asked[-4:])
 
     Model(monkeypatch, [call(("edit_file", {"path": "src/app.py", "old": "x = 1", "new": "x = 2"})), say("Done.")])
     turn = await _ask(client, user, thread)

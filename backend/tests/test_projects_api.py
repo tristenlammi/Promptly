@@ -259,9 +259,9 @@ async def test_the_live_stream_tells_only_about_this_project_and_its_computer(us
     assert await nxt() == {"type": "status", **first}
     # Somebody else's computer, and another project of mine: not this page's business.
     await theirs.drop()
-    await pc.say({"t": "evt", "kind": "room", "project": second["id"], "data": {"state": "ready"}})
-    await pc.say({"t": "evt", "kind": "room", "project": proj["id"], "data": {"state": "ready"}})
-    assert await nxt() == {"type": "evt", "project": proj["id"], "kind": "room", "data": {"state": "ready"}}
+    await pc.say({"t": "evt", "kind": "sandbox", "project": second["id"], "data": {"state": "ready"}})
+    await pc.say({"t": "evt", "kind": "sandbox", "project": proj["id"], "data": {"state": "ready"}})
+    assert await nxt() == {"type": "evt", "project": proj["id"], "kind": "sandbox", "data": {"state": "ready"}}
     await pc.drop()
     assert await nxt() == {"type": "runner", "runner": pc.runner_id, "online": False}
     assert await nxt() == ": ping"

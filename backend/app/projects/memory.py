@@ -37,7 +37,7 @@ DEFAULT_CONTEXT_TOKENS = 64_000
 
 BASE_PROMPT = """You are the agent working in one software project for its owner, inside Promptly Projects.
 
-You work in the project's folder through the tools you are given, and only there. Commands run in a work room on the owner's computer that holds this folder and nothing else of theirs.
+You work in the project's folder through the tools you are given, and only there. Commands run in a sandbox on the owner's computer that holds this folder and nothing else of theirs.
 
 How to work:
 - Look before you change: list, search and read the files that matter first.
@@ -153,7 +153,7 @@ def _stub(name: str, args: dict[str, Any], result: dict[str, Any]) -> str:
         what = f"ran {str(args.get('command'))[:120]!r}, exit {data.get('exit')}"
     else:
         what = "done"
-    return json.dumps({"left_out": f"{what}. The full result was removed to save room; run the tool again if you need it."})
+    return json.dumps({"left_out": f"{what}. The full result was removed to save space; run the tool again if you need it."})
 
 
 def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -285,7 +285,7 @@ def compact(messages: list[dict[str, Any]], max_chars: int) -> list[dict[str, An
     while at < len(out) and out[at]["role"] == "tool":
         del out[at]
     if dropped:
-        out.insert(start, {"role": "user", "content": f"[Promptly, not the owner] {dropped} earlier steps of this run were left out to save room. The decisions log and the list of what is still to do are above."})
+        out.insert(start, {"role": "user", "content": f"[Promptly, not the owner] {dropped} earlier steps of this run were left out to save space. The decisions log and the list of what is still to do are above."})
     return out
 
 
@@ -295,7 +295,7 @@ def for_wire(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def history_budget_chars(context_tokens: int | None, system_chars: int, reply_tokens: int) -> int:
     """How many characters of history fit: 70% of the model's context, less
-    the system prompt and the room kept for its reply, at four characters a token."""
+    the system prompt and the space kept for its reply, at four characters a token."""
     window = context_tokens or DEFAULT_CONTEXT_TOKENS
     return max(8_000, int(window * 0.7 - reply_tokens) * 4 - system_chars)
 

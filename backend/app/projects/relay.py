@@ -15,7 +15,7 @@ Protocol 2 (JSON text frames, each with a ``t``)::
     srv -> {"t":"welcome","ping":25,"proto":2,"min_proto":2,"max_frame":524288}
     run -> {"t":"folders","folders":[{"id","name","git"?}]}   every folder picked on it
                                            (ids and labels only: paths stay on the computer)
-    srv -> {"t":"req","id":"<req>","op":"<group.what>","folder"?:"<id>","room"?:"<id>","args":{...},"replay"?:true}
+    srv -> {"t":"req","id":"<req>","op":"<group.what>","folder"?:"<id>","sandbox"?:"<id>","args":{...},"replay"?:true}
                                            "replay": only say what became of this id if you
                                            already have it (output and answer, as for an id seen
                                            twice); if you never saw it, do NOT do it now: answer
@@ -29,7 +29,7 @@ Protocol 2 (JSON text frames, each with a ``t``)::
                                            sends again every ``out`` after that seq and the ``res``
                                            if it has one; an id it doesn't know gets
                                            ``res ok:false code:"unknown"``
-    run -> {"t":"evt","kind":"proc"|"room"|"gate"|"land","project":"<uuid>","data":{...}}
+    run -> {"t":"evt","kind":"proc"|"sandbox"|"gate"|"land","project":"<uuid>","data":{...}}
     either -> {"t":"ping"}   the other -> {"t":"pong"}
 
 A request's ``id`` is the same on a retry, so the runner never does one thing
@@ -98,7 +98,7 @@ CLOSE_REPLACED = 4409
 CLOSE_PROTO = 4426
 CLOSE_BUSY = 4429
 
-EVENT_KINDS = frozenset({"proc", "room", "gate", "land"})
+EVENT_KINDS = frozenset({"proc", "sandbox", "gate", "land"})
 _OP = re.compile(r"^[a-z]{1,16}(\.[a-z_]{1,24}){1,2}$")
 _FOLDER_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -326,7 +326,7 @@ async def start(
     args: dict[str, Any] | None = None,
     *,
     folder: str | None = None,
-    room: str | None = None,
+    sandbox: str | None = None,
     durable: bool = False,
     call_id: str | None = None,
     replay_only: bool = False,
@@ -362,8 +362,8 @@ async def start(
     msg: dict[str, Any] = {"t": "req", "id": rid, "op": op, "args": args or {}}
     if folder is not None:
         msg["folder"] = folder
-    if room is not None:
-        msg["room"] = room
+    if sandbox is not None:
+        msg["sandbox"] = sandbox
     if replay_only:
         msg["replay"] = True
     try:

@@ -176,7 +176,7 @@ export class FakeRunner {
     const path = String(args.path ?? "");
     if (op === "folder.pick") return ok({ id: this.folderId, name: this.folderName, git: false });
     if (m.folder !== this.folderId) return no("No such folder on this computer.", "no_folder");
-    if (op === "room.ensure") return ok({ room: "room_e2e", status: "ready" });
+    if (op === "sandbox.ensure") return ok({ sandbox: "sandbox_e2e", status: "ready" });
     if (op === "fs.list_tree" || op === "view.tree") return bad(path) ? no("That is outside the folder.", "outside") : ok(this.listing(path, Number(args.depth ?? 3)));
     if (op === "fs.read" || op === "view.file") {
       const { ok: fine, ...rest } = this.readOne(args, Number(args.max_chars ?? 60_000));

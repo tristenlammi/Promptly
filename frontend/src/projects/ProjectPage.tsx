@@ -301,7 +301,7 @@ function Inside({
           <div className="mx-auto max-w-md py-10 text-center">
             <p className="text-base font-semibold text-[var(--text)]">Ask for something to be done in {project.folder.name}</p>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
-              The AI reads and changes files in that folder and runs commands in its work room on {computerName ?? "your computer"}. You see each step as it
+              The AI reads and changes files in that folder and runs commands in a sandbox on {computerName ?? "your computer"}. You see each step as it
               happens, and you can stop it at any time.
             </p>
           </div>

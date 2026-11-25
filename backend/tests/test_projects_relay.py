@@ -541,9 +541,9 @@ async def test_a_runner_cannot_answer_or_report_for_what_is_not_its_own(user, cl
     assert my_page.empty() and their_page.empty()
 
     # What is its own does get through, to its own owner only.
-    await theirs.say({"t": "evt", "kind": "room", "project": their_project["id"], "data": {"state": "ready"}})
+    await theirs.say({"t": "evt", "kind": "sandbox", "project": their_project["id"], "data": {"state": "ready"}})
     await wait(lambda: not their_page.empty())
-    assert their_page.get_nowait() == {"type": "evt", "project": their_project["id"], "kind": "room", "data": {"state": "ready"}}
+    assert their_page.get_nowait() == {"type": "evt", "project": their_project["id"], "kind": "sandbox", "data": {"state": "ready"}}
     assert my_page.empty() and their_live.strikes == 5
 
     # My request ends the way my own computer says it did.

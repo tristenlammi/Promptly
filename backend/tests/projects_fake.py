@@ -37,7 +37,7 @@ WS_PATH = "/api/projects/runner/ws"
 # contract is docs/projects-runner-contract.md.
 OPS = frozenset(
     {
-        "room.ensure", "fs.read", "fs.read_many", "fs.list_tree", "fs.search", "fs.write", "fs.edit",
+        "sandbox.ensure", "fs.read", "fs.read_many", "fs.list_tree", "fs.search", "fs.write", "fs.edit",
         "proc.run", "check.run", "cp.take", "cp.list", "cp.diff", "cp.restore", "view.tree", "view.file",
     }
 )  # fmt: skip
@@ -471,8 +471,8 @@ class FakeRunner:
         async def no(error: str, code: str) -> None:
             await self._finish(rid, ok=False, error=error, code=code)
 
-        if op == "room.ensure":
-            await self._finish(rid, ok=True, data={"room": "room_" + str(msg.get("folder"))[:16], "status": "ready"})
+        if op == "sandbox.ensure":
+            await self._finish(rid, ok=True, data={"sandbox": "sandbox_" + str(msg.get("folder"))[:16], "status": "ready"})
         elif op in ("fs.list_tree", "view.tree"):
             if self._bad_path(path):
                 await no("That is outside the folder.", "outside")
