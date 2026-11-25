@@ -160,6 +160,7 @@ export function UsersPanel() {
       storage_cap_bytes: values.storage_cap_bytes,
       daily_token_budget: values.daily_token_budget,
       monthly_token_budget: values.monthly_token_budget,
+      monthly_cost_budget_micros: values.monthly_cost_budget_micros,
     });
   };
 
@@ -217,6 +218,10 @@ export function UsersPanel() {
         monthly_token_budget: diffQuota(
           values.monthly_token_budget,
           target.monthly_token_budget
+        ),
+        monthly_cost_budget_micros: diffQuota(
+          values.monthly_cost_budget_micros,
+          target.monthly_cost_budget_micros ?? null
         ),
       },
     });

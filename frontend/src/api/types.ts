@@ -298,6 +298,8 @@ export interface AdminUser {
   storage_cap_bytes: number | null;
   daily_token_budget: number | null;
   monthly_token_budget: number | null;
+  /** Monthly dollar limit in USD micros (null = the server default). */
+  monthly_cost_budget_micros?: number | null;
   /** How much of their storage they've used, and the limit that applies
    *  (theirs, else the app's; null = no limit). */
   storage_used_bytes: number;
@@ -379,6 +381,10 @@ export interface AppSettings {
   max_upload_bytes_large: number | null;
   default_daily_token_budget: number | null;
   default_monthly_token_budget: number | null;
+  default_monthly_cost_budget_micros?: number | null;
+  display_currency?: string | null;
+  display_currency_rate?: number | null;
+  usage_ledger_since?: string | null;
   /**
    * CORS allow-list of fully-qualified origins (scheme://host[:port])
    * the API will accept cross-origin requests from. Set from the
@@ -502,6 +508,17 @@ export interface AnalyticsSummary {
   total_tokens_window: number;
   cost_usd_today: number;
   cost_usd_window: number;
+  /** The part of the cost that is an estimate from the price table. */
+  estimated_cost_usd_window?: number;
+  /** Calls with no known cost: not in the cost figure. */
+  unknown_cost_calls_window?: number;
+  embedding_tokens_window?: number;
+  /** Calls made for no one (background work with no owner). */
+  unattributed_calls_window?: number;
+  unattributed_cost_usd_window?: number;
+  ledger_since?: string | null;
+  display_currency?: string | null;
+  display_currency_rate?: number | null;
 }
 
 export interface AnalyticsTimeseriesPoint {
@@ -510,6 +527,9 @@ export interface AnalyticsTimeseriesPoint {
   prompt_tokens: number;
   completion_tokens: number;
   cost_usd: number;
+  estimated_cost_usd?: number;
+  unknown_cost_calls?: number;
+  embedding_tokens?: number;
 }
 
 export interface AnalyticsUserRow {
@@ -521,7 +541,13 @@ export interface AnalyticsUserRow {
   completion_tokens_window: number;
   cost_usd_window: number;
   last_active_at: string | null;
+  estimated_cost_usd_window?: number;
+  unknown_cost_calls_window?: number;
 }
+
+/** What kind of figure a cost is. "unknown" is not zero: there was no
+ *  reported cost and no price to estimate from. */
+export type CostKind = "reported" | "estimated" | "free" | "unknown";
 
 export interface AnalyticsModelRow {
   model_id: string;
@@ -529,6 +555,50 @@ export interface AnalyticsModelRow {
   prompt_tokens_window: number;
   completion_tokens_window: number;
   cost_usd_window: number;
+  /** Every call to the model (not only chat replies), from the usage ledger. */
+  calls_window?: number;
+  cost_kind?: CostKind;
+  estimated_cost_usd_window?: number;
+  unknown_cost_calls_window?: number;
+}
+
+/** Per-feature totals (chat, helper agents, memory, embeddings…). */
+export interface AnalyticsSourceRow {
+  source: string;
+  calls_window: number;
+  prompt_tokens_window: number;
+  completion_tokens_window: number;
+  cost_usd_window: number;
+  cost_kind?: CostKind;
+  estimated_cost_usd_window?: number;
+  unknown_cost_calls_window?: number;
+}
+
+/** One model's price, USD per million tokens. */
+export interface ModelPriceFigure {
+  input_usd_per_mtok: number;
+  output_usd_per_mtok: number;
+  cached_input_usd_per_mtok: number | null;
+  as_of: string | null;
+}
+
+export interface ModelPriceRow {
+  provider_id: string;
+  provider_name: string;
+  provider_type: string;
+  /** "*" = a manual price for every model of the provider. */
+  model_id: string;
+  display_name: string | null;
+  catalog: ModelPriceFigure | null;
+  manual: ModelPriceFigure | null;
+  effective: "manual" | "catalog" | "free" | "reported" | "unknown";
+  recent_calls: number;
+  recent_unknown_calls: number;
+}
+
+export interface ModelPrices {
+  rows: ModelPriceRow[];
+  catalog_oldest: string | null;
 }
 
 // ---- End-user usage dashboard (Phase 8) ----
@@ -550,6 +620,16 @@ export interface MyUsageSummary {
   monthly_cap: number | null;
   verdict: "ok" | "warn" | "blocked";
   blocking_window: "daily" | "monthly" | null;
+  /** Whether the token allowance or the dollar limit is (nearly) used up. */
+  blocking_unit?: "tokens" | "dollars" | null;
+  monthly_cost_usd?: number;
+  monthly_cost_cap_usd?: number | null;
+  estimated_cost_usd_window?: number;
+  unknown_cost_calls_window?: number;
+  embedding_tokens_window?: number;
+  ledger_since?: string | null;
+  display_currency?: string | null;
+  display_currency_rate?: number | null;
 }
 
 // ---- Admin observability (live console + grouped errors) ----

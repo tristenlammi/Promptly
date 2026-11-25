@@ -14,6 +14,7 @@ import {
   Users2, ListChecks, MessageSquare, MessagesSquare, KeyRound, ClipboardList, PhoneCall, House, Router } from "lucide-react";
 
 import { AnalyticsPanel } from "@/components/admin/AnalyticsPanel";
+import { CostSettingsPanel } from "@/components/admin/CostSettingsPanel";
 import { AppSettingsPanel } from "@/components/admin/AppSettingsPanel";
 import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
 import { BackupsPanel } from "@/components/admin/BackupsPanel";
@@ -245,7 +246,17 @@ export function AdminPage() {
                 </section>
               </div>
             )}
-            {tab === "analytics" && <AnalyticsPanel />}
+            {tab === "analytics" && (
+              <div className="space-y-8">
+                <AnalyticsPanel />
+                <section className="border-t border-[var(--border)] pt-6">
+                  <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Costs and model prices
+                  </h2>
+                  <CostSettingsPanel />
+                </section>
+              </div>
+            )}
             {tab === "console" && <ConsolePanel />}
             {tab === "audit" && <AuditLogPanel />}
             {tab === "feedback" && <FeedbackPanel />}

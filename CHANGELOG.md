@@ -21,6 +21,26 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Usage: every AI call is now recorded, one row each, in a usage ledger: who it was for, when, which provider and model, which feature made it, the tokens (cached and thinking tokens too, where the provider says) and what it cost. No message text, prompts, search words or places are ever stored in it. The per-day totals are fed by the same step, so the two always add up.
+- Usage: a cost now says what kind of figure it is. "Reported" is the provider's own number, "estimated" is tokens times the price on file, "free" is a local model, and "unknown" means there was nothing to work a cost out from. Unknown is shown as Unknown, never as $0.
+- Usage: a "What it was for" table on your Usage screen and on the admin Analytics screen: chat replies, helper agents, memory, search indexing, automations, mail sorting and the rest, each with its calls, tokens and cost.
+- Admin > Analytics > Costs and model prices: a price table for cost estimates. Prices a provider publishes in its model list are copied in and refreshed once a day; for providers that publish none (OpenAI, Anthropic, Gemini, DeepSeek direct) you type in the price per million tokens. A price for "every model of this provider" and a price of 0 (free) both work. No prices are built into Promptly.
+- Admin: an optional monthly spending limit in US dollars, per person or as a server default, alongside the existing token limits.
+- For features that run many AI calls at once (Projects, later): a budget check that sets aside the most a call could cost before it starts, so several calls started together can't all slip under a limit.
+
+### Changed
+- Usage and Analytics now show costs in US dollars, the currency providers charge in. The fixed conversion to Australian dollars at 1.55 is gone. To also see an approximate figure in your own currency, an admin sets the currency and the rate under Admin > Analytics > Costs and model prices; Promptly never looks a rate up online.
+- Usage: the "By model" tables now come from the usage ledger. They count every call to a model (not only chat replies), file each call under the model that actually answered, and add up to the totals above them. Days before this update keep their old totals (only costs the provider reported) and have no per-model breakdown: no history was made up.
+- The "Messages" count on the Usage screens now counts chat messages and research runs only. Automation runs still count their tokens and cost, but no longer add to "Messages".
+
+### Fixed
+- Usage: AI work that was never counted is now counted: helper agents' tokens, the second-attempt answer in chat, the AI panel inside apps, search indexing (embeddings, including a paid cloud embedder), speech, web searches, image generation without a reported cost, background jobs (memory upkeep, meeting notes, mail sorting, photo captions), everything in single-user mode, and a reply whose chat was deleted while it was being written.
+- Usage: a provider that reports no cost (OpenAI, Anthropic, Gemini, DeepSeek and other direct providers) used to be recorded as $0, which looked the same as free. It is now an estimate when the model has a price, and Unknown when it doesn't.
+- Usage: the Cost column's tooltip said every figure was "estimated from provider list pricing" when nothing was estimated at all. Each figure now says what it really is.
+- Usage: a reply you stopped part-way is recorded with an estimate of what it used, instead of losing that part.
+- Automations copilot: its cost was dropped (only tokens were recorded).
+
 ## [0.55.0] - 2026-11-25
 
 ### Added
