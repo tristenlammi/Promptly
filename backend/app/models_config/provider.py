@@ -1358,7 +1358,9 @@ class ModelRouter:
                     pass
         row = _row()
         if row is not None:
-            await ledger.record_call_safely(**row)
+            # Shielded: a Stop or a timeout landing during this write must
+            # not lose the row for a call that ran to its end.
+            await ledger.record_call_to_the_end(**row)
         if include_usage and last_usage is not None:
             yield last_usage
 
@@ -1738,7 +1740,7 @@ class ModelRouter:
         )
         from app.billing import ledger
 
-        await ledger.record_call_safely(
+        await ledger.record_call_to_the_end(
             user_id=_who_pays(bill_to),
             source="image",
             provider_id=getattr(provider, "id", None),

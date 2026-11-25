@@ -129,6 +129,10 @@ test.describe.serial("usage and cost", () => {
     await dana.goto("/admin?tab=analytics");
     await ready(dana);
     await expect(dana.getByText("What it was for").first()).toBeVisible();
+    // Everything on the screen has its numbers before it is photographed.
+    await expect(dana.getByRole("cell", { name: "E2E Mock Chat" }).first()).toBeVisible();
+    await expect(dana.getByText("Loading…")).toHaveCount(0);
+    await expect(dana.locator(".animate-spin")).toHaveCount(0);
     await shot(dana, "05-admin-analytics-top");
     await shot(dana, "05-admin-analytics-tables", "What it was for");
 

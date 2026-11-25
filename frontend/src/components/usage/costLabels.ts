@@ -116,6 +116,17 @@ export function sourceName(source: string): string {
   return SOURCE_NAMES[source] ?? source;
 }
 
+/** The big cost figure on a headline card. When nothing in the window has
+ *  a known cost, "$0.00" would be a claim nobody can make: say Unknown. */
+export function headlineCost(s: {
+  cost_usd_window: number;
+  estimated_cost_usd_window?: number;
+  unknown_cost_calls_window?: number;
+}): string {
+  if (s.cost_usd_window === 0 && (s.unknown_cost_calls_window ?? 0) > 0) return "Unknown";
+  return `${(s.estimated_cost_usd_window ?? 0) > 0 ? "~" : ""}${formatUsd(s.cost_usd_window)}`;
+}
+
 /** The sentences under the headline numbers: what the cost figure is made of. */
 export function costNotes(s: {
   cost_usd_window: number;

@@ -206,6 +206,12 @@ async def record_call(
         free=free,
     )
 
+    # A token price says nothing about a call that isn't measured in tokens
+    # (an image, a search, speech): 0 tokens x a price would read as "about
+    # $0.00" when the truth is that we don't know.
+    if cost.kind == "estimated" and inp + out_tok == 0 and quantity:
+        cost = Cost(None, "unknown")
+
     row_id = uuid.uuid4()
     await db.execute(
         pg_insert(UsageLedger).values(
@@ -304,6 +310,21 @@ def record_call_soon(**kw: Any) -> None:
         task.add_done_callback(_pending.discard)
 
 
+async def record_call_to_the_end(**kw: Any) -> Recorded | None:
+    """``record_call_safely``, but a caller that is cancelled while waiting
+    (Stop, a timeout round the call) doesn't take the write down with it:
+    the call finished and was paid for, so the row is still written, in the
+    background."""
+    from app.background import spawn
+
+    task = spawn(record_call_safely(**kw), name=f"usage-ledger-{kw.get('source')}")
+    if task is None:
+        return None
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)
+    return await asyncio.shield(task)
+
+
 async def drain() -> None:
     """Wait for background recordings (tests, and a tidy shutdown)."""
     while _pending:
@@ -318,4 +339,5 @@ __all__ = [
     "record_call",
     "record_call_safely",
     "record_call_soon",
+    "record_call_to_the_end",
 ]
