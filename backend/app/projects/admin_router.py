@@ -48,6 +48,5 @@ async def patch_settings(
         # Off means off: every computer's line is closed now, not at its next hello.
         from . import relay
 
-        for runner_id in list(relay._links):
-            await relay.drop(runner_id)
+        await relay.drop_all()
     return {"enabled": body.enabled}

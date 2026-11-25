@@ -1,0 +1,314 @@
+"""Projects: who may call what.
+
+Admin accounts only for now, and only while the server-wide switch is on. A
+project, its threads and its computer are their owner's alone: to another
+admin they don't exist (404, and never in a list). No admin route shows
+projects, runs, folders, computers or what a project cost.
+
+The table below names every route under ``/api/projects``. A new route fails
+``test_every_route_is_in_the_table`` until it is added here, so nobody can
+add one without deciding who may call it.
+"""
+from __future__ import annotations
+
+import pathlib
+import uuid
+
+from sqlalchemy import text
+
+from tests.projects_fake import FakeRunner, client, hdr, paired, person, project, turn_on  # noqa: F401
+
+P = "/api/projects"
+
+# (method, path, body, what the owner gets, kind)
+#   {p} the owner's project   {t} a thread in it   {r} the owner's computer
+#   {c} a pairing code nobody has answered   {mine} a code the owner allowed
+# kind:
+#   "object"  about one thing of the owner's: another admin gets 404
+#   "list"    the caller's own things: another admin gets 200 and none of the owner's
+#   "code"    a code nobody has answered yet is anyone's (any admin) to answer
+# The owner's status None means "not called here" (a never-ending stream;
+# tests/test_projects_api.py reads it).
+PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
+    ("GET", "/runners", None, 200, "list"),
+    ("GET", "/runners/connect/code/{c}", None, 200, "code"),
+    ("POST", "/runners/connect/code/{c}/deny", None, 200, "code"),
+    ("GET", "/runners/connect/code/{mine}", None, 200, "object"),
+    ("POST", "/runners/connect/code/{mine}/approve", None, 409, "object"),
+    ("POST", "/runners/connect/code/{mine}/deny", None, 200, "object"),
+    ("PATCH", "/runners/{r}", {"name": "Desk PC"}, 200, "object"),
+    ("GET", "/runners/{r}/folders", None, 200, "object"),
+    ("POST", "/runners/{r}/pick-folder", None, 200, "object"),
+    ("GET", "", None, 200, "list"),
+    ("POST", "", {"name": "Another", "runner_id": "{r}", "folder_id": "{f}", "budget_micros": 1_000_000}, 409, "object"),
+    ("GET", "/{p}", None, 200, "object"),
+    ("PATCH", "/{p}", {"name": "Renamed"}, 200, "object"),
+    ("GET", "/{p}/status", None, 200, "object"),
+    ("GET", "/{p}/events", None, None, "object"),
+    ("GET", "/{p}/threads", None, 200, "object"),
+    ("POST", "/{p}/threads", {"title": "Second"}, 201, "object"),
+    ("GET", "/threads/{t}", None, 200, "object"),
+    # Last: they take away what the rows above look at.
+    ("DELETE", "/{p}", None, 200, "object"),
+    ("DELETE", "/runners/{r}", None, 200, "object"),
+]
+# Anyone signed in may ask whether Projects is there for them. It says yes or no.
+OPEN_ROUTES = [("GET", "/available")]
+# What a computer calls with nobody signed in: asking to be paired, collecting
+# its credential (with a secret only it holds), and dialling in (with that
+# credential). All three are refused while Projects is off.
+COMPUTER_ROUTES = [("POST", "/runners/connect/start"), ("POST", "/runners/connect/poll"), ("WS", "/runner/ws")]
+
+
+def _template(path: str) -> str:
+    return (
+        path.replace("{p}", "{project_id}")
+        .replace("{t}", "{thread_id}")
+        .replace("{r}", "{runner_id}")
+        .replace("{c}", "{code}")
+        .replace("{mine}", "{code}")
+    )
+
+
+def _fill(value, ids: dict[str, str]):
+    if isinstance(value, str):
+        for k, v in ids.items():
+            value = value.replace("{" + k + "}", v)
+        return value
+    if isinstance(value, dict):
+        return {k: _fill(v, ids) for k, v in value.items()}
+    return value
+
+
+async def _call(client, who, method: str, path: str, body, ids):
+    kwargs = {"headers": hdr(who)} if who is not None else {}
+    if body is not None:
+        kwargs["json"] = _fill(body, ids)
+    return await client.request(method, P + _fill(path, ids), **kwargs)
+
+
+async def _world(client, db, owner):
+    """The owner has a connected computer, a project on it with one thread,
+    a pairing code they have allowed and one nobody has answered."""
+    runner = await paired(client, owner)
+    proj = await project(client, owner, runner)
+    thread = (await client.post(f"{P}/{proj['id']}/threads", headers=hdr(owner), json={"title": "First"})).json()
+    waiting = await FakeRunner("Laptop").ask_to_pair(client)
+    allowed = await FakeRunner("Old tower").ask_to_pair(client)
+    assert (await client.post(f"{P}/runners/connect/code/{allowed['code']}/approve", headers=hdr(owner))).status_code == 200
+    # The owner's pick-folder row needs a folder to be "chosen" on the computer.
+    runner.picks.append(("notes", {}))
+    ids = {"p": proj["id"], "t": thread["id"], "r": runner.runner_id, "f": proj["folder"]["id"], "c": waiting["code"], "mine": allowed["code"]}
+    return runner, ids
+
+
+def _mentions(response, ids: dict[str, str]) -> bool:
+    return any(ids[k] in response.text for k in ("p", "t", "r", "f"))
+
+
+# ------------------------------------------------------------------ the table is complete
+
+
+def test_every_route_is_in_the_table():
+    from fastapi.routing import APIRoute
+    from starlette.routing import WebSocketRoute
+
+    from app.main import app
+
+    real: set[tuple[str, str]] = set()
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith(P):
+            continue
+        if isinstance(route, APIRoute):
+            real |= {(m, path) for m in route.methods if m not in ("HEAD", "OPTIONS")}
+        elif isinstance(route, WebSocketRoute) or type(route).__name__ == "APIWebSocketRoute":
+            real.add(("WS", path))
+    table = {(m, P + _template(path)) for m, path, *_ in PERSON_ROUTES}
+    table |= {(m, P + path) for m, path in OPEN_ROUTES + COMPUTER_ROUTES}
+    assert real - table == set(), f"routes nobody has decided the access of: {sorted(real - table)}"
+    assert table - real == set(), f"the table names routes that don't exist: {sorted(table - real)}"
+
+
+def _depends_on(dependant, fn) -> bool:
+    return any(d.call is fn or _depends_on(d, fn) for d in dependant.dependencies)
+
+
+def test_every_route_a_person_calls_carries_the_one_dependency():
+    from fastapi.routing import APIRoute
+
+    from app.main import app
+    from app.projects.access import require_on, require_projects_user
+
+    spared = {P + path for _, path in OPEN_ROUTES + COMPUTER_ROUTES}
+    seen = 0
+    for route in app.routes:
+        if not isinstance(route, APIRoute) or not route.path.startswith(P):
+            continue
+        if route.path in spared:
+            if route.path != P + "/available":
+                assert _depends_on(route.dependant, require_on), route.path
+            continue
+        seen += 1
+        assert _depends_on(route.dependant, require_projects_user), f"{route.methods} {route.path} is missing require_projects_user"
+    assert seen >= len({_template(p) for _, p, *_ in PERSON_ROUTES})
+
+
+# ------------------------------------------------------------------ the four kinds of caller
+
+
+async def test_someone_not_signed_in_gets_nothing(user, client, db):
+    await turn_on(client, user)
+    _runner, ids = await _world(client, db, user)
+    for method, path, body, _owner, _kind in PERSON_ROUTES:
+        r = await _call(client, None, method, path, body, ids)
+        assert r.status_code == 401, (method, path, r.status_code)
+    assert (await client.get(f"{P}/available")).status_code == 401
+    assert (await client.get("/api/admin/projects/settings")).status_code == 401
+
+
+async def test_someone_who_is_not_an_admin_gets_404_everywhere(user, client, db):
+    await turn_on(client, user)
+    _runner, ids = await _world(client, db, user)
+    sam = await person(db, "user")
+    assert (await client.get(f"{P}/available", headers=hdr(sam))).json() == {"available": False}
+    for method, path, body, _owner, _kind in PERSON_ROUTES:
+        r = await _call(client, sam, method, path, body, ids)
+        assert r.status_code == 404, (method, path, r.status_code)
+        assert not _mentions(r, ids)
+    # Not the switch either.
+    assert (await client.get("/api/admin/projects/settings", headers=hdr(sam))).status_code == 403
+    assert (await client.patch("/api/admin/projects/settings", headers=hdr(sam), json={"enabled": False})).status_code == 403
+    # Nothing was changed by any of it.
+    assert (await client.get(f"{P}/{ids['p']}", headers=hdr(user))).json()["name"] == "Shop site"
+    assert (await client.get(f"{P}/runners/connect/code/{ids['c']}", headers=hdr(user))).json()["status"] == "pending"
+
+
+async def test_another_admin_gets_404_and_never_sees_it_in_a_list(user, client, db):
+    await turn_on(client, user)
+    runner, ids = await _world(client, db, user)
+    other = await person(db, "admin")
+    assert (await client.get(f"{P}/available", headers=hdr(other))).json() == {"available": True}
+    asked_before = len(runner.asked)
+    for method, path, body, _owner, kind in PERSON_ROUTES:
+        if kind == "code":
+            continue  # theirs to answer too: see test_pairing in tests/test_projects_pairing.py
+        r = await _call(client, other, method, path, body, ids)
+        if kind == "list":
+            assert r.status_code == 200, (method, path, r.status_code)
+            assert r.json() in ({"runners": []}, {"projects": []}), (method, path, r.text)
+        else:
+            assert r.status_code == 404, (method, path, r.status_code)
+        assert not _mentions(r, ids), (method, path)
+    # The owner's computer was asked for nothing on the other admin's behalf.
+    assert len(runner.asked) == asked_before
+    # And everything is as the owner left it.
+    mine = (await client.get(P, headers=hdr(user))).json()["projects"]
+    assert [(p["id"], p["name"]) for p in mine] == [(ids["p"], "Shop site")]
+    assert [r["id"] for r in (await client.get(f"{P}/runners", headers=hdr(user))).json()["runners"]] == [ids["r"]]
+
+
+async def test_the_owner_gets_what_the_table_says(user, client, db):
+    await turn_on(client, user)
+    _runner, ids = await _world(client, db, user)
+    assert (await client.get(f"{P}/available", headers=hdr(user))).json() == {"available": True}
+    for method, path, body, owner_gets, _kind in PERSON_ROUTES:
+        if owner_gets is None:
+            continue
+        r = await _call(client, user, method, path, body, ids)
+        assert r.status_code == owner_gets, (method, path, r.status_code, r.text)
+
+
+# ------------------------------------------------------------------ the switch
+
+
+async def test_off_by_default_and_off_means_404_for_the_owner_too(user, client, db):
+    assert (await client.get("/api/admin/projects/settings", headers=hdr(user))).json() == {"enabled": False}
+    assert (await client.get(f"{P}/available", headers=hdr(user))).json() == {"available": False}
+    assert (await client.get(P, headers=hdr(user))).status_code == 404
+    assert (await client.post(f"{P}/runners/connect/start", json={"name": "PC", "platform": "windows"})).status_code == 404
+
+    await turn_on(client, user)
+    runner, ids = await _world(client, db, user)
+    from app.projects import relay
+
+    assert relay.online(uuid.UUID(ids["r"]))
+    await turn_on(client, user, False)
+    # The computer's line was closed there and then.
+    assert await runner.closed() == relay.CLOSE_REVOKED
+    assert not relay.online(uuid.UUID(ids["r"]))
+    for method, path, body, _owner, _kind in PERSON_ROUTES:
+        r = await _call(client, user, method, path, body, ids)
+        assert r.status_code == 404, (method, path, r.status_code)
+    # A computer can't ask, can't collect, and can't dial in.
+    assert (await client.post(f"{P}/runners/connect/start", json={"name": "PC", "platform": "windows"})).status_code == 404
+    assert (await client.post(f"{P}/runners/connect/poll", json={"id": str(uuid.uuid4()), "poll_secret": "x" * 40})).status_code == 404
+    await runner.connect()
+    assert runner.welcome is None and await runner.closed() == relay.CLOSE_REVOKED
+    # Nothing was lost: back on, it is all still there.
+    await turn_on(client, user)
+    assert [p["id"] for p in (await client.get(P, headers=hdr(user))).json()["projects"]] == [ids["p"]]
+
+
+async def test_an_admin_who_stops_being_one_loses_it_and_so_does_their_computer(user, client, db):
+    await turn_on(client, user)
+    other = await person(db, "admin")
+    runner = await paired(client, other)
+    proj = await project(client, other, runner)
+    other.role = "user"
+    await db.commit()
+    assert (await client.get(f"{P}/{proj['id']}", headers=hdr(other))).status_code == 404
+    assert (await client.post(f"{P}/runners/{runner.runner_id}/pick-folder", headers=hdr(other))).status_code == 404
+    from app.projects import relay
+
+    await runner.drop()
+    await runner.connect()
+    assert runner.welcome is None and await runner.closed() == relay.CLOSE_REVOKED
+
+
+# ------------------------------------------------------------------ admins see none of it
+
+
+def test_the_only_admin_routes_about_projects_are_the_switch():
+    from app.main import app
+
+    found = sorted(
+        (m, r.path) for r in app.routes for m in (getattr(r, "methods", None) or []) if r.path.startswith("/api/admin") and "project" in r.path.lower()
+    )
+    assert found == [("GET", "/api/admin/projects/settings"), ("PATCH", "/api/admin/projects/settings")]
+
+
+def test_no_admin_code_reads_the_projects_tables():
+    """Nothing that serves ``/api/admin`` touches projects, their threads,
+    their computers or the ledger's per-project column."""
+    app_dir = pathlib.Path(__file__).resolve().parents[1] / "app"
+    admin_files = list((app_dir / "admin").rglob("*.py")) + [p for p in app_dir.rglob("admin_router.py")] + [p for p in app_dir.rglob("*_admin.py")]
+    assert admin_files
+    for path in admin_files:
+        src = path.read_text(encoding="utf-8")
+        if path.parent.name == "projects":
+            # The switch itself: it may read the setting and close lines, nothing more.
+            assert "from .models" not in src and "projects.models" not in src and "billing" not in src, path
+            continue
+        for word in ("app.projects", "proj_projects", "proj_threads", "proj_turns", "proj_steps", "proj_runners", "ProjProject", "project_id"):
+            assert word not in src, f"{path.name} mentions {word}"
+
+
+async def test_the_switch_says_only_on_or_off(user, client, db):
+    await turn_on(client, user)
+    await _world(client, db, user)
+    other = await person(db, "admin")
+    assert (await client.get("/api/admin/projects/settings", headers=hdr(other))).json() == {"enabled": True}
+
+
+async def test_it_all_goes_when_the_account_goes(user, client, db):
+    await turn_on(client, user)
+    other = await person(db, "admin")
+    runner = await paired(client, other)
+    proj = await project(client, other, runner)
+    await client.post(f"{P}/{proj['id']}/threads", headers=hdr(other), json={"title": "First"})
+    await FakeRunner("Laptop").ask_to_pair(client)
+    await db.execute(text("delete from users where id = :id"), {"id": other.id})
+    await db.commit()
+    for table in ("proj_runners", "proj_projects", "proj_threads", "proj_turns", "proj_steps"):
+        assert (await db.execute(text(f"select count(*) from {table}"))).scalar() == 0, table

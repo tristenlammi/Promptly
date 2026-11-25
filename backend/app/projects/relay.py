@@ -73,6 +73,11 @@ FRAMES_PER_S = 200.0
 FRAME_BURST = 400.0
 # Frames about a request or project that isn't its own, before it's cut off.
 MAX_STRIKES = 20
+# ...counted over this long, so an honest runner's rare slip never adds up.
+STRIKE_WINDOW_S = 600.0
+# Requests lately given up on (timed out, line lost): a late answer to one
+# of these is expected, and is dropped without counting against the runner.
+MAX_RECENT = 512
 MAX_CALLS = 64
 # Output kept for one request. The runner is meant to send head and tail only.
 MAX_CALL_OUTPUT = 8 * 1024 * 1024
@@ -164,6 +169,9 @@ class Call:
     seq: int = 0
     out_bytes: int = 0
     truncated: bool = False
+    # Asked to stop. Said again when the runner dials back in, in case the
+    # line was down the first time.
+    cancelled: bool = False
     grace: asyncio.TimerHandle | None = None
 
     async def result(self, timeout: float = CALL_S) -> Any:
@@ -187,6 +195,7 @@ class Call:
     async def cancel(self) -> None:
         """Ask the runner to stop it. It still answers (usually with code
         ``cancelled``), and that answer is what :meth:`result` gives."""
+        self.cancelled = True
         live = _links.get(self.runner_id)
         if live is None or self.fut.done():
             return
@@ -212,6 +221,7 @@ class Link:
     # Projects of its owner's that live on it, as far as we've checked.
     projects: set[uuid.UUID] = field(default_factory=set)
     strikes: int = 0
+    strikes_since: float = field(default_factory=time.monotonic)
     tokens: float = FRAME_BURST
     refilled: float = field(default_factory=time.monotonic)
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -228,6 +238,7 @@ _links: dict[uuid.UUID, Link] = {}
 # Requests in flight, by runner. Kept apart from the line they went out on:
 # one that can outlive a dropped line is still here when the runner dials back.
 _calls: dict[uuid.UUID, dict[str, Call]] = {}
+_recent: dict[uuid.UUID, dict[str, None]] = {}
 _bad: dict[str, list[float]] = {}
 
 
@@ -239,6 +250,7 @@ def reset() -> None:
                 call.grace.cancel()
     _links.clear()
     _calls.clear()
+    _recent.clear()
     _bad.clear()
     events.reset()
 
@@ -286,6 +298,11 @@ def _settle(call: Call, *, result: Any = None, exc: Exception | None = None) -> 
     if call.fut.done():
         return
     if exc is not None:
+        # Given up on from this side: its answer may still turn up.
+        late = _recent.setdefault(call.runner_id, {})
+        late[call.id] = None
+        while len(late) > MAX_RECENT:
+            late.pop(next(iter(late)))
         call.fut.set_exception(exc)
     else:
         call.fut.set_result(result)
@@ -374,6 +391,12 @@ async def drop(runner_id: uuid.UUID, code: int = CLOSE_REVOKED) -> None:
         await live.ws.close(code=code)
     except Exception:  # noqa: BLE001
         pass
+
+
+async def drop_all() -> None:
+    """Projects was switched off: every computer's line is closed now."""
+    for runner_id in list(_links):
+        await drop(runner_id)
 
 
 # ------------------------------------------------------------------ the runner's side
@@ -485,6 +508,13 @@ def _allow_frame(live: Link) -> bool:
     return True
 
 
+def _strike(live: Link) -> None:
+    now = time.monotonic()
+    if now - live.strikes_since > STRIKE_WINDOW_S:
+        live.strikes, live.strikes_since = 0, now
+    live.strikes += 1
+
+
 def _expire(call: Call) -> None:
     call.grace = None
     _settle(call, exc=RunnerOffline())
@@ -514,6 +544,9 @@ async def _take_over(live: Link) -> None:
         waiting.append(call)
     if waiting:
         await live.send({"t": "resume", "ids": [c.id for c in waiting], "seq": {c.id: c.seq for c in waiting}})
+    for call in waiting:
+        if call.cancelled:
+            await live.send({"t": "cancel", "id": call.id})
 
 
 async def serve(ws: WebSocket) -> None:
@@ -585,7 +618,7 @@ async def serve(ws: WebSocket) -> None:
             except ValueError:
                 msg = None
             if not isinstance(msg, dict):
-                live.strikes += 1
+                _strike(live)
             else:
                 await _from_runner(live, msg)
             if live.strikes >= MAX_STRIKES:
@@ -620,14 +653,16 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
     if t in ("out", "res"):
         # Only ever looked up among this runner's own requests: an id that
         # belongs to another runner's request is simply not found.
-        call = _calls.get(live.runner_id, {}).get(_text(msg.get("id"), 64))
+        rid = _text(msg.get("id"), 64)
+        call = _calls.get(live.runner_id, {}).get(rid)
         if call is None:
-            live.strikes += 1
+            if rid not in _recent.get(live.runner_id, {}):
+                _strike(live)
             return
         if t == "out":
             seq, data = msg.get("seq"), msg.get("d")
             if not isinstance(seq, int) or isinstance(seq, bool) or not isinstance(data, str):
-                live.strikes += 1
+                _strike(live)
                 return
             if seq <= call.seq:
                 return  # sent again after a reconnect; already have it
@@ -658,7 +693,7 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
         except ValueError:
             project_id = None
         if kind not in EVENT_KINDS or project_id is None or not await _owns_project(live, project_id):
-            live.strikes += 1
+            _strike(live)
             return
         data = msg.get("data")
         events.publish(live.user_id, {"type": "evt", "project": str(project_id), "kind": kind, "data": data if isinstance(data, dict) else {}})
@@ -667,4 +702,4 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
     elif t == "pong":
         return
     else:
-        live.strikes += 1
+        _strike(live)

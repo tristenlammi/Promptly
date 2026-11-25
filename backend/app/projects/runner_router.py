@@ -41,6 +41,7 @@ router = APIRouter(dependencies=[Depends(require_projects_user)])
 
 CONNECT_TTL = timedelta(minutes=10)
 MAX_RUNNERS = 10
+MAX_WAITING = 100
 # A person choosing a folder in a dialog on the computer.
 PICK_S = 180.0
 
@@ -80,6 +81,11 @@ async def connect_start(
     if body.platform not in PLATFORMS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown kind of computer.")
     await db.execute(delete(ProjConnect).where(ProjConnect.expires_at <= _now()))
+    # Nobody is signed in here, so anyone who can reach the server can ask:
+    # only so many may be waiting at once.
+    waiting = await db.scalar(select(func.count()).select_from(ProjConnect))
+    if (waiting or 0) >= MAX_WAITING:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many computers are waiting to be connected. Try again in a few minutes.")
     poll = tokens.new_secret()
     row = ProjConnect(
         code=tokens.new_code(),
@@ -126,17 +132,21 @@ async def connect_poll(
 # ------------------------------------------------------------------ the person's side
 
 
-async def _pending(db: AsyncSession, code: str) -> ProjConnect:
+async def _pending(db: AsyncSession, code: str, user: User) -> ProjConnect:
+    """The request behind a code. Once someone has answered it, it is theirs:
+    to anyone else it is as gone as a code that never was."""
     clean = tokens.clean_code(code)
     row = await db.scalar(select(ProjConnect).where(ProjConnect.code == clean).with_for_update()) if clean else None
-    if row is None or row.expires_at <= _now():
+    if row is None or row.expires_at <= _now() or (row.user_id is not None and row.user_id != user.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That code isn't valid any more. Ask the computer for a new one.")
     return row
 
 
 @router.get("/runners/connect/code/{code}")
-async def connect_info(code: str, db: AsyncSession = Depends(get_db), _rl: None = Depends(_LIMIT_CONNECT)) -> dict[str, Any]:
-    row = await _pending(db, code)
+async def connect_info(
+    code: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db), _rl: None = Depends(_LIMIT_CONNECT)
+) -> dict[str, Any]:
+    row = await _pending(db, code, user)
     return {"name": row.name, "platform": row.platform, "status": row.status}
 
 
@@ -144,7 +154,7 @@ async def connect_info(code: str, db: AsyncSession = Depends(get_db), _rl: None 
 async def connect_approve(
     code: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db), _rl: None = Depends(_LIMIT_CONNECT)
 ) -> dict[str, bool]:
-    row = await _pending(db, code)
+    row = await _pending(db, code, user)
     if row.status != "pending":
         raise HTTPException(status.HTTP_409_CONFLICT, "That code was already used.")
     have = await db.scalar(select(func.count()).select_from(ProjRunner).where(ProjRunner.user_id == user.id, ProjRunner.revoked_at.is_(None)))
@@ -158,10 +168,13 @@ async def connect_approve(
 
 
 @router.post("/runners/connect/code/{code}/deny")
-async def connect_deny(code: str, db: AsyncSession = Depends(get_db), _rl: None = Depends(_LIMIT_CONNECT)) -> dict[str, bool]:
-    row = await _pending(db, code)
+async def connect_deny(
+    code: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db), _rl: None = Depends(_LIMIT_CONNECT)
+) -> dict[str, bool]:
+    row = await _pending(db, code, user)
     if row.status == "pending":
         row.status = "denied"
+        row.user_id = user.id
         await db.commit()
     return {"ok": True}
 
