@@ -74,6 +74,11 @@ PUBLIC: dict[str, str] = {
     "GET /api/health": "health checks: no data",
     "GET /api/health/live": "health checks: no data",
     "WS /api/home/box/ws": "a home box: its own key, or this server's HOME_BOX_SECRET (reviewed 2026-11)",
+    # Projects: what a computer calls before, and instead of, a person's sign-in.
+    # All three are refused while Projects is switched off (tests/test_projects_access.py).
+    "POST /api/projects/runners/connect/start": "a computer asking to be paired: gets a code only a signed-in admin can approve; rate limit and a cap on how many may wait",
+    "POST /api/projects/runners/connect/poll": "the computer collecting its credential: the secret only it holds, once, after an admin approved",
+    "WS /api/projects/runner/ws": "a paired computer: the credential from pairing (stored hashed, revocable); wrong hellos throttled per address",
     "POST /api/hooks/{task_id}/{secret}": "an automation's webhook: its secret is in the address",
     "POST /api/internal/documents/{document_id}/snapshot": "service to service inside the deployment: a shared secret, checked in the handler",
     "POST /api/rooms/camera/send": "a camera ticket, signed: one person, one conversation, photos and videos only, 6 hours and 40 sends; membership checked on each (rooms/camera.py)",
