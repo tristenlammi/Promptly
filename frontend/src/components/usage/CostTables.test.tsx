@@ -6,7 +6,7 @@ import { effectiveLabel } from "@/components/admin/CostSettingsPanel";
 import { formatApprox, formatUsd, rateNote } from "@/utils/currency";
 
 import { CostCell, CostNotes, ModelCostTable, SourceCostTable } from "./CostTables";
-import { costLabel, costNotes, sourceName } from "./costLabels";
+import { costLabel, costNotes, headlineCost, sourceName } from "./costLabels";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -172,6 +172,17 @@ describe("cost notes", () => {
   it("explains the second currency when one is set", () => {
     const html = renderToStaticMarkup(<CostNotes summary={base} display={{ currency: "AUD", rate: 1.52 }} />);
     expect(text(html)).toContain("1 USD = 1.52 AUD, a rate set by your admin, not a live one.");
+  });
+});
+
+describe("headline cost", () => {
+  it("is Unknown, not $0.00, when nothing in the window has a known cost", () => {
+    expect(headlineCost({ cost_usd_window: 0, unknown_cost_calls_window: 2 })).toBe("Unknown");
+  });
+  it("is a plain or estimated figure otherwise", () => {
+    expect(headlineCost({ cost_usd_window: 0 })).toBe("$0.00");
+    expect(headlineCost({ cost_usd_window: 1.5, unknown_cost_calls_window: 2 })).toBe("$1.50");
+    expect(headlineCost({ cost_usd_window: 1.5, estimated_cost_usd_window: 0.5 })).toBe("~$1.50");
   });
 });
 

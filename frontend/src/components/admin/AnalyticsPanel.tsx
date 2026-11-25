@@ -51,6 +51,7 @@ import {
 } from "@/components/usage/shared";
 import { cn } from "@/utils/cn";
 import { CostCell, CostNotes, ModelCostTable, SourceCostTable } from "@/components/usage/CostTables";
+import { headlineCost } from "@/components/usage/costLabels";
 import { useCostDisplay } from "@/hooks/useUsage";
 import { formatApprox, formatUsd } from "@/utils/currency";
 import type { AnalyticsUserRow } from "@/api/types";
@@ -154,7 +155,7 @@ export function AnalyticsPanel() {
           loading={summary.isLoading}
           value={
             summary.data
-              ? `${(summary.data.estimated_cost_usd_window ?? 0) > 0 ? "~" : ""}${formatUsd(summary.data.cost_usd_window)}`
+              ? headlineCost(summary.data)
               : "—"
           }
           hint={

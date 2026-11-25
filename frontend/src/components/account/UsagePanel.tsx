@@ -33,6 +33,7 @@ import {
   formatInt,
 } from "@/components/usage/shared";
 import { CostNotes, ModelCostTable, SourceCostTable } from "@/components/usage/CostTables";
+import { headlineCost } from "@/components/usage/costLabels";
 import { cn } from "@/utils/cn";
 import { formatApprox, formatUsd } from "@/utils/currency";
 import type { MyUsageSummary } from "@/api/types";
@@ -166,7 +167,7 @@ export function UsagePanel() {
           loading={summary.isLoading}
           value={
             summary.data
-              ? `${(summary.data.estimated_cost_usd_window ?? 0) > 0 ? "~" : ""}${formatUsd(summary.data.cost_usd_window)}`
+              ? headlineCost(summary.data)
               : "—"
           }
           hint={
