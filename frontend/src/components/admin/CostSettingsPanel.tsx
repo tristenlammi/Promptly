@@ -32,8 +32,9 @@ export function CostSettingsPanel() {
 }
 
 const card = "rounded-card border border-[var(--border)] bg-[var(--surface)] p-4";
-const input =
-  "w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] disabled:opacity-60";
+const field =
+  "rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] disabled:opacity-60";
+const input = `w-full ${field}`;
 const button =
   "inline-flex items-center gap-1.5 rounded-input border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50";
 
@@ -355,7 +356,7 @@ function PriceRow({
   };
 
   const name = row.model_id === "*" ? "Every model of this provider" : (row.display_name ?? row.model_id);
-  const small = cn(input, "w-20");
+  const small = `w-24 ${field}`;
   return (
     <tr className="border-t border-[var(--border)] align-middle first:border-t-0">
       <td className="px-2 py-1.5">
