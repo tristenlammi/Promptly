@@ -148,13 +148,14 @@ async def _upsert(db, *, dim: int, model: str, message_id, conversation_id, vec,
     )
 
 
-async def _embed_one(cfg: EmbeddingConfig, text_: str) -> list[float] | None:
+async def _embed_one(cfg: EmbeddingConfig, text_: str, owner_id=None) -> list[float] | None:
     """Embed one message; ``None`` when the provider rejects it. Outages
     (timeouts, the breaker, 5xx) still raise — they aren't the message's
     fault, so it mustn't be marked."""
     try:
         vecs = await embed_texts(
-            provider=cfg.provider, model_id=cfg.model_id, texts=[text_], dimensions=cfg.dim
+            provider=cfg.provider, model_id=cfg.model_id, texts=[text_], dimensions=cfg.dim,
+            bill_to=owner_id,
         )
     except openai.BadRequestError:
         return None
@@ -211,7 +212,7 @@ async def _index_batch(db, cfg: EmbeddingConfig, since: datetime | None = None) 
             # The provider refused the batch or returned a short list: go
             # one by one so the bad message is isolated and marked, instead
             # of the same batch failing every cycle forever.
-            vectors = [await _embed_one(cfg, t) for _, t in embeddable]
+            vectors = [await _embed_one(cfg, t, c.get("owner_id")) for c, t in embeddable]
 
     for (cand, _), vec in zip(embeddable, vectors):
         if vec is not None and len(vec) != cfg.dim:

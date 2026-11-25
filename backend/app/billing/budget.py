@@ -206,6 +206,14 @@ async def reserve_call(
         await db.execute(
             text("select pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"usage-budget:{user_id}"}
         )
+        if project_id is not None and project_limit_micros is not None:
+            # A project's budget is shared by everyone working in it: two
+            # people's calls must not both pass the same check. Always taken
+            # after the person's lock, so the order can't deadlock.
+            await db.execute(
+                text("select pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+                {"k": f"usage-budget-project:{project_id}"},
+            )
         await db.execute(delete(UsageReservation).where(UsageReservation.expires_at <= _now()))
 
         today = _today_utc()
