@@ -162,7 +162,7 @@ function Inside({
   // ---- history and rewind
   const ended = work.turns.filter((t) => !UNFINISHED.has(t.status)).length;
   const rewoundCount = work.turns.filter((t) => t.rewound).length;
-  const history = useQuery({ queryKey: ["projects", "history", project.id, ended, rewoundCount], queryFn: () => projectsApi.history(project.id) });
+  const history = useQuery({ queryKey: ["projects", "history", project.id, work.turns.length, ended, rewoundCount], queryFn: () => projectsApi.history(project.id) });
   const memory = useQuery({ queryKey: ["projects", "memory", project.id, ended], queryFn: () => projectsApi.memory(project.id) });
   const afterRewind = () => {
     void qc.invalidateQueries({ queryKey: ["projects", "history", project.id] });

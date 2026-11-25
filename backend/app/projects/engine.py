@@ -81,7 +81,7 @@ UNFINISHED = ("running", "paused", "interrupted")
 
 UNPRICED = (
     "This model has no price set, so the project's budget can't be kept. "
-    "An admin can set its price under Admin → Usage → Model prices, or choose another model for this project."
+    "An admin can set its price under Admin > Model prices, or choose another model for this project."
 )
 NO_TOOLS = "This model can't use tools, so it can't work in a project. Choose another model."
 NOT_ALLOWED = "That model isn't one you can use any more. Choose another model for this project."
