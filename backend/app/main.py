@@ -862,6 +862,21 @@ app.include_router(forms_router, prefix="/api/forms", tags=["forms"])
 from app.study.router import router as study_router  # noqa: E402
 
 app.include_router(study_router, prefix="/api/study", tags=["study"])
+# Projects (0488): a model works in a folder on the owner's own computer.
+# Admin accounts only for now, and off until an admin turns it on. A paired
+# computer's runner dials in to /api/projects/runner/ws. Order matters: the
+# fixed paths (/available, /runners...) go in before /{project_id}.
+from app.projects.admin_router import router as projects_admin_router  # noqa: E402
+from app.projects.router import open_router as projects_open_router  # noqa: E402
+from app.projects.router import router as projects_router  # noqa: E402
+from app.projects.runner_router import pc as projects_pc_router  # noqa: E402
+from app.projects.runner_router import router as projects_runner_router  # noqa: E402
+
+app.include_router(projects_open_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_pc_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_runner_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_admin_router, prefix="/api/admin/projects", tags=["projects"])
 # Forms (WP-F1.3): the answer side (no sign-in dependency: people without
 # an account answer link forms) and Admin → Forms.
 from app.forms.admin_router import router as forms_admin_router  # noqa: E402

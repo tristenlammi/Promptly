@@ -1,0 +1,367 @@
+"""Projects for the person who owns them (``/api/projects``).
+
+Every route here carries the one Projects dependency (admin accounts only for
+now, and only while the feature is on), and every project, thread and
+computer is looked up **by owner**: someone else's is a 404, another admin's
+included. No admin route shows projects, runs, folders or what one cost.
+
+A project needs a dollar budget when it is made, and a paired computer that
+is connected: the folder is chosen on that computer and comes here as an id
+it made up, never as a path.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from collections.abc import AsyncGenerator
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.deps import get_current_user
+from app.auth.models import User
+from app.database import get_db
+
+from . import access, events, relay
+from .access import NOT_FOUND, require_projects_user
+from .models import NETWORK_MODES, ProjProject, ProjRunner, ProjThread, ProjTurn
+from .runner_router import my_runner, runner_out
+
+# The one route anyone signed in may call: "is Projects there for me?"
+open_router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_projects_user)])
+
+MAX_PROJECTS = 200
+MAX_THREADS = 500
+# $100,000: a typo guard, not a limit anyone should meet.
+MAX_BUDGET_MICROS = 100_000 * 1_000_000
+PING_SECONDS = 20.0
+
+
+@open_router.get("/available")
+async def available(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+    """Whether to show Projects to this person at all. Says only yes or no."""
+    return {"available": await access.allowed(db, user)}
+
+
+def _uuid(value: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND) from e
+
+
+async def my_project(db: AsyncSession, user: User, project_id: str) -> ProjProject:
+    """This person's project, or a 404 that says nothing about whether it exists."""
+    row = await db.get(ProjProject, _uuid(project_id))
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    return row
+
+
+async def _spent(db: AsyncSession, project_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """What each project has cost so far: the sum of its ledger rows."""
+    if not project_ids:
+        return {}
+    from app.billing.models import UsageLedger
+
+    rows = await db.execute(
+        select(UsageLedger.project_id, func.coalesce(func.sum(UsageLedger.cost_micros), 0))
+        .where(UsageLedger.project_id.in_(project_ids))
+        .group_by(UsageLedger.project_id)
+    )
+    return {pid: int(total or 0) for pid, total in rows.all()}
+
+
+def _out(p: ProjProject, runner: ProjRunner | None, spent: int) -> dict[str, Any]:
+    return {
+        "id": str(p.id),
+        "name": p.name,
+        "folder": {"id": p.folder_id, "name": p.folder_label},
+        "computer": runner_out(runner) if runner is not None and runner.revoked_at is None else None,
+        "budget_micros": p.budget_micros,
+        "spent_micros": spent,
+        "model": {"provider_id": str(p.orchestrator_provider_id), "model_id": p.orchestrator_model_id}
+        if p.orchestrator_provider_id and p.orchestrator_model_id
+        else None,
+        "network_mode": p.network_mode,
+        "created_at": p.created_at.isoformat() if p.created_at else None,
+        "updated_at": p.updated_at.isoformat() if p.updated_at else None,
+    }
+
+
+async def _one(db: AsyncSession, p: ProjProject) -> dict[str, Any]:
+    runner = await db.get(ProjRunner, p.runner_id) if p.runner_id else None
+    return _out(p, runner, (await _spent(db, [p.id])).get(p.id, 0))
+
+
+class ModelChoice(BaseModel):
+    provider_id: uuid.UUID
+    model_id: str = Field(min_length=1, max_length=255)
+
+
+async def _check_model(db: AsyncSession, user: User, choice: ModelChoice) -> None:
+    """Only a model this person may use (the same list the chat picker shows)."""
+    from app.models_config.router import list_available_models_for
+
+    for m in await list_available_models_for(user, db):
+        if m.provider_id == choice.provider_id and m.model_id == choice.model_id:
+            return
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That model isn't one you can use.")
+
+
+# ------------------------------------------------------------------ projects
+
+
+@router.get("")
+async def list_projects(user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    rows = (
+        await db.execute(
+            select(ProjProject).where(ProjProject.user_id == user.id, ProjProject.archived_at.is_(None)).order_by(ProjProject.updated_at.desc())
+        )
+    ).scalars().all()
+    runner_ids = {p.runner_id for p in rows if p.runner_id}
+    runners = (
+        {r.id: r for r in (await db.execute(select(ProjRunner).where(ProjRunner.id.in_(runner_ids)))).scalars().all()} if runner_ids else {}
+    )
+    spent = await _spent(db, [p.id for p in rows])
+    return {"projects": [_out(p, runners.get(p.runner_id), spent.get(p.id, 0)) for p in rows]}
+
+
+class NewProject(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    runner_id: uuid.UUID
+    # The id the computer gave the folder when it was picked there.
+    folder_id: str = Field(min_length=8, max_length=64)
+    # Required: a project can't be made without a budget. Dollars × 1,000,000.
+    budget_micros: int = Field(gt=0, le=MAX_BUDGET_MICROS)
+    model: ModelChoice | None = None
+    network_mode: str = "open"
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_project(body: NewProject, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    if body.network_mode not in NETWORK_MODES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown internet setting.")
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the project a name.")
+    runner = await my_runner(db, user, str(body.runner_id))
+    if not relay.online(runner.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "That computer isn't connected right now. Open Promptly on it and try again.")
+    # Only a folder that computer itself has named, in this connection.
+    found = relay.folder(runner.id, body.folder_id)
+    if found is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Choose the folder on that computer first.")
+    if body.model is not None:
+        await _check_model(db, user, body.model)
+    have = await db.scalar(select(func.count()).select_from(ProjProject).where(ProjProject.user_id == user.id))
+    if (have or 0) >= MAX_PROJECTS:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That's the most projects you can have. Delete one first.")
+    row = ProjProject(
+        user_id=user.id,
+        runner_id=runner.id,
+        folder_id=found["id"],
+        folder_label=found["name"],
+        name=name,
+        budget_micros=body.budget_micros,
+        orchestrator_provider_id=body.model.provider_id if body.model else None,
+        orchestrator_model_id=body.model.model_id if body.model else None,
+        network_mode=body.network_mode,
+    )
+    db.add(row)
+    try:
+        await db.commit()
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "That folder already has a project.") from e
+    await db.refresh(row)
+    return _out(row, runner, 0)
+
+
+@router.get("/{project_id}")
+async def get_project(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    return await _one(db, await my_project(db, user, project_id))
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    # A new total, never below what has been spent (topping up is raising it).
+    budget_micros: int | None = Field(default=None, gt=0, le=MAX_BUDGET_MICROS)
+    model: ModelChoice | None = None
+    network_mode: str | None = None
+
+
+@router.patch("/{project_id}")
+async def patch_project(
+    project_id: str, body: ProjectPatch, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    row = await my_project(db, user, project_id)
+    if body.name is not None:
+        row.name = body.name.strip() or row.name
+    if body.network_mode is not None:
+        if body.network_mode not in NETWORK_MODES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown internet setting.")
+        row.network_mode = body.network_mode
+    if body.model is not None:
+        await _check_model(db, user, body.model)
+        row.orchestrator_provider_id = body.model.provider_id
+        row.orchestrator_model_id = body.model.model_id
+    if body.budget_micros is not None:
+        spent = (await _spent(db, [row.id])).get(row.id, 0)
+        if body.budget_micros < spent:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The budget can't be less than what the project has already spent.")
+        row.budget_micros = body.budget_micros
+    await db.commit()
+    await db.refresh(row)
+    return await _one(db, row)
+
+
+@router.delete("/{project_id}")
+async def delete_project(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+    """Forget the project here: its threads and their history. Nothing on the
+    computer is touched; the folder and everything in it stay as they are."""
+    row = await my_project(db, user, project_id)
+    await db.delete(row)
+    await db.commit()
+    return {"ok": True}
+
+
+def _status(p: ProjProject, runner: ProjRunner | None) -> dict[str, Any]:
+    usable = runner is not None and runner.revoked_at is None
+    on = usable and relay.online(runner.id)
+    return {
+        "computer": runner_out(runner) if usable else None,
+        "online": bool(on),
+        # Whether the computer, in this connection, has named this project's folder.
+        "folder_known": bool(on and relay.folder(runner.id, p.folder_id) is not None),
+    }
+
+
+@router.get("/{project_id}/status")
+async def project_status(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Whether this project's computer is connected right now."""
+    row = await my_project(db, user, project_id)
+    return _status(row, await db.get(ProjRunner, row.runner_id) if row.runner_id else None)
+
+
+@router.get("/{project_id}/events")
+async def project_events(
+    project_id: str, request: Request, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
+) -> StreamingResponse:
+    """Live: the computer coming and going, and what its runner reports about
+    this project. Server-Sent Events; ``: ping`` every 20 s."""
+    row = await my_project(db, user, project_id)
+    runner = await db.get(ProjRunner, row.runner_id) if row.runner_id else None
+    first = _status(row, runner)
+    pid, rid, uid = row.id, row.runner_id, user.id
+    # The stream can stay open for hours and would hold a pooled connection
+    # the whole time (2026-11-03). Give it back; nothing below reads the database.
+    await db.close()
+    return StreamingResponse(
+        _stream(request, uid, pid, rid, first),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+async def _stream(
+    request: Request, user_id: uuid.UUID, project_id: uuid.UUID, runner_id: uuid.UUID | None, first: dict[str, Any]
+) -> AsyncGenerator[str, None]:
+    q = events.subscribe(user_id)
+    try:
+        yield "data: " + json.dumps({"type": "status", **first}, separators=(",", ":")) + "\n\n"
+        while True:
+            if await request.is_disconnected():
+                return
+            try:
+                event = await asyncio.wait_for(q.get(), timeout=PING_SECONDS)
+            except asyncio.TimeoutError:
+                yield ": ping\n\n"
+                continue
+            # Only what is about this project or its computer.
+            if event.get("type") == "evt":
+                if event.get("project") != str(project_id):
+                    continue
+            elif runner_id is None or event.get("runner") != str(runner_id):
+                continue
+            yield "data: " + json.dumps(event, separators=(",", ":")) + "\n\n"
+    except asyncio.CancelledError:
+        return
+    finally:
+        events.unsubscribe(user_id, q)
+
+
+# ------------------------------------------------------------------ threads
+
+
+def _thread_out(t: ProjThread, turns: int = 0) -> dict[str, Any]:
+    return {
+        "id": str(t.id),
+        "project_id": str(t.project_id),
+        "title": t.title,
+        "turns": turns,
+        "created_at": t.created_at.isoformat() if t.created_at else None,
+        "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+    }
+
+
+@router.get("/{project_id}/threads")
+async def list_threads(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    project = await my_project(db, user, project_id)
+    rows = (
+        await db.execute(
+            select(ProjThread, func.count(ProjTurn.id))
+            .outerjoin(ProjTurn, ProjTurn.thread_id == ProjThread.id)
+            .where(ProjThread.project_id == project.id, ProjThread.user_id == user.id)
+            .group_by(ProjThread.id)
+            .order_by(ProjThread.updated_at.desc())
+        )
+    ).all()
+    return {"threads": [_thread_out(t, n) for t, n in rows]}
+
+
+class NewThread(BaseModel):
+    title: str = Field(default="", max_length=200)
+
+
+@router.post("/{project_id}/threads", status_code=status.HTTP_201_CREATED)
+async def create_thread(
+    project_id: str, body: NewThread, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    project = await my_project(db, user, project_id)
+    have = await db.scalar(select(func.count()).select_from(ProjThread).where(ProjThread.project_id == project.id))
+    if (have or 0) >= MAX_THREADS:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This project has too many conversations. Delete the project's old ones first.")
+    row = ProjThread(user_id=user.id, project_id=project.id, title=body.title.strip())
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return _thread_out(row)
+
+
+@router.get("/threads/{thread_id}")
+async def get_thread(thread_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    row = await db.get(ProjThread, _uuid(thread_id))
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    turns = (await db.execute(select(ProjTurn).where(ProjTurn.thread_id == row.id).order_by(ProjTurn.seq))).scalars().all()
+    out = _thread_out(row, len(turns))
+    out["turn_list"] = [
+        {
+            "id": str(t.id),
+            "seq": t.seq,
+            "prompt": t.prompt,
+            "status": t.status,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "finished_at": t.finished_at.isoformat() if t.finished_at else None,
+        }
+        for t in turns
+    ]
+    return out

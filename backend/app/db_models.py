@@ -171,6 +171,15 @@ from app.notes.models import (  # noqa: F401
 from app.feedback.models import FeedbackMessage  # noqa: F401
 # Promptly Home: homes, members, boxes (0476).
 from app.home.models import Home, HomeBox, HomeLayout, HomeMember  # noqa: F401
+# Projects: paired computers, projects, threads, turns, steps (0488).
+from app.projects.models import (  # noqa: F401
+    ProjConnect,
+    ProjProject,
+    ProjRunner,
+    ProjStep,
+    ProjThread,
+    ProjTurn,
+)
 # Study: subjects, the concept map, lessons (0483).
 from app.study.models import (  # noqa: F401
     StudyConcept,
