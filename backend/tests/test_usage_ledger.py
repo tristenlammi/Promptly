@@ -349,6 +349,56 @@ async def test_a_stopped_stream_is_recorded_as_an_estimate(db, user, provider, m
     assert row.cost_kind == "unknown" and row.cost_micros is None
 
 
+async def test_a_stop_during_the_final_write_does_not_lose_a_finished_call(db, user, provider, monkeypatch):
+    """The call ran to its end and was paid for. If the caller is cancelled
+    (Stop, a timeout round the call) while the row is being written, the
+    row is still written."""
+    from app.billing import ledger
+    from app.models_config import provider as prov
+
+    monkeypatch.setattr(prov.model_router, "_provider_stream", _script([
+        prov.TextDelta(text="done"), prov.UsageEvent(prompt_tokens=90, completion_tokens=9)]))
+    real = ledger.record_call_safely
+    writing = asyncio.Event()
+
+    async def _slow_write(**kw):
+        writing.set()
+        await asyncio.sleep(0.2)
+        return await real(**kw)
+
+    monkeypatch.setattr(ledger, "record_call_safely", _slow_write)
+
+    async def _consume():
+        return [ev async for ev in prov.model_router.stream_chat_events(
+            provider=provider, model_id="test-model", messages=[], source="chat", bill_to=user.id)]
+
+    task = asyncio.create_task(_consume())
+    await writing.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await ledger.drain()
+
+    (row,) = await _rows(db, user.id)
+    assert (row.input_tokens, row.output_tokens, row.tokens_estimated) == (90, 9, False)
+
+
+async def test_a_token_price_never_prices_a_call_with_no_tokens(db, user, provider, monkeypatch):
+    """An image made through an API that reports no tokens and no cost, on
+    a provider with a token price: the cost is unknown, not "about $0"."""
+    from app.models_config import provider as prov
+
+    await _manual_price(db, provider, model="*")
+
+    async def _image(**kw):
+        return prov.GeneratedImage(content=b"png", mime_type="image/png")
+
+    monkeypatch.setattr(prov.model_router, "_generate_image_raw", _image)
+    await prov.model_router.generate_image(provider=provider, model_id="img", prompt="a cat", bill_to=user.id)
+    (row,) = await _rows(db, user.id)
+    assert (row.cost_micros, row.cost_kind, row.quantity, row.unit) == (None, "unknown", 1, "images")
+
+
 async def test_a_call_that_never_reached_the_model_is_not_recorded(db, user, provider, monkeypatch):
     from app.billing import ledger
     from app.models_config import provider as prov
