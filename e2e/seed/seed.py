@@ -46,6 +46,12 @@ MODELS = [
     # full tool set — what the context meter checks measure.
     {"id": "e2e-mock-tools", "display_name": "E2E Mock Tools", "context_window": 32000,
      "supports_vision": False, "supports_tools": True},
+    # Two builders for a Projects crew, on different models. The second's
+    # catalog doesn't say whether it uses tools, so Promptly asks it once.
+    {"id": "e2e-mock-builder-a", "display_name": "E2E Mock Builder A", "context_window": 64000,
+     "supports_vision": False, "supports_tools": True},
+    {"id": "e2e-mock-builder-b", "display_name": "E2E Mock Builder B", "context_window": 16000,
+     "supports_vision": False},
 ]
 USERS = {
     "alice": ("e2e-alice@example.com", "e2e_alice"),

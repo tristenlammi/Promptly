@@ -354,12 +354,14 @@ export function CrewPicker({
                 <ModelChip modelId={m.model_id} name={m.name} className="text-sm" />
                 <span className={cn("text-xs", muted)}>{m.provider_name}</span>
               </div>
-              <p className={cn("text-xs", muted)}>
-                <span className={tools.tone === "good" ? "text-[var(--success)]" : tools.tone === "bad" ? "text-[var(--danger)]" : undefined}>{tools.text}</span>
-                {" · "}
-                {priceWords(m.price)} · {contextWords(m.context)}
-              </p>
-              <p className={cn("text-xs", muted)}>{scoreWords(scoreFor(info.scores, m.provider_id, m.model_id))}</p>
+              {(usable || m.tools === "no" || m.tools === "failed") && (
+                <p className={cn("text-xs", muted)}>
+                  <span className={tools.tone === "good" ? "text-[var(--success)]" : tools.tone === "bad" ? "text-[var(--danger)]" : undefined}>{tools.text}</span>
+                  {" · "}
+                  {priceWords(m.price)} · {contextWords(m.context)}
+                </p>
+              )}
+              {usable && <p className={cn("text-xs", muted)}>{scoreWords(scoreFor(info.scores, m.provider_id, m.model_id))}</p>}
               {!usable && <p className="text-xs text-[var(--text)]">{m.roles.builder.why}</p>}
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Roles for ${m.name}`}>
                 {ROLE_ORDER.map((role) => {

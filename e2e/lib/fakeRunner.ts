@@ -9,7 +9,9 @@ import crypto from "node:crypto";
 import { BASE_URL } from "./stack";
 
 type Files = Record<string, string>;
-type Req = { t: string; id: string; op: string; folder?: string; args?: Record<string, unknown>; replay?: boolean };
+type Req = { t: string; id: string; op: string; folder?: string; sandbox?: string; args?: Record<string, unknown>; replay?: boolean };
+/** A copy of the project one builder works in: its files, and the folder as it was when the copy was made or last brought up to date. */
+type Copy = { files: Files; base: Files };
 export type Script = {
   out: string[];
   exit: number;
@@ -24,6 +26,22 @@ const sha = (text: string) => crypto.createHash("sha256").update(text).digest("h
 const tree = (files: Files) => sha(Object.keys(files).sort().map((p) => `${p}\0${files[p]}\0`).join(""));
 const bad = (p: string) => p.startsWith("/") || p.startsWith("\\") || p.includes(":") || p.split(/[\\/]/).includes("..");
 
+/** One file, three ways (a small stand-in for a real merge): ``[clean, text]``; text undefined means the file is gone.
+ *  Not clean when both sides changed the same lines (or the number of lines). */
+function merge3(base: string | undefined, mine: string | undefined, theirs: string | undefined): [boolean, string | undefined] {
+  if (mine === base) return [true, theirs];
+  if (theirs === base || mine === theirs) return [true, mine];
+  if (base === undefined || mine === undefined || theirs === undefined) return [false, theirs];
+  const [b, m, t] = [base.split("\n"), mine.split("\n"), theirs.split("\n")];
+  if (b.length !== m.length || b.length !== t.length) return [false, theirs];
+  const out: string[] = [];
+  for (let i = 0; i < b.length; i++) {
+    if (m[i] !== b[i] && t[i] !== b[i] && m[i] !== t[i]) return [false, theirs];
+    out.push(m[i] !== b[i] ? m[i] : t[i]);
+  }
+  return [true, out.join("\n")];
+}
+
 export class FakeRunner {
   private ws: WebSocket | null = null;
   readonly folderId = "f_" + crypto.randomBytes(10).toString("hex");
@@ -31,6 +49,10 @@ export class FakeRunner {
   commands: Record<string, Script> = {};
   readonly asked: Req[] = [];
   private checkpoints: Record<string, Files> = {};
+  /** Copies builders work in, by id. Their sandbox is ``sandbox_c_<id>``. */
+  copies: Record<string, Copy> = {};
+  /** Copies landed in the folder, in the order they landed. */
+  readonly landed: string[] = [];
   private outbox: Record<string, unknown[]> = {};
   private cancels: Record<string, () => void> = {};
   private held: (() => void)[] = [];
@@ -115,10 +137,10 @@ export class FakeRunner {
     this.send(frame);
   }
 
-  private readOne(spec: Record<string, unknown>, maxChars: number) {
+  private readOne(files: Files, spec: Record<string, unknown>, maxChars: number) {
     const path = String(spec.path ?? "");
     if (bad(path)) return { ok: false, error: "That is outside the folder.", code: "outside" };
-    const text = this.files[path];
+    const text = files[path];
     if (text === undefined) return { ok: false, error: "No such file.", code: "not_found" };
     const lines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : text.split("\n");
     const start = Math.max(1, Number(spec.start_line ?? 1));
@@ -129,16 +151,16 @@ export class FakeRunner {
     return { ok: true, text: chosen.join("\n"), lines: lines.length, start_line: start, end_line: end, truncated: end < lines.length, hash: sha(text) };
   }
 
-  private listing(under: string, depth: number) {
+  private listing(files: Files, under: string, depth: number) {
     const prefix = under ? under.replace(/\/+$/, "") + "/" : "";
     const seen = new Map<string, { path: string; dir: boolean; size?: number }>();
-    for (const path of Object.keys(this.files).sort()) {
+    for (const path of Object.keys(files).sort()) {
       if (!path.startsWith(prefix)) continue;
       const parts = path.slice(prefix.length).split("/");
       for (let i = 1; i <= Math.min(parts.length, depth); i++) {
         const sub = prefix + parts.slice(0, i).join("/");
         const dir = i < parts.length;
-        if (!seen.has(sub)) seen.set(sub, dir ? { path: sub, dir } : { path: sub, dir, size: this.files[path].length });
+        if (!seen.has(sub)) seen.set(sub, dir ? { path: sub, dir } : { path: sub, dir, size: files[path].length });
       }
     }
     return { entries: [...seen.values()].sort((a, b) => a.path.localeCompare(b.path)), truncated: false };
@@ -160,7 +182,13 @@ export class FakeRunner {
     return out;
   }
 
-  private async run(id: string, command: string): Promise<{ how: "done" | "cancelled"; said: string; script: Script | null }> {
+  private patch(a: Files, b: Files, path: string): string {
+    const before = (a[path] ?? "").split("\n").filter(Boolean);
+    const after = (b[path] ?? "").split("\n").filter(Boolean);
+    return [`--- before/${path}`, `+++ after/${path}`, "@@", ...before.filter((l) => !after.includes(l)).map((l) => `-${l}`), ...after.filter((l) => !before.includes(l)).map((l) => `+${l}`)].join("\n");
+  }
+
+  private async run(id: string, command: string, files: Files): Promise<{ how: "done" | "cancelled"; said: string; script: Script | null }> {
     const script = this.commands[command] ?? null;
     if (!script) return { how: "done", said: "command not found", script };
     let said = "";
@@ -183,7 +211,7 @@ export class FakeRunner {
       delete this.cancels[id];
       return { how: "cancelled", said, script };
     }
-    Object.assign(this.files, script.writes ?? {});
+    Object.assign(files, script.writes ?? {});
     return { how: "done", said, script };
   }
 
@@ -199,42 +227,96 @@ export class FakeRunner {
     if (op === "folder.pick") return ok({ id: this.folderId, name: this.folderName, git: false });
     if (m.folder !== this.folderId) return no("No such folder on this computer.", "no_folder");
     if (op === "sandbox.ensure") return ok({ sandbox: "sandbox_e2e", status: "ready" });
-    if (op === "fs.list_tree" || op === "view.tree") return bad(path) ? no("That is outside the folder.", "outside") : ok(this.listing(path, Number(args.depth ?? 3)));
+    // Copies and landing (the contract's "Additions (2026-11-26, copies and landing)"): host ops.
+    if (op === "copy.create") {
+      const cp = this.checkpoints[String(args.from)];
+      if (!cp) return no("That saved point isn't on this computer any more.", "no_checkpoint");
+      const cid = "cpy_" + crypto.randomBytes(10).toString("hex");
+      this.copies[cid] = { files: { ...cp }, base: { ...cp } };
+      return ok({ copy: cid, sandbox: "sandbox_c_" + cid, base: String(args.from), tree: tree(cp) });
+    }
+    if (op.startsWith("copy.")) {
+      const cid = String(args.copy);
+      const mine = this.copies[cid];
+      if (!mine) return no("That copy isn't on this computer any more.", "no_copy");
+      if (op === "copy.drop") {
+        delete this.copies[cid];
+        return ok({ dropped: true });
+      }
+      if (op === "copy.diff") {
+        if (!args.path) return ok({ files: this.diff(mine.base, mine.files), truncated: false });
+        return ok({ path, change: !(path in mine.base) ? "added" : !(path in mine.files) ? "deleted" : mine.base[path] === mine.files[path] ? "same" : "modified", patch: this.patch(mine.base, mine.files, path), truncated: false });
+      }
+      if (op === "copy.rebase") {
+        const onto = this.checkpoints[String(args.onto)];
+        if (!onto) return no("That saved point isn't on this computer any more.", "no_checkpoint");
+        const before = tree(mine.files);
+        const out: Files = {};
+        const conflicts: { path: string; patch: string }[] = [];
+        for (const p of [...new Set([...Object.keys(mine.base), ...Object.keys(mine.files), ...Object.keys(onto)])].sort()) {
+          const [clean, text] = merge3(mine.base[p], mine.files[p], onto[p]);
+          if (!clean) conflicts.push({ path: p, patch: this.patch(mine.base, mine.files, p) });
+          if (text !== undefined) out[p] = text;
+        }
+        mine.files = out;
+        mine.base = { ...onto };
+        return ok({ tree: tree(out), base: String(args.onto), changed: tree(out) !== before, conflicts });
+      }
+      if (op === "copy.land") {
+        if (tree(this.files) !== args.onto_tree) return no("The folder changed while this was being landed. Nothing was written.", "changed");
+        if (args.tree && tree(mine.files) !== args.tree) return no("The copy changed after its check ran. Nothing was written.", "changed");
+        const n = this.diff(this.files, mine.files).length;
+        this.files = { ...mine.files };
+        const cp = "cp_" + crypto.randomBytes(12).toString("hex");
+        this.checkpoints[cp] = { ...this.files };
+        this.landed.push(cid);
+        return ok({ tree: tree(this.files), checkpoint: cp, files: n });
+      }
+      return no("This computer doesn't know how to do that.", "unknown_op");
+    }
+    // An agent op names the sandbox it runs in: the folder's own, or a copy's.
+    let files = this.files;
+    if ((m.sandbox ?? "").startsWith("sandbox_c_") && !op.startsWith("view.") && !op.startsWith("cp.")) {
+      const mine = this.copies[String(m.sandbox).slice("sandbox_c_".length)];
+      if (!mine) return no("That copy's sandbox is gone.", "sandbox_gone");
+      files = mine.files;
+    }
+    if (op === "fs.list_tree" || op === "view.tree") return bad(path) ? no("That is outside the folder.", "outside") : ok(this.listing(files, path, Number(args.depth ?? 3)));
     if (op === "fs.read" || op === "view.file") {
-      const { ok: fine, ...rest } = this.readOne(args, Number(args.max_chars ?? 60_000));
+      const { ok: fine, ...rest } = this.readOne(files, args, Number(args.max_chars ?? 60_000));
       return fine ? ok(rest) : no(String(rest.error), String(rest.code));
     }
     if (op === "fs.read_many") {
-      return ok({ files: ((args.files as Record<string, unknown>[]) ?? []).map((f) => ({ path: String(f.path), ...this.readOne(f, Number(args.max_chars ?? 60_000)) })) });
+      return ok({ files: ((args.files as Record<string, unknown>[]) ?? []).map((f) => ({ path: String(f.path), ...this.readOne(files, f, Number(args.max_chars ?? 60_000)) })) });
     }
     if (op === "fs.search") {
       const q = String(args.query ?? "").toLowerCase();
-      const matches = Object.entries(this.files).flatMap(([p, text]) =>
+      const matches = Object.entries(files).flatMap(([p, text]) =>
         text.split("\n").flatMap((line, i) => (line.toLowerCase().includes(q) ? [{ path: p, line: i + 1, text: line, before: [], after: [] }] : [])),
       );
-      return ok({ matches, truncated: false, files_searched: Object.keys(this.files).length });
+      return ok({ matches, truncated: false, files_searched: Object.keys(files).length });
     }
     if (op === "fs.write" || op === "fs.edit") {
       if (!path || bad(path)) return no("That is outside the folder.", "outside");
       if (path === ".git" || path.startsWith(".git/")) return no("The project's .git folder can't be changed from here.", "protected");
-      if (args.if_hash && path in this.files && sha(this.files[path]) !== args.if_hash) return no("The file has changed since it was read. Read it again first.", "changed");
+      if (args.if_hash && path in files && sha(files[path]) !== args.if_hash) return no("The file has changed since it was read. Read it again first.", "changed");
       if (op === "fs.write") {
-        const created = !(path in this.files);
-        this.files[path] = String(args.text ?? "");
-        return ok({ bytes: this.files[path].length, hash: sha(this.files[path]), created });
+        const created = !(path in files);
+        files[path] = String(args.text ?? "");
+        return ok({ bytes: files[path].length, hash: sha(files[path]), created });
       }
-      if (!(path in this.files)) return no("No such file.", "not_found");
-      const n = this.files[path].split(String(args.old)).length - 1;
+      if (!(path in files)) return no("No such file.", "not_found");
+      const n = files[path].split(String(args.old)).length - 1;
       if (n === 0) return no("The text to replace was not found in the file.", "no_match");
       if (n > 1 && !args.all) return no(`The text to replace appears ${n} times.`, "many_matches");
-      this.files[path] = this.files[path].split(String(args.old)).join(String(args.new ?? ""));
-      return ok({ replaced: n, hash: sha(this.files[path]) });
+      files[path] = files[path].split(String(args.old)).join(String(args.new ?? ""));
+      return ok({ replaced: n, hash: sha(files[path]) });
     }
     if (op === "proc.run" || op === "check.run") {
-      const { how, said, script } = await this.run(id, String(args.command ?? ""));
+      const { how, said, script } = await this.run(id, String(args.command ?? ""), files);
       if (how === "cancelled") return no("Stopped.", "cancelled");
       const base = { exit: script ? script.exit : 127, timed_out: false, duration_ms: 5 };
-      return op === "proc.run" ? ok({ ...base, head: said, tail: "", dropped_chars: 0 }) : ok({ ...base, tail: said, tree: tree(this.files) });
+      return op === "proc.run" ? ok({ ...base, head: said, tail: "", dropped_chars: 0 }) : ok({ ...base, tail: said, tree: tree(files) });
     }
     if (op === "cp.take") {
       const cid = "cp_" + crypto.randomBytes(12).toString("hex");
@@ -246,10 +328,7 @@ export class FakeRunner {
       const b = args.to ? this.checkpoints[String(args.to)] : this.files;
       if (!a || !b) return no("That saved point isn't on this computer any more.", "no_checkpoint");
       if (!args.path) return ok({ files: this.diff(a, b), truncated: false });
-      const before = (a[path] ?? "").split("\n").filter(Boolean);
-      const after = (b[path] ?? "").split("\n").filter(Boolean);
-      const patch = [`--- before/${path}`, `+++ after/${path}`, "@@", ...before.filter((l) => !after.includes(l)).map((l) => `-${l}`), ...after.filter((l) => !before.includes(l)).map((l) => `+${l}`)].join("\n");
-      return ok({ path, change: !(path in a) ? "added" : !(path in b) ? "deleted" : "modified", patch, truncated: false });
+      return ok({ path, change: !(path in a) ? "added" : !(path in b) ? "deleted" : "modified", patch: this.patch(a, b, path), truncated: false });
     }
     if (op === "cp.restore") {
       const cp = this.checkpoints[String(args.id)];
