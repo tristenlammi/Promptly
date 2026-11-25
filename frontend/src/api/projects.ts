@@ -37,6 +37,10 @@ export interface Project {
   budget_micros: number;
   spent_micros: number;
   network_mode: "open" | "allowed";
+  /** The model that works in it, once one is chosen. */
+  model?: { provider_id: string; model_id: string } | null;
+  /** The command Promptly runs after each prompt to see that the work is right. */
+  check_command?: string | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -46,6 +50,118 @@ export interface ConnectRequest {
   name: string;
   platform: string;
   status: "pending" | "approved" | "denied";
+}
+
+export interface Thread {
+  id: string;
+  project_id: string;
+  title: string;
+  turns: number;
+  updated_at: string | null;
+}
+
+export type TurnStatus = "running" | "done" | "stopped" | "failed" | "interrupted" | "paused";
+/** What code can say about how a prompt ended. Never the model's own claim. */
+export type TurnState = "checked" | "check_failed" | "not_checked" | "stopped" | "failed";
+
+export interface ChangedFile {
+  path: string;
+  change: "added" | "modified" | "deleted";
+  added?: number | null;
+  removed?: number | null;
+}
+
+export interface CheckResult {
+  command: string;
+  ran: number;
+  passed: boolean;
+  exit: number | null;
+  timed_out: boolean;
+  tail: string | null;
+  /** The folder at the end is the folder the check ran on. */
+  after_last_change: boolean;
+  passed_on_rerun: boolean;
+  fix_rounds: number;
+}
+
+export interface TurnSummary {
+  state: TurnState;
+  check: CheckResult | null;
+  /** null: the computer couldn't be asked what changed. */
+  files: ChangedFile[] | null;
+  counts?: { model_calls: number; tool_calls: number; edits: number; commands: number; failed_calls: number };
+  tokens?: { input: number; output: number };
+  cost_micros?: number | null;
+  model?: string | null;
+  flags?: { code: string; files?: string[] }[];
+  /** The model's own closing words: shown apart from the summary. */
+  words?: string | null;
+  error?: string;
+}
+
+export interface Turn {
+  id: string;
+  thread_id: string;
+  seq: number;
+  prompt: string;
+  status: TurnStatus;
+  pause_reason: string | null;
+  model: { provider_id: string; model_id: string } | null;
+  check_command: string | null;
+  has_checkpoint: boolean;
+  rewound: boolean;
+  summary: TurnSummary | null;
+  created_at: string | null;
+  finished_at: string | null;
+}
+
+export interface Step {
+  seq: number;
+  kind: "checkpoint" | "model" | "tool" | "result" | "check" | "check_result" | "note" | "gate" | "end" | string;
+  request_id: string | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  payload: Record<string, any>;
+  at: string | null;
+}
+
+export interface Gate {
+  id: string;
+  turn_id: string;
+  kind: "budget" | string;
+  status: "pending" | "approved" | "denied";
+  payload: { budget_micros?: number; spent_micros?: number; needed_micros?: number };
+}
+
+export interface TreeEntry {
+  path: string;
+  dir: boolean;
+  size: number | null;
+}
+
+export interface HistoryTurn {
+  id: string;
+  thread_id: string;
+  thread_title: string;
+  seq: number;
+  prompt: string;
+  status: TurnStatus;
+  state: TurnState | null;
+  files: number;
+  rewound: boolean;
+  can_rewind: boolean;
+  created_at: string | null;
+}
+
+export interface History {
+  turns: HistoryTurn[];
+  can_undo: boolean;
+  rewind_does_not_restore: string[];
+}
+
+export interface Memory {
+  rules_file: string;
+  decisions: { id: string; n: number; text: string; struck: boolean }[];
+  work: { id: string; n: number; text: string; done: boolean }[];
 }
 
 export type Picked = { picked: true; folder: Folder } | { picked: false };
@@ -59,6 +175,33 @@ export const projectsApi = {
   create: (body: { name: string; runner_id: string; folder_id: string; budget_micros: number }) =>
     apiClient.post<Project>("/projects", body).then((r) => r.data),
   remove: (id: string) => apiClient.delete(`/projects/${id}`).then(() => undefined),
+  get: (id: string) => apiClient.get<Project>(`/projects/${id}`).then((r) => r.data),
+  update: (id: string, body: { budget_micros?: number; check_command?: string; model?: { provider_id: string; model_id: string } }) =>
+    apiClient.patch<Project>(`/projects/${id}`, body).then((r) => r.data),
+
+  threads: (projectId: string) => apiClient.get<{ threads: Thread[] }>(`/projects/${projectId}/threads`).then((r) => r.data.threads),
+  newThread: (projectId: string) => apiClient.post<Thread>(`/projects/${projectId}/threads`, {}).then((r) => r.data),
+  /** Ask for something. The work starts at once; the thread's stream shows it. */
+  ask: (threadId: string, body: { prompt: string; model?: { provider_id: string; model_id: string }; check_command?: string }) =>
+    apiClient.post<Turn>(`/projects/threads/${threadId}/turns`, body).then((r) => r.data),
+  stop: (turnId: string) => apiClient.post(`/projects/turns/${turnId}/stop`).then(() => undefined),
+  carryOn: (turnId: string) => apiClient.post(`/projects/turns/${turnId}/resume`).then(() => undefined),
+  /** One changed file's differences, asked of the computer. */
+  patch: (turnId: string, path: string) =>
+    apiClient.get<{ path: string; change: string; patch: string; truncated: boolean }>(`/projects/turns/${turnId}/changes`, { params: { path } }).then((r) => r.data),
+  answerGate: (gateId: string, body: { approve: boolean; budget_micros?: number }) => apiClient.post(`/projects/gates/${gateId}/answer`, body).then(() => undefined),
+
+  tree: (projectId: string, path = "") =>
+    apiClient.get<{ entries: TreeEntry[]; truncated: boolean }>(`/projects/${projectId}/tree`, { params: { path, depth: 1 } }).then((r) => r.data),
+  file: (projectId: string, path: string) =>
+    apiClient.get<{ path: string; text: string; truncated: boolean }>(`/projects/${projectId}/file`, { params: { path } }).then((r) => r.data),
+  history: (projectId: string) => apiClient.get<History>(`/projects/${projectId}/history`).then((r) => r.data),
+  rewind: (projectId: string, turnId: string) =>
+    apiClient.post<{ files_restored: number | null; taken_back: number; not_restored: string[] }>(`/projects/${projectId}/rewind`, { turn_id: turnId }, { timeout: 320_000 }).then((r) => r.data),
+  undoRewind: (projectId: string) => apiClient.post(`/projects/${projectId}/rewind/undo`, null, { timeout: 320_000 }).then(() => undefined),
+  memory: (projectId: string) => apiClient.get<Memory>(`/projects/${projectId}/memory`).then((r) => r.data),
+  strike: (projectId: string, decisionId: string, struck: boolean) =>
+    apiClient.patch(`/projects/${projectId}/decisions/${decisionId}`, { struck }).then(() => undefined),
 
   computers: () => apiClient.get<{ runners: Computer[] }>("/projects/runners").then((r) => r.data.runners),
   removeComputer: (id: string) => apiClient.delete(`/projects/runners/${id}`).then(() => undefined),

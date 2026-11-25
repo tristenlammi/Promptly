@@ -1,0 +1,331 @@
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { Gate, History, Step, Turn, TurnSummary } from "@/api/projects";
+
+import { cursor, EMPTY, MAX_OUTPUT_CHARS, reduce, type StreamEvent, type Work } from "./stream";
+import { Away, BudgetGate, BudgetMeter, FileTree, HistoryList, Patch, SummaryCard, TurnView } from "./work";
+import { activity, headline, joinOutput, pausedWords, tally } from "./workWords";
+
+const noop = () => undefined;
+const draw = (el: ReactElement) => renderToStaticMarkup(el);
+const words = (el: ReactElement) =>
+  draw(el).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+const TURN: Turn = {
+  id: "t1",
+  thread_id: "th1",
+  seq: 1,
+  prompt: "Make x two",
+  status: "running",
+  pause_reason: null,
+  model: { provider_id: "pr", model_id: "test-model" },
+  check_command: "npm test",
+  has_checkpoint: true,
+  rewound: false,
+  summary: null,
+  created_at: null,
+  finished_at: null,
+};
+const step = (seq: number, kind: string, payload: Step["payload"], request_id: string | null = null): Step => ({ seq, kind, payload, request_id, at: null });
+const STEPS: Step[] = [
+  step(1, "checkpoint", { id: "cp1", label: "before" }),
+  step(2, "model", { text: "Let me look.", calls: [{ id: "c1", name: "read_file", arguments: "{}" }] }),
+  step(3, "tool", { call_id: "c1", name: "read_file", args: { path: "src/app.py" } }, "r1"),
+  step(4, "result", { call_id: "c1", name: "read_file", ok: true, data: { text: "x = 1", lines: 1 } }, "r1"),
+  step(5, "model", { text: "", calls: [{ id: "c2", name: "edit_file" }, { id: "c3", name: "run_command" }] }),
+  step(6, "tool", { call_id: "c2", name: "edit_file", args: { path: "src/app.py", old: "x = 1", new: "x = 2" } }, "r2"),
+  step(7, "result", { call_id: "c2", name: "edit_file", ok: false, error: "The text to replace was not found in the file.", code: "no_match" }, "r2"),
+  step(8, "tool", { call_id: "c3", name: "run_command", args: { command: "npm test" } }, "r3"),
+];
+const SUMMARY: TurnSummary = {
+  state: "checked",
+  check: { command: "npm test", ran: 1, passed: true, exit: 0, timed_out: false, tail: "12 passed\n", after_last_change: true, passed_on_rerun: false, fix_rounds: 0 },
+  files: [
+    { path: "src/app.py", change: "modified", added: 1, removed: 1 },
+    { path: "NOTES.md", change: "added", added: 3, removed: 0 },
+  ],
+  counts: { model_calls: 4, tool_calls: 3, edits: 2, commands: 1, failed_calls: 0 },
+  tokens: { input: 700, output: 110 },
+  cost_micros: 31_000,
+  model: "test-model",
+  flags: [],
+  words: "All done, the tests pass.",
+};
+const GATE: Gate = { id: "g1", turn_id: "t1", kind: "budget", status: "pending", payload: { budget_micros: 5_000_000, spent_micros: 4_990_000 } };
+
+const feed = (events: StreamEvent[], from: Work = EMPTY) => events.reduce(reduce, from);
+const hello = (over: Record<string, unknown> = {}): StreamEvent => ({
+  ev: "hello",
+  turns: [TURN],
+  gates: [],
+  online: true,
+  spent_micros: 10,
+  budget_micros: 5_000_000,
+  live: [],
+  ...over,
+});
+
+describe("what the page knows, from the stream", () => {
+  it("starts from how things stand, then adds each step once and in order", () => {
+    let w = feed([hello(), { ev: "step", turn: "t1", step: STEPS[1] }, { ev: "step", turn: "t1", step: STEPS[0] }, { ev: "step", turn: "t1", step: STEPS[1] }]);
+    expect(w.connected).toBe(true);
+    expect(w.steps.t1.map((s) => s.seq)).toEqual([1, 2]);
+    expect(cursor(w)).toBe("1.2");
+    // A second prompt arrives, and its steps move the cursor on.
+    w = feed([{ ev: "turn", turn: { ...TURN, id: "t2", seq: 2 } }, { ev: "step", turn: "t2", step: step(1, "checkpoint", {}) }], w);
+    expect(w.turns.map((t) => t.id)).toEqual(["t1", "t2"]);
+    expect(cursor(w)).toBe("2.1");
+    expect(cursor(EMPTY)).toBeNull();
+  });
+
+  it("keeps a running command's output as it is printed, bounded, and what the model is writing", () => {
+    let w = feed([hello({ live: [{ turn: "t1", request_id: "r3", out: "building\n", text: "I am" }] })]);
+    expect(w.output.r3).toBe("building\n");
+    expect(w.writing.t1).toBe("I am");
+    w = feed([{ ev: "out", turn: "t1", request_id: "r3", s: "o", d: "done\n" }, { ev: "delta", turn: "t1", text: " thinking" }], w);
+    expect(w.output.r3).toBe("building\ndone\n");
+    expect(w.writing.t1).toBe("I am thinking");
+    // The words become a stored step: the live copy goes.
+    w = feed([{ ev: "step", turn: "t1", step: step(9, "model", { text: "I am thinking", calls: [] }) }], w);
+    expect(w.writing.t1).toBeUndefined();
+    w = feed([{ ev: "out", turn: "t1", request_id: "r3", s: "o", d: "x".repeat(MAX_OUTPUT_CHARS + 500) }], w);
+    expect(w.output.r3.length).toBe(MAX_OUTPUT_CHARS);
+  });
+
+  it("follows the budget, the question a run asks, and the computer coming and going", () => {
+    let w = feed([hello(), { ev: "spend", spent_micros: 4_990_000, budget_micros: 5_000_000 }]);
+    expect(w.spentMicros).toBe(4_990_000);
+    w = feed([{ ev: "step", turn: "t1", step: step(3, "gate", { gate_id: "g1", kind: "budget", budget_micros: 5_000_000 }) }, { ev: "turn", turn: { ...TURN, status: "paused", pause_reason: "budget" } }], w);
+    expect(w.gates.map((g) => g.id)).toEqual(["g1"]);
+    // Answered: the prompt is running again, the question is gone.
+    w = feed([{ ev: "turn", turn: { ...TURN, status: "running" } }], w);
+    expect(w.gates).toEqual([]);
+    w = feed([{ ev: "computer", online: false }], w);
+    expect(w.online).toBe(false);
+    // Losing the stream is not losing what is known.
+    w = reduce(w, { ev: "_lost" });
+    expect(w.connected).toBe(false);
+    expect(w.turns.length).toBe(1);
+    expect(reduce(w, { ev: "_gone" }).gone).toBe(true);
+    // After a rewind the server sends the prompts again; steps already here stay.
+    w = feed([{ ev: "step", turn: "t1", step: STEPS[0] }, { ...hello({ turns: [{ ...TURN, rewound: true }] }), ev: "turns" }], w);
+    expect(w.turns[0].rewound).toBe(true);
+    expect(w.steps.t1.length).toBeGreaterThan(0);
+  });
+});
+
+describe("steps in plain words", () => {
+  it("pairs each tool call with its answer and says what is still running", () => {
+    const rows = activity(STEPS, TURN);
+    expect(rows.map((r) => [r.kind, r.text, r.state])).toEqual([
+      ["note", "Saved the folder as it was, so this work can be taken back.", "ok"],
+      ["words", "Let me look.", "ok"],
+      ["tool", "Read src/app.py", "ok"],
+      ["tool", "Changed src/app.py", "failed"],
+      ["command", "npm test", "running"],
+    ]);
+    expect(rows[3].error).toBe("The text to replace was not found in the file.");
+    expect(rows[4].requestId).toBe("r3");
+    // The same steps once the prompt was stopped: nothing is shown as still running.
+    expect(activity(STEPS, { status: "stopped" })[4]).toMatchObject({ state: "failed", detail: "not finished" });
+  });
+
+  it("shows a finished command with its exit code and the cut output, and the engine's check as its own row", () => {
+    const more = [
+      ...STEPS,
+      step(9, "result", { call_id: "c3", name: "run_command", ok: true, data: { exit: 1, head: "start", tail: "end", dropped_chars: 34000 } }, "r3"),
+      step(10, "check", { command: "npm test", attempt: 1 }, "r4"),
+      step(11, "check_result", { command: "npm test", attempt: 1, passed: true, exit: 0, tail: "12 passed" }),
+      step(12, "note", { code: "retry", text: "The AI service is busy. Trying again in 2 seconds (try 2 of 4)." }),
+    ];
+    const rows = activity(more, TURN);
+    expect(rows[4]).toMatchObject({ state: "failed", detail: "exit 1" });
+    expect(rows[4].output).toContain("34,000 characters in the middle were left out");
+    expect(rows[5]).toMatchObject({ kind: "command", icon: "check", text: "Promptly's check: npm test", state: "ok", detail: "passed", output: "12 passed" });
+    expect(rows[6].text).toContain("Trying again");
+    expect(joinOutput({ head: "all of it", tail: "", dropped_chars: 0 })).toBe("all of it");
+  });
+
+  it("only ever claims what code decided", () => {
+    expect(headline({ state: "checked", check: SUMMARY.check }).title).toBe("Checked: the check passed");
+    expect(headline({ state: "not_checked", check: null }).title).toBe("Not checked");
+    expect(headline({ state: "check_failed", check: { ...SUMMARY.check!, passed: false } }).title).toBe("The check did not pass");
+    // Passed, but the folder changed afterwards: not a pass.
+    expect(headline({ state: "check_failed", check: { ...SUMMARY.check!, passed: true, after_last_change: false } }).title).toBe("Not checked");
+    expect(tally(SUMMARY, TURN)).toBe("4 steps · 2 edits · 1 command · 810 tokens · $0.03 · test-model");
+    expect(pausedWords({ status: "interrupted", pause_reason: "resume_limit" })).toContain("won't start again by itself");
+    expect(pausedWords({ status: "paused", pause_reason: "steps" })).toContain("a lot of steps");
+  });
+});
+
+describe("what a prompt looks like", () => {
+  const view = (turn: Turn, steps: Step[], over: Partial<Parameters<typeof TurnView>[0]> = {}) => (
+    <TurnView
+      turn={turn}
+      steps={steps}
+      output={{ r3: "building...\n" }}
+      writing={undefined}
+      gate={null}
+      online
+      computerName="Sam's PC"
+      budgetMicros={5_000_000}
+      spentMicros={1_000_000}
+      busy={false}
+      error={null}
+      onStop={noop}
+      onCarryOn={noop}
+      onRaise={noop}
+      {...over}
+    />
+  );
+
+  it("while working: the steps, the live output of the command, and a Stop button", () => {
+    const text = words(view(TURN, STEPS));
+    expect(text).toContain("Make x two");
+    expect(text).toContain("Read src/app.py");
+    expect(text).toContain("building...");
+    expect(text).toContain("Working…");
+    expect(text).toContain("Stop");
+    expect(draw(view(TURN, STEPS))).not.toContain('data-testid="summary"');
+  });
+
+  it("when the computer is away, says so honestly and keeps Stop", () => {
+    const text = words(view(TURN, STEPS, { online: false }));
+    expect(text).toContain("Sam's PC is away");
+    expect(text).toContain("carries on by itself when the computer reconnects");
+    expect(text).toContain("Waiting for your computer…");
+    const paused = words(view({ ...TURN, status: "paused", pause_reason: "computer" }, STEPS, { online: false }));
+    expect(paused).toContain("Sam's PC is away");
+    expect(paused).not.toContain("Continue");
+    expect(paused).toContain("Stop here");
+  });
+
+  it("when the budget is reached, asks to raise it or stop, and only a higher amount will do", () => {
+    const el = view({ ...TURN, status: "paused", pause_reason: "budget" }, STEPS, { gate: GATE, spentMicros: 4_990_000 });
+    const text = words(el);
+    expect(text).toContain("The budget is used up");
+    expect(text).toContain("$4.99 of its $5.00 budget");
+    expect(text).toContain("Raise the budget and carry on");
+    expect(text).toContain("Stop here");
+    // It starts on double the budget, which is a raise.
+    expect(draw(el)).toContain('value="10.00"');
+    const gate = draw(<BudgetGate gate={{ ...GATE, payload: {} }} budgetMicros={2_000_000} spentMicros={0} busy={false} error="Give a budget higher than the one it has now." onRaise={noop} onStop={noop} />);
+    expect(gate).toContain('value="4.00"');
+    expect(gate).toContain("Give a budget higher than the one it has now.");
+  });
+
+  it("when done: the code-built summary, the check and its evidence, the changes, and the AI's words apart", () => {
+    const done: Turn = { ...TURN, status: "done", summary: SUMMARY };
+    const html = draw(view(done, [...STEPS, step(9, "model", { text: "All done, the tests pass.", calls: [] })]));
+    const text = words(view(done, [...STEPS, step(9, "model", { text: "All done, the tests pass.", calls: [] })]));
+    expect(html).toContain('data-state="checked"');
+    expect(text).toContain("Checked: the check passed");
+    expect(text).toContain("Check, run by Promptly: npm test · exit code 0");
+    expect(text).toContain("2 files changed");
+    expect(text).toContain("src/app.py changed +1 −1");
+    expect(text).toContain("NOTES.md new +3");
+    expect(text).toContain("What the AI said (its own words, not checked)");
+    // Its closing words appear once, under the summary.
+    expect(text.split("All done, the tests pass.").length - 1).toBe(1);
+    expect(text).not.toContain("Working…");
+  });
+
+  it("says 'not checked' when nothing was run, whatever the AI claims", () => {
+    const s: TurnSummary = { ...SUMMARY, state: "not_checked", check: null, words: "Everything passes, fully verified!" };
+    const text = words(<SummaryCard turn={{ ...TURN, status: "done", check_command: null }} summary={s} />);
+    expect(text).toContain("Not checked");
+    expect(text).toContain("No check command is set");
+    expect(text).not.toContain("Checked: the check passed");
+  });
+
+  it("shows a failed check's output, flags a run that changed its own check, and admits when changes are unknown", () => {
+    const s: TurnSummary = {
+      ...SUMMARY,
+      state: "check_failed",
+      check: { ...SUMMARY.check!, passed: false, exit: 1, tail: "1 failed: expected 2", fix_rounds: 2, ran: 6 },
+      files: null,
+      flags: [{ code: "changed_check_files", files: ["tests/test_app.py"] }, { code: "changed_rules" }],
+    };
+    const text = words(<SummaryCard turn={{ ...TURN, status: "done" }} summary={s} />);
+    expect(text).toContain("The check did not pass");
+    expect(text).toContain("1 failed: expected 2");
+    expect(text).toContain("sent back to be fixed 2 times");
+    expect(text).toContain("changed files its own check uses (tests/test_app.py)");
+    expect(text).toContain("changed PROMPTLY.md");
+    expect(text).toContain("what changed isn't known here");
+  });
+
+  it("offers Continue for a run that failed or paused, and greys out one that was rewound", () => {
+    const failed = words(view({ ...TURN, status: "failed", summary: { ...SUMMARY, state: "failed", check: null, error: "The AI service kept failing." } }, STEPS));
+    expect(failed).toContain("Didn't finish");
+    expect(failed).toContain("The AI service kept failing.");
+    expect(failed).toContain("Continue");
+    const steps = words(view({ ...TURN, status: "paused", pause_reason: "steps" }, STEPS));
+    expect(steps).toContain("a lot of steps");
+    expect(steps).toContain("Continue");
+    const gone = draw(view({ ...TURN, status: "done", summary: SUMMARY, rewound: true }, STEPS));
+    expect(gone).toContain("opacity-50");
+    expect(gone).toContain("Taken back by a rewind");
+  });
+});
+
+describe("the budget, the files, the history", () => {
+  it("draws the budget meter", () => {
+    const html = draw(<BudgetMeter spentMicros={4_600_000} budgetMicros={5_000_000} />);
+    expect(html).toContain('aria-valuenow="92"');
+    expect(html).toContain("$4.60 of $5.00 used");
+  });
+
+  it("says plainly when the computer is away and nothing is running", () => {
+    expect(words(<Away name={null} working={false} />)).toContain("The computer is away");
+    expect(words(<Away name="Desk PC" working={false} />)).toContain("You can still read everything here");
+  });
+
+  it("lists folders first, opens what is open, and marks what the last prompt changed", () => {
+    const html = draw(
+      <FileTree
+        byFolder={{ "": [{ path: "README.md", dir: false, size: 5 }, { path: "src", dir: true, size: null }], src: [{ path: "src/app.py", dir: false, size: 6 }] }}
+        open={new Set(["src"])}
+        loading={new Set()}
+        changed={new Set(["src/app.py"])}
+        selected={null}
+        onToggle={noop}
+        onOpen={noop}
+      />
+    );
+    expect(html.indexOf(">src<")).toBeLessThan(html.indexOf(">README.md<"));
+    expect(html).toContain(">app.py<");
+    expect(html.split("Changed by the last prompt").length - 1).toBe(2); // title + label, one file
+  });
+
+  it("offers Rewind to here, greys what was taken back, and states what a rewind cannot restore", () => {
+    const h: History = {
+      turns: [
+        { id: "t3", thread_id: "th", thread_title: "", seq: 3, prompt: "three", status: "done", state: "not_checked", files: 1, rewound: true, can_rewind: false, created_at: null },
+        { id: "t2", thread_id: "th", thread_title: "", seq: 2, prompt: "two", status: "done", state: "checked", files: 2, rewound: false, can_rewind: true, created_at: null },
+        { id: "t1", thread_id: "th", thread_title: "", seq: 1, prompt: "one", status: "running", state: null, files: 0, rewound: false, can_rewind: false, created_at: null },
+      ],
+      can_undo: true,
+      rewind_does_not_restore: ["Anything that was pushed, published or sent somewhere else.", "Databases and anything else outside the project folder."],
+    };
+    const html = draw(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />);
+    const text = words(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />);
+    expect(html.split("Rewind to here").length - 1).toBe(2); // one button, and once in the explanation
+    expect(text).toContain("taken back by a rewind · 1 file changed");
+    expect(text).toContain("check passed · 2 files changed");
+    expect(text).toContain("working now");
+    expect(text).toContain("Undo the rewind");
+    expect(text).toContain("What a rewind can't put back");
+    expect(text).toContain("Anything that was pushed, published or sent somewhere else.");
+    expect(text).toContain("Databases and anything else outside the project folder.");
+  });
+
+  it("colours a file's differences", () => {
+    const html = draw(<Patch text={"--- before/a\n+++ after/a\n@@ -1 +1 @@\n-x = 1\n+x = 2"} />);
+    expect(html).toContain("x = 1");
+    expect((html.match(/bg-\[var\(--success\)\]\/15/g) ?? []).length).toBe(1);
+    expect(words(<Patch text="" />)).toContain("No differences to show.");
+  });
+});

@@ -1,5 +1,6 @@
 import { FolderGit2, FolderOpen, Laptop, Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 
 import type { Computer, ConnectRequest, Folder, Project } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
@@ -80,7 +81,11 @@ export function ProjectList({
           <li key={p.id} className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold text-[var(--text)]">{p.name}</h2>
+                <h2 className="truncate text-base font-semibold text-[var(--text)]">
+                  <Link to={`/projects/p/${p.id}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+                    {p.name}
+                  </Link>
+                </h2>
                 <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-[var(--text-muted)]">
                   <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden /> {p.folder.name}
                 </p>
@@ -111,12 +116,17 @@ export function ProjectList({
               </div>
               <p className="mt-1.5 text-xs text-[var(--text-muted)]">{spendLine(p)}</p>
             </div>
+            <div className="mt-3">
+              <Link
+                to={`/projects/p/${p.id}`}
+                className="inline-flex h-9 items-center rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                Open
+              </Link>
+            </div>
           </li>
         ))}
       </ul>
-      <p className="text-xs text-[var(--text-muted)]">
-        A project can't be opened yet. Talking to the AI in it, and seeing what it did, is the part being built next.
-      </p>
     </div>
   );
 }

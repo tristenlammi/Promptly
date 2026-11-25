@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import type { Computer, Project } from "@/api/projects";
@@ -9,7 +10,7 @@ import { ComputerList, ConnectForm, NewProjectForm, NotAvailable, ProjectList, w
 import { codeIsWhole, computerLine, dollarsToMicros, money, nameFromFolder, platformName, spendLine, spendPercent, tidyCode } from "./words";
 
 const noop = () => undefined;
-const draw = (el: ReactElement) => renderToStaticMarkup(el);
+const draw = (el: ReactElement) => renderToStaticMarkup(<MemoryRouter>{el}</MemoryRouter>);
 /** Whether the form's own button (Continue, Create project) is switched off. */
 const submitOff = (html: string) => {
   const tag = (html.match(/<button[^>]*>/g) ?? []).find((b) => b.includes('type="submit"'));
@@ -123,7 +124,7 @@ describe("the project list", () => {
     expect(text).not.toContain("Connect this computer");
   });
 
-  it("shows each project's folder, computer and budget, and is honest that it can't be opened yet", () => {
+  it("shows each project's folder, computer and budget, and opens each one", () => {
     const gone: Project = { ...SHOP, id: "p2", name: "Blog", computer: null, spent_micros: 0 };
     const html = draw(<ProjectList projects={[SHOP, gone]} computers={[PC]} onNew={noop} onConnect={noop} onRemove={noop} />);
     const text = words(<ProjectList projects={[SHOP, gone]} computers={[PC]} onNew={noop} onConnect={noop} onRemove={noop} />);
@@ -132,11 +133,10 @@ describe("the project list", () => {
     expect(text).toContain("Sam's PC · connected");
     expect(text).toContain("$1.50 of $5.00 used");
     expect(text).toContain("Its computer was removed");
-    expect(text).toContain("can't be opened yet");
     expect(html).toContain('aria-valuenow="30"');
     expect(html).toContain('aria-label="Delete Shop site"');
-    // Nothing links into a project page that doesn't exist.
-    expect(html).not.toContain("<a ");
+    expect(html).toContain('href="/projects/p/p1"');
+    expect(html).toContain('href="/projects/p/p2"');
   });
 
   it("the main buttons are the brand colour", () => {

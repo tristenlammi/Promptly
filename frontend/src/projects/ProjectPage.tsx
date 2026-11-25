@@ -1,0 +1,526 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ArrowUp, Plus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+
+import { modelsApi } from "@/api/models";
+import { projectsApi, type Gate, type Project, type TreeEntry } from "@/api/projects";
+import { TopNav } from "@/components/layout/TopNav";
+import { Button } from "@/components/shared/Button";
+import { confirm } from "@/components/shared/ConfirmDialog";
+import { Modal } from "@/components/shared/Modal";
+import { Skeleton } from "@/components/shared/Skeleton";
+import { toast } from "@/store/toastStore";
+import { apiErrorMessage } from "@/utils/apiError";
+import { cn } from "@/utils/cn";
+
+import { useThreadStream } from "./stream";
+import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
+
+/**
+ * Inside one project (``/projects/p/:id``): the conversation with the agent
+ * and each step as it happens, the folder's files (asked of the computer),
+ * and the history with rewind. Three tabs on a phone; side by side on a wide
+ * screen.
+ */
+
+type Tab = "chat" | "files" | "history";
+const UNFINISHED = new Set(["running", "paused", "interrupted"]);
+const field =
+  "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none md:text-sm";
+
+export function ProjectPage() {
+  const { id = "", threadId } = useParams();
+  const go = useNavigate();
+  const project = useQuery({ queryKey: ["projects", "one", id], queryFn: () => projectsApi.get(id), refetchInterval: 15_000, retry: false });
+  const threads = useQuery({ queryKey: ["projects", "threads", id], queryFn: () => projectsApi.threads(id), enabled: project.isSuccess });
+  const made = useRef(false);
+  const qc = useQueryClient();
+  const newThread = useMutation({
+    mutationFn: () => projectsApi.newThread(id),
+    onSuccess: (t) => {
+      void qc.invalidateQueries({ queryKey: ["projects", "threads", id] });
+      go(`/projects/p/${id}/${t.id}`, { replace: true });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "A new conversation couldn't be started. Try again.")),
+  });
+  // A project always has a conversation to type into.
+  useEffect(() => {
+    if (threads.data && threads.data.length === 0 && !made.current) {
+      made.current = true;
+      newThread.mutate();
+    }
+  }, [threads.data, newThread]);
+  const current = threadId ?? threads.data?.[0]?.id ?? null;
+
+  if (project.isError) {
+    return (
+      <>
+        <TopNav title="Projects" />
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 py-6">
+          <p className="text-sm text-[var(--text)]">That project isn't here. It may have been deleted.</p>
+          <Link to="/projects" className="text-sm font-medium text-[var(--accent-text,var(--accent))] hover:underline">
+            Back to your projects
+          </Link>
+        </div>
+      </>
+    );
+  }
+  if (!project.data || !current) {
+    return (
+      <>
+        <TopNav title="Projects" />
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-4">
+          <Skeleton className="h-10 rounded-xl" />
+          <Skeleton className="h-40 rounded-2xl" />
+        </div>
+      </>
+    );
+  }
+  return (
+    <Inside
+      key={current}
+      project={project.data}
+      threadId={current}
+      threads={(threads.data ?? []).map((t) => ({ id: t.id, title: t.title }))}
+      onNewThread={() => newThread.mutate()}
+      onThread={(t) => go(`/projects/p/${id}/${t}`)}
+    />
+  );
+}
+
+function Inside({
+  project,
+  threadId,
+  threads,
+  onNewThread,
+  onThread,
+}: {
+  project: Project;
+  threadId: string;
+  threads: { id: string; title: string }[];
+  onNewThread: () => void;
+  onThread: (id: string) => void;
+}) {
+  const qc = useQueryClient();
+  const work = useThreadStream(threadId);
+  const [tab, setTab] = useState<Tab>("chat");
+  const [prompt, setPrompt] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [showSetup, setShowSetup] = useState(false);
+  const [check, setCheck] = useState(project.check_command ?? "");
+  const [diff, setDiff] = useState<{ turnId: string; path: string } | null>(null);
+  const [file, setFile] = useState<string | null>(null);
+
+  const online = work.connected ? work.online : project.computer?.online === true;
+  const computerName = project.computer?.name ?? null;
+  const spent = work.connected ? work.spentMicros : project.spent_micros;
+  const budget = work.connected ? work.budgetMicros : project.budget_micros;
+  const busyTurn = work.turns.find((t) => UNFINISHED.has(t.status) && !t.rewound) ?? null;
+  const lastDone = [...work.turns].reverse().find((t) => !t.rewound && t.summary?.files);
+  const changed = useMemo(() => new Set((lastDone?.summary?.files ?? []).map((f) => f.path)), [lastDone]);
+
+  const models = useQuery({ queryKey: ["projects", "models"], queryFn: modelsApi.available, staleTime: 60_000 });
+  // Only plain chat models the person may use: the same list the chat picker is given.
+  const usable = (models.data ?? []).filter((m) => !m.is_custom && !m.supports_image_output);
+  const modelKey = project.model ? `${project.model.provider_id}|${project.model.model_id}` : "";
+
+  const refreshProject = () => void qc.invalidateQueries({ queryKey: ["projects", "one", project.id] });
+  const setModel = useMutation({
+    mutationFn: (key: string) => {
+      const [provider_id, ...rest] = key.split("|");
+      return projectsApi.update(project.id, { model: { provider_id, model_id: rest.join("|") } });
+    },
+    onSuccess: refreshProject,
+    onError: (e) => toast.error(apiErrorMessage(e, "That model couldn't be chosen. Try again.")),
+  });
+  const saveCheck = useMutation({
+    mutationFn: () => projectsApi.update(project.id, { check_command: check.trim() }),
+    onSuccess: refreshProject,
+    onError: (e) => toast.error(apiErrorMessage(e, "The check command couldn't be saved. Try again.")),
+  });
+
+  const ask = useMutation({
+    mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim() }),
+    onMutate: () => setError(null),
+    onSuccess: () => setPrompt(""),
+    onError: (e) => setError(apiErrorMessage(e, "That couldn't be started. Try again.")),
+  });
+  const stop = useMutation({ mutationFn: (turnId: string) => projectsApi.stop(turnId), onError: (e) => setError(apiErrorMessage(e, "It couldn't be stopped. Try again.")) });
+  const carryOn = useMutation({
+    mutationFn: (turnId: string) => projectsApi.carryOn(turnId),
+    onMutate: () => setError(null),
+    onError: (e) => setError(apiErrorMessage(e, "It couldn't be carried on. Try again.")),
+  });
+  const raise = useMutation({
+    mutationFn: ({ gate, micros }: { gate: Gate; micros: number }) => projectsApi.answerGate(gate.id, { approve: true, budget_micros: micros }),
+    onMutate: () => setError(null),
+    onSuccess: refreshProject,
+    onError: (e) => setError(apiErrorMessage(e, "The budget couldn't be raised. Try again.")),
+  });
+
+  // ---- history and rewind
+  const ended = work.turns.filter((t) => !UNFINISHED.has(t.status)).length;
+  const rewoundCount = work.turns.filter((t) => t.rewound).length;
+  const history = useQuery({ queryKey: ["projects", "history", project.id, ended, rewoundCount], queryFn: () => projectsApi.history(project.id) });
+  const memory = useQuery({ queryKey: ["projects", "memory", project.id, ended], queryFn: () => projectsApi.memory(project.id) });
+  const afterRewind = () => {
+    void qc.invalidateQueries({ queryKey: ["projects", "history", project.id] });
+    setTree({});
+  };
+  const rewind = useMutation({
+    mutationFn: (turnId: string) => projectsApi.rewind(project.id, turnId),
+    onSuccess: (r) => {
+      afterRewind();
+      toast.success(r.not_restored.length ? `Rewound, but ${r.not_restored.length} files couldn't be put back.` : "The folder is back to how it was before that prompt.");
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "The rewind didn't work. Nothing was changed.")),
+  });
+  const undo = useMutation({
+    mutationFn: () => projectsApi.undoRewind(project.id),
+    onSuccess: () => {
+      afterRewind();
+      toast.success("The rewind was undone.");
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "The rewind couldn't be undone.")),
+  });
+  const askRewind = async (turnId: string, text: string) => {
+    const ok = await confirm({
+      title: "Rewind the folder to before this prompt?",
+      message: `The files go back to how they were just before "${text.slice(0, 80)}". This prompt and the ones after it stay in the history, greyed out. It can't put back anything pushed or published, databases, or files the project ignores. You can undo the rewind until you ask for something new.`,
+      confirmLabel: "Rewind to here",
+      danger: true,
+    });
+    if (ok) rewind.mutate(turnId);
+  };
+  const strike = useMutation({
+    mutationFn: ({ did, struck }: { did: string; struck: boolean }) => projectsApi.strike(project.id, did, struck),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["projects", "memory", project.id] }),
+  });
+
+  // ---- the folder's files, asked of the computer one folder at a time
+  const [tree, setTree] = useState<Record<string, TreeEntry[] | undefined>>({});
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState<Set<string>>(new Set());
+  const [treeError, setTreeError] = useState<string | null>(null);
+  const load = useCallback(
+    async (path: string) => {
+      setLoading((s) => new Set(s).add(path));
+      try {
+        const got = await projectsApi.tree(project.id, path);
+        setTree((t) => ({ ...t, [path]: got.entries }));
+        setTreeError(null);
+      } catch (e) {
+        setTreeError(apiErrorMessage(e, "The files couldn't be read from your computer."));
+      } finally {
+        setLoading((s) => {
+          const next = new Set(s);
+          next.delete(path);
+          return next;
+        });
+      }
+    },
+    [project.id]
+  );
+  // Read again whenever a prompt ends (the folder has changed) and when the computer comes back.
+  useEffect(() => {
+    if (!online) return;
+    void load("");
+    open.forEach((p) => void load(p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, ended, rewoundCount, load]);
+  const toggle = (path: string) => {
+    setOpen((s) => {
+      const next = new Set(s);
+      if (next.has(path)) next.delete(path);
+      else {
+        next.add(path);
+        if (!tree[path]) void load(path);
+      }
+      return next;
+    });
+  };
+  const fileText = useQuery({ queryKey: ["projects", "file", project.id, file, ended], queryFn: () => projectsApi.file(project.id, file ?? ""), enabled: !!file, retry: false });
+  const patch = useQuery({
+    queryKey: ["projects", "patch", diff?.turnId, diff?.path],
+    queryFn: () => projectsApi.patch(diff!.turnId, diff!.path),
+    enabled: !!diff,
+    retry: false,
+  });
+
+  // ---- keep the newest step in view while the person is at the bottom
+  const bottom = useRef<HTMLDivElement | null>(null);
+  const atBottom = useRef(true);
+  useEffect(() => {
+    const el = bottom.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => (atBottom.current = entry.isIntersecting), { rootMargin: "160px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const stepCount = work.turns.reduce((n, t) => n + (work.steps[t.id]?.length ?? 0), 0);
+  const liveSize = Object.values(work.output).reduce((n, s) => n + s.length, 0) + Object.values(work.writing).reduce((n, s) => n + s.length, 0);
+  useEffect(() => {
+    if (atBottom.current && tab === "chat") bottom.current?.scrollIntoView({ block: "end" });
+  }, [stepCount, liveSize, work.turns.length, tab]);
+
+  const cantAsk = !project.model ? "Choose a model first." : null;
+  const canSend = !!prompt.trim() && !!project.model && online && !busyTurn && !ask.isPending;
+  const send = () => {
+    if (canSend) ask.mutate();
+  };
+
+  const chat = (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex flex-1 flex-col gap-8 px-3 py-4 md:px-5" data-testid="conversation">
+        {!work.connected && work.turns.length === 0 && !work.gone && <Skeleton className="h-24 rounded-2xl" />}
+        {work.gone && <p className="text-sm text-[var(--text)]">This conversation isn't here any more.</p>}
+        {work.connected && work.turns.length === 0 && (
+          <div className="mx-auto max-w-md py-10 text-center">
+            <p className="text-base font-semibold text-[var(--text)]">Ask for something to be done in {project.folder.name}</p>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              The AI reads and changes files in that folder and runs commands in its work room on {computerName ?? "your computer"}. You see each step as it
+              happens, and you can stop it at any time.
+            </p>
+          </div>
+        )}
+        {work.turns.map((t) => (
+          <TurnView
+            key={t.id}
+            turn={t}
+            steps={work.steps[t.id] ?? []}
+            output={work.output}
+            writing={work.writing[t.id]}
+            gate={work.gates.find((g) => g.turn_id === t.id && g.status === "pending") ?? null}
+            online={online}
+            computerName={computerName}
+            budgetMicros={budget}
+            spentMicros={spent}
+            busy={stop.isPending || carryOn.isPending || raise.isPending}
+            error={busyTurn?.id === t.id ? error : null}
+            onStop={() => stop.mutate(t.id)}
+            onCarryOn={() => carryOn.mutate(t.id)}
+            onRaise={(gate, micros) => raise.mutate({ gate, micros })}
+            onOpenChange={(path) => setDiff({ turnId: t.id, path })}
+          />
+        ))}
+        <div ref={bottom} aria-hidden className="h-px" />
+      </div>
+
+      <div className="sticky bottom-0 z-10 border-t border-[var(--border)] bg-[var(--bg)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-5">
+        {!online && !busyTurn && (
+          <div className="mb-2">
+            <Away name={computerName} working={false} />
+          </div>
+        )}
+        {!work.connected && work.turns.length > 0 && <p className="mb-2 text-xs text-[var(--text-muted)]">Reconnecting to Promptly…</p>}
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <label htmlFor="proj-prompt" className="sr-only">
+            What do you want done?
+          </label>
+          <textarea
+            id="proj-prompt"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            rows={Math.min(6, Math.max(1, prompt.split("\n").length))}
+            placeholder={busyTurn ? "Working on the last thing you asked…" : "What do you want done?"}
+            disabled={!!busyTurn}
+            className="min-h-[44px] flex-1 resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
+          />
+          <Button type="submit" variant="primary" disabled={!canSend} loading={ask.isPending} aria-label="Send" className="h-11 w-11 shrink-0 !px-0">
+            <ArrowUp className="h-5 w-5" />
+          </Button>
+        </form>
+        {error && !busyTurn && (
+          <p role="alert" className="mt-2 text-sm text-[var(--danger)]">
+            {error}
+          </p>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+          <button type="button" onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="font-medium text-[var(--accent-text,var(--accent))] hover:underline">
+            {project.model ? (usable.find((m) => `${m.provider_id}|${m.model_id}` === modelKey)?.display_name ?? project.model.model_id) : "Choose a model"}
+            {" · "}
+            {project.check_command ? "check set" : "no check"}
+          </button>
+          {cantAsk && <span>{cantAsk}</span>}
+        </div>
+        {showSetup && (
+          <div className="mt-2 grid gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3 sm:grid-cols-2" data-testid="setup">
+            <div>
+              <label htmlFor="proj-model" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                Model
+              </label>
+              <select id="proj-model" value={modelKey} onChange={(e) => e.target.value && setModel.mutate(e.target.value)} className={field} disabled={!!busyTurn}>
+                <option value="">Choose a model</option>
+                {usable.map((m) => (
+                  <option key={`${m.provider_id}|${m.model_id}`} value={`${m.provider_id}|${m.model_id}`}>
+                    {m.display_name} ({m.provider_name})
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">Only models you may use are listed. A model needs a price, or the budget can't be kept.</p>
+            </div>
+            <div>
+              <label htmlFor="proj-check" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                Check command
+              </label>
+              <input
+                id="proj-check"
+                value={check}
+                onChange={(e) => setCheck(e.target.value)}
+                onBlur={() => check.trim() !== (project.check_command ?? "") && saveCheck.mutate()}
+                placeholder="npm test"
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                className={cn(field, "font-mono")}
+              />
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                Promptly runs this itself after each prompt and tells you whether it passed. Leave it empty and work is marked "not checked".
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const files = (
+    <div className="flex min-w-0 flex-col" data-testid="files">
+      <div className="flex items-center justify-between px-3 pt-3">
+        <p className="truncate text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{project.folder.name}</p>
+        <button
+          type="button"
+          onClick={() => {
+            void load("");
+            open.forEach((p) => void load(p));
+          }}
+          disabled={!online}
+          aria-label="Read the files again"
+          title="Read the files again"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] disabled:opacity-40"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {!online ? (
+        <div className="p-3">
+          <Away name={computerName} working={false} />
+        </div>
+      ) : treeError ? (
+        <p role="alert" className="p-3 text-sm text-[var(--text-muted)]">
+          {treeError}
+        </p>
+      ) : (
+        <FileTree byFolder={tree} open={open} loading={loading} changed={changed} selected={file} onToggle={toggle} onOpen={setFile} />
+      )}
+      <p className="px-3 pb-3 text-xs text-[var(--text-muted)]">Read from your computer, to look at only. A dot marks what the last prompt changed.</p>
+    </div>
+  );
+
+  const past = (
+    <div className="flex min-w-0 flex-col gap-5 p-3">
+      {history.data ? (
+        <HistoryList history={history.data} busy={rewind.isPending || undo.isPending} onRewind={(tid, text) => void askRewind(tid, text)} onUndo={() => undo.mutate()} />
+      ) : (
+        <Skeleton className="h-24 rounded-2xl" />
+      )}
+      {memory.data && <MemoryPanel memory={memory.data} onStrike={(did, struck) => strike.mutate({ did, struck })} />}
+    </div>
+  );
+
+  const tabButton = (which: Tab, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === which}
+      onClick={() => setTab(which)}
+      className={cn(
+        "min-h-[40px] flex-1 border-b-2 px-3 text-sm font-medium",
+        tab === which ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+      )}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <>
+      <TopNav
+        title={project.name}
+        subtitle={`${project.folder.name} · ${computerName ?? "no computer"}${online ? "" : " (away)"}`}
+        actions={
+          <Button size="sm" onClick={onNewThread} leftIcon={<Plus className="h-3.5 w-3.5" />}>
+            <span className="hidden sm:inline">New conversation</span>
+            <span className="sm:hidden">New</span>
+          </Button>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 md:px-5">
+          <Link to="/projects" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">
+            <ArrowLeft className="h-4 w-4" /> Projects
+          </Link>
+          {threads.length > 1 && (
+            <select aria-label="Conversation" value={threadId} onChange={(e) => onThread(e.target.value)} className="h-8 max-w-[14rem] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]">
+              {threads.map((t, i) => (
+                <option key={t.id} value={t.id}>
+                  {t.title || `Conversation ${threads.length - i}`}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="ml-auto w-44 max-w-full">
+            <BudgetMeter spentMicros={spent} budgetMicros={budget} />
+          </div>
+        </div>
+        <div role="tablist" aria-label="Project" className="flex border-b border-[var(--border)] lg:hidden">
+          {tabButton("chat", "Chat")}
+          {tabButton("files", "Files")}
+          {tabButton("history", "History")}
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <aside className={cn("w-full shrink-0 lg:block lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden")}>{files}</aside>
+          <div className={cn("min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
+          <aside className={cn("w-full shrink-0 lg:block lg:w-80 lg:border-l lg:border-[var(--border)]", tab === "history" ? "block" : "hidden")}>{past}</aside>
+        </div>
+      </div>
+
+      <Modal open={!!diff} onClose={() => setDiff(null)} title={diff?.path} description="What this prompt changed in the file." widthClass="max-w-3xl">
+        {patch.isLoading ? (
+          <Skeleton className="h-32 rounded-xl" />
+        ) : patch.isError ? (
+          <p className="text-sm text-[var(--text-muted)]">{apiErrorMessage(patch.error, "The differences couldn't be read from your computer.")}</p>
+        ) : (
+          <>
+            <Patch text={patch.data?.patch ?? ""} />
+            {patch.data?.truncated && <p className="mt-2 text-xs text-[var(--text-muted)]">This is long; only the first part is shown.</p>}
+          </>
+        )}
+      </Modal>
+      <Modal open={!!file} onClose={() => setFile(null)} title={file ?? undefined} description="As it is on your computer now. To look at only." widthClass="max-w-3xl">
+        {fileText.isLoading ? (
+          <Skeleton className="h-32 rounded-xl" />
+        ) : fileText.isError ? (
+          <p className="text-sm text-[var(--text-muted)]">{apiErrorMessage(fileText.error, "The file couldn't be read from your computer.")}</p>
+        ) : (
+          <pre data-testid="file-text" className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 font-mono text-[12.5px] leading-relaxed text-[var(--text)]">
+            {fileText.data?.text}
+          </pre>
+        )}
+      </Modal>
+    </>
+  );
+}

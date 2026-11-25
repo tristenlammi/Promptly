@@ -1,0 +1,170 @@
+import type { Step, Turn, TurnState, TurnSummary } from "@/api/projects";
+
+import { money } from "./words";
+
+/**
+ * Turning stored steps into what a person reads. Pure functions, no drawing:
+ * ``work.tsx`` draws what these return.
+ */
+
+export interface Row {
+  key: string;
+  kind: "words" | "note" | "tool" | "command";
+  icon: "read" | "search" | "edit" | "run" | "check" | "note";
+  text: string;
+  /** Show ``text`` as code (a command). */
+  code?: boolean;
+  detail?: string;
+  state: "running" | "ok" | "failed";
+  error?: string;
+  /** A finished command's output, as the computer cut it (start and end). */
+  output?: string;
+  /** For a running command: where its live output is kept. */
+  requestId?: string;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = Record<string, any>;
+
+/** A command's output as kept: the start, a line saying what was left out, the end. */
+export function joinOutput(data: Any): string {
+  const head = typeof data.head === "string" ? data.head : "";
+  const tail = typeof data.tail === "string" ? data.tail : "";
+  const dropped = typeof data.dropped_chars === "number" ? data.dropped_chars : 0;
+  if (!dropped) return head + tail;
+  return `${head}\n[… ${dropped.toLocaleString("en-US")} characters in the middle were left out. The whole output is on your computer …]\n${tail}`;
+}
+
+function toolLine(name: string, args: Any): Pick<Row, "icon" | "text" | "code" | "kind"> {
+  const path = typeof args.path === "string" ? args.path : "";
+  switch (name) {
+    case "read_file":
+      return { kind: "tool", icon: "read", text: `Read ${path}` };
+    case "read_files": {
+      const files = Array.isArray(args.files) ? args.files : [];
+      return { kind: "tool", icon: "read", text: files.length === 1 ? `Read ${files[0]?.path}` : `Read ${files.length} files` };
+    }
+    case "list_files":
+      return { kind: "tool", icon: "read", text: path ? `Listed ${path}` : "Listed the folder" };
+    case "search_files":
+      return { kind: "tool", icon: "search", text: `Searched for "${String(args.query ?? "")}"` };
+    case "write_file":
+      return { kind: "tool", icon: "edit", text: `Wrote ${path}` };
+    case "edit_file":
+      return { kind: "tool", icon: "edit", text: `Changed ${path}` };
+    case "run_command":
+      return { kind: "command", icon: "run", text: String(args.command ?? ""), code: true };
+    case "record_decision":
+      return { kind: "tool", icon: "note", text: `Recorded a decision: ${String(args.text ?? "")}` };
+    case "set_open_work":
+      return { kind: "tool", icon: "note", text: "Updated the list of what is still to do" };
+    default:
+      return { kind: "tool", icon: "note", text: `Tried something that doesn't exist (${name})` };
+  }
+}
+
+/** A prompt's steps as the rows a person reads, in order. */
+export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
+  const results = new Map<string, Any>();
+  const checkResults: Any[] = [];
+  for (const s of steps) {
+    if (s.kind === "result" && s.request_id) results.set(s.request_id, s.payload);
+    if (s.kind === "check_result") checkResults.push(s.payload);
+  }
+  const live = turn.status === "running";
+  const rows: Row[] = [];
+  let checks = 0;
+  for (const s of steps) {
+    const p = s.payload;
+    const key = `${s.seq}`;
+    if (s.kind === "model") {
+      if (typeof p.text === "string" && p.text.trim()) rows.push({ key, kind: "words", icon: "note", text: p.text.trim(), state: "ok" });
+    } else if (s.kind === "tool") {
+      const line = toolLine(String(p.name), (p.args ?? {}) as Any);
+      const r = s.request_id ? results.get(s.request_id) : undefined;
+      const row: Row = { key, ...line, state: r ? (r.ok ? "ok" : "failed") : live ? "running" : "failed", requestId: s.request_id ?? undefined };
+      if (!r && !live) row.detail = "not finished";
+      if (r && !r.ok) row.error = r.code === "cancelled" ? "Stopped." : String(r.error ?? "It didn't work.");
+      if (r && r.ok && line.kind === "command") {
+        const d = (r.data ?? {}) as Any;
+        row.output = joinOutput(d);
+        row.detail = d.timed_out ? "ran out of time" : `exit ${d.exit}`;
+        if (d.timed_out || d.exit !== 0) row.state = "failed";
+      }
+      rows.push(row);
+    } else if (s.kind === "check") {
+      const r = checkResults[checks++];
+      rows.push({
+        key,
+        kind: "command",
+        icon: "check",
+        text: `Promptly's check: ${String(p.command)}`,
+        state: r ? (r.passed ? "ok" : "failed") : live ? "running" : "failed",
+        detail: r ? (r.passed ? "passed" : r.timed_out ? "ran out of time" : `did not pass (exit ${r.exit ?? "unknown"})`) : live ? undefined : "not finished",
+        output: r ? String(r.tail ?? "") : undefined,
+        requestId: s.request_id ?? undefined,
+      });
+    } else if (s.kind === "note") {
+      rows.push({ key, kind: "note", icon: "note", text: String(p.text ?? ""), state: "ok" });
+    } else if (s.kind === "checkpoint" && p.label === "before") {
+      rows.push({ key, kind: "note", icon: "note", text: "Saved the folder as it was, so this work can be taken back.", state: "ok" });
+    }
+  }
+  return rows;
+}
+
+export function stateTone(state: TurnState): "good" | "bad" | "plain" | "warn" {
+  return state === "checked" ? "good" : state === "check_failed" || state === "failed" ? "bad" : state === "not_checked" ? "warn" : "plain";
+}
+
+/** The one claim about a finished prompt, in plain words. Decided by code on the server. */
+export function headline(s: Pick<TurnSummary, "state" | "check">): { title: string; body: string } {
+  switch (s.state) {
+    case "checked":
+      return { title: "Checked: the check passed", body: "Promptly ran the project's check itself after the last change, and it passed." };
+    case "check_failed":
+      return s.check?.passed
+        ? { title: "Not checked", body: "The check passed, but the folder changed afterwards, so it says nothing about how the folder is now." }
+        : { title: "The check did not pass", body: "Promptly ran the project's check itself after the work, and it did not pass. Treat this work as unfinished." };
+    case "not_checked":
+      return { title: "Not checked", body: "No check command is set, so nothing was run to show this work is right. Whatever the AI says below is its own account." };
+    case "stopped":
+      return { title: "Stopped", body: "You stopped this before it finished. What was done up to then is in the folder." };
+    default:
+      return { title: "Didn't finish", body: "This stopped before the work was finished." };
+  }
+}
+
+/** "6 steps · 2 files written · 1 command · 1,240 tokens · $0.03 · model". */
+export function tally(s: TurnSummary, turn: Pick<Turn, "model">): string {
+  const parts: string[] = [];
+  const c = s.counts;
+  if (c) {
+    parts.push(`${c.model_calls} step${c.model_calls === 1 ? "" : "s"}`);
+    if (c.edits) parts.push(`${c.edits} edit${c.edits === 1 ? "" : "s"}`);
+    if (c.commands) parts.push(`${c.commands} command${c.commands === 1 ? "" : "s"}`);
+  }
+  if (s.tokens) parts.push(`${(s.tokens.input + s.tokens.output).toLocaleString("en-US")} tokens`);
+  if (typeof s.cost_micros === "number") parts.push(s.cost_micros > 0 ? money(s.cost_micros) : "$0.00");
+  const model = s.model ?? turn.model?.model_id;
+  if (model) parts.push(model);
+  return parts.join(" · ");
+}
+
+export function pausedWords(turn: Pick<Turn, "status" | "pause_reason">): string {
+  if (turn.status === "interrupted") {
+    return turn.pause_reason === "resume_limit"
+      ? "The server restarted during this work more than twice, so it won't start again by itself."
+      : "The server restarted while this was being worked on. It carries on by itself once your computer is connected.";
+  }
+  switch (turn.pause_reason) {
+    case "budget":
+      return "The project's budget is used up.";
+    case "steps":
+      return "This has taken a lot of steps without finishing, so it paused to ask before spending more.";
+    case "limit":
+      return "Your account's AI limit was reached, so this is paused.";
+    default:
+      return "This is paused.";
+  }
+}

@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { ProjectPage } from "./ProjectPage";
 import { ComputerList, ConnectForm, NewProjectForm, NotAvailable, ProjectList, type NewProjectDraft } from "./views";
 import { dollarsToMicros, nameFromFolder, tidyCode } from "./words";
 
@@ -20,8 +21,9 @@ import { dollarsToMicros, nameFromFolder, tidyCode } from "./words";
  *
  * Here so far: your projects, connecting a computer (it shows a code, you
  * type it here and allow it), and making a project (computer, folder chosen
- * on that computer, name, and a budget, which is needed). Working in a
- * project (the chat, the agents, what changed) is not built yet.
+ * on that computer, name, and a budget, which is needed), and working in
+ * one (``ProjectPage``): the conversation with the agent, its steps live,
+ * the check, what changed, the budget, and rewind.
  *
  * Admin accounts only for now, and only once an admin has turned it on: the
  * server decides (``/api/projects/available``), and everyone else sees
@@ -75,6 +77,8 @@ export function ProjectsApp() {
       <Route index element={<ListPage />} />
       <Route path="connect" element={<ConnectPage />} />
       <Route path="new" element={<NewProjectPage />} />
+      <Route path="p/:id" element={<ProjectPage />} />
+      <Route path="p/:id/:threadId" element={<ProjectPage />} />
       <Route path="*" element={<Navigate to="/projects" replace />} />
     </Routes>
   );
@@ -253,7 +257,7 @@ function NewProjectPage() {
     onSuccess: (made) => {
       void qc.invalidateQueries({ queryKey: LIST });
       toast.success(`${made.name} is ready.`);
-      go("/projects");
+      go(`/projects/p/${made.id}`);
     },
     onError: (e) => setError(apiErrorMessage(e, "The project couldn't be made. Try again.")),
   });
