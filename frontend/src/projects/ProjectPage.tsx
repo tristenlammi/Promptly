@@ -271,8 +271,8 @@ function Inside({
   };
 
   const chat = (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex flex-1 flex-col gap-8 px-3 py-4 md:px-5" data-testid="conversation">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-3 py-4 md:px-5" data-testid="conversation">
         {!work.connected && work.turns.length === 0 && !work.gone && <Skeleton className="h-24 rounded-2xl" />}
         {work.gone && <p className="text-sm text-[var(--text)]">This conversation isn't here any more.</p>}
         {work.connected && work.turns.length === 0 && (
@@ -307,7 +307,7 @@ function Inside({
         <div ref={bottom} aria-hidden className="h-px" />
       </div>
 
-      <div className="sticky bottom-0 z-10 border-t border-[var(--border)] bg-[var(--bg)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-5">
+      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-5">
         {!online && !busyTurn && (
           <div className="mb-2">
             <Away name={computerName} working={false} />
@@ -468,8 +468,8 @@ function Inside({
           </Button>
         }
       />
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 md:px-5">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 md:px-5">
           <Link to="/projects" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">
             <ArrowLeft className="h-4 w-4" /> Projects
           </Link>
@@ -486,15 +486,15 @@ function Inside({
             <BudgetMeter spentMicros={spent} budgetMicros={budget} />
           </div>
         </div>
-        <div role="tablist" aria-label="Project" className="flex border-b border-[var(--border)] lg:hidden">
+        <div role="tablist" aria-label="Project" className="flex shrink-0 border-b border-[var(--border)] lg:hidden">
           {tabButton("chat", "Chat")}
           {tabButton("files", "Files")}
           {tabButton("history", "History")}
         </div>
         <div className="flex min-h-0 flex-1">
-          <aside className={cn("w-full shrink-0 lg:block lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden")}>{files}</aside>
-          <div className={cn("min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
-          <aside className={cn("w-full shrink-0 lg:block lg:w-80 lg:border-l lg:border-[var(--border)]", tab === "history" ? "block" : "hidden")}>{past}</aside>
+          <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden")}>{files}</aside>
+          <div className={cn("min-h-0 min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
+          <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-80 lg:border-l lg:border-[var(--border)]", tab === "history" ? "block" : "hidden")}>{past}</aside>
         </div>
       </div>
 

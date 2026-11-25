@@ -187,6 +187,9 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
 
     // On a phone: three tabs, nothing wider than the screen.
     await dana.setViewportSize({ width: 390, height: 800 });
+    await dana.reload(); // the app chooses its phone layout when it loads
+    await expect(dana.getByTestId("turn")).toHaveCount(2);
+    await expect(dana.getByTestId("turn").first().getByTestId("summary")).toBeVisible();
     await expect(dana.getByRole("tab", { name: "Chat" })).toBeVisible();
     expect(await dana.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await shot(dana, "09-phone-chat");
