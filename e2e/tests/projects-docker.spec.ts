@@ -246,6 +246,12 @@ test("a Docker project: the offer and its trade-off, services, a picture put in 
     expect(pc.asked.some((m) => m.op === "fs.write" && m.args?.path === "assets/logo.png")).toBe(false);
     // On the page: the chip says where it was put, the log says it was, and it is one of this request's changes.
     await expect(second.getByTestId("sent-attachment").filter({ hasText: "logo.png" })).toContainText("put in the project at assets/logo.png");
+    // (The step-by-step log is folded into one "N steps" line: open it to read it.)
+    for (let i = 0; i < 12; i++) {
+      const closed = second.locator('[data-testid="steps-toggle"][aria-expanded="false"]');
+      if ((await closed.count()) === 0) break;
+      await closed.first().click();
+    }
     await expect(second).toContainText("Put logo.png in the project at assets/logo.png.");
     await expect(second.getByTestId("changes")).toContainText("assets/logo.png");
     await expect(second.getByTestId("chip-putting")).toHaveCount(0);
