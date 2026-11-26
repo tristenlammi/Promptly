@@ -514,6 +514,8 @@ export function PreviewPane({
       const what = (e.data as { promptlyPreview?: string } | null)?.promptlyPreview;
       if (what === "closed") void qc.invalidateQueries({ queryKey: key });
       else if (what === "cookie" || what === "ticket") {
+        // The app's own page could say this too: it only ever costs it its own address, a few times over.
+        if (retries.current >= 5) return;
         const soon = Date.now() - entered.current < 20_000;
         if (what === "cookie" && soon && retries.current >= 1) {
           frameBlocked = true;
