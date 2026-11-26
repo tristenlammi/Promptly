@@ -326,7 +326,10 @@ previews a wildcard address:
 
 1. **DNS:** one wildcard record that goes to the same place as Promptly, for
    example `*.preview.example.org  CNAME  promptly.example.org`. Safest is a
-   domain you use for nothing else.
+   domain you use for nothing else. A name under Promptly's own domain works
+   too, and an app's cookies then work fully inside Promptly's page, but a
+   script in a previewed app could set cookies for that whole domain: preview
+   only code you trust there.
 2. **Certificate:** one wildcard certificate for `*.preview.example.org`. A
    wildcard covers one level only: `*.example.org` does not cover
    `a.preview.example.org`. Let's Encrypt issues wildcards with a DNS
@@ -351,6 +354,12 @@ only an address: a preview opens from Promptly, for the project's owner, and
 stops working when the preview is stopped. Phones on your home network that
 reach Promptly by a number (`http://192.168.1.20:8087`) show the boxed preview
 unless they use the HTTPS address.
+
+One limit is the browser's own: when the preview address is on a different
+domain from Promptly (always so on localhost), a cookie that a script in the
+app sets is kept inside Promptly's page only if it says `SameSite=None;
+Secure`. Cookies the app's server sets (how sign-ins usually work) are
+adjusted on the way and do work, and **Open in a new tab** has no such limit.
 
 ## Privacy
 
