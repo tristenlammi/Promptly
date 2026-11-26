@@ -296,10 +296,12 @@ async def _step_locked(run: Run, kind: str, payload: dict[str, Any], request_id:
     from app.database import SessionLocal
 
     async with SessionLocal() as db:
-        row = ProjStep(turn_id=run.turn_id, agent_id=run.agent_id, seq=run.seq + 1, kind=kind, request_id=request_id, payload=payload)
+        row = ProjStep(turn_id=run.turn_id, agent_id=run.agent_id, seq=run.seq + 1, kind=kind, request_id=request_id, payload=dict(payload))
         db.add(row)
         if also is not None:
             await also(db)
+            # ``also`` may fill the payload in after writing rows of its own: what is stored is how it ends up.
+            row.payload = dict(payload)
         await db.commit()
         await db.refresh(row)
         out = step_out(row)

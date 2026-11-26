@@ -61,6 +61,9 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("GET", "/{p}/check-suggestions", None, 200, "object"),
     ("PATCH", "/{p}/decisions/{d}", {"struck": True}, 200, "object"),
     ("GET", "/{p}/gates", None, 200, "object"),
+    # Decisions the AI asked for (tests/test_projects_decisions.py answers real ones). No such decision here: the owner's own 404.
+    ("GET", "/{p}/asks", None, 200, "object"),
+    ("POST", "/{p}/asks/answer", {"answers": [{"id": "00000000-0000-4000-8000-000000000002", "option": 0}]}, 404, "object"),
     ("GET", "/{p}/history", None, 200, "object"),
     # No model is chosen for the project yet, so the owner is told to choose one (and nothing starts).
     ("POST", "/threads/{t}/turns", {"prompt": "Tidy the readme"}, 422, "object"),
@@ -370,7 +373,7 @@ def test_no_admin_code_reads_the_projects_tables():
             continue
         for word in (
             "app.projects", "proj_projects", "proj_threads", "proj_turns", "proj_steps", "proj_runners", "ProjProject", "project_id",
-            "proj_gates", "proj_decisions", "proj_work", "proj_rewinds",
+            "proj_gates", "proj_decisions", "proj_work", "proj_rewinds", "proj_asks", "ProjAsk",
         ):  # fmt: skip
             assert word not in src, f"{path.name} mentions {word}"
 
@@ -391,5 +394,5 @@ async def test_it_all_goes_when_the_account_goes(user, client, db):
     await FakeRunner("Laptop").ask_to_pair(client)
     await db.execute(text("delete from users where id = :id"), {"id": other.id})
     await db.commit()
-    for table in ("proj_runners", "proj_projects", "proj_threads", "proj_turns", "proj_steps", "proj_gates", "proj_decisions", "proj_work", "proj_rewinds"):
+    for table in ("proj_runners", "proj_projects", "proj_threads", "proj_turns", "proj_steps", "proj_gates", "proj_decisions", "proj_work", "proj_rewinds", "proj_asks"):
         assert (await db.execute(text(f"select count(*) from {table}"))).scalar() == 0, table

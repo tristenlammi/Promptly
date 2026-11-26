@@ -176,7 +176,7 @@ async def test_a_prompt_is_worked_through_and_every_step_is_kept(user, client, d
     assert s["tokens"] == {"input": 700, "output": 110}
     # The model was offered the Projects tools and nothing else.
     offered = {tool["function"]["name"] for tool in model.asked[0]["tools"]}
-    assert offered == {"read_file", "read_files", "list_files", "search_files", "write_file", "edit_file", "run_command", "record_decision", "set_open_work"}
+    assert offered == {"read_file", "read_files", "list_files", "search_files", "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner"}
     # What it read came back to it as a tool result, after its own call.
     second = model.asked[1]["messages"]
     assert [m["role"] for m in second] == ["user", "assistant", "tool"]

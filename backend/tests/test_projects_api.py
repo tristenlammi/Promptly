@@ -45,7 +45,7 @@ async def test_a_project_needs_a_budget(user, client, db):
     assert r.status_code == 201, r.text
     made = r.json()
     assert (made["name"], made["budget_micros"], made["spent_micros"], made["network_mode"]) == ("Shop site", 20_000_000, 0, "open")
-    assert made["folder"] == {"id": folder["id"], "name": "shop-site"}
+    assert made["folder"] == {"id": folder["id"], "name": "shop-site", "path": None}
     assert made["computer"]["id"] == pc.runner_id and made["computer"]["online"] is True and made["model"] is None
     # The database itself won't hold a project without one.
     from sqlalchemy import text
@@ -446,7 +446,7 @@ async def test_a_project_whose_computer_is_gone_can_be_moved_to_another(user, cl
     assert r.status_code == 200, r.text
     moved = r.json()
     assert moved["id"] == proj["id"] and moved["computer"]["id"] == new.runner_id and moved["computer"]["online"] is True
-    assert moved["folder"] == {"id": fid, "name": "shop-site"} and moved["budget_micros"] == 7_000_000
+    assert moved["folder"] == {"id": fid, "name": "shop-site", "path": None} and moved["budget_micros"] == 7_000_000
     # Its conversations came along, and the folder can be read on the new computer.
     assert [t["id"] for t in (await client.get(f"{P}/{proj['id']}/threads", headers=hdr(user))).json()["threads"]] == [thread["id"]]
     assert (await client.get(f"{P}/{proj['id']}/status", headers=hdr(user))).json()["folder_known"] is True

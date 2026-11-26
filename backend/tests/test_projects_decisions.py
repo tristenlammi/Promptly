@@ -139,7 +139,7 @@ async def test_two_decisions_one_job_waits_one_goes_on_then_the_answers_start_th
     # Waiting spends nothing: no model is asked anything while it waits.
     calls = len(model.asked)
     await asyncio.sleep(0.3)
-    assert len(model.asked) == calls == 4
+    assert len(model.asked) == calls and len(model.of(LEAD)) == 4
     # The owner's devices were told: once when the decisions opened, once when the work stopped to wait.
     assert [p[0] for p in pushes] == ["Shop site: 2 decisions are waiting for you", "Shop site is waiting on you"]
     # Continue does not get past an unanswered decision.
@@ -204,7 +204,7 @@ async def test_a_decision_that_blocks_everything_starts_no_job_and_waiting_on_jo
     assert t["status"] == "done"
     # The wait that was cut short was answered (with the owner's answer following it), then one more model call closed it.
     assert len(model.of(LEAD)) == calls + 1
-    assert "the owner chose \"Yes\"" in json.dumps(model.of(LEAD)[-1]["messages"])
+    assert "the owner chose \"Yes\"" in " ".join(str(m.get("content")) for m in model.of(LEAD)[-1]["messages"])
 
 
 async def test_a_subagent_cannot_ask_the_owner_and_at_most_six_decisions_are_open(user, client, db, provider, monkeypatch, pushes):
@@ -286,7 +286,7 @@ async def test_alone_a_decision_that_blocks_everything_pauses_at_once_and_nothin
     await _answer(client, user, proj, {"id": asked[0]["id"], "option": 1})
     t = await _settled(client, user, turn["id"], statuses=("done", "failed", "stopped", "paused"))
     assert t["status"] == "done" and _files(pc, proj)["a.txt"] == "kept\n"
-    assert "the owner chose \"Keep\"" in json.dumps(model.asked[1]["messages"])
+    assert "the owner chose \"Keep\"" in " ".join(str(m.get("content")) for m in model.asked[1]["messages"])
     assert [s["payload"]["code"] for s in t["steps"] if s["kind"] == "note" and s["payload"]["code"].startswith("resumed")] == ["resumed_decision"]
     assert [p[0] for p in pushes] == ["Shop site: a decision is waiting for you", "Shop site is waiting on you"]
 
