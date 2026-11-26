@@ -4,6 +4,12 @@
 // checkpoints that are copies of it, and "commands" that print what the test
 // says they print. No disk, no real command. The same behaviour as the
 // backend tests' stand-in (backend/tests/projects_fake.py), in less.
+//
+// It also plays a computer that can (or can't) make Docker sandboxes
+// (``hello.engine.docker``, ``sandbox.ensure``'s ``docker``, ``preview.services``)
+// and takes any file in pieces (``fs.put_begin`` / ``put_chunk`` / ``put_end`` /
+// ``put_abort``), as docs/projects-runner-contract.md says; ``old = true`` makes
+// it an older Promptly Desktop that knows none of that.
 import crypto from "node:crypto";
 
 import { BASE_URL } from "./stack";
@@ -21,6 +27,17 @@ export type Script = {
   hold?: boolean;
   writes?: Files;
 };
+
+/** One compose service, as ``preview.services`` lists it. */
+export type ServiceRow = { service: string; name: string; state: string; health: string; ports: { published: number; target: number; protocol: "tcp" | "udp" }[] };
+/** A file on its way into the folder in pieces (``fs.put_*``). */
+type Put = { id: string; where: string; files: Files; path: string; temp: string; size: number; sha256: string; got: Buffer[]; received: number; next: number; last: string | null; heard: number };
+
+/** The most one put may carry, the most one piece may, how many may be open in one sandbox, and how long one may be silent. */
+export const PUT_MAX_BYTES = 20 * 1024 * 1024;
+export const PUT_CHUNK_BYTES = 262_144;
+const PUT_MAX_OPEN = 4;
+const PUT_IDLE_MS = 60_000;
 
 const sha = (text: string) => crypto.createHash("sha256").update(text).digest("hex");
 const tree = (files: Files) => sha(Object.keys(files).sort().map((p) => `${p}\0${files[p]}\0`).join(""));
@@ -67,6 +84,47 @@ export class FakeRunner {
   /** Where the folder is on this computer, as a newer app says it (``path`` in ``folders``). null: an older app, which says none. */
   folderPath: string | null = null;
 
+  // ---- Docker projects and putting any file (the contract's two 2026-11-26 additions)
+  /** An older Promptly Desktop: no ``docker`` in ``hello`` or in ``sandbox.ensure``'s answer, and ``unknown_op`` for ``preview.services`` and the put ops. */
+  old = false;
+  /** ``hello.engine.docker``: whether this computer says it can make Docker sandboxes. null: it doesn't say. Read when it dials in (``up``). */
+  docker: { available: boolean; reason: string } | null = { available: true, reason: "" };
+  /** Why a Docker sandbox can't be made here, in plain words ("Sysbox is not installed"). null: it can. */
+  dockerUnavailable: string | null = null;
+  /** Every ``sandbox.ensure``'s args, in order: a spec asserts the ``docker`` flag was carried. */
+  readonly ensures: Record<string, unknown>[] = [];
+  /** The kind of sandbox the folder has, as last said by ``sandbox.ensure`` (true: a Docker project), and whether one has started. */
+  dockerKind = false;
+  private started = false;
+  /** The compose services ``preview.services`` lists for a Docker project. null: no compose file in the folder. */
+  services: ServiceRow[] | null = [];
+  /** What the Docker inside said when there is no compose file (``note``). */
+  servicesNote: string | null = null;
+  /** Puts that are open, by id; and every file that arrived whole, in order. */
+  private puts: Record<string, Put> = {};
+  readonly putFiles: { path: string; bytes: number; sha256: string; sandbox: string; pieces: number }[] = [];
+  private putPieces: Record<string, number> = {};
+
+  /** A file in the folder as bytes (one that was put in pieces is kept byte for byte). */
+  bytes(path: string, files: Files = this.files): Buffer | null {
+    return path in files ? Buffer.from(files[path], "latin1") : null;
+  }
+
+  private dockerRefusal(): string {
+    return `Docker isn't available on this computer's sandbox engine: ${this.dockerUnavailable}. Projects that don't use Docker still work.`;
+  }
+
+  /** Puts nothing was heard of for a minute are closed, and their temporary file (that one file) removed. */
+  private expirePuts() {
+    const now = Date.now();
+    for (const put of Object.values(this.puts)) if (now - put.heard > PUT_IDLE_MS) this.dropPut(put);
+  }
+
+  private dropPut(put: Put) {
+    delete put.files[put.temp];
+    delete this.puts[put.id];
+  }
+
   constructor(readonly name: string, readonly folderName: string, files: Files) {
     this.files = { ...files };
   }
@@ -106,7 +164,15 @@ export class FakeRunner {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("the stand-in computer was never welcomed")), 15_000);
       ws.addEventListener("open", () =>
-        this.send({ t: "hello", runner: this.runnerId, key: this.token, v: "e2e", proto: 2, os: "windows", engine: { kind: "own", version: "e2e", wall: {} } }),
+        this.send({
+          t: "hello",
+          runner: this.runnerId,
+          key: this.token,
+          v: "e2e",
+          proto: 2,
+          os: "windows",
+          engine: { kind: "own", version: "e2e", wall: {}, ...(this.old || !this.docker ? {} : { docker: this.docker }) },
+        }),
       );
       ws.addEventListener("error", () => reject(new Error("the stand-in computer couldn't reach the runner socket")));
       ws.addEventListener("message", (ev) => {
@@ -256,7 +322,41 @@ export class FakeRunner {
       return;
     }
     if (m.folder !== this.folderId) return no("No such folder on this computer.", "no_folder");
-    if (op === "sandbox.ensure") return this.failEnsure ? no(this.failEnsure, "engine") : ok({ sandbox: "sandbox_e2e", status: "ready" });
+    if (op === "sandbox.ensure") {
+      this.ensures.push({ ...args });
+      if (this.old) return this.failEnsure ? no(this.failEnsure, "engine") : ok({ sandbox: "sandbox_e2e", status: "ready" });
+      if (!(args.docker === undefined || args.docker === null || typeof args.docker === "boolean")) return no("That isn't something this computer can be asked.", "refused");
+      const kind = args.docker === true;
+      // The other kind than last time: the sandbox is made again, and what was open in the old one is gone.
+      if (kind !== this.dockerKind) {
+        for (const put of Object.values(this.puts)) if (put.where === "own") this.dropPut(put);
+        this.started = false;
+      }
+      this.dockerKind = kind;
+      if (this.failEnsure) return no(this.failEnsure, "engine");
+      // Never a plain sandbox given quietly instead: the project stays written down as a Docker project.
+      if (kind && this.dockerUnavailable) return no(this.dockerRefusal(), "docker_unavailable");
+      this.started = true;
+      return ok({ sandbox: "sandbox_e2e", status: "ready", docker: { ready: kind, version: kind ? "27.3.1" : "" } });
+    }
+    // The compose services of a Docker project and the ports they publish. Not kept: answered once.
+    if (op === "preview.services") {
+      const say = (frame: Record<string, unknown>) => this.send({ t: "res", id, ...frame });
+      if (this.old) return say({ ok: false, error: "This computer doesn't know how to do that.", code: "unknown_op" });
+      if ((m.sandbox ?? "").startsWith("sandbox_c_")) return say({ ok: false, error: "A copy has no preview.", code: "no_sandbox" });
+      const dir = args.dir === undefined || args.dir === null ? "" : String(args.dir);
+      if (bad(dir)) return say({ ok: false, error: "That is outside the folder.", code: "outside" });
+      if (dir.length > 200 || !/^[A-Za-z0-9._\-/]*$/.test(dir) || dir.split("/").some((part) => part.startsWith("-"))) return say({ ok: false, error: "That folder's name can't be used here.", code: "refused" });
+      if (!this.dockerKind || !this.started) return say({ ok: true, data: { docker: false, compose: false, services: [] } });
+      if (this.services === null) return say({ ok: true, data: { docker: true, compose: false, services: [], ...(this.servicesNote ? { note: this.servicesNote.slice(0, 300) } : {}) } });
+      return say({ ok: true, data: { docker: true, compose: true, services: [...this.services].sort((a, b) => a.service.localeCompare(b.service)).slice(0, 100) } });
+    }
+    // A Docker project where Docker can't be had: every op that needs its sandbox says so, until it is made a plain project.
+    const needsSandbox = op.startsWith("fs.") || op === "proc.run" || op === "check.run" || op === "copy.create";
+    if (!this.old && this.dockerKind && this.dockerUnavailable && needsSandbox) {
+      const refusal = { t: "res", id, ok: false, error: this.dockerRefusal(), code: "docker_unavailable" };
+      return op === "fs.put_chunk" ? this.send(refusal) : this.emit(id, refusal);
+    }
     // Copies and landing (the contract's "Additions (2026-11-26, copies and landing)"): host ops.
     if (op === "copy.create") {
       const cp = this.checkpoints[String(args.from)];
@@ -310,6 +410,75 @@ export class FakeRunner {
       const mine = this.copies[String(m.sandbox).slice("sandbox_c_".length)];
       if (!mine) return no("That copy's sandbox is gone.", "sandbox_gone");
       files = mine.files;
+    }
+    // Putting any file in the folder, in pieces (the contract's "Additions (2026-11-26, putting any file in the project)").
+    if (op.startsWith("fs.put_")) {
+      // A piece is not kept in the outbox: it is answered once, and the same piece twice is taken once.
+      const piece = op === "fs.put_chunk";
+      const yes = (data: unknown) => (piece ? this.send({ t: "res", id, ok: true, data }) : ok(data));
+      const nope = (error: string, code: string) => (piece ? this.send({ t: "res", id, ok: false, error, code }) : no(error, code));
+      if (this.old) return nope("This computer doesn't know how to do that.", "unknown_op");
+      const where = (m.sandbox ?? "").startsWith("sandbox_c_") ? String(m.sandbox) : "own";
+      this.expirePuts();
+      if (op === "fs.put_begin") {
+        const size = args.size;
+        if (typeof size !== "number" || !Number.isInteger(size) || size < 0) return nope("The file's size is missing.", "refused");
+        if (size > PUT_MAX_BYTES) return nope("That file is over 20 MB, which is the most that can be put in the project.", "too_large");
+        if (typeof args.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(args.sha256)) return nope("The file's checksum is missing.", "refused");
+        if (!path || bad(path)) return nope("That is outside the folder.", "outside");
+        if (path === ".git" || path.startsWith(".git/")) return nope("The project's .git folder can't be changed from here.", "protected");
+        if (Object.keys(files).some((p) => p.startsWith(path + "/"))) return nope("That is a folder, not a file.", "not_found");
+        const open = Object.values(this.puts).filter((p) => p.where === where);
+        if (open.length >= PUT_MAX_OPEN || open.some((p) => p.path === path)) return nope("Too many files are being put in this sandbox at once. Try again in a moment.", "busy");
+        const pid = "put_" + crypto.randomBytes(12).toString("hex");
+        const temp = `${path}.promptly-put-${crypto.randomBytes(4).toString("hex")}.part`;
+        files[temp] = "";
+        this.puts[pid] = { id: pid, where, files, path, temp, size, sha256: args.sha256, got: [], received: 0, next: 1, last: null, heard: Date.now() };
+        this.putPieces[pid] = 0;
+        return yes({ put: pid, chunk_bytes: PUT_CHUNK_BYTES });
+      }
+      const put = this.puts[String(args.put ?? "")];
+      if (op === "fs.put_abort") {
+        if (put) this.dropPut(put);
+        return yes({ aborted: !!put });
+      }
+      if (!put || put.where !== where) return nope("That file isn't being put any more. Start it again.", "no_put");
+      put.heard = Date.now();
+      if (op === "fs.put_chunk") {
+        const data = args.data;
+        if (typeof args.seq !== "number" || !Number.isInteger(args.seq) || typeof data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length % 4 !== 0) {
+          return nope("That piece couldn't be read.", "refused");
+        }
+        const buf = Buffer.from(data, "base64");
+        if (buf.length > PUT_CHUNK_BYTES) return nope("That piece is over 256 KB.", "too_large");
+        // The piece just taken, sent again byte for byte (its answer was lost): the same answer, nothing written twice.
+        if (args.seq === put.next - 1 && put.last === data) return yes({ received: put.received, next_seq: put.next });
+        if (args.seq !== put.next) return nope(`Piece ${put.next} was expected next.`, "out_of_order");
+        if (put.received + buf.length > put.size) {
+          this.dropPut(put);
+          return nope("More arrived than the file's size. Nothing was put.", "wrong_size");
+        }
+        put.got.push(buf);
+        put.received += buf.length;
+        put.next += 1;
+        put.last = data;
+        this.putPieces[put.id] += 1;
+        files[put.temp] = Buffer.concat(put.got).toString("latin1");
+        return yes({ received: put.received, next_seq: put.next });
+      }
+      if (op === "fs.put_end") {
+        const whole = Buffer.concat(put.got);
+        const hash = crypto.createHash("sha256").update(whole).digest("hex");
+        this.dropPut(put);
+        if (whole.length !== put.size) return nope("Less arrived than the file's size. Nothing was put.", "wrong_size");
+        if (hash !== put.sha256) return nope("What arrived isn't the file that was sent. Nothing was put.", "bad_hash");
+        if (Object.keys(files).some((p) => p.startsWith(put.path + "/"))) return nope("That is a folder, not a file.", "not_found");
+        const created = !(put.path in files);
+        files[put.path] = whole.toString("latin1");
+        this.putFiles.push({ path: put.path, bytes: whole.length, sha256: hash, sandbox: where, pieces: this.putPieces[put.id] ?? 0 });
+        return yes({ bytes: whole.length, hash, created });
+      }
+      return nope("This computer doesn't know how to do that.", "unknown_op");
     }
     if (op === "fs.list_tree" || op === "view.tree") return bad(path) ? no("That is outside the folder.", "outside") : ok(this.listing(files, path, Number(args.depth ?? 3)));
     if (op === "fs.read" || op === "view.file") {
