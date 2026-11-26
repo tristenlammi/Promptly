@@ -6,6 +6,7 @@
 // backend tests' stand-in (backend/tests/projects_fake.py), in less.
 import crypto from "node:crypto";
 
+import { FakePreview } from "./fakePreview";
 import { BASE_URL } from "./stack";
 
 type Files = Record<string, string>;
@@ -62,6 +63,8 @@ export class FakeRunner {
   holdPicks = false;
   /** Why the sandbox can't start, in the engine's own words. null: it starts. */
   failEnsure: string | null = null;
+  /** The live preview: apps "listening in the sandbox", and what they were asked (lib/fakePreview.ts). */
+  readonly preview = new FakePreview();
   /** Folders chosen on this computer besides the one it works in (names only). */
   private extra: { id: string; name: string }[] = [];
 
@@ -254,6 +257,11 @@ export class FakeRunner {
     }
     if (m.folder !== this.folderId) return no("No such folder on this computer.", "no_folder");
     if (op === "sandbox.ensure") return this.failEnsure ? no(this.failEnsure, "engine") : ok({ sandbox: "sandbox_e2e", status: "ready" });
+    if (op.startsWith("preview.")) {
+      // Opening and closing are kept like any other op; a preview's traffic is answered once and not kept.
+      const say = (frame: Record<string, unknown>) => (op === "preview.open" || op === "preview.close" ? this.emit(id, frame) : this.send(frame));
+      return this.preview.handle(op, args, m.sandbox, this.files, (data) => say({ t: "res", id, ok: true, data }), (error, code) => say({ t: "res", id, ok: false, error, code }));
+    }
     // Copies and landing (the contract's "Additions (2026-11-26, copies and landing)"): host ops.
     if (op === "copy.create") {
       const cp = this.checkpoints[String(args.from)];
