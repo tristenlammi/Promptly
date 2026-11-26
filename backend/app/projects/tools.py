@@ -262,6 +262,7 @@ class PreviewStart(_ProjectTool):
         "The app must listen on 127.0.0.1 or on all addresses inside the sandbox. "
         "It is shown under a path prefix, not at /. Pages that link with relative paths work as they are. A dev server that writes absolute paths has to be told the prefix: "
         "it is in the environment variable PROMPTLY_PREVIEW_BASE when the command runs, for example: npx vite --host 127.0.0.1 --port 5173 --base \"$PROMPTLY_PREVIEW_BASE\". "
+        "When the command uses that variable the app is asked for whole paths, prefix included (what a dev server given a base expects); otherwise the prefix is taken off and the app is asked for paths from /. keep_base overrides that. "
         "The previewed page has no cookies and no localStorage. "
         "Gives back whether something is listening and the end of what the command printed."
     )
@@ -271,6 +272,7 @@ class PreviewStart(_ProjectTool):
             "command": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "The command that starts the app and keeps running."},
             "port": {"type": "integer", "minimum": 1024, "maximum": 65535, "description": "The port the app listens on inside the sandbox."},
             "static_dir": {"type": "string", "maxLength": 400, "description": "A folder of pages inside the project to show as it is. \"\" for the project folder."},
+            "keep_base": {"type": "boolean", "description": "Whether the app expects the path prefix in the paths it is asked for. Leave out: true when the command uses PROMPTLY_PREVIEW_BASE."},
         },
         "additionalProperties": False,
     }

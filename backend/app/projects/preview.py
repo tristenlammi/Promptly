@@ -138,6 +138,11 @@ class Preview:
     port: int | None = None
     static_dir: str | None = None
     by_command: bool = False
+    # The app was told the path prefix it is shown under (its command used
+    # PROMPTLY_PREVIEW_BASE), so it expects requests *with* that prefix, the way
+    # a dev server given a base path does. Otherwise the prefix is taken off and
+    # the app sees paths from ``/``.
+    keep_prefix: bool = False
     opened: float = field(default_factory=time.time)
     born: float = field(default_factory=time.monotonic)
     used: float = field(default_factory=time.monotonic)
@@ -244,7 +249,9 @@ def forget(project_id: uuid.UUID) -> Preview | None:
     return pv
 
 
-def remember(project_id: uuid.UUID, user_id: uuid.UUID, runner_id: uuid.UUID, folder_id: str, key: str, answer: Any) -> Preview | None:
+def remember(
+    project_id: uuid.UUID, user_id: uuid.UUID, runner_id: uuid.UUID, folder_id: str, key: str, answer: Any, *, keep_prefix: bool = False
+) -> Preview | None:
     """A preview the runner has just opened. ``answer`` is a computer talking:
     only what is the right shape is kept."""
     if not isinstance(answer, dict):
@@ -274,6 +281,7 @@ def remember(project_id: uuid.UUID, user_id: uuid.UUID, runner_id: uuid.UUID, fo
         port=port if mode == "port" else None,
         static_dir=static_dir[:400] if mode == "static" and isinstance(static_dir, str) else None,
         by_command=isinstance(answer.get("running"), bool),
+        keep_prefix=keep_prefix and mode == "port",
     )
     _by_project[project_id] = pv
     _by_key[_digest(key)] = pv
@@ -368,9 +376,11 @@ def _bytes(got: dict[str, Any]) -> bytes:
 # ------------------------------------------------------------------ what crosses, each way
 
 
-def target_of(scope: dict[str, Any], key: str) -> str | None:
+def target_of(scope: dict[str, Any], key: str, *, keep_prefix: bool = False) -> str | None:
     """The path and query to ask the app for, exactly as the browser wrote
-    them (still percent-encoded). None: not something a preview is asked."""
+    them (still percent-encoded). None: not something a preview is asked.
+    ``keep_prefix``: the app knows the prefix it is shown under and is asked
+    for the whole path; otherwise the prefix is taken off."""
     raw = scope.get("raw_path")
     if isinstance(raw, (bytes, bytearray)):
         path = bytes(raw).decode("latin-1").split("?", 1)[0]
@@ -383,7 +393,7 @@ def target_of(scope: dict[str, Any], key: str) -> str | None:
     if not rest.startswith("/") or rest.startswith("//") or rest.startswith("/\\"):
         return None
     query = scope.get("query_string") or b""
-    full = rest + ("?" + bytes(query).decode("latin-1") if query else "")
+    full = (head + rest if keep_prefix else rest) + ("?" + bytes(query).decode("latin-1") if query else "")
     if len(full) > MAX_TARGET or any(not (0x21 <= ord(c) <= 0x7E) for c in full):
         return None
     return full
@@ -548,7 +558,7 @@ async def serve(request: Request, key: str) -> Response:
     pv = find(key)
     if pv is None or not await still_allowed(pv):
         return _say(request, 404, "This preview isn't open. Open it from the project's Preview tab.")
-    target = target_of(request.scope, key)
+    target = target_of(request.scope, key, keep_prefix=pv.keep_prefix)
     if target is None:
         return _say(request, 400, "That address can't be asked of a preview.")
     if request.method == "OPTIONS" and "access-control-request-method" in request.headers:
@@ -614,7 +624,7 @@ async def tunnel(ws: WebSocket, key: str) -> None:
     pv = find(key)
     if pv is not None and not await still_allowed(pv):
         pv = None
-    target = target_of(ws.scope, key) if pv is not None else None
+    target = target_of(ws.scope, key, keep_prefix=pv.keep_prefix) if pv is not None else None
     if pv is None or target is None or pv.mode != "port" or pv.sockets >= MAX_SOCKETS:
         await ws.close(code=1008)
         return
@@ -851,8 +861,13 @@ async def close(project: Any, user_id: uuid.UUID) -> bool:
 # shown under), never to the model, and what the model is told has no key in it.
 
 
-def before_tool(run: Any, name: str, args: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
-    """The runner's arguments for the tool, and the key made for it (None for stop)."""
+BASE_VAR = "PROMPTLY_PREVIEW_BASE"
+
+
+def before_tool(run: Any, name: str, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The runner's arguments for the tool, and what :func:`after_tool` needs
+    to remember the preview by (None for stop): its key, and whether the app
+    was told its path prefix."""
     if name != "preview_start":
         return {}, None
     key = new_key()
@@ -860,23 +875,26 @@ def before_tool(run: Any, name: str, args: dict[str, Any]) -> tuple[dict[str, An
     for k in ("command", "port", "static_dir"):
         if args.get(k) is not None:
             out[k] = args[k]
+    # An app whose command uses the variable knows its prefix and is asked for whole paths
+    # (what a dev server given a base path expects); the model may say otherwise.
+    keep = args.get("keep_base") if isinstance(args.get("keep_base"), bool) else BASE_VAR in str(args.get("command") or "")
     # The one before stops working now: the runner replaces it whatever happens next.
     forget(run.project_id)
-    return out, key
+    return out, {"key": key, "keep_prefix": bool(keep)}
 
 
-def after_tool(run: Any, name: str, key: str | None, ok: bool, data: dict[str, Any], *, replay: bool = False) -> tuple[bool, dict[str, Any]]:
+def after_tool(run: Any, name: str, made: dict[str, Any] | None, ok: bool, data: dict[str, Any], *, replay: bool = False) -> tuple[bool, dict[str, Any]]:
     """What the model is told, and this server's record put right."""
     if name == "preview_stop":
         forget(run.project_id)
         return (True, {"stopped": bool(data.get("closed"))}) if ok else (ok, data)
     if not ok:
         return ok, data
-    if replay or key is None or run.runner_id is None:
+    if replay or made is None or run.runner_id is None:
         # Answered from the computer's records after an interruption: the app, if it is
         # still up, was started for a preview address that no longer exists.
         return False, {"error": "The work was interrupted while the preview was starting, so it is not being shown. Call preview_start again.", "code": "interrupted"}
-    pv = remember(run.project_id, run.user_id, run.runner_id, run.folder_id, key, data)
+    pv = remember(run.project_id, run.user_id, run.runner_id, run.folder_id, made["key"], data, keep_prefix=made["keep_prefix"])
     if pv is None:
         return False, {"error": "The preview couldn't be started. Try again.", "code": "preview_failed"}
     told: dict[str, Any] = {
@@ -887,6 +905,8 @@ def after_tool(run: Any, name: str, key: str | None, ok: bool, data: dict[str, A
     }
     if isinstance(data.get("running"), bool):
         told["running"] = data["running"]
+    if pv.mode == "port":
+        told["paths"] = "The app is asked for whole paths, prefix included." if pv.keep_prefix else "The prefix is taken off: the app is asked for paths from /."
     if data.get("log"):
         told["log"] = _clean_log(str(data["log"])[-2000:])
     if data.get("listening") is False:

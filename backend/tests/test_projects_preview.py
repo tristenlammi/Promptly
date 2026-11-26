@@ -546,6 +546,42 @@ async def test_an_agent_starts_and_stops_a_preview_and_never_learns_its_address(
     assert (await client.get(old)).status_code == 404
 
 
+async def test_an_app_that_was_told_its_prefix_is_asked_for_whole_paths(user, client, db, provider, monkeypatch):
+    """A dev server given a base path (``--base "$PROMPTLY_PREVIEW_BASE"``) serves under
+    it and expects to be asked for it; anything else is asked for paths from ``/``."""
+    from app.projects import preview
+
+    pc, proj, thread = await loop._world(client, db, user, provider, files={"index.html": "hi"})
+    vite = 'npx vite --port 5173 --base "$PROMPTLY_PREVIEW_BASE"'
+    pc.preview.commands[vite] = (5173, lambda ask: Answer(302, [["Location", ask["path"] + "login"]], b"") if ask["path"].endswith("/go/") else Answer(body=ask["path"].encode()))
+    pc.preview.commands["python -m http.server 8000"] = (8000, lambda ask: Answer(body=ask["path"].encode()))
+    loop.Model(monkeypatch, [loop.call(("preview_start", {"command": vite})), loop.say("Up.")])
+    t = await loop._settled(client, user, (await loop._ask(client, user, thread, "Show me"))["id"])
+    assert t["status"] == "done", t
+    pv = preview.of_project(uuid.UUID(proj["id"]))
+    assert pv.keep_prefix is True
+    assert (await client.get(pv.base + "src/main.js?v=1")).text == pv.base + "src/main.js?v=1"
+    assert (await client.get(pv.base)).text == pv.base
+    # Its own redirects already carry the prefix: they are left as they are.
+    r = await client.get(pv.base + "go/")
+    assert r.status_code == 302 and r.headers["location"] == pv.base + "go/login"
+    ws = await Socket(pv.base + "hmr").open()
+    await ws.hear("websocket.accept")
+    assert pc.preview.asked[-1]["path"] == pv.base + "hmr?token=abc"
+    await ws.leave()
+    result = next(s["payload"] for s in t["steps"] if s["kind"] == "result")
+    assert result["data"]["paths"] == "The app is asked for whole paths, prefix included." and pv.key not in json.dumps(result)
+
+    # A plain server knows nothing of the prefix: it is taken off. And the model may say which it wants.
+    for args, kept in (({"command": "python -m http.server 8000"}, False), ({"command": "python -m http.server 8000", "keep_base": True}, True), ({"command": vite, "keep_base": False}, False)):
+        loop.Model(monkeypatch, [loop.call(("preview_start", args)), loop.say("Up.")])
+        t = await loop._settled(client, user, (await loop._ask(client, user, thread, "Again"))["id"])
+        pv = preview.of_project(uuid.UUID(proj["id"]))
+        assert pv.keep_prefix is kept, args
+        assert (await client.get(pv.base + "a/b")).text == (pv.base + "a/b" if kept else "/a/b"), args
+        assert "keep_base" not in [m for m in pc.asked if m["op"] == "preview.open"][-1]["args"]
+
+
 async def test_a_preview_the_server_knows_nothing_of_is_stopped(user, client, db):
     """After a server restart the computer may still be showing something whose key is gone."""
     from app.projects import preview

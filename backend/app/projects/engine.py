@@ -1117,10 +1117,10 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         return
 
     args = tool.op_args(parsed.args)
-    preview_key: str | None = None
+    preview_made: dict[str, Any] | None = None
     if tool.name in preview.TOOL_NAMES:
         # The preview's address is made here and goes to the computer only, never to the model.
-        args, preview_key = preview.before_tool(run, tool.name, args)
+        args, preview_made = preview.before_tool(run, tool.name, args)
     if tool.name in ("write_file", "edit_file"):
         seen = run.hashes.get(str(parsed.args.get("path")))
         if seen:
@@ -1139,7 +1139,7 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
             "code": "interrupted",
         }
     if tool.name in preview.TOOL_NAMES:
-        ok, data = preview.after_tool(run, tool.name, preview_key, ok, data, replay=replay)
+        ok, data = preview.after_tool(run, tool.name, preview_made, ok, data, replay=replay)
     _note_hashes(run, tool.name, parsed.args, ok, data)
     await _step(run, "result", {**base, "ok": True, "data": data} if ok else {**base, "ok": False, **data}, rid)
 
