@@ -317,7 +317,18 @@ async def test_a_request_whose_caller_was_cancelled_is_cancelled_and_settled(use
     proj = await project(client, user, pc)
     rid, uid = uuid.UUID(pc.runner_id), user.id
     pc.commands["sleep"] = Command(out=[("o", "x\n")], hold_after=1)
-    call = await relay.start(rid, uid, "proc.run", {"command": "sleep"}, folder=proj["folder"]["id"], durable=True)
+    # A durable one (a command) is left to finish when its waiter goes: that is the server going down.
+    kept = await relay.start(rid, uid, "proc.run", {"command": "sleep"}, folder=proj["folder"]["id"], durable=True)
+    waiter = asyncio.create_task(kept.result(timeout=60))
+    await wait(lambda: kept.id in pc._running)
+    waiter.cancel()
+    await asyncio.gather(waiter, return_exceptions=True)
+    await asyncio.sleep(0.1)
+    assert not kept.fut.done() and not any(m.get("id") == kept.id for m in pc.heard)
+    pc.release(kept.id)
+    await wait(lambda: kept.fut.done())
+
+    call = await relay.start(rid, uid, "proc.run", {"command": "sleep"}, folder=proj["folder"]["id"])
     waiter = asyncio.create_task(call.result(timeout=60))
     await wait(lambda: call.id in pc._running)
     waiter.cancel()
@@ -331,7 +342,7 @@ async def test_a_request_whose_caller_was_cancelled_is_cancelled_and_settled(use
     pc._reader.cancel()
     await asyncio.gather(pc._reader, return_exceptions=True)
     pc._reader = None
-    call = await relay.start(rid, uid, "proc.run", {"command": "sleep"}, folder=proj["folder"]["id"], durable=True)
+    call = await relay.start(rid, uid, "proc.run", {"command": "sleep"}, folder=proj["folder"]["id"])
     waiter = asyncio.create_task(call.result(timeout=60))
     await asyncio.sleep(0.02)
     waiter.cancel()
@@ -384,11 +395,11 @@ async def test_folder_lists_in_a_burst_coalesce_into_one_round_at_a_time(user, c
     for i in range(20):
         pc.add_folder(f"f{i}")
         await pc.send_folders()
-    await wait(lambda: rid not in relay._after_folders, 5)
+    # Every list has been heard, and the rounds they set going are over.
+    await wait(lambda: len(relay.folders(rid)) == len(pc.folders), 5)
+    await wait(lambda: rid not in relay._after_folders and rounds, 5)
     assert most[0] == 1
     assert 1 <= len(rounds) <= 3, rounds
-    # The last list is the one that counts.
-    assert len(relay.folders(rid)) == len(pc.folders)
 
 
 # ------------------------------------------------------------------ 8. shutdown

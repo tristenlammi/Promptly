@@ -256,9 +256,9 @@ class Call:
         """Its answer. Raises :class:`RunnerSaidNo`, :class:`RunnerOffline`
         or, when it takes too long, :class:`RunnerTimeout` (and cancels it).
 
-        A caller that is cancelled while it waits (a page that went, a run
-        that stopped) does not leave the request behind: the computer is told
-        to stop it, and it is given up on here if no answer comes soon."""
+        A caller that is cancelled while it waits (a page that went) does not
+        leave a request that is not durable behind: the computer is told to
+        stop it, and it is given up on here if no answer comes soon."""
         try:
             return await asyncio.wait_for(asyncio.shield(self.fut), timeout=timeout)
         except asyncio.TimeoutError as e:
@@ -266,7 +266,11 @@ class Call:
             _settle(self, exc=RunnerTimeout())
             raise RunnerTimeout() from e
         except asyncio.CancelledError:
-            self.abandon()
+            # A durable request (a command) is left to finish: a cancelled run is the server
+            # going down, and the next one asks what became of it. Its owner stops it on purpose
+            # when it means to (Stop, a folder window let go of: :meth:`abandon`).
+            if not self.durable:
+                self.abandon()
             raise
 
     def abandon(self) -> None:

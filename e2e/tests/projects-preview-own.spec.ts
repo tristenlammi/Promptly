@@ -199,6 +199,16 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     await frame.locator("#home").click();
     await expect(frame.locator("#iso")).toHaveText(`origin ${origin} · visits 2 · page around it blocked`); // its storage was kept
 
+    // ---- hidden, the app is not kept running in a frame nobody sees; shown again, it comes back with a new way in
+    await dana.getByTestId("side-crew").click();
+    await expect(dana.getByTestId("preview-frame")).toHaveCount(0);
+    await dana.getByTestId("preview-toggle").click();
+    await expect(frame.locator("#title")).toHaveText("Shop");
+    const again = (await dana.getByTestId("preview-frame").getAttribute("src"))!;
+    expect(again).toMatch(/#t=[A-Za-z0-9_-]{40,}&to=/);
+    expect(again.split("#t=")[1]).not.toBe(src.split("#t=")[1]);
+    await expect(frame.locator("#iso")).toHaveText(`origin ${origin} · visits 3 · page around it blocked`);
+
     // ---- signing in: a form, a cookie from the app, a redirect
     await frame.locator("#login").click();
     await expect(frame.locator("#title")).toHaveText("Signed in as sam");
