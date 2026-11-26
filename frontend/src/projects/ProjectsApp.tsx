@@ -15,6 +15,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { AgentPage } from "./AgentPage";
 import { useFolderPick } from "./pick";
 import { ProjectPage } from "./ProjectPage";
+import { tabTitle } from "./decisions";
 import { ComputerList, ConnectForm, NewProjectForm, NotAvailable, ProjectList, type NewProjectDraft } from "./views";
 import { dollarsToMicros, nameFromFolder, tidyCode } from "./words";
 
@@ -92,6 +93,15 @@ function ListPage() {
   const qc = useQueryClient();
   const go = useNavigate();
   const projects = useQuery({ queryKey: LIST, queryFn: projectsApi.list, refetchInterval: 10_000 });
+  // Decisions waiting in any project are counted in the browser tab.
+  const waiting = (projects.data ?? []).reduce((n, p) => n + (p.open_decisions ?? 0), 0);
+  useEffect(() => {
+    const before = document.title;
+    document.title = tabTitle("Projects", waiting);
+    return () => {
+      document.title = before;
+    };
+  }, [waiting]);
   const computers = useComputers();
   const remove = useMutation({
     mutationFn: (p: Project) => projectsApi.remove(p.id),

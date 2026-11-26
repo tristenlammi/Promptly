@@ -79,9 +79,11 @@ export function StateChip({ state }: { state: JobState }) {
   );
 }
 
-// ------------------------------------------------------------------ a prompt's jobs, in the conversation
+// ------------------------------------------------------------------ a prompt's jobs, in the crew panel
 
-/** The orchestrator's plan as lines that change: waiting, working, landed (with what shows it), sent back (and why). */
+/** The orchestrator's plan as lines that change: waiting, working, landed (with what shows it), sent back (and why).
+ *  Drawn in the crew panel (never in the conversation): each job's number, the state Promptly set, its role and model,
+ *  what it was asked, what its check and landing showed, the files it changed, and the way to its agent's page. */
 export function JobLines({ jobs, agents, onOpen }: { jobs: Job[]; agents: Agent[]; onOpen?: (agentId: string) => void }) {
   if (jobs.length === 0) return null;
   return (
@@ -112,6 +114,17 @@ export function JobLines({ jobs, agents, onOpen }: { jobs: Job[]; agents: Agent[
                 <span className="break-words text-sm font-medium text-[var(--text)]">{j.title}</span>
                 <span className={cn("break-words text-xs", j.state === "failed" ? "text-[var(--danger)]" : muted)}>{jobEvidence(j)}</span>
               </button>
+              <details data-testid="job-brief" className="px-3 pb-2.5">
+                <summary className="cursor-pointer text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline">What it was asked to do</summary>
+                <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-xs text-[var(--text)]">{j.brief}</p>
+                {j.files.length > 0 && <p className={cn("mt-1 break-words text-xs", muted)}>Its files: {j.files.join(", ")}</p>}
+                {j.check_command && (
+                  <p className={cn("mt-1 break-words text-xs", muted)}>
+                    Its check: <code className="font-mono">{j.check_command}</code>
+                  </p>
+                )}
+                {j.files_changed && j.files_changed.length > 0 && <p className={cn("mt-1 break-words text-xs", muted)}>Changed: {j.files_changed.map((f) => f.path).join(", ")}</p>}
+              </details>
             </li>
           );
         })}
@@ -171,6 +184,7 @@ export function CrewColumn({ jobs, agents, hasCrew, onOpen, onSetUp }: { jobs: J
           </button>
         )}
       </div>
+      <JobLines jobs={jobs.filter((j) => j.turn_id === lastTurn)} agents={agents} onOpen={onOpen} />
       {mine.length === 0 ? (
         <p className={cn("text-sm", muted)}>
           {hasCrew

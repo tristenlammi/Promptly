@@ -19,12 +19,51 @@ export interface Computer {
   created_at: string | null;
 }
 
-/** A folder on a computer: the id that computer gave it and its name. The
- *  server never knows where on the computer it is. */
+/** A folder on a computer: the id that computer gave it and its name.
+ *  ``path``: where it is on that computer, when the computer said so. Text to
+ *  show its owner and nothing else: nothing is ever opened or addressed by it. */
 export interface Folder {
   id: string;
   name: string;
   git?: boolean;
+  path?: string | null;
+}
+
+/** A decision the AI asked the owner for (``ask_owner``). */
+export interface AskOption {
+  label: string;
+  /** One line: what choosing this leads to. */
+  leads_to: string;
+}
+
+export interface Ask {
+  id: string;
+  /** Its number in the project: "decision 3". */
+  n: number;
+  turn_id: string;
+  title: string;
+  question: string;
+  options: AskOption[];
+  /** Which option the AI recommends (0 is the first), if it said. */
+  recommended: number | null;
+  /** Whether the owner may answer in their own words. */
+  allow_other: boolean;
+  blocks: { everything: boolean; work: string };
+  /** What the AI said it keeps doing that depends on none of the answers. */
+  meanwhile: string;
+  status: "open" | "answered" | "cancelled";
+  /** ``by: "default"``: nobody answered in time, so the recommended option was taken ("chosen for you"). */
+  answer: { option: number | null; text: string; by: "owner" | "default"; changed?: boolean; minutes?: number } | null;
+  /** When the recommended option is taken by itself, if the project is set up to. */
+  auto_at: string | null;
+  created_at: string | null;
+  answered_at: string | null;
+}
+
+export interface AskAnswer {
+  id: string;
+  option?: number;
+  text?: string;
 }
 
 export interface Project {
@@ -45,6 +84,10 @@ export interface Project {
   check_commands?: string[];
   /** False once the owner said "not now" to check commands found in the folder. */
   suggest_checks?: boolean;
+  /** Decisions the AI is waiting on the owner for. */
+  open_decisions?: number;
+  /** "If I don't answer in N minutes, go with the recommended option." null: off. */
+  decision_default_minutes?: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -400,7 +443,15 @@ export const projectsApi = {
   get: (id: string) => apiClient.get<Project>(`/projects/${id}`).then((r) => r.data),
   update: (
     id: string,
-    body: { budget_micros?: number; check_command?: string; check_commands?: string[]; suggest_checks?: boolean; model?: { provider_id: string; model_id: string } }
+    body: {
+      budget_micros?: number;
+      check_command?: string;
+      check_commands?: string[];
+      suggest_checks?: boolean;
+      /** 0 turns it off. */
+      decision_default_minutes?: number;
+      model?: { provider_id: string; model_id: string };
+    }
   ) =>
     apiClient.patch<Project>(`/projects/${id}`, body).then((r) => r.data),
 
@@ -417,6 +468,12 @@ export const projectsApi = {
   patch: (turnId: string, path: string) =>
     apiClient.get<{ path: string; change: string; patch: string; truncated: boolean; masked?: number }>(`/projects/turns/${turnId}/changes`, { params: { path } }).then((r) => r.data),
   answerGate: (gateId: string, body: { approve: boolean; budget_micros?: number }) => apiClient.post(`/projects/gates/${gateId}/answer`, body).then(() => undefined),
+
+  /** The decisions this project has asked for, newest first. */
+  asks: (projectId: string) => apiClient.get<{ asks: Ask[]; open: number }>(`/projects/${projectId}/asks`).then((r) => r.data),
+  /** Answer one decision or several together. Answering one again changes the answer (the AI is told; nothing is undone). */
+  answerAsks: (projectId: string, answers: AskAnswer[]) =>
+    apiClient.post<{ asks: Ask[]; open: number }>(`/projects/${projectId}/asks/answer`, { answers }).then((r) => r.data),
 
   tree: (projectId: string, path = "") =>
     apiClient.get<{ entries: TreeEntry[]; truncated: boolean }>(`/projects/${projectId}/tree`, { params: { path, depth: 1 } }).then((r) => r.data),
@@ -454,7 +511,7 @@ export const projectsApi = {
   pickState: (computerId: string) => apiClient.get<PickState>(`/projects/runners/${computerId}/pick-folder`).then((r) => r.data),
   /** Stop waiting: the window on the computer is told to close. */
   cancelPick: (computerId: string) => apiClient.delete(`/projects/runners/${computerId}/pick-folder`).then(() => undefined),
-  /** Folders already chosen on that computer (names only, never where they are). */
+  /** Folders already chosen on that computer (each with where it is there, when the computer said). */
   folders: (computerId: string) =>
     apiClient.get<{ online: boolean; folders: KnownFolder[] }>(`/projects/runners/${computerId}/folders`).then((r) => r.data.folders),
   /** Point a project at a folder on another of your connected computers. Only while nothing is being worked on. */

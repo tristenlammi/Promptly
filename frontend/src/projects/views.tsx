@@ -8,6 +8,8 @@ import { Callout } from "@/components/shared/Callout";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { cn } from "@/utils/cn";
 
+import { middle } from "./chatParts";
+import { waitingWords } from "./decisions";
 import { codeIsWhole, computerLine, dollarsToMicros, MAX_BUDGET_DOLLARS, money, platformName, spendLine, spendPercent } from "./words";
 
 /**
@@ -85,9 +87,20 @@ export function ProjectList({
                   <Link to={`/projects/p/${p.id}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
                     {p.name}
                   </Link>
+                  {(p.open_decisions ?? 0) > 0 && (
+                    // The AI is waiting on the owner: said on the project itself, so it is seen from the list.
+                    <Link
+                      to={`/projects/p/${p.id}`}
+                      data-testid="decision-badge"
+                      className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 align-middle text-xs font-semibold text-white hover:opacity-90"
+                      style={{ backgroundColor: "#D97757" }}
+                    >
+                      {waitingWords(p.open_decisions ?? 0)}
+                    </Link>
+                  )}
                 </h2>
-                <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-[var(--text-muted)]">
-                  <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden /> {p.folder.name}
+                <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-[var(--text-muted)]" title={p.folder.path ?? p.folder.name}>
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden /> <span className={p.folder.path ? "truncate font-mono text-[12.5px]" : "truncate"}>{p.folder.path ? middle(p.folder.path, 64) : p.folder.name}</span>
                 </p>
                 <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-[var(--text-muted)]">
                   <Dot on={p.computer?.online === true} /> {computerLine(p.computer)}
@@ -300,7 +313,12 @@ export function FolderChooser({
         <Button type="button" onClick={onPick} loading={starting} disabled={!online || waiting} leftIcon={<FolderOpen className="h-4 w-4" />}>
           {folder ? "Choose a different folder" : "Choose folder"}
         </Button>
-        {folder && <span className="text-sm font-medium text-[var(--text)]">{folder.name}</span>}
+        {folder && (
+          <span className="min-w-0 text-sm font-medium text-[var(--text)]" title={folder.path ?? folder.name}>
+            {folder.name}
+            {folder.path && <span className="block truncate font-mono text-xs font-normal text-[var(--text-muted)]" data-testid="picked-path">{middle(folder.path, 64)}</span>}
+          </span>
+        )}
       </div>
       {waiting ? (
         <div role="status" data-testid="pick-waiting" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-card border border-[var(--border)] bg-[var(--hover)] px-3 py-2">
@@ -326,11 +344,15 @@ export function FolderChooser({
                 <button
                   type="button"
                   disabled={!!f.project}
-                  onClick={() => onUse({ id: f.id, name: f.name, git: f.git })}
+                  onClick={() => onUse({ id: f.id, name: f.name, git: f.git, path: f.path })}
+                  title={f.path ?? f.name}
                   className="flex min-h-[40px] w-full items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-[var(--surface)]"
                 >
                   <FolderOpen className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{f.name}</span>
+                    {f.path && <span className="block truncate font-mono text-xs text-[var(--text-muted)]" data-testid="known-path">{middle(f.path, 64)}</span>}
+                  </span>
                   {f.project && <span className="shrink-0 text-xs text-[var(--text-muted)]">already the project {f.project.name}</span>}
                 </button>
               </li>

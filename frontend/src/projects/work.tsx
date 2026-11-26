@@ -21,12 +21,14 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import type { ChangedFile, CheckSuggestion, Gate, History, Memory, Step, TreeEntry, Turn, TurnSummary } from "@/api/projects";
+import type { Ask, AskAnswer, ChangedFile, CheckSuggestion, Gate, History, Memory, Step, TreeEntry, Turn, TurnSummary } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
+import { StepsGroup, Words } from "./chatParts";
+import { DecisionCard } from "./decisions";
 import { dollarsToMicros, money, spendPercent } from "./words";
-import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
+import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, parts, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
 
 /**
  * What the inside of a project draws: the conversation with the agent, each
@@ -235,7 +237,7 @@ export function RowView({ row, output }: { row: Row; output: string | undefined 
   // A running command shows its output without being asked; a finished one that failed stays open.
   const shown = open ?? (running || row.state === "failed");
   if (row.kind === "words") {
-    return <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">{row.text}</p>;
+    return <Words text={row.text} />;
   }
   if (row.kind === "note") {
     return <p className={cn("text-xs", muted)}>{row.text}</p>;
@@ -399,7 +401,15 @@ export function SummaryCard({
         ))}
       </div>
 
-      {crew}
+      {crew && (
+        // With a crew: each job's record and the cost by model, a tap away. The crew panel has the jobs while they run.
+        <details data-testid="summary-crew" className="group">
+          <summary className="cursor-pointer list-none rounded-lg px-1 py-1 text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline">
+            {`Each job and what it cost (${(summary.jobs ?? []).length} job${(summary.jobs ?? []).length === 1 ? "" : "s"})`}
+          </summary>
+          <div className="mt-2 flex flex-col gap-3">{crew}</div>
+        </details>
+      )}
 
       <div className={cn(card, "overflow-hidden")} data-testid="changes">
         <p className="px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -433,7 +443,7 @@ export function SummaryCard({
           <p className={cn("mb-1 text-xs font-semibold uppercase tracking-wide", muted)}>
             {summary.jobs ? "What the orchestrator said (its own words, not checked)" : "What the AI said (its own words, not checked)"}
           </p>
-          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">{summary.words}</p>
+          <Words text={summary.words} />
         </div>
       )}
     </section>
@@ -459,11 +469,21 @@ export function TurnView({
   onCarryOn,
   onRaise,
   onOpenChange,
-  jobs,
+  crewStatus,
   summaryCrew,
+  asks = [],
+  answering,
+  onAnswer,
+  openSteps,
 }: {
-  /** With a crew: this prompt's jobs as lines that change while it works. */
-  jobs?: ReactNode;
+  /** Start with every "N steps" line open (the step-by-step log in full). */
+  openSteps?: boolean;
+  /** With a crew: one slim line saying what the crew is doing (the jobs themselves are in the crew panel). */
+  crewStatus?: ReactNode;
+  /** The decisions asked of the owner (the conversation's; a card is drawn where each was asked). */
+  asks?: Ask[];
+  answering?: boolean;
+  onAnswer?: (answer: AskAnswer) => void;
   /** With a crew: each job's record and the cost by model, for the summary. */
   summaryCrew?: ReactNode;
   /** When the computer went away, if it is away (ISO time). */
@@ -503,11 +523,25 @@ export function TurnView({
           <Undo2 className="h-3.5 w-3.5" aria-hidden /> Taken back by a rewind. The folder no longer has this work; it is kept here to read.
         </p>
       )}
-      {shown.map((row) => (
-        <RowView key={row.key} row={row} output={row.requestId ? output[row.requestId] : undefined} />
-      ))}
-      {running && writing && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">{writing}</p>}
-      {!(ended && turn.summary?.jobs) && jobs}
+      {parts(shown).map((part) =>
+        part.kind === "steps" ? (
+          // The step-by-step log: one line that opens, so the conversation stays a conversation.
+          <StepsGroup key={part.key} rows={part.rows} live={running} startOpen={openSteps}>
+            {(row) => <RowView key={row.key} row={row} output={row.requestId ? output[row.requestId] : undefined} />}
+          </StepsGroup>
+        ) : part.row.kind === "asked" ? (
+          <div key={part.row.key} className="flex flex-col gap-2" data-testid="asked">
+            {(part.row.asks ?? []).map((id) => {
+              const ask = asks.find((a) => a.id === id);
+              return ask ? <DecisionCard key={id} ask={ask} busy={answering} onAnswer={(a) => onAnswer?.(a)} /> : null;
+            })}
+          </div>
+        ) : (
+          <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} />
+        )
+      )}
+      {running && writing && <Words text={writing} />}
+      {!ended && crewStatus}
 
       {running && (
         <div className="flex flex-col gap-2">
@@ -539,7 +573,7 @@ export function TurnView({
             <p className="text-sm text-[var(--text)]">{title && pauseNote ? pauseNote.text : pausedWords(turn)}</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {turn.pause_reason !== "computer" && (
+            {turn.pause_reason !== "computer" && turn.pause_reason !== "decision" && (
               <Button size="sm" variant="primary" onClick={onCarryOn} loading={busy} disabled={!online}>
                 Continue
               </Button>
@@ -547,7 +581,8 @@ export function TurnView({
             <Button size="sm" onClick={onStop} disabled={busy}>
               Stop here
             </Button>
-            {!online && turn.pause_reason !== "computer" && <span className={cn("text-xs", muted)}>Your computer needs to be connected first.</span>}
+            {turn.pause_reason === "decision" && <span className={cn("text-xs", muted)}>Answer above the message box and it carries on by itself.</span>}
+            {!online && turn.pause_reason !== "computer" && turn.pause_reason !== "decision" && <span className={cn("text-xs", muted)}>Your computer needs to be connected first.</span>}
           </div>
           {error && (
             <p role="alert" className="text-sm text-[var(--danger)]">

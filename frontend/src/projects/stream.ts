@@ -18,7 +18,7 @@
 import { useEffect, useReducer, useRef } from "react";
 
 import { API_BASE_URL, authHeader, refreshAccessToken } from "@/api/client";
-import type { Agent, Gate, Job, Step, Turn } from "@/api/projects";
+import type { Agent, Ask, Gate, Job, Step, Turn } from "@/api/projects";
 
 export interface Work {
   /** False until the first "hello" (and again while reconnecting). */
@@ -40,6 +40,8 @@ export interface Work {
   /** With a crew: every job of these prompts, and every agent that worked one. */
   jobs: Job[];
   agents: Agent[];
+  /** Decisions asked of the owner: every open one of the project, and those asked in this conversation. */
+  asks: Ask[];
 }
 
 export const EMPTY: Work = {
@@ -56,6 +58,7 @@ export const EMPTY: Work = {
   writing: {},
   jobs: [],
   agents: [],
+  asks: [],
 };
 
 /** Output kept per command on the page. The whole of it stays on the computer. */
@@ -97,7 +100,14 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
         writing,
         jobs: Array.isArray(e.jobs) ? (e.jobs as Job[]) : state.jobs,
         agents: Array.isArray(e.agents) ? (e.agents as Agent[]) : state.agents,
+        asks: Array.isArray(e.asks) ? (e.asks as Ask[]) : state.asks,
       };
+    }
+    case "ask": {
+      const ask = e.ask as Ask;
+      if (!ask || typeof ask.id !== "string") return state;
+      const known = state.asks.some((a) => a.id === ask.id);
+      return { ...state, asks: known ? state.asks.map((a) => (a.id === ask.id ? ask : a)) : [...state.asks, ask].sort((a, b) => a.n - b.n) };
     }
     case "job": {
       const job = e.job as Job;

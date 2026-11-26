@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowUp, Plus, RefreshCw, Settings } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { modelsApi } from "@/api/models";
-import { projectsApi, type CrewMember, type Gate, type Project, type TreeEntry } from "@/api/projects";
+import { projectsApi, type AskAnswer, type CrewMember, type Gate, type Project, type TreeEntry } from "@/api/projects";
 import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
@@ -14,25 +14,31 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, JobLines, SummaryJobs } from "./crew";
+import { CrewStatusLine, FolderWhere } from "./chatParts";
+import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, SummaryJobs } from "./crew";
 import { crewLine, shortModel } from "./crewWords";
+import { DecisionBar, tabTitle } from "./decisions";
 import { MoveProject } from "./move";
+import { needsMove, ProjectSettings, setupLine } from "./settings";
 import { useThreadStream } from "./stream";
-import { NO_CUSTOM_MODELS } from "./views";
 import { maskedWords } from "./workWords";
-import { Away, BudgetMeter, CheckSuggestions, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
+import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
 
 /**
  * Inside one project (``/projects/p/:id``): the conversation with the agent
  * and each step as it happens, the folder's files (asked of the computer),
- * and the history with rewind. Three tabs on a phone; side by side on a wide
+ * and the history with rewind. Tabs on a phone; side by side on a wide
  * screen.
+ *
+ * The middle is the conversation and nothing else: what the owner asked, what
+ * the AI said, the decisions it asked for, and the summary Promptly wrote.
+ * The crew's jobs live in the crew panel (a tab on a phone), the step-by-step
+ * log folds into one line, and the project's settings are behind the gear.
+ * While decisions are open a bar is pinned above the message box.
  */
 
 type Tab = "chat" | "crew" | "files" | "history";
 const UNFINISHED = new Set(["running", "paused", "interrupted"]);
-const field =
-  "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none md:text-sm";
 
 export function ProjectPage() {
   const { id = "", threadId } = useParams();
@@ -114,7 +120,6 @@ function Inside({
   const [error, setError] = useState<string | null>(null);
   const [showSetup, setShowSetup] = useState(false);
   const projectChecks = project.check_commands ?? (project.check_command ? [project.check_command] : []);
-  const [check, setCheck] = useState(projectChecks.join("\n"));
   // A check for this one request (optional). Null: the box is closed and the project's own check is used.
   const [once, setOnce] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ turnId: string; path: string } | null>(null);
@@ -178,15 +183,35 @@ function Inside({
     onSuccess: refreshProject,
     onError: (e) => toast.error(apiErrorMessage(e, "That model couldn't be chosen. Try again.")),
   });
-  const typedChecks = check.split("\n").map((c) => c.trim()).filter(Boolean);
   const saveCheck = useMutation({
     mutationFn: (commands: string[]) => projectsApi.update(project.id, { check_commands: commands }),
-    onSuccess: (p) => {
-      setCheck((p.check_commands ?? []).join("\n"));
-      refreshProject();
-    },
-    onError: (e) => toast.error(apiErrorMessage(e, "The check command couldn't be saved. Try again.")),
+    onSuccess: refreshProject,
+    onError: (e) => toast.error(apiErrorMessage(e, "The check couldn't be saved. Try again.")),
   });
+  const saveDefault = useMutation({
+    mutationFn: (minutes: number) => projectsApi.update(project.id, { decision_default_minutes: minutes }),
+    onSuccess: refreshProject,
+    onError: (e) => toast.error(apiErrorMessage(e, "That couldn't be saved. Try again.")),
+  });
+
+  // ---- decisions the AI is waiting on the owner for
+  const openAsks = work.asks.filter((a) => a.status === "open");
+  const [answerError, setAnswerError] = useState<string | null>(null);
+  const answer = useMutation({
+    mutationFn: (answers: AskAnswer[]) => projectsApi.answerAsks(project.id, answers),
+    onMutate: () => setAnswerError(null),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["projects"] }),
+    onError: (e) => setAnswerError(apiErrorMessage(e, "Your answer couldn't be sent. Try again.")),
+  });
+  // The count is in the browser tab too, so it is seen from another tab.
+  const waitingCount = work.connected ? openAsks.length : (project.open_decisions ?? 0);
+  useEffect(() => {
+    const before = document.title;
+    document.title = tabTitle(project.name, waitingCount);
+    return () => {
+      document.title = before;
+    };
+  }, [project.name, waitingCount]);
 
   const ask = useMutation({
     mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim(), ...(once !== null && once.trim() && !busyTurn ? { check_command: once.trim() } : {}) }),
@@ -326,6 +351,19 @@ function Inside({
   }, [stepCount, liveSize, work.turns.length, tab]);
 
   const cantAsk = !project.model ? "Choose a model first." : null;
+  const whoWorks = hasCrew
+    ? "Crew: " + crewLine(crew.data?.members ?? [], (m) => crew.data?.models.find((x) => x.provider_id === m.provider_id && x.model_id === m.model_id)?.name ?? shortModel(m.model_id))
+    : project.model
+      ? (usable.find((m) => `${m.provider_id}|${m.model_id}` === modelKey)?.display_name ?? project.model.model_id)
+      : "No model chosen";
+  // "Move to another computer" is put in front of the owner only when it is needed.
+  const moveWhy = needsMove(project, online, work.awaySince);
+  // The slim crew line in the conversation leads to the crew panel: a tab on a phone, already beside the chat on a wide screen.
+  const crewPanel = useRef<HTMLDivElement | null>(null);
+  const showCrew = () => {
+    setTab("crew");
+    requestAnimationFrame(() => crewPanel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  };
   // While it works, what is typed goes to the work that is going: no model or computer needed to keep it.
   const canSend = !!prompt.trim() && !ask.isPending && (busyTurn ? true : !!project.model && online);
   const send = () => {
@@ -360,12 +398,15 @@ function Inside({
             budgetMicros={budget}
             spentMicros={spent}
             busy={stop.isPending || carryOn.isPending || raise.isPending}
+            asks={work.asks}
+            answering={answer.isPending}
+            onAnswer={(a) => answer.mutate([a])}
             error={busyTurn?.id === t.id && !ask.isError ? error : null}
             onStop={() => stop.mutate(t.id)}
             onCarryOn={() => carryOn.mutate(t.id)}
             onRaise={(gate, micros) => raise.mutate({ gate, micros })}
             onOpenChange={(path) => setDiff({ turnId: t.id, path })}
-            jobs={<JobLines jobs={work.jobs.filter((j) => j.turn_id === t.id)} agents={work.agents} onOpen={openAgent} />}
+            crewStatus={<CrewStatusLine jobs={work.jobs.filter((j) => j.turn_id === t.id)} agents={work.agents} live={t.status === "running"} onOpen={showCrew} />}
             summaryCrew={
               t.summary?.jobs ? (
                 <>
@@ -385,11 +426,12 @@ function Inside({
             <Away name={computerName} working={false} since={work.awaySince} />
           </div>
         )}
-        {!project.computer && (
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-card border border-[var(--border)] bg-[var(--hover)] p-3" data-testid="no-computer" role="status">
+        {moveWhy && (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-card border border-[var(--border)] bg-[var(--hover)] p-3" data-testid={moveWhy === "removed" ? "no-computer" : "long-away"} role="status">
             <p className="min-w-0 text-sm text-[var(--text)]">
-              This project's computer was removed, so nothing can be done in its folder. If the folder is on another of your computers now, move the project
-              there. You can still read everything here.
+              {moveWhy === "removed"
+                ? "This project's computer was removed, so nothing can be done in its folder. If the folder is on another of your computers now, move the project there. You can still read everything here."
+                : "This project's computer has been away for more than a day. If the folder is on another of your computers now, you can move the project there."}
             </p>
             <Button size="sm" onClick={() => setMoving(true)}>
               Move to another computer
@@ -410,14 +452,7 @@ function Inside({
             }}
           />
         )}
-        {!busyTurn && projectChecks.length === 0 && project.suggest_checks !== false && (
-          <CheckSuggestions
-            suggestions={suggestions.data ?? []}
-            busy={saveCheck.isPending || noSuggestions.isPending}
-            onChoose={(command) => saveCheck.mutate([command], { onSuccess: () => toast.success(`Saved. Promptly will run "${command}" after each request.`) })}
-            onDismiss={() => noSuggestions.mutate()}
-          />
-        )}
+        <DecisionBar asks={work.asks} busy={answer.isPending} error={answerError} onAnswer={(answers) => answer.mutate(answers)} />
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
@@ -450,7 +485,9 @@ function Inside({
           <p className="mt-1.5 text-xs text-[var(--text-muted)]" data-testid="steer-hint">
             {busyTurn.status === "running"
               ? "It is still working. What you send now is read by the AI before its next step; it doesn't start anything new."
-              : busyTurn.pause_reason === "stuck" || busyTurn.pause_reason === "ceiling"
+              : busyTurn.pause_reason === "decision"
+                ? "It is waiting on you. Answer the decisions above, or send a message: the AI reads it, and the decisions stay open until you answer them."
+                : busyTurn.pause_reason === "stuck" || busyTurn.pause_reason === "ceiling"
                 ? "This work is paused. Sending a message carries it on, and the AI reads it first."
                 : "This work is paused. What you send now is read when it carries on."}
           </p>
@@ -461,106 +498,12 @@ function Inside({
           </p>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
-          <button type="button" onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="font-medium text-[var(--accent-text,var(--accent))] hover:underline">
-            {hasCrew
-              ? "Crew: " + crewLine(crew.data?.members ?? [], (m) => crew.data?.models.find((x) => x.provider_id === m.provider_id && x.model_id === m.model_id)?.name ?? shortModel(m.model_id))
-              : project.model
-                ? (usable.find((m) => `${m.provider_id}|${m.model_id}` === modelKey)?.display_name ?? project.model.model_id)
-                : "Choose a model"}
-            {" · "}
-            {projectChecks.length > 1 ? `${projectChecks.length} checks` : projectChecks.length === 1 ? "check set" : "no check"}
+          {/* One quiet line: who does the work and whether it is checked. The settings themselves are behind it. */}
+          <button type="button" onClick={() => setShowSetup(true)} data-testid="setup-line" className="min-w-0 truncate text-left hover:text-[var(--text)] hover:underline">
+            {setupLine(whoWorks, projectChecks.length, once !== null && !!once.trim())}
           </button>
-          {!busyTurn && once === null && (
-            <button type="button" onClick={() => setOnce("")} className="font-medium text-[var(--accent-text,var(--accent))] hover:underline">
-              A different check for this request
-            </button>
-          )}
           {cantAsk && <span>{cantAsk}</span>}
         </div>
-        {!busyTurn && once !== null && (
-          <div className="mt-2" data-testid="check-once">
-            <label htmlFor="proj-check-once" className="mb-1 block text-xs font-medium text-[var(--text)]">
-              Check for this request only (optional)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="proj-check-once"
-                value={once}
-                onChange={(e) => setOnce(e.target.value)}
-                placeholder={projectChecks[0] ?? "npm test"}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                className={cn(field, "font-mono")}
-              />
-              <button type="button" onClick={() => setOnce(null)} className="shrink-0 text-xs font-medium text-[var(--text-muted)] hover:underline">
-                Cancel
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Promptly runs this instead of the project's own check after this one request. The project's check stays as it is.
-            </p>
-          </div>
-        )}
-        {showSetup && (
-          <div className="mt-2 grid gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3 sm:grid-cols-2" data-testid="setup">
-            <div>
-              <label htmlFor="proj-model" className="mb-1 block text-xs font-medium text-[var(--text)]">
-                Model
-              </label>
-              <select id="proj-model" value={modelKey} onChange={(e) => e.target.value && setModel.mutate(e.target.value)} className={field} disabled={!!busyTurn || hasCrew}>
-                <option value="">Choose a model</option>
-                {usable.map((m) => (
-                  <option key={`${m.provider_id}|${m.model_id}`} value={`${m.provider_id}|${m.model_id}`}>
-                    {m.display_name} ({m.provider_name})
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                {hasCrew ? "This project has a crew: this is its orchestrator. Change it with the crew." : "Only models you may use are listed. A model needs a price, or the budget can't be kept."}
-              </p>
-              <button type="button" onClick={() => setPicking(true)} disabled={!!busyTurn} data-testid="open-crew" className="mt-1 text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline disabled:opacity-50">
-                {hasCrew ? "Change the crew" : "Work with a crew of several models"}
-              </button>
-              {(models.data ?? []).some((m) => m.is_custom) && (
-                <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="no-custom-models">
-                  {NO_CUSTOM_MODELS}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="proj-check" className="mb-1 block text-xs font-medium text-[var(--text)]">
-                Check commands (one per line, up to 5)
-              </label>
-              <textarea
-                id="proj-check"
-                value={check}
-                onChange={(e) => setCheck(e.target.value)}
-                onBlur={() => typedChecks.join("\n") !== projectChecks.join("\n") && saveCheck.mutate(typedChecks.slice(0, 5))}
-                rows={Math.min(5, Math.max(1, check.split("\n").length))}
-                placeholder="npm test"
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                className={cn(field, "h-auto resize-none py-2 font-mono")}
-              />
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Promptly runs these itself after each prompt, in order, and tells you whether they passed. All must pass for work to be marked "checked".
-                Leave it empty and work is marked "not checked".
-              </p>
-            </div>
-            <div className="sm:col-span-2" data-testid="setup-computer">
-              <p className="text-xs font-medium text-[var(--text)]">Computer</p>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                {project.computer ? `${project.computer.name}, in the folder ${project.folder.name}.` : `Its computer was removed. The folder was ${project.folder.name}.`}{" "}
-                If that computer is gone for good, or the folder is on another of your computers now, the project can be moved there.
-              </p>
-              <button type="button" onClick={() => setMoving(true)} data-testid="open-move" className="mt-1 text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline">
-                Move to another computer
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -599,7 +542,7 @@ function Inside({
   );
 
   const crewPane = (
-    <div className="p-3">
+    <div className="p-3" ref={crewPanel}>
       <CrewColumn jobs={work.jobs} agents={work.agents} hasCrew={hasCrew} onOpen={openAgent} onSetUp={busyTurn ? undefined : () => setPicking(true)} />
     </div>
   );
@@ -634,12 +577,16 @@ function Inside({
     <>
       <TopNav
         title={project.name}
-        subtitle={`${project.folder.name} · ${computerName ?? "no computer"}${online ? "" : " (away)"}`}
         actions={
-          <Button size="sm" onClick={onNewThread} leftIcon={<Plus className="h-3.5 w-3.5" />}>
-            <span className="hidden sm:inline">New conversation</span>
-            <span className="sm:hidden">New</span>
-          </Button>
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setShowSetup(true)} aria-label="Project settings" title="Project settings" data-testid="open-settings" className="!px-2">
+              <Settings className="h-4 w-4" />
+            </Button>
+            <Button size="sm" onClick={onNewThread} leftIcon={<Plus className="h-3.5 w-3.5" />}>
+              <span className="hidden sm:inline">New conversation</span>
+              <span className="sm:hidden">New</span>
+            </Button>
+          </>
         }
       />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -656,12 +603,14 @@ function Inside({
               ))}
             </select>
           )}
+          {/* Where the project lives: the folder's full path on its computer (text only), shortened in the middle. */}
+          <FolderWhere className="min-w-0 max-w-full flex-1 basis-56" path={project.folder.path} name={project.folder.name} computer={computerName} away={!!project.computer && !online} />
           <div className="ml-auto w-44 max-w-full">
             <BudgetMeter spentMicros={spent} budgetMicros={budget} />
           </div>
         </div>
         <div role="tablist" aria-label="Project" className="flex shrink-0 border-b border-[var(--border)] lg:hidden">
-          {tabButton("chat", "Chat")}
+          {tabButton("chat", waitingCount > 0 ? `Chat (${waitingCount})` : "Chat")}
           {tabButton("crew", "Crew")}
           {tabButton("files", "Files")}
           {tabButton("history", "History")}
@@ -676,6 +625,36 @@ function Inside({
         </div>
       </div>
 
+      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Project settings" description={project.name} widthClass="max-w-xl">
+        {showSetup && (
+          <ProjectSettings
+            project={project}
+            hasCrew={hasCrew}
+            crewWords={whoWorks}
+            models={usable}
+            anyCustom={(models.data ?? []).some((m) => m.is_custom)}
+            busy={!!busyTurn}
+            online={online}
+            awaySince={work.awaySince}
+            suggestions={suggestions.data ?? []}
+            saving={saveCheck.isPending || noSuggestions.isPending || saveDefault.isPending}
+            once={busyTurn ? null : once}
+            onModel={(key) => setModel.mutate(key)}
+            onCrew={() => {
+              setShowSetup(false);
+              setPicking(true);
+            }}
+            onChecks={(commands) => saveCheck.mutate(commands, { onSuccess: () => commands.length === 1 && projectChecks.length === 0 && toast.success(`Saved. Promptly will run "${commands[0]}" after each request.`) })}
+            onNoSuggestions={() => noSuggestions.mutate()}
+            onOnce={setOnce}
+            onDefaultMinutes={(m) => saveDefault.mutate(m)}
+            onMove={() => {
+              setShowSetup(false);
+              setMoving(true);
+            }}
+          />
+        )}
+      </Modal>
       <Modal
         open={picking}
         onClose={() => !saveCrew.isPending && setPicking(false)}

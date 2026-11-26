@@ -9,7 +9,9 @@ import { money } from "./words";
 
 export interface Row {
   key: string;
-  kind: "words" | "note" | "tool" | "command" | "message";
+  kind: "words" | "note" | "tool" | "command" | "message" | "asked";
+  /** For ``asked``: the decisions this step put to the owner (their ids), drawn as cards right here. */
+  asks?: string[];
   /** For a message the owner sent while it worked: what became of it. */
   sent?: SentState;
   /** For a line written by code: which one (``paused_stuck``, ``retry``…). */
@@ -77,6 +79,10 @@ function toolLine(name: string, args: Any): Pick<Row, "icon" | "text" | "code" |
       return { kind: "tool", icon: "note", text: `Stopped job ${String(args.job ?? "")}` };
     case "rebrief_job":
       return { kind: "tool", icon: "note", text: `Gave job ${String(args.job ?? "")} new instructions` };
+    case "ask_owner": {
+      const qs = Array.isArray(args.questions) ? args.questions : [];
+      return { kind: "tool", icon: "note", text: qs.length === 1 ? `Asked you to decide: ${String(qs[0]?.title ?? "")}` : `Asked you to decide ${qs.length} things` };
+    }
     case "give_verdict":
       return { kind: "tool", icon: "check", text: args.ok === true ? "Verdict: it looks right" : "Verdict: it has concerns" };
     default:
@@ -100,6 +106,44 @@ export function sentWords(state: SentState, turn: Pick<Turn, "status">): string 
           ? "Sent while it was working · not read yet: it is read if you press Continue"
           : "Sent while it was working · not read yet: it is read when the work carries on";
   }
+}
+
+/** Rows as the conversation shows them: the AI's words, what the owner sent and the
+ *  decisions asked stand on their own; the step-by-step log between them is one
+ *  group, shown as a single "N steps" line that opens. */
+export type Part = { kind: "row"; row: Row } | { kind: "steps"; key: string; rows: Row[] };
+
+export function parts(rows: Row[]): Part[] {
+  const out: Part[] = [];
+  for (const row of rows) {
+    if (row.kind === "words" || row.kind === "message" || row.kind === "asked") {
+      out.push({ kind: "row", row });
+      continue;
+    }
+    const last = out[out.length - 1];
+    if (last && last.kind === "steps") last.rows.push(row);
+    else out.push({ kind: "steps", key: `g${row.key}`, rows: [row] });
+  }
+  // A stretch with nothing but lines written by code ("Saved the folder…") is short already: shown as it is.
+  return out.flatMap((part): Part[] => (part.kind === "steps" && part.rows.every((r) => r.kind === "note") ? part.rows.map((row) => ({ kind: "row", row })) : [part]));
+}
+
+/** The one line a closed group of steps shows: how many, and what kind. */
+export function stepsLine(rows: Row[]): string {
+  const real = rows.filter((r) => r.kind !== "note");
+  const hidden = rows.reduce((k, r) => k + (r.masked ?? 0), 0);
+  const count = (pred: (r: Row) => boolean) => real.filter(pred).length;
+  const n = (k: number, one: string, many: string) => (k ? `${k} ${k === 1 ? one : many}` : null);
+  const failed = count((r) => r.state === "failed");
+  const bits = [
+    n(count((r) => r.kind === "tool" && (r.icon === "read" || r.icon === "search")), "look", "looks"),
+    n(count((r) => r.kind === "tool" && r.icon === "edit"), "change", "changes"),
+    n(count((r) => r.kind === "command" && r.icon === "run"), "command", "commands"),
+    n(count((r) => r.icon === "check"), "check", "checks"),
+    failed ? `${failed} didn't work` : null,
+    hidden ? `${hidden} value${hidden === 1 ? "" : "s"} that looked like a secret hidden` : null,
+  ].filter(Boolean);
+  return `${real.length} step${real.length === 1 ? "" : "s"}${bits.length ? ` · ${bits.join(", ")}` : ""}`;
 }
 
 /** A prompt's steps as the rows a person reads, in order. */
@@ -129,6 +173,11 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
       const row: Row = { key, ...line, state: r ? (r.ok ? "ok" : "failed") : live ? "running" : "failed", requestId: s.request_id ?? undefined };
       if (!r && !live) row.detail = "not finished";
       if (r && !r.ok) row.error = r.code === "cancelled" ? "Stopped." : String(r.error ?? "It didn't work.");
+      if (p.name === "ask_owner" && r && r.ok && Array.isArray(r.data?.asked)) {
+        // The questions themselves: cards in the conversation, where they were asked.
+        rows.push({ key, kind: "asked", icon: "note", text: line.text, state: "ok", asks: (r.data.asked as Any[]).map((a) => String(a.id)) });
+        continue;
+      }
       if (r && r.ok && typeof r.data?.masked === "number" && r.data.masked > 0) row.masked = r.data.masked;
       if (r && r.ok && line.kind === "command") {
         const d = (r.data ?? {}) as Any;
@@ -153,6 +202,11 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
         requestId: s.request_id ?? undefined,
         masked: r && typeof r.masked === "number" && r.masked > 0 ? r.masked : undefined,
       });
+    } else if (s.kind === "steer" && p.from === "decision") {
+      // An answer to a decision: its card shows the choice. Here, only that the AI was given it.
+      const state = sent.get(String(p.id)) ?? "waiting";
+      const what = p.by === "default" ? "The recommended option was taken for you, and the AI was told" : "Your answer was given to the AI";
+      rows.push({ key, kind: "note", icon: "note", text: `${what}${state === "read" ? "." : state === "waiting" ? ": it reads it before its next step." : "."}`, state: "ok", note: "decision_answer" });
     } else if (s.kind === "steer") {
       const state = sent.get(String(p.id)) ?? "waiting";
       const from = p.from === "orchestrator" ? "New instructions from the orchestrator" : p.from === "owner" ? "New instructions from you" : null;
@@ -252,6 +306,7 @@ export const AWAY_HONEST_MINUTES = 3;
 
 /** The heading over a pause the run chose itself. */
 export function pausedTitle(reason: string | null): string | null {
+  if (reason === "decision") return "Waiting on you";
   switch (reason) {
     case "stuck":
       return "Paused: it seems to be going in circles";
@@ -283,6 +338,8 @@ export function pausedWords(turn: Pick<Turn, "status" | "pause_reason">): string
       return "This has taken a very large number of steps in one go, so it paused to ask (a guard against work that never ends). Press Continue to let it carry on.";
     case "limit":
       return "Your account's AI limit was reached, so this is paused.";
+    case "decision":
+      return "Waiting on you: nothing more can be done until you answer the open decisions. Nothing is being spent while it waits.";
     case "computer_paused":
       return "Work is paused on your computer: Pause was pressed in Promptly Desktop there. Resume it there and this carries on. Press Continue here if it doesn't start by itself.";
     default:

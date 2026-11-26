@@ -184,8 +184,11 @@ describe("what a prompt looks like", () => {
   it("while working: the steps, the live output of the command, and a Stop button", () => {
     const text = words(view(TURN, STEPS));
     expect(text).toContain("Make x two");
-    expect(text).toContain("Read src/app.py");
+    // The step-by-step log is one line that opens; the command that is running shows its output as it comes.
+    expect(text).toContain("3 steps · 1 look, 1 change, 1 command, 1 didn't work");
+    expect(text).not.toContain("Read src/app.py");
     expect(text).toContain("building...");
+    expect(words(view(TURN, STEPS, { openSteps: true }))).toContain("Read src/app.py");
     expect(text).toContain("Working…");
     expect(text).toContain("Stop");
     expect(draw(view(TURN, STEPS))).not.toContain('data-testid="summary"');
@@ -452,7 +455,10 @@ describe("hidden secrets, and a computer that stays away", () => {
     ];
     const rows = activity(steps, { status: "done" });
     expect(rows.map((r) => r.masked)).toEqual([1, 2]);
-    const text = words(<TurnView turn={{ ...TURN, status: "running" }} steps={steps} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />);
+    const shut = words(<TurnView turn={{ ...TURN, status: "running" }} steps={steps} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />);
+    // Said on the closed line too: it is a thing to know without opening anything.
+    expect(shut).toContain("2 steps · 1 look, 1 command, 3 values that looked like a secret hidden");
+    const text = words(<TurnView openSteps turn={{ ...TURN, status: "running" }} steps={steps} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />);
     expect(text).toContain("1 value that looked like a secret was hidden here, from the AI too.");
     expect(text).toContain("2 values that looked like secrets were hidden here, from the AI too.");
     expect(maskedWords(1, false)).toBe("1 value that looked like a secret was hidden here. Open the file on your computer to see it.");
