@@ -57,7 +57,8 @@ How a run ends up: ``done`` (it got to the end; the summary's ``state`` says
 whether the check passed), ``stopped`` (the owner pressed Stop), ``failed``
 (with a plain reason), ``paused`` (``pause_reason``: ``budget``, ``computer``,
 ``computer_paused`` (Pause was pressed on the computer), ``limit``, ``stuck`` (going in circles), ``tools`` (the model isn't using its
-tools), ``ceiling`` (the runaway guard)), ``interrupted`` (the server
+tools), ``ceiling`` (the runaway guard), ``decision`` (waiting on the owner: it asked with ``ask_owner`` and has nothing
+left that it may do; no model call is made until an answer comes, see ``asks.py``)), ``interrupted`` (the server
 restarted under it).
 
 There is no fixed number of steps. A run goes on until the work is done; what
@@ -77,7 +78,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import checks, events, evidence, memory, relay, scrub, spend, stuck, tools
+from . import asks, checks, events, evidence, memory, relay, scrub, spend, stuck, tools
 from .models import ProjDecision, ProjGate, ProjProject, ProjStep, ProjThread, ProjTurn, ProjWork
 
 logger = logging.getLogger("promptly.projects.engine")
@@ -460,6 +461,7 @@ async def _wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
 async def _main(run: Run, *, resume: bool, why: str) -> None:
     status, error = "failed", None
     failure: _Fail | None = None
+    again = False
     try:
         from . import crew
 
@@ -474,6 +476,14 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
                 await _budget_gate(run, None)
             await _step(run, "note", {"code": f"paused_{p.reason}", "text": p.text, **({"why": p.why} if p.why else {})})
             await _set_turn(run, status="paused", pause_reason=p.reason)
+            if p.reason == "decision":
+                # An answer that came while this was stopping is not left unread: from
+                # here on a message is not this run's, and one already here starts it again.
+                async with run.lock:
+                    again = bool(_waiting(run))
+                    run.closed = True
+                if not again:
+                    await asks.now_waiting(run)
             return
         except _Fail as f:
             error, failure = str(f), f
@@ -497,6 +507,8 @@ async def _main(run: Run, *, resume: bool, why: str) -> None:
         from . import crew
 
         crew.forget(run.turn_id)
+        if again:
+            spawn(resume_waiting(run.turn_id), name=f"proj-answered-{run.turn_id}")
 
 
 async def _race(run: Run, coro: Any) -> Any:
@@ -811,8 +823,9 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
 
     ok, got = await _ask(run, "fs.read", {"path": memory.RULES_FILE, "max_chars": memory.MAX_RULES_CHARS + 200}, timeout=30)
     rules = got.get("text") if ok and isinstance(got.get("text"), str) else None
+    waiting = asks.block(await asks.open_for(run.project_id)) if run.agent_id is None else ""
     if run.pinned is not None:
-        return await run.pinned(rules)
+        return await run.pinned(rules) + (f"\n\n{waiting}" if waiting else "")
     async with SessionLocal() as db:
         decisions = [
             (d.seq, d.text)
@@ -824,7 +837,7 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
             (w.seq, w.text)
             for w in (await db.execute(select(ProjWork).where(ProjWork.project_id == run.project_id, ProjWork.done_at.is_(None)).order_by(ProjWork.seq))).scalars()
         ]
-    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_commands=checks.of_turn(ctx.turn.check_command))
+    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_commands=checks.of_turn(ctx.turn.check_command)) + (f"\n\n{waiting}" if waiting else "")
 
 
 async def _budget_gate(run: Run, e: Any) -> None:
@@ -1092,6 +1105,20 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         return
     if tool.name == "run_command":
         base["args"] = {"command": str(parsed.args.get("command", ""))[:300]}
+    if tool.name == "ask_owner":
+        # The questions and the step that says they were asked are one transaction.
+        said: dict[str, Any] = {}
+        made: list[dict[str, Any]] = []
+        ask = asks.writer(run, parsed.args, said, made)
+        asked: dict[str, Any] = dict(base)
+
+        async def _asked(db: Any) -> None:
+            await ask(db)
+            asked.update(said)
+
+        await _step(run, "result", asked, rid, also=_asked)
+        await asks.opened(run, made)
+        return
     if tool.op is None and tool.name not in ("record_decision", "set_open_work"):
         # The crew's own tools (start_jobs, wait, ...): done on the server by ``crew.py``.
         from . import crew
@@ -1116,6 +1143,13 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         await _step(run, "result", payload, rid, also=_both)
         return
 
+    if tool.changes and run.agent_id is None and run.role is None:
+        # With no crew: while a decision stops the work, nothing is changed, whatever is asked for.
+        held = asks.lone_held(await asks.open_for(run.project_id))
+        if held is not None:
+            why = f"Not done: the owner has not answered decision {held.seq} ({held.title!r}) yet, and nothing may be changed until then. The work waits here; the answer is given to you as a message."
+            await _step(run, "result", {**base, "ok": False, "error": why, "code": "blocked"}, rid)
+            return
     args = tool.op_args(parsed.args)
     if tool.name in ("write_file", "edit_file"):
         seen = run.hashes.get(str(parsed.args.get("path")))
@@ -1194,6 +1228,7 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
             "computer": "Your computer is connected again. Carrying on.",
             "budget": "The budget was raised. Carrying on.",
             "message": "You sent a message. Carrying on.",
+            "decision": "You answered. Carrying on.",
         }.get(why, "Carrying on.")
         await _step(run, "note", {"code": f"resumed_{why or 'owner'}", "text": said})
 
@@ -1224,6 +1259,11 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
                 raise _Stopped()
             if with_crew:
                 crew.raise_if_paused(run)
+            elif not _waiting(run):
+                # With no crew: a decision that stops the work pauses it here, before anything is spent.
+                open_now = await asks.open_for(run.project_id)
+                if asks.lone_held(open_now) is not None:
+                    raise _Pause("decision", asks.waiting_words(open_now))
             # No fixed number of steps. It stops for going in circles, or at
             # the runaway guard. (Not when the owner has just said something:
             # that is new, and the agent reads it first.)
@@ -1260,6 +1300,11 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
 
             if await crew.settle(run):
                 continue
+        if run.agent_id is None:
+            # Nothing is closed over a question the owner has not answered: the prompt waits, and spends nothing.
+            open_now = await asks.open_for(run.project_id)
+            if open_now:
+                raise _Pause("decision", asks.waiting_words(open_now))
         # Now the engine checks.
         command = checks.of_turn(ctx.turn.check_command)
         if not command:
@@ -1370,6 +1415,8 @@ async def _finish(run: Run, status: str, error: str | None, failure: _Fail | Non
         # nothing changed, and the page says so instead of "what changed isn't known".
         not_started=None if checkpoint else ("sandbox" if failure is not None and failure.sandbox else "work"),
     )
+    if status == "stopped":
+        await asks.cancel_for_turn(run)
     await _step(run, "end", {"status": status, "state": summary["state"]})
     await _set_turn(run, status=status, pause_reason=None, summary=summary, finished_at=_now())
     await _say_spend(run)
@@ -1451,14 +1498,55 @@ class TooMany(Exception):
     """This prompt has been sent as many messages as it will take."""
 
 
-async def add_message(turn_id: uuid.UUID, user_id: uuid.UUID, text: str) -> dict[str, Any] | None:
+async def resume_waiting(turn_id: uuid.UUID) -> bool:
+    """A decision this prompt was waiting on was answered (the answer is
+    stored as a message already): if it is paused for that, carry it on.
+    False: it is going (and reads the answer before its next model call),
+    it isn't waiting, or its computer is away (then it carries on when the
+    computer is back)."""
+    from app.database import SessionLocal
+
+    run = _runs.get(turn_id)
+    if run is not None:
+        if not run.closed:
+            return False
+        if run.task is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(run.task), timeout=30)
+            except Exception:  # noqa: BLE001 - however it ended, look at how things stand now
+                pass
+    async with SessionLocal() as db:
+        turn = await db.get(ProjTurn, turn_id)
+        thread = await db.get(ProjThread, turn.thread_id) if turn is not None else None
+        project = await db.get(ProjProject, thread.project_id) if thread is not None else None
+        if turn is None or thread is None or project is None or turn.id in _runs:
+            return False
+        if turn.status != "paused" or turn.pause_reason != "decision" or turn.rewind_id is not None:
+            return False
+        away = project.runner_id is None or not relay.online(project.runner_id)
+        if away:
+            turn.pause_reason = "computer"
+        else:
+            turn.status, turn.finished_at = "running", None
+        await db.commit()
+        await db.refresh(turn)
+        await db.refresh(thread)
+        out = turn_out(turn)
+        db.expunge_all()
+    events.publish(thread.user_id, {"type": "proj", "project": str(thread.project_id), "thread": str(thread.id), "turn": str(turn.id), "ev": "turn", "state": out})
+    if away:
+        return False
+    return start(turn, thread, resume=True, why="decision")
+
+
+async def add_message(turn_id: uuid.UUID, user_id: uuid.UUID, text: str, *, extra: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """The owner typed something while this prompt is unfinished. It is
     stored at once (and shown), and the agent is given it before its next
     model call. ``None``: the prompt has ended, so this is not its to take
     (the caller asks it as a new prompt)."""
     from app.database import SessionLocal
 
-    payload = {"id": uuid.uuid4().hex[:16], "text": text[:MAX_STEER_CHARS]}
+    payload = {**(extra or {}), "id": uuid.uuid4().hex[:16], "text": text[:MAX_STEER_CHARS]}
     for _ in range(4):
         run = _runs.get(turn_id)
         if run is not None:
@@ -1508,6 +1596,7 @@ __all__ = [
     "new_turn_row",
     "live",
     "recover_interrupted",
+    "resume_waiting",
     "runner_back",
     "running",
     "start",

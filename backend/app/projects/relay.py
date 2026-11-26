@@ -13,7 +13,8 @@ Protocol 2 (JSON text frames, each with a ``t``)::
     run -> {"t":"hello","runner":"<uuid>","key":"<credential>","v":"<version>",
             "proto":2,"os":"windows","engine":{"kind":"own"|"desktop","version","wall":{...}}}
     srv -> {"t":"welcome","ping":25,"proto":2,"min_proto":2,"max_frame":524288}
-    run -> {"t":"folders","folders":[{"id","name","git"?}]}   every folder picked on it
+    run -> {"t":"folders","folders":[{"id","name","git"?,"path"?}]}   every folder picked on it
+                                                                   (``path``: the full path, as text for the owner to read; optional)
                                            (ids and labels only: paths stay on the computer)
     srv -> {"t":"req","id":"<req>","op":"<group.what>","folder"?:"<id>","sandbox"?:"<id>","args":{...},"replay"?:true}
                                            "replay": only say what became of this id if you
@@ -56,6 +57,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
+
+from app.background import spawn
 
 from . import events
 
@@ -155,13 +158,52 @@ def folder_label(raw: Any) -> str:
     return name.rstrip(":")[:200] or "Folder"
 
 
+async def _note_paths(runner_id: uuid.UUID, user_id: uuid.UUID, paths: dict[str, str]) -> None:
+    """A computer said where its folders are: its owner's projects on it keep that, to show the owner."""
+    if not paths:
+        return
+    try:
+        from sqlalchemy import select
+
+        from app.database import SessionLocal
+
+        from .models import ProjProject
+
+        async with SessionLocal() as db:
+            rows = (await db.execute(select(ProjProject).where(ProjProject.runner_id == runner_id, ProjProject.user_id == user_id, ProjProject.folder_id.in_(list(paths))))).scalars().all()
+            changed = False
+            for row in rows:
+                if row.folder_path != paths[row.folder_id]:
+                    row.folder_path, changed = paths[row.folder_id], True
+            if changed:
+                await db.commit()
+    except Exception as e:  # noqa: BLE001 - only the kind: a path is never logged
+        logger.error("keeping folder paths for runner %s failed: %s", runner_id, type(e).__name__)
+
+
 def clean_folder(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     fid = raw.get("id")
     if not isinstance(fid, str) or not _FOLDER_ID.match(fid):
         return None
-    return {"id": fid, "name": folder_label(raw.get("name")), "git": raw.get("git") is True}
+    out: dict[str, Any] = {"id": fid, "name": folder_label(raw.get("name")), "git": raw.get("git") is True}
+    path = folder_path(raw.get("path"))
+    if path:
+        out["path"] = path
+    return out
+
+
+MAX_FOLDER_PATH = 1024
+
+
+def folder_path(raw: Any) -> str | None:
+    """The folder's full path as the computer said it, or None (an older app
+    sends none). Plain text for the owner to read: control characters out,
+    cut to size. Nothing is ever addressed by it, and it is never logged."""
+    if not isinstance(raw, str):
+        return None
+    return _CONTROL.sub("", raw).strip()[:MAX_FOLDER_PATH] or None
 
 
 def _clean_engine(raw: Any) -> dict[str, Any] | None:
@@ -755,6 +797,9 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
                 break
         live.folders = found
         live.told = True
+        paths = {fid: f["path"] for fid, f in found.items() if f.get("path")}
+        if paths:
+            spawn(_note_paths(live.runner_id, live.user_id, paths), name=f"proj-paths-{live.runner_id}")
         events.publish(live.user_id, {"type": "folders", "runner": str(live.runner_id)})
         # It has said what it holds: work that was waiting for this computer carries on.
         try:

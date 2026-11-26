@@ -248,6 +248,75 @@ class SetOpenWork(_ProjectTool):
     }
 
 
+# ------------------------------------------------------------------ asking the owner
+#
+# Only the prompt's own agent has this (the orchestrator, or the lone agent of
+# a project with no crew). A subagent reports to the orchestrator instead.
+# What it opens is a row Promptly keeps (``asks.py``): the work it blocks is
+# held back by code until the owner answers, whatever the agent then says.
+
+MAX_ASK_QUESTIONS = 4
+
+
+class AskOwner(_ProjectTool):
+    name = "ask_owner"
+    description = (
+        "Ask the owner to decide something that is theirs to decide (what the product should do, a trade-off with a real cost, something that can't be undone, "
+        "a preference you can't find in the project). Up to 4 questions in one call: ask everything you need at once, early. Each has a short title, the question "
+        "in plain words, 2 to 4 options (a label and one line on what it leads to), the option you recommend, and what waits for the answer. "
+        "Returns at once: the owner is shown the questions and answers when they can, and you are given each answer as a message. "
+        "Not for things you can find out by reading the project, and not for permission for ordinary steps."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "questions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": MAX_ASK_QUESTIONS,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "title": {"type": "string", "minLength": 3, "maxLength": 80, "description": "A few words, like 'Which database'."},
+                        "question": {"type": "string", "minLength": 5, "maxLength": 600, "description": "The question in plain words, with what the owner needs to know to choose."},
+                        "options": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 4,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "label": {"type": "string", "minLength": 1, "maxLength": 80},
+                                    "leads_to": {"type": "string", "minLength": 1, "maxLength": 200, "description": "One line: what choosing this leads to."},
+                                },
+                                "required": ["label", "leads_to"],
+                                "additionalProperties": False,
+                            },
+                        },
+                        "recommended": {"type": "integer", "minimum": 1, "maximum": 4, "description": "The number of the option you recommend (1 is the first)."},
+                        "allow_other": {"type": "boolean", "description": "Whether the owner may answer in their own words instead. Default true."},
+                        "blocks": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 300,
+                            "description": "What must wait for this answer: the word everything, or a short description of the work that waits (the rest goes on).",
+                        },
+                    },
+                    "required": ["title", "question", "options", "blocks"],
+                    "additionalProperties": False,
+                },
+            },
+            "meanwhile": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "What you will keep doing that depends on none of these answers. Leave it out when there is nothing: the work then waits for the owner.",
+            },
+        },
+        "required": ["questions"],
+        "additionalProperties": False,
+    }
+
+
 # ------------------------------------------------------------------ the crew's tools
 #
 # With a crew the prompt's own agent (the orchestrator) only looks and
@@ -286,6 +355,12 @@ class StartJobs(_ProjectTool):
                             "type": "string",
                             "maxLength": 255,
                             "description": "Optional: the id of one of the crew's models that has this role, exactly as the crew table gives it. Leave out and Promptly spreads the jobs across that role's models.",
+                        },
+                        "waits_for": {
+                            "type": "array",
+                            "maxItems": 6,
+                            "items": {"type": "integer", "minimum": 1},
+                            "description": "The numbers of the decisions asked of the owner (ask_owner) that this job must wait for. While any decision is open every job must say: an empty list when it depends on none. A job that waits for an open decision is not started.",
                         },
                     },
                     "required": ["role", "title", "brief"],
@@ -349,16 +424,16 @@ TOOLS: dict[str, _ProjectTool] = {
     t.name: t
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
-        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), GiveVerdict(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), GiveVerdict(), AskOwner(),
     )
 }  # fmt: skip
 
 _LOOK = ("read_file", "read_files", "list_files", "search_files")
 # Who may use what. The lists are closed: a run is given one of them by code
 # when it starts and nothing a model says can change which.
-LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work")
+LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner")
 BY_ROLE: dict[str, tuple[str, ...]] = {
-    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job"),
+    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "ask_owner"),
     "builder": (*_LOOK, "write_file", "edit_file", "run_command"),
     "scout": _LOOK,
     "reviewer": (*_LOOK, "give_verdict"),

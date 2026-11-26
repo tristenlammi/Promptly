@@ -29,9 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 
-from . import checks, engine, events, memory, relay, scrub
+from . import asks, checks, engine, events, memory, relay, scrub
 from .access import NOT_FOUND, require_projects_user
-from .models import ProjDecision, ProjGate, ProjProject, ProjRewind, ProjRunner, ProjStep, ProjThread, ProjTurn, ProjWork
+from .models import ProjAsk, ProjDecision, ProjGate, ProjProject, ProjRewind, ProjRunner, ProjStep, ProjThread, ProjTurn, ProjWork
 from .router import MAX_BUDGET_MICROS, ModelChoice, _check_model, _spent, _uuid, my_project
 
 router = APIRouter(dependencies=[Depends(require_projects_user)])
@@ -229,7 +229,8 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
         if step is not None:
             await db.refresh(busy)
             # Paused for going in circles: being told what to try is the owner's "carry on".
-            if busy.status == "paused" and busy.pause_reason in ("stuck", "ceiling") and relay.online(project.runner_id) and not engine.running(busy.id):
+            # Waiting on a decision: a message is read too (the decisions stay open until they are answered).
+            if busy.status == "paused" and busy.pause_reason in ("stuck", "ceiling", "decision") and relay.online(project.runner_id) and not engine.running(busy.id):
                 _adopt_model(busy, project)
                 busy.status, busy.finished_at = "running", None
                 await db.commit()
@@ -291,8 +292,10 @@ async def stop_turn(turn_id: str, user: User = Depends(require_projects_user), d
         turn.summary = {**(turn.summary or {}), "state": "stopped"}
         for gate in (await db.execute(select(ProjGate).where(ProjGate.turn_id == turn.id, ProjGate.status == "pending"))).scalars():
             gate.status, gate.decided_at = "denied", datetime.now(timezone.utc)
+        dropped = await asks.cancel(db, turn_ids=[turn.id])
         await db.commit()
         await db.refresh(turn)
+        asks.tell(user.id, thread.project_id, thread.id, dropped)
         events.publish(user.id, {"type": "proj", "project": str(thread.project_id), "thread": str(thread.id), "turn": str(turn.id), "ev": "turn", "state": engine.turn_out(turn)})
     return {"ok": True, "status": turn.status}
 
@@ -305,6 +308,11 @@ async def resume_turn(turn_id: str, user: User = Depends(require_projects_user),
         return {"ok": True, "status": "running"}
     if turn.status not in ("paused", "interrupted", "failed") or turn.rewind_id is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "There is nothing to carry on here.")
+    if turn.status == "paused" and turn.pause_reason == "decision":
+        waiting = await asks.open_in(db, thread.project_id)
+        unread = [m for m in memory.steers([{"kind": s.kind, "payload": s.payload} for s in (await db.execute(select(ProjStep).where(ProjStep.turn_id == turn.id, ProjStep.agent_id.is_(None), ProjStep.kind.in_(("steer", "steer_read", "steer_end"))).order_by(ProjStep.seq))).scalars()]) if m["state"] == "waiting"]
+        if waiting and not unread:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This is waiting on you: answer the open decisions (or send a message saying what to do) and it carries on by itself.")
     project = await db.get(ProjProject, thread.project_id)
     if project is None or project.runner_id is None or not relay.online(project.runner_id):
         raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
@@ -399,6 +407,56 @@ async def answer_gate(gate_id: str, body: GateAnswer, user: User = Depends(requi
     return {"ok": True, "status": "running" if carry_on else turn.status, "budget_micros": project.budget_micros}
 
 
+# ------------------------------------------------------------------ decisions the owner is asked for
+
+
+async def _asks_for(db: AsyncSession, project_id: uuid.UUID, turn_ids: list[uuid.UUID]) -> list[dict[str, Any]]:
+    """Every open decision of the project, and those asked in these prompts (answered ones too: their cards stay)."""
+    rows = (
+        await db.execute(
+            select(ProjAsk).where(ProjAsk.project_id == project_id, (ProjAsk.status == "open") | (ProjAsk.turn_id.in_(turn_ids) if turn_ids else False)).order_by(ProjAsk.seq).limit(500)
+        )
+    ).scalars().all()
+    return [asks.ask_out(a) for a in rows]
+
+
+@router.get("/{project_id}/asks")
+async def list_asks(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """The decisions this project has asked its owner for, newest first: the open ones and the last answered ones."""
+    project = await my_project(db, user, project_id)
+    rows = (await db.execute(select(ProjAsk).where(ProjAsk.project_id == project.id).order_by(ProjAsk.seq.desc()).limit(100))).scalars().all()
+    return {"asks": [asks.ask_out(a) for a in rows], "open": sum(1 for a in rows if a.status == "open"), "default_minutes": asks.default_minutes(project.settings)}
+
+
+class OneAnswer(BaseModel):
+    id: uuid.UUID
+    # The option chosen (0 is the first), or the owner's own words.
+    option: int | None = Field(default=None, ge=0, le=3)
+    text: str | None = Field(default=None, max_length=asks.MAX_OWN_WORDS)
+
+
+class Answers(BaseModel):
+    answers: list[OneAnswer] = Field(min_length=1, max_length=asks.MAX_OPEN)
+
+
+@router.post("/{project_id}/asks/answer")
+async def answer_asks(project_id: str, body: Answers, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Answer one decision or several together: an option, or your own words.
+    The AI is given the answers as one message, work that waited for them may
+    start, and a prompt that was waiting on you carries on by itself. A
+    decision already answered may be answered again: that tells the AI the
+    new answer; it undoes nothing that was done on the old one."""
+    project = await my_project(db, user, project_id)
+    pid, uid = project.id, user.id
+    await db.close()
+    try:
+        outs = await asks.answer(pid, uid, [{"id": str(a.id), "option": a.option, "text": a.text} for a in body.answers])
+    except asks.Refused as e:
+        raise HTTPException(e.status, NOT_FOUND if e.status == 404 else e.text) from e
+    left = len(await asks.open_for(pid))
+    return {"ok": True, "asks": outs, "open": left}
+
+
 # ------------------------------------------------------------------ history and rewind
 
 
@@ -433,7 +491,7 @@ async def project_history(project_id: str, user: User = Depends(require_projects
         ).scalars().all()
         for tid in {s.turn_id for s in sent}:
             mine = [{"kind": s.kind, "payload": s.payload} for s in sent if s.turn_id == tid]
-            added[tid] = [{"text": m["text"][:300], "state": m["state"]} for m in memory.steers(mine)]
+            added[tid] = [{"text": m["text"][:300], "state": m["state"]} for m in memory.steers(mine) if m.get("from") != "decision"]
     return {
         "turns": [
             {
@@ -495,7 +553,9 @@ async def rewind(project_id: str, body: RewindTo, user: User = Depends(require_p
     ).scalars().all()
     for t in later:
         t.rewind_id = row.id
+    dropped = await asks.cancel(db, turn_ids=[t.id for t in later])
     await db.commit()
+    asks.tell(user.id, project.id, thread.id, dropped)
     events.publish(user.id, {"type": "proj", "project": str(project.id), "ev": "rewound"})
     not_restored = got.get("not_restored") if isinstance(got.get("not_restored"), list) else []
     return {"ok": True, "files_restored": got.get("restored"), "taken_back": len(later), "not_restored": [str(p)[:400] for p in not_restored[:100]], "rewind_does_not_restore": REWIND_LIMITS}
@@ -576,6 +636,8 @@ async def _snapshot(user_id: uuid.UUID, thread_id: uuid.UUID, after: tuple[int, 
         jobs, agents = await crew_of_turns(db, [t.id for t in turns][-50:])
         hello = {
             "ev": "hello",
+            # Decisions waiting for the owner (the whole project's) and the ones asked in this conversation.
+            "asks": await _asks_for(db, project.id, [t.id for t in turns][-50:]),
             # With a crew: every job of these prompts and every agent that worked one.
             "jobs": jobs,
             "agents": agents,
@@ -650,6 +712,11 @@ async def _stream(request: Request, user_id: uuid.UUID, thread_id: uuid.UUID, af
                     again = await _snapshot(user_id, thread_id, (10**9, 0))
                     if again is not None:
                         yield _frame({**again[0], "ev": "turns"})
+                continue
+            if event.get("ev") == "ask":
+                # A decision was asked, answered or dropped, in any conversation of this project: the bar counts them all.
+                if event.get("project") == hello["project"]:
+                    yield _frame({"ev": "ask", "ask": event.get("ask")})
                 continue
             if event.get("thread") != str(thread_id):
                 continue

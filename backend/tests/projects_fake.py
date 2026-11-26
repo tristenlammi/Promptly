@@ -223,7 +223,7 @@ class FakeRunner:
 
     async def send_folders(self) -> None:
         assert self.line is not None
-        await self.line.say({"t": "folders", "folders": [{"id": fid, "name": f["name"], "git": f["git"]} for fid, f in self.folders.items()]})
+        await self.line.say({"t": "folders", "folders": [{"id": fid, "name": f["name"], "git": f["git"], **({"path": f["path"]} if f.get("path") else {})} for fid, f in self.folders.items()]})
 
     def add_folder(self, label: str, files: dict[str, str] | None = None, *, git: bool = False) -> str:
         fid = "f_" + uuid.uuid4().hex[:20]

@@ -88,6 +88,10 @@ async def lifespan(_: FastAPI):
         from app.projects.engine import recover_interrupted as recover_project_turns
 
         await recover_project_turns()
+        # "Go with the recommended option after N minutes": looked at in this process, where the runs live.
+        from app.projects.asks import start_sweeper as start_project_decisions
+
+        start_project_decisions()
     except Exception:  # noqa: BLE001 - a fresh database, a missing table
         logger.exception("Couldn't mark interrupted project work")
     # Phase 7 (v2) — start the semantic conversation indexer. Continuously

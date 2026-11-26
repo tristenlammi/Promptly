@@ -30,7 +30,8 @@ from app.database import get_db
 
 from . import access, checks, events, relay, spend
 from .access import NOT_FOUND, require_projects_user
-from .models import NETWORK_MODES, ProjProject, ProjRunner, ProjThread, ProjTurn
+from . import asks
+from .models import NETWORK_MODES, ProjAsk, ProjProject, ProjRunner, ProjThread, ProjTurn
 from .runner_router import my_runner, runner_out
 
 # The one route anyone signed in may call: "is Projects there for me?"
@@ -79,11 +80,23 @@ async def _spent(db: AsyncSession, project_ids: list[uuid.UUID]) -> dict[uuid.UU
     return {pid: int(total or 0) for pid, total in rows.all()}
 
 
-def _out(p: ProjProject, runner: ProjRunner | None, spent: int) -> dict[str, Any]:
+async def _open_decisions(db: AsyncSession, project_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """How many decisions each project is waiting on its owner for."""
+    if not project_ids:
+        return {}
+    rows = await db.execute(select(ProjAsk.project_id, func.count()).where(ProjAsk.project_id.in_(project_ids), ProjAsk.status == "open").group_by(ProjAsk.project_id))
+    return {pid: int(n) for pid, n in rows.all()}
+
+
+def _out(p: ProjProject, runner: ProjRunner | None, spent: int, open_decisions: int = 0) -> dict[str, Any]:
     return {
         "id": str(p.id),
         "name": p.name,
-        "folder": {"id": p.folder_id, "name": p.folder_label},
+        # ``path``: where the folder is on that computer, as the computer said it (None: it didn't). Text to show the owner, nothing more.
+        "folder": {"id": p.folder_id, "name": p.folder_label, "path": p.folder_path},
+        # Decisions the AI is waiting on the owner for, and the "go with the recommended option" setting (None: off).
+        "open_decisions": open_decisions,
+        "decision_default_minutes": asks.default_minutes(p.settings),
         "computer": runner_out(runner) if runner is not None and runner.revoked_at is None else None,
         "budget_micros": p.budget_micros,
         "spent_micros": spent,
@@ -104,7 +117,7 @@ def _out(p: ProjProject, runner: ProjRunner | None, spent: int) -> dict[str, Any
 
 async def _one(db: AsyncSession, p: ProjProject) -> dict[str, Any]:
     runner = await db.get(ProjRunner, p.runner_id) if p.runner_id else None
-    return _out(p, runner, (await _spent(db, [p.id])).get(p.id, 0))
+    return _out(p, runner, (await _spent(db, [p.id])).get(p.id, 0), (await _open_decisions(db, [p.id])).get(p.id, 0))
 
 
 class ModelChoice(BaseModel):
@@ -160,7 +173,8 @@ async def list_projects(user: User = Depends(require_projects_user), db: AsyncSe
         {r.id: r for r in (await db.execute(select(ProjRunner).where(ProjRunner.id.in_(runner_ids)))).scalars().all()} if runner_ids else {}
     )
     spent = await _spent(db, [p.id for p in rows])
-    return {"projects": [_out(p, runners.get(p.runner_id), spent.get(p.id, 0)) for p in rows]}
+    waiting = await _open_decisions(db, [p.id for p in rows])
+    return {"projects": [_out(p, runners.get(p.runner_id), spent.get(p.id, 0), waiting.get(p.id, 0)) for p in rows]}
 
 
 class NewProject(BaseModel):
@@ -201,6 +215,7 @@ async def create_project(body: NewProject, user: User = Depends(require_projects
         runner_id=runner.id,
         folder_id=found["id"],
         folder_label=found["name"],
+        folder_path=found.get("path"),
         name=name,
         budget_micros=body.budget_micros,
         orchestrator_provider_id=body.model.provider_id if body.model else None,
@@ -234,6 +249,8 @@ class ProjectPatch(BaseModel):
     check_commands: list[str] | None = Field(default=None, max_length=20)
     # False: stop offering check commands found in the folder.
     suggest_checks: bool | None = None
+    # "If I don't answer in N minutes, go with the recommended option." 0: off (the default).
+    decision_default_minutes: int | None = Field(default=None, ge=0, le=asks.MAX_DEFAULT_MINUTES)
 
 
 @router.patch("/{project_id}")
@@ -260,6 +277,13 @@ async def patch_project(
         settings = dict(row.settings or {})
         settings.pop("check", None)
         settings["checks"] = checks.clean(wanted)
+        row.settings = settings
+    if body.decision_default_minutes is not None:
+        settings = dict(row.settings or {})
+        if body.decision_default_minutes:
+            settings["decision_default_minutes"] = body.decision_default_minutes
+        else:
+            settings.pop("decision_default_minutes", None)
         row.settings = settings
     if body.suggest_checks is not None:
         settings = dict(row.settings or {})
@@ -329,6 +353,7 @@ async def move_project(
     row.runner_id = runner.id
     row.folder_id = found["id"]
     row.folder_label = found["name"]
+    row.folder_path = found.get("path")
     try:
         await db.commit()
     except IntegrityError as e:
@@ -337,7 +362,7 @@ async def move_project(
     await db.refresh(row)
     # No line may go on speaking for this project from what it remembered.
     relay.forget_project(row.id)
-    return _out(row, runner, (await _spent(db, [row.id])).get(row.id, 0))
+    return await _one(db, row)
 
 
 def _status(p: ProjProject, runner: ProjRunner | None) -> dict[str, Any]:

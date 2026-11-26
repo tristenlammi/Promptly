@@ -1,8 +1,11 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew`` and ``0492_proj_machine``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine`` and ``0493_proj_asks``).
 
-Not kept on the server, ever: a path on the owner's computer (a folder is an
-opaque id the computer chose, plus the label it gave), file contents as such,
-or a runner's credential (only its hash).
+Not kept on the server, ever: file contents as such, or a runner's credential
+(only its hash). A folder is an opaque id the computer chose, plus the label
+it gave. Since 0493 the computer may also say the folder's full path, as
+text **for the owner to read only**: it is never used to address anything
+(every request names the folder by its id), never shown to anyone else, and
+never logged.
 """
 from __future__ import annotations
 
@@ -68,6 +71,8 @@ class ProjProject(UUIDPKMixin, TimestampMixin, Base):
     runner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_runners.id", ondelete="SET NULL"), nullable=True)
     folder_id: Mapped[str] = mapped_column(String(64), nullable=False)
     folder_label: Mapped[str] = mapped_column(String(200), nullable=False)
+    # The folder's full path as the computer said it (0493). For the owner to read; never an address.
+    folder_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     budget_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
     spent_micros: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
@@ -106,7 +111,8 @@ class ProjTurn(UUIDPKMixin, CreatedAtMixin, Base):
     model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The command that shows the work is right. The engine runs it, never the model.
     check_command: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Why it is paused: "budget", "computer", "computer_paused", "limit", "stuck", "tools", "ceiling".
+    # Why it is paused: "budget", "computer", "computer_paused", "limit", "stuck", "tools", "ceiling",
+    # "decision" (waiting on the owner: it asked, and nothing more may be done until the answer).
     pause_reason: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # Set while a rewind has taken the folder back past this prompt.
     rewind_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_rewinds.id", ondelete="SET NULL"), nullable=True)
@@ -137,6 +143,37 @@ class ProjGate(_Owned, Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending", server_default="pending")
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+ASK_STATUSES = ("open", "answered", "cancelled")
+
+
+class ProjAsk(_Owned, Base):
+    """A decision the owner was asked for (``ask_owner``). See ``asks.py``."""
+
+    __tablename__ = "proj_asks"
+
+    turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proj_turns.id", ondelete="CASCADE"), nullable=False)
+    # Its number in the project: "decision 3".
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    # [{"label", "leads_to"}], two to four.
+    options: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Index into ``options`` of the one the agent recommends, if it gave one.
+    recommended: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    allow_other: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    # Everything waits for this answer. Otherwise ``blocks`` says which work does, in words.
+    blocks_all: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    blocks: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # What the agent said it keeps doing that depends on none of the answers.
+    meanwhile: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="open", server_default="open")
+    # {"option": index | None, "text", "by": "owner" | "default", "changed"?, "minutes"?, "log"?: the decisions-log row}
+    answer: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # When the recommended option is taken by itself (the project's setting; None: never).
+    auto_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ProjDecision(_Owned, Base):

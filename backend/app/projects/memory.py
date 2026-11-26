@@ -47,6 +47,7 @@ How to work:
 - Never claim that tests pass or that the work is verified. Promptly runs the project's check itself after you finish and reports the result to the owner. If the check fails you will be shown its output and can fix the cause.
 - Do not weaken or delete tests to make a check pass.
 - When you settle something later work must keep to, record it with record_decision. Keep the list of what is still to do with set_open_work.
+- Some choices are the owner's to make: what the product should do, a trade-off with a real cost, something that can't be undone, a preference you can't find in the project. Ask for those with ask_owner: early, while you plan, all of them in one call, each with 2 to 4 options, one line on what each leads to, and the one you recommend. Never ask what you can find out by reading the project. Say what waits for each answer. If nothing can be done without it, say everything: the work pauses and costs nothing until the owner answers. If part of the work depends on none of the answers, say which in meanwhile and keep to that. Never guess an answer or work ahead of one: Promptly refuses changes while a decision stops the work, and gives you each answer as a message.
 
 Values that look like secrets (keys, tokens, passwords) are hidden from you in everything tools return: you see [secret hidden] in their place. You cannot read them and must not try to. Never write [secret hidden] into a file, and do not rewrite a line that has one: leave such lines exactly as they are.
 
@@ -118,6 +119,8 @@ def system_prompt(
 # It starts with "[Promptly" like every other line code adds to the history.
 STEER_PREFIX = "[Promptly: a new message from the owner, sent while you were working. It is the owner speaking. Take it into account from here on.]\n"
 # The same for a subagent given new instructions by the orchestrator.
+# The owner's answer to a decision the agent asked for (``ask_owner``), or the project's timeout taking the recommended option.
+DECISION_PREFIX = "[Promptly: about the decisions you asked the owner for with ask_owner. An answer is the owner speaking. Work that waited for it may go on now.]\n"
 REBRIEF_PREFIX = "[Promptly: new instructions for this job from the orchestrator, sent while you were working. Take them into account from here on; keep the work you have done unless they say otherwise.]\n"
 
 
@@ -134,7 +137,7 @@ def steers(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
         elif s["kind"] == "steer_end":
             state.update({i: str(p.get("outcome") or "not_read") for i in p.get("ids") or []})
     return [
-        {"id": s["payload"].get("id"), "text": str(s["payload"].get("text") or ""), "state": state.get(s["payload"].get("id"), "waiting")}
+        {"id": s["payload"].get("id"), "text": str(s["payload"].get("text") or ""), "state": state.get(s["payload"].get("id"), "waiting"), "from": s["payload"].get("from")}
         for s in steps
         if s["kind"] == "steer"
     ]
@@ -184,7 +187,7 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
     results = {s["payload"].get("call_id"): s["payload"] for s in steps if s["kind"] == "result"}
     args_by_call = {s["payload"].get("call_id"): s["payload"].get("args") or {} for s in steps if s["kind"] == "tool"}
     steer_text = {
-        s["payload"].get("id"): (REBRIEF_PREFIX if s["payload"].get("from") == "orchestrator" else STEER_PREFIX) + str(s["payload"].get("text") or "")
+        s["payload"].get("id"): {"orchestrator": REBRIEF_PREFIX, "decision": DECISION_PREFIX}.get(s["payload"].get("from"), STEER_PREFIX) + str(s["payload"].get("text") or "")
         for s in steps
         if s["kind"] == "steer"
     }
