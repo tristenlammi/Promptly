@@ -590,11 +590,12 @@ async def serve(request: Request, key: str) -> Response:
             return Response(status_code=status, headers=headers)
         return Response(first, status_code=status, headers=headers)
 
-    pv.open += 1
-
     async def rest() -> AsyncIterator[bytes]:
+        # Counted from the moment the body is really being sent: a browser that left before
+        # then never starts this (the runner closes what it was holding by itself).
         done = False
         until = time.monotonic() + MAX_RESPONSE_S
+        pv.open += 1
         try:
             if first:
                 yield first
