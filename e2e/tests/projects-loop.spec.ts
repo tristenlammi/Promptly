@@ -44,7 +44,7 @@ const call = (page: Page, auth: string, method: "GET" | "POST" | "PATCH" | "PUT"
 
 const MODEL = "e2e-mock-tools";
 // Where the stand-in computer says its folder is (text for the owner; nothing is addressed by it).
-const FOLDER_PATH = "C:\Users\dana\Documents\Work\Clients\Acme\Websites\shop-site";
+const FOLDER_PATH = "C:\\Users\\dana\\Documents\\Work\\Clients\\Acme\\Websites\\shop-site";
 
 test("an admin works in a project: budget, live steps, the check, changes, stop, away, rewind, phone, steering, stuck, secrets", async ({ dana, alice }) => {
   test.setTimeout(360_000);
