@@ -266,6 +266,7 @@ test("the owner sees the project running in a Preview pane that can never act as
     await dana.reload(); // as a phone opens it: the same preview is there, by the same address
     // Tabs for everything: Chat, Crew, Files, Preview, History.
     await expect(dana.getByRole("tab")).toHaveText(["Chat", "Crew", "Files", "Preview", "History"]);
+    await expect(dana.getByTestId("turn").first().getByTestId("preview-line")).toBeVisible({ timeout: 20_000 });
     await mergeShot(dana, "04-phone-chat");
     await dana.getByRole("tab", { name: "Preview" }).click();
     await expect(frame.locator("#title")).toHaveText("Started by the agent");
