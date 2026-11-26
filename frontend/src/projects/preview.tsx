@@ -367,7 +367,7 @@ export function PreviewView({
             tabIndex={0}
             title={
               own
-                ? "This preview has an address of its own, so the app's sign-ins, saved data and cookies work. It is still kept apart from Promptly."
+                ? "This preview has an address of its own, so the app's sign-ins, saved data and cookies work. It is still kept apart from Promptly. If something only works outside this page, use Open in a new tab: inside it, a browser may treat the app's cookies as another site's."
                 : address.why
             }
             className="shrink-0 cursor-help rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]"

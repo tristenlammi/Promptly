@@ -60,6 +60,7 @@ let around = "page around it open";
 try { void window.parent.document.title; if (window.parent === window) around = "no page around it"; } catch { around = "page around it blocked"; }
 tell("iso", "origin " + window.origin + " · " + storage + " · " + around);
 document.cookie = "seen=1; Path=/";
+document.cookie = "kept=1; Path=/; SameSite=None; Secure";
 // A cookie for the name above its own (Promptly's, on this machine): the browser must not take it.
 document.cookie = "tossed=1; Domain=localhost; Path=/";
 tell("cookie", "cookies: " + document.cookie);
@@ -167,9 +168,12 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     // page around it is another origin's.
     await expect(frame.locator("#title")).toHaveCSS("color", "rgb(0, 128, 128)");
     await expect(frame.locator("#iso")).toHaveText(`origin ${origin} · visits 1 · page around it blocked`);
-    // Its own cookie, set from a script, is there. Nothing of Promptly's is, nor the way in (a script can't read
-    // it), nor the cookie it tried to set for the name above its own.
-    await expect(frame.locator("#cookie")).toHaveText("cookies: seen=1");
+    // Its own cookies are its own. Nothing of Promptly's is there, nor the way in (a script can't read it), nor the
+    // cookie it tried to set for the name above its own. One limit, the browser's: framed by a page of another site
+    // (localhost and <label>.localhost are two sites), a cookie a SCRIPT sets is kept only if it says
+    // SameSite=None; Secure. Cookies the app's server sets are adjusted on the way (the sign-in below), and in a
+    // tab of its own there is no such limit (further down).
+    await expect(frame.locator("#cookie")).toHaveText("cookies: kept=1");
     // Its WebSocket reaches the app, both ways.
     await expect(frame.locator("#ws")).toHaveText("socket: PING");
     // Promptly's API, asked from the app's page with "include my cookies": the browser refuses to hand the answer over.
@@ -180,7 +184,7 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     // What the app was really sent: its own cookie, and nothing of Promptly's.
     const sentTo = (p: string) => pc.preview.asked.filter((a) => a.path === p).at(-1)!;
     const who = sentTo("/whoami");
-    expect(cookieOf(who)).toContain("seen=1");
+    expect(cookieOf(who)).toContain("kept=1");
     for (const a of pc.preview.asked) {
       const all = JSON.stringify(a.headers).toLowerCase();
       expect(all).not.toContain("promptly");
@@ -229,7 +233,7 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     // The app's cookies, and the one that let the browser in (which a script can't read), are the preview origin's only.
     const entry = atPreview.find((c) => c.name === "promptly-preview")!;
     expect(entry.httpOnly && entry.secure).toBe(true);
-    expect(atPreview.map((c) => c.name)).toEqual(expect.arrayContaining(["seen", "session", "promptly-preview"]));
+    expect(atPreview.map((c) => c.name)).toEqual(expect.arrayContaining(["kept", "session", "promptly-preview"]));
     for (const name of ["seen", "session", "tossed", "promptly-preview", "planted"]) expect(atPromptly).not.toContain(name);
     expect(jar.some((c) => c.name === "tossed"), "a cookie for the name above its own was not taken").toBe(false);
     expect(jar.some((c) => c.value === "planted"), "a cookie named like Promptly's own never reached the browser").toBe(false);
@@ -263,6 +267,8 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     await expect(tab.locator("#api")).toHaveText("promptly me unreachable · refresh unreachable");
     await expect(tab.locator("#ws")).toHaveText("socket: PING");
     expect(await tab.evaluate(() => window.opener)).toBeNull(); // it cannot steer the Promptly tab it came from
+    // Here every cookie the app's script sets is kept (the app's own site is the tab's site), still none of Promptly's.
+    await expect(tab.locator("#cookie")).toHaveText(/^cookies: (?=.*\bseen=1\b)(?=.*\bkept=1\b)(?!.*promptly)(?!.*tossed)/);
     expect(await tab.evaluate(() => document.cookie)).not.toContain("promptly");
     // What the web server really sends there: the app's page, not boxed, kept out of search engines, and no cookie of Promptly's.
     const sent = await tab.evaluate(async () => {

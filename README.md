@@ -315,6 +315,43 @@ Phones need the HTTPS address for the microphone, the camera and
 notifications to work. The full guide, with the checks to run afterwards, is
 in [Reaching Promptly from outside](docs/guide-remote-access.md).
 
+### Project previews at an address of their own (optional)
+
+Projects can show the app you are building inside Promptly. Opened on the
+computer Promptly runs on (`http://localhost:8087`), each preview gets an
+address of its own with nothing to set up, and the app can keep sign-ins,
+saved data and cookies. Reached any other way, a preview is "boxed": the app
+is shown but cannot save sign-ins or data. To lift that on a real server, give
+previews a wildcard address:
+
+1. **DNS:** one wildcard record that goes to the same place as Promptly, for
+   example `*.preview.example.org  CNAME  promptly.example.org`. Safest is a
+   domain you use for nothing else.
+2. **Certificate:** one wildcard certificate for `*.preview.example.org`. A
+   wildcard covers one level only: `*.example.org` does not cover
+   `a.preview.example.org`. Let's Encrypt issues wildcards with a DNS
+   challenge (`certbot certonly --manual --preferred-challenges dns -d
+   '*.preview.example.org'`, or your DNS provider's plugin).
+3. **Passing it on:** whatever serves HTTPS for Promptly must answer for those
+   names too and pass them to Promptly with the name unchanged.
+   - A tunnel or proxy in front (Cloudflare Tunnel, Caddy, Traefik): add one
+     more hostname, `*.preview.example.org`, pointing at the same Promptly.
+     Nothing changes in Promptly's nginx.
+   - Promptly's own nginx holds the certificate: copy
+     `nginx/preview-server.conf.example` to `nginx/local/preview.conf`, put
+     your names and certificate paths in, then `docker compose restart nginx`.
+     If you made your own HTTPS server block for Promptly by copying the
+     locations from `nginx/nginx.conf`, copy the new
+     `location = /api/projects/preview-frame` block into it as well.
+4. **Promptly:** Admin > Projects > Preview address: type
+   `*.preview.example.org`, press **Test it**, then **Save**.
+
+Each preview is then shown at `https://pv….preview.example.org/`. The name is
+only an address: a preview opens from Promptly, for the project's owner, and
+stops working when the preview is stopped. Phones on your home network that
+reach Promptly by a number (`http://192.168.1.20:8087`) show the boxed preview
+unless they use the HTTPS address.
+
 ## Privacy
 
 There is no telemetry, no analytics and no ads. Promptly doesn't report to us
