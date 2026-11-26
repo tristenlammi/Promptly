@@ -107,6 +107,30 @@ def where_block(folder_path: str | None, folder_name: str | None, computer: str 
     return "## Where this project is (information only)\n" + where + " This is only so you can answer when the owner asks. Your tools take paths relative to the project folder (like src/app.py): never use this path with a tool."
 
 
+DOCKER_BLOCK = """## This is a Docker project
+The owner marked this project as one that uses Docker, so its sandbox has a Docker of its own: docker and docker compose work in run_command (build images, docker compose up -d, a database, several services).
+- Nothing outside the sandbox is reachable from it or from its containers: not the owner's computer, not the computer's own Docker or other containers, not the home network. The internet is open. Nothing outside the project folder can be mounted into a container.
+- A service is reached from your other commands at localhost:<published port>. For the owner to preview a service, it must publish its port in the compose file (ports:) on 1024 or above.
+- Never use --privileged, host networking (--network host, network_mode: host) or the host's Docker socket (/var/run/docker.sock): they are not available here, and anything that needs them fails.
+- run_command waits for a command to end: start services detached (docker compose up -d) and read their logs with a command that ends.
+- Images and volumes are kept between runs, but are thrown away when the owner presses "Stop everything" on the computer or the project stops being a Docker project: the next start builds again."""
+# Added for a builder working in its own copy.
+DOCKER_COPY = "Your copy has a Docker of its own, sharing no images or volumes with the project's or with another copy's: the first build here starts from nothing and takes longer. That is expected; give the command enough time (timeout_s)."
+# The orchestrator neither runs commands nor has a sandbox of its own: what it must know to plan.
+DOCKER_CREW = """## This is a Docker project
+The owner marked this project as one that uses Docker: a builder's sandbox has a Docker of its own (docker and docker compose work in its commands). Nothing outside a sandbox is reachable from it; --privileged, host networking and the host's Docker socket are not available, so never ask for them. A service the owner should preview must publish its port in the compose file (ports:) on 1024 or above.
+Each builder's copy has a Docker of its own, sharing no images or volumes with the project's or with another copy's, so its first build is a cold one (minutes, not seconds). Do not split work across several builders just to run it side by side when each would have to build the same heavy images: give build-heavy work to one builder (a lone builder works in the project folder itself, where what was built before is kept), and say in its brief that a first build is slow."""
+
+
+def docker_block(on: bool, role: str | None = None, *, copy: bool = False) -> str:
+    """What an agent of a Docker project is told about Docker. ``""`` for an ordinary project."""
+    if not on:
+        return ""
+    if role == "orchestrator":
+        return DOCKER_CREW
+    return DOCKER_BLOCK + ("\n" + DOCKER_COPY if copy else "")
+
+
 def system_prompt(
     *,
     project_name: str,
@@ -115,6 +139,7 @@ def system_prompt(
     work: list[tuple[int, str]],
     check_commands: list[str] | None,
     where: str = "",
+    docker: bool = False,
 ) -> str:
     """The whole system prompt: fixed words, then the three pinned blocks."""
     if not check_commands:
@@ -124,7 +149,7 @@ def system_prompt(
     else:
         check = "When you finish, Promptly will run these checks itself, in this order, and all must pass: " + "; then ".join(check_commands)
     return "\n\n".join(
-        [b for b in (BASE_PROMPT, f"The project is called {project_name!r}. {check}", where, rules_block(rules), decisions_block(decisions), work_block(work)) if b]
+        [b for b in (BASE_PROMPT, f"The project is called {project_name!r}. {check}", where, docker_block(docker), rules_block(rules), decisions_block(decisions), work_block(work)) if b]
     )
 
 
@@ -219,7 +244,7 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
     out: list[dict[str, Any]] = []
     for p in prior:
         added = "".join(f"\n\n[Added while that was being worked on] {a}" for a in p.get("added") or [])
-        had = f"\n\n[Attached then: {', '.join(p['attached'])}]" if p.get("attached") else ""
+        had = f"\n\n[Attached then: {', '.join(p['attached'])}. To read one again, use read_attachment with its id.]" if p.get("attached") else ""
         out.append({"role": "user", "content": p["prompt"] + had + added})
         reply = (p.get("reply") or "").strip()
         outcome = p.get("outcome") or ""
@@ -359,4 +384,4 @@ def history_budget_chars(context_tokens: int | None, system_chars: int, reply_to
     return max(8_000, int(window * 0.7 - reply_tokens) * 4 - system_chars)
 
 
-__all__ = ["INFORM_ONLY", "NOTE_PREFIX", "OWNER_TO_AGENT_PREFIX", "RULES_FILE", "STEER_PREFIX", "TOLD_PREFIX", "where_block", "compact", "for_wire", "history", "history_budget_chars", "steers", "system_prompt"]
+__all__ = ["INFORM_ONLY", "NOTE_PREFIX", "OWNER_TO_AGENT_PREFIX", "RULES_FILE", "STEER_PREFIX", "TOLD_PREFIX", "where_block", "docker_block", "compact", "for_wire", "history", "history_budget_chars", "steers", "system_prompt"]

@@ -20,6 +20,7 @@ what the hostile-runner tests use.
 from __future__ import annotations
 
 import asyncio
+import base64
 import difflib
 import fnmatch
 import hashlib
@@ -40,8 +41,15 @@ OPS = frozenset(
         "sandbox.ensure", "fs.read", "fs.read_many", "fs.list_tree", "fs.search", "fs.write", "fs.edit",
         "proc.run", "check.run", "cp.take", "cp.list", "cp.diff", "cp.restore", "view.tree", "view.file",
         "copy.create", "copy.diff", "copy.rebase", "copy.land", "copy.drop",
+        "preview.services", "fs.put_begin", "fs.put_chunk", "fs.put_end", "fs.put_abort",
     }
 )  # fmt: skip
+# What an older Promptly Desktop does not know (``FakeRunner.old``).
+NEWER_OPS = frozenset({"preview.services", "fs.put_begin", "fs.put_chunk", "fs.put_end", "fs.put_abort"})
+# Never kept in the outbox (the contract's "Not kept").
+NOT_KEPT = frozenset({"preview.services", "fs.put_chunk"})
+PUT_MAX_BYTES = 20_971_520
+PUT_CHUNK_BYTES = 262_144
 
 
 class Line:
@@ -168,6 +176,26 @@ class FakeRunner:
         self.landed: list[str] = []
         self.asked: list[dict[str, Any]] = []
         self.heard: list[dict[str, Any]] = []
+        # ---- Docker projects and puts (the contract's two newest sections)
+        # An older Promptly Desktop: no word about Docker, and the newer ops are unknown.
+        self.old = False
+        # ``hello.engine.docker``; None: not said.
+        self.docker_hello: dict[str, Any] | None = {"available": True, "reason": ""}
+        # Set to a code (docker_unavailable | docker_not_ready | docker_wall): what a Docker project's sandbox.ensure answers.
+        self.docker_fail: str | None = None
+        # The args of every sandbox.ensure, in order.
+        self.ensures: list[dict[str, Any]] = []
+        # Bytes of files that were put (path -> bytes), by folder id.
+        self.blobs: dict[str, dict[str, bytes]] = {}
+        # Open puts: id -> {"folder", "path", "size", "sha256", "data", "seq", "last", "part"}.
+        self.puts: dict[str, dict[str, Any]] = {}
+        # Ops that arrived while a put was open in that folder and must not have (cp.take, check.run, copy.land).
+        self.during_put: list[str] = []
+        # Every put op that arrived, in order: (op, put id or path).
+        self.put_log: list[tuple[str, str]] = []
+        # Set: the next chunk is held until ``put_hold.set()`` (so a test can press Stop in the middle of a put).
+        self.put_hold: asyncio.Event | None = None
+        self.put_waiting = asyncio.Event()
         self._running: dict[str, _Running] = {}
         self._reader: asyncio.Task | None = None
         _RUNNERS.append(self)
@@ -206,7 +234,7 @@ class FakeRunner:
             "v": "0.0.test",
             "proto": 2,
             "os": self.platform,
-            "engine": {"kind": "own", "version": "29.1", "wall": {"egress": True}},
+            "engine": {"kind": "own", "version": "29.1", "wall": {"egress": True}, **({"docker": self.docker_hello} if self.docker_hello is not None and not self.old else {})},
             **over,
         }
 
@@ -300,6 +328,10 @@ class FakeRunner:
 
     async def _request(self, msg: dict[str, Any]) -> None:
         rid = msg["id"]
+        if msg.get("op") in NOT_KEPT:
+            # Answered once, on the line it came on; never in the records.
+            await self._unkept(msg)
+            return
         if rid in self.outbox:  # the same request again: done once, answered again
             await self._replay(rid, after=0)
             return
@@ -320,6 +352,122 @@ class FakeRunner:
         self.outbox[rid]["res"] = frame
         self._running.pop(rid, None)
         await self._emit(frame)
+
+    async def _unkept(self, msg: dict[str, Any]) -> None:
+        rid, op, args = msg["id"], msg["op"], msg.get("args") or {}
+
+        async def res(ok: bool, data: Any = None, error: str = "", code: str = "") -> None:
+            await self._emit({"t": "res", "id": rid, "ok": True, "data": data} if ok else {"t": "res", "id": rid, "ok": False, "error": error, "code": code})
+
+        if msg.get("replay"):
+            await res(False, error="This computer has no record of that.", code="unknown")
+            return
+        if self.old:
+            await res(False, error="This computer doesn't know how to do that.", code="unknown_op")
+            return
+        folder = self.folders.get(msg.get("folder") or "")
+        if folder is None:
+            await res(False, error="No such folder on this computer.", code="no_folder")
+            return
+        if op in self.fail:
+            await res(False, error=self.fail[op][0], code=self.fail[op][1])
+            return
+        if self.fail_once.get(op):
+            error, code = self.fail_once[op].pop(0)
+            await res(False, error=error, code=code)
+            return
+        if op == "preview.services":
+            if any(k.lower() in ("host", "hostname", "url", "uri", "address", "addr", "ip", "target", "scheme", "origin", "socket", "container") for k in args):
+                await res(False, error="A preview can't be pointed at an address.", code="refused")
+            elif not folder.get("docker") or not folder.get("sandbox_up"):
+                await res(True, {"docker": False, "compose": False, "services": []})
+            elif "services" not in folder:
+                await res(True, {"docker": True, "compose": False, "services": [], "note": "no configuration file provided: not found"})
+            else:
+                await res(True, {"docker": True, "compose": True, "services": sorted(folder["services"], key=lambda x: x["service"])})
+            return
+        # fs.put_chunk
+        self.put_log.append((op, str(args.get("put"))))
+        if self.put_hold is not None:
+            self.put_waiting.set()
+            await self.put_hold.wait()
+        put = self.puts.get(str(args.get("put")))
+        seq = args.get("seq")
+        try:
+            data = base64.b64decode(str(args.get("data") or ""), validate=True)
+        except ValueError:
+            await res(False, error="That piece isn't base64.", code="refused")
+            return
+        if put is None:
+            await res(False, error="There is no such put.", code="no_put")
+        elif len(data) > PUT_CHUNK_BYTES:
+            await res(False, error="That piece is too large.", code="too_large")
+        elif seq == put["seq"] - 1 and put["last"] == data:
+            await res(True, {"received": len(put["data"]), "next_seq": put["seq"]})  # the same piece again: taken once
+        elif seq != put["seq"]:
+            await res(False, error="That is not the next piece.", code="out_of_order")
+        elif len(put["data"]) + len(data) > put["size"]:
+            self._close_put(str(args.get("put")))
+            await res(False, error="More arrived than was promised.", code="wrong_size")
+        else:
+            put["data"] += data
+            put["seq"], put["last"] = put["seq"] + 1, data
+            await res(True, {"received": len(put["data"]), "next_seq": put["seq"]})
+
+    def _close_put(self, put_id: str) -> None:
+        """A put is over: its temporary file goes (that one file, by its exact name)."""
+        put = self.puts.pop(put_id, None)
+        if put is not None:
+            put["files"].pop(put["part"], None)
+
+    def open_puts(self, folder_id: str) -> int:
+        return sum(1 for p in self.puts.values() if p["folder"] == folder_id)
+
+    async def _put(self, rid: str, op: str, msg: dict[str, Any], files: dict[str, str], no: Any) -> None:
+        """``fs.put_begin`` / ``fs.put_end`` / ``fs.put_abort`` (kept in the outbox like any op)."""
+        args = msg.get("args") or {}
+        fid = str(msg.get("folder"))
+        self.put_log.append((op, str(args.get("put") or args.get("path"))))
+        if op == "fs.put_begin":
+            path, size, sha = str(args.get("path", "")), args.get("size"), args.get("sha256")
+            if not isinstance(size, int) or isinstance(size, bool) or size < 0 or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                await no("The size or the SHA-256 is missing or malformed.", "refused")
+            elif size > PUT_MAX_BYTES:
+                await no("That file is over 20 MB.", "too_large")
+            elif self._bad_path(path) or not path:
+                await no("That is outside the folder.", "outside")
+            elif path == ".git" or path.startswith(".git/"):
+                await no("The project's .git folder can't be changed from here.", "protected")
+            elif any(p["files"] is files for p in self.puts.values()) and (sum(1 for p in self.puts.values() if p["files"] is files) >= 4 or any(p["files"] is files and p["path"] == path for p in self.puts.values())):
+                await no("Too many puts are open here, or one is open for that path already.", "busy")
+            else:
+                pid = "put_" + uuid.uuid4().hex[:20]
+                part = f"{path}.promptly-put-{uuid.uuid4().hex[:8]}.part"
+                files[part] = ""  # an ordinary file in the folder until the put ends
+                self.puts[pid] = {"folder": fid, "files": files, "path": path, "size": size, "sha256": sha, "data": b"", "seq": 1, "last": None, "part": part}
+                await self._finish(rid, ok=True, data={"put": pid, "chunk_bytes": PUT_CHUNK_BYTES})
+            return
+        pid = str(args.get("put"))
+        put = self.puts.get(pid)
+        if op == "fs.put_abort":
+            self._close_put(pid)
+            await self._finish(rid, ok=True, data={"aborted": put is not None})
+        elif put is None:
+            await no("There is no such put.", "no_put")
+        else:
+            self._close_put(pid)
+            if len(put["data"]) != put["size"]:
+                await no("Fewer bytes arrived than were promised.", "wrong_size")
+            elif hashlib.sha256(put["data"]).hexdigest() != put["sha256"]:
+                await no("The file's SHA-256 is not the one promised.", "bad_hash")
+            else:
+                created = put["path"] not in files
+                try:
+                    files[put["path"]] = put["data"].decode("utf-8")
+                except UnicodeDecodeError:
+                    files[put["path"]] = f"<binary {len(put['data'])} bytes sha256:{put['sha256']}>"
+                self.blobs.setdefault(fid, {})[put["path"]] = put["data"]
+                await self._finish(rid, ok=True, data={"bytes": len(put["data"]), "hash": put["sha256"], "created": created})
 
     # ---- the folder, in memory
 
@@ -486,7 +634,7 @@ class FakeRunner:
             fid = self.add_folder(label, files)
             await self._finish(rid, ok=True, data={"id": fid, "name": label, "git": False})
             return
-        if op not in OPS:
+        if op not in OPS or (self.old and op in NEWER_OPS):
             await self._finish(rid, ok=False, error="This computer doesn't know how to do that.", code="unknown_op")
             return
         if folder is None:
@@ -498,6 +646,8 @@ class FakeRunner:
             return
         if self.fail_once.get(op):
             error, code = self.fail_once[op].pop(0)
+            if op == "fs.put_end":
+                self._close_put(str(args.get("put")))  # either way the put is over
             await self._finish(rid, ok=False, error=error, code=code)
             return
         files: dict[str, str] = folder["files"]
@@ -517,12 +667,49 @@ class FakeRunner:
                 return
             files = mine["files"]
             folder = mine  # a command's writes land in the copy
+        if op in ("cp.take", "check.run", "copy.land") and any(p["files"] is files for p in self.puts.values()):
+            self.during_put.append(op)  # the server must never ask this while a put is open here
         if op.startswith("copy."):
             await self._copy(rid, op, args, folder, cps, copies, no)
             return
+        if op.startswith("fs.put_"):
+            await self._put(rid, op, msg, files, no)
+            return
 
         if op == "sandbox.ensure":
-            await self._finish(rid, ok=True, data={"sandbox": "sandbox_" + str(msg.get("folder"))[:16], "status": "ready"})
+            self.ensures.append(dict(args))
+            real = self.folders[str(msg.get("folder"))]
+            ready = {"sandbox": "sandbox_" + str(msg.get("folder"))[:16], "status": "ready"}
+            if self.old:
+                # Knows nothing of Docker: the argument is ignored and the answer says nothing about it.
+                real["sandbox_up"] = True
+                await self._finish(rid, ok=True, data=ready)
+                return
+            wanted = args.get("docker")
+            if wanted not in (True, False, None):
+                await no("docker must be true or false.", "refused")
+                return
+            wanted = wanted is True
+            if wanted != bool(real.get("docker")):
+                # The other kind: the sandbox is made again. The folder is not touched; open puts are lost,
+                # and going back to plain throws away what the project's own engine had built.
+                for pid in [k for k, v in self.puts.items() if v["folder"] == str(msg.get("folder"))]:
+                    self._close_put(pid)
+                real["remade"] = real.get("remade", 0) + 1
+                if not wanted:
+                    real["images"] = []
+            real["docker"] = wanted  # written down, whatever comes next
+            if wanted and self.docker_fail:
+                said = {
+                    "docker_unavailable": "Docker isn't available on this computer's sandbox engine: Sysbox is not installed. Projects that don't use Docker still work.",
+                    "docker_not_ready": "Docker inside the project's sandbox didn't start in time, so the sandbox was taken away again (dockerd: timeout). The project's files were not touched.",
+                    "docker_wall": "The wall check found a way out of a container inside a Docker sandbox (it reached 192.168.1.1). No Docker sandbox will be started.",
+                }[self.docker_fail]
+                real["sandbox_up"] = False
+                await no(said, self.docker_fail)
+                return
+            real["sandbox_up"] = True
+            await self._finish(rid, ok=True, data={**ready, "docker": {"ready": wanted, "version": "27.3.1" if wanted else ""}})
         elif op in ("fs.list_tree", "view.tree"):
             if self._bad_path(path):
                 await no("That is outside the folder.", "outside")

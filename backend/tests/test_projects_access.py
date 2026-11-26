@@ -60,6 +60,10 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("GET", "/{p}/file?path=README.md", None, 200, "object"),
     ("GET", "/{p}/memory", None, 200, "object"),
     ("GET", "/{p}/check-suggestions", None, 200, "object"),
+    # Docker projects: the offer for a folder with Docker files, and a project's services.
+    ("GET", "/runners/{r}/folders/{f}/docker-files", None, 200, "object"),
+    ("GET", "/{p}/docker-files", None, 200, "object"),
+    ("GET", "/{p}/services", None, 200, "object"),
     ("PATCH", "/{p}/decisions/{d}", {"struck": True}, 200, "object"),
     ("GET", "/{p}/gates", None, 200, "object"),
     # Decisions the AI asked for (tests/test_projects_decisions.py answers real ones). No such decision here: the owner's own 404.
@@ -123,6 +127,7 @@ def _template(path: str) -> str:
         .replace("{d}", "{decision_id}")
         .replace("{t}", "{thread_id}")
         .replace("{r}", "{runner_id}")
+        .replace("{f}", "{folder_id}")
         .replace("{c}", "{code}")
         .replace("{mine}", "{code}")
     )

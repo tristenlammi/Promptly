@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import uuid
 from collections.abc import AsyncGenerator
 from typing import Any
@@ -105,6 +106,12 @@ def _out(p: ProjProject, runner: ProjRunner | None, spent: int, open_decisions: 
         if p.orchestrator_provider_id and p.orchestrator_model_id
         else None,
         "network_mode": p.network_mode,
+        # "This project uses Docker": its sandbox has a Docker of its own. ``docker_offer``: the one-time
+        # "this folder has Docker files" question may still be put (never answered, and not a Docker project).
+        "uses_docker": bool(p.uses_docker),
+        "docker_offer": not p.uses_docker and not (p.settings or {}).get("docker_offer_done"),
+        # False: this computer's Promptly Desktop said it can't take a file in pieces (too old). None: fine as far as is known.
+        "binary_puts": relay.puts(p.runner_id),
         # The command that shows the work is right; run by Promptly after each prompt.
         # (``check_command`` is the first of them, for older pages.)
         "check_command": (checks.of_project(p.settings) or [None])[0],
@@ -213,6 +220,8 @@ class NewProject(BaseModel):
     budget_micros: int = Field(gt=0, le=MAX_BUDGET_MICROS)
     model: ModelChoice | None = None
     network_mode: str = "open"
+    # "This project uses Docker". Only ever the owner's own choice.
+    uses_docker: bool = False
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -248,6 +257,8 @@ async def create_project(body: NewProject, user: User = Depends(require_projects
         orchestrator_provider_id=body.model.provider_id if body.model else None,
         orchestrator_model_id=body.model.model_id if body.model else None,
         network_mode=body.network_mode,
+        uses_docker=body.uses_docker,
+        settings={"docker_offer_done": True} if body.uses_docker else {},
     )
     db.add(row)
     try:
@@ -278,6 +289,10 @@ class ProjectPatch(BaseModel):
     suggest_checks: bool | None = None
     # "If I don't answer in N minutes, go with the recommended option." 0: off (the default).
     decision_default_minutes: int | None = Field(default=None, ge=0, le=asks.MAX_DEFAULT_MINUTES)
+    # "This project uses Docker". Only while nothing is being worked on: the sandbox is made again.
+    uses_docker: bool | None = None
+    # False: the owner said "not now" to "this folder has Docker files": never offered again.
+    docker_offer: bool | None = None
 
 
 @router.patch("/{project_id}")
@@ -316,6 +331,14 @@ async def patch_project(
         settings = dict(row.settings or {})
         settings["no_check_suggestions"] = not body.suggest_checks
         row.settings = settings
+    if body.docker_offer is False or body.uses_docker is not None:
+        settings = dict(row.settings or {})
+        settings["docker_offer_done"] = True
+        row.settings = settings
+    if body.uses_docker is not None and body.uses_docker != bool(row.uses_docker):
+        if await busy(db, row.id):
+            raise HTTPException(status.HTTP_409_CONFLICT, DOCKER_BUSY)
+        row.uses_docker = body.uses_docker
     if body.budget_micros is not None:
         spent = (await _spent(db, [row.id])).get(row.id, 0)
         if body.budget_micros < spent:
@@ -324,6 +347,120 @@ async def patch_project(
     await db.commit()
     await db.refresh(row)
     return await _one(db, row)
+
+
+DOCKER_BUSY = "This project is in the middle of something (working, paused or waiting). Let it finish or stop it first: changing this makes the project's sandbox again."
+
+
+async def busy(db: AsyncSession, project_id: uuid.UUID) -> bool:
+    """Whether anything is unfinished in this project (working, paused, waiting, cut off)."""
+    from . import engine
+
+    waiting = await db.scalar(
+        select(func.count())
+        .select_from(ProjTurn)
+        .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
+        .where(ProjThread.project_id == project_id, ProjTurn.status.in_(engine.UNFINISHED), ProjTurn.rewind_id.is_(None))
+    )
+    return bool(waiting) or engine.project_running(project_id)
+
+
+# Files at the top of a folder that say "this is a Docker project".
+DOCKER_FILES = ("compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml", "Dockerfile")
+
+
+async def docker_files(runner_id: uuid.UUID | None, user_id: uuid.UUID, folder_id: str) -> list[str]:
+    """Which of ``DOCKER_FILES`` are at the top of that folder, asked of the
+    computer with the owner's read-only ``view.tree``. Names from a fixed
+    list only; ``[]`` on any trouble (it is only for an offer). Nothing is
+    read, run or changed, and nothing is switched by asking."""
+    if runner_id is None or not relay.online(runner_id):
+        return []
+    try:
+        got = await relay.request(runner_id, user_id, "view.tree", {"path": "", "depth": 1, "max_entries": 2000}, folder=folder_id, timeout=20)
+    except (relay.RunnerSaidNo, relay.RunnerOffline, relay.RunnerTimeout, relay.NotYours, ValueError):
+        return []
+    entries = got.get("entries") if isinstance(got, dict) and isinstance(got.get("entries"), list) else []
+    top = {str(e.get("path")) for e in entries[:2000] if isinstance(e, dict) and e.get("dir") is not True}
+    return [name for name in DOCKER_FILES if name in top]
+
+
+@router.get("/runners/{runner_id}/folders/{folder_id}/docker-files")
+async def folder_docker_files(runner_id: str, folder_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """For the new-project page: whether the chosen folder has Docker files, so Docker can be offered. Switches nothing."""
+    runner = await my_runner(db, user, runner_id)
+    if relay.folder(runner.id, folder_id) is None:
+        return {"found": []}
+    return {"found": await docker_files(runner.id, user.id, folder_id)}
+
+
+@router.get("/{project_id}/docker-files")
+async def project_docker_files(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """For the one-time card in a project: ``offer`` is true only while the
+    owner has never answered and the folder has Docker files. Switches nothing."""
+    row = await my_project(db, user, project_id)
+    if row.uses_docker or (row.settings or {}).get("docker_offer_done"):
+        return {"offer": False, "found": []}
+    found = await docker_files(row.runner_id, user.id, row.folder_id)
+    return {"offer": bool(found), "found": found}
+
+
+OLD_FOR_SERVICES = "Promptly Desktop on that computer is too old to list a project's services. Update Promptly Desktop there and try again."
+_SERVICE_DIR = re.compile(r"^[A-Za-z0-9._/-]{0,200}$")
+
+
+@router.get("/{project_id}/services")
+async def project_services(
+    project_id: str, dir: str = Query(default="", max_length=200), user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    """The compose services running in a Docker project's sandbox, and the
+    ports each publishes (``preview.services``). It runs a command on the
+    computer, so it is asked when the owner opens the list or presses
+    Refresh, never on a timer. It starts nothing."""
+    row = await my_project(db, user, project_id)
+    if not row.uses_docker:
+        return {"docker": False, "compose": False, "services": [], "note": None}
+    if not _SERVICE_DIR.match(dir) or dir.startswith("/") or any(part in ("..", ".") or part.startswith("-") for part in dir.split("/") if part):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That isn't a folder inside the project.")
+    return await services(row.runner_id, user.id, row.folder_id, dir)
+
+
+def clean_services(got: Any) -> dict[str, Any]:
+    """A runner's answer to ``preview.services`` as plain, bounded data (it is someone's computer talking)."""
+    got = got if isinstance(got, dict) else {}
+    out = []
+    for s in (got.get("services") if isinstance(got.get("services"), list) else [])[:100]:
+        if not isinstance(s, dict):
+            continue
+        ports = []
+        for p in (s.get("ports") if isinstance(s.get("ports"), list) else [])[:50]:
+            if isinstance(p, dict) and isinstance(p.get("published"), int) and not isinstance(p.get("published"), bool) and 0 < p["published"] < 65536:
+                target = p.get("target") if isinstance(p.get("target"), int) and not isinstance(p.get("target"), bool) else 0
+                ports.append({"published": p["published"], "target": target, "protocol": "udp" if p.get("protocol") == "udp" else "tcp"})
+        out.append({"service": str(s.get("service") or "")[:120], "name": str(s.get("name") or "")[:200], "state": str(s.get("state") or "")[:40], "health": str(s.get("health") or "")[:40], "ports": ports})
+    out.sort(key=lambda s: s["service"])
+    note = got.get("note")
+    return {"docker": got.get("docker") is True, "compose": got.get("compose") is True, "services": out, "note": " ".join(str(note).split())[:300] if isinstance(note, str) and note.strip() else None}
+
+
+async def services(runner_id: uuid.UUID | None, user_id: uuid.UUID, folder_id: str, dir: str = "") -> dict[str, Any]:
+    """``preview.services`` for a page. HTTP errors in plain words."""
+    away = "Your computer isn't connected right now. Open Promptly Desktop on it and try again."
+    if runner_id is None or not relay.online(runner_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, away)
+    try:
+        got = await relay.request(runner_id, user_id, "preview.services", {"dir": dir} if dir else {}, folder=folder_id, timeout=40)
+    except relay.RunnerSaidNo as e:
+        if e.code == "unknown_op":
+            raise HTTPException(status.HTTP_409_CONFLICT, OLD_FOR_SERVICES) from e
+        if e.code in ("paused", "halted"):
+            raise HTTPException(status.HTTP_409_CONFLICT, relay.PAUSED_ON_PC if e.code == "paused" else relay.HALTED_ON_PC) from e
+        raise HTTPException(status.HTTP_409_CONFLICT, "Your computer couldn't list the services just now. Try again in a moment.") from e
+    except (relay.RunnerOffline, relay.RunnerTimeout) as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, away) from e
+    except relay.NotYours as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND) from e
+    return clean_services(got)
 
 
 @router.delete("/{project_id}")

@@ -80,7 +80,12 @@ async def _ask(project: ProjProject, user: User, op: str, args: dict[str, Any], 
     if project.runner_id is None or not relay.online(project.runner_id):
         raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
     try:
-        got = await relay.request(project.runner_id, user.id, op, args, folder=project.folder_id, timeout=timeout)
+        if op in engine.NOT_WHILE_PUTTING:
+            # Never while a file is being put in the folder in pieces: its half-written file would be saved with the rest.
+            async with engine.put_gate(project.id):
+                got = await relay.request(project.runner_id, user.id, op, args, folder=project.folder_id, timeout=timeout)
+        else:
+            got = await relay.request(project.runner_id, user.id, op, args, folder=project.folder_id, timeout=timeout)
     except relay.RunnerSaidNo as e:
         if e.code in ("paused", "halted"):
             raise HTTPException(status.HTTP_409_CONFLICT, relay.PAUSED_ON_PC if e.code == "paused" else relay.HALTED_ON_PC) from e
@@ -244,7 +249,7 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
         if busy.thread_id != thread.id:
             raise HTTPException(status.HTTP_409_CONFLICT, "This project is working on something in another conversation. Let it finish, or stop it first.")
         try:
-            files = await attach.take(db, user_id=user.id, project_id=project.id, wanted=_wanted(body.attachments), sees_images=await _sees(db, busy.provider_id, busy.model_id)) if body.attachments else []
+            files = await attach.take(db, user_id=user.id, project_id=project.id, wanted=_wanted(body.attachments), sees_images=await _sees(db, busy.provider_id, busy.model_id), binary_puts=relay.puts(project.runner_id)) if body.attachments else []
         except attach.Refused as e:
             raise HTTPException(e.status, NOT_FOUND if e.status == 404 else e.text) from e
         try:
@@ -281,7 +286,7 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Custom models can't work in a project yet. Choose a plain model.")
     try:
         files = (
-            await attach.take(db, user_id=user.id, project_id=project.id, wanted=_wanted(body.attachments), sees_images=await _sees(db, project.orchestrator_provider_id, project.orchestrator_model_id))
+            await attach.take(db, user_id=user.id, project_id=project.id, wanted=_wanted(body.attachments), sees_images=await _sees(db, project.orchestrator_provider_id, project.orchestrator_model_id), binary_puts=relay.puts(project.runner_id))
             if body.attachments
             else []
         )
@@ -853,7 +858,7 @@ async def _stream(request: Request, user_id: uuid.UUID, thread_id: uuid.UUID, af
                     continue
                 have[turn_id] = step["seq"]
                 yield _frame({"ev": "step", "turn": turn_id, "step": step}, f"{seq_of.get(turn_id, 0)}.{step['seq']}")
-            elif ev in ("out", "delta", "spend"):
+            elif ev in ("out", "delta", "spend", "put"):
                 yield _frame({k: v for k, v in event.items() if k not in ("type", "thread", "project", "agent")})
     except asyncio.CancelledError:
         return

@@ -402,9 +402,8 @@ async def test_put_this_in_the_project_goes_through_the_checkpoint_and_a_rewind_
     model = Model(monkeypatch, [call(("read_file", {"path": "docs/brief.md"})), say("Read it.")])
     doc = await _attach(client, user, proj, "brief.md", b"# Brief\nMake it blue.\n", "text/markdown")
     pic = await _attach(client, user, proj, "shot.png", _png(), "image/png")
-    # A picture can't be written with fs.write (text only): refused in plain words, and nothing is started.
-    r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": "x", "attachments": [{"id": pic["id"], "unseen_ok": True, "put_path": "attachments/shot.png"}]})
-    assert r.status_code == 422 and "Only text files can be put in the project" in r.json()["detail"]
+    # A picture can be put too (in pieces: tests/test_projects_docker.py); small plain text goes in one fs.write.
+    assert (pic["can_put"], pic["put_as"], doc["put_as"]) == (True, "file", "text")
     for bad in ("../outside.md", "/etc/x", "C:/x.md", ".git/config", "a//b.md"):
         r = await client.post(f"{P}/threads/{thread['id']}/turns", headers=hdr(user), json={"prompt": "x", "attachments": [{"id": doc["id"], "put_path": bad}]})
         assert r.status_code == 422 and "isn't a place inside the project folder" in r.json()["detail"], bad
@@ -416,7 +415,7 @@ async def test_put_this_in_the_project_goes_through_the_checkpoint_and_a_rewind_
     # After the folder was saved, before the model's first step.
     assert kinds[:4] == ["checkpoint", "put", "put_done", "model"]
     put, done = t["steps"][1], t["steps"][2]
-    assert put["payload"] == {"att": doc["id"], "name": "brief.md", "path": "docs/brief.md", "src": "prompt"} and done["payload"]["ok"] is True and done["request_id"] == put["request_id"]
+    assert put["payload"] == {"att": doc["id"], "name": "brief.md", "path": "docs/brief.md", "src": "prompt", "size": doc["size"]} and done["payload"]["ok"] is True and done["request_id"] == put["request_id"]
     # Through the runner's ordinary fs.write, in the project's sandbox.
     sent = next(m for m in pc.asked if m["id"] == put["request_id"])
     assert sent["op"] == "fs.write" and sent["args"] == {"path": "docs/brief.md", "text": "# Brief\nMake it blue.\n"} and sent.get("sandbox")

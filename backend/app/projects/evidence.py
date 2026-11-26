@@ -70,6 +70,7 @@ def summarise(
     model: str | None,
     error: str | None = None,
     error_detail: str | None = None,
+    error_code: str | None = None,
     not_started: str | None = None,
     jobs: list[dict[str, Any]] | None = None,
     by_model: list[dict[str, Any]] | None = None,
@@ -158,6 +159,9 @@ def summarise(
         out["tokens"] = {k: sum(int(r.get(k) or 0) for r in out["by_model"]) for k in ("input", "output")}
     if error:
         out["error"] = error
+        if error_code:
+            # A short word the page goes by to offer the right way out (a Docker project on a computer that can't).
+            out["error_code"] = error_code
         if error_detail:
             # The computer's own reason (an engine's error line), already scrubbed and cut to size.
             out["error_detail"] = error_detail

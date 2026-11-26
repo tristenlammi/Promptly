@@ -47,7 +47,8 @@ Steps (``proj_steps.kind`` and what ``payload`` holds)::
     check_result  {command, commands, attempt, exit, passed, timed_out, tail, tree, parts, to_model?}
                   one per round: every check command in order, stopping at the first that fails
     note          {code, text, to_model?}                     words written by code
-    put           {att, name, path, src}                      a file the owner attached is being written into the folder; request_id = the runner request
+    put           {att, name, path, src, size}                a file the owner attached is being written into the folder; request_id = the runner request
+                  (small plain text in one ``fs.write``, anything else in pieces with ``fs.put_*``; its progress is the live, unstored ``put`` event)
     put_done      {att, name, path, src, ok, error?, code?}   ...and how that went; request_id as its put step
     steer         {id, text, from?, attachments?, job?}       the owner typed this while the run was going (``from``: who else, see memory.PREFIXES)
     steer_read    {ids}                                       those messages are in the next model call
@@ -69,6 +70,8 @@ stops it is the budget, Stop, and ``stuck.py``.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -132,10 +135,12 @@ class _Fail(Exception):
     that looks like a secret has been hidden and it has been cut to size.
     ``sandbox``: it was the sandbox that could not start."""
 
-    def __init__(self, text: str, *, detail: Any = None, sandbox: bool = False) -> None:
+    def __init__(self, text: str, *, detail: Any = None, sandbox: bool = False, code: str | None = None) -> None:
         super().__init__(text)
         self.detail = clean_detail(detail)
         self.sandbox = sandbox
+        # A short word the page goes by to offer the right way out (``docker_unavailable``: "turn Docker off for this project").
+        self.code = code
 
 
 # How much of a computer's own reason is kept for the "Details" under a failure.
@@ -207,7 +212,10 @@ class Run:
     # A reviewer's verdict, once it has given one.
     verdict: dict[str, Any] | None = None
     # Attached pictures made ready for a model, by attachment id (each is prepared once per run).
-    pictures: dict[str, str | None] = field(default_factory=dict)
+    pictures: dict[str, Any] = field(default_factory=dict)
+    # "This project uses Docker": said on every ``sandbox.ensure``. The engine's version once its sandbox answered.
+    docker: bool = False
+    docker_version: str = ""
 
 
 _runs: dict[uuid.UUID, Run] = {}
@@ -659,6 +667,7 @@ async def _load(run: Run) -> _Ctx:
         ]
         db.expunge_all()
     run.runner_id, run.folder_id = project.runner_id, project.folder_id
+    run.docker = bool(project.uses_docker)
     window = found.context_window or _known_context_window(provider.type, turn.model_id)
     limit, known = spend.output_limit(provider, turn.model_id, window)
     return _Ctx(
@@ -680,6 +689,45 @@ SANDBOX_BROKEN = "The sandbox on your computer couldn't start, so nothing was ru
 SANDBOX_FAILED = "The sandbox on your computer couldn't do that. What was done so far is kept: press Continue to try again."
 
 
+# What a runner says when a Docker project's sandbox can't be had (the contract's section L), in the owner's words.
+# The runner's own sentence goes under "Details". None of these is tried again by the server by itself.
+DOCKER_FAILED: dict[str, str] = {
+    "docker_unavailable": (
+        "This computer isn't set up for Docker projects yet, so the project's sandbox wasn't started and nothing was run. "
+        "Projects that don't use Docker still work there: turn off \"This project uses Docker\" in the project's settings, or set Docker up on that computer and press Continue."
+    ),
+    "docker_not_ready": (
+        "Docker inside the project's sandbox didn't start in time, so the sandbox was taken away again and nothing was run. "
+        "The project's files were not touched. Press Continue to try again."
+    ),
+    "docker_wall": (
+        "The safety check for Docker sandboxes didn't pass on your computer, so no Docker sandbox was started and nothing was run. "
+        "It is checked again each time: press Continue to try again."
+    ),
+    # The runner answered without saying anything about Docker: it does not know Docker projects.
+    "docker_old": (
+        "Promptly Desktop on that computer is too old for Docker projects, so nothing was run. "
+        "Update Promptly Desktop there and press Continue, or turn off \"This project uses Docker\" in the project's settings."
+    ),
+}
+
+# Not sent while a file is being put in the project's folder in pieces: the
+# half-written file is an ordinary file there until the put ends, and a
+# checkpoint (or a check, or a landing) taken then would take it in.
+NOT_WHILE_PUTTING = frozenset({"cp.take", "check.run", "copy.land"})
+# The most one piece of a put carries (the contract's 256 KB).
+PUT_CHUNK_BYTES = 262_144
+_put_gates: dict[uuid.UUID, asyncio.Lock] = {}
+
+
+def put_gate(project_id: uuid.UUID) -> asyncio.Lock:
+    """Held for the whole of one file's put, and by each request in ``NOT_WHILE_PUTTING``, per project."""
+    gate = _put_gates.get(project_id)
+    if gate is None:
+        gate = _put_gates[project_id] = asyncio.Lock()
+    return gate
+
+
 def _clean_words(text: Any) -> str:
     """A runner's reason put inside a sentence the owner reads: secrets hidden first, then one line, then cut."""
     hidden, _n = scrub.text(str(text or ""))
@@ -697,6 +745,7 @@ async def _ask(
     stream: bool = False,
     sandbox: bool = True,
     again: bool = False,
+    durable: bool = True,
 ) -> tuple[bool, dict[str, Any]]:
     """One request to this project's computer, with what the computer says
     about its own state acted on. ``(ok, data-or-error)``.
@@ -723,9 +772,9 @@ async def _ask(
     ``halted``, ``engine``, ``no_sandbox``), the step is asked afresh under a
     new id. If the runner broke on it (``failed``), a read is asked afresh;
     anything else is not done again: the agent is told its outcome isn't known."""
-    ok, data = await _ask_once(run, op, args, request_id=request_id, timeout=timeout, replay_only=replay_only, stream=stream, sandbox=sandbox)
+    ok, data = await _ask_once(run, op, args, request_id=request_id, timeout=timeout, replay_only=replay_only, stream=stream, sandbox=sandbox, durable=durable)
     code = None if ok else data.get("code")
-    if again and (code in ("paused", "halted", "engine", "no_sandbox") or (code == "failed" and (op in READ_OPS or op == "sandbox.ensure"))):
+    if again and (code in ("paused", "halted", "engine", "no_sandbox", *DOCKER_FAILED) or (code == "failed" and (op in READ_OPS or op == "sandbox.ensure"))):
         # (Starting the sandbox does nothing twice, so it is asked afresh like a read.)
         ok, data = await _ask_once(run, op, args, timeout=timeout, stream=stream, sandbox=sandbox, say_as=request_id)
         code = None if ok else data.get("code")
@@ -748,6 +797,9 @@ async def _ask(
                 "error": "The sandbox stopped while this was running, and has been started again. Whether this finished is not known, and it was NOT run again. Check how things stand before going on.",
                 "code": "sandbox_gone",
             }
+    if code in DOCKER_FAILED:
+        # A Docker project whose sandbox can't be had: one plain sentence, the computer's own reason under "Details".
+        raise _Fail(DOCKER_FAILED[code], detail=data.get("error"), sandbox=op == "sandbox.ensure", code=code)
     if code == "paused":
         raise _Pause("computer_paused", relay.PAUSED_ON_PC)
     if code == "halted":
@@ -769,10 +821,20 @@ async def _ensure_sandbox(run: Run) -> None:
     if run.copy_id is not None:
         # A copy's sandbox is made with the copy. If it is gone, so is the copy.
         raise _Fail("The copy this agent was working in is gone from your computer, so its work can't go on. Its job can be started again.")
-    ok, got = await _ask(run, "sandbox.ensure", {}, timeout=300, sandbox=False)
+    # Which kind of sandbox the project has is said every time: an absent field means "plain", and a
+    # runner that hears "plain" for a Docker project makes its sandbox again and throws its images away.
+    ok, got = await _ask(run, "sandbox.ensure", {"docker": bool(run.docker)}, timeout=300, sandbox=False)
     if not ok:
         raise _Fail(SANDBOX_BROKEN, detail=got.get("error"), sandbox=True)
     run.sandbox = got.get("sandbox") if isinstance(got.get("sandbox"), str) else None
+    if run.docker:
+        inner = got.get("docker")
+        if not isinstance(inner, dict):
+            # No word about Docker in the answer: a runner that does not know Docker projects made a plain sandbox.
+            raise _Fail(DOCKER_FAILED["docker_old"], sandbox=True, code="docker_old")
+        if inner.get("ready") is not True:
+            raise _Fail(DOCKER_FAILED["docker_not_ready"], sandbox=True, code="docker_not_ready")
+        run.docker_version = str(inner.get("version") or "")[:32]
 
 
 async def _ask_once(
@@ -786,12 +848,41 @@ async def _ask_once(
     stream: bool = False,
     sandbox: bool = True,
     say_as: str | None = None,
+    durable: bool = True,
 ) -> tuple[bool, dict[str, Any]]:
     """One request, as the runner answered it. ``say_as``: the id the pages
     know this step by, when it is being asked again under a new one.
+    ``durable`` False: a piece of a put, which the runner does not keep (it
+    is never asked about after a dropped line; the file is put again).
 
     Stop cancels it at the runner. A computer that is away (and stays away
-    past the grace the line gives a long request) pauses the run."""
+    past the grace the line gives a long request) pauses the run.
+
+    A checkpoint, a check in the folder and a landing wait for a put that is
+    open in the project to end (``NOT_WHILE_PUTTING``)."""
+    if op in NOT_WHILE_PUTTING and not (op == "check.run" and run.copy_id is not None):
+        gate = put_gate(run.project_id)
+        await _race(run, gate.acquire())
+        try:
+            return await _send_once(run, op, args, request_id=request_id, timeout=timeout, replay_only=replay_only, stream=stream, sandbox=sandbox, say_as=say_as, durable=durable)
+        finally:
+            gate.release()
+    return await _send_once(run, op, args, request_id=request_id, timeout=timeout, replay_only=replay_only, stream=stream, sandbox=sandbox, say_as=say_as, durable=durable)
+
+
+async def _send_once(
+    run: Run,
+    op: str,
+    args: dict[str, Any] | None = None,
+    *,
+    request_id: str | None = None,
+    timeout: float = 60.0,
+    replay_only: bool = False,
+    stream: bool = False,
+    sandbox: bool = True,
+    say_as: str | None = None,
+    durable: bool = True,
+) -> tuple[bool, dict[str, Any]]:
     away = _Pause("computer", "Your computer is away. This carries on by itself when it is connected again.")
     assert run.runner_id is not None
     if run.stop.is_set():
@@ -804,7 +895,7 @@ async def _ask_once(
             args or {},
             folder=run.folder_id,
             sandbox=run.sandbox if sandbox else None,
-            durable=True,
+            durable=durable,
             call_id=request_id,
             replay_only=replay_only,
         )
@@ -885,7 +976,7 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
             (w.seq, w.text)
             for w in (await db.execute(select(ProjWork).where(ProjWork.project_id == run.project_id, ProjWork.done_at.is_(None)).order_by(ProjWork.seq))).scalars()
         ]
-    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_commands=checks.of_turn(ctx.turn.check_command), where=ctx.where) + (f"\n\n{waiting}" if waiting else "")
+    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_commands=checks.of_turn(ctx.turn.check_command), where=ctx.where, docker=run.docker) + (f"\n\n{waiting}" if waiting else "")
 
 
 # ------------------------------------------------------------------ what the owner attached
@@ -921,10 +1012,11 @@ async def _extras(run: Run, ctx: _Ctx) -> dict[str, tuple[str, list[dict[str, An
 
 async def _put_files(run: Run, ctx: _Ctx) -> None:
     """"Put this in the project": each attachment the owner asked to be put
-    in the folder is written there with the runner's ordinary ``fs.write``,
-    after this prompt's checkpoint, so a rewind takes it away again. Written
-    down before it is asked (``put``) and after (``put_done``), under one
-    request id, so it is done once however often the run is picked up."""
+    in the folder is written there after this prompt's checkpoint, so a
+    rewind takes it away again: small plain text with the runner's ordinary
+    ``fs.write``, anything else in pieces (:func:`_put_bytes`). Written down
+    before it is asked (``put``) and after (``put_done``), under one request
+    id, so it is done once however often the run is picked up."""
     from app.database import SessionLocal
 
     if run.agent_id is not None:
@@ -936,7 +1028,7 @@ async def _put_files(run: Run, ctx: _Ctx) -> None:
             key = (src, item.get("id"))
             if not item.get("put") or key in done:
                 continue
-            base = {"att": item.get("id"), "name": item.get("name"), "path": item["put"], "src": src}
+            base = {"att": item.get("id"), "name": item.get("name"), "path": item["put"], "src": src, "size": item.get("size")}
             rid, again = asked.get(key), key in asked
             if rid is None:
                 rid = uuid.uuid4().hex
@@ -946,16 +1038,120 @@ async def _put_files(run: Run, ctx: _Ctx) -> None:
             try:
                 if row is None:
                     raise attach.Refused("The attachment is no longer kept.")
-                text = await asyncio.to_thread(attach.put_text, row)
+                how, body = await asyncio.to_thread(attach.put_body, row)
             except (attach.Refused, OSError, ValueError) as e:
                 await _step(run, "put_done", {**base, "ok": False, "error": e.text if isinstance(e, attach.Refused) else "The attachment could not be read on the server.", "code": "unreadable"}, rid)
                 continue
-            ok, data = await _ask(run, "fs.write", {"path": item["put"], "text": text}, request_id=rid, timeout=60, again=again)
+            if how == "text":
+                ok, data = await _ask(run, "fs.write", {"path": item["put"], "text": body}, request_id=rid, timeout=60, again=again)
+            else:
+                try:
+                    ok, data = await _put_bytes(run, base, body, rid, again)  # type: ignore[arg-type]
+                except _Stopped:
+                    await _step(run, "put_done", {**base, "ok": False, "error": "Stopped before it was put in the project. Nothing of it is in the folder.", "code": "cancelled"}, rid)
+                    raise
             if ok:
                 run.hashes.pop(str(item["put"]), None)
                 await _step(run, "put_done", {**base, "ok": True, "created": data.get("created") is True}, rid)
             else:
-                await _step(run, "put_done", {**base, "ok": False, "error": _clean_words(data.get("error")) or "Your computer couldn't write it.", "code": data.get("code")}, rid)
+                await _step(run, "put_done", {**base, "ok": False, "error": (str(data.get("error") or "") if how != "text" else _clean_words(data.get("error"))) or "Your computer couldn't write it.", "code": data.get("code")}, rid)
+
+
+# What the owner is told when a put did not go through, by the runner's code.
+_PUT_WORDS = {
+    "too_large": "That file is too big to put in the project (the most is 20 MB). It is still attached for the AI.",
+    "bad_hash": "The file didn't arrive on your computer whole, so it was not put in the project. Send it again.",
+    "wrong_size": "The file didn't arrive on your computer whole, so it was not put in the project. Send it again.",
+    "no_put": "Your computer let go of the file before it had all arrived (its sandbox was started again, or it waited too long), so it was not put in the project. Send it again.",
+    "busy": "Your computer is taking other files into this project right now. Send it again in a moment.",
+    "protected": "That place in the project can't be written to (the project's .git folder, or a file something has open).",
+    "outside": "That isn't a place inside the project folder.",
+    "not_found": "There is a folder at that path already, so a file can't be put there.",
+}
+
+
+async def _abort_put(run: Run, put_id: str) -> None:
+    """Give a put up, so its half-written file is removed before anything
+    else (a checkpoint) is asked. Asked even after Stop. If it can't be
+    asked (the computer went away), the computer lets the put go by itself
+    after a minute; only the kind of trouble is logged."""
+    if run.runner_id is None:
+        return
+    try:
+        call = await relay.start(run.runner_id, run.user_id, "fs.put_abort", {"put": put_id}, folder=run.folder_id, sandbox=run.sandbox, durable=True)
+        await call.result(timeout=20)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("giving up a put for project %s failed: %s", run.project_id, type(e).__name__)
+
+
+async def _put_bytes(run: Run, base: dict[str, Any], raw: bytes, rid: str, again: bool) -> tuple[bool, dict[str, Any]]:
+    """One file into the project folder in pieces: ``fs.put_begin`` (size and
+    SHA-256 promised), ``fs.put_chunk`` one after another, ``fs.put_end``
+    (the runner renames it into place only when both match).
+
+    * The project's put gate is held from start to end, so no checkpoint,
+      check or landing is asked while the half-written file is in the folder.
+    * Pieces are not kept by the runner and are not sent ``durable``: a
+      dropped line pauses the run, and when it is picked up the file is put
+      again from the start (``again``: whatever the first try left open is
+      given up first).
+    * Stop, or anything else that ends this early, gives the put up
+      (``fs.put_abort``) before the error goes on.
+    * A runner that does not know the op (``unknown_op``): remembered
+      (``relay.no_puts``), and the owner is told to update Promptly Desktop."""
+    path = str(base["path"])
+    args = {"path": path, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    gate = put_gate(run.project_id)
+    await _race(run, gate.acquire())
+    put_id: str | None = None
+    try:
+        if again:
+            # What the first try opened (its answer is in the runner's records under the same id) is given up; then afresh.
+            ok, got = await _ask(run, "fs.put_begin", args, request_id=rid, timeout=60, again=True)
+            if ok and isinstance(got.get("put"), str):
+                await _abort_put(run, got["put"])
+            if ok or got.get("code") not in ("unknown_op", "too_large", "outside", "protected", "not_found", "refused"):
+                ok, got = await _ask(run, "fs.put_begin", args, timeout=60)
+        else:
+            ok, got = await _ask(run, "fs.put_begin", args, request_id=rid, timeout=60)
+        if not ok or not isinstance(got.get("put"), str):
+            code = got.get("code") if not ok else "failed"
+            if code == "unknown_op":
+                relay.no_puts(run.runner_id)
+                return False, {"error": attach.OLD_DESKTOP, "code": "old_runner"}
+            return False, {"error": _PUT_WORDS.get(str(code)) or _clean_words(got.get("error")) or "Your computer couldn't take the file.", "code": code}
+        put_id = got["put"][:64]
+        size = got.get("chunk_bytes")
+        chunk = max(1024, min(PUT_CHUNK_BYTES, size)) if isinstance(size, int) and not isinstance(size, bool) else PUT_CHUNK_BYTES
+        sent, seq = 0, 1
+        while sent < len(raw):
+            piece = raw[sent : sent + chunk]
+            ok, got = await _ask(run, "fs.put_chunk", {"put": put_id, "seq": seq, "data": base64.b64encode(piece).decode("ascii")}, timeout=60, durable=False)
+            if not ok:
+                code = got.get("code")
+                if code in ("no_put", "wrong_size"):
+                    put_id = None  # the runner has let it go already
+                else:
+                    await _abort_put(run, put_id)
+                    put_id = None
+                return False, {"error": _PUT_WORDS.get(str(code)) or _clean_words(got.get("error")) or "Your computer couldn't take the file.", "code": code}
+            sent, seq = sent + len(piece), seq + 1
+            # How far it has got, for the owner's page. Not stored: a page that opens later sees the step and its end.
+            _say(run, "put", att=base.get("att"), src=base.get("src"), sent=sent, size=len(raw))
+        ok, got = await _ask(run, "fs.put_end", {"put": put_id}, timeout=120)
+        if not ok and got.get("code") not in ("bad_hash", "wrong_size", "no_put", "protected", "not_found"):
+            await _abort_put(run, put_id)  # its fate is not known: nothing is left open
+        put_id = None
+        if not ok:
+            code = got.get("code")
+            return False, {"error": _PUT_WORDS.get(str(code)) or _clean_words(got.get("error")) or "Your computer couldn't take the file.", "code": code}
+        return True, got
+    except BaseException:
+        if put_id is not None:
+            await asyncio.shield(_abort_put(run, put_id))
+        raise
+    finally:
+        gate.release()
 
 
 async def _budget_gate(run: Run, e: Any) -> None:
@@ -1239,6 +1435,16 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         await _step(run, "result", asked, rid, also=_asked)
         await asks.opened(run, made)
         return
+    if tool.name == "read_attachment":
+        # The owner's own file, read again by its id: this project's only, and for a subagent only what its job was handed.
+        only: set[str] | None = None
+        if run.agent_id is not None:
+            only = await _handed(run)
+        answer = await attach.read_for_tool(run.user_id, run.project_id, parsed.args.get("id"), only=only)
+        if answer.get("ok"):
+            answer["data"] = tools.shape_result(answer["data"])
+        await _step(run, "result", {**base, **answer}, rid)
+        return
     if tool.op is None and tool.name not in ("record_decision", "set_open_work"):
         # The crew's own tools (start_jobs, wait, ...): done on the server by ``crew.py``.
         from . import crew
@@ -1289,7 +1495,26 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
             "code": "interrupted",
         }
     _note_hashes(run, tool.name, parsed.args, ok, data)
+    if ok and tool.name == "run_command" and not run.docker:
+        # docker isn't there because this is not a Docker project: said plainly, and only the owner can switch it.
+        hint = tools.docker_hint(str(parsed.args.get("command") or ""), data, can_ask=run.agent_id is None)
+        if hint:
+            data = {**data, "note": hint}
     await _step(run, "result", {**base, "ok": True, "data": data} if ok else {**base, "ok": False, **data}, rid)
+
+
+async def _handed(run: Run) -> set[str]:
+    """The attachment ids a subagent was handed: with its job's brief, or with a note since."""
+    from app.database import SessionLocal
+
+    from .models import ProjJob
+
+    ids = {str(a.get("id")) for s in run.steps if s["kind"] == "steer" for a in (s["payload"].get("attachments") or []) if isinstance(a, dict)}
+    if run.job_id is not None:
+        async with SessionLocal() as db:
+            job = await db.get(ProjJob, run.job_id)
+            ids |= {str(a.get("id")) for a in ((job.attachments if job is not None else None) or []) if isinstance(a, dict)}
+    return ids
 
 
 async def _run_check(run: Run, commands: list[str], attempt: int) -> dict[str, Any]:
@@ -1534,6 +1759,7 @@ async def _finish(run: Run, status: str, error: str | None, failure: _Fail | Non
         model=model,
         error=error,
         error_detail=failure.detail if failure is not None else None,
+        error_code=failure.code if failure is not None else None,
         # No "before" was ever saved, so no step of this prompt touched the folder:
         # nothing changed, and the page says so instead of "what changed isn't known".
         not_started=None if checkpoint else ("sandbox" if failure is not None and failure.sandbox else "work"),

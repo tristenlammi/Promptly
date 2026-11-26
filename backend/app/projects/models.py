@@ -82,6 +82,8 @@ class ProjProject(UUIDPKMixin, TimestampMixin, Base):
     )
     orchestrator_model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     network_mode: Mapped[str] = mapped_column(String(12), nullable=False, default="open", server_default="open")
+    # "This project uses Docker" (0496): its sandbox has a container engine of its own. Changed only by the owner, only while idle.
+    uses_docker: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

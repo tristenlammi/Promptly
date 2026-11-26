@@ -402,6 +402,7 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
         crew = _crews[run.turn_id] = Crew(turn_id=run.turn_id, project_id=run.project_id, user_id=run.user_id, thread_id=run.thread_id)
     crew.table = table or "- (no one else: the crew has only an orchestrator, so no job can be started. Tell the owner to add a builder in the project's crew settings.)"
     project_name, check_commands, where = ctx.project.name, checks.of_turn(ctx.turn.check_command), ctx.where
+    docker = memory.docker_block(run.docker, "orchestrator")
 
     async def _pinned(rules: str | None) -> str:
         async with SessionLocal() as db:
@@ -418,6 +419,7 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
                     ORCHESTRATOR_PROMPT,
                     f"The project is called {project_name!r}. {check}",
                     where,
+                    docker,
                     "## The crew (chosen by the owner; you name a role, never a model)\n" + crew.table,
                     memory.rules_block(rules),
                     memory.decisions_block(decisions),
@@ -1203,6 +1205,7 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
         computer = await db.scalar(select(ProjRunner.name).where(ProjRunner.id == project.runner_id))
         db.expunge_all()
     run.runner_id, run.folder_id = project.runner_id, project.folder_id
+    run.docker = bool(project.uses_docker)
     window = judged.context or _known_context_window(judged.provider.type, agent.model_id)
     limit, known = spend.output_limit(judged.provider, agent.model_id, window)
     ctx = _ACtx(
@@ -1230,7 +1233,8 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
             return ADVISER_PROMPT
         else:
             head = ROLE_PROMPTS[agent.role] + _AGENT_COMMON + f"\n\nThe project is called {named!r}."
-        return "\n\n".join([b for b in (head, ctx.where, memory.rules_block(rules), memory.decisions_block(decisions)) if b])
+        docker = memory.docker_block(run.docker, copy=not agent.direct) if agent.role == "builder" else ""
+        return "\n\n".join([b for b in (head, ctx.where, docker, memory.rules_block(rules), memory.decisions_block(decisions)) if b])
 
     run.pinned = _pinned
     return ctx

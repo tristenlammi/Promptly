@@ -28,6 +28,7 @@ and to nothing else.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -248,6 +249,41 @@ class SetOpenWork(_ProjectTool):
     }
 
 
+class ReadAttachment(_ProjectTool):
+    name = "read_attachment"
+    description = (
+        "Read again a file the owner attached to a message in this project, by its attachment id (given with the message, like 'attachment id 3f2a...'). "
+        "Use it when a later request refers to an earlier attachment whose content is no longer in front of you. Gives a document's text; a picture can't be read this way."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {"id": {"type": "string", "minLength": 8, "maxLength": 64, "description": "The attachment id."}},
+        "required": ["id"],
+        "additionalProperties": False,
+    }
+
+
+_DOCKER_WORD = re.compile(r"(?:^|[\s;&|(])(?:sudo\s+)?(docker|docker-compose)(?=\s|$)")
+_DOCKER_MISSING = re.compile(r"docker(?:-compose)?: (?:command )?not found|docker(?:-compose)?['\"]?: No such file", re.I)
+
+
+def docker_hint(command: str, data: dict[str, Any], *, can_ask: bool) -> str | None:
+    """Words for the model when a command needed ``docker`` in a sandbox that
+    has none because the project is not a Docker project. None: not that.
+    Nothing is switched by this: only the owner can, and they are asked."""
+    if not _DOCKER_WORD.search(command or ""):
+        return None
+    said = f"{data.get('head') or ''}\n{data.get('tail') or ''}"
+    if data.get("exit") != 127 and not _DOCKER_MISSING.search(said):
+        return None
+    ask = (
+        "If the work needs Docker, ask the owner with ask_owner whether to switch this project to a Docker project (they do it in the project's settings, \"This project uses Docker\"); do not try to install Docker or work around it."
+        if can_ask
+        else "If your job needs Docker, stop and say so in your closing words: the orchestrator must ask the owner to switch this project to a Docker project. Do not try to install Docker or work around it."
+    )
+    return "[Promptly] docker is not available here because this project is not a Docker project: its sandbox has no Docker. Only the owner can change that. " + ask
+
+
 # ------------------------------------------------------------------ asking the owner
 #
 # Only the prompt's own agent has this (the orchestrator, or the lone agent of
@@ -446,19 +482,19 @@ TOOLS: dict[str, _ProjectTool] = {
     t.name: t
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
-        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(), ReadAttachment(),
     )
 }  # fmt: skip
 
 _LOOK = ("read_file", "read_files", "list_files", "search_files")
 # Who may use what. The lists are closed: a run is given one of them by code
 # when it starts and nothing a model says can change which.
-LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner")
+LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner", "read_attachment")
 BY_ROLE: dict[str, tuple[str, ...]] = {
-    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner"),
-    "builder": (*_LOOK, "write_file", "edit_file", "run_command"),
-    "scout": _LOOK,
-    "reviewer": (*_LOOK, "give_verdict"),
+    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "read_attachment"),
+    "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment"),
+    "scout": (*_LOOK, "read_attachment"),
+    "reviewer": (*_LOOK, "give_verdict", "read_attachment"),
     "adviser": (),
 }
 
@@ -545,4 +581,4 @@ def for_model(result: dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
 
-__all__ = ["BY_ROLE", "LONE", "TOOLS", "Parsed", "clip", "for_model", "parse", "schemas", "shape_result"]
+__all__ = ["BY_ROLE", "LONE", "TOOLS", "Parsed", "clip", "docker_hint", "for_model", "parse", "schemas", "shape_result"]

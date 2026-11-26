@@ -216,6 +216,10 @@ def _clean_engine(raw: Any) -> dict[str, Any] | None:
     wall = raw.get("wall")
     if isinstance(wall, dict):
         out["wall"] = {str(k)[:40]: (v if isinstance(v, bool) else _text(v, 80)) for k, v in list(wall.items())[:40]}
+    docker = raw.get("docker")
+    if isinstance(docker, dict):
+        # Whether it can make Docker sandboxes, as it last found. A hint for the settings page, nothing more.
+        out["docker"] = {"available": docker.get("available") is True, "reason": _CONTROL.sub(" ", _text(docker.get("reason"), 300)).strip()}
     return out
 
 
@@ -290,6 +294,8 @@ class Link:
     strikes_since: float = field(default_factory=time.monotonic)
     tokens: float = FRAME_BURST
     refilled: float = field(default_factory=time.monotonic)
+    # It answered ``unknown_op`` to a put: too old to take a file in pieces (until it dials in again).
+    no_puts: bool = False
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     async def send(self, msg: dict[str, Any]) -> None:
@@ -355,6 +361,29 @@ def folders_told(runner_id: uuid.UUID) -> bool:
     """Whether this computer, on its current line, has named its folders yet."""
     live = _links.get(runner_id)
     return live is not None and live.told
+
+
+def puts(runner_id: uuid.UUID | None) -> bool | None:
+    """Whether this computer takes files in pieces (``fs.put_*``): False once it
+    has said it does not know the op on this line, None when it is away or was never asked."""
+    live = _links.get(runner_id) if runner_id is not None else None
+    if live is None:
+        return None
+    return False if live.no_puts else None
+
+
+def no_puts(runner_id: uuid.UUID | None) -> None:
+    live = _links.get(runner_id) if runner_id is not None else None
+    if live is not None:
+        live.no_puts = True
+
+
+def docker_hint(engine: Any) -> dict[str, Any] | None:
+    """``{"available", "reason"}`` from a runner's stored ``engine``, or None (an older app doesn't say)."""
+    got = engine.get("docker") if isinstance(engine, dict) else None
+    if not isinstance(got, dict):
+        return None
+    return {"available": got.get("available") is True, "reason": str(got.get("reason") or "")[:300]}
 
 
 def forget_project(project_id: uuid.UUID) -> None:

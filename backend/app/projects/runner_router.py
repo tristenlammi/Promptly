@@ -231,6 +231,8 @@ def runner_out(row: ProjRunner) -> dict[str, Any]:
         "online": live is not None,
         "version": row.version,
         "engine": (row.engine or {}).get("kind") if isinstance(row.engine, dict) else None,
+        # Whether this computer can make Docker sandboxes, as it last said (None: an older Promptly Desktop). A hint only.
+        "docker": relay.docker_hint(row.engine),
         "last_seen_at": row.last_seen_at.isoformat() if row.last_seen_at else None,
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }
