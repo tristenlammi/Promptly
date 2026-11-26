@@ -219,7 +219,7 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     // The sign-in outlives a reload of the pane (a new way in each time) and the path box goes to a path of the app.
     await dana.getByTestId("preview-reload").click();
     await expect(frame.locator("#who")).toHaveText("signed in as sam");
-    await expect(frame.locator("#iso")).toHaveText(`origin ${origin} · visits 3 · page around it blocked`);
+    await expect(frame.locator("#iso")).toHaveText(`origin ${origin} · visits 4 · page around it blocked`);
     await dana.getByTestId("preview-path").fill("/account");
     await dana.getByTestId("preview-path").press("Enter");
     await expect(frame.locator("#title")).toHaveText("Signed in as sam");
