@@ -30,16 +30,30 @@ export function tidyDomain(typed: string): string | null {
   return /^\*\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?(:\d{1,5})?$/.test(value) ? value : null;
 }
 
+/**
+ * Whether a preview domain looks like it is under the same domain as the
+ * address Promptly is open at (the last two parts of the name are the same).
+ * A guess that errs towards saying so: it decides nothing, it only adds a note.
+ */
+export function sharesDomain(host: string, domain: string | null): boolean {
+  const tail = (name: string) => name.toLowerCase().split(":")[0].split(".").filter(Boolean).slice(-2).join(".");
+  if (!domain || !host.includes(".") || /^[\d.]+$/.test(host)) return false;
+  return tail(host) === tail(domain.replace(/^\*\./, ""));
+}
+
 export function PreviewAddressCard({
   settings,
   typed,
   busy,
   tested,
   local,
+  host = "",
   onTyped,
   onSave,
   onTest,
 }: {
+  /** The name Promptly is open at, for the note about sharing a domain with it. */
+  host?: string;
   settings: ProjectsAdminSettings | undefined;
   typed: string;
   busy: boolean;
@@ -98,11 +112,18 @@ export function PreviewAddressCard({
             ? `Set: each preview is shown at its own name under ${settings.preview_domain.slice(2)}. Clear the box and save to go back to boxed previews.`
             : "Not set: away from localhost, previews are boxed."}
         </p>
+        {sharesDomain(host, tidyDomain(typed) ?? settings?.preview_domain ?? null) && (
+          <p className="text-[var(--text-muted)]" data-testid="preview-domain-shared">
+            This is under the same domain as Promptly itself. That works, and inside Promptly's page an app's cookies work best this way. The cost: a
+            script in a previewed app could set cookies for the whole domain, which could sign you out of Promptly or confuse other sites on it. Preview
+            only code you trust, or use a domain kept for previews.
+          </p>
+        )}
         <details className="text-[var(--text-muted)]">
           <summary className="cursor-pointer select-none text-[var(--text)]">What to set up first</summary>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5">
             <li>
-              One wildcard DNS record that goes to the same place as Promptly: <code>*.{example}</code>. Safest is a domain used for nothing else.
+              One wildcard DNS record that goes to the same place as Promptly: <code>*.{example}</code>.
             </li>
             <li>
               One wildcard certificate for <code>*.{example}</code>. A wildcard covers one level only (<code>*.example.org</code> does not cover{" "}
@@ -205,6 +226,7 @@ export function ProjectsPanel() {
         busy={save.isPending || testing}
         tested={tested}
         local={isLocal(window.location)}
+        host={window.location.hostname}
         onTyped={(text) => {
           setTyped(text);
           setTested(null);
