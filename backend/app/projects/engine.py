@@ -1445,6 +1445,9 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
             answer["data"] = tools.shape_result(answer["data"])
         await _step(run, "result", {**base, **answer}, rid)
         return
+    if tool.name == "preview_services":
+        await _step(run, "result", {**base, **(await _services(run, str(parsed.args.get("dir") or "")))}, rid)
+        return
     if tool.op is None and tool.name not in ("record_decision", "set_open_work"):
         # The crew's own tools (start_jobs, wait, ...): done on the server by ``crew.py``.
         from . import crew
@@ -1501,6 +1504,26 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         if hint:
             data = {**data, "note": hint}
     await _step(run, "result", {**base, "ok": True, "data": data} if ok else {**base, "ok": False, **data}, rid)
+
+
+async def _services(run: Run, folder: str) -> dict[str, Any]:
+    """``preview_services``: the compose services of the project's own sandbox
+    (``preview.services``: about the folder's sandbox only, never kept by the
+    runner, starts nothing). A step's ``{"ok", "data"}`` or ``{"ok": False, ...}``."""
+    from .router import _SERVICE_DIR, clean_services
+
+    if not run.docker:
+        return {"ok": True, "data": {"docker": False, "compose": False, "services": [], "note": "This project is not a Docker project, so it has no services to list. Only the owner can make it one (in the project's settings)."}}
+    if run.copy_id is not None:
+        return {"ok": False, "error": "Services can only be listed for the project's own sandbox, not for a copy's. Use docker compose ps in a command to see what is running in your copy.", "code": "no_sandbox"}
+    if not _SERVICE_DIR.match(folder) or any(part in ("..", ".") or part.startswith("-") for part in folder.split("/") if part) or folder.startswith("/"):
+        return {"ok": False, "error": "That isn't a folder inside the project.", "code": "outside"}
+    ok, got = await _ask(run, "preview.services", {"dir": folder} if folder else {}, timeout=40, sandbox=False, durable=False)
+    if not ok:
+        if got.get("code") == "unknown_op":
+            return {"ok": False, "error": "Promptly Desktop on the owner's computer is too old to list services. Use docker compose ps in a command instead.", "code": "unknown_op"}
+        return {"ok": False, "error": _clean_words(got.get("error")) or "The computer couldn't list the services.", "code": got.get("code")}
+    return {"ok": True, "data": clean_services(got)}
 
 
 async def _handed(run: Run) -> set[str]:

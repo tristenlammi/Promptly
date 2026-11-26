@@ -110,7 +110,7 @@ def where_block(folder_path: str | None, folder_name: str | None, computer: str 
 DOCKER_BLOCK = """## This is a Docker project
 The owner marked this project as one that uses Docker, so its sandbox has a Docker of its own: docker and docker compose work in run_command (build images, docker compose up -d, a database, several services).
 - Nothing outside the sandbox is reachable from it or from its containers: not the owner's computer, not the computer's own Docker or other containers, not the home network. The internet is open. Nothing outside the project folder can be mounted into a container.
-- A service is reached from your other commands at localhost:<published port>. For the owner to preview a service, it must publish its port in the compose file (ports:) on 1024 or above.
+- A service is reached from your other commands at localhost:<published port>. For the owner to preview a service, it must publish its port in the compose file (ports:) on 1024 or above; preview_services lists what is running and the ports published.
 - Never use --privileged, host networking (--network host, network_mode: host) or the host's Docker socket (/var/run/docker.sock): they are not available here, and anything that needs them fails.
 - run_command waits for a command to end: start services detached (docker compose up -d) and read their logs with a command that ends.
 - Images and volumes are kept between runs, but are thrown away when the owner presses "Stop everything" on the computer or the project stops being a Docker project: the next start builds again."""

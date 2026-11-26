@@ -330,6 +330,34 @@ async def test_the_services_of_a_docker_project(user, client, db, provider, monk
     assert (await client.get(f"{P}/{proj['id']}/services", headers=hdr(user))).status_code == 409
 
 
+async def test_the_agent_can_list_the_services_too(user, client, db, provider, monkeypatch):
+    from app.projects import tools
+
+    pc, proj, thread = await _lone_world(client, db, user, provider)
+    model = Model(monkeypatch, [call(("preview_services", {})), say("Not a Docker project."), call(("preview_services", {}), ("preview_services", {"dir": "../x"}), ("preview_services", {"dir": "a b"})), say("web is up on 8080."), call(("preview_services", {})), say("Too old.")])
+    t = await _settled(client, user, (await _send(client, user, thread))["id"])
+    got = next(s["payload"] for s in t["steps"] if s["kind"] == "result")
+    # A plain project: said without asking the computer.
+    assert got["ok"] is True and got["data"]["docker"] is False and "not a Docker project" in got["data"]["note"] and "preview.services" not in _ops(pc)
+    await _docker(client, user, proj, True)
+    pc.folders[proj["folder"]["id"]]["services"] = [{"service": "web", "name": "s-web-1", "state": "running", "health": "", "ports": [{"published": 8080, "target": 80, "protocol": "tcp"}]}]
+    t = await _settled(client, user, (await _send(client, user, thread, "What is up?"))["id"])
+    got = [s["payload"] for s in t["steps"] if s["kind"] == "result"]
+    assert got[0]["ok"] is True and got[0]["data"]["services"] == [{"service": "web", "name": "s-web-1", "state": "running", "health": "", "ports": [{"published": 8080, "target": 80, "protocol": "tcp"}]}]
+    assert got[1]["ok"] is False and got[1]["code"] == "outside" and got[2]["ok"] is False and got[2]["code"] in ("outside", "bad_call")
+    sent = [m for m in pc.asked if m["op"] == "preview.services"]
+    # Once, about the folder's own sandbox, and never kept by the runner.
+    assert len(sent) == 1 and sent[0]["args"] == {} and "sandbox" not in sent[0] and sent[0]["id"] not in pc.outbox
+    assert "preview_services lists what is running" in model.asked[2]["system"]
+    pc.old = True
+    pc.folders[proj["folder"]["id"]]["docker"] = True
+    t = await _settled(client, user, (await _send(client, user, thread, "Again"))["id"])
+    # (An older app fails the Docker sandbox itself first: the request says so and nothing is asked.)
+    assert t["status"] == "failed" and t["summary"]["error_code"] == "docker_old"
+    # Who has it: whoever works in the folder or plans; not a scout, a reviewer or an adviser.
+    assert {r for r, names in tools.BY_ROLE.items() if "preview_services" in names} == {"orchestrator", "builder"} and "preview_services" in tools.LONE
+
+
 # ------------------------------------------------------------------ D. any file put in the project
 
 

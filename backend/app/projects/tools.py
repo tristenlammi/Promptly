@@ -263,6 +263,19 @@ class ReadAttachment(_ProjectTool):
     }
 
 
+class PreviewServices(_ProjectTool):
+    name = "preview_services"
+    description = (
+        "In a Docker project: list the compose services running in the project's sandbox, with each one's state, health and the ports it publishes. "
+        "Use it after docker compose up -d to see what is up and which port the owner can preview (a published TCP port on 1024 or above). It starts nothing."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {"dir": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9._/-]*$", "description": "The folder inside the project that holds the compose file. Leave out for the project folder."}},
+        "additionalProperties": False,
+    }
+
+
 _DOCKER_WORD = re.compile(r"(?:^|[\s;&|(`'\x22])(?:sudo\s+)?(docker|docker-compose)(?=\s|$)")
 _DOCKER_MISSING = re.compile(r"docker(?:-compose)?: (?:command )?not found|docker(?:-compose)?['\"]?: No such file", re.I)
 
@@ -482,17 +495,17 @@ TOOLS: dict[str, _ProjectTool] = {
     t.name: t
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
-        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(), ReadAttachment(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(), ReadAttachment(), PreviewServices(),
     )
 }  # fmt: skip
 
 _LOOK = ("read_file", "read_files", "list_files", "search_files")
 # Who may use what. The lists are closed: a run is given one of them by code
 # when it starts and nothing a model says can change which.
-LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner", "read_attachment")
+LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner", "read_attachment", "preview_services")
 BY_ROLE: dict[str, tuple[str, ...]] = {
-    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "read_attachment"),
-    "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment"),
+    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "read_attachment", "preview_services"),
+    "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment", "preview_services"),
     "scout": (*_LOOK, "read_attachment"),
     "reviewer": (*_LOOK, "give_verdict", "read_attachment"),
     "adviser": (),
