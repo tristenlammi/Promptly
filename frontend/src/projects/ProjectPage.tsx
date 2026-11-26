@@ -55,6 +55,21 @@ type Side = "crew" | "preview";
 const PREVIEW_STOPPED = "The preview was stopped; start it again when you want to see the project.";
 const UNFINISHED = new Set(["running", "paused", "interrupted"]);
 
+/** Whether the screen is wide enough for the side-by-side layout (Tailwind's ``lg``). */
+function useWide(): boolean {
+  const query = "(min-width: 1024px)";
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(query);
+    const heard = () => setWide(mq.matches);
+    heard();
+    mq.addEventListener("change", heard);
+    return () => mq.removeEventListener("change", heard);
+  }, []);
+  return wide;
+}
+
 export function ProjectPage() {
   const { id = "", threadId } = useParams();
   const go = useNavigate();
@@ -134,6 +149,8 @@ function Inside({
   // On a wide screen the right side shows the crew (with the history) or the preview: one at a time, both one press away.
   const [side, setSide] = useState<Side>("crew");
   const beside = side === "preview";
+  // The pane asks the computer things only while it is on screen: beside the conversation, or as the open tab on a phone.
+  const wide = useWide();
   const openPreview = () => {
     setTab("preview");
     setSide("preview");
@@ -783,7 +800,7 @@ function Inside({
                 folderName={project.folder.name}
                 online={online}
                 computerName={computerName}
-                active={tab === "preview" || beside}
+                active={wide ? beside : tab === "preview"}
                 usesDocker={project.uses_docker === true}
               />
             </div>
