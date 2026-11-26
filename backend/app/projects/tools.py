@@ -248,6 +248,44 @@ class SetOpenWork(_ProjectTool):
     }
 
 
+class PreviewStart(_ProjectTool):
+    name = "preview_start"
+    op = "preview.open"
+    changes = True
+    timeout_s = 200.0
+    description = (
+        "Show the project running to the owner, in the Preview tab of the project's page. Give ONE of: "
+        "command (starts the app in the sandbox and leaves it running after this call returns: a dev server, or anything that keeps serving; add port if you know which it uses), "
+        "port alone (something is already listening on it in the sandbox), "
+        "or static_dir (plain pages that need no server; \"\" is the project folder). "
+        "One preview at a time: starting another stops the one before. "
+        "The app must listen on 127.0.0.1 or on all addresses inside the sandbox. "
+        "It is shown under a path prefix, not at /. Pages that link with relative paths work as they are. A dev server that writes absolute paths has to be told the prefix: "
+        "it is in the environment variable PROMPTLY_PREVIEW_BASE when the command runs, for example: npx vite --host 127.0.0.1 --port 5173 --base \"$PROMPTLY_PREVIEW_BASE\". "
+        "The previewed page has no cookies and no localStorage. "
+        "Gives back whether something is listening and the end of what the command printed."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "command": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "The command that starts the app and keeps running."},
+            "port": {"type": "integer", "minimum": 1024, "maximum": 65535, "description": "The port the app listens on inside the sandbox."},
+            "static_dir": {"type": "string", "maxLength": 400, "description": "A folder of pages inside the project to show as it is. \"\" for the project folder."},
+        },
+        "additionalProperties": False,
+    }
+
+
+class PreviewStop(_ProjectTool):
+    name = "preview_stop"
+    op = "preview.close"
+    description = "Stop the preview, and the app that preview_start started for it."
+    parameters = {"type": "object", "properties": {}, "additionalProperties": False}
+
+    def op_args(self, args: dict[str, Any]) -> dict[str, Any]:
+        return {}
+
+
 # ------------------------------------------------------------------ the crew's tools
 #
 # With a crew the prompt's own agent (the orchestrator) only looks and
@@ -350,13 +388,16 @@ TOOLS: dict[str, _ProjectTool] = {
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
         StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), GiveVerdict(),
+        PreviewStart(), PreviewStop(),
     )
 }  # fmt: skip
 
 _LOOK = ("read_file", "read_files", "list_files", "search_files")
 # Who may use what. The lists are closed: a run is given one of them by code
 # when it starts and nothing a model says can change which.
-LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work")
+# The preview is of the project folder's own sandbox, so only the lone agent has it for
+# now (a builder works in a copy, which has none).
+LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "preview_start", "preview_stop")
 BY_ROLE: dict[str, tuple[str, ...]] = {
     "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job"),
     "builder": (*_LOOK, "write_file", "edit_file", "run_command"),

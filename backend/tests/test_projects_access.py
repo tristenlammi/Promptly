@@ -86,6 +86,10 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("PUT", "/{p}/crew", {"members": []}, 200, "object"),
     ("POST", "/{p}/rewind", {"turn_id": "{u}"}, 409, "object"),
     ("POST", "/{p}/rewind/undo", None, 409, "object"),
+    # The live preview (preview_router.py): what is shown, start one, stop it.
+    ("GET", "/{p}/preview", None, 200, "object"),
+    ("POST", "/{p}/preview", {"static_dir": ""}, 200, "object"),
+    ("DELETE", "/{p}/preview", None, 200, "object"),
     # Onto the computer and folder it is already on: allowed, and nothing changes.
     ("POST", "/{p}/move", {"runner_id": "{r}", "folder_id": "{f}"}, 200, "object"),
     # Last: they take away what the rows above look at.
@@ -98,6 +102,15 @@ OPEN_ROUTES = [("GET", "/available")]
 # its credential (with a secret only it holds), and dialling in (with that
 # credential). All three are refused while Projects is off.
 COMPUTER_ROUTES = [("POST", "/runners/connect/start"), ("POST", "/runners/connect/poll"), ("WS", "/runner/ws")]
+# The live preview's own content: the owner's app, shown from this server's
+# address. Reached by a long random key in the path that only the project's
+# owner is given (by the three ``/{p}/preview`` rows above), and by nothing
+# else: **no session is read here on purpose**. A previewed page is sandboxed
+# (it has no origin), so it sends no cookies, and nothing of the signed-in
+# person may ride along to somebody's app. tests/test_projects_preview.py has
+# the rules; here it is only said that these routes are known, and that they
+# carry no dependency at all.
+PREVIEW_ROUTES = [(m, "/pv/{key}/{path:path}") for m in ("GET", "POST", "PUT", "PATCH", "DELETE", "WS")] + [("GET", "/pv/{key}")]
 
 
 def _template(path: str) -> str:
@@ -188,7 +201,7 @@ def test_every_route_is_in_the_table():
         elif isinstance(route, WebSocketRoute) or type(route).__name__ == "APIWebSocketRoute":
             real.add(("WS", path))
     table = {(m, P + _template(path)) for m, path, *_ in PERSON_ROUTES}
-    table |= {(m, P + path) for m, path in OPEN_ROUTES + COMPUTER_ROUTES}
+    table |= {(m, P + path) for m, path in OPEN_ROUTES + COMPUTER_ROUTES + PREVIEW_ROUTES}
     assert real - table == set(), f"routes nobody has decided the access of: {sorted(real - table)}"
     assert table - real == set(), f"the table names routes that don't exist: {sorted(table - real)}"
 
@@ -207,6 +220,14 @@ def test_every_route_a_person_calls_carries_the_one_dependency():
     seen = 0
     for route in app.routes:
         if not isinstance(route, APIRoute) or not route.path.startswith(P):
+            continue
+        if route.path in {P + path for _, path in PREVIEW_ROUTES}:
+            # The key in the path is the whole of it: no session, no database, nothing of the caller's.
+            from app.auth.deps import get_current_user
+            from app.database import get_db
+
+            for reads in (get_current_user, require_projects_user, get_db):
+                assert not _depends_on(route.dependant, reads), f"{route.path} reads something of the caller's ({reads.__name__})"
             continue
         if route.path in spared:
             if route.path != P + "/available":

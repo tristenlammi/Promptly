@@ -32,6 +32,9 @@ from typing import Any
 import httpx
 import pytest
 
+from tests.projects_preview_fake import OPS as PREVIEW_OPS
+from tests.projects_preview_fake import PreviewSide
+
 WS_PATH = "/api/projects/runner/ws"
 # Every op the server may ask for besides ``folder.pick``. The written
 # contract is docs/projects-runner-contract.md.
@@ -41,6 +44,7 @@ OPS = frozenset(
         "proc.run", "check.run", "cp.take", "cp.list", "cp.diff", "cp.restore", "view.tree", "view.file",
         "copy.create", "copy.diff", "copy.rebase", "copy.land", "copy.drop",
     }
+    | PREVIEW_OPS
 )  # fmt: skip
 
 
@@ -170,6 +174,8 @@ class FakeRunner:
         self.heard: list[dict[str, Any]] = []
         self._running: dict[str, _Running] = {}
         self._reader: asyncio.Task | None = None
+        # The live preview: apps "listening in the sandbox", and what they were asked.
+        self.preview = PreviewSide()
         _RUNNERS.append(self)
 
     # -------------------------------------------------------------- pairing
@@ -499,6 +505,9 @@ class FakeRunner:
         if self.fail_once.get(op):
             error, code = self.fail_once[op].pop(0)
             await self._finish(rid, ok=False, error=error, code=code)
+            return
+        if op.startswith("preview."):
+            await self.preview.do(self, rid, op, args, msg, folder)
             return
         files: dict[str, str] = folder["files"]
         cps: dict[str, dict[str, Any]] = folder.setdefault("checkpoints", {})

@@ -49,4 +49,8 @@ async def patch_settings(
         from . import relay
 
         await relay.drop_all()
+        # ...and every preview's address stops working.
+        from . import preview
+
+        preview.forget_all()
     return {"enabled": body.enabled}

@@ -882,7 +882,14 @@ from app.projects.crew_router import router as projects_crew_router  # noqa: E40
 from app.projects.runner_router import pc as projects_pc_router  # noqa: E402
 from app.projects.runner_router import router as projects_runner_router  # noqa: E402
 
+# The live preview's own content route goes first: it is reached by a key in
+# the path and must never be mistaken for a project's id.
+from app.projects.preview_router import content as projects_preview_content  # noqa: E402
+from app.projects.preview_router import router as projects_preview_router  # noqa: E402
+
+app.include_router(projects_preview_content, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_open_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_preview_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_pc_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_runner_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_crew_router, prefix="/api/projects", tags=["projects"])
