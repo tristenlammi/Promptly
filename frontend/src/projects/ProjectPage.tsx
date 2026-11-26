@@ -1,24 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, Plus, RefreshCw, Settings } from "lucide-react";
+import { ArrowLeft, ArrowUp, History as HistoryIcon, Plus, RefreshCw, Settings, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { modelsApi } from "@/api/models";
 import { projectsApi, type AskAnswer, type CrewMember, type Gate, type Project, type TreeEntry } from "@/api/projects";
 import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
-import { confirm } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
+import { AttachButtons, AttachmentTray, blocked, dropHandlers, pasteFiles, toWire, useAttachments } from "./attach";
 import { CrewStatusLine, FolderWhere } from "./chatParts";
 import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, SummaryJobs } from "./crew";
 import { crewLine, shortModel } from "./crewWords";
 import { DecisionBar, tabTitle } from "./decisions";
 import { MoveProject } from "./move";
+import { RewindDialog, UndoRewindBar, type RewindTarget } from "./rewind";
 import { needsMove, ProjectSettings, setupLine } from "./settings";
 import { useThreadStream } from "./stream";
 import { maskedWords } from "./workWords";
@@ -116,7 +117,12 @@ function Inside({
   const qc = useQueryClient();
   const work = useThreadStream(threadId);
   const [tab, setTab] = useState<Tab>("chat");
-  const [prompt, setPrompt] = useState("");
+  // "Tell the orchestrator instead", from an agent's page, arrives with what was being written there.
+  const arrived = useLocation().state as { draft?: string } | null;
+  const [prompt, setPrompt] = useState(() => (typeof arrived?.draft === "string" ? arrived.draft : ""));
+  // ---- files on the message being written (dropped, pasted, picked, or a phone's camera)
+  const attached = useAttachments(project.id);
+  const [dropping, setDropping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSetup, setShowSetup] = useState(false);
   const projectChecks = project.check_commands ?? (project.check_command ? [project.check_command] : []);
@@ -214,11 +220,12 @@ function Inside({
   }, [project.name, waitingCount]);
 
   const ask = useMutation({
-    mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim(), ...(once !== null && once.trim() && !busyTurn ? { check_command: once.trim() } : {}) }),
+    mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim(), attachments: toWire(attached.items), ...(once !== null && once.trim() && !busyTurn ? { check_command: once.trim() } : {}) }),
     onMutate: () => setError(null),
     onSuccess: () => {
       setPrompt("");
       setOnce(null);
+      attached.clear();
     },
     onError: (e) => setError(apiErrorMessage(e, busyTurn ? "That couldn't be sent. Try again." : "That couldn't be started. Try again.")),
   });
@@ -254,13 +261,25 @@ function Inside({
     void qc.invalidateQueries({ queryKey: ["projects", "history", project.id] });
     setTree({});
   };
+  // Rewind is asked from a message in the conversation (or from the history list): a question first, then the folder
+  // goes back and the message is put back in the box, with what was attached to it, to change and send again.
+  const [rewindTarget, setRewindTarget] = useState<RewindTarget | null>(null);
+  const [rewindError, setRewindError] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showTakenBack, setShowTakenBack] = useState(false);
   const rewind = useMutation({
-    mutationFn: (turnId: string) => projectsApi.rewind(project.id, turnId),
-    onSuccess: (r) => {
+    mutationFn: (target: RewindTarget) => projectsApi.rewind(project.id, target.turnId, !!busyTurn),
+    onMutate: () => setRewindError(null),
+    onSuccess: (r, target) => {
       afterRewind();
-      toast.success(r.not_restored.length ? `Rewound, but ${r.not_restored.length} files couldn't be put back.` : "The folder is back to how it was before that prompt.");
+      setPrompt(target.text);
+      attached.load(target.steer || target.attachments.length ? target.attachments : (r.restore?.attachments ?? []));
+      setRewindTarget(null);
+      setShowHistory(false);
+      setTab("chat");
+      toast.success(r.not_restored.length ? `Rewound, but ${r.not_restored.length} files couldn't be put back.` : "The folder is back to how it was. Your message is in the box to change and send again.");
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "The rewind didn't work. Nothing was changed.")),
+    onError: (e) => setRewindError(apiErrorMessage(e, "The rewind didn't work. Nothing was changed.")),
   });
   const undo = useMutation({
     mutationFn: () => projectsApi.undoRewind(project.id),
@@ -270,14 +289,9 @@ function Inside({
     },
     onError: (e) => toast.error(apiErrorMessage(e, "The rewind couldn't be undone.")),
   });
-  const askRewind = async (turnId: string, text: string) => {
-    const ok = await confirm({
-      title: "Rewind the folder to before this prompt?",
-      message: `The files go back to how they were just before "${text.slice(0, 80)}". This prompt and the ones after it stay in the history, greyed out. It can't put back anything pushed or published, databases, or files the project ignores. You can undo the rewind until you ask for something new.`,
-      confirmLabel: "Rewind to here",
-      danger: true,
-    });
-    if (ok) rewind.mutate(turnId);
+  const askRewind = (target: RewindTarget) => {
+    setRewindError(null);
+    setRewindTarget(target);
   };
   const strike = useMutation({
     mutationFn: ({ did, struck }: { did: string; struck: boolean }) => projectsApi.strike(project.id, did, struck),
@@ -365,7 +379,14 @@ function Inside({
     requestAnimationFrame(() => crewPanel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   // While it works, what is typed goes to the work that is going: no model or computer needed to keep it.
-  const canSend = !!prompt.trim() && !ask.isPending && (busyTurn ? true : !!project.model && online);
+  // Whether the model a message goes to sees pictures, and which crew members do when the orchestrator doesn't.
+  const sees = project.sees_images === true;
+  const crewSees = (project.crew_sees_images ?? []).map((m) => crew.data?.models.find((x) => x.model_id === m.model_id)?.name ?? shortModel(m.model_id));
+  const filesWhy = blocked(attached.items, sees);
+  const canSend = !!prompt.trim() && !ask.isPending && !filesWhy && (busyTurn ? true : !!project.model && online);
+  // Messages taken back by a rewind stay, greyed out, until something new is sent; after that they fold into one line.
+  const lastKept = work.turns.reduce((at, t, i) => (t.rewound ? at : i), -1);
+  const takenBackBefore = work.turns.filter((t, i) => t.rewound && i < lastKept).length;
   const send = () => {
     if (canSend) ask.mutate();
   };
@@ -384,9 +405,16 @@ function Inside({
             </p>
           </div>
         )}
-        {work.turns.map((t) => (
+        {takenBackBefore > 0 && (
+          <button type="button" data-testid="taken-back" aria-expanded={showTakenBack} onClick={() => setShowTakenBack(!showTakenBack)} className="flex items-center gap-1.5 self-start rounded-lg px-1 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
+            <Undo2 className="h-3.5 w-3.5" aria-hidden />
+            {takenBackBefore} earlier request{takenBackBefore === 1 ? " was" : "s were"} taken back by a rewind · {showTakenBack ? "Hide" : "Show"}
+          </button>
+        )}
+        {work.turns.map((t, i) => (t.rewound && i < lastKept && !showTakenBack) ? null : (
           <TurnView
             key={t.id}
+            onRewind={online || !!busyTurn ? (what) => askRewind({ turnId: t.id, request: t.prompt, ...what }) : undefined}
             turn={t}
             steps={work.steps[t.id] ?? []}
             output={work.output}
@@ -453,13 +481,18 @@ function Inside({
           />
         )}
         <DecisionBar asks={work.asks} busy={answer.isPending} error={answerError} onAnswer={(answers) => answer.mutate(answers)} />
+        {history.data?.can_undo && <UndoRewindBar busy={undo.isPending} onUndo={() => undo.mutate()} />}
+        <AttachmentTray items={attached.items} sees={sees} crewSees={crewSees} onRemove={attached.remove} onChange={attached.patch} onChooseModel={() => setShowSetup(true)} />
         <form
-          className="flex items-end gap-2"
+          className={cn("flex items-end gap-1 rounded-2xl", dropping && "outline-dashed outline-2 outline-[var(--accent)]")}
+          data-testid="composer"
+          {...dropHandlers(attached.add, setDropping)}
           onSubmit={(e) => {
             e.preventDefault();
             send();
           }}
         >
+          <AttachButtons onFiles={attached.add} disabled={ask.isPending} />
           <label htmlFor="proj-prompt" className="sr-only">
             What do you want done?
           </label>
@@ -467,6 +500,7 @@ function Inside({
             id="proj-prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            onPaste={(e) => pasteFiles(e, attached.add)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
                 e.preventDefault();
@@ -481,6 +515,7 @@ function Inside({
             <ArrowUp className="h-5 w-5" />
           </Button>
         </form>
+        {filesWhy && <p className="mt-1.5 text-xs text-[var(--text-muted)]" data-testid="files-why">{filesWhy}</p>}
         {busyTurn && (
           <p className="mt-1.5 text-xs text-[var(--text-muted)]" data-testid="steer-hint">
             {busyTurn.status === "running"
@@ -547,13 +582,24 @@ function Inside({
     </div>
   );
 
+  // The panel keeps one line for the history: rewinding is done from the messages themselves now. The list of every
+  // request (of every conversation in the project) is one tap away.
   const past = (
     <div className="flex min-w-0 flex-col gap-5 p-3">
-      {history.data ? (
-        <HistoryList history={history.data} busy={rewind.isPending || undo.isPending} onRewind={(tid, text) => void askRewind(tid, text)} onUndo={() => undo.mutate()} />
-      ) : (
-        <Skeleton className="h-24 rounded-2xl" />
-      )}
+      <button
+        type="button"
+        data-testid="open-history"
+        onClick={() => setShowHistory(true)}
+        className="flex w-full items-center gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+      >
+        <HistoryIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">History</span>
+          <span className="block text-xs text-[var(--text-muted)]">
+            {history.data ? `${history.data.turns.length} request${history.data.turns.length === 1 ? "" : "s"} in this project` : "Every request in this project"}. To rewind, use the control on a message you sent.
+          </span>
+        </span>
+      </button>
       {memory.data && <MemoryPanel memory={memory.data} onStrike={(did, struck) => strike.mutate({ did, struck })} />}
     </div>
   );
@@ -655,6 +701,28 @@ function Inside({
           />
         )}
       </Modal>
+      <Modal open={showHistory} onClose={() => setShowHistory(false)} title="History" description="Every request in this project, newest first." widthClass="max-w-xl">
+        {showHistory &&
+          (history.data ? (
+            <HistoryList
+              history={history.data}
+              busy={rewind.isPending || undo.isPending}
+              onRewind={(tid, text) => askRewind({ turnId: tid, text, attachments: [], steer: false, request: text })}
+              onUndo={() => undo.mutate()}
+            />
+          ) : (
+            <Skeleton className="h-24 rounded-2xl" />
+          ))}
+      </Modal>
+      <RewindDialog
+        target={rewindTarget}
+        working={!!busyTurn}
+        limits={history.data?.rewind_does_not_restore ?? []}
+        busy={rewind.isPending}
+        error={rewindError}
+        onConfirm={() => rewindTarget && rewind.mutate(rewindTarget)}
+        onClose={() => setRewindTarget(null)}
+      />
       <Modal
         open={picking}
         onClose={() => !saveCrew.isPending && setPicking(false)}

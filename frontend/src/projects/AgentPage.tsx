@@ -1,15 +1,17 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { modelsApi } from "@/api/models";
 import { projectsApi } from "@/api/projects";
 import { TopNav } from "@/components/layout/TopNav";
 import { Modal } from "@/components/shared/Modal";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import { AgentView } from "./crew";
+import { AttachButtons, AttachmentTray, blocked, dropHandlers, pasteFiles, toWire, useAttachments } from "./attach";
+import { AgentMessageBox, AgentView } from "./crew";
 import { jobEnded, memberKey, roleName, shortModel } from "./crewWords";
 import { useAgentStream } from "./stream";
 import { Patch } from "./work";
@@ -44,7 +46,22 @@ export function AgentPage() {
 
   const fail = (fallback: string) => (e: unknown) => setError(apiErrorMessage(e, fallback));
   const stop = useMutation({ mutationFn: () => projectsApi.stopJob(job?.id ?? ""), onMutate: () => setError(null), onError: fail("It couldn't be stopped. Try again.") });
-  const rebrief = useMutation({ mutationFn: (text: string) => projectsApi.rebriefJob(job?.id ?? "", text), onMutate: () => setError(null), onError: fail("That couldn't be sent. Try again.") });
+  // ---- writing to this agent while it works (with files, like the project's own box)
+  const go = useNavigate();
+  const [say, setSay] = useState("");
+  const [sayError, setSayError] = useState<string | null>(null);
+  const files = useAttachments(id);
+  const models = useQuery({ queryKey: ["projects", "models"], queryFn: modelsApi.available, staleTime: 60_000 });
+  const sees = (models.data ?? []).some((m) => m.provider_id === agent?.model.provider_id && m.model_id === agent?.model.model_id && m.supports_vision === true);
+  const tell = useMutation({
+    mutationFn: () => projectsApi.tellJob(job?.id ?? "", say.trim(), toWire(files.items)),
+    onMutate: () => setSayError(null),
+    onSuccess: () => {
+      setSay("");
+      files.clear();
+    },
+    onError: (e) => setSayError(apiErrorMessage(e, "That couldn't be sent. Try again.")),
+  });
   const hand = useMutation({
     mutationFn: (key: string) => {
       const [provider_id, ...rest] = key.split("|");
@@ -104,13 +121,31 @@ export function AgentPage() {
             changes={changes.isError ? null : (changes.data?.files ?? (changes.isLoading ? [] : null))}
             changesWhere={changes.data?.where ?? "none"}
             models={others}
-            busy={stop.isPending || rebrief.isPending || hand.isPending}
+            busy={stop.isPending || hand.isPending}
             error={error}
             turnRunning={going || agent.state === "failed"}
             onStop={() => stop.mutate()}
-            onRebrief={(text) => rebrief.mutate(text)}
             onHandOver={(key) => hand.mutate(key)}
             onOpenChange={setDiff}
+            messageBox={
+              job ? (
+                <AgentMessageBox
+                  over={!going}
+                  jobNumber={job.n}
+                  text={say}
+                  busy={tell.isPending}
+                  error={sayError}
+                  blockedWhy={blocked(files.items, sees)}
+                  tray={<AttachmentTray items={files.items} sees={sees} canPut={false} onRemove={files.remove} onChange={files.patch} />}
+                  attach={<AttachButtons onFiles={files.add} disabled={tell.isPending} />}
+                  onText={setSay}
+                  onSend={() => tell.mutate()}
+                  onTellOrchestrator={() => go(`/projects/p/${id}`, { state: { draft: say.trim() ? say.trim() : `About job ${job.n} (${job.title}): ` } })}
+                  onPaste={(e) => pasteFiles(e, files.add)}
+                  drop={dropHandlers(files.add)}
+                />
+              ) : undefined
+            }
           />
         </div>
       </div>

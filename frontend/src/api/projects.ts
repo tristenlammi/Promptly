@@ -66,10 +66,58 @@ export interface AskAnswer {
   text?: string;
 }
 
+/** A file as it was taken when attached (before it is sent). */
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  /** ``image``: given to a model that sees as a picture. ``document``: read into text. ``file``: only named. */
+  kind: "image" | "document" | "file";
+  /** A PDF's pages. */
+  pages: number | null;
+  /** How much text the document had, and whether only the first part of it is given to the AI. */
+  chars: number | null;
+  cut: boolean;
+  read_chars: number | null;
+  /** Whether "Put this in the project" is possible (text files, up to a size). */
+  can_put: boolean;
+  default_path: string;
+}
+
+/** An attachment as it is kept on a message. */
+export interface Attached {
+  id: string;
+  name: string;
+  kind: "image" | "document" | "file";
+  size?: number;
+  mime?: string;
+  pages?: number | null;
+  chars?: number | null;
+  cut?: boolean;
+  /** Where in the project folder it was put, when the owner asked for that. */
+  put?: string | null;
+  /** A picture sent to a model that can't see it, described by the owner. */
+  unseen?: boolean;
+  /** A picture the orchestrator can't see, for a crew member that can. */
+  hand?: boolean;
+}
+
+/** What is sent with a message for each attachment. */
+export interface AttachedIn {
+  id: string;
+  put_path?: string | null;
+  unseen_ok?: boolean;
+  hand?: boolean;
+}
+
 export interface Project {
   id: string;
   name: string;
   folder: Folder;
+  /** Whether the model a message goes to can see pictures, and which other crew members can. */
+  sees_images?: boolean;
+  crew_sees_images?: { role: string; model_id: string }[];
   /** null once its computer has been removed. */
   computer: Computer | null;
   /** US dollars × 1,000,000. */
@@ -366,6 +414,8 @@ export interface Turn {
   check_command: string | null;
   check_commands?: string[];
   has_checkpoint: boolean;
+  /** What the owner attached to this prompt. */
+  attachments?: Attached[];
   rewound: boolean;
   summary: TurnSummary | null;
   created_at: string | null;
@@ -460,7 +510,7 @@ export const projectsApi = {
   /** Ask for something. The work starts at once; the thread's stream shows it.
    *  While the conversation is still working, this is a message to that work
    *  instead (``steered``): the AI reads it before its next step. */
-  ask: (threadId: string, body: { prompt: string; model?: { provider_id: string; model_id: string }; check_command?: string }) =>
+  ask: (threadId: string, body: { prompt: string; model?: { provider_id: string; model_id: string }; check_command?: string; attachments?: AttachedIn[] }) =>
     apiClient.post<Turn | { steered: true; turn: Turn; step: Step }>(`/projects/threads/${threadId}/turns`, body).then((r) => r.data),
   stop: (turnId: string) => apiClient.post(`/projects/turns/${turnId}/stop`).then(() => undefined),
   carryOn: (turnId: string) => apiClient.post(`/projects/turns/${turnId}/resume`).then(() => undefined),
@@ -483,8 +533,28 @@ export const projectsApi = {
   checkSuggestions: (projectId: string) =>
     apiClient.get<{ suggestions: CheckSuggestion[] }>(`/projects/${projectId}/check-suggestions`).then((r) => r.data.suggestions),
   history: (projectId: string) => apiClient.get<History>(`/projects/${projectId}/history`).then((r) => r.data),
-  rewind: (projectId: string, turnId: string) =>
-    apiClient.post<{ files_restored: number | null; taken_back: number; not_restored: string[] }>(`/projects/${projectId}/rewind`, { turn_id: turnId }, { timeout: 320_000 }).then((r) => r.data),
+  /** ``stop``: work that is going is stopped first, and waited for. */
+  rewind: (projectId: string, turnId: string, stop = false) =>
+    apiClient
+      .post<{ files_restored: number | null; taken_back: number; not_restored: string[]; stopped_first?: boolean; restore?: { text: string; attachments: Attached[] } }>(
+        `/projects/${projectId}/rewind`,
+        { turn_id: turnId, stop },
+        { timeout: 320_000 }
+      )
+      .then((r) => r.data),
+  /** Attach a file to the message being written. It is checked, kept, and (a document) read into text now. */
+  attach: (projectId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return apiClient.post<Attachment>(`/projects/${projectId}/attachments`, form, { timeout: 120_000 }).then((r) => r.data);
+  },
+  attachment: (attachmentId: string) => apiClient.get<Attachment>(`/projects/attachments/${attachmentId}`).then((r) => r.data),
+  /** Take back a file that was attached but not sent. */
+  removeAttachment: (attachmentId: string) => apiClient.delete(`/projects/attachments/${attachmentId}`).then(() => undefined),
+  /** The file itself (a picture's thumbnail). */
+  attachmentBlob: (attachmentId: string) => apiClient.get<Blob>(`/projects/attachments/${attachmentId}/content`, { responseType: "blob" }).then((r) => r.data),
+  /** Write to one job's agent while it works. The orchestrator is told. */
+  tellJob: (jobId: string, text: string, attachments: AttachedIn[] = []) => apiClient.post(`/projects/jobs/${jobId}/tell`, { text, attachments }).then(() => undefined),
   undoRewind: (projectId: string) => apiClient.post(`/projects/${projectId}/rewind/undo`, null, { timeout: 320_000 }).then(() => undefined),
   memory: (projectId: string) => apiClient.get<Memory>(`/projects/${projectId}/memory`).then((r) => r.data),
   strike: (projectId: string, decisionId: string, struck: boolean) =>

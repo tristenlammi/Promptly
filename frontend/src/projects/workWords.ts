@@ -1,4 +1,4 @@
-import type { SentState, Step, Turn, TurnState, TurnSummary } from "@/api/projects";
+import type { Attached, SentState, Step, Turn, TurnState, TurnSummary } from "@/api/projects";
 
 import { money } from "./words";
 
@@ -14,6 +14,10 @@ export interface Row {
   asks?: string[];
   /** For a message the owner sent while it worked: what became of it. */
   sent?: SentState;
+  /** For a message: what was attached to it. */
+  attachments?: Attached[];
+  /** For a message: who it is from when not the owner in the project's own box (``orchestrator``, ``orchestrator_note``, ``owner``: to one agent). */
+  from?: string;
   /** For a line written by code: which one (``paused_stuck``, ``retry``…). */
   note?: string;
   /** How many values that looked like secrets were hidden in what this step returned. */
@@ -79,6 +83,8 @@ function toolLine(name: string, args: Any): Pick<Row, "icon" | "text" | "code" |
       return { kind: "tool", icon: "note", text: `Stopped job ${String(args.job ?? "")}` };
     case "rebrief_job":
       return { kind: "tool", icon: "note", text: `Gave job ${String(args.job ?? "")} new instructions` };
+    case "tell_job":
+      return { kind: "tool", icon: "note", text: `Passed a note to job ${String(args.job ?? "")}` };
     case "ask_owner": {
       const qs = Array.isArray(args.questions) ? args.questions : [];
       return { kind: "tool", icon: "note", text: qs.length === 1 ? `Asked you to decide: ${String(qs[0]?.title ?? "")}` : `Asked you to decide ${qs.length} things` };
@@ -209,10 +215,33 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
       const state = sent.get(String(p.id)) ?? "waiting";
       const what = p.by === "default" ? "The recommended option was taken for you, and the AI was told" : "Your answer was given to the AI";
       rows.push({ key, kind: "note", icon: "note", text: `${what}${state === "read" ? "." : state === "waiting" ? ": it reads it before its next step." : "."}`, state: "ok", note: "decision_answer" });
+    } else if (s.kind === "steer" && p.from === "owner_to_job") {
+      // The owner wrote to one agent on its page: here, only that the orchestrator was told.
+      rows.push({ key, kind: "note", icon: "note", text: `You wrote to job ${String(p.job ?? "")}'s agent directly. The orchestrator was told, so it doesn't work against it.`, state: "ok", note: "owner_to_job" });
     } else if (s.kind === "steer") {
       const state = sent.get(String(p.id)) ?? "waiting";
-      const from = p.from === "orchestrator" ? "New instructions from the orchestrator" : p.from === "owner" ? "New instructions from you" : null;
-      rows.push({ key, kind: "message", icon: "note", text: String(p.text ?? ""), state: "ok", sent: state, detail: from ? `${from} · ${state === "read" ? "read by the agent" : "read before its next step"}` : sentWords(state, turn) });
+      const from = p.from === "orchestrator" ? "New instructions from the orchestrator" : p.from === "orchestrator_note" ? "A note from the orchestrator" : p.from === "owner" ? "From you, to this agent" : null;
+      const when = state === "read" ? "read by the agent" : live ? "the agent reads this before its next step" : "not read: the job ended first";
+      rows.push({
+        key,
+        kind: "message",
+        icon: "note",
+        text: String(p.text ?? ""),
+        state: "ok",
+        sent: state,
+        detail: from ? `${from} · ${when}` : sentWords(state, turn),
+        attachments: Array.isArray(p.attachments) ? (p.attachments as Attached[]) : undefined,
+        from: typeof p.from === "string" ? p.from : undefined,
+      });
+    } else if (s.kind === "put_done") {
+      rows.push({
+        key,
+        kind: "note",
+        icon: "note",
+        text: p.ok ? `Put ${String(p.name ?? "the file")} in the project at ${String(p.path ?? "")}.` : `${String(p.name ?? "The file")} couldn't be put in the project at ${String(p.path ?? "")}: ${String(p.error ?? "it didn't work")}`,
+        state: "ok",
+        note: p.ok ? "put" : "put_failed",
+      });
     } else if (s.kind === "note") {
       rows.push({ key, kind: "note", icon: "note", text: String(p.text ?? ""), state: "ok", note: typeof p.code === "string" ? p.code : undefined });
     } else if (s.kind === "merge_check") {

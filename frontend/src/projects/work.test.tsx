@@ -303,7 +303,7 @@ describe("the budget, the files, the history", () => {
     expect(html.split("Changed by the last prompt").length - 1).toBe(2); // title + label, one file
   });
 
-  it("offers Rewind to here, greys what was taken back, and states what a rewind cannot restore", () => {
+  it("offers Rewind to here and greys what was taken back", () => {
     const h: History = {
       turns: [
         { id: "t3", thread_id: "th", thread_title: "", seq: 3, prompt: "three", status: "done", state: "not_checked", files: 1, rewound: true, can_rewind: false, created_at: null },
@@ -315,14 +315,12 @@ describe("the budget, the files, the history", () => {
     };
     const html = draw(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />);
     const text = words(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />);
-    expect(html.split("Rewind to here").length - 1).toBe(2); // one button, and once in the explanation
+    expect(html.split("Rewind to here").length - 1).toBe(1); // the one button: what a rewind does is said in the question it asks (rewind.tsx)
     expect(text).toContain("taken back by a rewind · 1 file changed");
     expect(text).toContain("check passed · 2 files changed");
     expect(text).toContain("working now");
     expect(text).toContain("Undo the rewind");
-    expect(text).toContain("What a rewind can't put back");
-    expect(text).toContain("Anything that was pushed, published or sent somewhere else.");
-    expect(text).toContain("Databases and anything else outside the project folder.");
+    expect(text).not.toContain("What a rewind can't put back");
   });
 
   it("colours a file's differences", () => {
@@ -365,7 +363,7 @@ describe("a message sent while it works", () => {
     const text = words(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />);
     expect(text).toContain("Make it blue instead sent while it worked");
     expect(text).toContain("And tea sent while it worked; asked as the next prompt");
-    expect(draw(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />).split("Rewind to here").length - 1).toBe(2);
+    expect(draw(<HistoryList history={h} busy={false} onRewind={noop} onUndo={noop} />).split("Rewind to here").length - 1).toBe(1);
   });
 });
 

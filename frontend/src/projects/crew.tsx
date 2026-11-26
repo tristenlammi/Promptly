@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, ChevronRight, CircleSlash, Loader2, Square, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ClipboardEvent, type ReactNode } from "react";
 
 import type { Agent, AgentState, ChangedFile, CrewInfo, CrewMember, CrewModel, Job, JobState, ModelUse, Role, Step, SummaryJob } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
@@ -545,10 +545,12 @@ export function AgentView({
   error,
   turnRunning,
   onStop,
-  onRebrief,
   onHandOver,
   onOpenChange,
+  messageBox,
 }: {
+  /** The box for writing to this agent while it works (or, once its job is over, what says so). */
+  messageBox?: ReactNode;
   agent: Agent;
   job: Job | null;
   brief: string;
@@ -565,12 +567,10 @@ export function AgentView({
   /** The request this job belongs to is still going. */
   turnRunning: boolean;
   onStop: () => void;
-  onRebrief: (text: string) => void;
   onHandOver: (key: string) => void;
   onOpenChange?: (path: string) => void;
 }) {
   const [showBrief, setShowBrief] = useState(false);
-  const [rebrief, setRebrief] = useState<string | null>(null);
   const [handTo, setHandTo] = useState<string | null>(null);
   const live = agent.state === "running" || agent.state === "waiting";
   const rows = activity(steps, { status: live ? "running" : "done" });
@@ -601,39 +601,12 @@ export function AgentView({
               Stop this job
             </Button>
           )}
-          {live && agent.running && (
-            <Button size="sm" onClick={() => setRebrief(rebrief === null ? "" : null)} disabled={busy}>
-              Re-brief
-            </Button>
-          )}
           {canHand && (
             <Button size="sm" onClick={() => setHandTo(handTo === null ? (models[0]?.key ?? "") : null)} disabled={busy}>
               Hand to another model
             </Button>
           )}
         </div>
-        {rebrief !== null && (
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (rebrief.trim()) {
-                onRebrief(rebrief.trim());
-                setRebrief(null);
-              }
-            }}
-          >
-            <label htmlFor="agent-rebrief" className="text-xs font-medium text-[var(--text)]">
-              New instructions for this agent. It reads them before its next step and keeps its work so far.
-            </label>
-            <textarea id="agent-rebrief" value={rebrief} onChange={(e) => setRebrief(e.target.value)} rows={3} className={cn(field, "h-auto resize-none py-2")} />
-            <div>
-              <Button size="sm" type="submit" variant="primary" className="!bg-[#D97757] !text-white" disabled={!rebrief.trim() || busy}>
-                Send to this agent
-              </Button>
-            </div>
-          </form>
-        )}
         {handTo !== null && (
           <div className="flex flex-col gap-2" data-testid="hand-over">
             <label htmlFor="agent-hand" className="text-xs font-medium text-[var(--text)]">
@@ -718,6 +691,98 @@ export function AgentView({
         ))}
         {live && writing && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">{writing}</p>}
       </section>
+      {messageBox}
     </div>
+  );
+}
+
+/**
+ * Writing to one agent while it works. It reads the message before its next
+ * step and keeps its work; the orchestrator is told. Once the job is over
+ * the box says so and points at the orchestrator instead.
+ */
+export function AgentMessageBox({
+  over,
+  jobNumber,
+  text,
+  busy,
+  error,
+  blockedWhy,
+  tray,
+  attach,
+  onText,
+  onSend,
+  onTellOrchestrator,
+  onPaste,
+  drop,
+}: {
+  /** Its job has ended: nothing more can be told to it. */
+  over: boolean;
+  jobNumber: number | null;
+  text: string;
+  busy: boolean;
+  error: string | null;
+  /** Why it can't be sent yet because of what is attached. */
+  blockedWhy?: string | null;
+  /** The files of the message being written, and the buttons that add one. */
+  tray?: ReactNode;
+  attach?: ReactNode;
+  onText: (text: string) => void;
+  onSend: () => void;
+  onTellOrchestrator: () => void;
+  onPaste?: (e: ClipboardEvent) => void;
+  drop?: Record<string, unknown>;
+}) {
+  if (over) {
+    return (
+      <section data-testid="agent-over" className={cn(card, "flex flex-wrap items-center justify-between gap-2 p-3")}>
+        <p className="min-w-0 text-sm text-[var(--text)]">This job is over, so its agent can't be told anything more. The orchestrator can start new work for what is still to do.</p>
+        <Button size="sm" variant="primary" className="!bg-[#D97757] !text-white" onClick={onTellOrchestrator} data-testid="tell-orchestrator">
+          Tell the orchestrator instead
+        </Button>
+      </section>
+    );
+  }
+  const can = !!text.trim() && !busy && !blockedWhy;
+  return (
+    <section data-testid="agent-box" className={cn(card, "flex flex-col gap-2 p-3")} {...drop}>
+      <label htmlFor="agent-say" className="text-xs font-medium text-[var(--text)]">
+        Write to this agent{jobNumber ? ` (job ${jobNumber})` : ""}. It reads your message before its next step and keeps its work so far. The orchestrator is told what you said.
+      </label>
+      {tray}
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (can) onSend();
+        }}
+      >
+        {attach}
+        <textarea
+          id="agent-say"
+          value={text}
+          onChange={(e) => onText(e.target.value)}
+          onPaste={onPaste}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
+              e.preventDefault();
+              if (can) onSend();
+            }
+          }}
+          rows={Math.min(5, Math.max(1, text.split("\n").length))}
+          placeholder="Tell this agent something while it works…"
+          className="min-h-[44px] flex-1 resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+        />
+        <Button type="submit" variant="primary" className="h-11 shrink-0 !bg-[#D97757] !text-white" disabled={!can} loading={busy}>
+          Send to this agent
+        </Button>
+      </form>
+      {blockedWhy && <p className={cn("text-xs", muted)}>{blockedWhy}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-[var(--danger)]">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }

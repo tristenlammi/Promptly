@@ -21,11 +21,13 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import type { Ask, AskAnswer, ChangedFile, CheckSuggestion, Gate, History, Memory, Step, TreeEntry, Turn, TurnSummary } from "@/api/projects";
+import type { Ask, AskAnswer, Attached, ChangedFile, CheckSuggestion, Gate, History, Memory, Step, TreeEntry, Turn, TurnSummary } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
+import { SentAttachments } from "./attach";
 import { StepsGroup, Words } from "./chatParts";
+import { OwnMessage } from "./rewind";
 import { DecisionCard } from "./decisions";
 import { dollarsToMicros, money, spendPercent } from "./words";
 import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, parts, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
@@ -230,7 +232,7 @@ const ICONS: Record<Row["icon"], ReactNode> = {
   note: <HistoryIcon className="h-3.5 w-3.5" aria-hidden />,
 };
 
-export function RowView({ row, output }: { row: Row; output: string | undefined }) {
+export function RowView({ row, output, onRewind }: { row: Row; output: string | undefined; onRewind?: (row: Row) => void }) {
   const running = row.state === "running";
   const hasBody = row.kind === "command" && (running || !!row.output);
   const [open, setOpen] = useState<boolean | null>(null);
@@ -245,8 +247,12 @@ export function RowView({ row, output }: { row: Row; output: string | undefined 
   if (row.kind === "message") {
     // The owner's own words, on the owner's side, with what became of them.
     return (
-      <div className="flex flex-col items-end gap-1" data-testid="sent-message" data-state={row.sent}>
-        <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[var(--hover)] px-4 py-2.5 text-[15px] text-[var(--text)]">{row.text}</p>
+      <div className="flex flex-col items-end gap-1" data-testid="sent-message" data-state={row.sent} data-from={row.from ?? "you"}>
+        {/* What the owner typed in the project's own box can be rewound from: to the start of the request it was sent into. */}
+        <OwnMessage steer onRewind={onRewind && !row.from ? () => onRewind(row) : undefined}>
+          <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[var(--hover)] px-4 py-2.5 text-[15px] text-[var(--text)]">{row.text}</p>
+        </OwnMessage>
+        <SentAttachments items={row.attachments} />
         <p className={cn("max-w-[88%] text-right text-xs", muted)}>{row.detail}</p>
       </div>
     );
@@ -475,7 +481,10 @@ export function TurnView({
   answering,
   onAnswer,
   openSteps,
+  onRewind,
 }: {
+  /** Rewind from one of the owner's messages: the prompt itself, or one sent while it worked (``steer``). */
+  onRewind?: (what: { text: string; attachments: Attached[]; steer: boolean }) => void;
   /** Start with every "N steps" line open (the step-by-step log in full). */
   openSteps?: boolean;
   /** With a crew: one slim line saying what the crew is doing (the jobs themselves are in the crew panel). */
@@ -513,11 +522,15 @@ export function TurnView({
   const title = turn.status === "paused" ? pausedTitle(turn.pause_reason) : null;
   // Its closing words are shown under the summary, not twice.
   const shown = ended && turn.summary?.words ? rows.filter((r, i) => !(r.kind === "words" && i === rows.map((x) => x.kind).lastIndexOf("words") && r.text === turn.summary?.words)) : rows;
+  // A message can be rewound from when there is a saved point to go back to (or the work is still going: it is stopped first).
+  const canRewind = !!onRewind && !turn.rewound && (turn.has_checkpoint || !ended);
+  const rewindRow = canRewind ? (row: Row) => onRewind?.({ text: row.text, attachments: row.attachments ?? [], steer: true }) : undefined;
   return (
     <article data-testid="turn" data-status={turn.status} className={cn("flex flex-col gap-3", turn.rewound && "opacity-50")} aria-label={`Prompt ${turn.seq}`}>
-      <div className="flex justify-end">
+      <OwnMessage steer={false} onRewind={canRewind ? () => onRewind?.({ text: turn.prompt, attachments: turn.attachments ?? [], steer: false }) : undefined} testId="own-prompt">
         <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[var(--hover)] px-4 py-2.5 text-[15px] text-[var(--text)]">{turn.prompt}</p>
-      </div>
+      </OwnMessage>
+      <SentAttachments items={turn.attachments} />
       {turn.rewound && (
         <p className={cn("flex items-center gap-1.5 text-xs", muted)}>
           <Undo2 className="h-3.5 w-3.5" aria-hidden /> Taken back by a rewind. The folder no longer has this work; it is kept here to read.
@@ -537,7 +550,7 @@ export function TurnView({
             })}
           </div>
         ) : (
-          <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} />
+          <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} onRewind={rewindRow} />
         )
       )}
       {running && writing && <Words text={writing} />}
@@ -761,19 +774,6 @@ export function HistoryList({
           ))}
         </ul>
       )}
-      <div className={cn("text-xs", muted)} data-testid="rewind-limits">
-        <p className="font-medium text-[var(--text)]">What a rewind does</p>
-        <p className="mt-1">
-          "Rewind to here" puts the files in the folder back to how they were just before that prompt. That prompt and the ones after it stay in this list,
-          greyed out. The folder as it is now is saved first, so a rewind can be undone until you ask for something new.
-        </p>
-        <p className="mt-2 font-medium text-[var(--text)]">What a rewind can't put back</p>
-        <ul className="mt-1 list-disc space-y-0.5 pl-4">
-          {history.rewind_does_not_restore.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </div>
     </div>
   );
 }

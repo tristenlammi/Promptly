@@ -338,7 +338,6 @@ describe("an agent's page", () => {
       error={null}
       turnRunning
       onStop={noop}
-      onRebrief={noop}
       onHandOver={noop}
       {...over}
     />
@@ -347,7 +346,7 @@ describe("an agent's page", () => {
   it("shows who it is, what it is doing, its steps, and its changes as being in its copy", () => {
     const text = words(view());
     expect(text).toMatch(/Builder · job 1 Working deepseek-chat Add the login form Editing src\/login\.tsx · under \$0\.01 · 1,500 tokens · 3 steps · works in its own copy/);
-    expect(text).toMatch(/Stop this job Re-brief Hand to another model/);
+    expect(text).toMatch(/Stop this job Hand to another model/);
     expect(text).toMatch(/Its brief \(show\)/);
     expect(text).toMatch(/Files that are its to change: src\/login\.tsx/);
     expect(text).toMatch(/Its check, run by Promptly: npm test/);
@@ -363,7 +362,7 @@ describe("an agent's page", () => {
         changesWhere: "landed",
       })
     );
-    expect(text).not.toMatch(/Stop this job|Re-brief|Hand to another model/);
+    expect(text).not.toMatch(/Stop this job|Hand to another model/);
     expect(text).toMatch(/What it landed in your folder/);
     expect(text).toMatch(/The reviewer has concerns Another model read this work after it landed\. Its words, not a check\. No test for the empty password\./);
   });
@@ -371,7 +370,6 @@ describe("an agent's page", () => {
   it("an agent that isn't using its tools can still be handed to another model", () => {
     const text = words(view({ agent: agent({ state: "failed", running: false, reason: "x isn't using its tools." }), job: job({ state: "failed", reason: "x isn't using its tools." }) }));
     expect(text).toMatch(/Hand to another model/);
-    expect(text).not.toMatch(/Re-brief/);
     expect(words(view({ agent: agent({ state: "failed", running: false }), job: job({ state: "failed" }), models: [] }))).not.toMatch(/Hand to another model/);
   });
 });
