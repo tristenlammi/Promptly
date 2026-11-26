@@ -202,11 +202,10 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await expect(dana.getByTestId("patch")).toContainText("+export const x = 2;");
     await dana.keyboard.press("Escape");
     // New instructions for this one agent: kept at once, read before its next step.
-    await view.getByRole("button", { name: "Re-brief" }).click();
-    await view.getByLabel(/New instructions for this agent/).fill("Keep the semicolon.");
+    await view.getByLabel(/Write to this agent/).fill("Keep the semicolon.");
     await view.getByRole("button", { name: "Send to this agent" }).click();
     await expect(view.getByTestId("sent-message")).toContainText("Keep the semicolon.");
-    await expect(view.getByTestId("sent-message")).toContainText("New instructions from you");
+    await expect(view.getByTestId("sent-message")).toContainText("From you, to this agent");
     // Handing it to another model is offered, with the crew's other models to choose from.
     await view.getByRole("button", { name: "Hand to another model" }).click();
     await expect(view.getByTestId("hand-over")).toContainText("a note of the work so far that Promptly writes from its own record");

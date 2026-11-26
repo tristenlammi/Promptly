@@ -264,17 +264,20 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     expect(pc.asked.some((m) => m.op === "proc.run" && m.args?.command === "npm run watch")).toBe(true);
 
     // History: rewind to before the first prompt, see it greyed, undo.
+    await dana.getByTestId("open-history").click();
     const history = dana.getByTestId("history");
     await expect(history.getByTestId("history-row")).toHaveCount(2);
-    await expect(dana.getByTestId("rewind-limits")).toContainText("Anything that was pushed, published or sent somewhere else.");
     await shot(dana, "07-history");
     await history.getByTestId("history-row").filter({ hasText: "projloop" }).getByRole("button", { name: "Rewind to here" }).click();
-    await dana.getByRole("dialog").getByRole("button", { name: "Rewind to here" }).click();
+    // The question a rewind asks says what it cannot put back.
+    await expect(dana.getByTestId("rewind-limits")).toContainText("Anything that was pushed, published or sent somewhere else.");
+    await dana.getByTestId("rewind-confirm").click();
     await expect(dana.getByText("Taken back by a rewind").first()).toBeVisible();
     expect(pc.files["notes/hello.txt"]).toBeUndefined();
-    await expect(history.getByTestId("history-row").first()).toContainText("taken back by a rewind");
+    // The message is back in the box to change and send again, and the rewind can be undone from the conversation.
+    await expect(dana.locator("#proj-prompt")).toHaveValue(/projloop/);
     await shot(dana, "08-rewound");
-    await history.getByRole("button", { name: "Undo the rewind" }).click();
+    await dana.getByTestId("undo-rewind").getByRole("button", { name: "Undo the rewind" }).click();
     await expect(dana.getByText("Taken back by a rewind")).toHaveCount(0);
     expect(pc.files["notes/hello.txt"]).toBe("hello from the agent\n");
 
@@ -290,9 +293,12 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(dana.getByTestId("file-tree").getByRole("button", { name: /README\.md/ })).toBeVisible();
     await shot(dana, "10-phone-files");
     await dana.getByRole("tab", { name: "History" }).click();
+    await dana.getByTestId("open-history").click();
     await expect(dana.getByTestId("history").getByTestId("history-row")).toHaveCount(2);
     expect(await dana.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await shot(dana, "11-phone-history");
+    await dana.keyboard.press("Escape");
+    await expect(dana.getByTestId("history")).toHaveCount(0);
 
     // Still at phone width. Type while it works: the message shows at once, the AI reads it before its next step.
     await dana.getByRole("tab", { name: "Chat" }).click();

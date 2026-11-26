@@ -146,6 +146,8 @@ def _projects_crew_call(system: str, messages: list, prompt: str, done: int) -> 
     A changes a file and runs a slow command; builder B adds a note."""
     if system.startswith(PROJECTS_ORCHESTRATOR) and "projdecide" in prompt:
         return _projects_decide_call(messages, done)
+    if "projnote" in prompt or "chat-job" in prompt:
+        return _projects_chat_call(system, messages, prompt, done)
     if system.startswith(PROJECTS_ORCHESTRATOR):
         if "projcrew" not in prompt:
             return None
@@ -167,6 +169,41 @@ def _projects_crew_call(system: str, messages: list, prompt: str, done: int) -> 
         return (steps[done][0], json.dumps(steps[done][1])) if done < len(steps) else None
     if "crew-job-b" in prompt:
         return ("write_file", json.dumps({"path": "notes/crew.txt", "text": "Builder A changed x. Builder B wrote this.\n"})) if done == 0 else None
+    return None
+
+
+def _projects_chat_call(system: str, messages: list, prompt: str, done: int) -> tuple[str, str] | None:
+    """Talking to the work while it goes (tests/projects-chat.spec.ts). The
+    orchestrator ("projnote") starts one builder job and waits; when the
+    owner writes "capitals" meanwhile it passes that on with tell_job, once,
+    instead of restarting the job. The builder ("chat-job") runs a slow
+    command, then writes the greeting the way it was told by then: in
+    capitals if the orchestrator's note said so, with tabs if the owner told
+    it so directly."""
+    said = " ".join(_text_of(m.get("content"))[0] for m in messages if m.get("role") == "user" and _text_of(m.get("content"))[0].startswith("[Promptly"))
+    if system.startswith(PROJECTS_ORCHESTRATOR):
+        if done == 0:
+            return "start_jobs", json.dumps({"jobs": [
+                {"role": "builder", "title": "Write the greeting", "brief": "chat-job: write greeting.txt saying hello.", "files": ["greeting.txt"],
+                 "model": "e2e-mock-builder-a"},
+            ]})
+        called = [(c.get("function") or {}).get("name") for m in messages if m.get("role") == "assistant" for c in (m.get("tool_calls") or [])]
+        if "capitals" in said and "sent while you were working" in said and "tell_job" not in called:
+            return "tell_job", json.dumps({"job": 1, "text": "The owner says: write it in capitals."})
+        last = next((_text_of(m.get("content"))[0] for m in reversed(messages) if m.get("role") == "tool"), "{}")
+        try:
+            data = json.loads(last).get("data") or {}
+        except (ValueError, TypeError, AttributeError):
+            data = {}
+        # After anything that wasn't a wait (the note it passed on), it waits again.
+        return ("wait", "{}") if "still_going" not in data or int(data.get("still_going") or 0) > 0 else None
+    if done == 0:
+        return "run_command", json.dumps({"command": "npm run slow"})
+    if done == 1:
+        text = "HELLO" if "a note from the orchestrator" in said and "capitals" in said else "hello"
+        if "a message from the owner, written to you directly" in said and "tabs" in said:
+            text += " (with tabs)"
+        return "write_file", json.dumps({"path": "greeting.txt", "text": text + "\n"})
     return None
 
 
