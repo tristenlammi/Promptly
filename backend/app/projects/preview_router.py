@@ -98,6 +98,13 @@ async def preview_stop(project_id: str, user: User = Depends(require_projects_us
 _METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
+@content.get(preview_origin.FRAME_PATH, include_in_schema=False)
+async def preview_frame(request: Request) -> Response:
+    """The page of Promptly's own that frames a preview's own address. No
+    session and nothing of anyone's: see ``preview_origin.frame_page``."""
+    return await preview_origin.frame_page(request)
+
+
 @content.api_route("/pv/{key}", methods=["GET", "HEAD"], include_in_schema=False)
 async def preview_top(key: str, request: Request) -> Response:
     """Without its closing slash the app's own relative links would point

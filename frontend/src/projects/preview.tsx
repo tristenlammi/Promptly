@@ -42,6 +42,11 @@ import { Away } from "./work";
  * the browser keeps it apart from Promptly because it is another origin. The
  * label is only an address: this page asks the server for a one-time ticket
  * and opens ``/__promptly/enter`` with it, which is what lets the browser in.
+ * Promptly's own content policy lets its pages frame and call only Promptly,
+ * so the frame here holds a small page of Promptly's own
+ * (``/api/projects/preview-frame``, ``frameAddress``) whose policy names that
+ * one preview host and which frames the preview inside itself; the ticket
+ * goes to it in the address's fragment, which no server sees.
  * When that address can't be used (a phone on the home network, no preview
  * domain, a browser that blocks it), the boxed preview is shown and the pane
  * says what will not work in it.
@@ -135,23 +140,45 @@ export function whyBoxed(here: Here, address: PreviewAddress | null, tried: "unr
 }
 
 /**
- * Whether an origin under a preview address really is this Promptly: a tiny
- * well-known answer, compared with what the server said it would be. Also
- * fails when the name does not resolve or its certificate is not valid.
+ * The page of Promptly's own that frames (or only asks, with ``trying``) the
+ * preview at this origin. This site's content policy allows framing it, and
+ * its own policy names the one preview host.
  */
-export async function reaches(origin: string, probe: PreviewAddress["probe"], ms = 6000): Promise<boolean> {
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), ms);
-  try {
-    const r = await fetch(`${origin}/__promptly/ping?n=${probe.nonce}`, { mode: "cors", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: stop.signal });
-    if (!r.ok) return false;
-    const said = (await r.json()) as { promptly_preview?: boolean; proof?: string };
-    return said.promptly_preview === true && said.proof === probe.proof;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+export function frameAddress(origin: string, trying = false): string {
+  return `/api/projects/preview-frame?h=${encodeURIComponent(new URL(origin).host)}${trying ? "&try=1" : ""}`;
+}
+
+/**
+ * Whether an origin under a preview address really is this Promptly: a tiny
+ * well-known answer from it, compared with what the server said it would be.
+ * Also fails when the name does not resolve or its certificate is not valid.
+ * Asked by the small page above in a frame nobody sees (this page's own
+ * policy would not let it ask another origin itself). ``trying``: an address
+ * that is not saved yet.
+ */
+export function reaches(origin: string, probe: PreviewAddress["probe"], ms = 6000, trying = false): Promise<boolean> {
+  return new Promise((resolve) => {
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
+    const heard = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.source !== frame.contentWindow) return;
+      const said = e.data as { promptlyPreview?: string; nonce?: string; proof?: string | null } | null;
+      if (said?.promptlyPreview === "ping" && said.nonce === probe.nonce) done(said.proof === probe.proof);
+    };
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      window.removeEventListener("message", heard);
+      frame.remove();
+      resolve(ok);
+    };
+    const timer = setTimeout(() => done(false), ms);
+    window.addEventListener("message", heard);
+    frame.src = `${frameAddress(origin, trying)}#ping=${probe.nonce}`;
+    document.body.appendChild(frame);
+  });
 }
 
 /** Set ``promptly.preview.mode`` to ``boxed`` in this browser's storage to keep previews boxed here. */
@@ -457,7 +484,7 @@ export function PreviewPane({
   const [frameSrc, setFrameSrc] = useState<string | null>(null);
   const entered = useRef(0);
   const retries = useRef(0);
-  const entry = (ticket: string) => `${origin}/__promptly/enter?t=${encodeURIComponent(ticket)}&to=${encodeURIComponent(`${own?.path ?? "/"}${path}`)}`;
+  const goTo = `${own?.path ?? "/"}${path}`;
   useEffect(() => {
     setFrameSrc(null);
     if (!useOwn || !origin || !own) return;
@@ -467,7 +494,8 @@ export function PreviewPane({
       .then((ticket) => {
         if (!live) return;
         entered.current = Date.now();
-        setFrameSrc(entry(ticket));
+        // The ticket rides in the fragment: it goes to the framing page's script and to no server on the way.
+        setFrameSrc(`${frameAddress(origin)}#t=${encodeURIComponent(ticket)}&to=${encodeURIComponent(goTo)}`);
       })
       .catch(() => live && void qc.invalidateQueries({ queryKey: key }));
     return () => {
@@ -481,7 +509,8 @@ export function PreviewPane({
   useEffect(() => {
     if (!useOwn || !origin) return;
     const heard = (e: MessageEvent) => {
-      if (e.origin !== origin) return;
+      // Passed on by the framing page (a page of this site's own), from the preview's address and no other.
+      if (e.origin !== window.location.origin) return;
       const what = (e.data as { promptlyPreview?: string } | null)?.promptlyPreview;
       if (what === "closed") void qc.invalidateQueries({ queryKey: key });
       else if (what === "cookie" || what === "ticket") {
@@ -506,7 +535,7 @@ export function PreviewPane({
     tab.opener = null;
     previewApi
       .ticket(projectId)
-      .then((ticket) => tab.location.replace(entry(ticket)))
+      .then((ticket) => tab.location.replace(`${origin}/__promptly/enter?t=${encodeURIComponent(ticket)}&to=${encodeURIComponent(goTo)}`))
       .catch(() => {
         tab.close();
         toast.error("The preview couldn't be opened. Try again.");

@@ -638,3 +638,40 @@ async def test_the_apps_websocket_works_at_its_own_address_for_a_browser_that_wa
         await bad.task
         assert bad.accepted is None and bad.closed is not None, (host, path)
     assert len(pc.preview.asked) == before
+
+
+# ------------------------------------------------------------------ the frame around it, on Promptly's own address
+
+
+async def test_the_framing_page_names_one_preview_host_and_holds_nothing(user, client, db):
+    from app.projects import preview
+
+    await turn_on(client, user)
+    label = preview.new_label()
+    F = f"{P}/preview-frame"
+    # No session is asked for or read: the page is the same for everybody, and has no secret in it.
+    r = await client.get(F, params={"h": f"{label}.localhost:8091"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    csp = r.headers["content-security-policy"]
+    nonce = re.search(r"script-src 'nonce-([A-Za-z0-9_-]{16,})'", csp).group(1)
+    host = f"{label}.localhost:8091"
+    assert f"frame-src http://{host} https://{host};" in csp and f"connect-src http://{host} https://{host};" in csp
+    assert "default-src 'none'" in csp and "frame-ancestors 'self'" in csp and "unsafe-inline' 'unsafe" not in csp and "*" not in csp
+    assert f'data-host="{host}"' in r.text and f'<script nonce="{nonce}">' in r.text and 'data-local="1"' in r.text
+    assert r.headers["cache-control"] == "no-store" and "set-cookie" not in r.headers and "x-frame-options" not in r.headers
+    assert (await client.get(F, params={"h": host})).headers["content-security-policy"] != csp, "a new nonce each time"
+    # Only a preview's host, under localhost or the domain an admin set; anything else gets no page at all.
+    for bad in ("evil.example", "localhost:8091", f"{label}.evil.example", f"{label}.preview.example.org", f"{label}-5173.localhost", f"{label}.localhost:8091/x", f'{label}.localhost"><script>', f"{label}.localhost 'unsafe-inline'", "", "x" * 400):
+        r = await client.get(F, params={"h": bad})
+        assert r.status_code == 400 and "<script" not in r.text and "frame-src" not in r.headers["content-security-policy"], bad
+    assert (await client.get(F)).status_code == 400
+    # Trying an address that is not saved yet: it may be asked whether it is this Promptly, and nothing may be framed.
+    r = await client.get(F, params={"h": f"{label}.preview.example.org", "try": "1"})
+    assert r.status_code == 200 and 'data-show="0"' in r.text and 'data-local="0"' in r.text
+    assert f"connect-src https://{label}.preview.example.org;" in r.headers["content-security-policy"] and "frame-src" not in r.headers["content-security-policy"]
+    # Once the domain is set, its previews are framed over https only.
+    assert (await client.patch("/api/admin/projects/settings", headers=hdr(user), json={"preview_domain": "*.preview.example.org"})).status_code == 200
+    r = await client.get(F, params={"h": f"{label}.preview.example.org"})
+    assert r.status_code == 200 and f"frame-src https://{label}.preview.example.org;" in r.headers["content-security-policy"] and "http://" not in r.headers["content-security-policy"]
+    # At a preview's own host there is no such page (there is no Promptly there).
+    assert (await client.get(F, params={"h": host}, headers={"Host": host})).status_code == 404

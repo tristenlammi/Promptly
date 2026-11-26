@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
-import { FRAME_SANDBOX, OWN_FRAME_SANDBOX, PreviewFrame, PreviewView, isLocal, ownOrigin, showing, tidyPath, whyBoxed, type PreviewAddress, type PreviewInfo, type PreviewState } from "./preview";
+import { FRAME_SANDBOX, OWN_FRAME_SANDBOX, PreviewFrame, PreviewView, frameAddress, isLocal, ownOrigin, showing, tidyPath, whyBoxed, type PreviewAddress, type PreviewInfo, type PreviewState } from "./preview";
 
 const noop = () => undefined;
 const draw = (el: ReactElement) => renderToStaticMarkup(<MemoryRouter>{el}</MemoryRouter>);
@@ -160,7 +160,9 @@ describe("a preview at an address of its own", () => {
   });
 
   it("is framed with an origin of its own, and still can't move the page around it", () => {
-    const src = `http://${LABEL}.localhost:8091/__promptly/enter?t=ticket&to=%2F`;
+    const src = `${frameAddress(`http://${LABEL}.localhost:8091`)}#t=ticket&to=%2F`;
+    expect(src).toBe(`/api/projects/preview-frame?h=${LABEL}.localhost%3A8091#t=ticket&to=%2F`);
+    expect(frameAddress(`https://${LABEL}.preview.example.org`, true)).toBe(`/api/projects/preview-frame?h=${LABEL}.preview.example.org&try=1`);
     const html = draw(<PreviewFrame src={src} own title="Preview of Shop site" />);
     const sandbox = /sandbox="([^"]*)"/.exec(html)?.[1] ?? "";
     expect(sandbox).toBe(OWN_FRAME_SANDBOX);
@@ -173,7 +175,7 @@ describe("a preview at an address of its own", () => {
 
   it("shows which way a preview is being shown", () => {
     const state: PreviewState = { computer_online: true, preview: { ...APP, own: { label: LABEL, path: "/" } }, ports: [] };
-    const src = `http://${LABEL}.localhost:8091/__promptly/enter?t=ticket&to=%2Fcart`;
+    const src = `${frameAddress(`http://${LABEL}.localhost:8091`)}#t=ticket&to=%2Fcart`;
     const own = draw(view(state, { address: { mode: "own" }, frameSrc: src, path: "cart" }));
     expect(own).toContain('data-address="own"');
     expect(own).toContain("Own address");

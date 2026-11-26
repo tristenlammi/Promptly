@@ -115,6 +115,9 @@ COMPUTER_ROUTES = [("POST", "/runners/connect/start"), ("POST", "/runners/connec
 # the rules; here it is only said that these routes are known, and that they
 # carry no dependency at all.
 PREVIEW_ROUTES = [(m, "/pv/{key}/{path:path}") for m in ("GET", "POST", "PUT", "PATCH", "DELETE", "WS")] + [("GET", "/pv/{key}")]
+# ...and the small page of Promptly's own that frames a preview's own address
+# (preview_origin.frame_page): the same for everybody, nothing of anyone's in it.
+PREVIEW_ROUTES += [("GET", "/preview-frame")]
 
 
 def _template(path: str) -> str:

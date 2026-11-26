@@ -157,7 +157,7 @@ export function ProjectsPanel() {
       // A name nobody has under it, asked from this browser, over https: it has to come back to this Promptly.
       const { probe } = await previewApi.address();
       const origin = ownOrigin(probe.label, { protocol: "https:", hostname: "", port: "" }, domain);
-      const ok = origin !== null && (await reaches(origin, probe, 10_000));
+      const ok = origin !== null && (await reaches(origin, probe, 10_000, true));
       setTested(
         ok
           ? { ok: true, words: `It works: a name under ${domain.slice(2)} reaches this Promptly over https.${window.location.protocol === "https:" ? "" : " Previews use it when Promptly itself is opened at its https address."}` }

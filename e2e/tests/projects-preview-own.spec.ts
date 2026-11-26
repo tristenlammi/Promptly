@@ -135,7 +135,9 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     await dana.getByTestId("preview-toggle").click();
     const pane = dana.getByTestId("preview");
     await pane.getByTestId("preview-port-5173").click();
-    const frame = dana.frameLocator('[data-testid="preview-frame"]');
+    // The pane's frame holds a small page of Promptly's own, and that frames the preview's own address.
+    const boxedFrame = dana.frameLocator('[data-testid="preview-frame"]');
+    const frame = boxedFrame.frameLocator("iframe");
     await expect(frame.locator("#title")).toHaveText("Shop");
     await expect(pane.getByTestId("preview-address")).toHaveAttribute("data-address", "own");
     await expect(pane.getByTestId("preview-address")).toHaveText("Own address");
@@ -143,9 +145,20 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     await expect(pane.getByTestId("preview-boxed-why")).toHaveCount(0);
     // The frame is on the preview's own origin, entered with a one-time ticket; it may not move the tab around it.
     const src = (await dana.getByTestId("preview-frame").getAttribute("src"))!;
-    const origin = new URL(src).origin;
+    expect(src).toMatch(/^\/api\/projects\/preview-frame\?h=pv[a-z2-7]{52}\.localhost%3A\d+#t=[A-Za-z0-9_-]{40,}&to=%2F$/);
+    const inner = dana.frames().find((f) => f.url().includes(".localhost:") && f.parentFrame()?.url().includes("/api/projects/preview-frame"))!;
+    const origin = new URL(inner.url()).origin;
     expect(origin).toMatch(OWN);
-    expect(src).toContain("/__promptly/enter?t=");
+    expect(new URL(src, BASE_URL).searchParams.get("h")).toBe(new URL(origin).host);
+    // Promptly's own content policy is as it was: it frames only itself, and the framing page names only this preview.
+    const policies = await dana.evaluate(async (frameSrc) => {
+      const [app, shell] = await Promise.all([fetch("/chat"), fetch(frameSrc.split("#")[0])]);
+      return { app: app.headers.get("content-security-policy") ?? "", shell: shell.headers.get("content-security-policy") ?? "" };
+    }, src);
+    expect(policies.app).toContain("frame-src 'self' blob: https://www.youtube-nocookie.com;");
+    expect(policies.app).not.toContain("localhost");
+    expect(policies.shell).toContain(`frame-src http://${new URL(origin).host} https://${new URL(origin).host};`);
+    expect(policies.shell).toContain("frame-ancestors 'self'");
     const sandbox = (await dana.getByTestId("preview-frame").getAttribute("sandbox")) ?? "";
     expect(sandbox.split(" ").sort()).toEqual(["allow-downloads", "allow-forms", "allow-modals", "allow-popups", "allow-same-origin", "allow-scripts"]);
     const host = new URL(origin).host;
@@ -199,7 +212,7 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     await dana.getByTestId("preview-path").fill("//evil.example/x");
     await dana.getByTestId("preview-path").press("Enter");
     await expect(frame.locator("#title")).toHaveText("No such page"); // a path of the app, not another site
-    expect(new URL((await dana.getByTestId("preview-frame").getAttribute("src"))!).origin).toBe(origin);
+    expect(new URL((await dana.getByTestId("preview-frame").getAttribute("src"))!, BASE_URL).searchParams.get("h")).toBe(new URL(origin).host);
     await dana.getByTestId("preview-path").fill("/");
     await dana.getByTestId("preview-path").press("Enter");
     await expect(frame.locator("#title")).toHaveText("Shop");
@@ -292,13 +305,13 @@ test("a preview at an address of its own: the app's storage, cookies, links and 
     await dana.goto(`/projects/p/${projectId}`);
     await dana.getByTestId("preview-toggle").click();
     await dana.getByTestId("preview").getByTestId("preview-port-5173").click();
-    await expect(frame.locator("#title")).toHaveText("Shop");
+    await expect(boxedFrame.locator("#title")).toHaveText("Shop");
     await expect(dana.getByTestId("preview-address")).toHaveAttribute("data-address", "boxed");
     await expect(dana.getByTestId("preview-boxed-why")).toContainText("This app can't save sign-ins or data in this preview.");
     await expect(dana.getByTestId("preview-frame")).toHaveAttribute("src", /^\/api\/projects\/pv\/[A-Za-z0-9_-]{40,}\/$/);
     expect(await dana.getByTestId("preview-frame").getAttribute("sandbox")).not.toContain("allow-same-origin");
     // Boxed, this app's own root-absolute links point at Promptly instead of at itself: its script never loads.
-    await expect(frame.locator("#iso")).toHaveText("checking");
+    await expect(boxedFrame.locator("#iso")).toHaveText("checking");
     await shot(dana, "06-boxed-fallback");
     await dana.evaluate(() => window.localStorage.removeItem("promptly.preview.mode"));
     await dana.getByTestId("preview-stop").click();

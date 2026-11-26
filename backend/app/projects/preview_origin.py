@@ -597,6 +597,79 @@ async def socket(ws: WebSocket, where: Where) -> None:
     await preview.pipe(ws, pv, preview.root_target(ws.scope), extra)
 
 
+# ------------------------------------------------------------------ the frame around it, on Promptly's own address
+#
+# Promptly's pages carry a content policy that lets them frame and call only
+# Promptly itself, and the web server that sets it cannot know the preview
+# domain (an admin's setting). So the Preview tab does not frame the preview's
+# address directly. It frames this small page of Promptly's own
+# (``/api/projects/preview-frame?h=<the preview's host>``), which carries a
+# policy of its own that names exactly that one host, and which frames the
+# preview inside itself. Promptly's own policy stays as tight as it was.
+#
+# The page has no secrets in it and reads no session: the ticket comes in the
+# address's fragment (which is never sent to a server or written to a log),
+# straight from the owner's page to this one's script. A host that is not a
+# preview's under ``localhost`` or the set domain gets no page.
+
+FRAME_PATH = "/preview-frame"
+_FRAME_JS = """(function () {
+  if (window.parent === window) return;
+  var body = document.body, host = body.dataset.host;
+  var origin = (body.dataset.local === "1" ? location.protocol : "https:") + "//" + host;
+  var said = new URLSearchParams(location.hash.slice(1));
+  function up(message) { window.parent.postMessage(message, location.origin); }
+  var nonce = said.get("ping");
+  if (nonce !== null) {
+    if (!/^[A-Za-z0-9]{8,64}$/.test(nonce)) return;
+    fetch(origin + "/__promptly/ping?n=" + nonce, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { up({ promptlyPreview: "ping", nonce: nonce, proof: j && j.promptly_preview === true ? String(j.proof) : null }); })
+      .catch(function () { up({ promptlyPreview: "ping", nonce: nonce, proof: null }); });
+    return;
+  }
+  if (body.dataset.show !== "1") return;
+  var frame = document.createElement("iframe");
+  frame.title = "Preview";
+  frame.referrerPolicy = "no-referrer";
+  frame.src = origin + "/__promptly/enter?t=" + encodeURIComponent(said.get("t") || "") + "&to=" + encodeURIComponent(said.get("to") || "/");
+  window.addEventListener("message", function (e) {
+    if (e.origin !== origin || e.source !== frame.contentWindow) return;
+    var what = e.data && e.data.promptlyPreview;
+    if (what === "cookie" || what === "ticket" || what === "closed") up({ promptlyPreview: what });
+  });
+  body.appendChild(frame);
+})();"""
+
+
+async def frame_page(request: Request) -> Response:
+    """The page of Promptly's own that frames one preview's address (or, with
+    ``try=1``, only asks an address whether it reaches this Promptly: an admin
+    trying a domain before saving it. Nothing is framed then)."""
+    plain = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'self'"}
+    where = parse_host(request.query_params.get("h"))
+    trying = request.query_params.get("try") == "1"
+    if where is None or where.service is not None or not re.fullmatch(r"[a-z0-9.-]+(?::[0-9]{1,5})?", where.authority):
+        return Response("That is not a preview's address.", status_code=400, media_type="text/plain; charset=utf-8", headers=plain)
+    if not trying and not await allowed_host(where):
+        return Response("That is not a preview's address.", status_code=400, media_type="text/plain; charset=utf-8", headers=plain)
+    local = where.suffix == "localhost"
+    sources = f"http://{where.authority} https://{where.authority}" if local else f"https://{where.authority}"
+    nonce = secrets.token_urlsafe(16)
+    policy = (
+        f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src {sources}; "
+        + ("" if trying else f"frame-src {sources}; ")
+        + "frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+    )
+    page = (
+        '<!doctype html><meta charset="utf-8"><title>Preview</title>'
+        "<style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;border:0;width:100%;height:100%}</style>"
+        f'<body data-host="{html.escape(where.authority, quote=True)}" data-local="{"1" if local else "0"}" data-show="{"0" if trying else "1"}">'
+        f'<script nonce="{nonce}">{_FRAME_JS}</script>'
+    )
+    return Response(page, media_type="text/html; charset=utf-8", headers={**plain, "Content-Security-Policy": policy})
+
+
 class PreviewHostMiddleware:
     """Requests whose ``Host`` is a preview's are answered here and go no
     further: at such a host there is no Promptly at all. Every other request
@@ -628,7 +701,7 @@ def reset() -> None:
 
 
 __all__ = [
-    "COOKIE", "ENTER", "HOST_COOKIE", "PING", "PreviewHostMiddleware", "Session", "Where", "allowed_host", "answer", "app_cookies", "app_set_cookie",
+    "COOKIE", "ENTER", "FRAME_PATH", "HOST_COOKIE", "PING", "PreviewHostMiddleware", "frame_page", "Session", "Where", "allowed_host", "answer", "app_cookies", "app_set_cookie",
     "clean_domain", "cookie_problem", "domain", "invalidate", "let_in", "parse_host", "probe", "proof", "request_headers", "response_headers",
     "session_of", "spend", "suffix_of", "ticket",
 ]  # fmt: skip
