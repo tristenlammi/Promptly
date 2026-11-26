@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowUp, MonitorPlay, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -17,6 +17,7 @@ import { cn } from "@/utils/cn";
 import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, JobLines, SummaryJobs } from "./crew";
 import { crewLine, shortModel } from "./crewWords";
 import { MoveProject } from "./move";
+import { PreviewPane } from "./preview";
 import { useThreadStream } from "./stream";
 import { NO_CUSTOM_MODELS } from "./views";
 import { maskedWords } from "./workWords";
@@ -29,7 +30,7 @@ import { Away, BudgetMeter, CheckSuggestions, FileTree, HistoryList, MemoryPanel
  * screen.
  */
 
-type Tab = "chat" | "crew" | "files" | "history";
+type Tab = "chat" | "crew" | "files" | "history" | "preview";
 const UNFINISHED = new Set(["running", "paused", "interrupted"]);
 const field =
   "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none md:text-sm";
@@ -110,6 +111,8 @@ function Inside({
   const qc = useQueryClient();
   const work = useThreadStream(threadId);
   const [tab, setTab] = useState<Tab>("chat");
+  // On a wide screen the preview sits beside the conversation, where the history was.
+  const [beside, setBeside] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showSetup, setShowSetup] = useState(false);
@@ -656,7 +659,19 @@ function Inside({
               ))}
             </select>
           )}
-          <div className="ml-auto w-44 max-w-full">
+          <button
+            type="button"
+            aria-pressed={beside}
+            onClick={() => setBeside((v) => !v)}
+            data-testid="preview-toggle"
+            className={cn(
+              "ml-auto hidden h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium lg:inline-flex",
+              beside ? "border-[var(--accent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+            )}
+          >
+            <MonitorPlay className="h-4 w-4" aria-hidden /> Preview
+          </button>
+          <div className="ml-auto w-44 max-w-full lg:ml-0">
             <BudgetMeter spentMicros={spent} budgetMicros={budget} />
           </div>
         </div>
@@ -664,12 +679,22 @@ function Inside({
           {tabButton("chat", "Chat")}
           {tabButton("crew", "Crew")}
           {tabButton("files", "Files")}
+          {tabButton("preview", "Preview")}
           {tabButton("history", "History")}
         </div>
         <div className="flex min-h-0 flex-1">
           <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden")}>{files}</aside>
           <div className={cn("min-h-0 min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
-          <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-80 lg:border-l lg:border-[var(--border)]", tab === "history" || tab === "crew" ? "block" : "hidden")}>
+          <div className={cn("min-h-0 min-w-0 w-full lg:w-1/2 lg:shrink-0 lg:border-l lg:border-[var(--border)]", tab === "preview" ? "flex" : "hidden", beside ? "lg:flex" : "lg:hidden")}>
+            <PreviewPane projectId={project.id} projectName={project.name} folderName={project.folder.name} online={online} computerName={computerName} active={tab === "preview" || beside} />
+          </div>
+          <aside
+            className={cn(
+              "w-full shrink-0 overflow-y-auto lg:w-80 lg:border-l lg:border-[var(--border)]",
+              tab === "history" || tab === "crew" ? "block" : "hidden",
+              beside ? "lg:hidden" : "lg:block"
+            )}
+          >
             <div className={cn("lg:block lg:border-b lg:border-[var(--border)]", tab === "crew" ? "block" : "hidden")}>{crewPane}</div>
             <div className={cn("lg:block", tab === "history" ? "block" : "hidden")}>{past}</div>
           </aside>
