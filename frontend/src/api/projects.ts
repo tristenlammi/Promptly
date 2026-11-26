@@ -546,7 +546,7 @@ export const projectsApi = {
   attach: (projectId: string, file: File) => {
     const form = new FormData();
     form.append("file", file, file.name);
-    return apiClient.post<Attachment>(`/projects/${projectId}/attachments`, form, { timeout: 120_000 }).then((r) => r.data);
+    return apiClient.post<Attachment>(`/projects/${projectId}/attachments`, form, { timeout: 120_000, headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
   },
   attachment: (attachmentId: string) => apiClient.get<Attachment>(`/projects/attachments/${attachmentId}`).then((r) => r.data),
   /** Take back a file that was attached but not sent. */

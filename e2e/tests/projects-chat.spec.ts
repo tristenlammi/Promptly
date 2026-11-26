@@ -139,12 +139,12 @@ test("talking to a crew while it works, files on a message, and rewind from a me
 
     // ---- A. The owner writes while a job runs: the orchestrator passes it on as a note, and the job is not restarted.
     await dana.locator("#proj-prompt").fill("projnote: write a greeting");
-    await dana.getByRole("button", { name: "Send" }).click();
+    await dana.getByRole("button", { name: "Send", exact: true }).click();
     const cards = dana.getByTestId("crew-column").getByTestId("agent-card");
     await expect(cards).toHaveCount(1, { timeout: 30_000 });
     await expect(cards.first().getByTestId("agent-now")).toContainText("Running npm run slow", { timeout: 30_000 });
     await dana.locator("#proj-prompt").fill("Write it in capitals, please.");
-    await dana.getByRole("button", { name: "Send" }).click();
+    await dana.getByRole("button", { name: "Send", exact: true }).click();
     const turn = dana.getByTestId("turn").first();
     await expect(turn.getByTestId("sent-message")).toContainText("Write it in capitals, please.");
     await expect(turn.getByTestId("sent-message")).toContainText("read by the AI", { timeout: 30_000 });
@@ -209,7 +209,7 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     // The model can't see pictures: said before sending, and the message waits for the owner's choice.
     await expect(pic.getByTestId("cant-see")).toContainText("The model this goes to can't see pictures.");
     await expect(dana.getByTestId("files-why")).toContainText("Choose what to do with the picture first.");
-    await expect(dana.getByRole("button", { name: "Send" })).toBeDisabled();
+    await expect(dana.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
     await pic.getByTestId("send-unseen").click();
     await expect(pic.getByTestId("attachment-how")).toContainText("a picture the AI cannot see; described by you");
     // A picture can't be put in the project (the computer's write takes text only); the document can, at a place the owner confirms.
@@ -220,8 +220,8 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     await doc.getByTestId("put-confirm").click();
     await expect(doc.getByTestId("put-set")).toContainText("Will be put in the project at docs/notes.md when you send.");
     await shot(dana, "04-attachments-in-the-box");
-    await expect(dana.getByRole("button", { name: "Send" })).toBeEnabled();
-    await dana.getByRole("button", { name: "Send" }).click();
+    await expect(dana.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    await dana.getByRole("button", { name: "Send", exact: true }).click();
     await expect(dana.getByTestId("turn")).toHaveCount(2, { timeout: 30_000 });
     const second = dana.getByTestId("turn").nth(1);
     await expect(second).toHaveAttribute("data-status", "done", { timeout: 60_000 });
@@ -274,7 +274,7 @@ test("talking to a crew while it works, files on a message, and rewind from a me
 
     // Edited and sent again: the old one folds away, and there is nothing left to undo.
     await dana.locator("#proj-prompt").fill("projattach: the notes again, edited");
-    await dana.getByRole("button", { name: "Send" }).click();
+    await dana.getByRole("button", { name: "Send", exact: true }).click();
     await expect(dana.getByTestId("taken-back")).toContainText("1 earlier request was taken back by a rewind", { timeout: 30_000 });
     await expect(dana.getByTestId("undo-rewind")).toHaveCount(0, { timeout: 30_000 });
     await expect(dana.getByTestId("turn")).toHaveCount(2);
@@ -283,9 +283,8 @@ test("talking to a crew while it works, files on a message, and rewind from a me
 
     // On a phone: the camera button is there, a message's rewind control is reachable, and nothing is wider than the screen.
     await dana.setViewportSize({ width: 390, height: 800 });
-    await dana.reload();
-    await ready(dana);
-    await expect(dana.getByTestId("turn")).toHaveCount(2);
+    await dana.reload(); // the app chooses its phone layout when it loads
+    await expect(dana.getByTestId("turn")).toHaveCount(2, { timeout: 30_000 });
     await expect(dana.getByTestId("attach-button")).toBeVisible();
     await expect(dana.getByTestId("attach-camera-input")).toHaveAttribute("capture", "environment");
     await expect(dana.getByTestId("turn").nth(1).getByTestId("rewind-message")).toBeAttached();
