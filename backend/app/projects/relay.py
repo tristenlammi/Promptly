@@ -249,6 +249,8 @@ class Call:
     grace: asyncio.TimerHandle | None = None
     # Set when the caller stopped waiting: settles the call if the computer never answers.
     abandoned: asyncio.TimerHandle | None = None
+    # The line "cancel" was last said on.
+    told: Any = None
 
     async def result(self, timeout: float = CALL_S) -> Any:
         """Its answer. Raises :class:`RunnerSaidNo`, :class:`RunnerOffline`
@@ -295,8 +297,10 @@ class Call:
         ``cancelled``), and that answer is what :meth:`result` gives."""
         self.cancelled = True
         live = _links.get(self.runner_id)
-        if live is None or self.fut.done():
+        # Said once on a line (a reconnect says it again: ``_take_over``).
+        if live is None or self.fut.done() or self.told is live:
             return
+        self.told = live
         try:
             await live.send({"t": "cancel", "id": self.id})
         except Exception:  # noqa: BLE001 - a dead line fails the call by itself

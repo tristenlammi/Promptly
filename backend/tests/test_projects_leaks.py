@@ -476,3 +476,56 @@ async def test_halting_cancels_agents_that_outlast_the_wait(monkeypatch):
     await crew.halt(run, stopped=False)
     assert task.done()
     crew.reset()
+
+
+# ------------------------------------------------------------------ 13. a picture's small copy
+
+
+async def test_a_pictures_small_copy_is_made_once_kept_beside_it_and_removed_with_it(user, client, db):
+    import io
+
+    from PIL import Image
+
+    from app.files import storage
+    from app.projects import attach
+
+    await turn_on(client, user)
+    pc = await paired(client, user)
+    proj = await project(client, user, pc)
+    big = Image.new("RGB", (640, 480))
+    for x in range(0, 640, 8):
+        for y in range(0, 480, 8):
+            big.putpixel((x, y), ((x * 37) % 256, (y * 53) % 256, 90))
+    raw = io.BytesIO()
+    big.save(raw, format="PNG")
+    r = await client.post(f"{P}/{proj['id']}/attachments", headers=hdr(user), files={"file": ("shot.png", raw.getvalue(), "image/png")})
+    assert r.status_code == 201, r.text
+    att = r.json()
+    from app.projects.models import ProjAttachment
+
+    row = await db.get(ProjAttachment, uuid.UUID(att["id"]))
+    small_rel = attach.thumb_path(row.storage_path, 96)
+    assert not storage.absolute_path(small_rel).exists()
+
+    r = await client.get(f"{P}/attachments/{att['id']}/content", headers=hdr(user), params={"w": 96})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/webp", r.text
+    assert len(r.content) < len(raw.getvalue())
+    with Image.open(io.BytesIO(r.content)) as got:
+        assert max(got.size) <= 96 and got.size == (96, 72)
+    assert storage.absolute_path(small_rel).is_file()
+    # Asked again: the same file, not made again.
+    made = storage.absolute_path(small_rel).stat().st_mtime_ns
+    assert (await client.get(f"{P}/attachments/{att['id']}/content", headers=hdr(user), params={"w": 96})).status_code == 200
+    assert storage.absolute_path(small_rel).stat().st_mtime_ns == made
+    # Only the width a message draws, and only of a picture.
+    assert (await client.get(f"{P}/attachments/{att['id']}/content", headers=hdr(user), params={"w": 4000})).status_code == 404
+    r = await client.post(f"{P}/{proj['id']}/attachments", headers=hdr(user), files={"file": ("notes.txt", b"hello", "text/plain")})
+    assert (await client.get(f"{P}/attachments/{r.json()['id']}/content", headers=hdr(user), params={"w": 96})).status_code == 404
+    # Someone else gets nothing.
+    other = await person(db, "admin")
+    assert (await client.get(f"{P}/attachments/{att['id']}/content", headers=hdr(other), params={"w": 96})).status_code == 404
+
+    # Taken back before it was sent: the picture and its small copy go.
+    assert (await client.delete(f"{P}/attachments/{att['id']}", headers=hdr(user))).status_code == 200
+    assert not storage.absolute_path(row.storage_path).exists()
+    assert not storage.absolute_path(small_rel).exists()
