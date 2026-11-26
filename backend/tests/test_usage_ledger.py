@@ -708,6 +708,123 @@ async def test_a_hold_is_settled_by_the_ledger_write_and_the_real_cost_counts(db
     assert again.id is not None  # $0.11 spent + $0.70 held fits under $1.00
 
 
+async def test_a_call_that_settles_in_the_middle_of_another_calls_check_is_still_counted(db, user, provider):
+    """The overshoot three agents at once could make. A finished call writes
+    its ledger row and removes its hold in one transaction, without waiting
+    for the lock a check holds. The check used to read what the project had
+    spent and then, in a second statement, what was held: a call that settled
+    between the two was in neither, so the check passed with a whole call
+    missing. Here that moment is forced: the first call settles right after
+    the second call's check has read the project's spending."""
+    from app.billing.budget import BudgetExceeded, project_spent_micros, reserve_call
+    from app.billing.ledger import record_call
+    from app.billing.models import UsageReservation
+    from app.database import SessionLocal
+
+    await _manual_price(db, provider, "test-model", inp=10_000_000, out=10_000_000)
+    project = uuid.uuid4()
+    # $1.00 for the project; each call is held at, and costs, $0.60: a second one never fits.
+    kw = dict(user=user, provider=provider, model_id="test-model", input_tokens=0, max_output_tokens=60_000,
+              project_id=project, project_limit_micros=1_000_000)
+    first = await reserve_call(**kw)
+
+    class Racing:
+        """A session whose first read of the project's spending is followed, before anything
+        else happens, by the first call settling (on a connection of its own, as it does)."""
+
+        def __init__(self, real):
+            self._real, self.settled = real, False
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+        async def execute(self, statement, *a, **k):
+            result = await self._real.execute(statement, *a, **k)
+            said = str(statement)
+            if not self.settled and "usage_ledger" in said and "project_id" in said:
+                self.settled = True
+                await record_call(None, user_id=user.id, source="project", provider_id=provider.id, provider_type=provider.type,
+                                  model_id="test-model", input_tokens=0, output_tokens=60_000, project_id=project,
+                                  reservation_id=first.id)
+            return result
+
+    async with SessionLocal() as own:
+        racing = Racing(own)
+        with pytest.raises(BudgetExceeded) as e:
+            await reserve_call(racing, **kw)
+        assert racing.settled  # the moment really was hit
+    # Refused: the first call was seen (as held or as spent), not as neither.
+    assert e.value.reason == "project_dollars" and e.value.used + e.value.held >= 600_000
+    async with SessionLocal() as fresh:
+        assert await project_spent_micros(fresh, project) == 600_000
+        assert await fresh.scalar(select(func.count()).select_from(UsageReservation)) == 0
+
+
+async def test_a_stopped_calls_hold_is_not_dropped_before_its_ledger_row_lands(db, user, provider, monkeypatch):
+    """A call cut short (Stop, a pause) is recorded in the background, and its
+    caller drops the hold on the way out. If the hold went first, there was a
+    moment when the call was neither held nor in the ledger, and another call
+    of the same project passed a check it should have failed: with several
+    agents at once a project went past its budget by a whole call that way.
+    ``release`` now waits for the write that settles the hold."""
+    from app.billing import ledger
+    from app.billing.budget import BudgetExceeded, project_spent_micros, release, reserve_call
+    from app.billing.models import UsageReservation
+    from app.database import SessionLocal
+
+    async def now():
+        """(spent, holds) as anyone else sees them this moment."""
+        async with SessionLocal() as fresh:
+            return await project_spent_micros(fresh, project), await fresh.scalar(select(func.count()).select_from(UsageReservation))
+
+    await _manual_price(db, provider, "test-model", inp=10_000_000, out=10_000_000)
+    project = uuid.uuid4()
+    # $1.00 for the project; a call could cost $0.60, so a second one never fits.
+    kw = dict(user=user, provider=provider, model_id="test-model", input_tokens=0, max_output_tokens=60_000,
+              project_id=project, project_limit_micros=1_000_000)
+    first = await reserve_call(**kw)
+
+    # The first call is stopped part-way. Its row is written in the background, slowly.
+    writing, go = asyncio.Event(), asyncio.Event()
+    real = ledger.record_call
+
+    async def slow(db_=None, **row):
+        if db_ is None:
+            writing.set()
+            await go.wait()
+        return await real(db_, **row)
+
+    monkeypatch.setattr(ledger, "record_call", slow)
+    ledger.record_call_soon(user_id=user.id, source="project", provider_id=provider.id, provider_type=provider.type,
+                            model_id="test-model", input_tokens=0, output_tokens=60_000, project_id=project,
+                            reservation_id=first.id)
+    dropping = asyncio.ensure_future(release(first))
+    await asyncio.wait_for(writing.wait(), 5)
+    for _ in range(5):
+        await asyncio.sleep(0.02)
+    # The row is not written yet, and the hold is still there: nothing was dropped early.
+    try:
+        assert not dropping.done()
+        assert await now() == (0, 1)
+        # So a second call started in that moment is refused, as it must be.
+        with pytest.raises(BudgetExceeded) as e:
+            await reserve_call(**kw)
+        assert e.value.reason == "project_dollars" and e.value.held == 600_000
+    finally:
+        go.set()
+    # The write lands: the cost is in the ledger and the hold is gone, in one step.
+    await asyncio.wait_for(dropping, 5)
+    assert await now() == (600_000, 0)
+    with pytest.raises(BudgetExceeded) as e:
+        await reserve_call(**kw)
+    assert e.value.used == 600_000 and e.value.held == 0
+    # A hold with no write on its way is dropped at once, as before.
+    spare = await reserve_call(**{**kw, "max_output_tokens": 10_000})
+    await asyncio.wait_for(release(spare), 5)
+    assert await now() == (600_000, 0)
+    assert ledger._settling == {}
+
+
 async def test_reservation_edges(db, user, provider):
     from app.billing.budget import BudgetExceeded, release, reserve_call, reserved_call
     from app.billing.models import UsageReservation

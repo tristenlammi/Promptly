@@ -286,6 +286,39 @@ async def record_call(
 # Recording without making the caller wait (or fail)
 # --------------------------------------------------------------------
 _pending: set[asyncio.Task[Any]] = set()
+# Background writes that will settle a budget hold, by the hold's id. A hold
+# must not be dropped while the row that replaces it is still on its way:
+# ``billing.budget.release`` waits here first (``settled``).
+_settling: dict[uuid.UUID, asyncio.Task[Any]] = {}
+
+
+def _keep(task: asyncio.Task[Any], kw: dict[str, Any]) -> None:
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)
+    hold = kw.get("reservation_id")
+    if hold is not None:
+        _settling[hold] = task
+
+        def _done(t: asyncio.Task[Any], hold: uuid.UUID = hold) -> None:
+            if _settling.get(hold) is t:
+                del _settling[hold]
+
+        task.add_done_callback(_done)
+
+
+async def settled(reservation_id: uuid.UUID | None) -> None:
+    """Wait for a background write that carries this hold, if there is one.
+
+    A call cut short (Stop, a pause, a dropped connection) is recorded in the
+    background, and that write removes the call's hold in the same
+    transaction. Whoever drops the hold themselves waits for it first, so
+    there is never a moment when the call is neither held nor in the ledger
+    (in that moment another call of the same project passed a budget check
+    it should have failed). Never raises; a caller's cancellation does not
+    reach the write."""
+    task = _settling.get(reservation_id) if reservation_id is not None else None
+    if task is not None and not task.done():
+        await asyncio.wait({task})
 
 
 async def record_call_safely(**kw: Any) -> Recorded | None:
@@ -307,8 +340,7 @@ def record_call_soon(**kw: Any) -> None:
 
     task = spawn(record_call_safely(**kw), name=f"usage-ledger-{kw.get('source')}")
     if task is not None:
-        _pending.add(task)
-        task.add_done_callback(_pending.discard)
+        _keep(task, kw)
 
 
 async def record_call_to_the_end(**kw: Any) -> Recorded | None:
@@ -321,8 +353,7 @@ async def record_call_to_the_end(**kw: Any) -> Recorded | None:
     task = spawn(record_call_safely(**kw), name=f"usage-ledger-{kw.get('source')}")
     if task is None:
         return None
-    _pending.add(task)
-    task.add_done_callback(_pending.discard)
+    _keep(task, kw)
     return await asyncio.shield(task)
 
 
@@ -341,4 +372,5 @@ __all__ = [
     "record_call_safely",
     "record_call_soon",
     "record_call_to_the_end",
+    "settled",
 ]

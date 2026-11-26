@@ -15,7 +15,9 @@ model's price), and, under a per-person lock, checks
 against each limit that applies, then writes a hold for it. The ledger
 write for the call (``record_call(reservation_id=…)``) removes the hold in
 the same transaction that records the real cost. A hold left behind by a
-crash expires on its own.
+crash expires on its own. ``release`` (the call never ran, or was stopped)
+waits for a ledger write still on its way for that hold before it drops it,
+so a stopped call is always either held or recorded, never neither.
 
 Limits checked:
 
@@ -134,6 +136,31 @@ async def project_spent_micros(db: AsyncSession, project_id: uuid.UUID) -> int:
     )
 
 
+async def _project_spent_and_held(db: AsyncSession, project_id: uuid.UUID) -> tuple[int, int]:
+    """``(spent, held)`` for a project, read in ONE statement.
+
+    A call that finishes writes its ledger row and deletes its hold in one
+    transaction, and that write does not wait for the lock a check holds. Read
+    as two statements (spent, then held), a call that settled in between was
+    in neither: its row was not there yet for the first and its hold was gone
+    for the second, so the check saw a whole call less than was true and let
+    another one through (three agents at once went a call past a project's
+    budget that way). One statement reads both from the same snapshot: every
+    call is seen as held or as spent, never as neither."""
+    spent = (
+        select(func.coalesce(func.sum(UsageLedger.cost_micros), 0))
+        .where(UsageLedger.project_id == project_id)
+        .scalar_subquery()
+    )
+    held = (
+        select(func.coalesce(func.sum(UsageReservation.amount_micros), 0))
+        .where(UsageReservation.project_id == project_id, UsageReservation.expires_at > _now())
+        .scalar_subquery()
+    )
+    row = (await db.execute(select(spent, held))).one()
+    return int(row[0] or 0), int(row[1] or 0)
+
+
 async def reserve_call(
     db: AsyncSession | None = None,
     *,
@@ -217,6 +244,9 @@ async def reserve_call(
         await db.execute(delete(UsageReservation).where(UsageReservation.expires_at <= _now()))
 
         today = _today_utc()
+        # (The person's holds are read BEFORE what they have spent: a call that
+        # settles between the two reads is then counted twice for this one
+        # check, never not at all.)
         held_micros, held_tokens = await _held(db, user_id=user_id)
 
         if daily_cap is not None or monthly_cap is not None:
@@ -238,8 +268,7 @@ async def reserve_call(
                 raise BudgetExceeded("monthly_dollars", limit=cost_cap, used=spent, held=held_micros, needed=worst)
 
         if project_limit_micros is not None and project_id is not None:
-            spent = await project_spent_micros(db, project_id)
-            p_held, _ = await _held(db, user_id=user_id, project_id=project_id)
+            spent, p_held = await _project_spent_and_held(db, project_id)
             if spent + p_held + worst > project_limit_micros:
                 raise BudgetExceeded(
                     "project_dollars", limit=project_limit_micros, used=spent, held=p_held, needed=worst
@@ -268,6 +297,13 @@ async def release(reservation: Reservation | None, db: AsyncSession | None = Non
     it). Safe to call twice, and after ``record_call`` already removed it."""
     if reservation is None or reservation.id is None:
         return
+    # A call that was cut short is being recorded in the background, and that
+    # write settles this hold together with the call's real cost. Dropping
+    # the hold before it lands would leave the call uncounted for a moment,
+    # and a call racing it would pass a check it should fail.
+    from app.billing import ledger
+
+    await ledger.settled(reservation.id)
     if db is None:
         from app.database import SessionLocal
 

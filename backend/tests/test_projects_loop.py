@@ -1953,3 +1953,70 @@ def test_a_computers_own_reason_is_scrubbed_before_it_is_cut():
     text = "x" * (engine.MAX_DETAIL_CHARS - 10) + " " + key
     out = engine.clean_detail(text)
     assert out is not None and "ghp_" not in out and "Z9Z9" not in out
+
+
+async def test_a_call_that_is_stopped_stays_held_until_its_cost_is_in_the_ledger(user, client, db, provider, monkeypatch):
+    """A call cut short by Stop (or by a pause: another agent ran into the
+    budget) is recorded in the background. Its hold used to be dropped at
+    once, before that row was written: for a moment the call was neither held
+    nor counted, and another agent of the same project passed a budget check
+    it should have failed (three agents at once went a whole call past the
+    budget that way). Now the hold stays until the row is in."""
+    from sqlalchemy import func
+
+    from app.billing import ledger
+    from app.billing.models import UsageLedger, UsageReservation
+    from app.models_config import provider as prov
+
+    pc, proj, thread = await _world(client, db, user, provider, files={"a.txt": "x"})
+    pid = uuid.UUID(proj["id"])
+    begun = asyncio.Event()
+
+    class Hanging(Model):
+        async def _stream(self, **kw):
+            self.asked.append(kw)
+            yield prov.TextDelta(text="Thinking about it, at length. " * 20)
+            begun.set()
+            await asyncio.Event().wait()  # it never finishes by itself: the owner stops it
+
+    Hanging(monkeypatch, [])
+    # The row for the stopped call is slow to land.
+    writing, go = asyncio.Event(), asyncio.Event()
+    real = ledger.record_call
+
+    async def slow(db_=None, **row):
+        if db_ is None and row.get("project_id") == pid:
+            writing.set()
+            await go.wait()
+        return await real(db_, **row)
+
+    monkeypatch.setattr(ledger, "record_call", slow)
+
+    from app.database import SessionLocal
+
+    async def count(model):
+        async with SessionLocal() as fresh:
+            return await fresh.scalar(select(func.count()).select_from(model).where(model.project_id == pid))
+
+    turn = await _ask(client, user, thread)
+    try:
+        await asyncio.wait_for(begun.wait(), 5)
+        assert await count(UsageReservation) == 1 and await count(UsageLedger) == 0
+        r = await client.post(f"{P}/turns/{turn['id']}/stop", headers=hdr(user))
+        assert r.json() == {"ok": True, "status": "stopping"}
+        await asyncio.wait_for(writing.wait(), 5)
+        for _ in range(10):
+            await asyncio.sleep(0.02)
+        # Stopped and not yet in the ledger: still held, so a call racing it is checked against it.
+        assert await count(UsageLedger) == 0
+        assert await count(UsageReservation) == 1
+    finally:
+        go.set()
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "stopped"
+    await ledger.drain()
+    # The part that was used is recorded (as an estimate), and the hold went with that same write.
+    async with SessionLocal() as fresh:
+        rows = (await fresh.execute(select(UsageLedger).where(UsageLedger.project_id == pid))).scalars().all()
+    assert len(rows) == 1 and rows[0].tokens_estimated is True and (rows[0].cost_micros or 0) > 0
+    assert await count(UsageReservation) == 0
