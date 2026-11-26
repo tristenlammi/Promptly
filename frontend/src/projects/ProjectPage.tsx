@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, History as HistoryIcon, Plus, RefreshCw, Settings, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowUp, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -20,6 +20,7 @@ import { crewLine, shortModel } from "./crewWords";
 import { DecisionBar, tabTitle } from "./decisions";
 import { dockerHint, DockerOfferCard, TurnOffDocker } from "./docker";
 import { MoveProject } from "./move";
+import { PreviewPane } from "./preview";
 import { RewindDialog, UndoRewindBar, type RewindTarget } from "./rewind";
 import { ServicesList } from "./services";
 import { needsMove, ProjectSettings, setupLine } from "./settings";
@@ -40,7 +41,7 @@ import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView 
  * While decisions are open a bar is pinned above the message box.
  */
 
-type Tab = "chat" | "crew" | "files" | "history";
+type Tab = "chat" | "crew" | "files" | "history" | "preview";
 const UNFINISHED = new Set(["running", "paused", "interrupted"]);
 
 export function ProjectPage() {
@@ -119,6 +120,8 @@ function Inside({
   const qc = useQueryClient();
   const work = useThreadStream(threadId);
   const [tab, setTab] = useState<Tab>("chat");
+  // On a wide screen the preview sits beside the conversation, where the history was.
+  const [beside, setBeside] = useState(false);
   // "Tell the orchestrator instead", from an agent's page, arrives with what was being written there.
   const arrived = useLocation().state as { draft?: string } | null;
   const [prompt, setPrompt] = useState(() => (typeof arrived?.draft === "string" ? arrived.draft : ""));
@@ -695,7 +698,19 @@ function Inside({
           )}
           {/* Where the project lives: the folder's full path on its computer (text only), shortened in the middle. */}
           <FolderWhere className="order-last min-w-0 max-w-full basis-full sm:order-none sm:flex-1 sm:basis-56" path={project.folder.path} name={project.folder.name} computer={computerName} away={!!project.computer && !online} />
-          <div className="ml-auto w-44 max-w-full">
+          <button
+            type="button"
+            aria-pressed={beside}
+            onClick={() => setBeside((v) => !v)}
+            data-testid="preview-toggle"
+            className={cn(
+              "ml-auto hidden h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium lg:inline-flex",
+              beside ? "border-[var(--accent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+            )}
+          >
+            <MonitorPlay className="h-4 w-4" aria-hidden /> Preview
+          </button>
+          <div className="ml-auto w-44 max-w-full lg:ml-0">
             <BudgetMeter spentMicros={spent} budgetMicros={budget} />
           </div>
         </div>
@@ -703,12 +718,22 @@ function Inside({
           {tabButton("chat", waitingCount > 0 ? `Chat (${waitingCount})` : "Chat")}
           {tabButton("crew", "Crew")}
           {tabButton("files", "Files")}
+          {tabButton("preview", "Preview")}
           {tabButton("history", "History")}
         </div>
         <div className="flex min-h-0 flex-1">
           <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden")}>{files}</aside>
           <div className={cn("min-h-0 min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
-          <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-80 lg:border-l lg:border-[var(--border)]", tab === "history" || tab === "crew" ? "block" : "hidden")}>
+          <div className={cn("min-h-0 min-w-0 w-full lg:w-1/2 lg:shrink-0 lg:border-l lg:border-[var(--border)]", tab === "preview" ? "flex" : "hidden", beside ? "lg:flex" : "lg:hidden")}>
+            <PreviewPane projectId={project.id} projectName={project.name} folderName={project.folder.name} online={online} computerName={computerName} active={tab === "preview" || beside} />
+          </div>
+          <aside
+            className={cn(
+              "w-full shrink-0 overflow-y-auto lg:w-80 lg:border-l lg:border-[var(--border)]",
+              tab === "history" || tab === "crew" ? "block" : "hidden",
+              beside ? "lg:hidden" : "lg:block"
+            )}
+          >
             <div className={cn("lg:block lg:border-b lg:border-[var(--border)]", tab === "crew" ? "block" : "hidden")}>{crewPane}</div>
             <div className={cn("lg:block", tab === "history" ? "block" : "hidden")}>{past}</div>
           </aside>

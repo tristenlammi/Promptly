@@ -12,6 +12,7 @@
 // it an older Promptly Desktop that knows none of that.
 import crypto from "node:crypto";
 
+import { FakePreview } from "./fakePreview";
 import { BASE_URL } from "./stack";
 
 type Files = Record<string, string>;
@@ -79,6 +80,8 @@ export class FakeRunner {
   holdPicks = false;
   /** Why the sandbox can't start, in the engine's own words. null: it starts. */
   failEnsure: string | null = null;
+  /** The live preview: apps "listening in the sandbox", and what they were asked (lib/fakePreview.ts). */
+  readonly preview = new FakePreview();
   /** Folders chosen on this computer besides the one it works in. */
   private extra: { id: string; name: string; path?: string }[] = [];
   /** Where the folder is on this computer, as a newer app says it (``path`` in ``folders``). null: an older app, which says none. */
@@ -356,6 +359,11 @@ export class FakeRunner {
     if (!this.old && this.dockerKind && this.dockerUnavailable && needsSandbox) {
       const refusal = { t: "res", id, ok: false, error: this.dockerRefusal(), code: "docker_unavailable" };
       return op === "fs.put_chunk" ? this.send(refusal) : this.emit(id, refusal);
+    }
+    if (op.startsWith("preview.")) {
+      // Opening and closing are kept like any other op; a preview's traffic is answered once and not kept.
+      const say = (frame: Record<string, unknown>) => (op === "preview.open" || op === "preview.close" ? this.emit(id, frame) : this.send(frame));
+      return this.preview.handle(op, args, m.sandbox, this.files, (data) => say({ t: "res", id, ok: true, data }), (error, code) => say({ t: "res", id, ok: false, error, code }));
     }
     // Copies and landing (the contract's "Additions (2026-11-26, copies and landing)"): host ops.
     if (op === "copy.create") {

@@ -33,6 +33,9 @@ from typing import Any
 import httpx
 import pytest
 
+from tests.projects_preview_fake import OPS as PREVIEW_OPS
+from tests.projects_preview_fake import PreviewSide
+
 WS_PATH = "/api/projects/runner/ws"
 # Every op the server may ask for besides ``folder.pick``. The written
 # contract is docs/projects-runner-contract.md.
@@ -43,6 +46,7 @@ OPS = frozenset(
         "copy.create", "copy.diff", "copy.rebase", "copy.land", "copy.drop",
         "preview.services", "fs.put_begin", "fs.put_chunk", "fs.put_end", "fs.put_abort",
     }
+    | PREVIEW_OPS
 )  # fmt: skip
 # What an older Promptly Desktop does not know (``FakeRunner.old``).
 NEWER_OPS = frozenset({"preview.services", "fs.put_begin", "fs.put_chunk", "fs.put_end", "fs.put_abort"})
@@ -198,6 +202,8 @@ class FakeRunner:
         self.put_waiting = asyncio.Event()
         self._running: dict[str, _Running] = {}
         self._reader: asyncio.Task | None = None
+        # The live preview: apps "listening in the sandbox", and what they were asked.
+        self.preview = PreviewSide()
         _RUNNERS.append(self)
 
     # -------------------------------------------------------------- pairing
@@ -652,6 +658,9 @@ class FakeRunner:
                 self._close_put(str(args.get("put")))  # either way the put is over
             await self._finish(rid, ok=False, error=error, code=code)
             return
+        if op.startswith("preview."):
+            await self.preview.do(self, rid, op, args, msg, folder)
+            return
         files: dict[str, str] = folder["files"]
         cps: dict[str, dict[str, Any]] = folder.setdefault("checkpoints", {})
         copies: dict[str, dict[str, Any]] = folder.setdefault("copies", {})
@@ -946,7 +955,7 @@ async def person(db, role: str = "user"):
 
 async def turn_on(client, admin, on: bool = True) -> None:
     r = await client.patch("/api/admin/projects/settings", headers=hdr(admin), json={"enabled": on})
-    assert r.status_code == 200 and r.json() == {"enabled": on}, r.text
+    assert r.status_code == 200 and r.json()["enabled"] is on, r.text
 
 
 async def wait(pred, seconds: float = 3.0) -> None:

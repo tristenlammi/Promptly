@@ -69,6 +69,10 @@ class AppSettings(Base):
     projects_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # Where a project's live preview gets an address of its own:
+    # ``*.preview.example.org`` (``app/projects/preview_origin.py``, 0494).
+    # NULL: only ``*.localhost`` (a local install); elsewhere previews are boxed.
+    projects_preview_domain: Mapped[str | None] = mapped_column(String(255), nullable=True)
     smtp_use_tls: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )

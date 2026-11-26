@@ -621,7 +621,17 @@ export const projectsApi = {
   refuse: (typed: string) => apiClient.post(`/projects/runners/connect/code/${code(typed)}/deny`).then(() => undefined),
 };
 
+export interface ProjectsAdminSettings {
+  enabled: boolean;
+  /** Where a live preview gets an address of its own (``*.preview.example.org``). */
+  preview_domain: string | null;
+  /** Plain words when it can't be used. */
+  preview_problem: string | null;
+}
+
 export const projectsAdminApi = {
-  settings: () => apiClient.get<{ enabled: boolean }>("/admin/projects/settings").then((r) => r.data),
-  setEnabled: (enabled: boolean) => apiClient.patch<{ enabled: boolean }>("/admin/projects/settings", { enabled }).then((r) => r.data),
+  settings: () => apiClient.get<ProjectsAdminSettings>("/admin/projects/settings").then((r) => r.data),
+  setEnabled: (enabled: boolean) => apiClient.patch<ProjectsAdminSettings>("/admin/projects/settings", { enabled }).then((r) => r.data),
+  /** ``*.preview.example.org``, or "" for none. */
+  setPreviewDomain: (preview_domain: string) => apiClient.patch<ProjectsAdminSettings>("/admin/projects/settings", { preview_domain }).then((r) => r.data),
 };

@@ -472,6 +472,10 @@ async def delete_project(project_id: str, user: User = Depends(require_projects_
     from .models import ProjAttachment
 
     await engine.stop_project(row.id)
+    from . import preview
+
+    if preview.of_project(row.id) is not None:
+        await preview.close(row, user.id)
     # What was attached to its messages goes with it: the rows by cascade, the stored files here.
     stored = list((await db.execute(select(ProjAttachment.storage_path).where(ProjAttachment.project_id == row.id))).scalars().all())
     await db.delete(row)
@@ -518,6 +522,11 @@ async def move_project(
         raise HTTPException(status.HTTP_409_CONFLICT, "This project is in the middle of something (working, paused or waiting). Stop it first, then move the project.")
     if row.runner_id == runner.id and row.folder_id == found["id"]:
         return await _one(db, row)
+    # A preview is of the folder on the computer it was started on: it stops with the move.
+    from . import preview
+
+    if preview.of_project(row.id) is not None:
+        await preview.close(row, user.id)
     row.runner_id = runner.id
     row.folder_id = found["id"]
     row.folder_label = found["name"]

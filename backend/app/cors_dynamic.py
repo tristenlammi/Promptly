@@ -185,6 +185,12 @@ class DynamicCORSMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        # A project's live preview answers for itself: its pages have no
+        # origin (they are sandboxed), no credentials are ever allowed there,
+        # and the route sets its own headers. See ``projects/preview.py``.
+        if str(scope.get("path", "")).startswith("/api/projects/pv/"):
+            await self.app(scope, receive, send)
+            return
         origins = await _resolve_allowed_origins()
         # Build a per-request CORS middleware around the downstream
         # app with the freshly-resolved origin set. The ``app`` arg

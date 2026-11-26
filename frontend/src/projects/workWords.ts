@@ -70,6 +70,15 @@ function toolLine(name: string, args: Any): Pick<Row, "icon" | "text" | "code" |
       return { kind: "tool", icon: "note", text: `Recorded a decision: ${String(args.text ?? "")}` };
     case "set_open_work":
       return { kind: "tool", icon: "note", text: "Updated the list of what is still to do" };
+    // The live preview: the app shown to the owner in the Preview tab.
+    case "preview_start":
+      return {
+        kind: "tool",
+        icon: "run",
+        text: typeof args.command === "string" ? `Started a preview: ${args.command}` : typeof args.port === "number" ? `Opened a preview of port ${args.port}` : "Opened a preview of the folder's pages",
+      };
+    case "preview_stop":
+      return { kind: "tool", icon: "note", text: "Stopped the preview" };
     // The orchestrator's own tools: what it asked of the crew.
     case "start_jobs": {
       const jobs = Array.isArray(args.jobs) ? args.jobs : [];

@@ -83,7 +83,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import asks, attach, checks, events, evidence, memory, relay, scrub, spend, stuck, tools
+from . import asks, attach, checks, events, evidence, memory, preview, relay, scrub, spend, stuck, tools
 from .models import ProjDecision, ProjGate, ProjProject, ProjRunner, ProjStep, ProjThread, ProjTurn, ProjWork
 
 logger = logging.getLogger("promptly.projects.engine")
@@ -1480,6 +1480,10 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
             await _step(run, "result", {**base, "ok": False, "error": why, "code": "blocked"}, rid)
             return
     args = tool.op_args(parsed.args)
+    preview_made: dict[str, Any] | None = None
+    if tool.name in preview.TOOL_NAMES:
+        # The preview's address is made here and goes to the computer only, never to the model.
+        args, preview_made = preview.before_tool(run, tool.name, args)
     if tool.name in ("write_file", "edit_file"):
         seen = run.hashes.get(str(parsed.args.get("path")))
         if seen:
@@ -1497,6 +1501,8 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
             "error": "This command was running when the work was interrupted. Whether it finished is not known. Check the state of things before going on.",
             "code": "interrupted",
         }
+    if tool.name in preview.TOOL_NAMES:
+        ok, data = preview.after_tool(run, tool.name, preview_made, ok, data, replay=replay)
     _note_hashes(run, tool.name, parsed.args, ok, data)
     if ok and tool.name == "run_command" and not run.docker:
         # docker isn't there because this is not a Docker project: said plainly, and only the owner can switch it.

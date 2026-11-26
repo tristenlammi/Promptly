@@ -287,6 +287,9 @@ def _projects_call(prompt: str, done: int, steered: str = "") -> tuple[str, str]
         return (steps[done][0], json.dumps(steps[done][1])) if done < len(steps) else None
     if "projslow" in prompt and done == 0:
         return "run_command", json.dumps({"command": "npm run watch"})
+    # "projpreview": start the app for the owner to look at (the Preview tab).
+    if "projpreview" in prompt and done == 0:
+        return "preview_start", json.dumps({"command": "npm run dev"})
     return None
 
 

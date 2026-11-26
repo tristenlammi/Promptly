@@ -316,6 +316,14 @@ app.add_middleware(
     expose_headers=["Content-Disposition"],
 )
 
+# A project's live preview at an address of its own (``<label>.localhost``,
+# or under the preview domain an admin set): a request whose Host is such a
+# name is answered there and reaches nothing below, so at a preview's origin
+# there is no Promptly at all. Outside CORS and the Host allow-list on purpose.
+from app.projects.preview_origin import PreviewHostMiddleware  # noqa: E402
+
+app.add_middleware(PreviewHostMiddleware)
+
 # Outermost: requests from the containers that run untrusted input (the
 # Office converter) never reach any route (security review M1).
 from app.isolated_peers import IsolatedPeerMiddleware  # noqa: E402
@@ -887,7 +895,14 @@ from app.projects.crew_router import router as projects_crew_router  # noqa: E40
 from app.projects.runner_router import pc as projects_pc_router  # noqa: E402
 from app.projects.runner_router import router as projects_runner_router  # noqa: E402
 
+# The live preview's own content route goes first: it is reached by a key in
+# the path and must never be mistaken for a project's id.
+from app.projects.preview_router import content as projects_preview_content  # noqa: E402
+from app.projects.preview_router import router as projects_preview_router  # noqa: E402
+
+app.include_router(projects_preview_content, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_open_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_preview_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_pc_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_runner_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_attach_router, prefix="/api/projects", tags=["projects"])

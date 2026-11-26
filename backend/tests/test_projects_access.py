@@ -101,6 +101,14 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("PUT", "/{p}/crew", {"members": []}, 200, "object"),
     ("POST", "/{p}/rewind", {"turn_id": "{u}"}, 409, "object"),
     ("POST", "/{p}/rewind/undo", None, 409, "object"),
+    # The live preview (preview_router.py): what is shown, start one, stop it.
+    ("GET", "/{p}/preview", None, 200, "object"),
+    ("POST", "/{p}/preview", {"static_dir": ""}, 200, "object"),
+    # A one-time way in to that preview's own address (preview_origin.py): the owner's only.
+    ("POST", "/{p}/preview/ticket", None, 200, "object"),
+    # Where previews can have an address of their own: about the server, not about anyone's project.
+    ("GET", "/preview-address", None, 200, "list"),
+    ("DELETE", "/{p}/preview", None, 200, "object"),
     # Onto the computer and folder it is already on: allowed, and nothing changes.
     ("POST", "/{p}/move", {"runner_id": "{r}", "folder_id": "{f}"}, 200, "object"),
     # Last: they take away what the rows above look at.
@@ -113,6 +121,18 @@ OPEN_ROUTES = [("GET", "/available")]
 # its credential (with a secret only it holds), and dialling in (with that
 # credential). All three are refused while Projects is off.
 COMPUTER_ROUTES = [("POST", "/runners/connect/start"), ("POST", "/runners/connect/poll"), ("WS", "/runner/ws")]
+# The live preview's own content: the owner's app, shown from this server's
+# address. Reached by a long random key in the path that only the project's
+# owner is given (by the three ``/{p}/preview`` rows above), and by nothing
+# else: **no session is read here on purpose**. A previewed page is sandboxed
+# (it has no origin), so it sends no cookies, and nothing of the signed-in
+# person may ride along to somebody's app. tests/test_projects_preview.py has
+# the rules; here it is only said that these routes are known, and that they
+# carry no dependency at all.
+PREVIEW_ROUTES = [(m, "/pv/{key}/{path:path}") for m in ("GET", "POST", "PUT", "PATCH", "DELETE", "WS")] + [("GET", "/pv/{key}")]
+# ...and the small page of Promptly's own that frames a preview's own address
+# (preview_origin.frame_page): the same for everybody, nothing of anyone's in it.
+PREVIEW_ROUTES += [("GET", "/preview-frame")]
 
 
 def _template(path: str) -> str:
@@ -208,7 +228,7 @@ def test_every_route_is_in_the_table():
         elif isinstance(route, WebSocketRoute) or type(route).__name__ == "APIWebSocketRoute":
             real.add(("WS", path))
     table = {(m, P + _template(path)) for m, path, *_ in PERSON_ROUTES}
-    table |= {(m, P + path) for m, path in OPEN_ROUTES + COMPUTER_ROUTES}
+    table |= {(m, P + path) for m, path in OPEN_ROUTES + COMPUTER_ROUTES + PREVIEW_ROUTES}
     assert real - table == set(), f"routes nobody has decided the access of: {sorted(real - table)}"
     assert table - real == set(), f"the table names routes that don't exist: {sorted(table - real)}"
 
@@ -227,6 +247,14 @@ def test_every_route_a_person_calls_carries_the_one_dependency():
     seen = 0
     for route in app.routes:
         if not isinstance(route, APIRoute) or not route.path.startswith(P):
+            continue
+        if route.path in {P + path for _, path in PREVIEW_ROUTES}:
+            # The key in the path is the whole of it: no session, no database, nothing of the caller's.
+            from app.auth.deps import get_current_user
+            from app.database import get_db
+
+            for reads in (get_current_user, require_projects_user, get_db):
+                assert not _depends_on(route.dependant, reads), f"{route.path} reads something of the caller's ({reads.__name__})"
             continue
         if route.path in spared:
             if route.path != P + "/available":
@@ -279,7 +307,7 @@ async def test_another_admin_gets_404_and_never_sees_it_in_a_list(user, client, 
         r = await _call(client, other, method, path, body, ids)
         if kind == "list":
             assert r.status_code == 200, (method, path, r.status_code)
-            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"} or r.json().get("scores") == [], (method, path, r.text)
+            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"} or set(r.json()) == {"domain", "problem", "probe"} or r.json().get("scores") == [], (method, path, r.text)
         else:
             assert r.status_code == 404, (method, path, r.status_code)
         assert not _mentions(r, ids), (method, path)
@@ -306,7 +334,7 @@ async def test_the_owner_gets_what_the_table_says(user, client, db):
 
 
 async def test_off_by_default_and_off_means_404_for_the_owner_too(user, client, db):
-    assert (await client.get("/api/admin/projects/settings", headers=hdr(user))).json() == {"enabled": False}
+    assert (await client.get("/api/admin/projects/settings", headers=hdr(user))).json() == {"enabled": False, "preview_domain": None, "preview_problem": None}
     assert (await client.get(f"{P}/available", headers=hdr(user))).json() == {"available": False}
     assert (await client.get(P, headers=hdr(user))).status_code == 404
     assert (await client.post(f"{P}/runners/connect/start", json={"name": "PC", "platform": "windows"})).status_code == 404
@@ -399,7 +427,8 @@ async def test_the_switch_says_only_on_or_off(user, client, db):
     await turn_on(client, user)
     await _world(client, db, user)
     other = await person(db, "admin")
-    assert (await client.get("/api/admin/projects/settings", headers=hdr(other))).json() == {"enabled": True}
+    # ...and where previews are shown, which is about the server too. Nothing of anyone's projects.
+    assert (await client.get("/api/admin/projects/settings", headers=hdr(other))).json() == {"enabled": True, "preview_domain": None, "preview_problem": None}
 
 
 async def test_it_all_goes_when_the_account_goes(user, client, db):
