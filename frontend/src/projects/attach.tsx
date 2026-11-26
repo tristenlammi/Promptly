@@ -70,9 +70,9 @@ export function cleanPutPath(raw: string): string | null {
 
 /** What goes with the message for each file. */
 export function toWire(items: Pending[]): AttachedIn[] {
-  return items
-    .filter((i) => i.state === "ready" && i.file)
-    .map((i) => ({ id: i.file!.id, ...(i.put ? { put_path: i.put } : {}), ...(i.mode === "unseen" ? { unseen_ok: true } : {}), ...(i.mode === "hand" ? { hand: true } : {}) }));
+  return items.flatMap((i) =>
+    i.state === "ready" && i.file ? [{ id: i.file.id, ...(i.put ? { put_path: i.put } : {}), ...(i.mode === "unseen" ? { unseen_ok: true } : {}), ...(i.mode === "hand" ? { hand: true } : {}) }] : []
+  );
 }
 
 /** Why the message can't be sent yet because of what is attached. Null: it can. */
