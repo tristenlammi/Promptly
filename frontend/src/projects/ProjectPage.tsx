@@ -604,7 +604,7 @@ function Inside({
             </select>
           )}
           {/* Where the project lives: the folder's full path on its computer (text only), shortened in the middle. */}
-          <FolderWhere className="min-w-0 max-w-full flex-1 basis-56" path={project.folder.path} name={project.folder.name} computer={computerName} away={!!project.computer && !online} />
+          <FolderWhere className="order-last min-w-0 max-w-full basis-full sm:order-none sm:flex-1 sm:basis-56" path={project.folder.path} name={project.folder.name} computer={computerName} away={!!project.computer && !online} />
           <div className="ml-auto w-44 max-w-full">
             <BudgetMeter spentMicros={spent} budgetMicros={budget} />
           </div>

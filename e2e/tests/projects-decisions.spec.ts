@@ -213,8 +213,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
 
     // On a phone: the bar is above the message box there too, and nothing is wider than the screen.
     await dana.setViewportSize({ width: 390, height: 800 });
-    await dana.reload();
-    await ready(dana);
+    await dana.reload(); // the app chooses its phone layout when it loads
     const phoneBar = dana.getByTestId("decision-bar");
     await expect(phoneBar.getByTestId("decision-count")).toHaveText("2 decisions waiting");
     await expect(dana.getByRole("tab", { name: "Chat (2)" })).toBeVisible();
@@ -310,11 +309,12 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     const settings = dana.getByTestId("project-settings");
     await expect(settings.getByTestId("default-on")).not.toBeChecked();
     await expect(settings).toContainText("minutes, go with the recommended option.");
-    await settings.getByTestId("default-on").check();
+    await settings.getByTestId("default-on").click(); // it shows as on once the server has it
+    await expect(settings.getByTestId("default-on")).toBeChecked();
     await expect.poll(async () => (await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).decision_default_minutes).toBe(30);
     await settings.getByTestId("default-on").scrollIntoViewIfNeeded();
     await shot(dana, "dec-09-settings-go-with-recommended");
-    await settings.getByTestId("default-on").uncheck();
+    await settings.getByTestId("default-on").click();
     await expect.poll(async () => (await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).decision_default_minutes).toBeNull();
     await dana.keyboard.press("Escape");
   } finally {

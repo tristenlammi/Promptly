@@ -170,8 +170,10 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
     } else if (s.kind === "tool") {
       const line = toolLine(String(p.name), (p.args ?? {}) as Any);
       const r = s.request_id ? results.get(s.request_id) : undefined;
-      const row: Row = { key, ...line, state: r ? (r.ok ? "ok" : "failed") : live ? "running" : "failed", requestId: s.request_id ?? undefined };
-      if (!r && !live) row.detail = "not finished";
+      // Paused or cut off with this step still open: it is picked up when the work carries on, so it has not failed.
+      const held = turn.status === "paused" || turn.status === "interrupted";
+      const row: Row = { key, ...line, state: r ? (r.ok ? "ok" : "failed") : live ? "running" : held ? "ok" : "failed", requestId: s.request_id ?? undefined };
+      if (!r && !live) row.detail = held ? "not finished yet" : "not finished";
       if (r && !r.ok) row.error = r.code === "cancelled" ? "Stopped." : String(r.error ?? "It didn't work.");
       if (p.name === "ask_owner" && r && r.ok && Array.isArray(r.data?.asked)) {
         // The questions themselves: cards in the conversation, where they were asked.

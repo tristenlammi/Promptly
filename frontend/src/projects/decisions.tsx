@@ -65,7 +65,10 @@ function Options({
   disabled,
   onPick,
   onOther,
+  compact,
 }: {
+  /** Side by side on a wide screen (the bar above the message box, which should stay low). */
+  compact?: boolean;
   ask: Ask;
   /** The option chosen so far (an index), or "other" while the text box is open. */
   picked: number | "other" | null;
@@ -74,7 +77,7 @@ function Options({
   onOther?: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label={`Options for ${ask.title}`}>
+    <div className={cn("gap-2", compact ? "grid grid-cols-1 sm:grid-cols-2" : "flex flex-col")} role="group" aria-label={`Options for ${ask.title}`}>
       {ask.options.map((o, i) => {
         const on = picked === i;
         return (
@@ -280,6 +283,7 @@ export function DecisionBar({ asks, busy, error, onAnswer }: { asks: Ask[]; busy
             <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-[var(--text)]">{ask.question}</p>
           </div>
           <Options
+            compact
             ask={ask}
             picked={draft ? ("option" in draft ? draft.option : "other") : null}
             disabled={busy}
