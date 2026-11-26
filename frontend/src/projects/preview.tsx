@@ -129,8 +129,9 @@ export function ownOrigin(label: string, here: Here, domain: string | null): str
 const CANT = "This app can't save sign-ins or data in this preview.";
 
 /** Why the preview is boxed, in plain words (what will not work, and what would lift it). */
-export function whyBoxed(here: Here, address: PreviewAddress | null, tried: "unreachable" | "blocked" | "chosen" | null): string {
+export function whyBoxed(here: Here, address: PreviewAddress | null, tried: "unreachable" | "blocked" | "chosen" | "unknown" | null): string {
   if (tried === "chosen") return `${CANT} It is boxed because that was chosen on this browser.`;
+  if (tried === "unknown") return `${CANT} Whether it could have an address of its own couldn't be worked out just now.`;
   if (address?.problem) return `${CANT} ${address.problem}`;
   if (tried === "blocked") return `${CANT} This browser would not let it keep its own address inside this page.`;
   if (isLocal(here)) return `${CANT} This browser doesn't open addresses ending in .localhost, which a preview on this computer uses.`;
@@ -478,7 +479,7 @@ export function PreviewPane({
     ? undefined
     : useOwn
       ? { mode: "own" }
-      : { mode: "boxed", why: whyBoxed(here, address.data ?? null, chosen ? "chosen" : blocked ? "blocked" : tryAt !== null ? "unreachable" : null) };
+      : { mode: "boxed", why: whyBoxed(here, address.data ?? null, chosen ? "chosen" : blocked ? "blocked" : address.isError ? "unknown" : tryAt !== null ? "unreachable" : null) };
 
   // Each load of the frame goes in with a ticket of its own.
   const [frameSrc, setFrameSrc] = useState<string | null>(null);
