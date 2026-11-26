@@ -776,8 +776,8 @@ function Inside({
           {tabButton("history", "History")}
         </div>
         <div className="flex min-h-0 flex-1">
-          {/* With the preview beside the conversation the files give up their column until the screen is wide enough for all three (they are one press away: "Crew"). */}
-          <aside className={cn("w-full shrink-0 overflow-y-auto lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden", beside ? "lg:hidden xl:block" : "lg:block")}>{files}</aside>
+          {/* With the preview beside the conversation the files give up their column, so the conversation keeps room to be read, until the screen is wide enough for all three (they are one press away: "Crew"). */}
+          <aside className={cn("w-full shrink-0 overflow-y-auto lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden", beside ? "lg:hidden 2xl:block" : "lg:block")}>{files}</aside>
           <div className={cn("min-h-0 min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
           {/* The right side: on a phone its three parts are tabs of their own; from lg it is one panel, switched by the strip at its top. */}
           <div

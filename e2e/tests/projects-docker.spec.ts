@@ -223,7 +223,9 @@ test("a Docker project: the offer and its trade-off, services, a picture put in 
     await expect(dana.getByTestId("project-settings")).toHaveCount(0); // the settings step aside for it
     const side = dana.getByTestId("side-panel");
     await expect(side).toHaveAttribute("data-side", "preview");
-    const frame = dana.frameLocator('[data-testid="preview-frame"]');
+    // (Opened on this computer, a preview has an address of its own: the pane's frame holds Promptly's small framing page, and that frames the app.)
+    const frame = dana.frameLocator('[data-testid="preview-frame"]').frameLocator("iframe");
+    await expect(dana.getByTestId("preview-address")).toHaveAttribute("data-address", "own");
     await expect(frame.locator("#title")).toHaveText("The shop, from compose", { timeout: 30_000 });
     expect(pc.preview.opened.at(-1)).toMatchObject({ port: 8080 });
     expect(pc.preview.opened.at(-1)).not.toHaveProperty("command");
