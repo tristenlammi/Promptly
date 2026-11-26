@@ -555,7 +555,7 @@ async def test_a_scanned_pdf_is_read_the_way_the_chat_reads_one(user, client, db
 
     async def _read(db_, files, vision):
         seen.append(vision)
-        assert files[0].filename == "letter.pdf" and files[0].user_id == user.id
+        assert files[0].filename.startswith("letter") and files[0].user_id == user.id
         return '[Text read from the scanned PDF "letter.pdf", which may contain reading errors:]\nDear Sam, the roof leaks.\n', []
 
     monkeypatch.setattr(vision_extract, "read_scanned_pdfs", _read)

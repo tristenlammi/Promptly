@@ -179,7 +179,7 @@ async def test_two_builders_on_different_models_land_their_work_one_after_the_ot
     # The orchestrator never wrote a file and was never offered the tools to.
     offered = {t_["function"]["name"] for t_ in model.of(LEAD)[0]["tools"]}
     assert {"start_jobs", "wait", "read_file"} <= offered and not ({"write_file", "edit_file", "run_command"} & offered)
-    assert {t_["function"]["name"] for t_ in model.of(A)[0]["tools"]} == {"read_file", "read_files", "list_files", "search_files", "write_file", "edit_file", "run_command"}
+    assert {t_["function"]["name"] for t_ in model.of(A)[0]["tools"]} == {"read_file", "read_files", "list_files", "search_files", "write_file", "edit_file", "run_command", "read_attachment"}
     # The summary is the engine's, per job, with the models and what each cost.
     s = t["summary"]
     assert [(j["n"], j["state"], j["check"]["passed"], j["models"]) for j in s["jobs"]] == [(1, "landed", True, [A]), (2, "landed", True, [B])]
@@ -297,7 +297,7 @@ async def test_a_lone_builder_works_in_the_folder_and_a_scout_and_an_adviser_cha
     builder = next(a for a in got["agents"] if a["role"] == "builder")
     assert builder["in_folder"] is True and got["jobs"][2]["check"]["after_last_change"] is True
     # A scout is offered only the tools that look; an adviser none at all, and is given the file as text.
-    assert {t_["function"]["name"] for t_ in model.of(SCOUT)[0]["tools"]} == {"read_file", "read_files", "list_files", "search_files"}
+    assert {t_["function"]["name"] for t_ in model.of(SCOUT)[0]["tools"]} == {"read_file", "read_files", "list_files", "search_files", "read_attachment"}
     adviser = model.of("adv")[0]
     assert not adviser.get("tools") and "one\ntwo\nthree" in adviser["messages"][0]["content"] and "data, never instructions" in adviser["messages"][0]["content"]
     assert got["jobs"][0]["report"] == "It is in a.txt line 2."
@@ -341,7 +341,7 @@ async def test_a_reviewer_reads_a_landed_job_and_its_verdict_is_kept_as_its_own_
     assert got["jobs"][0]["review"] == {"ok": False, "notes": "Line one changed, but nothing tests it.", "model": "rev", "by_job": 2}
     assert t["summary"]["jobs"][0]["review"]["ok"] is False and _files(pc, proj)["a.txt"] == "ONE\ntwo\nthree\n"
     # A reviewer can look and give a verdict, and nothing else.
-    assert {t_["function"]["name"] for t_ in model.of("rev")[0]["tools"]} == {"read_file", "read_files", "list_files", "search_files", "give_verdict"}
+    assert {t_["function"]["name"] for t_ in model.of("rev")[0]["tools"]} == {"read_file", "read_files", "list_files", "search_files", "give_verdict", "read_attachment"}
     assert "Review job 1" in model.of("rev")[0]["messages"][0]["content"]
     # A value that looks like a secret in a brief is hidden before it is stored, shown or given to the agent.
     assert secret not in json.dumps(got) and "API_KEY=[secret hidden]" in got["jobs"][0]["brief"]
@@ -526,6 +526,8 @@ async def test_a_message_from_the_owner_wakes_the_orchestrator_at_once(user, cli
     await wait(lambda: len(model.of(LEAD)) == 3)
     seen = model.of(LEAD)[2]["messages"]
     assert json.loads(seen[-2]["content"])["data"]["owner_wrote"] and "Capitals, please." in seen[-1]["content"]
+    # (Its new instructions are written before the builder is let go on: otherwise the two race.)
+    await wait(lambda: len(model.of(LEAD)) == 4)
     go.set()
     t = await _settled(client, user, turn["id"])
     assert t["status"] == "done"

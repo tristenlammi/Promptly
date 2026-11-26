@@ -330,7 +330,7 @@ async def test_a_picture_goes_to_a_model_that_sees_and_is_counted_in_the_hold(us
     monkeypatch.setattr(attach, "IMAGE_TOKENS", 50_000)
     model = Model(monkeypatch, [say("A red square."), say("Nothing attached.")])
     pic = await _attach(client, user, proj, "shot.png", _png(), "image/png")
-    assert pic["kind"] == "image" and pic["can_put"] is False
+    assert pic["kind"] == "image" and pic["can_put"] is True and pic["put_as"] == "file"
     r = await client.get(f"{P}/attachments/{pic['id']}/content", headers=hdr(user))
     assert r.status_code == 200 and r.headers["content-type"] == "image/png" and "inline" in r.headers["content-disposition"]
     turn = await _send(client, user, thread, "What is this?", [{"id": pic["id"]}])
@@ -342,7 +342,7 @@ async def test_a_picture_goes_to_a_model_that_sees_and_is_counted_in_the_hold(us
     turn = await _send(client, user, thread, "What is this?")
     assert (await _settled(client, user, turn["id"]))["status"] == "done"
     later = model.asked[1]["messages"]
-    assert isinstance(later[0]["content"], str) and f"[Attached then: shot.png (attachment id {pic['id']})]" in later[0]["content"]
+    assert isinstance(later[0]["content"], str) and f"[Attached then: shot.png (attachment id {pic['id']}). To read one again, use read_attachment with its id.]" in later[0]["content"]
     assert 50_000 <= held[0] < 60_000 and held[1] < 10_000
 
 

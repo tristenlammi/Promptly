@@ -374,6 +374,8 @@ class FakeRunner:
             return
         if self.fail_once.get(op):
             error, code = self.fail_once[op].pop(0)
+            if code in ("no_put", "wrong_size"):
+                self._close_put(str(args.get("put")))  # the runner has let the put go
             await res(False, error=error, code=code)
             return
         if op == "preview.services":

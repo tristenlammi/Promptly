@@ -263,7 +263,7 @@ class ReadAttachment(_ProjectTool):
     }
 
 
-_DOCKER_WORD = re.compile(r"(?:^|[\s;&|(])(?:sudo\s+)?(docker|docker-compose)(?=\s|$)")
+_DOCKER_WORD = re.compile(r"(?:^|[\s;&|(`'\x22])(?:sudo\s+)?(docker|docker-compose)(?=\s|$)")
 _DOCKER_MISSING = re.compile(r"docker(?:-compose)?: (?:command )?not found|docker(?:-compose)?['\"]?: No such file", re.I)
 
 
