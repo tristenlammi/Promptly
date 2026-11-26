@@ -89,6 +89,10 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     # The live preview (preview_router.py): what is shown, start one, stop it.
     ("GET", "/{p}/preview", None, 200, "object"),
     ("POST", "/{p}/preview", {"static_dir": ""}, 200, "object"),
+    # A one-time way in to that preview's own address (preview_origin.py): the owner's only.
+    ("POST", "/{p}/preview/ticket", None, 200, "object"),
+    # Where previews can have an address of their own: about the server, not about anyone's project.
+    ("GET", "/preview-address", None, 200, "list"),
     ("DELETE", "/{p}/preview", None, 200, "object"),
     # Onto the computer and folder it is already on: allowed, and nothing changes.
     ("POST", "/{p}/move", {"runner_id": "{r}", "folder_id": "{f}"}, 200, "object"),
@@ -280,7 +284,7 @@ async def test_another_admin_gets_404_and_never_sees_it_in_a_list(user, client, 
         r = await _call(client, other, method, path, body, ids)
         if kind == "list":
             assert r.status_code == 200, (method, path, r.status_code)
-            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"} or r.json().get("scores") == [], (method, path, r.text)
+            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"} or set(r.json()) == {"domain", "problem", "probe"} or r.json().get("scores") == [], (method, path, r.text)
         else:
             assert r.status_code == 404, (method, path, r.status_code)
         assert not _mentions(r, ids), (method, path)
@@ -400,7 +404,8 @@ async def test_the_switch_says_only_on_or_off(user, client, db):
     await turn_on(client, user)
     await _world(client, db, user)
     other = await person(db, "admin")
-    assert (await client.get("/api/admin/projects/settings", headers=hdr(other))).json() == {"enabled": True}
+    # ...and where previews are shown, which is about the server too. Nothing of anyone's projects.
+    assert (await client.get("/api/admin/projects/settings", headers=hdr(other))).json() == {"enabled": True, "preview_domain": None, "preview_problem": None}
 
 
 async def test_it_all_goes_when_the_account_goes(user, client, db):

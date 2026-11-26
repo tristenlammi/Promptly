@@ -14,6 +14,10 @@
 // WebSocket passed through (its live reload reloading the page by itself),
 // an agent starting a preview with preview_start, and the phone layout.
 //
+// This is the BOXED preview. Reached at localhost a preview would be shown at
+// an address of its own instead (projects-preview-own.spec.ts), so this spec
+// asks for the boxed one, the way a browser can ("promptly.preview.mode").
+//
 // Set PROJECTS_SHOTS=<folder> to keep screenshots (prev-*.png).
 import fs from "node:fs";
 import path from "node:path";
@@ -63,6 +67,7 @@ const page1 = (title: string) =>
 test("the owner sees the project running in a Preview pane that can never act as Promptly", async ({ dana, browser }) => {
   test.setTimeout(240_000);
   const auth = await bearer(dana);
+  await dana.evaluate(() => window.localStorage.setItem("promptly.preview.mode", "boxed"));
   const before = await (await call(dana, auth, "GET", "/admin/projects/settings")).json();
   expect((await call(dana, auth, "PATCH", "/admin/projects/settings", { enabled: true })).ok()).toBe(true);
   const providers = await (await call(dana, auth, "GET", "/models")).json();
@@ -121,6 +126,9 @@ test("the owner sees the project running in a Preview pane that can never act as
     expect(sandbox).toContain("allow-scripts");
     expect(sandbox).not.toContain("allow-same-origin");
     await expect(pane).toContainText("The project folder, as pages");
+    // ...and the pane says it is boxed, and what that costs the app.
+    await expect(pane.getByTestId("preview-address")).toHaveAttribute("data-address", "boxed");
+    await expect(pane.getByTestId("preview-boxed-why")).toContainText("This app can't save sign-ins or data in this preview.");
     await shot(dana, "02-folder-of-pages");
     // The folder's pages came from the computer through the runner; a hidden file was never one of them.
     expect(pc.preview.opened[0]).toMatchObject({ static_dir: "" });
@@ -240,6 +248,7 @@ test("the owner sees the project running in a Preview pane that can never act as
     expect(pc.preview.stopped).toEqual(["npm run dev"]);
   } finally {
     pc.down();
+    await dana.evaluate(() => window.localStorage.removeItem("promptly.preview.mode")).catch(() => undefined);
     await tidy().catch(() => undefined);
     await call(dana, auth, "PATCH", "/admin/projects/settings", { enabled: before.enabled === true }).catch(() => undefined);
   }

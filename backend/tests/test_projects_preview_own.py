@@ -572,16 +572,20 @@ async def test_the_address_and_the_cookie_die_with_the_preview(user, client, db)
     assert (await client.get("/", headers=mine)).status_code == 404 and _pv(proj) is None
     user.role = "admin"
     await db.commit()
-    # Projects switched off.
+    # A project deleted.
+    other = await project(client, user, pc, name="Other site")
+    pc.folders[other["folder"]["id"]]["files"] = dict(FILES)
+    assert (await client.post(f"{P}/{other['id']}/preview", headers=hdr(user), json={"static_dir": ""})).status_code == 200
+    theirs = (await _in(client, user, other))[0]
+    assert (await client.get("/", headers=theirs)).status_code == 200
+    assert (await client.delete(f"{P}/{other['id']}", headers=hdr(user))).status_code == 200
+    assert (await client.get("/", headers=theirs)).status_code == 404
+    # Projects switched off: every preview's address stops at once, and turning it back on brings none back.
     boss = await person(db, "admin")
     mine = await opened({"static_dir": ""})
     await turn_on(client, boss, False)
     assert (await client.get("/", headers=mine)).status_code == 404
     await turn_on(client, boss, True)
-    assert (await client.get("/", headers=mine)).status_code == 404
-    # The project deleted.
-    mine = await opened({"static_dir": ""})
-    assert (await client.delete(f"{P}/{proj['id']}", headers=hdr(user))).status_code == 200
     assert (await client.get("/", headers=mine)).status_code == 404
 
 
