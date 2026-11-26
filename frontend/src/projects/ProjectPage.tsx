@@ -18,7 +18,7 @@ import { CrewStatusLine, FolderWhere } from "./chatParts";
 import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, SummaryJobs } from "./crew";
 import { crewLine, shortModel } from "./crewWords";
 import { DecisionBar, tabTitle } from "./decisions";
-import { DockerOfferCard, TurnOffDocker } from "./docker";
+import { dockerHint, DockerOfferCard, TurnOffDocker } from "./docker";
 import { MoveProject } from "./move";
 import { RewindDialog, UndoRewindBar, type RewindTarget } from "./rewind";
 import { ServicesList } from "./services";
@@ -219,7 +219,8 @@ function Inside({
   const dockerOffer = useQuery({
     queryKey: ["projects", "docker-offer", project.id],
     queryFn: () => projectsApi.dockerFiles(project.id),
-    enabled: project.docker_offer === true && project.uses_docker !== true && online,
+    // Not offered where the computer says it can't make Docker sandboxes.
+    enabled: project.docker_offer === true && project.uses_docker !== true && online && !dockerHint(project.computer).blocks,
     staleTime: Infinity,
     retry: false,
   });
@@ -514,7 +515,7 @@ function Inside({
             }}
           />
         )}
-        {!busyTurn && project.docker_offer === true && project.uses_docker !== true && dockerOffer.data?.offer === true && dockerOffer.data.found.length > 0 && (
+        {!busyTurn && project.docker_offer === true && project.uses_docker !== true && !dockerHint(project.computer).blocks && dockerOffer.data?.offer === true && dockerOffer.data.found.length > 0 && (
           <DockerOfferCard
             found={dockerOffer.data.found}
             busy={setDocker.isPending || noDockerOffer.isPending}

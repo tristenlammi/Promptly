@@ -212,8 +212,9 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     await expect(dana.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
     await pic.getByTestId("send-unseen").click();
     await expect(pic.getByTestId("attachment-how")).toContainText("a picture the AI cannot see; described by you");
-    // A picture can't be put in the project (the computer's write takes text only); the document can, at a place the owner confirms.
-    await expect(pic.getByTestId("put-not")).toContainText("only text files can");
+    // Any file can be put in the project now, a picture too (it isn't here); the document is, at a place the owner confirms.
+    await expect(pic.getByTestId("put-offer")).toBeVisible();
+    await expect(pic.getByTestId("put-not")).toHaveCount(0);
     await doc.getByTestId("put-offer").click();
     await expect(doc.getByTestId("put-path")).toHaveValue("attachments/notes.md");
     await doc.getByTestId("put-path").fill("docs/notes.md");
