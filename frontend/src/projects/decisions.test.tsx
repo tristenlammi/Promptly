@@ -429,7 +429,7 @@ describe("where the project lives, and its settings", () => {
 
   it("under the message box there is one quiet line", () => {
     expect(setupLine("Claude Sonnet", 1, false)).toBe("Claude Sonnet · checked after each request");
-    expect(setupLine("Crew: Opus plans, 2 builders", 0, false)).toBe("Crew: Opus plans, 2 builders · work is not checked");
+    expect(setupLine("Crew: Opus plans, 2 builders", 0, false)).toBe("Crew: Opus plans, 2 builders · work is not checked yet: add a check");
     expect(setupLine("Claude Sonnet", 3, false)).toBe("Claude Sonnet · 3 checks after each request");
     expect(setupLine("Claude Sonnet", 1, true)).toBe("Claude Sonnet · a different check for the next request");
   });

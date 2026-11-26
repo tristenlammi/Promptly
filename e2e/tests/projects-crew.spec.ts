@@ -145,9 +145,15 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await dana.locator("#proj-prompt").fill("projcrew: make x two and add a note about the crew");
     await dana.getByRole("button", { name: "Send" }).click();
     const turn = dana.getByTestId("turn").first();
-    const lines = turn.getByTestId("job-line");
+    // The jobs are in the crew panel, not in the conversation: there, one slim line says how the crew is doing.
+    const lines = dana.getByTestId("crew-column").getByTestId("job-line");
     await expect(lines).toHaveCount(2, { timeout: 30_000 });
+    await expect(turn.getByTestId("job-line")).toHaveCount(0);
+    await expect(turn.getByTestId("crew-status")).toHaveCount(1);
+    await expect(turn.getByTestId("crew-status")).toContainText(/of 2 jobs landed/);
+    await turn.getByTestId("steps-toggle").first().click();
     await expect(turn.getByText("Handed out 2 jobs")).toBeVisible();
+    await turn.getByTestId("steps-toggle").first().click();
     await expect(lines.nth(0)).toContainText("Make x two");
     await expect(lines.nth(0)).toContainText("e2e-mock-builder-a");
     await expect(lines.nth(1)).toContainText("e2e-mock-builder-b");
@@ -167,6 +173,10 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await expect(cardA.getByTestId("agent-now")).toContainText("Running npm run slow");
     await expect(cardA).toContainText("works in its own copy");
     await expect(dana.getByTestId("crew-column")).toContainText("Crew · 1 working");
+    await expect(turn.getByTestId("crew-status")).toContainText("1 of 2 jobs landed · 1 working");
+    // What each job was asked to do is in the panel too.
+    await lines.nth(0).locator("xpath=..").getByTestId("job-brief").locator("summary").click();
+    await expect(lines.nth(0).locator("xpath=..").getByTestId("job-brief")).toContainText("crew-job-a: change x to 2 in src/app.js.");
     // Each model has its own colour, the same wherever it shows.
     const colour = (loc: ReturnType<Page["getByTestId"]>) => loc.getByTestId("model-chip").first().locator("span").first().evaluate((el) => getComputedStyle(el).backgroundColor);
     const colourA = await colour(cardA);
@@ -223,6 +233,9 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     const done = dana.getByTestId("turn").first();
     await expect(done).toHaveAttribute("data-status", "done", { timeout: 40_000 });
     await expect(done.getByTestId("summary")).toContainText("2 of 2 jobs landed");
+    // The work is over: no crew line, and each job's record is a tap away under the summary.
+    await expect(done.getByTestId("crew-status")).toHaveCount(0);
+    await done.getByTestId("summary-crew").locator("summary").click();
     const jobs = done.getByTestId("summary-job");
     await expect(jobs).toHaveCount(2);
     await expect(jobs.nth(0)).toContainText("check passed on the combined work");
@@ -242,11 +255,15 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await dana.reload(); // the app chooses its phone layout when it loads
     await expect(dana.getByTestId("turn").first().getByTestId("summary")).toBeVisible();
     expect(await fits(dana)).toBe(true);
+    await dana.getByTestId("turn").first().getByTestId("summary-crew").locator("summary").click();
     await dana.getByTestId("turn").first().getByTestId("summary-jobs").scrollIntoViewIfNeeded();
     await shot(dana, "07-phone-summary");
     await dana.getByRole("tab", { name: "Crew" }).click();
     const phoneCards = dana.getByTestId("crew-column").getByTestId("agent-card");
     await expect(phoneCards).toHaveCount(2);
+    // On a phone the jobs are in the Crew tab, with the same information.
+    await expect(dana.getByTestId("crew-column").getByTestId("job-line")).toHaveCount(2);
+    await expect(dana.getByTestId("crew-column").getByTestId("job-line").first()).toContainText("Landed in your folder.");
     await expect(dana.getByTestId("crew-column")).toContainText("nobody working");
     expect(await fits(dana)).toBe(true);
     await shot(dana, "08-phone-crew");

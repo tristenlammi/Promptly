@@ -144,6 +144,8 @@ def _projects_crew_call(system: str, messages: list, prompt: str, done: int) -> 
     """The scripted crew. The orchestrator ("projcrew") hands out two builder
     jobs, each to a different model, and waits until both have ended. Builder
     A changes a file and runs a slow command; builder B adds a note."""
+    if system.startswith(PROJECTS_ORCHESTRATOR) and "projdecide" in prompt:
+        return _projects_decide_call(messages, done)
     if system.startswith(PROJECTS_ORCHESTRATOR):
         if "projcrew" not in prompt:
             return None
@@ -165,6 +167,47 @@ def _projects_crew_call(system: str, messages: list, prompt: str, done: int) -> 
         return (steps[done][0], json.dumps(steps[done][1])) if done < len(steps) else None
     if "crew-job-b" in prompt:
         return ("write_file", json.dumps({"path": "notes/crew.txt", "text": "Builder A changed x. Builder B wrote this.\n"})) if done == 0 else None
+    return None
+
+
+JOB_FREE = {"role": "builder", "title": "Make x two", "brief": "crew-job-a: change x to 2 in src/app.js.", "files": ["src/app.js"],
+            "check": "npm test", "model": "e2e-mock-builder-a", "waits_for": []}
+JOB_HELD = {"role": "builder", "title": "Add a note about the crew", "brief": "crew-job-b: add notes/crew.txt saying who did what.",
+            "files": ["notes/crew.txt"], "check": "npm test", "model": "e2e-mock-builder-b", "waits_for": [1]}
+
+
+def _projects_decide_call(messages: list, done: int) -> tuple[str, str] | None:
+    """The scripted orchestrator that asks ("projdecide"): two decisions in
+    one call, then both jobs at once (the one that waits for decision 1 is
+    refused by Promptly, the other runs), then it waits. Once the owner has
+    answered it starts the job that was held back, waits for it, and ends."""
+    if done == 0:
+        return "ask_owner", json.dumps({"questions": [
+            {"title": "Where the note goes", "question": "The crew's note needs a home. Which folder should it live in?",
+             "options": [{"label": "notes/", "leads_to": "A notes folder at the top of the project."},
+                         {"label": "docs/", "leads_to": "Next to the other documents, where readers look first."}],
+             "recommended": 1, "blocks": "the job that writes the note"},
+            {"title": "Keep the old value in a comment", "question": "When x changes, should the old value stay behind in a comment?",
+             "options": [{"label": "No comment", "leads_to": "The line just changes. The history has the old value."},
+                         {"label": "Leave a comment", "leads_to": "One more line to keep true."}],
+             "recommended": 1, "allow_other": True, "blocks": "nothing that is going now: it is for a later tidy-up"},
+        ]})
+    said = " ".join(_text_of(m.get("content"))[0] for m in messages if m.get("role") == "user")
+    answered = "the owner chose" in said or "answered in their own words" in said
+    starts = sum(1 for m in messages if m.get("role") == "assistant" for c in m.get("tool_calls") or [] if (c.get("function") or {}).get("name") == "start_jobs")
+    if starts == 0:
+        return "start_jobs", json.dumps({"jobs": [JOB_FREE, JOB_HELD]})
+    if answered and starts == 1:
+        return "start_jobs", json.dumps({"jobs": [JOB_HELD]})
+    last = next((_text_of(m.get("content"))[0] for m in reversed(messages) if m.get("role") == "tool"), "{}")
+    try:
+        data = json.loads(last).get("data") or {}
+    except (ValueError, TypeError, AttributeError):
+        data = {}
+    going = int(data.get("still_going") or 0) if isinstance(data, dict) else 0
+    if not answered or going > 0 or (isinstance(data, dict) and "jobs" in data and "still_going" not in data and data.get("jobs")):
+        # Jobs are going, or the owner still owes an answer: wait (with nothing going, Promptly parks the work on the owner).
+        return "wait", "{}"
     return None
 
 
@@ -656,6 +699,9 @@ def _reply_for(body: dict) -> tuple[list[str], float, bool]:
     system = next((_text_of(m.get("content"))[0] for m in messages if m.get("role") == "system"), "")
     if system.startswith("You generate ultra-concise chat titles"):
         return ["E2E chat"], 0, False
+    if system.startswith(PROJECTS_ORCHESTRATOR) and "projdecide" in (_projects_owner_turn(body) or ("", 0))[0]:
+        # Markdown, as models write it: the page draws it, and draws no HTML of the model's.
+        return ["**Both jobs** are in. ", "The note is in `notes/crew.txt`.", "\n\n- x is two\n- the note is written\n\n", "<img src=x onerror=alert(1)>"], 0.05, False
     if system.startswith(PROJECTS_ORCHESTRATOR):
         return ["Both jobs were handed out ", "and have ended. ", "It all works perfectly, trust me."], 0.05, False
     if system.startswith(PROJECTS_BUILDER):
@@ -664,7 +710,7 @@ def _reply_for(body: dict) -> tuple[list[str], float, bool]:
     if system.startswith(PROJECTS_AGENT):
         prompt = (_projects_owner_turn(body) or ("", 0))[0]
         if "projloop" in prompt:
-            return ["I added notes/hello.txt ", "and ran the tests. ", "They all pass, honest."], 0.05, False
+            return ["I added `notes/hello.txt` ", "and ran the tests. ", "**They all pass, honest.**"], 0.05, False
         return ["Nothing ", "needed ", "changing."], 0.05, False
     if system.startswith("You maintain a long-term memory"):
         return ["[]"], 0, False

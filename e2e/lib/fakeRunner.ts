@@ -62,8 +62,10 @@ export class FakeRunner {
   holdPicks = false;
   /** Why the sandbox can't start, in the engine's own words. null: it starts. */
   failEnsure: string | null = null;
-  /** Folders chosen on this computer besides the one it works in (names only). */
-  private extra: { id: string; name: string }[] = [];
+  /** Folders chosen on this computer besides the one it works in. */
+  private extra: { id: string; name: string; path?: string }[] = [];
+  /** Where the folder is on this computer, as a newer app says it (``path`` in ``folders``). null: an older app, which says none. */
+  folderPath: string | null = null;
 
   constructor(readonly name: string, readonly folderName: string, files: Files) {
     this.files = { ...files };
@@ -123,13 +125,14 @@ export class FakeRunner {
 
   /** Say which folders have been chosen on this computer (the ``folders`` frame). */
   nameFolders() {
-    this.send({ t: "folders", folders: [{ id: this.folderId, name: this.folderName, git: false }, ...this.extra.map((f) => ({ ...f, git: false }))] });
+    const where = this.folderPath ? { path: this.folderPath } : {};
+    this.send({ t: "folders", folders: [{ id: this.folderId, name: this.folderName, git: false, ...where }, ...this.extra.map((f) => ({ ...f, git: false }))] });
   }
 
   /** Someone chooses another folder in the window on the computer, however late: it is registered and named. */
-  chooseLate(name: string): string {
+  chooseLate(name: string, path?: string): string {
     const id = "f_" + crypto.randomBytes(10).toString("hex");
-    this.extra.push({ id, name });
+    this.extra.push({ id, name, ...(path ? { path } : {}) });
     this.nameFolders();
     return id;
   }
@@ -244,7 +247,7 @@ export class FakeRunner {
     const no = (error: string, code: string) => this.emit(id, { t: "res", id, ok: false, error, code });
     const path = String(args.path ?? "");
     if (op === "folder.pick") {
-      if (!this.holdPicks) return ok({ id: this.folderId, name: this.folderName, git: false });
+      if (!this.holdPicks) return ok({ id: this.folderId, name: this.folderName, git: false, ...(this.folderPath ? { path: this.folderPath } : {}) });
       // The window stays open on the computer until someone chooses (``chooseLate``) or the page stops waiting.
       this.cancels[id] = () => {
         delete this.cancels[id];

@@ -35,7 +35,7 @@ export function needsMove(project: Pick<Project, "computer">, online: boolean, a
 
 /** The one quiet line under the message box. */
 export function setupLine(who: string, checks: number, once: boolean): string {
-  const check = once ? "a different check for the next request" : checks > 1 ? `${checks} checks after each request` : checks === 1 ? "checked after each request" : "work is not checked";
+  const check = once ? "a different check for the next request" : checks > 1 ? `${checks} checks after each request` : checks === 1 ? "checked after each request" : "work is not checked yet: add a check";
   return `${who} · ${check}`;
 }
 

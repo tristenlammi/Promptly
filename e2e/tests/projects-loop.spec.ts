@@ -43,6 +43,8 @@ const call = (page: Page, auth: string, method: "GET" | "POST" | "PATCH" | "PUT"
   page.request.fetch(`/api${url}`, { method, headers: { Authorization: auth }, data });
 
 const MODEL = "e2e-mock-tools";
+// Where the stand-in computer says its folder is (text for the owner; nothing is addressed by it).
+const FOLDER_PATH = "C:\Users\dana\Documents\Work\Clients\Acme\Websites\shop-site";
 
 test("an admin works in a project: budget, live steps, the check, changes, stop, away, rewind, phone, steering, stuck, secrets", async ({ dana, alice }) => {
   test.setTimeout(360_000);
@@ -60,6 +62,7 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     "package.json": JSON.stringify({ name: "shop-site", scripts: { test: "vitest run", lint: "eslint ." } }),
     ".env": `SHOP_NAME=shop\nAPI_KEY=${SECRET}\n`,
   });
+  pc.folderPath = FOLDER_PATH;
   pc.commands["npm run slow"] = { out: ["painting...\n"], exit: 0, hold: true };
   pc.commands["npm run broken"] = { out: ["boom: cannot find module\n"], exit: 1 };
   pc.commands["npm test"] = { out: ["> test\n", "3 passed\n"], exit: 0 };
@@ -121,6 +124,10 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     // A folder chosen on that computer earlier is offered, and is used without the window.
     const knownFolders = dana.getByTestId("known-folders");
     await expect(knownFolders).toContainText(`Or use a folder already chosen on ${pc.name}:`);
+    // Each is shown with where it is on that computer, when the computer said so (a late one from an older app: its name only).
+    await expect(knownFolders.getByRole("button", { name: "shop-site" }).getByTestId("known-path")).toContainText("shop-site");
+    await expect(knownFolders.getByRole("button", { name: "shop-site" })).toHaveAttribute("title", FOLDER_PATH);
+    await expect(knownFolders.getByRole("button", { name: "late-site" }).getByTestId("known-path")).toHaveCount(0);
     await shot(dana, "00b-folders-already-chosen");
     await knownFolders.getByRole("button", { name: "shop-site" }).click();
     await expect(chooser.getByText("shop-site", { exact: true }).first()).toBeVisible();
@@ -141,14 +148,35 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(dana.getByText("Ask for something to be done in shop-site")).toBeVisible();
 
     // No check yet: ones found in the folder's own files are offered. One tap saves one; nothing was set before that.
-    const offered = dana.getByTestId("check-suggestions");
-    await expect(offered).toContainText("Add a check?");
+    // Under the message box there is one quiet line; the settings are behind it (and behind the gear).
+    await expect(dana.getByTestId("setup-line")).toContainText("E2E Mock Tools · work is not checked yet: add a check");
+    await expect(dana.getByTestId("project-settings")).toHaveCount(0);
+    await expect(dana.getByText("Move to another computer")).toHaveCount(0);
+    await dana.getByTestId("setup-line").click();
+    const settings = dana.getByTestId("project-settings");
+    await expect(settings).toContainText("How Promptly checks the work");
+    await expect(settings).toContainText("After each request, Promptly runs these commands itself, for example your tests.");
+    await expect(settings).not.toContainText("Check commands");
+    await expect(settings).not.toContainText("Move to another computer"); // behind Advanced: nobody needs it today
+    const offered = settings.getByTestId("check-suggestions");
+    await expect(offered).toContainText("Found in this project. Tap one to use it:");
     await expect(offered.getByRole("button", { name: "npm run lint" })).toBeVisible();
     expect((await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).check_commands).toEqual([]);
     await shot(dana, "01-empty-project-check-offered");
     await offered.getByRole("button", { name: "npm test" }).click();
-    await expect(dana.getByRole("button", { name: /E2E Mock Tools · check set/ })).toBeVisible();
     await expect(dana.getByTestId("check-suggestions")).toHaveCount(0);
+    await expect(settings.locator("#proj-check")).toHaveValue("npm test");
+    // Where the project lives is said in the settings too, as the computer told it.
+    await expect(settings.getByTestId("setup-computer").getByTestId("folder-path")).toHaveAttribute("title", FOLDER_PATH);
+    await shot(dana, "01b-project-settings");
+    await dana.keyboard.press("Escape");
+    await expect(dana.getByTestId("setup-line")).toContainText("E2E Mock Tools · checked after each request");
+    // The title area says which folder this is: the full path on that computer (text, never a link), and it can be copied.
+    const where = dana.getByTestId("folder-where").first();
+    await expect(where.getByTestId("folder-path")).toHaveAttribute("title", FOLDER_PATH);
+    await expect(where).toContainText(`on ${pc.name}`);
+    await expect(where.getByTestId("folder-copy")).toBeVisible();
+    await expect(where.locator("a")).toHaveCount(0);
     expect((await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).check_commands).toEqual(["npm test"]);
     expect(pc.asked.filter((m) => m.op === "view.file").map((m) => m.args?.path)).toEqual(["package.json"]);
 
@@ -165,9 +193,14 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
 
     // It carries on: each step shows, the command's output shows, and Promptly runs the check itself.
     const first = dana.getByTestId("turn").first();
+    await expect(first.getByTestId("summary")).toHaveAttribute("data-state", "checked", { timeout: 30_000 });
+    // The conversation stays a conversation: the step-by-step log is one line, and it opens.
+    await expect(first.getByTestId("step")).toHaveCount(0);
+    await expect(first.getByTestId("steps-toggle")).toContainText(/\d+ steps · 1 look, 1 change, 1 command, 1 check/);
+    await shot(dana, "chat-01-steps-folded");
+    await first.getByTestId("steps-toggle").click();
     await expect(first.getByText("Read README.md")).toBeVisible();
     await expect(first.getByText("Wrote notes/hello.txt")).toBeVisible();
-    await expect(first.getByTestId("summary")).toHaveAttribute("data-state", "checked", { timeout: 30_000 });
     await expect(first).toHaveAttribute("data-status", "done");
     await expect(first.getByTestId("summary")).toContainText("Checked: the check passed");
     await expect(first.getByTestId("summary")).toContainText("Check, run by Promptly: npm test · exit code 0");
@@ -176,6 +209,10 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     // The model's own claim is shown apart, labelled as its own words.
     await expect(first.getByTestId("closing-words")).toContainText("its own words, not checked");
     await expect(first.getByTestId("closing-words")).toContainText("They all pass, honest.");
+    // What the AI wrote is drawn as markdown: bold is bold and code is code, not asterisks and backticks.
+    await expect(first.getByTestId("closing-words").locator("strong")).toHaveText("They all pass, honest.");
+    await expect(first.getByTestId("closing-words").locator("code")).toHaveText("notes/hello.txt");
+    await expect(first.getByTestId("closing-words")).not.toContainText("**");
     await expect(dana.getByTestId("budget-meter")).toContainText("of $5.00 used");
     expect(pc.files["notes/hello.txt"]).toBe("hello from the agent\n");
     // The check was the server's own request, after the agent's last step.
@@ -295,13 +332,19 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(fourth).toHaveAttribute("data-status", "stopped", { timeout: 20_000 });
 
     // A check for this request only, and a file with a secret in it: the value is hidden on the page and from the model.
-    await dana.getByRole("button", { name: "A different check for this request" }).click();
+    await dana.getByTestId("open-settings").click();
+    await dana.getByRole("button", { name: "Use a different check for the next request only" }).click();
     await dana.locator("#proj-check-once").fill("npm run check");
+    await dana.keyboard.press("Escape");
+    await expect(dana.getByTestId("setup-line")).toContainText("a different check for the next request");
     await box.fill("projsecret: read the settings");
     await dana.getByRole("button", { name: "Send" }).click();
     const fifth = dana.getByTestId("turn").nth(4);
-    await expect(fifth.getByTestId("masked").first()).toContainText("1 value that looked like a secret was hidden here, from the AI too.", { timeout: 30_000 });
     await expect(fifth).toHaveAttribute("data-status", "done", { timeout: 30_000 });
+    // Said on the folded line too, and in full once it is opened.
+    await expect(fifth.getByTestId("steps-toggle")).toContainText("1 value that looked like a secret hidden");
+    await fifth.getByTestId("steps-toggle").click();
+    await expect(fifth.getByTestId("masked").first()).toContainText("1 value that looked like a secret was hidden here, from the AI too.");
     await expect(fifth.getByTestId("summary")).toContainText("Check, run by Promptly: npm run check · exit code 0");
     const all = ((await (await call(dana, auth, "GET", `/projects/${projectId}/history`)).json()).turns ?? []) as { id: string; prompt: string }[];
     const secretTurn = await (await call(dana, auth, "GET", `/projects/turns/${all.find((t) => t.prompt.includes("projsecret"))!.id}`)).text();
@@ -347,8 +390,10 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     const secondId = await pc2.collect(again);
     await pc2.up();
     try {
-      await dana.getByRole("button", { name: /E2E Mock Tools · check set/ }).click();
-      await dana.getByTestId("open-move").click();
+      // Moving is not in the everyday view: it is in Project settings, behind Advanced.
+      await dana.getByTestId("setup-line").click();
+      await dana.getByTestId("project-settings").getByTestId("advanced").click();
+      await dana.getByTestId("project-settings").getByTestId("open-move").click();
       const move = dana.getByTestId("move-project");
       await expect(move).toContainText("The conversations, the budget and what was spent stay as they are.");
       await move.locator("#move-computer").selectOption({ label: `${pc2.name} (connected)` });
