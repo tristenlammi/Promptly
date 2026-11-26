@@ -106,6 +106,19 @@ describe("what the Preview tab shows", () => {
     expect(html).not.toContain('data-testid="preview-note"');
   });
 
+  it("keeps no frame while the pane is off screen, and draws it afresh when shown again", () => {
+    const hidden = draw(view({ computer_online: true, preview: APP, ports: [] }, { hidden: true }));
+    expect(hidden).not.toContain("<iframe");
+    expect(hidden).toContain('data-testid="preview-hidden"');
+    // Its controls stay: only the running app is let go of.
+    expect(hidden).toContain('data-testid="preview-stop"');
+    const own = draw(view({ computer_online: true, preview: APP, ports: [] }, { hidden: true, address: { mode: "own" }, frameSrc: "http://pvx.localhost/__promptly/frame#t=x" }));
+    expect(own).not.toContain("<iframe");
+    const shown = draw(view({ computer_online: true, preview: APP, ports: [] }));
+    expect(shown).toContain("<iframe");
+    expect(shown).not.toContain('data-testid="preview-hidden"');
+  });
+
   it("says in plain words when there is nothing to see yet, or no longer", () => {
     expect(words(view({ computer_online: true, preview: { ...APP, listening: false }, ports: [] }))).toContain("Nothing is answering on port 5173 yet. The page shows by itself as soon as the app is up.");
     expect(words(view({ computer_online: true, preview: { ...APP, running: false, exit: 1 }, ports: [] }))).toContain("The app has stopped (exit 1). Ask for it to be started again.");

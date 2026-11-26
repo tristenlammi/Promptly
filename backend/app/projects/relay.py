@@ -94,6 +94,12 @@ MAX_ERROR_CHARS = 1000
 # Wrong-credential hellos from one address before it's turned away for a while.
 MAX_BAD_HELLOS = 10
 BAD_WINDOW_S = 600.0
+# Addresses whose wrong hellos are counted at once. Past this, the stale ones go
+# first, then those furthest from being turned away: never everyone's count at once.
+MAX_BAD_ADDRESSES = 5000
+# A request whose caller stopped waiting (it was cancelled) is told to stop at
+# the computer, and given up on here if no answer comes in this long.
+ABANDONED_S = 30.0
 
 CLOSE_TOO_BIG = 1009
 CLOSE_BAD = 4401
@@ -241,16 +247,40 @@ class Call:
     # line was down the first time.
     cancelled: bool = False
     grace: asyncio.TimerHandle | None = None
+    # Set when the caller stopped waiting: settles the call if the computer never answers.
+    abandoned: asyncio.TimerHandle | None = None
 
     async def result(self, timeout: float = CALL_S) -> Any:
         """Its answer. Raises :class:`RunnerSaidNo`, :class:`RunnerOffline`
-        or, when it takes too long, :class:`RunnerTimeout` (and cancels it)."""
+        or, when it takes too long, :class:`RunnerTimeout` (and cancels it).
+
+        A caller that is cancelled while it waits (a page that went, a run
+        that stopped) does not leave the request behind: the computer is told
+        to stop it, and it is given up on here if no answer comes soon."""
         try:
             return await asyncio.wait_for(asyncio.shield(self.fut), timeout=timeout)
         except asyncio.TimeoutError as e:
             await self.cancel()
             _settle(self, exc=RunnerTimeout())
             raise RunnerTimeout() from e
+        except asyncio.CancelledError:
+            self.abandon()
+            raise
+
+    def abandon(self) -> None:
+        """Nobody waits for this any more: ask the computer to stop it, and
+        settle it after :data:`ABANDONED_S` if it never answers. Whoever still
+        holds the future (a run waiting for its "cancelled") still gets the
+        computer's own answer when that comes first."""
+        if self.fut.done() or self.abandoned is not None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self.abandoned = loop.call_later(ABANDONED_S, _give_up, self)
+        if not self.cancelled:
+            spawn(self.cancel(), name=f"proj-cancel-{self.id}")
 
     async def output(self) -> AsyncIterator[tuple[int, str, str]]:
         """``(seq, "o" | "e", text)`` as it arrives, until the request ends."""
@@ -297,6 +327,8 @@ class Link:
     # It answered ``unknown_op`` to a put: too old to take a file in pieces (until it dials in again).
     no_puts: bool = False
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Set once this line is over and everything about its end is written down.
+    ended: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def send(self, msg: dict[str, Any]) -> None:
         raw = json.dumps(msg, separators=(",", ":"))
@@ -314,6 +346,11 @@ _recent: dict[uuid.UUID, dict[str, None]] = {}
 _bad: dict[str, list[float]] = {}
 # When each computer's line last dropped (gone from here once it is back).
 _gone: dict[uuid.UUID, datetime] = {}
+# What a ``folders`` message sets going (keeping folder paths, waking the work
+# that waited for the computer): at most one at a time per computer. A message
+# that comes while it is going leaves its paths here and it goes round again.
+_after_folders: dict[uuid.UUID, dict[str, Any]] = {}
+_after_folders_tasks: dict[uuid.UUID, asyncio.Task] = {}
 
 
 def reset() -> None:
@@ -322,6 +359,12 @@ def reset() -> None:
         for call in calls.values():
             if call.grace is not None:
                 call.grace.cancel()
+            if call.abandoned is not None:
+                call.abandoned.cancel()
+    for task in list(_after_folders_tasks.values()):
+        task.cancel()
+    _after_folders.clear()
+    _after_folders_tasks.clear()
     _links.clear()
     _calls.clear()
     _recent.clear()
@@ -387,9 +430,38 @@ def docker_hint(engine: Any) -> dict[str, Any] | None:
 
 
 def forget_project(project_id: uuid.UUID) -> None:
-    """A project moved to another computer: no line may speak for it from memory."""
+    """A project moved to another computer (or was deleted): no line may speak for it from memory."""
     for live in _links.values():
         live.projects.discard(project_id)
+
+
+async def forget_runner(runner_id: uuid.UUID) -> None:
+    """A computer was removed: its line is closed and nothing of it is kept
+    here (its requests are given up on at once, not after the usual wait for
+    it to dial back in, since it never will)."""
+    live = _links.get(runner_id)
+    await drop(runner_id)
+    if live is not None:
+        try:
+            await asyncio.wait_for(live.ended.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            pass
+    for call in list(_calls.get(runner_id, {}).values()):
+        _settle(call, exc=RunnerOffline())
+    _calls.pop(runner_id, None)
+    _recent.pop(runner_id, None)
+    _gone.pop(runner_id, None)
+    _after_folders.pop(runner_id, None)
+    task = _after_folders_tasks.pop(runner_id, None)
+    if task is not None:
+        task.cancel()
+
+
+async def close_all(code: int = 1001) -> None:
+    """Server shutdown: every computer's line is closed (each dials back in to
+    the next server by itself)."""
+    for runner_id in list(_links):
+        await drop(runner_id, code)
 
 
 def remember_folder(runner_id: uuid.UUID, found: dict[str, Any]) -> None:
@@ -405,10 +477,18 @@ def in_flight(runner_id: uuid.UUID) -> int:
 # ------------------------------------------------------------------ the server's side
 
 
+def _give_up(call: Call) -> None:
+    call.abandoned = None
+    _settle(call, exc=RunnerTimeout())
+
+
 def _settle(call: Call, *, result: Any = None, exc: Exception | None = None) -> None:
     if call.grace is not None:
         call.grace.cancel()
         call.grace = None
+    if call.abandoned is not None:
+        call.abandoned.cancel()
+        call.abandoned = None
     mine = _calls.get(call.runner_id)
     if mine is not None:
         mine.pop(call.id, None)
@@ -528,16 +608,39 @@ async def drop_all() -> None:
 # ------------------------------------------------------------------ the runner's side
 
 
+def _fresh_bad(ip: str, now: float) -> list[float]:
+    """This address's wrong hellos still in the window. An address with none is not kept."""
+    hits = [t for t in _bad.get(ip, ()) if now - t < BAD_WINDOW_S]
+    if hits:
+        _bad[ip] = hits
+    else:
+        _bad.pop(ip, None)
+    return hits
+
+
 def _too_many_bad(ip: str, now: float) -> bool:
-    hits = [t for t in _bad.get(ip, []) if now - t < BAD_WINDOW_S]
-    _bad[ip] = hits
-    return len(hits) >= MAX_BAD_HELLOS
+    return len(_fresh_bad(ip, now)) >= MAX_BAD_HELLOS
 
 
 def _note_bad(ip: str, now: float) -> None:
     _bad.setdefault(ip, []).append(now)
-    if len(_bad) > 5000:
-        _bad.clear()
+    if len(_bad) > MAX_BAD_ADDRESSES:
+        _prune_bad(now)
+
+
+def _prune_bad(now: float) -> None:
+    """Too many addresses counted: those with nothing left in the window go,
+    then (still too many) the ones furthest from being turned away, oldest
+    first. An address that is turned away right now is never let off by a
+    flood of others."""
+    for ip in list(_bad):
+        _fresh_bad(ip, now)
+    over = len(_bad) - MAX_BAD_ADDRESSES * 9 // 10
+    if over <= 0:
+        return
+    light = sorted((ip for ip, hits in _bad.items() if len(hits) < MAX_BAD_HELLOS), key=lambda ip: (len(_bad[ip]), _bad[ip][-1]))
+    for ip in light[:over]:
+        _bad.pop(ip, None)
 
 
 def _caller(ws: WebSocket) -> str:
@@ -775,8 +878,51 @@ async def serve(ws: WebSocket) -> None:
             _line_gone(live)
             _gone[runner_id] = datetime.now(timezone.utc)
             events.publish(user_id, {"type": "runner", "runner": str(runner_id), "online": False, "since": _gone[runner_id].isoformat()})
-        await _save(live)
-        await _close(ws, code)
+        try:
+            await _save(live)
+            await _close(ws, code)
+        finally:
+            live.ended.set()
+
+
+def _folders_said(live: Link, paths: dict[str, str]) -> None:
+    """After a ``folders`` message: at most one round of that work per
+    computer in flight. One that comes while it is going only says "again",
+    leaving its paths, and the round is done once more after this one."""
+    job = _after_folders.get(live.runner_id)
+    if job is not None:
+        job.update(paths=paths, user=live.user_id, again=True)
+        return
+    _after_folders[live.runner_id] = {"paths": paths, "user": live.user_id, "again": False}
+    task = spawn(_after_folders_loop(live.runner_id), name=f"proj-folders-{live.runner_id}")
+    if task is None:
+        _after_folders.pop(live.runner_id, None)
+    else:
+        _after_folders_tasks[live.runner_id] = task
+
+
+async def _after_folders_loop(runner_id: uuid.UUID) -> None:
+    from . import engine
+
+    try:
+        while True:
+            job = _after_folders.get(runner_id)
+            if job is None:
+                return
+            job["again"] = False
+            paths, user_id = job["paths"], job["user"]
+            if paths:
+                await _note_paths(runner_id, user_id, paths)
+            try:
+                await engine.wake(runner_id, user_id)
+            except Exception:  # noqa: BLE001 - never drop the line over this
+                logger.exception("waking runs for runner %s failed", runner_id)
+            if not job["again"]:
+                return
+    finally:
+        if _after_folders_tasks.get(runner_id) is asyncio.current_task():
+            _after_folders_tasks.pop(runner_id, None)
+            _after_folders.pop(runner_id, None)
 
 
 async def _ping(live: Link) -> None:
@@ -827,16 +973,9 @@ async def _from_runner(live: Link, msg: dict[str, Any]) -> None:
         live.folders = found
         live.told = True
         paths = {fid: f["path"] for fid, f in found.items() if f.get("path")}
-        if paths:
-            spawn(_note_paths(live.runner_id, live.user_id, paths), name=f"proj-paths-{live.runner_id}")
         events.publish(live.user_id, {"type": "folders", "runner": str(live.runner_id)})
-        # It has said what it holds: work that was waiting for this computer carries on.
-        try:
-            from . import engine
-
-            engine.runner_back(live.runner_id, live.user_id)
-        except Exception:  # noqa: BLE001 - never drop the line over this
-            logger.exception("waking runs for runner %s failed", live.runner_id)
+        # It has said what it holds: its folders' paths are kept, and work that was waiting for this computer carries on.
+        _folders_said(live, paths)
     elif t == "evt":
         kind = msg.get("kind")
         try:

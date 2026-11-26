@@ -7,9 +7,10 @@ reachable from an admin route. File names and contents are never logged.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,22 +62,42 @@ async def get_attachment(attachment_id: str, user: User = Depends(require_projec
 
 
 @router.get("/attachments/{attachment_id}/content")
-async def attachment_content(attachment_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> FileResponse:
-    """The file itself, for its owner (a picture's thumbnail on the message). Never drawn as a page: it is sent as a download unless it is a picture."""
+async def attachment_content(
+    attachment_id: str, w: int | None = Query(default=None), user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
+) -> FileResponse:
+    """The file itself, for its owner. Never drawn as a page: it is sent as a
+    download unless it is a picture. ``w``: a picture's small copy that wide
+    (one of ``attach.THUMB_WIDTHS``), which is what a message draws."""
     from app.files.storage import absolute_path
 
     row = await my_attachment(db, user, attachment_id)
+    stored, kind, mime, filename = row.storage_path, row.kind, row.mime, row.filename
+    await db.close()
+    picture = kind == "image" and mime != "image/svg+xml"
+    if w is not None:
+        if w not in attach.THUMB_WIDTHS or not picture:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+        try:
+            small = await asyncio.to_thread(attach.make_thumb, stored, w)
+        except ValueError as e:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND) from e
+        if small is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+        return FileResponse(
+            absolute_path(small),
+            media_type="image/webp",
+            headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "private, max-age=3600"},
+        )
     try:
-        path = absolute_path(row.storage_path)
+        path = absolute_path(stored)
     except ValueError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND) from e
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
-    picture = row.kind == "image" and row.mime != "image/svg+xml"
     return FileResponse(
         path,
-        media_type=row.mime if picture else "application/octet-stream",
-        filename=row.filename,
+        media_type=mime if picture else "application/octet-stream",
+        filename=filename,
         content_disposition_type="inline" if picture else "attachment",
         headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "private, max-age=3600"},
     )

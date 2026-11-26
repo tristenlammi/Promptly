@@ -19,7 +19,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 
 import type { Ask, AskAnswer, Attached, ChangedFile, CheckSuggestion, Gate, History, Memory, Step, TreeEntry, Turn, TurnSummary } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
@@ -466,7 +466,7 @@ export function SummaryCard({
 
 // ------------------------------------------------------------------ one prompt
 
-export function TurnView({
+export const TurnView = memo(function TurnView({
   turn,
   steps,
   output,
@@ -530,8 +530,9 @@ export function TurnView({
   onRaise: (gate: Gate, micros: number) => void;
   onOpenChange?: (path: string) => void;
 }) {
-  const all = activity(steps, turn, puts);
-  const putting = openPuts(steps, turn, puts);
+  // Worked out again only when this prompt's steps (or its files on their way) change.
+  const all = useMemo(() => activity(steps, turn, puts), [steps, turn, puts]);
+  const putting = useMemo(() => openPuts(steps, turn, puts), [steps, turn, puts]);
   const ended = turn.status === "done" || turn.status === "stopped" || turn.status === "failed";
   const running = turn.status === "running";
   // Why it paused, in the run's own words (written by code on the server): shown in the box with the buttons, not twice.
@@ -635,7 +636,7 @@ export function TurnView({
       )}
     </article>
   );
-}
+});
 
 // ------------------------------------------------------------------ a file's differences
 

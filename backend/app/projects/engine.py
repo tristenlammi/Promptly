@@ -421,6 +421,38 @@ async def stop_project(project_id: uuid.UUID) -> None:
                 pass
 
 
+async def shutdown(seconds: float = 10.0) -> None:
+    """Server shutdown, bounded by about ``seconds`` per stage. Prompts and
+    their agents are cancelled where they are (each is marked interrupted at
+    the next start and carries on when its computer connects), the sweepers
+    stop, preview sockets and the computers' lines are closed, and usage
+    being written down in the background is waited for, so none of it is lost."""
+    from app.billing import ledger
+
+    from . import asks, crew, preview, relay
+
+    for step in (asks.stop_sweeper, preview.stop_sweeper):
+        try:
+            await asyncio.wait_for(step(), timeout=seconds)
+        except Exception:  # noqa: BLE001 - never block shutdown
+            logger.exception("stopping a projects sweeper failed")
+    tasks = [r.task for r in _runs.values() if r.task is not None and not r.task.done()] + crew.all_tasks()
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.wait(tasks, timeout=seconds)
+    # Every preview's key stops, and with it every socket of one.
+    preview.forget_all()
+    try:
+        await asyncio.wait_for(relay.close_all(), timeout=seconds)
+    except Exception:  # noqa: BLE001
+        logger.exception("closing the computers' lines failed")
+    try:
+        await asyncio.wait_for(ledger.drain(), timeout=seconds)
+    except Exception:  # noqa: BLE001
+        logger.exception("usage still being written down at shutdown was not all saved")
+
+
 async def recover_interrupted() -> int:
     """Server start: nothing can be running, so whatever says it is was cut
     off. Marked ``interrupted``; each carries on when its computer is next
@@ -439,10 +471,11 @@ async def recover_interrupted() -> int:
 
 def runner_back(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
     """A computer is connected again: carry on what was waiting for it."""
-    spawn(_wake(runner_id, user_id), name=f"proj-wake-{runner_id}")
+    spawn(wake(runner_id, user_id), name=f"proj-wake-{runner_id}")
 
 
-async def _wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
+async def wake(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Carry on what was waiting for this computer (it has named its folders). Never raises."""
     from app.database import SessionLocal
 
     try:
@@ -726,6 +759,14 @@ def put_gate(project_id: uuid.UUID) -> asyncio.Lock:
     if gate is None:
         gate = _put_gates[project_id] = asyncio.Lock()
     return gate
+
+
+def forget_project(project_id: uuid.UUID) -> None:
+    """A project was deleted: what this process kept for it goes (a gate that
+    is held right now stays until whoever holds it is done with it)."""
+    gate = _put_gates.get(project_id)
+    if gate is not None and not gate.locked():
+        _put_gates.pop(project_id, None)
 
 
 def _clean_words(text: Any) -> str:
@@ -1980,7 +2021,10 @@ __all__ = [
     "TooMany",
     "UNFINISHED",
     "add_message",
+    "forget_project",
     "new_turn_row",
+    "shutdown",
+    "wake",
     "live",
     "recover_interrupted",
     "resume_waiting",

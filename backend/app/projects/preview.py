@@ -56,6 +56,8 @@ from starlette.requests import Request
 from starlette.responses import Response, StreamingResponse
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from app.background import spawn
+
 from . import events, preview_ws, relay, scrub
 
 logger = logging.getLogger("promptly.projects.preview")
@@ -83,6 +85,8 @@ READ_WAIT_MS = 15_000
 MAX_RESPONSE_S = 30 * 60.0
 OPEN_WAIT_S = 20
 MAX_PREVIEWS = 200
+# How often previews that ran out are looked for (and their apps stopped on the computer).
+SWEEP_S = 300.0
 
 # What every answer from the preview route says, whatever the app said.
 SANDBOX = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-pointer-lock"
@@ -157,6 +161,8 @@ class Preview:
     label: str = ""
     tickets: dict[str, float] = field(default_factory=dict)
     sessions: dict[str, Any] = field(default_factory=dict)
+    # Set when this server lets go of it (stopped, replaced, run out): its live sockets end with it.
+    closed: asyncio.Event = field(default_factory=asyncio.Event)
 
     @property
     def base(self) -> str:
@@ -166,13 +172,19 @@ class Preview:
 _by_project: dict[uuid.UUID, Preview] = {}
 _by_key: dict[str, Preview] = {}
 _by_label: dict[str, Preview] = {}
+# Previews that ran out here, whose app may still be running on the computer:
+# the sweeper tells the computer to stop it. One per project at most.
+_stale: dict[uuid.UUID, Preview] = {}
 
 
 def reset() -> None:
     """Tests."""
+    for pv in _by_project.values():
+        pv.closed.set()
     _by_project.clear()
     _by_key.clear()
     _by_label.clear()
+    _stale.clear()
 
 
 def _digest(key: str) -> str:
@@ -205,7 +217,7 @@ def find_label(label: str) -> Preview | None:
     if pv is None:
         return None
     if _expired(pv):
-        forget(pv.project_id)
+        _expire(pv)
         return None
     return pv
 
@@ -213,7 +225,7 @@ def find_label(label: str) -> Preview | None:
 def of_project(project_id: uuid.UUID) -> Preview | None:
     pv = _by_project.get(project_id)
     if pv is not None and _expired(pv):
-        forget(project_id)
+        _expire(pv)
         return None
     return pv
 
@@ -221,6 +233,16 @@ def of_project(project_id: uuid.UUID) -> Preview | None:
 def _expired(pv: Preview) -> bool:
     now = time.monotonic()
     return now - pv.used > IDLE_S or now - pv.born > MAX_AGE_S
+
+
+def _expire(pv: Preview) -> None:
+    """It ran out: its key stops working now, and the sweeper stops its app on the computer."""
+    if _by_project.get(pv.project_id) is pv:
+        forget(pv.project_id)
+    else:
+        pv.closed.set()
+    if pv.project_id in _stale or len(_stale) < MAX_PREVIEWS:
+        _stale[pv.project_id] = pv
 
 
 def find(key: str) -> Preview | None:
@@ -232,7 +254,7 @@ def find(key: str) -> Preview | None:
     if pv is None or not secrets.compare_digest(pv.key, key):
         return None
     if _expired(pv):
-        forget(pv.project_id)
+        _expire(pv)
         return None
     return pv
 
@@ -284,8 +306,65 @@ def forget(project_id: uuid.UUID) -> Preview | None:
         _by_label.pop(pv.label, None)
         pv.tickets.clear()
         pv.sessions.clear()
+        # Its sockets close now, whoever holds them.
+        pv.closed.set()
         events.publish(pv.user_id, {"type": "preview", "project": str(project_id), "open": False})
     return pv
+
+
+async def sweep() -> int:
+    """Previews that ran out are let go of here, and the computer is told to
+    stop each one's app, so nothing goes on running in the sandbox for a
+    preview nobody can reach. How many were stopped there."""
+    for pv in [v for v in list(_by_project.values()) if _expired(v)]:
+        _expire(pv)
+    todo = list(_stale.values())
+    _stale.clear()
+    stopped = 0
+    for pv in todo:
+        # A newer one is open for that project (the computer replaced the old one itself), or the computer is away.
+        if pv.project_id in _by_project or not relay.online(pv.runner_id):
+            continue
+        try:
+            said = await relay.request(pv.runner_id, pv.user_id, "preview.status", {}, folder=pv.folder_id, timeout=15)
+            there = said.get("preview") if isinstance(said, dict) else None
+            # Only the very preview that ran out: never one started since.
+            if not isinstance(there, dict) or there.get("preview") != pv.runner_preview or pv.project_id in _by_project:
+                continue
+            await relay.request(pv.runner_id, pv.user_id, "preview.close", {}, folder=pv.folder_id, timeout=30)
+            stopped += 1
+        except (relay.RunnerSaidNo, relay.RunnerOffline, relay.RunnerTimeout, relay.NotYours, ValueError):
+            continue
+    return stopped
+
+
+_sweeper: asyncio.Task | None = None
+
+
+async def _sweep_forever() -> None:
+    while True:
+        await asyncio.sleep(SWEEP_S)
+        try:
+            await sweep()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            logger.error("preview sweep failed: %s", type(e).__name__)
+
+
+def start_sweeper() -> None:
+    """Server start. In this process, because the previews live here."""
+    global _sweeper
+    if _sweeper is None or _sweeper.done():
+        _sweeper = spawn(_sweep_forever(), name="proj-preview-sweep")
+
+
+async def stop_sweeper() -> None:
+    global _sweeper
+    task, _sweeper = _sweeper, None
+    if task is not None and not task.done():
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 def remember(
@@ -304,8 +383,8 @@ def remember(
         return None
     forget(project_id)
     if len(_by_project) >= MAX_PREVIEWS:
-        for stale in [p for p, v in _by_project.items() if _expired(v)]:
-            forget(stale)
+        for stale in [v for v in _by_project.values() if _expired(v)]:
+            _expire(stale)
         if len(_by_project) >= MAX_PREVIEWS:
             return None
     static_dir = answer.get("static_dir")
@@ -345,7 +424,9 @@ def _problem(pv: Preview, e: Exception) -> Problem:
     if isinstance(e, relay.RunnerSaidNo):
         if e.code == "no_preview":
             # The runner has no such preview any more (stopped there, or the sandbox went away).
-            forget(pv.project_id)
+            # (Only this one: a socket of one that was since replaced must not take the new one with it.)
+            if _by_project.get(pv.project_id) is pv:
+                forget(pv.project_id)
             return Problem(410, "This preview has stopped. Start it again from the project's Preview tab.")
         if e.code == "not_listening":
             where = f"port {pv.port}" if pv.port else "that port"
@@ -399,7 +480,7 @@ def _drop_later(pv: Preview, stream: Any) -> None:
         except Exception:  # noqa: BLE001 - it closes by itself there if this is lost
             pass
 
-    asyncio.ensure_future(_go())
+    spawn(_go(), name="proj-preview-drop")
 
 
 def _bytes(got: dict[str, Any]) -> bytes:
@@ -672,7 +753,7 @@ async def carry(pv: Preview, request: Request, target: str, *, headers: list[lis
         try:
             if first:
                 yield first
-            while not done and time.monotonic() < until:
+            while not done and time.monotonic() < until and not pv.closed.is_set():
                 more = await _ask(pv, "preview.read", {"stream": upstream, "wait_ms": READ_WAIT_MS}, timeout=READ_WAIT_MS / 1000 + 25)
                 done = more.get("done") is True
                 piece = _bytes(more)
@@ -706,7 +787,7 @@ async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: lis
     """The socket itself, once it is known whose it is. ``extra``: headers of
     the app's own that go with the opening request (its cookies, at an address
     of its own)."""
-    if pv is None or target is None or pv.mode != "port" or pv.sockets >= MAX_SOCKETS:
+    if pv is None or target is None or pv.mode != "port" or pv.sockets >= MAX_SOCKETS or pv.closed.is_set():
         await ws.close(code=1008)
         return
     offered = [p for p in (ws.scope.get("subprotocols") or []) if isinstance(p, str) and _TOKEN.match(p)][:8]
@@ -755,6 +836,7 @@ async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: lis
 
         async def down() -> int:
             """App to browser. Returns the close code to give the browser."""
+            nonlocal closed
             pending: list[tuple[int, bytes]] = list(reader.feed(_bytes(got)))
             while True:
                 for opcode, payload in pending:
@@ -765,11 +847,18 @@ async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: lis
                     elif opcode == preview_ws.PING:
                         await to_app(preview_ws.frame(preview_ws.PONG, payload))
                     elif opcode == preview_ws.CLOSE:
+                        closed = True
                         code = int.from_bytes(payload[:2], "big") if len(payload) >= 2 else 1000
                         return code if 1000 <= code <= 4999 and code not in (1005, 1006, 1015) else 1000
+                # Each round: the preview is still open, has not run out, and its owner may still use it.
+                if not await _still_on(pv):
+                    return GOING_AWAY
                 more = await _ask(pv, "preview.read", {"stream": upstream, "wait_ms": READ_WAIT_MS}, timeout=READ_WAIT_MS / 1000 + 25)
-                pv.used = time.monotonic()
-                pending = reader.feed(_bytes(more))
+                piece = _bytes(more)
+                if piece:
+                    # Only what really crossed counts as use: an idle socket does not keep a preview open.
+                    pv.used = time.monotonic()
+                pending = reader.feed(piece)
                 if more.get("done") is True and not any(op == preview_ws.CLOSE for op, _ in pending):
                     pending.append((preview_ws.CLOSE, b"\x03\xe9"))
 
@@ -779,6 +868,9 @@ async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: lis
                 msg = await ws.receive()
                 if msg["type"] == "websocket.disconnect":
                     return
+                if not await _still_on(pv):
+                    return
+                pv.used = time.monotonic()
                 if msg.get("text") is not None:
                     await to_app(preview_ws.frame(preview_ws.TEXT, msg["text"].encode()))
                 elif msg.get("bytes") is not None:
@@ -787,12 +879,13 @@ async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: lis
                     await to_app(preview_ws.frame(preview_ws.BINARY, msg["bytes"]))
 
         downward, upward = asyncio.ensure_future(down()), asyncio.ensure_future(up())
+        # The preview being let go of here (stopped, replaced, run out, Projects switched off) ends the socket at once.
+        stopping = asyncio.ensure_future(pv.closed.wait())
         try:
-            await asyncio.wait({downward, upward}, return_when=asyncio.FIRST_COMPLETED)
-            code = 1001
+            await asyncio.wait({downward, upward, stopping}, return_when=asyncio.FIRST_COMPLETED)
+            code = GOING_AWAY
             if downward.done() and not downward.cancelled() and downward.exception() is None:
                 code = downward.result()
-                closed = True
             elif downward.done() and isinstance(downward.exception(), preview_ws.Broken):
                 code = 1002
             try:
@@ -800,9 +893,9 @@ async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: lis
             except (RuntimeError, WebSocketDisconnect):
                 pass
         finally:
-            for task in (downward, upward):
+            for task in (downward, upward, stopping):
                 task.cancel()
-            await asyncio.gather(downward, upward, return_exceptions=True)
+            await asyncio.gather(downward, upward, stopping, return_exceptions=True)
             if not closed:
                 try:
                     await to_app(preview_ws.close_frame(1001), end=True)
@@ -815,6 +908,21 @@ async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: lis
     finally:
         pv.sockets -= 1
         _drop_later(pv, upstream)
+
+
+GOING_AWAY = 1001
+
+
+async def _still_on(pv: Preview) -> bool:
+    """Whether a live socket of this preview may go on: not let go of, not run
+    out (idle, or past its age from when it was opened), and its owner may
+    still use Projects (looked up at most once a minute)."""
+    if pv.closed.is_set():
+        return False
+    if _expired(pv):
+        _expire(pv)
+        return False
+    return await still_allowed(pv)
 
 
 # ------------------------------------------------------------------ the owner's side

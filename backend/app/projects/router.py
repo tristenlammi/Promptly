@@ -349,6 +349,8 @@ async def patch_project(
     await db.commit()
     await db.refresh(row)
     out = await _one(db, row)
+    # Nothing of the database is held while the computer is asked.
+    await db.close()
     if switched:
         # The sandbox is made again as the other kind, and what ran in the old one is gone: an open preview with it.
         from . import preview
@@ -399,6 +401,7 @@ async def docker_files(runner_id: uuid.UUID | None, user_id: uuid.UUID, folder_i
 async def folder_docker_files(runner_id: str, folder_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """For the new-project page: whether the chosen folder has Docker files, so Docker can be offered. Switches nothing."""
     runner = await my_runner(db, user, runner_id)
+    await db.close()
     if relay.folder(runner.id, folder_id) is None:
         return {"found": []}
     return {"found": await docker_files(runner.id, user.id, folder_id)}
@@ -411,6 +414,7 @@ async def project_docker_files(project_id: str, user: User = Depends(require_pro
     row = await my_project(db, user, project_id)
     if row.uses_docker or (row.settings or {}).get("docker_offer_done"):
         return {"offer": False, "found": []}
+    await db.close()
     found = await docker_files(row.runner_id, user.id, row.folder_id)
     return {"offer": bool(found), "found": found}
 
@@ -432,6 +436,7 @@ async def project_services(
         return {"docker": False, "compose": False, "services": [], "note": None}
     if not _SERVICE_DIR.match(dir) or dir.startswith("/") or any(part in ("..", ".") or part.startswith("-") for part in dir.split("/") if part):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That isn't a folder inside the project.")
+    await db.close()
     return await services(row.runner_id, user.id, row.folder_id, dir)
 
 
@@ -478,19 +483,29 @@ async def delete_project(project_id: str, user: User = Depends(require_projects_
     """Forget the project here: its threads and their history. Nothing on the
     computer is touched; the folder and everything in it stay as they are."""
     row = await my_project(db, user, project_id)
-    from . import attach, engine
+    from app.database import SessionLocal
+
+    from . import attach, engine, preview
     from .models import ProjAttachment
 
-    await engine.stop_project(row.id)
-    from . import preview
-
-    if preview.of_project(row.id) is not None:
+    pid = row.id
+    # Nothing of the database is held while its work stops and its preview closes (each can take a while).
+    await db.close()
+    await engine.stop_project(pid)
+    if preview.of_project(pid) is not None:
         await preview.close(row, user.id)
-    # What was attached to its messages goes with it: the rows by cascade, the stored files here.
-    stored = list((await db.execute(select(ProjAttachment.storage_path).where(ProjAttachment.project_id == row.id))).scalars().all())
-    await db.delete(row)
-    await db.commit()
+    async with SessionLocal() as fresh:
+        gone = await fresh.get(ProjProject, pid)
+        if gone is None:
+            return {"ok": True}
+        # What was attached to its messages goes with it: the rows by cascade, the stored files here.
+        stored = list((await fresh.execute(select(ProjAttachment.storage_path).where(ProjAttachment.project_id == pid))).scalars().all())
+        await fresh.delete(gone)
+        await fresh.commit()
     attach.delete_blobs(stored)
+    # Nothing of it is kept in this process's memory either.
+    engine.forget_project(pid)
+    relay.forget_project(pid)
     return {"ok": True}
 
 
@@ -536,8 +551,24 @@ async def move_project(
     from . import preview
 
     if preview.of_project(row.id) is not None:
+        # Nothing of the database is held while the computer is told; the move is written afresh after.
+        from app.database import SessionLocal
+
+        pid, rid = row.id, runner.id
+        await db.close()
         await preview.close(row, user.id)
-    row.runner_id = runner.id
+        async with SessionLocal() as fresh:
+            row = await fresh.get(ProjProject, pid)
+            if row is None or row.user_id != user.id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+            if await busy(fresh, pid):
+                raise HTTPException(status.HTTP_409_CONFLICT, "This project is in the middle of something (working, paused or waiting). Stop it first, then move the project.")
+            return await _moved(fresh, row, rid, found)
+    return await _moved(db, row, runner.id, found)
+
+
+async def _moved(db: AsyncSession, row: ProjProject, runner_id: uuid.UUID, found: dict[str, Any]) -> dict[str, Any]:
+    row.runner_id = runner_id
     row.folder_id = found["id"]
     row.folder_label = found["name"]
     row.folder_path = found.get("path")

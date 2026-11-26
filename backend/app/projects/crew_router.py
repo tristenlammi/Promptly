@@ -274,7 +274,9 @@ async def get_job(job_id: str, user: User = Depends(require_projects_user), db: 
 async def stop_job(job_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Stop this one job now. The other jobs carry on."""
     job = await my_job(db, user, job_id)
-    return {"ok": True, "state": await crew.stop_job(job.id, by="owner")}
+    jid = job.id
+    await db.close()
+    return {"ok": True, "state": await crew.stop_job(jid, by="owner")}
 
 
 class Rebrief(BaseModel):
@@ -351,6 +353,8 @@ async def agent_changes(
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     if path is None and job.state == "landed":
         return {"files": job.files_changed, "known": job.files_changed is not None, "where": "landed"}
+    # Nothing of the database is held while the computer is asked.
+    await db.close()
     if agent.copy_id:
         args: dict[str, Any] = {"copy": agent.copy_id, "max_files": 500} if path is None else {"copy": agent.copy_id, "path": path, "max_chars": 120_000}
         got = await _ask(project, user, "copy.diff", args, timeout=60)

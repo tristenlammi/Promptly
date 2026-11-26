@@ -89,6 +89,14 @@ class Crew:
 
 
 _crews: dict[uuid.UUID, Crew] = {}
+# Every agent's task that is still alive, by agent, whatever crew started it. A
+# prompt that paused may be carried on (a new crew) before an agent of the old
+# one has quite ended: that agent's new task waits for its old one, never runs beside it.
+_agent_tasks: dict[uuid.UUID, asyncio.Task] = {}
+# How long a pausing or stopping prompt waits for its agents to end, then how
+# long more after it has cancelled the ones still going.
+HALT_WAIT_S = 25.0
+HALT_CANCEL_WAIT_S = 5.0
 
 
 def reset() -> None:
@@ -96,7 +104,15 @@ def reset() -> None:
     for crew in list(_crews.values()):
         for task in crew.tasks.values():
             task.cancel()
+    for task in list(_agent_tasks.values()):
+        task.cancel()
     _crews.clear()
+    _agent_tasks.clear()
+
+
+def all_tasks() -> list[asyncio.Task]:
+    """Every agent task still alive (server shutdown)."""
+    return [t for t in _agent_tasks.values() if not t.done()]
 
 
 def forget(turn_id: uuid.UUID) -> None:
@@ -514,7 +530,13 @@ async def halt(run: engine.Run, *, stopped: bool) -> None:
         for agent_id, t in crew.tasks.items():
             if agent_id not in crew.runs and not t.done():
                 t.cancel()
-        await asyncio.wait(tasks, timeout=25)
+        _done, left = await asyncio.wait(tasks, timeout=HALT_WAIT_S)
+        if left:
+            # Still going after all that: cancelled, and waited for a little longer, so none is
+            # left running once this prompt lets go of its crew.
+            for t in left:
+                t.cancel()
+            await asyncio.wait(left, timeout=HALT_CANCEL_WAIT_S)
     if not stopped:
         return
     from app.database import SessionLocal
@@ -1140,9 +1162,22 @@ def _launch(crew: Crew, agent_id: uuid.UUID, *, resume: bool = False) -> None:
     task = crew.tasks.get(agent_id)
     if task is not None and not task.done():
         return
+    old = _agent_tasks.get(agent_id)
+    if old is not None and not old.done():
+        # This agent's task of an earlier go of the prompt is still ending: this one starts
+        # when that one has ended (if this crew is still the prompt's), never beside it.
+        old.add_done_callback(lambda _t: _relaunch(crew, agent_id, resume))
+        return
     made = spawn(_agent_task(crew, agent_id, resume), name=f"proj-agent-{agent_id}")
     if made is not None:
         crew.tasks[agent_id] = made
+        _agent_tasks[agent_id] = made
+        made.add_done_callback(lambda t: _agent_tasks.pop(agent_id, None) if _agent_tasks.get(agent_id) is t else None)
+
+
+def _relaunch(crew: Crew, agent_id: uuid.UUID, resume: bool) -> None:
+    if _crews.get(crew.turn_id) is crew:
+        _launch(crew, agent_id, resume=resume)
 
 
 async def _agent_task(crew: Crew, agent_id: uuid.UUID, resume: bool) -> None:

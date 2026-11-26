@@ -115,6 +115,8 @@ async def project_tree(
 ) -> dict[str, Any]:
     """The folder's files, asked of the computer now. Read-only."""
     project = await my_project(db, user, project_id)
+    # Nothing of the database is held while the computer is asked.
+    await db.close()
     got = await _ask(project, user, "view.tree", {"path": path, "depth": depth, "max_entries": 2000})
     entries = [
         {"path": str(e.get("path"))[:400], "dir": e.get("dir") is True, "size": e.get("size") if isinstance(e.get("size"), int) else None}
@@ -130,6 +132,7 @@ async def project_file(
 ) -> dict[str, Any]:
     """One file's text, asked of the computer now. Read-only, cut to size there."""
     project = await my_project(db, user, project_id)
+    await db.close()
     got = await _ask(project, user, "view.file", {"path": path, "max_chars": 200_000})
     return {"path": path, "text": str(got.get("text") or "")[:200_000], "lines": got.get("lines"), "truncated": got.get("truncated") is True, "masked": int(got.get("masked") or 0)}
 
@@ -143,6 +146,7 @@ async def check_suggestions(project_id: str, user: User = Depends(require_projec
     project = await my_project(db, user, project_id)
     if checks.of_project(project.settings) or (project.settings or {}).get("no_check_suggestions"):
         return {"suggestions": []}
+    await db.close()
     got = await _ask(project, user, "view.tree", {"path": "", "depth": 1, "max_entries": 2000})
     names = {
         str(e.get("path")) + ("/" if e.get("dir") is True else "")
@@ -383,6 +387,7 @@ async def turn_changes(
     args: dict[str, Any] = {"from": turn.checkpoint, "path": path, "max_chars": 120_000}
     if after:
         args["to"] = after
+    await db.close()
     got = await _ask(project, user, "cp.diff", args, timeout=60)
     return {"path": path, "change": got.get("change"), "patch": str(got.get("patch") or "")[:120_000], "truncated": got.get("truncated") is True, "masked": int(got.get("masked") or 0)}
 
@@ -563,44 +568,46 @@ class RewindTo(BaseModel):
 STILL_STOPPING = "The work is still stopping. Try again in a moment."
 
 
-async def _stop_all(db: AsyncSession, user: User, project: ProjProject) -> None:
+async def _stop_all(uid: uuid.UUID, pid: uuid.UUID) -> None:
     """Stop whatever is unfinished in this project and wait for it to
     settle: a run that is going is stopped (its jobs with it) and waited
-    for; one that is paused or was cut off is closed here."""
-    pid, uid = project.id, user.id
+    for; one that is paused or was cut off is closed here.
+
+    Every look at the database is a short session of its own: nothing is
+    held while the runs are waited for (that can take most of a minute)."""
+    from app.database import SessionLocal
+
     await engine.stop_project(pid)
     for _ in range(20):
         # (Read afresh each time: the run that is stopping writes these rows on sessions of its own.)
-        left = (
-            await db.execute(
-                select(ProjTurn, ProjThread)
-                .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
-                .where(ProjThread.project_id == pid, ProjTurn.status.in_(engine.UNFINISHED), ProjTurn.rewind_id.is_(None))
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-        going = [t for t, _ in left if engine.running(t.id)]
-        if going:
-            # Still writing its last steps down (the closing save of the folder): wait for that.
-            for t in going:
-                try:
-                    await engine.wait(t.id, 15)
-                except Exception:  # noqa: BLE001 - looked at again below
-                    pass
-            continue
-        now = datetime.now(timezone.utc)
-        for turn, thread in left:
-            turn.status, turn.pause_reason, turn.finished_at = "stopped", None, now
-            turn.summary = {**(turn.summary or {}), "state": "stopped"}
-            for gate in (await db.execute(select(ProjGate).where(ProjGate.turn_id == turn.id, ProjGate.status == "pending"))).scalars():
-                gate.status, gate.decided_at = "denied", now
-            dropped = await asks.cancel(db, turn_ids=[turn.id])
-            await db.commit()
-            await db.refresh(turn)
-            await db.refresh(thread)
-            asks.tell(uid, pid, thread.id, dropped)
-            events.publish(uid, {"type": "proj", "project": str(pid), "thread": str(thread.id), "turn": str(turn.id), "ev": "turn", "state": engine.turn_out(turn)})
-        return
+        async with SessionLocal() as db:
+            left = (
+                await db.execute(
+                    select(ProjTurn, ProjThread)
+                    .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
+                    .where(ProjThread.project_id == pid, ProjTurn.status.in_(engine.UNFINISHED), ProjTurn.rewind_id.is_(None))
+                )
+            ).all()
+            going = [t.id for t, _ in left if engine.running(t.id)]
+            if not going:
+                now = datetime.now(timezone.utc)
+                for turn, thread in left:
+                    turn.status, turn.pause_reason, turn.finished_at = "stopped", None, now
+                    turn.summary = {**(turn.summary or {}), "state": "stopped"}
+                    for gate in (await db.execute(select(ProjGate).where(ProjGate.turn_id == turn.id, ProjGate.status == "pending"))).scalars():
+                        gate.status, gate.decided_at = "denied", now
+                    dropped = await asks.cancel(db, turn_ids=[turn.id])
+                    await db.commit()
+                    await db.refresh(turn)
+                    asks.tell(uid, pid, thread.id, dropped)
+                    events.publish(uid, {"type": "proj", "project": str(pid), "thread": str(thread.id), "turn": str(turn.id), "ev": "turn", "state": engine.turn_out(turn)})
+                return
+        # Still writing its last steps down (the closing save of the folder): wait for that, holding nothing.
+        for tid in going:
+            try:
+                await engine.wait(tid, 15)
+            except Exception:  # noqa: BLE001 - looked at again above
+                pass
     raise HTTPException(status.HTTP_409_CONFLICT, STILL_STOPPING)
 
 
@@ -617,8 +624,8 @@ async def _close_preview(project: ProjProject, user: User) -> bool:
     return True
 
 
-async def _free(db: AsyncSession, project: ProjProject) -> None:
-    if await _unfinished(db, project.id) is not None:
+async def _free(db: AsyncSession, project_id: uuid.UUID) -> None:
+    if await _unfinished(db, project_id) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "The project is working right now. Let it finish, or stop it first.")
 
 
@@ -632,47 +639,62 @@ async def rewind(project_id: str, body: RewindTo, user: User = Depends(require_p
     for, then the folder is taken back. Without it, unfinished work is a 409.
     A prompt stopped before its folder was ever saved changed nothing: it is
     marked as taken back and no file is touched."""
+    from app.database import SessionLocal
+
     project = await my_project(db, user, project_id)
     turn, thread = await my_turn(db, user, str(body.turn_id))
     if thread.project_id != project.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     if turn.rewind_id is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "There is no saved point to go back to for that prompt.")
+    pid, uid, tid = project.id, user.id, turn.id
+    stop_first = body.stop and await _unfinished(db, pid) is not None
+    if stop_first and (project.runner_id is None or not relay.online(project.runner_id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
+    if not stop_first:
+        if not turn.checkpoint:
+            raise HTTPException(status.HTTP_409_CONFLICT, "There is no saved point to go back to for that prompt.")
+        await _free(db, pid)
+    # Nothing of the database is held from here while the computer (or work that is stopping) is waited for:
+    # each look at it is a short session of its own.
+    await db.close()
     stopped = False
-    if body.stop and await _unfinished(db, project.id) is not None:
-        if project.runner_id is None or not relay.online(project.runner_id):
-            raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
-        await _stop_all(db, user, project)
+    if stop_first:
+        await _stop_all(uid, pid)
         stopped = True
-        for row in (turn, thread, project, user):
-            await db.refresh(row)
-    # (A prompt that was stopped before anything was saved has nothing to restore.)
+        async with SessionLocal() as fresh:
+            project = await fresh.get(ProjProject, pid)
+            turn = await fresh.get(ProjTurn, tid)
+            if project is None or turn is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+            # (A prompt that was stopped before anything was saved has nothing to restore.)
+            await _free(fresh, pid)
     untouched = not turn.checkpoint and stopped
     if not turn.checkpoint and not untouched:
         raise HTTPException(status.HTTP_409_CONFLICT, "There is no saved point to go back to for that prompt.")
-    await _free(db, project)
     saved = await _ask(project, user, "cp.take", {"label": "Before a rewind"}, timeout=180)
     if not isinstance(saved.get("id"), str):
         raise HTTPException(status.HTTP_409_CONFLICT, "Your computer couldn't save the folder as it is now, so nothing was changed.")
     # The folder is about to change under whatever is being shown: an open preview is stopped first (any rewind does).
     preview_closed = await _close_preview(project, user)
     got = {"restored": 0} if untouched else await _ask(project, user, "cp.restore", {"id": turn.checkpoint}, timeout=300)
-    row = ProjRewind(user_id=user.id, project_id=project.id, turn_id=turn.id, checkpoint_before=saved["id"][:64])
-    db.add(row)
-    await db.flush()
-    later = (
-        await db.execute(
-            select(ProjTurn)
-            .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
-            .where(ProjThread.project_id == project.id, ProjTurn.created_at >= turn.created_at, ProjTurn.rewind_id.is_(None))
-        )
-    ).scalars().all()
-    for t in later:
-        t.rewind_id = row.id
-    dropped = await asks.cancel(db, turn_ids=[t.id for t in later])
-    await db.commit()
-    asks.tell(user.id, project.id, thread.id, dropped)
-    events.publish(user.id, {"type": "proj", "project": str(project.id), "ev": "rewound"})
+    async with SessionLocal() as fresh:
+        row = ProjRewind(user_id=uid, project_id=pid, turn_id=tid, checkpoint_before=saved["id"][:64])
+        fresh.add(row)
+        await fresh.flush()
+        later = (
+            await fresh.execute(
+                select(ProjTurn)
+                .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
+                .where(ProjThread.project_id == pid, ProjTurn.created_at >= turn.created_at, ProjTurn.rewind_id.is_(None))
+            )
+        ).scalars().all()
+        for t in later:
+            t.rewind_id = row.id
+        dropped = await asks.cancel(fresh, turn_ids=[t.id for t in later])
+        await fresh.commit()
+    asks.tell(uid, pid, thread.id, dropped)
+    events.publish(uid, {"type": "proj", "project": str(pid), "ev": "rewound"})
     not_restored = got.get("not_restored") if isinstance(got.get("not_restored"), list) else []
     return {
         "ok": True,
@@ -690,25 +712,33 @@ async def rewind(project_id: str, body: RewindTo, user: User = Depends(require_p
 @router.post("/{project_id}/rewind/undo")
 async def undo_rewind(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Put the folder back as it was just before the last rewind."""
+    from app.database import SessionLocal
+
     project = await my_project(db, user, project_id)
     last = (
         await db.execute(select(ProjRewind).where(ProjRewind.project_id == project.id, ProjRewind.undone_at.is_(None)).order_by(ProjRewind.created_at.desc()).limit(1))
     ).scalars().first()
     if last is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "There is no rewind to undo.")
-    await _free(db, project)
+    await _free(db, project.id)
     newer = await db.scalar(
         select(func.count()).select_from(ProjTurn).join(ProjThread, ProjThread.id == ProjTurn.thread_id).where(ProjThread.project_id == project.id, ProjTurn.created_at > last.created_at)
     )
     if newer:
         raise HTTPException(status.HTTP_409_CONFLICT, "Work has been done since that rewind, so it can't be undone any more. You can still rewind to a later prompt.")
+    last_id, checkpoint = last.id, last.checkpoint_before
+    # Nothing of the database is held while the computer puts the folder back.
+    await db.close()
     preview_closed = await _close_preview(project, user)
-    got = await _ask(project, user, "cp.restore", {"id": last.checkpoint_before}, timeout=300)
-    back = (await db.execute(select(ProjTurn).where(ProjTurn.rewind_id == last.id))).scalars().all()
-    for t in back:
-        t.rewind_id = None
-    last.undone_at = datetime.now(timezone.utc)
-    await db.commit()
+    got = await _ask(project, user, "cp.restore", {"id": checkpoint}, timeout=300)
+    async with SessionLocal() as fresh:
+        back = (await fresh.execute(select(ProjTurn).where(ProjTurn.rewind_id == last_id))).scalars().all()
+        for t in back:
+            t.rewind_id = None
+        row = await fresh.get(ProjRewind, last_id)
+        if row is not None:
+            row.undone_at = datetime.now(timezone.utc)
+        await fresh.commit()
     events.publish(user.id, {"type": "proj", "project": str(project.id), "ev": "rewound"})
     return {"ok": True, "files_restored": got.get("restored"), "put_back": len(back), "preview_closed": preview_closed}
 

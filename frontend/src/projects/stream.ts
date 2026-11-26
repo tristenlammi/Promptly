@@ -96,6 +96,33 @@ function tail(text: string): string {
   return text.length > MAX_OUTPUT_CHARS ? text.slice(-MAX_OUTPUT_CHARS) : text;
 }
 
+/** The step that ends a command's live output: its answer is stored, and the live text is never read again. */
+const ENDS_OUTPUT = new Set(["result", "check_part"]);
+
+/** ``steps`` with ``step`` in its place: appended when it is the newest (the usual case), sorted in otherwise. */
+export function withStep(steps: Step[], step: Step): Step[] {
+  const last = steps[steps.length - 1];
+  if (!last || step.seq > last.seq) return [...steps, step];
+  return [...steps, step].sort((a, b) => a.seq - b.seq);
+}
+
+/** ``output`` without the live text of commands that have ended (their answer is in a step). */
+function unfinishedOutput(output: Record<string, string>, steps: Iterable<Step[]>): Record<string, string> {
+  const ended = new Set<string>();
+  for (const list of steps) for (const s of list) if (ENDS_OUTPUT.has(s.kind) && s.request_id) ended.add(s.request_id);
+  const out: Record<string, string> = {};
+  for (const [id, text] of Object.entries(output)) if (!ended.has(id)) out[id] = text;
+  return out;
+}
+
+/** ``output`` without this step's command, if the step ends it. The same object when there is nothing to take out. */
+function dropEnded(output: Record<string, string>, step: Step): Record<string, string> {
+  if (!ENDS_OUTPUT.has(step.kind) || !step.request_id || !(step.request_id in output)) return output;
+  const rest = { ...output };
+  delete rest[step.request_id];
+  return rest;
+}
+
 export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_gone" }): Work {
   switch (e.ev) {
     case "_lost":
@@ -105,7 +132,8 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
     case "hello":
     case "turns": {
       const live = (e.live ?? []) as { turn: string; request_id: string | null; out: string; text: string }[];
-      const output = { ...state.output };
+      // Only commands still going keep their live text: an ended one's answer is in its step.
+      const output = unfinishedOutput(state.output, Object.values(state.steps));
       const writing: Record<string, string> = {};
       for (const l of live) {
         if (l.request_id) output[l.request_id] = l.out;
@@ -156,7 +184,8 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
       const step = e.step as Step;
       const have = state.steps[e.turn] ?? [];
       if (have.some((s) => s.seq === step.seq)) return state;
-      const steps = { ...state.steps, [e.turn]: [...have, step].sort((a, b) => a.seq - b.seq) };
+      const steps = { ...state.steps, [e.turn]: withStep(have, step) };
+      const output = dropEnded(state.output, step);
       let { gates, writing } = state;
       if (step.kind === "gate") {
         const id = String(step.payload.gate_id);
@@ -174,7 +203,7 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
         delete rest[key];
         puts = { ...puts, [e.turn]: rest };
       }
-      return { ...state, steps, gates, writing, puts };
+      return { ...state, steps, gates, writing, puts, output };
     }
     case "out":
       return { ...state, output: { ...state.output, [e.request_id]: tail((state.output[e.request_id] ?? "") + e.d) } };
@@ -248,7 +277,7 @@ export function reduceAgent(state: AgentWork, e: StreamEvent | { ev: "_lost" } |
         gone: false,
         who: e.who as Agent,
         job: (e.job as Job | null) ?? null,
-        output: live?.request_id ? { ...state.output, [live.request_id]: live.out } : state.output,
+        output: live?.request_id ? { ...unfinishedOutput(state.output, [state.steps]), [live.request_id]: live.out } : unfinishedOutput(state.output, [state.steps]),
         writing: live?.text ?? "",
       };
     }
@@ -259,7 +288,7 @@ export function reduceAgent(state: AgentWork, e: StreamEvent | { ev: "_lost" } |
     case "step": {
       const step = e.step as Step;
       if (state.steps.some((s) => s.seq === step.seq)) return state;
-      return { ...state, steps: [...state.steps, step].sort((a, b) => a.seq - b.seq), writing: step.kind === "model" ? "" : state.writing };
+      return { ...state, steps: withStep(state.steps, step), writing: step.kind === "model" ? "" : state.writing, output: dropEnded(state.output, step) };
     }
     case "out":
       return { ...state, output: { ...state.output, [e.request_id]: tail((state.output[e.request_id] ?? "") + e.d) } };

@@ -277,7 +277,14 @@ export function PreviewView({
   frameSrc,
   onOpenTab,
   services,
+  hidden = false,
 }: {
+  /**
+   * The pane is not on screen: the app is not kept running in a frame nobody
+   * sees (its scripts, timers and live-reload socket stop). Shown again, it is
+   * loaded afresh.
+   */
+  hidden?: boolean;
   /** A Docker project's compose services (``ServicesList``), drawn by the caller: offered where nothing runs, and behind "Services" while something does. */
   services?: ReactNode;
   /**
@@ -441,7 +448,13 @@ export function PreviewView({
         </p>
       )}
       <div className="min-h-0 flex-1 bg-white">
-        {shown ? <PreviewFrame key={`${shown}#${turn}`} src={shown} own={own} title={`Preview of ${projectName}`} /> : <Skeleton className="h-full w-full" />}
+        {hidden ? (
+          <div data-testid="preview-hidden" className="h-full w-full" aria-hidden />
+        ) : shown ? (
+          <PreviewFrame key={`${shown}#${turn}`} src={shown} own={own} title={`Preview of ${projectName}`} />
+        ) : (
+          <Skeleton className="h-full w-full" />
+        )}
       </div>
       <div className="shrink-0 border-t border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
         <p>
@@ -533,7 +546,8 @@ export function PreviewPane({
   const goTo = `${own?.path ?? "/"}${path}`;
   useEffect(() => {
     setFrameSrc(null);
-    if (!useOwn || !origin || !own) return;
+    // Off screen there is no frame: a way in is asked for again (each is good once) when the pane is shown.
+    if (!active || !useOwn || !origin || !own) return;
     let live = true;
     previewApi
       .ticket(projectId)
@@ -548,7 +562,7 @@ export function PreviewPane({
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [useOwn, origin, own?.label, own?.path, path, turn, projectId]);
+  }, [active, useOwn, origin, own?.label, own?.path, path, turn, projectId]);
   // The server's own page at that address says when it is not showing the app
   // (it says nothing else). Straight after going in, that means this browser
   // would not keep the way in inside a frame: the boxed preview is shown instead.
@@ -629,6 +643,7 @@ export function PreviewPane({
       address={shownAs}
       frameSrc={frameSrc}
       onOpenTab={openTab}
+      hidden={!active}
       // Asked of the computer only while the pane is on screen (it runs a command there).
       services={usesDocker && active && online ? <ServicesList projectId={projectId} current={shownPort} busy={start.isPending || stop.isPending} onPreview={(port) => start.mutate({ port })} /> : undefined}
     />

@@ -94,6 +94,27 @@ describe("what the page knows, from the stream", () => {
     expect(w.output.r3.length).toBe(MAX_OUTPUT_CHARS);
   });
 
+  it("lets go of a command's live output once its answer is stored, and keeps only what is still going on a reconnect", () => {
+    let w = feed([hello(), { ev: "out", turn: "t1", request_id: "r3", s: "o", d: "building\n" }, { ev: "out", turn: "t1", request_id: "k1", s: "o", d: "checking\n" }]);
+    expect(Object.keys(w.output).sort()).toEqual(["k1", "r3"]);
+    w = feed([{ ev: "step", turn: "t1", step: step(9, "result", { call_id: "c3", name: "run_command", ok: true, data: { exit: 0 } }, "r3") }], w);
+    expect(w.output).toEqual({ k1: "checking\n" });
+    w = feed([{ ev: "step", turn: "t1", step: step(10, "check_part", { command: "npm test", passed: true }, "k1") }], w);
+    expect(w.output).toEqual({});
+    // A reconnect: what ended while the page was away is not kept, what is still going is.
+    w = feed([{ ev: "out", turn: "t1", request_id: "r3", s: "o", d: "late\n" }, { ev: "out", turn: "t1", request_id: "r4", s: "o", d: "going\n" }], w);
+    w = feed([hello({ live: [{ turn: "t1", request_id: "r5", out: "now\n", text: "" }] })], w);
+    expect(w.output).toEqual({ r4: "going\n", r5: "now\n" });
+  });
+
+  it("adds a newer step at the end without sorting, and an older one in its place", () => {
+    let w = feed([hello(), ...STEPS.slice(0, 3).map((s): StreamEvent => ({ ev: "step", turn: "t1", step: s }))]);
+    const before = w.steps.t1;
+    w = feed([{ ev: "step", turn: "t1", step: STEPS[4] }, { ev: "step", turn: "t1", step: STEPS[3] }], w);
+    expect(w.steps.t1.map((s) => s.seq)).toEqual([1, 2, 3, 4, 5]);
+    expect(before.map((s) => s.seq)).toEqual([1, 2, 3]);
+  });
+
   it("follows the budget, the question a run asks, and the computer coming and going", () => {
     let w = feed([hello(), { ev: "spend", spent_micros: 4_990_000, budget_micros: 5_000_000 }]);
     expect(w.spentMicros).toBe(4_990_000);

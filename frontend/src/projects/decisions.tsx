@@ -225,6 +225,15 @@ export function DecisionBar({ asks, busy, error, onAnswer }: { asks: Ask[]; busy
   // A decision that was answered (here, on another device, or by the timeout) leaves the form.
   useEffect(() => {
     setAt((i) => Math.min(i, Math.max(0, open.length - 1)));
+    // ...and its draft with it: only the open ones' drafts are kept.
+    const still = new Set(ids ? ids.split(",") : []);
+    setDrafts((all) => {
+      const gone = Object.keys(all).filter((id) => !still.has(id));
+      if (!gone.length) return all;
+      const next = { ...all };
+      for (const id of gone) delete next[id];
+      return next;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
   if (open.length === 0) return null;

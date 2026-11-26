@@ -475,4 +475,13 @@ def start_sweeper() -> None:
         _sweeper = spawn(_sweep_forever(), name="proj-decisions-sweep")
 
 
-__all__ = ["MAX_OPEN", "Refused", "answer", "ask_out", "block", "cancel", "default_minutes", "job_refusal", "lone_held", "open_for", "open_in", "start_sweeper", "sweep", "waiting_words", "writer"]
+async def stop_sweeper() -> None:
+    """Server shutdown."""
+    global _sweeper
+    task, _sweeper = _sweeper, None
+    if task is not None and not task.done():
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+__all__ = ["MAX_OPEN", "Refused", "answer", "ask_out", "block", "cancel", "default_minutes", "job_refusal", "lone_held", "open_for", "open_in", "start_sweeper", "stop_sweeper", "sweep", "waiting_words", "writer"]

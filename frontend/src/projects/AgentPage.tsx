@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { modelsApi } from "@/api/models";
@@ -16,6 +16,20 @@ import { jobEnded, memberKey, roleName, shortModel } from "./crewWords";
 import { useAgentStream } from "./stream";
 import { Patch } from "./work";
 import { maskedWords } from "./workWords";
+
+/** How long the agent's steps must have gone quiet before what it changed is asked of the computer again. */
+export const CHANGES_SETTLE_MS = 1500;
+
+/** ``value``, once it has stayed the same for ``ms`` (its first value at once). */
+export function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (Object.is(value, settled)) return;
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, settled, ms]);
+  return settled;
+}
 
 /**
  * One agent of the crew (``/projects/p/:id/agent/:agentId``): its brief, every
@@ -35,9 +49,11 @@ export function AgentPage() {
   const job = work.job ?? first.data?.job ?? null;
   const steps = work.steps.length ? work.steps : (first.data?.steps ?? []);
   const going = !!job && !jobEnded(job.state);
-  // What it changed: asked of the computer again whenever it takes a step or its job moves on.
+  // What it changed: asked of the computer again when its job moves on, and when a step of its has
+  // ended (once things go quiet for a moment, not for every one of a run of steps).
+  const ended = useSettled(steps.reduce((n, s) => (s.kind === "result" || s.kind === "check_part" ? n + 1 : n), 0), CHANGES_SETTLE_MS);
   const changes = useQuery({
-    queryKey: ["projects", "agent-changes", agentId, steps.length, job?.state],
+    queryKey: ["projects", "agent-changes", agentId, ended, job?.state],
     queryFn: () => projectsApi.agentChanges(agentId),
     enabled: !!agent,
     retry: false,

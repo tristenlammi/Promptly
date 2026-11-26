@@ -574,16 +574,17 @@ export const projectsApi = {
       )
       .then((r) => r.data),
   /** Attach a file to the message being written. It is checked, kept, and (a document) read into text now. */
-  attach: (projectId: string, file: File) => {
+  attach: (projectId: string, file: File, signal?: AbortSignal) => {
     const form = new FormData();
     form.append("file", file, file.name);
-    return apiClient.post<Attachment>(`/projects/${projectId}/attachments`, form, { timeout: 120_000, headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
+    return apiClient.post<Attachment>(`/projects/${projectId}/attachments`, form, { timeout: 120_000, headers: { "Content-Type": "multipart/form-data" }, signal }).then((r) => r.data);
   },
   attachment: (attachmentId: string) => apiClient.get<Attachment>(`/projects/attachments/${attachmentId}`).then((r) => r.data),
   /** Take back a file that was attached but not sent. */
   removeAttachment: (attachmentId: string) => apiClient.delete(`/projects/attachments/${attachmentId}`).then(() => undefined),
-  /** The file itself (a picture's thumbnail). */
-  attachmentBlob: (attachmentId: string) => apiClient.get<Blob>(`/projects/attachments/${attachmentId}/content`, { responseType: "blob" }).then((r) => r.data),
+  /** The file itself; with ``width``, a picture's small copy that wide (what a message draws: 96). */
+  attachmentBlob: (attachmentId: string, width?: number) =>
+    apiClient.get<Blob>(`/projects/attachments/${attachmentId}/content`, { responseType: "blob", params: width ? { w: width } : undefined }).then((r) => r.data),
   /** Write to one job's agent while it works. The orchestrator is told. */
   tellJob: (jobId: string, text: string, attachments: AttachedIn[] = []) => apiClient.post(`/projects/jobs/${jobId}/tell`, { text, attachments }).then(() => undefined),
   undoRewind: (projectId: string) => apiClient.post<{ preview_closed?: boolean }>(`/projects/${projectId}/rewind/undo`, null, { timeout: 320_000 }).then((r) => r.data),

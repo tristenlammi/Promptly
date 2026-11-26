@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronRight, Copy, FolderOpen, Loader2, MonitorPlay, Users, X } from "lucide-react";
-import { useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { memo, useEffect, useRef, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import type { Agent, Job } from "@/api/projects";
@@ -19,6 +19,21 @@ const muted = "text-[var(--text-muted)]";
 
 // ------------------------------------------------------------------ the AI's words
 
+const PLUGINS = [remarkGfm];
+const PARTS: Components = {
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noopener noreferrer nofollow">
+      {children}
+    </a>
+  ),
+  // A picture named by the model is not fetched: its address is shown as a link instead.
+  img: ({ src, alt }) => (
+    <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noopener noreferrer nofollow">
+      {alt || "image"}
+    </a>
+  ),
+};
+
 /**
  * What the AI wrote, as markdown: bold, lists, code, tables, links. The same
  * renderer the rest of the app uses (react-markdown with GitHub's extras).
@@ -26,30 +41,15 @@ const muted = "text-[var(--text-muted)]";
  * the text shows as text. Links open in a new tab and say nothing about
  * where they came from.
  */
-export function Words({ text, className }: { text: string; className?: string }) {
+export const Words = memo(function Words({ text, className }: { text: string; className?: string }) {
   return (
     <div data-testid="words" className={cn("promptly-prose min-w-0 break-words text-[15px] text-[var(--text)]", className)}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noopener noreferrer nofollow">
-              {children}
-            </a>
-          ),
-          // A picture named by the model is not fetched: its address is shown as a link instead.
-          img: ({ src, alt }) => (
-            <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noopener noreferrer nofollow">
-              {alt || "image"}
-            </a>
-          ),
-        }}
-      >
+      <ReactMarkdown remarkPlugins={PLUGINS} components={PARTS}>
         {text}
       </ReactMarkdown>
     </div>
   );
-}
+});
 
 // ------------------------------------------------------------------ the step-by-step log, folded
 
@@ -173,11 +173,20 @@ export function FolderWhere({ path, name, computer, away, className }: { path?: 
   const [whole, setWhole] = useState(false);
   const [copied, setCopied] = useState(false);
   const text = path || name;
+  // "Copied" goes back after a moment; the timer goes with the line if it is taken away first.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1500);
     } catch {
       // No clipboard here: the whole path is on screen to select instead.
       setWhole(true);

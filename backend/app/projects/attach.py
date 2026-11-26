@@ -423,13 +423,51 @@ def tokens(items: list[dict[str, Any]]) -> int:
     return IMAGE_TOKENS * sum(1 for i in items if i.get("kind") == "image")
 
 
+# The small pictures drawn on a message, by width: made from the stored file the
+# first time one is asked for and kept beside it (``<file>.w<width>.webp``).
+THUMB_WIDTHS = (96,)
+
+
+def thumb_path(storage_path: str, width: int) -> str:
+    return f"{storage_path}.w{width}.webp"
+
+
+def make_thumb(storage_path: str, width: int) -> str | None:
+    """The picture's small copy (made now if it isn't there yet), as a storage
+    path; None if the stored file is not a picture this can read. Blocking:
+    run it in a thread."""
+    from PIL import Image, ImageOps
+
+    from app.files import storage
+
+    rel = thumb_path(storage_path, width)
+    dest = storage.absolute_path(rel)
+    if dest.is_file():
+        return rel
+    try:
+        with Image.open(storage.absolute_path(storage_path)) as im:
+            im.draft("RGB", (width * 2, width * 2))
+            small = ImageOps.exif_transpose(im)
+            small.thumbnail((width, width))
+            if small.mode not in ("RGB", "RGBA"):
+                small = small.convert("RGBA" if "A" in small.getbands() else "RGB")
+            part = dest.with_name(dest.name + ".part")
+            small.save(part, "WEBP", quality=80)
+            part.replace(dest)
+    except (OSError, ValueError, Image.DecompressionBombError, SyntaxError):
+        return None
+    return rel
+
+
 def delete_blobs(paths: list[str]) -> None:
-    """Remove stored files by name (a project was deleted, or an attachment taken back before it was sent)."""
+    """Remove stored files by name (a project was deleted, or an attachment taken back before it was sent), with their small copies."""
     from app.files import storage
 
     folders: set[Path] = set()
     for rel in paths:
         try:
+            for width in THUMB_WIDTHS:
+                storage.delete_blob(thumb_path(rel, width))
             storage.delete_blob(rel)
             folders.add(storage.absolute_path(rel).parent)
         except (OSError, ValueError) as e:
@@ -441,4 +479,4 @@ def delete_blobs(paths: list[str]) -> None:
             pass
 
 
-__all__ = ["MAX_BYTES", "MAX_DOC_CHARS", "MAX_PER_MESSAGE", "Refused", "clean_path", "delete_blobs", "load", "marker", "OLD_DESKTOP", "as_text", "mine", "out", "parts", "put_body", "read_for_tool", "store", "take", "tokens"]
+__all__ = ["MAX_BYTES", "MAX_DOC_CHARS", "MAX_PER_MESSAGE", "Refused", "THUMB_WIDTHS", "clean_path", "delete_blobs", "make_thumb", "thumb_path", "load", "marker", "OLD_DESKTOP", "as_text", "mine", "out", "parts", "put_body", "read_for_tool", "store", "take", "tokens"]

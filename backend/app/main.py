@@ -92,6 +92,10 @@ async def lifespan(_: FastAPI):
         from app.projects.asks import start_sweeper as start_project_decisions
 
         start_project_decisions()
+        # Previews that ran out are let go of, and their apps stopped on the computer.
+        from app.projects.preview import start_sweeper as start_preview_sweeper
+
+        start_preview_sweeper()
     except Exception:  # noqa: BLE001 - a fresh database, a missing table
         logger.exception("Couldn't mark interrupted project work")
     # Phase 7 (v2) — start the semantic conversation indexer. Continuously
@@ -180,6 +184,15 @@ async def lifespan(_: FastAPI):
             await flush_in_flight()
         except Exception:  # noqa: BLE001 — never block shutdown
             logger.exception("Error while flushing in-flight streams")
+        # Projects: its prompts are cancelled where they are (carried on after the
+        # restart), its sweepers stop, preview sockets and the computers' lines
+        # close, and usage still being written down is waited for. Bounded.
+        try:
+            from app.projects.engine import shutdown as shutdown_projects
+
+            await asyncio.wait_for(shutdown_projects(), timeout=45)
+        except (asyncio.TimeoutError, Exception):  # noqa: BLE001 — never block shutdown
+            logger.exception("Error while shutting Projects down")
         await stop_wyoming()
         for bg in (
             sweeper_task,
@@ -202,6 +215,13 @@ async def lifespan(_: FastAPI):
                 await bg
             except (asyncio.CancelledError, Exception):
                 pass
+        # Usage the loops above were still writing down in the background is not lost.
+        try:
+            from app.billing.ledger import drain as drain_usage
+
+            await asyncio.wait_for(drain_usage(), timeout=10)
+        except (asyncio.TimeoutError, Exception):  # noqa: BLE001 — never block shutdown
+            logger.exception("Usage still being written down at shutdown was not all saved")
         await close_redis()
 
 

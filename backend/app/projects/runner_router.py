@@ -278,7 +278,11 @@ async def remove_runner(runner_id: str, user: User = Depends(require_projects_us
     row.revoked_at = _now()
     await db.execute(ProjProject.__table__.update().where(ProjProject.runner_id == row.id).values(runner_id=None))
     await db.commit()
-    await relay.drop(row.id)
+    rid = row.id
+    await db.close()
+    # Its line is closed, and nothing of it is kept in this process's memory.
+    await relay.forget_runner(rid)
+    picks.forget(rid)
     return {"ok": True}
 
 

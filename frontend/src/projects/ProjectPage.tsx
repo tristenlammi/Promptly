@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUp, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2, Users } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { modelsApi } from "@/api/models";
-import { projectsApi, type AskAnswer, type CrewMember, type Gate, type Project, type TreeEntry } from "@/api/projects";
+import { projectsApi, type Agent, type Ask, type AskAnswer, type Attached, type CrewMember, type Gate, type Job, type Project, type Step, type TreeEntry, type Turn } from "@/api/projects";
 import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
@@ -69,6 +69,118 @@ function useWide(): boolean {
   }, []);
   return wide;
 }
+
+const NO_STEPS: Step[] = [];
+const NO_OUTPUT: Record<string, string> = {};
+const NO_JOBS: Job[] = [];
+
+/** What a prompt in the conversation can ask the page for. */
+interface TurnHandlers {
+  rewind: (turn: Turn, what: { text: string; attachments: Attached[]; steer: boolean }) => void;
+  stop: (turnId: string) => void;
+  carryOn: (turnId: string) => void;
+  raise: (gate: Gate, micros: number) => void;
+  answer: (a: AskAnswer) => void;
+  openChange: (turnId: string, path: string) => void;
+  openPreview: () => void;
+  showCrew: () => void;
+  dockerOff: () => void;
+}
+
+/**
+ * One prompt of the conversation. Drawn again only when something it shows
+ * changes: a streamed event about another prompt (or another command's
+ * output) leaves it, and the markdown of its replies, alone.
+ */
+const ConversationTurn = memo(function ConversationTurn({
+  actions,
+  rewindable,
+  turn,
+  steps,
+  output,
+  writing,
+  gate,
+  online,
+  computerName,
+  awaySince,
+  budgetMicros,
+  spentMicros,
+  busy,
+  asks,
+  answering,
+  error,
+  puts,
+  dockerOff,
+  dockerBusy,
+  dockerError,
+  jobs,
+  agents,
+}: {
+  actions: TurnHandlers;
+  rewindable: boolean;
+  turn: Turn;
+  steps: Step[];
+  output: Record<string, string>;
+  writing: string | undefined;
+  gate: Gate | null;
+  online: boolean;
+  computerName: string | null;
+  awaySince: string | null;
+  budgetMicros: number;
+  spentMicros: number;
+  busy: boolean;
+  asks: Ask[];
+  answering: boolean;
+  error: string | null;
+  puts: Record<string, { sent: number; size: number }> | undefined;
+  dockerOff: boolean;
+  dockerBusy: boolean;
+  dockerError: string | null;
+  jobs: Job[];
+  agents: Agent[];
+}) {
+  const id = turn.id;
+  const onRewind = useCallback((what: { text: string; attachments: Attached[]; steer: boolean }) => actions.rewind(turn, what), [actions, turn]);
+  const onStop = useCallback(() => actions.stop(id), [actions, id]);
+  const onCarryOn = useCallback(() => actions.carryOn(id), [actions, id]);
+  const onOpenChange = useCallback((path: string) => actions.openChange(id, path), [actions, id]);
+  return (
+    <TurnView
+      onRewind={rewindable ? onRewind : undefined}
+      turn={turn}
+      steps={steps}
+      output={output}
+      writing={writing}
+      gate={gate}
+      online={online}
+      computerName={computerName}
+      awaySince={awaySince}
+      budgetMicros={budgetMicros}
+      spentMicros={spentMicros}
+      busy={busy}
+      asks={asks}
+      answering={answering}
+      onAnswer={actions.answer}
+      error={error}
+      onStop={onStop}
+      onCarryOn={onCarryOn}
+      onRaise={actions.raise}
+      onOpenChange={onOpenChange}
+      puts={puts}
+      onOpenPreview={actions.openPreview}
+      dockerOff={dockerOff ? <TurnOffDocker busy={dockerBusy} error={dockerError} onConfirm={actions.dockerOff} /> : undefined}
+      crewStatus={<CrewStatusLine jobs={jobs} agents={agents} live={turn.status === "running"} onOpen={actions.showCrew} />}
+      summaryCrew={
+        turn.summary?.jobs ? (
+          <>
+            <SummaryJobs jobs={turn.summary.jobs} />
+            <CostByModel rows={turn.summary.by_model ?? []} />
+          </>
+        ) : undefined
+      }
+    />
+  );
+});
 
 export function ProjectPage() {
   const { id = "", threadId } = useParams();
@@ -465,6 +577,49 @@ function Inside({
   const filesWhy = blocked(attached.items, sees);
   const canSend = !!prompt.trim() && !ask.isPending && !filesWhy && (busyTurn ? true : !!project.model && online);
   // Messages taken back by a rewind stay, greyed out, until something new is sent; after that they fold into one line.
+  // Each prompt's own live output and jobs: a prompt is drawn again only when what it shows changes.
+  const outputOf = useMemo(() => {
+    const mine: Record<string, Record<string, string>> = {};
+    if (Object.keys(work.output).length === 0) return mine;
+    for (const t of work.turns) {
+      for (const s of work.steps[t.id] ?? []) {
+        if (s.request_id && s.request_id in work.output) (mine[t.id] ??= {})[s.request_id] = work.output[s.request_id];
+      }
+    }
+    return mine;
+  }, [work.output, work.steps, work.turns]);
+  const jobsOf = useMemo(() => {
+    const mine: Record<string, Job[]> = {};
+    for (const j of work.jobs) (mine[j.turn_id] ??= []).push(j);
+    return mine;
+  }, [work.jobs]);
+  // What a prompt can ask for, as functions that never change (each reads the page as it is now).
+  const latest = useRef<TurnHandlers | null>(null);
+  latest.current = {
+    rewind: (t, what) => askRewind({ turnId: t.id, request: t.prompt, ...what }),
+    stop: (turnId) => stop.mutate(turnId),
+    carryOn: (turnId) => carryOn.mutate(turnId),
+    raise: (gate, micros) => raise.mutate({ gate, micros }),
+    answer: (a) => answer.mutate([a]),
+    openChange: (turnId, path) => setDiff({ turnId, path }),
+    openPreview,
+    showCrew,
+    dockerOff: () => setDocker.mutate(false),
+  };
+  const turnActions = useMemo<TurnHandlers>(
+    () => ({
+      rewind: (t, what) => latest.current?.rewind(t, what),
+      stop: (turnId) => latest.current?.stop(turnId),
+      carryOn: (turnId) => latest.current?.carryOn(turnId),
+      raise: (gate, micros) => latest.current?.raise(gate, micros),
+      answer: (a) => latest.current?.answer(a),
+      openChange: (turnId, path) => latest.current?.openChange(turnId, path),
+      openPreview: () => latest.current?.openPreview(),
+      showCrew: () => latest.current?.showCrew(),
+      dockerOff: () => latest.current?.dockerOff(),
+    }),
+    []
+  );
   const lastKept = work.turns.reduce((at, t, i) => (t.rewound ? at : i), -1);
   const takenBackBefore = work.turns.filter((t, i) => t.rewound && i < lastKept).length;
   const send = () => {
@@ -492,40 +647,31 @@ function Inside({
           </button>
         )}
         {work.turns.map((t, i) => (t.rewound && i < lastKept && !showTakenBack) ? null : (
-          <TurnView
+          <ConversationTurn
             key={t.id}
-            onRewind={online || !!busyTurn ? (what) => askRewind({ turnId: t.id, request: t.prompt, ...what }) : undefined}
+            actions={turnActions}
+            rewindable={online || !!busyTurn}
             turn={t}
-            steps={work.steps[t.id] ?? []}
-            output={work.output}
+            steps={work.steps[t.id] ?? NO_STEPS}
+            output={outputOf[t.id] ?? NO_OUTPUT}
             writing={work.writing[t.id]}
             gate={work.gates.find((g) => g.turn_id === t.id && g.status === "pending") ?? null}
             online={online}
             computerName={computerName}
             awaySince={work.awaySince ?? project.computer?.last_seen_at ?? null}
-            budgetMicros={budget}
-            spentMicros={spent}
+            // Only a paused prompt shows the budget (its question): the others are not drawn again for every cent spent.
+            budgetMicros={t.status === "paused" ? budget : 0}
+            spentMicros={t.status === "paused" ? spent : 0}
             busy={stop.isPending || carryOn.isPending || raise.isPending}
             asks={work.asks}
             answering={answer.isPending}
-            onAnswer={(a) => answer.mutate([a])}
             error={busyTurn?.id === t.id && !ask.isError ? error : null}
-            onStop={() => stop.mutate(t.id)}
-            onCarryOn={() => carryOn.mutate(t.id)}
-            onRaise={(gate, micros) => raise.mutate({ gate, micros })}
-            onOpenChange={(path) => setDiff({ turnId: t.id, path })}
             puts={work.puts[t.id]}
-            onOpenPreview={openPreview}
-            dockerOff={project.uses_docker === true && !busyTurn ? <TurnOffDocker busy={setDocker.isPending} error={dockerError} onConfirm={() => setDocker.mutate(false)} /> : undefined}
-            crewStatus={<CrewStatusLine jobs={work.jobs.filter((j) => j.turn_id === t.id)} agents={work.agents} live={t.status === "running"} onOpen={showCrew} />}
-            summaryCrew={
-              t.summary?.jobs ? (
-                <>
-                  <SummaryJobs jobs={t.summary.jobs} />
-                  <CostByModel rows={t.summary.by_model ?? []} />
-                </>
-              ) : undefined
-            }
+            dockerOff={project.uses_docker === true && !busyTurn}
+            dockerBusy={setDocker.isPending}
+            dockerError={dockerError}
+            jobs={jobsOf[t.id] ?? NO_JOBS}
+            agents={work.agents}
           />
         ))}
         <div ref={bottom} aria-hidden className="h-px" />

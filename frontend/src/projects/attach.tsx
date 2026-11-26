@@ -115,45 +115,83 @@ let counter = 0;
 /** The files of the message being written. */
 export function useAttachments(projectId: string) {
   const [items, setItems] = useState<Pending[]>([]);
+  // Files still on their way to Promptly, by item. Taken away (or the page left) before it arrived: the
+  // upload is stopped, and one that arrives all the same is forgotten again at once.
+  const sending = useRef(new Map<string, AbortController>());
+  const letGo = useCallback((key?: string) => {
+    for (const [k, c] of [...sending.current]) {
+      if (key !== undefined && k !== key) continue;
+      c.abort();
+      sending.current.delete(k);
+    }
+  }, []);
+  useEffect(() => () => letGo(), [letGo]);
   const patch = useCallback((key: string, change: Partial<Pending>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...change } : i))), []);
+  // How many files the box holds, counted as they are added (before the page is drawn again).
+  const count = useRef(0);
+  count.current = items.length;
   const add = useCallback(
     (files: File[] | FileList | null | undefined) => {
       const list = Array.from(files ?? []);
       if (!list.length) return;
-      setItems((have) => {
-        const room = Math.max(0, MAX_ATTACHMENTS - have.length);
-        const next = [...have];
-        list.forEach((file, n) => {
-          const key = `f${++counter}`;
-          if (n >= room) {
-            next.push({ key, name: file.name, state: "failed", error: `A message can have at most ${MAX_ATTACHMENTS} files.` });
-            return;
-          }
-          if (file.size > MAX_ATTACH_BYTES) {
-            next.push({ key, name: file.name, state: "failed", error: `That file is too big to attach (the most is ${MAX_ATTACH_BYTES / (1024 * 1024)} MB).` });
-            return;
-          }
-          next.push({ key, name: file.name, state: "sending" });
-          projectsApi
-            .attach(projectId, file)
-            .then((got) => patch(key, { state: "ready", file: got, name: got.name }))
-            .catch((e) => patch(key, { state: "failed", error: apiErrorMessage(e, "That file couldn't be attached. Try again.") }));
-        });
-        return next;
+      // Worked out once, outside React's state update (which may be run twice): each file is sent once.
+      const room = Math.max(0, MAX_ATTACHMENTS - count.current);
+      const fresh: Pending[] = [];
+      list.forEach((file, n) => {
+        const key = `f${++counter}`;
+        if (n >= room) {
+          fresh.push({ key, name: file.name, state: "failed", error: `A message can have at most ${MAX_ATTACHMENTS} files.` });
+          return;
+        }
+        if (file.size > MAX_ATTACH_BYTES) {
+          fresh.push({ key, name: file.name, state: "failed", error: `That file is too big to attach (the most is ${MAX_ATTACH_BYTES / (1024 * 1024)} MB).` });
+          return;
+        }
+        fresh.push({ key, name: file.name, state: "sending" });
+        const ctl = new AbortController();
+        sending.current.set(key, ctl);
+        projectsApi
+          .attach(projectId, file, ctl.signal)
+          .then((got) => {
+            if (sending.current.get(key) !== ctl) {
+              // Taken away while it was on its way: Promptly forgets it again.
+              void projectsApi.removeAttachment(got.id).catch(() => undefined);
+              return;
+            }
+            sending.current.delete(key);
+            patch(key, { state: "ready", file: got, name: got.name });
+          })
+          .catch((e) => {
+            if (sending.current.get(key) !== ctl) return;
+            sending.current.delete(key);
+            patch(key, { state: "failed", error: apiErrorMessage(e, "That file couldn't be attached. Try again.") });
+          });
       });
+      count.current += fresh.length;
+      setItems((have) => [...have, ...fresh]);
     },
     [projectId, patch]
   );
   const remove = useCallback((key: string, forget = true) => {
+    letGo(key);
     setItems((list) => {
       const gone = list.find((i) => i.key === key);
       // Taken back before it was sent: Promptly forgets it (one that is on a message already is kept there).
       if (forget && gone?.file) void projectsApi.removeAttachment(gone.file.id).catch(() => undefined);
       return list.filter((i) => i.key !== key);
     });
-  }, []);
-  const clear = useCallback(() => setItems([]), []);
-  const load = useCallback((sent: Attached[]) => setItems(fromSent(sent)), []);
+  }, [letGo]);
+  const clear = useCallback(() => {
+    letGo();
+    setItems([]);
+  }, [letGo]);
+  const load = useCallback(
+    (sent: Attached[]) => {
+      letGo();
+      setItems(fromSent(sent));
+    },
+    [letGo]
+  );
   return { items, add, remove, patch, clear, load };
 }
 
@@ -231,24 +269,55 @@ function KindIcon({ kind }: { kind: Attached["kind"] }) {
   return kind === "image" ? <ImageIcon className={cls} aria-hidden /> : kind === "document" ? <FileText className={cls} aria-hidden /> : <FileIcon className={cls} aria-hidden />;
 }
 
-/** A picture's small preview, fetched as its owner. */
+/** How wide the small copy of a picture is that a message draws (twice its 48 px, for sharp screens). */
+export const THUMB_WIDTH = 96;
+
+/**
+ * The small copies on screen, one per attachment however many places draw it:
+ * fetched once, its object URL shared, and let go of when the last one is gone.
+ */
+const thumbs = new Map<string, { users: number; url: string | null; waiting: Promise<string | null>; heard: Set<(url: string | null) => void> }>();
+
+export function holdThumb(id: string, heard: (url: string | null) => void, fetchBlob: (id: string) => Promise<Blob> = (i) => projectsApi.attachmentBlob(i, THUMB_WIDTH)): () => void {
+  let held = thumbs.get(id);
+  if (!held) {
+    const made: { users: number; url: string | null; waiting: Promise<string | null>; heard: Set<(url: string | null) => void> } = { users: 0, url: null, waiting: Promise.resolve(null), heard: new Set() };
+    made.waiting = fetchBlob(id)
+      .then((blob) => {
+        // Everyone let go while it was on its way: nothing is kept.
+        if (made.users === 0) return null;
+        made.url = URL.createObjectURL(blob);
+        return made.url;
+      })
+      .catch(() => null);
+    thumbs.set(id, made);
+    held = made;
+  }
+  const mine = held;
+  mine.users += 1;
+  mine.heard.add(heard);
+  void mine.waiting.then((url) => {
+    if (mine.heard.has(heard)) heard(url);
+  });
+  return () => {
+    mine.heard.delete(heard);
+    mine.users -= 1;
+    if (mine.users > 0) return;
+    if (thumbs.get(id) === mine) thumbs.delete(id);
+    if (mine.url) URL.revokeObjectURL(mine.url);
+    mine.url = null;
+  };
+}
+
+/** How many small copies are held right now (tests). */
+export const thumbsHeld = () => thumbs.size;
+
+/** A picture's small preview, fetched as its owner (its small copy, never the whole file). */
 export function Thumb({ id, name }: { id: string; name: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    let live = true;
-    let made: string | null = null;
-    projectsApi
-      .attachmentBlob(id)
-      .then((blob) => {
-        if (!live) return;
-        made = URL.createObjectURL(blob);
-        setUrl(made);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-      if (made) URL.revokeObjectURL(made);
-    };
+    setUrl(null);
+    return holdThumb(id, setUrl);
   }, [id]);
   if (!url) return <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--hover)]"><ImageIcon className={cn("h-4 w-4", muted)} aria-hidden /></span>;
   return <img src={url} alt={name} data-testid="attachment-thumb" className="h-12 w-12 shrink-0 rounded-lg border border-[var(--border)] object-cover" />;

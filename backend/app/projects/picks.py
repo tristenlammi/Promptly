@@ -150,11 +150,28 @@ async def start(runner_id: uuid.UUID, user_id: uuid.UUID) -> Pick:
     # Durable: a line that drops for a moment while the window is open loses nothing.
     pick.call = await relay.start(runner_id, user_id, "folder.pick", durable=True)
     old = _picks.get(runner_id)
-    if old is not None and old.task is not None:
-        old.task.cancel()
+    if old is not None:
+        _let_go(old)
     _picks[runner_id] = pick
     pick.task = asyncio.create_task(_watch(pick), name=f"proj-pick-{runner_id}")
     return pick
+
+
+def _let_go(pick: Pick) -> None:
+    """A pick nobody follows any more: its watcher ends, and a ``folder.pick``
+    still open at the computer is told to stop and is given up on here (it
+    would otherwise hold one of that computer's requests for fifteen minutes)."""
+    if pick.task is not None:
+        pick.task.cancel()
+    if pick.call is not None:
+        pick.call.abandon()
+
+
+def forget(runner_id: uuid.UUID) -> None:
+    """A computer was removed: its pick goes."""
+    pick = _picks.pop(runner_id, None)
+    if pick is not None:
+        _let_go(pick)
 
 
 async def cancel(runner_id: uuid.UUID, user_id: uuid.UUID) -> None:
@@ -178,4 +195,4 @@ def out(pick: Pick | None) -> dict[str, Any]:
     return shown
 
 
-__all__ = ["ENDED", "WAITING", "WAIT_S", "Pick", "cancel", "current", "look", "out", "reset", "start"]
+__all__ = ["ENDED", "WAITING", "WAIT_S", "Pick", "cancel", "current", "forget", "look", "out", "reset", "start"]
