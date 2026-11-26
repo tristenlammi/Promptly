@@ -314,8 +314,8 @@ export function FolderChooser({
           {folder ? "Choose a different folder" : "Choose folder"}
         </Button>
         {folder && (
-          <span className="min-w-0 text-sm font-medium text-[var(--text)]" title={folder.path ?? folder.name}>
-            {folder.name}
+          <span className="min-w-0" title={folder.path ?? folder.name}>
+            <span className="block text-sm font-medium text-[var(--text)]">{folder.name}</span>
             {folder.path && <span className="block truncate font-mono text-xs font-normal text-[var(--text-muted)]" data-testid="picked-path">{middle(folder.path, 64)}</span>}
           </span>
         )}
