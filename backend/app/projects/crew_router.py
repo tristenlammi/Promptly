@@ -24,11 +24,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 
-from . import crew, crewrules, engine, events, relay
+from . import attach, crew, crewrules, engine, events, relay
 from .access import NOT_FOUND, require_projects_user
 from .models import JOB_ENDED, ROLES, TOOL_ROLES, ProjAgent, ProjCrew, ProjJob, ProjProject, ProjStep, ProjThread, ProjTurn
 from .router import _uuid, my_project
-from .runs_router import AWAY, PING_SECONDS, _ask, _frame, my_turn
+from .runs_router import AWAY, PING_SECONDS, Attached, _ask, _frame, _sees, _wanted, my_turn
 
 router = APIRouter(dependencies=[Depends(require_projects_user)])
 
@@ -284,14 +284,43 @@ class Rebrief(BaseModel):
 @router.post("/jobs/{job_id}/rebrief")
 async def rebrief_job(job_id: str, body: Rebrief, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """New instructions for a job that is going. Its agent reads them before its next step."""
+    return await tell_job(job_id, Tell(text=body.text), user, db)
+
+
+class Tell(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+    attachments: list[Attached] = Field(default_factory=list, max_length=attach.MAX_PER_MESSAGE)
+
+
+@router.post("/jobs/{job_id}/tell")
+async def tell_job(job_id: str, body: Tell, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """The owner writes to this job's agent while it works. The agent is
+    given it before its next step, as the owner's own words, and keeps its
+    work; the orchestrator is told in a short note, so it does not work
+    against the owner. A job that is over is a 409 that says so."""
     job = await my_job(db, user, job_id)
     text = body.text.strip()
     if not text:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what it should do differently.")
-    ok, said = await crew.rebrief(job.id, text, by="owner")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what you want it to know.")
+    if job.state in JOB_ENDED:
+        raise HTTPException(status.HTTP_409_CONFLICT, OVER)
+    files: list[dict[str, Any]] = []
+    if body.attachments:
+        agent = (await db.execute(select(ProjAgent).where(ProjAgent.job_id == job.id).order_by(ProjAgent.created_at.desc()))).scalars().first()
+        sees = await _sees(db, agent.provider_id, agent.model_id) if agent is not None else False
+        try:
+            files = await attach.take(db, user_id=user.id, project_id=job.project_id, wanted=_wanted(body.attachments), sees_images=sees, may_put=False)
+        except attach.Refused as e:
+            raise HTTPException(e.status, NOT_FOUND if e.status == 404 else e.text) from e
+    jid = job.id
+    await db.close()
+    ok, said = await crew.owner_tell(jid, text, files)
     if not ok:
-        raise HTTPException(status.HTTP_409_CONFLICT, said)
+        raise HTTPException(status.HTTP_409_CONFLICT, OVER if "is over" in said else said)
     return {"ok": True, "said": said}
+
+
+OVER = "This job is over, so its agent can't be told anything more. Tell the orchestrator instead: it can start new work."
 
 
 def _step_rows(rows: list[ProjStep]) -> list[dict[str, Any]]:

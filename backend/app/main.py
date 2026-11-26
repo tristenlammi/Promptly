@@ -879,6 +879,7 @@ app.include_router(study_router, prefix="/api/study", tags=["study"])
 # computer's runner dials in to /api/projects/runner/ws. Order matters: the
 # fixed paths (/available, /runners...) go in before /{project_id}.
 from app.projects.admin_router import router as projects_admin_router  # noqa: E402
+from app.projects.attach_router import router as projects_attach_router  # noqa: E402
 from app.projects.router import open_router as projects_open_router  # noqa: E402
 from app.projects.router import router as projects_router  # noqa: E402
 from app.projects.runs_router import router as projects_runs_router  # noqa: E402
@@ -889,6 +890,7 @@ from app.projects.runner_router import router as projects_runner_router  # noqa:
 app.include_router(projects_open_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_pc_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_runner_router, prefix="/api/projects", tags=["projects"])
+app.include_router(projects_attach_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_crew_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_runs_router, prefix="/api/projects", tags=["projects"])
 app.include_router(projects_router, prefix="/api/projects", tags=["projects"])

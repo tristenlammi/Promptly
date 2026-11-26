@@ -23,6 +23,7 @@ P = "/api/projects"
 # (method, path, body, what the owner gets, kind)
 #   {p} the owner's project   {t} a thread in it   {r} the owner's computer
 #   {c} a pairing code nobody has answered   {mine} a code the owner allowed
+#   {x} a file the owner attached in {p}
 #   {u} a finished prompt in {t}   {g} a question that prompt asked   {d} a decision in the log
 # kind:
 #   "object"  about one thing of the owner's: another admin gets 404
@@ -81,6 +82,13 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     ("POST", "/jobs/{j}/stop", None, 200, "object"),
     # It has ended, so there is nothing to give new instructions to.
     ("POST", "/jobs/{j}/rebrief", {"text": "Do it another way"}, 409, "object"),
+    # The owner's own word to a job's agent: this job is over, and says so.
+    ("POST", "/jobs/{j}/tell", {"text": "One more thing"}, 409, "object"),
+    # Attachments (attach_router.py). No file was sent with this one.
+    ("POST", "/{p}/attachments", None, 422, "object"),
+    ("GET", "/attachments/{x}", None, 200, "object"),
+    ("GET", "/attachments/{x}/content", None, 200, "object"),
+    ("DELETE", "/attachments/{x}", None, 200, "object"),
     ("GET", "/agents/{a}", None, 200, "object"),
     ("GET", "/agents/{a}/changes", None, 200, "object"),
     ("GET", "/agents/{a}/events", None, None, "object"),
@@ -111,6 +119,7 @@ def _template(path: str) -> str:
         .replace("{g}", "{gate_id}")
         .replace("{j}", "{job_id}")
         .replace("{a}", "{agent_id}")
+        .replace("{x}", "{attachment_id}")
         .replace("{d}", "{decision_id}")
         .replace("{t}", "{thread_id}")
         .replace("{r}", "{runner_id}")
@@ -161,7 +170,10 @@ async def _world(client, db, owner):
     agent = ProjAgent(user_id=owner.id, project_id=pid, turn_id=turn.id, job_id=job.id, role="builder", model_id="some-model", brief="Write a readme.", state="done")
     db.add(agent)
     await db.commit()
+    made = await client.post(f"{P}/{proj['id']}/attachments", headers=hdr(owner), files={"file": ("notes.txt", b"The owner's notes.", "text/plain")})
+    assert made.status_code == 201, made.text
     ids = {
+        "x": made.json()["id"],
         "p": proj["id"], "t": thread["id"], "r": runner.runner_id, "f": proj["folder"]["id"], "c": waiting["code"], "mine": allowed["code"],
         "u": str(turn.id), "g": str(gate.id), "d": str(decision.id), "j": str(job.id), "a": str(agent.id),
     }  # fmt: skip

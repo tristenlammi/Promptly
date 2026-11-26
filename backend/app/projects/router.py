@@ -99,6 +99,7 @@ def _out(p: ProjProject, runner: ProjRunner | None, spent: int, open_decisions: 
         "decision_default_minutes": asks.default_minutes(p.settings),
         "computer": runner_out(runner) if runner is not None and runner.revoked_at is None else None,
         "budget_micros": p.budget_micros,
+        # From the usage ledger (``_spent``): the one figure the budget bar, this list and the hold all go by.
         "spent_micros": spent,
         "model": {"provider_id": str(p.orchestrator_provider_id), "model_id": p.orchestrator_model_id}
         if p.orchestrator_provider_id and p.orchestrator_model_id
@@ -117,7 +118,33 @@ def _out(p: ProjProject, runner: ProjRunner | None, spent: int, open_decisions: 
 
 async def _one(db: AsyncSession, p: ProjProject) -> dict[str, Any]:
     runner = await db.get(ProjRunner, p.runner_id) if p.runner_id else None
-    return _out(p, runner, (await _spent(db, [p.id])).get(p.id, 0), (await _open_decisions(db, [p.id])).get(p.id, 0))
+    out = _out(p, runner, (await _spent(db, [p.id])).get(p.id, 0), (await _open_decisions(db, [p.id])).get(p.id, 0))
+    out.update(await _sight(db, p))
+    return out
+
+
+async def _sight(db: AsyncSession, p: ProjProject) -> dict[str, Any]:
+    """Whether the model a message goes to can see pictures (the catalog flag
+    the chat uses), and which other crew members can: so the page can say so
+    before a picture is sent."""
+    from app.models_config.models import ModelProvider
+
+    from . import crewrules, engine
+
+    providers: dict[uuid.UUID, Any] = {}
+
+    async def sees(provider_id: uuid.UUID | None, model_id: str | None) -> bool:
+        if provider_id is None or not model_id:
+            return False
+        if provider_id not in providers:
+            providers[provider_id] = await db.get(ModelProvider, provider_id)
+        return engine.sees_images(providers[provider_id], model_id)
+
+    crew = []
+    for row in await crewrules.members(db, p.id):
+        if row.role != "orchestrator" and await sees(row.provider_id, row.model_id) and not any(c["model_id"] == row.model_id for c in crew):
+            crew.append({"role": row.role, "model_id": row.model_id})
+    return {"sees_images": await sees(p.orchestrator_provider_id, p.orchestrator_model_id), "crew_sees_images": crew}
 
 
 class ModelChoice(BaseModel):
@@ -304,11 +331,15 @@ async def delete_project(project_id: str, user: User = Depends(require_projects_
     """Forget the project here: its threads and their history. Nothing on the
     computer is touched; the folder and everything in it stay as they are."""
     row = await my_project(db, user, project_id)
-    from . import engine
+    from . import attach, engine
+    from .models import ProjAttachment
 
     await engine.stop_project(row.id)
+    # What was attached to its messages goes with it: the rows by cascade, the stored files here.
+    stored = list((await db.execute(select(ProjAttachment.storage_path).where(ProjAttachment.project_id == row.id))).scalars().all())
     await db.delete(row)
     await db.commit()
+    attach.delete_blobs(stored)
     return {"ok": True}
 
 

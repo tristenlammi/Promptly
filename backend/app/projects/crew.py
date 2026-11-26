@@ -3,7 +3,7 @@
 A project with a crew (``proj_crew`` has an orchestrator) runs a prompt like
 this. The prompt's own agent is the **orchestrator**: it may look at the
 folder, record decisions, and delegate (``start_jobs``, ``wait``,
-``job_result``, ``stop_job``, ``rebrief_job``); it cannot write a file or run
+``job_result``, ``stop_job``, ``rebrief_job``, ``tell_job``); it cannot write a file or run
 a command. Each job it starts is worked by a **subagent** on the model the
 owner gave that job's role:
 
@@ -46,10 +46,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import asks, checks, crewrules, engine, events, memory, scrub, stuck, tools
+from . import asks, attach, checks, crewrules, engine, events, memory, scrub, stuck, tools
 from .models import AGENT_ENDED, JOB_ENDED, ProjAgent, ProjDecision, ProjJob, ProjProject, ProjStep, ProjTurn
 
 logger = logging.getLogger("promptly.projects.crew")
@@ -144,6 +145,8 @@ def job_out(j: ProjJob) -> dict[str, Any]:
         "title": j.title,
         "brief": j.brief,
         "files": j.files or [],
+        # Files of the owner's the orchestrator passed on with the brief.
+        "attachments": j.attachments or [],
         "check_command": j.check_command,
         "state": j.state,
         "reason": j.reason,
@@ -247,7 +250,10 @@ You do not change files and you do not run commands. You look (list, search, rea
 How to work:
 - Look at the project first, enough to split the request well.
 - Break the request into jobs. Jobs that touch different files can run side by side: start them in one start_jobs call. Give each job a short title, a brief that stands on its own (its agent knows nothing but the brief), the files that are its to change, and for a builder a check command that shows its work is right.
-- After start_jobs, call wait. It returns as soon as a job changes state or the owner writes to you. Then decide what is next: more jobs, new instructions for one (rebrief_job), stopping one (stop_job), or a closer look at one (job_result).
+- After start_jobs, call wait. It returns as soon as a job changes state or the owner writes to you. Then decide what is next: more jobs, a note for one that is going (tell_job), new instructions for one (rebrief_job), stopping one (stop_job), or a closer look at one (job_result).
+- When the owner writes to you while jobs are going and what they say concerns a job that is still going, pass it on to that job with tell_job: its agent reads your note before its next step and keeps all its work. Never stop a job and start it again just to tell it something. Use rebrief_job only when the job itself must change, and a new job only for new work.
+- The owner can also write to one job's agent directly, on that agent's page. You are told when they do. It is the owner speaking to that agent: do not undo it or work against it.
+- The owner may attach files to a message. A document's text is given to you with the message, and a picture is shown to you when your model sees pictures. To give a file to a job's agent, list its attachment id in attachments on start_jobs or tell_job: the agent is given the file itself. A picture you cannot see can be handed to a crew member whose row in the crew table says it sees pictures: ask it what you need to know.
 - A builder works in its own copy of the project. Promptly lands a builder's work in the owner's folder itself, one job at a time, and only after the job's check has passed on the combined result. "landed" is a state Promptly sets. Nothing you or an agent says makes a job landed. A job that is sent back is being reworked by its agent on top of the other work: wait for it.
 - Never say that work is done, landed, tested or verified beyond what the table of jobs below shows. Promptly writes the summary of every job for the owner itself, from its own records. Your closing words are shown under it: say what the owner should know or decide, and be honest about anything that failed.
 - The owner chose the crew: which models there are and what role each has. A job names a role. When several models share a role you may say which takes a job, by its id from the crew table (weigh its price, its context size and the owner's note); leave it out and Promptly spreads the jobs across them. No model outside the table can be used, by you or by an agent.
@@ -320,6 +326,8 @@ def crew_line(role: str, rank: int, model_id: str, judged: crewrules.Judged, not
     ctx = f"{judged.context:,} tokens of context" if judged.context else "context size not known"
     said = {"yes": "uses tools", "checked": "uses tools (checked by Promptly)", "unknown": "tool use not confirmed", "no": "cannot use tools", "failed": "failed the tool check"}[judged.tools]
     line = f"- {role}{' (the fallback: takes over when another cannot go on)' if rank else ''}: {judged.name} · id {model_id} · {price} · {ctx} · {said}"
+    if engine.sees_images(getattr(judged, "provider", None), model_id):
+        line += " · sees pictures"
     if not judged.ok:
         line += " · NOT USABLE right now"
     words = " ".join((note or "").split())[:300]
@@ -387,12 +395,13 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
     ctx.provider, ctx.model_id = j.provider, row.model_id
     ctx.context_tokens = j.context or _known_context_window(j.provider.type, row.model_id)
     ctx.out_limit, ctx.limit_known = spend.output_limit(j.provider, row.model_id, ctx.context_tokens)
+    ctx.sees_images = engine.sees_images(j.provider, row.model_id)
     run.role, run.tool_names = "orchestrator", tools.BY_ROLE["orchestrator"]
     crew = _crews.get(run.turn_id)
     if crew is None:
         crew = _crews[run.turn_id] = Crew(turn_id=run.turn_id, project_id=run.project_id, user_id=run.user_id, thread_id=run.thread_id)
     crew.table = table or "- (no one else: the crew has only an orchestrator, so no job can be started. Tell the owner to add a builder in the project's crew settings.)"
-    project_name, check_commands = ctx.project.name, checks.of_turn(ctx.turn.check_command)
+    project_name, check_commands, where = ctx.project.name, checks.of_turn(ctx.turn.check_command), ctx.where
 
     async def _pinned(rules: str | None) -> str:
         async with SessionLocal() as db:
@@ -404,12 +413,17 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
             check = "When everything has landed and you have finished, Promptly runs the project's own check on the folder itself: " + "; then ".join(check_commands)
         return "\n\n".join(
             [
-                ORCHESTRATOR_PROMPT,
-                f"The project is called {project_name!r}. {check}",
-                "## The crew (chosen by the owner; you name a role, never a model)\n" + crew.table,
-                memory.rules_block(rules),
-                memory.decisions_block(decisions),
-                jobs_block(jobs, models),
+                b
+                for b in (
+                    ORCHESTRATOR_PROMPT,
+                    f"The project is called {project_name!r}. {check}",
+                    where,
+                    "## The crew (chosen by the owner; you name a role, never a model)\n" + crew.table,
+                    memory.rules_block(rules),
+                    memory.decisions_block(decisions),
+                    jobs_block(jobs, models),
+                )
+                if b
             ]
         )
 
@@ -628,7 +642,12 @@ async def do_tool(run: engine.Run, name: str, args: dict[str, Any]) -> dict[str,
         # Depth 1: a subagent has none of these, whatever it calls.
         return {"ok": False, "error": "Only the orchestrator can do that.", "code": "bad_call"}
     if name == "start_jobs":
-        return await _start_jobs(run, crew, args["jobs"])
+        known = await _known_attachments(run)
+        for spec in args["jobs"]:
+            missing = [a for a in spec.get("attachments") or [] if str(a) not in known]
+            if missing:
+                return {"ok": False, "error": NO_ATTACHMENT.format(id=str(missing[0])[:64]), "code": "bad_call"}
+        return await _start_jobs(run, crew, args["jobs"], known)
     if name == "wait":
         return await _wait(run, crew, int(args.get("seconds") or WAIT_DEFAULT_S))
     job = await _job_by_number(crew, int(args["job"]))
@@ -643,7 +662,30 @@ async def do_tool(run: engine.Run, name: str, args: dict[str, Any]) -> dict[str,
     if name == "rebrief_job":
         ok, said = await rebrief(job.id, str(args["text"]), by="orchestrator")
         return {"ok": True, "data": {"job": job.seq, "said": said}} if ok else {"ok": False, "error": said, "code": "ended"}
+    if name == "tell_job":
+        known = await _known_attachments(run)
+        missing = [a for a in args.get("attachments") or [] if str(a) not in known]
+        if missing:
+            return {"ok": False, "error": NO_ATTACHMENT.format(id=str(missing[0])[:64]), "code": "bad_call"}
+        ok, said = await tell(job.id, str(args["text"]), by="orchestrator", attachments=[known[str(a)] for a in args.get("attachments") or []])
+        return {"ok": True, "data": {"job": job.seq, "said": said}} if ok else {"ok": False, "error": said, "code": "ended"}
     return {"ok": False, "error": "Unknown tool.", "code": "bad_call"}
+
+
+NO_ATTACHMENT = "There is no attachment with the id {id!r} on this request. Use an attachment id exactly as it is given with the owner's message."
+# What of an attachment goes along when it is passed on (not where it was put, nor how the owner sent it).
+_PASSED_ON = ("id", "name", "kind", "size", "mime", "pages", "chars", "cut")
+
+
+async def _known_attachments(run: engine.Run) -> dict[str, dict[str, Any]]:
+    """The files the owner attached to this request (to the prompt, or to a
+    message sent while it was going), by id: the only ones that can be passed on."""
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        first = await db.scalar(select(ProjTurn.attachments).where(ProjTurn.id == run.turn_id)) or []
+    listed = [*first, *(a for s in run.steps if s["kind"] == "steer" for a in (s["payload"].get("attachments") or []))]
+    return {str(a.get("id")): {k: a[k] for k in _PASSED_ON if k in a} for a in listed if isinstance(a, dict)}
 
 
 async def _job_by_number(crew: Crew, n: int) -> ProjJob | None:
@@ -662,7 +704,7 @@ def _paths(given: Any) -> list[str]:
     return out[:40]
 
 
-async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]]) -> dict[str, Any]:
+async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], known: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     from app.auth.models import User
     from app.database import SessionLocal
 
@@ -701,6 +743,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]]) 
             seq += 1
             title = " ".join(scrub.text(str(spec["title"]))[0].split())[:200]
             brief = scrub.text(str(spec["brief"]))[0]
+            passed = [(known or {})[str(a)] for a in dict.fromkeys(spec.get("attachments") or []) if str(a) in (known or {})]
             check = None
             if role == "builder":
                 check = "\n".join(checks.clean(spec["check"]) if spec.get("check") else checks.of_project(project.settings)) or None
@@ -731,12 +774,12 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]]) 
             if member is None:
                 why = unknown or (judged.why if judged is not None else f"The crew has no {role}. The owner can add one in the project's crew settings.")
                 job = ProjJob(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, seq=seq, role=role, title=title, brief=brief, files=_paths(spec.get("files")),
-                              check_command=check, state="failed", reason=why, ended_at=_now(), timeline=[{"at": now, "state": "failed", "why": why[:300]}])  # fmt: skip
+                              check_command=check, state="failed", reason=why, ended_at=_now(), timeline=[{"at": now, "state": "failed", "why": why[:300]}], attachments=passed)  # fmt: skip
                 db.add(job)
                 made.append((job, None))
                 continue
             job = ProjJob(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, seq=seq, role=role, title=title, brief=brief, files=_paths(spec.get("files")),
-                          check_command=check, state="waiting", timeline=[{"at": now, "state": "waiting", **({"why": "on the fallback model"} if used_fallback else {})}])  # fmt: skip
+                          check_command=check, state="waiting", timeline=[{"at": now, "state": "waiting", **({"why": "on the fallback model"} if used_fallback else {})}], attachments=passed)  # fmt: skip
             db.add(job)
             await db.flush()
             agent = ProjAgent(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, job_id=job.id, role=role, provider_id=member.provider_id, model_id=member.model_id,
@@ -880,6 +923,97 @@ async def rebrief(job_id: uuid.UUID, text: str, *, by: str) -> tuple[bool, str]:
     if by == "owner":
         await _job(crew, job_id, rebriefed=job.rebriefed + 1)
     return True, "Its agent will read the new instructions before its next step."
+
+
+def ended_words(job: ProjJob) -> str:
+    how = {"landed": "its work has landed", "done": "it has finished", "failed": "it did not finish", "stopped": "it was stopped"}.get(job.state, "it is over")
+    return f"Job {job.seq} is over ({how}), so nothing more can be told to it. Start a new job for what is still to do."
+
+
+async def tell(job_id: uuid.UUID, text: str, *, by: str, attachments: list[dict[str, Any]] | None = None) -> tuple[bool, str]:
+    """A note for a job that is still going, **without restarting it**: its
+    agent is given it before its next model call (the way the orchestrator
+    is given what the owner sends mid-run), marked with who it is from
+    (``by``: ``orchestrator`` or ``owner``), and keeps its work.
+
+    An agent that is not working this moment (waiting its turn, or the
+    request is paused) has the note kept for it and reads it when it starts.
+    A job that has ended is refused, in plain words."""
+    from app.database import SessionLocal
+
+    # The orchestrator's words are a model's: what looks like a secret is hidden. The owner's own are not touched.
+    words = (text if by == "owner" else scrub.text(text)[0])[: engine.MAX_STEER_CHARS]
+    payload: dict[str, Any] = {"id": uuid.uuid4().hex[:16], "text": words, "from": "owner" if by == "owner" else "orchestrator_note"}
+    if attachments:
+        payload["attachments"] = attachments
+    for _ in range(4):
+        async with SessionLocal() as db:
+            job = await db.get(ProjJob, job_id)
+            if job is None:
+                return False, "That job is gone."
+            if job.state in JOB_ENDED:
+                return False, ended_words(job)
+            agent = (await db.execute(select(ProjAgent).where(ProjAgent.job_id == job_id, ProjAgent.state.notin_(AGENT_ENDED)).order_by(ProjAgent.created_at.desc()))).scalars().first()
+            if agent is None:
+                return False, ended_words(job)
+            turn = await db.get(ProjTurn, job.turn_id)
+            agent_id, turn_id, user_id, project_id, thread_id = agent.id, job.turn_id, job.user_id, job.project_id, turn.thread_id if turn is not None else None
+        crew = _crews.get(turn_id)
+        run = crew.runs.get(agent_id) if crew is not None else None
+        if run is not None:
+            await run.ready.wait()
+            async with run.lock:
+                if not run.closed:
+                    if sum(1 for s in run.steps if s["kind"] == "steer") >= engine.MAX_STEERS_PER_TURN:
+                        return False, "That job has been sent a great many notes already. Let it get on with them."
+                    await engine._step_locked(run, "steer", payload)
+                    return True, "Its agent reads the note before its next step and keeps its work."
+            continue  # it ended, or was handed over, this moment: look again
+        # Not working right now: kept for it, and read when it starts (a run that
+        # began meanwhile finds it by its number, ``engine._step_locked``).
+        async with SessionLocal() as db:
+            seq = (await db.scalar(select(func.max(ProjStep.seq)).where(ProjStep.agent_id == agent_id))) or 0
+            row = ProjStep(turn_id=turn_id, agent_id=agent_id, seq=seq + 1, kind="steer", payload=payload)
+            db.add(row)
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+                continue
+            await db.refresh(row)
+            out = engine.step_out(row)
+        events.publish(user_id, {"type": "proj", "project": str(project_id), "thread": str(thread_id), "turn": str(turn_id), "agent": str(agent_id), "ev": "step", "step": out})
+        return True, "Its agent is not working this moment; it reads the note as soon as it starts, and keeps its work."
+    return False, "That job is changing hands right now. Try again in a moment."
+
+
+async def owner_tell(job_id: uuid.UUID, text: str, attachments: list[dict[str, Any]] | None = None) -> tuple[bool, str]:
+    """The owner wrote to one agent on its page. The agent gets it as the
+    owner's own words, and the orchestrator is told in a short marked note
+    before its next step, so it does not work against the owner."""
+    from app.database import SessionLocal
+
+    ok, said = await tell(job_id, text, by="owner", attachments=attachments)
+    if not ok:
+        return ok, said
+    async with SessionLocal() as db:
+        job = await db.get(ProjJob, job_id)
+        if job is None:
+            return ok, said
+        job.rebriefed = job.rebriefed + 1  # the owner stepped in: the job is no longer "clean" by the score's rule
+        await db.commit()
+        await db.refresh(job)
+        db.expunge(job)
+    crew = _crews.get(job.turn_id)
+    if crew is not None:
+        _tell(crew, "job", job=job_out(job))
+    files = (" With it the owner gave that agent: " + ", ".join(attach.marker(a) for a in attachments) + ".") if attachments else ""
+    told = f"The owner told job {job.seq} ({job.title!r}): \"{text[:4000]}\"{files}"
+    try:
+        await engine.add_message(job.turn_id, job.user_id, told, extra={"from": "owner_to_job", "job": job.seq})
+    except engine.TooMany:
+        pass  # the agent has it; the orchestrator has had a hundred messages already
+    return ok, said
 
 
 async def hand_over(agent_id: uuid.UUID, provider_id: uuid.UUID, model_id: str) -> tuple[bool, str]:
@@ -1064,11 +1198,17 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
         if not judged.ok:
             raise _JobFailed(judged.why)
         named = project.name
+        from .models import ProjRunner
+
+        computer = await db.scalar(select(ProjRunner.name).where(ProjRunner.id == project.runner_id))
         db.expunge_all()
     run.runner_id, run.folder_id = project.runner_id, project.folder_id
     window = judged.context or _known_context_window(judged.provider.type, agent.model_id)
     limit, known = spend.output_limit(judged.provider, agent.model_id, window)
-    ctx = _ACtx(turn=turn, project=project, user=user, provider=judged.provider, context_tokens=window, prior=[], out_limit=limit, limit_known=known, model_id=agent.model_id, job=job, agent=agent, brief=agent.brief)
+    ctx = _ACtx(
+        turn=turn, project=project, user=user, provider=judged.provider, context_tokens=window, prior=[], out_limit=limit, limit_known=known, model_id=agent.model_id, job=job, agent=agent, brief=agent.brief,
+        sees_images=engine.sees_images(judged.provider, agent.model_id), attachments=list(job.attachments or []), where=memory.where_block(project.folder_path, project.folder_label, computer),
+    )  # fmt: skip
     commands = checks.of_turn(job.check_command)
     files = ", ".join(job.files or []) or "(none named: keep to what the brief asks)"
 
@@ -1090,7 +1230,7 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
             return ADVISER_PROMPT
         else:
             head = ROLE_PROMPTS[agent.role] + _AGENT_COMMON + f"\n\nThe project is called {named!r}."
-        return "\n\n".join([head, memory.rules_block(rules), memory.decisions_block(decisions)])
+        return "\n\n".join([b for b in (head, ctx.where, memory.rules_block(rules), memory.decisions_block(decisions)) if b])
 
     run.pinned = _pinned
     return ctx
@@ -1262,7 +1402,7 @@ async def _loop(crew: Crew, run: engine.Run, ctx: _ACtx) -> None:
         fresh = engine._waiting(run)
         if fresh:
             await engine._step(run, "steer_read", {"ids": fresh})
-        msgs = memory.compact(memory.history([], ctx.brief, run.steps), memory.history_budget_chars(ctx.context_tokens, len(system), ctx.out_limit))
+        msgs = memory.compact(memory.history([], ctx.brief, run.steps, await engine._extras(run, ctx)), memory.history_budget_chars(ctx.context_tokens, len(system), ctx.out_limit))
         reply = await engine._model_call(run, ctx, system, msgs)
         calls += 1
         await engine._step(run, "model", reply)
@@ -1585,10 +1725,12 @@ __all__ = [
     "handover_note",
     "job_out",
     "live",
+    "owner_tell",
     "poke",
     "raise_if_paused",
     "rebrief",
     "reset",
     "settle",
     "stop_job",
+    "tell",
 ]

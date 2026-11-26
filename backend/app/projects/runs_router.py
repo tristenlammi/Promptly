@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 
-from . import asks, checks, engine, events, memory, relay, scrub
+from . import asks, attach, checks, engine, events, memory, relay, scrub
 from .access import NOT_FOUND, require_projects_user
 from .models import ProjAsk, ProjDecision, ProjGate, ProjProject, ProjRewind, ProjRunner, ProjStep, ProjThread, ProjTurn, ProjWork
 from .router import MAX_BUDGET_MICROS, ModelChoice, _check_model, _spent, _uuid, my_project
@@ -190,8 +190,29 @@ async def strike_decision(
 # ------------------------------------------------------------------ prompts
 
 
+class Attached(BaseModel):
+    id: uuid.UUID
+    # "Put this in the project": where in the folder (the page shows it and the owner confirms it). None: not put.
+    put_path: str | None = Field(default=None, max_length=400)
+    # A picture for a model that can't see: "send it anyway", or "let a crew member that sees look at it".
+    unseen_ok: bool = False
+    hand: bool = False
+
+
+def _wanted(items: list[Attached]) -> list[dict[str, Any]]:
+    return [{"id": str(a.id), "put_path": a.put_path, "unseen_ok": a.unseen_ok, "hand": a.hand} for a in items]
+
+
+async def _sees(db: AsyncSession, provider_id: uuid.UUID | None, model_id: str | None) -> bool:
+    from app.models_config.models import ModelProvider
+
+    provider = await db.get(ModelProvider, provider_id) if provider_id is not None else None
+    return engine.sees_images(provider, model_id)
+
+
 class NewTurn(BaseModel):
     prompt: str = Field(min_length=1, max_length=MAX_PROMPT_CHARS)
+    attachments: list[Attached] = Field(default_factory=list, max_length=attach.MAX_PER_MESSAGE)
     model: ModelChoice | None = None
     # Absent: the project's own check command. An empty string: no check for this prompt.
     check_command: str | None = Field(default=None, max_length=MAX_CHECK_CHARS)
@@ -223,7 +244,11 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
         if busy.thread_id != thread.id:
             raise HTTPException(status.HTTP_409_CONFLICT, "This project is working on something in another conversation. Let it finish, or stop it first.")
         try:
-            step = await engine.add_message(busy.id, user.id, prompt)
+            files = await attach.take(db, user_id=user.id, project_id=project.id, wanted=_wanted(body.attachments), sees_images=await _sees(db, busy.provider_id, busy.model_id)) if body.attachments else []
+        except attach.Refused as e:
+            raise HTTPException(e.status, NOT_FOUND if e.status == 404 else e.text) from e
+        try:
+            step = await engine.add_message(busy.id, user.id, prompt, extra={"attachments": files} if files else None)
         except engine.TooMany as e:
             raise HTTPException(status.HTTP_409_CONFLICT, "That is a lot of messages for one piece of work. Let it finish, or stop it and ask again.") from e
         if step is not None:
@@ -254,7 +279,15 @@ async def new_turn(thread_id: str, body: NewTurn, user: User = Depends(require_p
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a model for this project first.")
     if project.orchestrator_model_id.startswith("custom:"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Custom models can't work in a project yet. Choose a plain model.")
-    turn = await engine.new_turn_row(db, project, thread, prompt, body.check_command)
+    try:
+        files = (
+            await attach.take(db, user_id=user.id, project_id=project.id, wanted=_wanted(body.attachments), sees_images=await _sees(db, project.orchestrator_provider_id, project.orchestrator_model_id))
+            if body.attachments
+            else []
+        )
+    except attach.Refused as e:
+        raise HTTPException(e.status, NOT_FOUND if e.status == 404 else e.text) from e
+    turn = await engine.new_turn_row(db, project, thread, prompt, body.check_command, attachments=files)
     if turn is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This conversation is very long. Start a new one in this project.")
     await db.commit()
@@ -491,7 +524,7 @@ async def project_history(project_id: str, user: User = Depends(require_projects
         ).scalars().all()
         for tid in {s.turn_id for s in sent}:
             mine = [{"kind": s.kind, "payload": s.payload} for s in sent if s.turn_id == tid]
-            added[tid] = [{"text": m["text"][:300], "state": m["state"]} for m in memory.steers(mine) if m.get("from") != "decision"]
+            added[tid] = [{"text": m["text"][:300], "state": m["state"]} for m in memory.steers(mine) if not m.get("from")]
     return {
         "turns": [
             {
@@ -518,6 +551,52 @@ async def project_history(project_id: str, user: User = Depends(require_projects
 
 class RewindTo(BaseModel):
     turn_id: uuid.UUID
+    # Work is going (or paused): stop it first, wait for it to settle, then rewind.
+    stop: bool = False
+
+
+STILL_STOPPING = "The work is still stopping. Try again in a moment."
+
+
+async def _stop_all(db: AsyncSession, user: User, project: ProjProject) -> None:
+    """Stop whatever is unfinished in this project and wait for it to
+    settle: a run that is going is stopped (its jobs with it) and waited
+    for; one that is paused or was cut off is closed here."""
+    pid, uid = project.id, user.id
+    await engine.stop_project(pid)
+    for _ in range(20):
+        # (Read afresh each time: the run that is stopping writes these rows on sessions of its own.)
+        left = (
+            await db.execute(
+                select(ProjTurn, ProjThread)
+                .join(ProjThread, ProjThread.id == ProjTurn.thread_id)
+                .where(ProjThread.project_id == pid, ProjTurn.status.in_(engine.UNFINISHED), ProjTurn.rewind_id.is_(None))
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        going = [t for t, _ in left if engine.running(t.id)]
+        if going:
+            # Still writing its last steps down (the closing save of the folder): wait for that.
+            for t in going:
+                try:
+                    await engine.wait(t.id, 15)
+                except Exception:  # noqa: BLE001 - looked at again below
+                    pass
+            continue
+        now = datetime.now(timezone.utc)
+        for turn, thread in left:
+            turn.status, turn.pause_reason, turn.finished_at = "stopped", None, now
+            turn.summary = {**(turn.summary or {}), "state": "stopped"}
+            for gate in (await db.execute(select(ProjGate).where(ProjGate.turn_id == turn.id, ProjGate.status == "pending"))).scalars():
+                gate.status, gate.decided_at = "denied", now
+            dropped = await asks.cancel(db, turn_ids=[turn.id])
+            await db.commit()
+            await db.refresh(turn)
+            await db.refresh(thread)
+            asks.tell(uid, pid, thread.id, dropped)
+            events.publish(uid, {"type": "proj", "project": str(pid), "thread": str(thread.id), "turn": str(turn.id), "ev": "turn", "state": engine.turn_out(turn)})
+        return
+    raise HTTPException(status.HTTP_409_CONFLICT, STILL_STOPPING)
 
 
 async def _free(db: AsyncSession, project: ProjProject) -> None:
@@ -529,18 +608,35 @@ async def _free(db: AsyncSession, project: ProjProject) -> None:
 async def rewind(project_id: str, body: RewindTo, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Take the folder back to how it was just before a prompt. That prompt
     and the ones after it stay in the history, marked as taken back. The
-    folder as it is now is saved first, so this can be undone."""
+    folder as it is now is saved first, so this can be undone.
+
+    ``stop``: if work is going (or paused) it is stopped first and waited
+    for, then the folder is taken back. Without it, unfinished work is a 409.
+    A prompt stopped before its folder was ever saved changed nothing: it is
+    marked as taken back and no file is touched."""
     project = await my_project(db, user, project_id)
     turn, thread = await my_turn(db, user, str(body.turn_id))
     if thread.project_id != project.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
-    if not turn.checkpoint or turn.rewind_id is not None:
+    if turn.rewind_id is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "There is no saved point to go back to for that prompt.")
+    stopped = False
+    if body.stop and await _unfinished(db, project.id) is not None:
+        if project.runner_id is None or not relay.online(project.runner_id):
+            raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
+        await _stop_all(db, user, project)
+        stopped = True
+        for row in (turn, thread, project, user):
+            await db.refresh(row)
+    # (A prompt that was stopped before anything was saved has nothing to restore.)
+    untouched = not turn.checkpoint and stopped
+    if not turn.checkpoint and not untouched:
         raise HTTPException(status.HTTP_409_CONFLICT, "There is no saved point to go back to for that prompt.")
     await _free(db, project)
     saved = await _ask(project, user, "cp.take", {"label": "Before a rewind"}, timeout=180)
     if not isinstance(saved.get("id"), str):
         raise HTTPException(status.HTTP_409_CONFLICT, "Your computer couldn't save the folder as it is now, so nothing was changed.")
-    got = await _ask(project, user, "cp.restore", {"id": turn.checkpoint}, timeout=300)
+    got = {"restored": 0} if untouched else await _ask(project, user, "cp.restore", {"id": turn.checkpoint}, timeout=300)
     row = ProjRewind(user_id=user.id, project_id=project.id, turn_id=turn.id, checkpoint_before=saved["id"][:64])
     db.add(row)
     await db.flush()
@@ -558,7 +654,16 @@ async def rewind(project_id: str, body: RewindTo, user: User = Depends(require_p
     asks.tell(user.id, project.id, thread.id, dropped)
     events.publish(user.id, {"type": "proj", "project": str(project.id), "ev": "rewound"})
     not_restored = got.get("not_restored") if isinstance(got.get("not_restored"), list) else []
-    return {"ok": True, "files_restored": got.get("restored"), "taken_back": len(later), "not_restored": [str(p)[:400] for p in not_restored[:100]], "rewind_does_not_restore": REWIND_LIMITS}
+    return {
+        "ok": True,
+        "files_restored": got.get("restored"),
+        "taken_back": len(later),
+        "stopped_first": stopped,
+        "not_restored": [str(p)[:400] for p in not_restored[:100]],
+        "rewind_does_not_restore": REWIND_LIMITS,
+        # What that message was, to put back in the message box for editing.
+        "restore": {"text": turn.prompt, "attachments": turn.attachments or []},
+    }
 
 
 @router.post("/{project_id}/rewind/undo")

@@ -47,7 +47,9 @@ Steps (``proj_steps.kind`` and what ``payload`` holds)::
     check_result  {command, commands, attempt, exit, passed, timed_out, tail, tree, parts, to_model?}
                   one per round: every check command in order, stopping at the first that fails
     note          {code, text, to_model?}                     words written by code
-    steer         {id, text}                                  the owner typed this while the run was going
+    put           {att, name, path, src}                      a file the owner attached is being written into the folder; request_id = the runner request
+    put_done      {att, name, path, src, ok, error?, code?}   ...and how that went; request_id as its put step
+    steer         {id, text, from?, attachments?, job?}       the owner typed this while the run was going (``from``: who else, see memory.PREFIXES)
     steer_read    {ids}                                       those messages are in the next model call
     steer_end     {ids, outcome, turn?}                       the run ended first: "new_prompt" | "not_read"
     gate          {gate_id, kind, ...}                        the run stopped to ask
@@ -78,8 +80,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.background import spawn
 
-from . import asks, checks, events, evidence, memory, relay, scrub, spend, stuck, tools
-from .models import ProjDecision, ProjGate, ProjProject, ProjStep, ProjThread, ProjTurn, ProjWork
+from . import asks, attach, checks, events, evidence, memory, relay, scrub, spend, stuck, tools
+from .models import ProjDecision, ProjGate, ProjProject, ProjRunner, ProjStep, ProjThread, ProjTurn, ProjWork
 
 logger = logging.getLogger("promptly.projects.engine")
 
@@ -204,6 +206,8 @@ class Run:
     handing: tuple[uuid.UUID, str] | None = None
     # A reviewer's verdict, once it has given one.
     verdict: dict[str, Any] | None = None
+    # Attached pictures made ready for a model, by attachment id (each is prepared once per run).
+    pictures: dict[str, str | None] = field(default_factory=dict)
 
 
 _runs: dict[uuid.UUID, Run] = {}
@@ -263,6 +267,8 @@ def turn_out(t: ProjTurn) -> dict[str, Any]:
         "check_command": t.check_command,
         "check_commands": checks.of_turn(t.check_command),
         "has_checkpoint": bool(t.checkpoint),
+        # What the owner attached to this prompt (chips on the message; put back in the box by a rewind).
+        "attachments": t.attachments or [],
         "rewound": t.rewind_id is not None,
         "summary": t.summary,
         "created_at": t.created_at.isoformat() if t.created_at else None,
@@ -295,20 +301,41 @@ async def _step(run: Run, kind: str, payload: dict[str, Any], request_id: str | 
 async def _step_locked(run: Run, kind: str, payload: dict[str, Any], request_id: str | None = None, *, also: Any = None) -> dict[str, Any]:
     from app.database import SessionLocal
 
-    async with SessionLocal() as db:
-        row = ProjStep(turn_id=run.turn_id, agent_id=run.agent_id, seq=run.seq + 1, kind=kind, request_id=request_id, payload=dict(payload))
-        db.add(row)
-        if also is not None:
-            await also(db)
-            # ``also`` may fill the payload in after writing rows of its own: what is stored is how it ends up.
-            row.payload = dict(payload)
-        await db.commit()
-        await db.refresh(row)
-        out = step_out(row)
+    for attempt in (1, 2, 3):
+        try:
+            async with SessionLocal() as db:
+                row = ProjStep(turn_id=run.turn_id, agent_id=run.agent_id, seq=run.seq + 1, kind=kind, request_id=request_id, payload=dict(payload))
+                db.add(row)
+                if also is not None:
+                    await also(db)
+                    # ``also`` may fill the payload in after writing rows of its own: what is stored is how it ends up.
+                    row.payload = dict(payload)
+                await db.commit()
+                await db.refresh(row)
+                out = step_out(row)
+            break
+        except IntegrityError:
+            # That number was taken by a step written beside this run (a note sent to an
+            # agent that was waiting its turn): read what is there, then write this one after it.
+            if attempt == 3:
+                raise
+            await _resync(run)
     run.seq += 1
     run.steps.append({"kind": kind, "payload": payload, "request_id": request_id})
     _say(run, "step", step=out)
     return out
+
+
+async def _resync(run: Run) -> None:
+    """Steps stored for this run that it does not know of yet (written straight to the database)."""
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        mine = ProjStep.agent_id == run.agent_id if run.agent_id is not None else ProjStep.agent_id.is_(None)
+        rows = (await db.execute(select(ProjStep).where(ProjStep.turn_id == run.turn_id, mine, ProjStep.seq > run.seq).order_by(ProjStep.seq))).scalars().all()
+        for s in rows:
+            run.steps.append({"kind": s.kind, "payload": s.payload, "request_id": s.request_id})
+            run.seq = s.seq
 
 
 async def _set_turn(run: Run, **values: Any) -> None:
@@ -548,6 +575,12 @@ class _Ctx:
     limit_known: bool = False
     # The model this run is on (a subagent's own; otherwise the prompt's).
     model_id: str = ""
+    # Whether that model takes pictures (the catalog flag the chat uses).
+    sees_images: bool = False
+    # What the owner attached to the prompt (for a subagent: what the orchestrator passed on with its brief).
+    attachments: list[dict[str, Any]] = field(default_factory=list)
+    # Where the project folder is on the owner's computer, as a block of the system prompt. Information only.
+    where: str = ""
 
 
 async def _load(run: Run) -> _Ctx:
@@ -611,10 +644,13 @@ async def _load(run: Run) -> _Ctx:
             ).scalars().all()
             for tid in {r.turn_id for r in rows}:
                 mine = [{"kind": r.kind, "payload": r.payload} for r in rows if r.turn_id == tid]
-                said[tid] = [m["text"] for m in memory.steers(mine) if m["state"] == "read"]
+                said[tid] = [m["text"] for m in memory.steers(mine) if m["state"] == "read" and not m.get("from")]
+        runner = await db.get(ProjRunner, project.runner_id)
+        where = memory.where_block(project.folder_path, project.folder_label, runner.name if runner is not None else None)
         prior = [
             {
                 "prompt": t.prompt,
+                "attached": [attach.marker(a) for a in (t.attachments or [])],
                 "added": said.get(t.id, []),
                 "reply": tools.clip((t.summary or {}).get("words") or "", 2000),
                 "outcome": evidence.outcome_line(t.summary, t.status),
@@ -625,7 +661,17 @@ async def _load(run: Run) -> _Ctx:
     run.runner_id, run.folder_id = project.runner_id, project.folder_id
     window = found.context_window or _known_context_window(provider.type, turn.model_id)
     limit, known = spend.output_limit(provider, turn.model_id, window)
-    return _Ctx(turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior, out_limit=limit, limit_known=known, model_id=turn.model_id)
+    return _Ctx(
+        turn=turn, project=project, user=user, provider=provider, context_tokens=window, prior=prior, out_limit=limit, limit_known=known, model_id=turn.model_id,
+        sees_images=sees_images(provider, turn.model_id), attachments=list(turn.attachments or []), where=where,
+    )  # fmt: skip
+
+
+def sees_images(provider: Any, model_id: str | None) -> bool:
+    """Whether this model takes pictures: the catalog flag the chat itself goes by."""
+    from app.chat.router import _model_supports_vision
+
+    return bool(provider is not None and model_id and _model_supports_vision(provider, model_id))
 
 
 # Agent ops that only look: safe to ask again, and to ask several at once.
@@ -839,7 +885,77 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
             (w.seq, w.text)
             for w in (await db.execute(select(ProjWork).where(ProjWork.project_id == run.project_id, ProjWork.done_at.is_(None)).order_by(ProjWork.seq))).scalars()
         ]
-    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_commands=checks.of_turn(ctx.turn.check_command)) + (f"\n\n{waiting}" if waiting else "")
+    return memory.system_prompt(project_name=ctx.project.name, rules=rules, decisions=decisions, work=work, check_commands=checks.of_turn(ctx.turn.check_command), where=ctx.where) + (f"\n\n{waiting}" if waiting else "")
+
+
+# ------------------------------------------------------------------ what the owner attached
+
+
+def _attached(run: Run, ctx: _Ctx) -> list[tuple[str, list[dict[str, Any]]]]:
+    """Every message of this run that came with attachments: ``("prompt" | a steer's id, the attachments)``."""
+    out: list[tuple[str, list[dict[str, Any]]]] = [("prompt", ctx.attachments)] if ctx.attachments else []
+    for s in run.steps:
+        if s["kind"] == "steer" and s["payload"].get("attachments"):
+            out.append((str(s["payload"].get("id")), list(s["payload"]["attachments"])))
+    return out
+
+
+async def _extras(run: Run, ctx: _Ctx) -> dict[str, tuple[str, list[dict[str, Any]]]]:
+    """What the attachments add to each message, for the model this run is
+    on: a document's text, a picture as a picture when the model sees them
+    (and as "a picture you cannot see" when it doesn't)."""
+    from app.database import SessionLocal
+
+    listed = _attached(run, ctx)
+    if not listed:
+        return {}
+    failed = {(s["payload"].get("src"), s["payload"].get("att")): str(s["payload"].get("error") or "it could not be written") for s in run.steps if s["kind"] == "put_done" and not s["payload"].get("ok")}
+    async with SessionLocal() as db:
+        rows = await attach.load(db, [i for _src, items in listed for i in items])
+    out: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+    for src, items in listed:
+        shown = [{**i, "put": None, "put_failed": failed[(src, i.get("id"))]} if (src, i.get("id")) in failed else i for i in items]
+        out[src] = await attach.parts(shown, rows, sees_images=ctx.sees_images, can_pass_on=run.role == "orchestrator", cache=run.pictures)
+    return out
+
+
+async def _put_files(run: Run, ctx: _Ctx) -> None:
+    """"Put this in the project": each attachment the owner asked to be put
+    in the folder is written there with the runner's ordinary ``fs.write``,
+    after this prompt's checkpoint, so a rewind takes it away again. Written
+    down before it is asked (``put``) and after (``put_done``), under one
+    request id, so it is done once however often the run is picked up."""
+    from app.database import SessionLocal
+
+    if run.agent_id is not None:
+        return
+    done = {(s["payload"].get("src"), s["payload"].get("att")) for s in run.steps if s["kind"] == "put_done"}
+    asked = {(s["payload"].get("src"), s["payload"].get("att")): s["request_id"] for s in run.steps if s["kind"] == "put"}
+    for src, items in _attached(run, ctx):
+        for item in items:
+            key = (src, item.get("id"))
+            if not item.get("put") or key in done:
+                continue
+            base = {"att": item.get("id"), "name": item.get("name"), "path": item["put"], "src": src}
+            rid, again = asked.get(key), key in asked
+            if rid is None:
+                rid = uuid.uuid4().hex
+                await _step(run, "put", base, rid)
+            async with SessionLocal() as db:
+                row = (await attach.load(db, [item])).get(str(item.get("id")))
+            try:
+                if row is None:
+                    raise attach.Refused("The attachment is no longer kept.")
+                text = await asyncio.to_thread(attach.put_text, row)
+            except (attach.Refused, OSError, ValueError) as e:
+                await _step(run, "put_done", {**base, "ok": False, "error": e.text if isinstance(e, attach.Refused) else "The attachment could not be read on the server.", "code": "unreadable"}, rid)
+                continue
+            ok, data = await _ask(run, "fs.write", {"path": item["put"], "text": text}, request_id=rid, timeout=60, again=again)
+            if ok:
+                run.hashes.pop(str(item["put"]), None)
+                await _step(run, "put_done", {**base, "ok": True, "created": data.get("created") is True}, rid)
+            else:
+                await _step(run, "put_done", {**base, "ok": False, "error": _clean_words(data.get("error")) or "Your computer couldn't write it.", "code": data.get("code")}, rid)
 
 
 async def _budget_gate(run: Run, e: Any) -> None:
@@ -888,7 +1004,9 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
 
     schema = tools.schemas(run.tool_names)
     wire = memory.for_wire(messages)
-    estimate = _approx_tokens(_prompt_chars(wire, system, schema))
+    # Words by their length; each picture as the chat counts one (its bytes say nothing about its tokens).
+    pictures = sum(1 for m in wire if isinstance(m.get("content"), list) for part in m["content"] if isinstance(part, dict) and part.get("type") == "image_url")
+    estimate = _approx_tokens(_prompt_chars(wire, system, schema)) + attach.IMAGE_TOKENS * pictures
 
     async def _once(hold_id: uuid.UUID | None) -> dict[str, Any]:
         text: list[str] = []
@@ -1245,6 +1363,7 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
         await _step(run, "checkpoint", {"id": ctx.turn.checkpoint, "tree": got.get("tree"), "label": "before", "spent_before_micros": await _spent(run.project_id)})
 
     await _answer_unanswered(run)
+    await _put_files(run, ctx)
 
     if with_crew:
         # Agents that were working when the prompt last stopped going (a
@@ -1277,12 +1396,14 @@ async def _drive(run: Run, *, resume: bool, why: str) -> None:
                     raise _Pause("ceiling", stuck.RUNAWAY)
             system = await _pinned(run, ctx)
             # What the owner typed since the last call goes in now: before a
-            # model call, never in the middle of a tool call.
+            # model call, never in the middle of a tool call. A file sent with it
+            # to be put in the project is written first.
+            await _put_files(run, ctx)
             fresh = _waiting(run)
             if fresh:
                 await _step(run, "steer_read", {"ids": fresh})
             msgs = memory.compact(
-                memory.history(ctx.prior, ctx.turn.prompt, run.steps),
+                memory.history(ctx.prior, ctx.turn.prompt, run.steps, await _extras(run, ctx)),
                 memory.history_budget_chars(ctx.context_tokens, len(system), ctx.out_limit),
             )
             reply = await _model_call(run, ctx, system, msgs)
@@ -1435,14 +1556,20 @@ async def _close(run: Run, status: str) -> None:
     async with run.lock:
         left = _waiting(run)
         try:
+            inform = [m["id"] for m in memory.steers(run.steps) if m["id"] in left and m.get("from") in memory.INFORM_ONLY]
+            if inform:
+                # The owner's word to one agent, of which the orchestrator was to be told: the agent had it; nothing is asked anew.
+                left = [i for i in left if i not in inform]
+                await _step_locked(run, "steer_end", {"ids": inform, "outcome": "not_read"})
             if left and status == "done":
                 text = "\n\n".join(m["text"] for m in memory.steers(run.steps) if m["id"] in left)
+                files = [a for s in run.steps if s["kind"] == "steer" and s["payload"].get("id") in left for a in (s["payload"].get("attachments") or [])]
                 made: tuple[ProjTurn, ProjThread] | None = None
                 async with SessionLocal() as db:
                     thread = await db.get(ProjThread, run.thread_id)
                     project = await db.get(ProjProject, run.project_id)
                     if thread is not None and project is not None:
-                        turn = await new_turn_row(db, project, thread, text)
+                        turn = await new_turn_row(db, project, thread, text, attachments=files[: attach.MAX_PER_MESSAGE])
                         if turn is not None:
                             await db.commit()
                             await db.refresh(turn)
@@ -1474,7 +1601,7 @@ def _waiting(run: Run) -> list[str]:
     return [m["id"] for m in memory.steers(run.steps) if m["state"] == "waiting"]
 
 
-async def new_turn_row(db: Any, project: ProjProject, thread: ProjThread, prompt: str, check: str | None = None) -> ProjTurn | None:
+async def new_turn_row(db: Any, project: ProjProject, thread: ProjThread, prompt: str, check: str | None = None, *, attachments: list[dict[str, Any]] | None = None) -> ProjTurn | None:
     """A new prompt in ``thread``, added to ``db`` (the caller commits).
     ``check`` None: the project's own check. None back: the conversation is full."""
     last = await db.scalar(select(func.max(ProjTurn.seq)).where(ProjTurn.thread_id == thread.id)) or 0
@@ -1489,6 +1616,7 @@ async def new_turn_row(db: Any, project: ProjProject, thread: ProjThread, prompt
         provider_id=project.orchestrator_provider_id,
         model_id=project.orchestrator_model_id,
         check_command="\n".join(wanted) or None,
+        attachments=list(attachments or []),
     )
     db.add(turn)
     if not thread.title:
@@ -1601,6 +1729,7 @@ __all__ = [
     "resume_waiting",
     "runner_back",
     "running",
+    "sees_images",
     "start",
     "step_out",
     "stop",

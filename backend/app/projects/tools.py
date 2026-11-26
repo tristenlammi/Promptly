@@ -326,6 +326,12 @@ class AskOwner(_ProjectTool):
 # owner gave that role.
 
 _JOB_N = {"type": "integer", "minimum": 1, "description": "The job's number."}
+_ATTACHMENTS = {
+    "type": "array",
+    "maxItems": 10,
+    "items": {"type": "string", "minLength": 8, "maxLength": 64},
+    "description": "Attachment ids of files the owner attached to this request (given with the owner's message), to hand to this job's agent: it is given the file itself.",
+}
 
 
 class StartJobs(_ProjectTool):
@@ -356,6 +362,7 @@ class StartJobs(_ProjectTool):
                             "maxLength": 255,
                             "description": "Optional: the id of one of the crew's models that has this role, exactly as the crew table gives it. Leave out and Promptly spreads the jobs across that role's models.",
                         },
+                        "attachments": _ATTACHMENTS,
                         "waits_for": {
                             "type": "array",
                             "maxItems": 6,
@@ -409,6 +416,21 @@ class RebriefJob(_ProjectTool):
     }
 
 
+class TellJob(_ProjectTool):
+    name = "tell_job"
+    description = (
+        "Pass a note to a job that is still going, without restarting it: something the owner just said that concerns it, a fact it needs, a file the owner attached. "
+        "Its agent reads the note before its next step, marked as coming from you, and keeps all its work. Refused for a job that has ended. "
+        "To change what the job is, use rebrief_job; to tell it something, use this."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {"job": _JOB_N, "text": {"type": "string", "minLength": 3, "maxLength": 8000}, "attachments": _ATTACHMENTS},
+        "required": ["job", "text"],
+        "additionalProperties": False,
+    }
+
+
 class GiveVerdict(_ProjectTool):
     name = "give_verdict"
     description = "A reviewer's verdict on the work it was asked to look at: ok true or false, and a few plain sentences saying why."
@@ -424,7 +446,7 @@ TOOLS: dict[str, _ProjectTool] = {
     t.name: t
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
-        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), GiveVerdict(), AskOwner(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(),
     )
 }  # fmt: skip
 
@@ -433,7 +455,7 @@ _LOOK = ("read_file", "read_files", "list_files", "search_files")
 # when it starts and nothing a model says can change which.
 LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner")
 BY_ROLE: dict[str, tuple[str, ...]] = {
-    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "ask_owner"),
+    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner"),
     "builder": (*_LOOK, "write_file", "edit_file", "run_command"),
     "scout": _LOOK,
     "reviewer": (*_LOOK, "give_verdict"),

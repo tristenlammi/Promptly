@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine`` and ``0493_proj_asks``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks`` and ``0495_proj_attach``).
 
 Not kept on the server, ever: file contents as such, or a runner's credential
 (only its hash). A folder is an opaque id the computer chose, plus the label
@@ -75,7 +75,8 @@ class ProjProject(UUIDPKMixin, TimestampMixin, Base):
     folder_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     budget_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    spent_micros: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    # What it has spent is NOT kept here: it is the sum of its usage-ledger rows
+    # (``billing.budget.project_spent_micros``). A column for it was never written and was dropped in 0495.
     orchestrator_provider_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("model_providers.id", ondelete="SET NULL"), nullable=True
     )
@@ -114,6 +115,8 @@ class ProjTurn(UUIDPKMixin, CreatedAtMixin, Base):
     # Why it is paused: "budget", "computer", "computer_paused", "limit", "stuck", "tools", "ceiling",
     # "decision" (waiting on the owner: it asked, and nothing more may be done until the answer).
     pause_reason: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # What the owner attached to this prompt (0495): [{"id", "name", "kind", "size", "note"?, "put"?, "unseen"?}].
+    attachments: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     # Set while a rewind has taken the folder back past this prompt.
     rewind_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_rewinds.id", ondelete="SET NULL"), nullable=True)
 
@@ -174,6 +177,27 @@ class ProjAsk(_Owned, Base):
     # When the recommended option is taken by itself (the project's setting; None: never).
     auto_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+ATTACHMENT_KINDS = ("image", "document", "file")
+
+
+class ProjAttachment(_Owned, Base):
+    """A file the owner attached to a message (0495). See ``attach.py``."""
+
+    __tablename__ = "proj_attachments"
+
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime: Mapped[str] = mapped_column(String(127), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    # Under the uploads root, in the owner's own bucket.
+    storage_path: Mapped[str] = mapped_column(Text, nullable=False)
+    # A document's text as the Files extractor read it, cut to the cap. ``text_chars``: how much there was.
+    text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    text_chars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cut: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class ProjDecision(_Owned, Base):
@@ -276,6 +300,8 @@ class ProjJob(_Owned, Base):
     review: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     report: Mapped[str | None] = mapped_column(Text, nullable=True)
     clean: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Attachments of the owner's the orchestrator passed on with the brief (0495): the same shape as a prompt's.
+    attachments: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     # Every change of state with its time: [{"at", "state", "why"?}]. For the run timeline.
     timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

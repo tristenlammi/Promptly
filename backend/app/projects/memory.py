@@ -93,6 +93,20 @@ def work_block(items: list[tuple[int, str]]) -> str:
     )
 
 
+def where_block(folder_path: str | None, folder_name: str | None, computer: str | None) -> str:
+    """Where the project folder is on the owner's computer, as the computer
+    said it: so the model can answer when asked. Information only: no tool
+    takes this path, and none is ever sent to the computer."""
+    on = f" on the owner's computer \"{' '.join(computer.split())[:120]}\"" if computer and computer.strip() else " on the owner's computer"
+    if folder_path and folder_path.strip():
+        where = f"The project folder is {folder_path.strip()[:1024]}{on}."
+    elif folder_name and folder_name.strip():
+        where = f"The project folder is called {folder_name.strip()[:200]}{on}. Its full path there was not given."
+    else:
+        return ""
+    return "## Where this project is (information only)\n" + where + " This is only so you can answer when the owner asks. Your tools take paths relative to the project folder (like src/app.py): never use this path with a tool."
+
+
 def system_prompt(
     *,
     project_name: str,
@@ -100,6 +114,7 @@ def system_prompt(
     decisions: list[tuple[int, str]],
     work: list[tuple[int, str]],
     check_commands: list[str] | None,
+    where: str = "",
 ) -> str:
     """The whole system prompt: fixed words, then the three pinned blocks."""
     if not check_commands:
@@ -109,7 +124,7 @@ def system_prompt(
     else:
         check = "When you finish, Promptly will run these checks itself, in this order, and all must pass: " + "; then ".join(check_commands)
     return "\n\n".join(
-        [BASE_PROMPT, f"The project is called {project_name!r}. {check}", rules_block(rules), decisions_block(decisions), work_block(work)]
+        [b for b in (BASE_PROMPT, f"The project is called {project_name!r}. {check}", where, rules_block(rules), decisions_block(decisions), work_block(work)) if b]
     )
 
 
@@ -121,6 +136,16 @@ STEER_PREFIX = "[Promptly: a new message from the owner, sent while you were wor
 # The same for a subagent given new instructions by the orchestrator.
 # The owner's answer to a decision the agent asked for (``ask_owner``), or the project's timeout taking the recommended option.
 DECISION_PREFIX = "[Promptly: about the decisions you asked the owner for with ask_owner. An answer is the owner speaking. Work that waited for it may go on now.]\n"
+# A note the orchestrator passed to a job that is going (``tell_job``): the agent keeps its work.
+NOTE_PREFIX = "[Promptly: a note from the orchestrator, passed to you while you work. It is the orchestrator speaking, not the owner. Keep the work you have done and carry on with your job; take this into account from here on.]\n"
+# The owner wrote to one agent on its own page.
+OWNER_TO_AGENT_PREFIX = "[Promptly: a message from the owner, written to you directly while you work. It is the owner speaking. Keep the work you have done unless it says otherwise, and take it into account from here on.]\n"
+# ...and the orchestrator is told, so it does not work against it.
+TOLD_PREFIX = "[Promptly: for your information. The owner wrote directly to the agent of one of your jobs (below). It is the owner speaking, to that agent, and the agent has it. Do not undo it or work against it; do nothing about it unless it changes your plan.]\n"
+# ``from`` on a steer step -> how it is put to the model. No ``from``: the owner, in the project's own message box.
+PREFIXES = {"decision": DECISION_PREFIX, "orchestrator_note": NOTE_PREFIX, "owner": OWNER_TO_AGENT_PREFIX, "owner_to_job": TOLD_PREFIX}
+# Steers that only inform: never asked as a new prompt when the run ends first.
+INFORM_ONLY = ("owner_to_job",)
 REBRIEF_PREFIX = "[Promptly: new instructions for this job from the orchestrator, sent while you were working. Take them into account from here on; keep the work you have done unless they say otherwise.]\n"
 
 
@@ -163,7 +188,18 @@ def _stub(name: str, args: dict[str, Any], result: dict[str, Any]) -> str:
     return json.dumps({"left_out": f"{what}. The full result was removed to save space; run the tool again if you need it."})
 
 
-def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _with(text: str, extra: tuple[str, list[dict[str, Any]]] | None) -> Any:
+    """A message's content with its attachments: their text after the
+    owner's words, and pictures (for a model that sees) as parts."""
+    if not extra or (not extra[0] and not extra[1]):
+        return text
+    words = text + ("\n\n" + extra[0] if extra[0] else "")
+    if not extra[1]:
+        return words
+    return [{"type": "text", "text": words}, *extra[1]]
+
+
+def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]], extras: dict[str, tuple[str, list[dict[str, Any]]]] | None = None) -> list[dict[str, Any]]:
     """The messages for the model, from what is stored.
 
     ``prior``: earlier prompts in this conversation as ``{"prompt", "reply",
@@ -174,20 +210,26 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
     :func:`for_wire` removes those before the list goes to a provider.
     A tool call that has no result yet is left out together with everything
     after it: the caller finishes it first.
+
+    ``extras``: what attachments add to a message, built by the engine for
+    the model this history is for (``attach.parts``): ``"prompt"`` for the
+    prompt's own, a steer's id for a message's.
     """
+    extras = extras or {}
     out: list[dict[str, Any]] = []
     for p in prior:
         added = "".join(f"\n\n[Added while that was being worked on] {a}" for a in p.get("added") or [])
-        out.append({"role": "user", "content": p["prompt"] + added})
+        had = f"\n\n[Attached then: {', '.join(p['attached'])}]" if p.get("attached") else ""
+        out.append({"role": "user", "content": p["prompt"] + had + added})
         reply = (p.get("reply") or "").strip()
         outcome = p.get("outcome") or ""
         out.append({"role": "assistant", "content": (reply + ("\n\n" if reply and outcome else "") + (f"[{outcome}]" if outcome else "")) or "[No reply.]"})
-    out.append({"role": "user", "content": prompt, "_keep": True})
+    out.append({"role": "user", "content": _with(prompt, extras.get("prompt")), "_keep": True})
 
     results = {s["payload"].get("call_id"): s["payload"] for s in steps if s["kind"] == "result"}
     args_by_call = {s["payload"].get("call_id"): s["payload"].get("args") or {} for s in steps if s["kind"] == "tool"}
     steer_text = {
-        s["payload"].get("id"): {"orchestrator": REBRIEF_PREFIX, "decision": DECISION_PREFIX}.get(s["payload"].get("from"), STEER_PREFIX) + str(s["payload"].get("text") or "")
+        s["payload"].get("id"): {"orchestrator": REBRIEF_PREFIX, **PREFIXES}.get(s["payload"].get("from"), STEER_PREFIX) + str(s["payload"].get("text") or "")
         for s in steps
         if s["kind"] == "steer"
     }
@@ -225,7 +267,7 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
             # Where the model first saw them: before the call that followed, never inside one.
             for sid in p.get("ids") or []:
                 if sid in steer_text:
-                    out.append({"role": "user", "content": steer_text[sid], "_keep": True})
+                    out.append({"role": "user", "content": _with(steer_text[sid], extras.get(sid)), "_keep": True})
         elif kind == "note" and p.get("to_model"):
             out.append({"role": "user", "content": f"[Promptly, not the owner] {p.get('tell') or p.get('text', '')}"})
         elif kind == "check_result" and p.get("to_model"):
@@ -248,7 +290,13 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
 def _size(messages: list[dict[str, Any]]) -> int:
     n = 0
     for m in messages:
-        n += len(m.get("content") or "") + len(m.get("reasoning_content") or "")
+        content = m.get("content") or ""
+        if isinstance(content, list):
+            # Words by their length; a picture as what it is counted as against the hold (1000 tokens).
+            n += sum(len(str(p.get("text") or "")) if p.get("type") == "text" else 4000 for p in content if isinstance(p, dict))
+        else:
+            n += len(content)
+        n += len(m.get("reasoning_content") or "")
         for c in m.get("tool_calls") or []:
             n += len(c["function"]["arguments"]) + len(c["function"]["name"])
     return n
@@ -272,7 +320,7 @@ def compact(messages: list[dict[str, Any]], max_chars: int) -> list[dict[str, An
         if _size(out) <= max_chars:
             return out
         m = out[i]
-        if m["role"] == "tool" and m.get("_stub") and len(m.get("content") or "") > len(m["_stub"]):
+        if m["role"] == "tool" and m.get("_stub") and isinstance(m.get("content"), str) and len(m["content"]) > len(m["_stub"]):
             m["content"] = m["_stub"]
     # Still too big: drop whole old steps after the prompt. What the owner
     # said (the prompt, a message sent while working) is never dropped.
@@ -311,4 +359,4 @@ def history_budget_chars(context_tokens: int | None, system_chars: int, reply_to
     return max(8_000, int(window * 0.7 - reply_tokens) * 4 - system_chars)
 
 
-__all__ = ["RULES_FILE", "STEER_PREFIX", "compact", "for_wire", "history", "history_budget_chars", "steers", "system_prompt"]
+__all__ = ["INFORM_ONLY", "NOTE_PREFIX", "OWNER_TO_AGENT_PREFIX", "RULES_FILE", "STEER_PREFIX", "TOLD_PREFIX", "where_block", "compact", "for_wire", "history", "history_budget_chars", "steers", "system_prompt"]
