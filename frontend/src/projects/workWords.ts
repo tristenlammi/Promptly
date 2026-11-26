@@ -152,8 +152,26 @@ export function stepsLine(rows: Row[]): string {
   return `${real.length} step${real.length === 1 ? "" : "s"}${bits.length ? ` · ${bits.join(", ")}` : ""}`;
 }
 
-/** A prompt's steps as the rows a person reads, in order. */
-export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
+/** "Putting logo.png in the project… 40%": a file on its way into the folder. No number until the first piece has gone. */
+export function puttingWords(name: string, progress?: { sent: number; size: number } | null): string {
+  const pct = progress && progress.size > 0 ? Math.max(0, Math.min(100, Math.floor((progress.sent / progress.size) * 100))) : null;
+  return `Putting ${name || "the file"} in the project…${pct === null ? "" : ` ${pct}%`}`;
+}
+
+/** Puts that have started and not ended, by attachment: what to say on that attachment's chip while it goes. */
+export function openPuts(steps: Step[], turn: Pick<Turn, "status">, puts: Record<string, { sent: number; size: number }> = {}): Record<string, string> {
+  if (turn.status !== "running") return {};
+  const done = new Set(steps.filter((s) => s.kind === "put_done").map((s) => `${String(s.payload.src ?? "")}|${String(s.payload.att ?? "")}`));
+  const out: Record<string, string> = {};
+  for (const s of steps) {
+    const key = `${String(s.payload.src ?? "")}|${String(s.payload.att ?? "")}`;
+    if (s.kind === "put" && !done.has(key)) out[String(s.payload.att ?? "")] = puttingWords(String(s.payload.name ?? ""), puts[key]);
+  }
+  return out;
+}
+
+/** A prompt's steps as the rows a person reads, in order. ``puts``: how far each file on its way into the folder has got (live). */
+export function activity(steps: Step[], turn: Pick<Turn, "status">, puts: Record<string, { sent: number; size: number }> = {}): Row[] {
   const results = new Map<string, Any>();
   const checkResults: Any[] = [];
   const checkParts = new Map<string, Any>();
@@ -166,6 +184,7 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
     if (s.kind === "steer_end") for (const id of (s.payload.ids ?? []) as string[]) sent.set(id, s.payload.outcome === "new_prompt" ? "new_prompt" : "not_read");
   }
   const live = turn.status === "running";
+  const putDone = new Set(steps.filter((s) => s.kind === "put_done").map((s) => `${String(s.payload.src ?? "")}|${String(s.payload.att ?? "")}`));
   const rows: Row[] = [];
   let checks = 0;
   for (const s of steps) {
@@ -233,6 +252,10 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">): Row[] {
         attachments: Array.isArray(p.attachments) ? (p.attachments as Attached[]) : undefined,
         from: typeof p.from === "string" ? p.from : undefined,
       });
+    } else if (s.kind === "put") {
+      // On its way into the folder: said while it goes, with how far it has got. Its end has a line of its own.
+      const pk = `${String(p.src ?? "")}|${String(p.att ?? "")}`;
+      if (live && !putDone.has(pk)) rows.push({ key, kind: "note", icon: "note", text: puttingWords(String(p.name ?? ""), puts[pk]), state: "running", note: "putting" });
     } else if (s.kind === "put_done") {
       rows.push({
         key,

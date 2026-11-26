@@ -59,6 +59,9 @@ export function cutWords(a: Pick<Attachment, "cut" | "chars" | "read_chars">): s
   return "This is long: only the first part of it is given to the AI.";
 }
 
+/** Said where "Put this in the project" is switched off because that computer's Promptly Desktop is too old for the file. */
+export const PUT_NEEDS_UPDATE = "Update Promptly Desktop on that computer to put pictures and other files in the project. It is still attached for the AI.";
+
 /** A place in the project folder, as typed. Null: not a place inside it. */
 export function cleanPutPath(raw: string): string | null {
   const p = raw.trim().replace(/\\/g, "/");
@@ -69,9 +72,9 @@ export function cleanPutPath(raw: string): string | null {
 }
 
 /** What goes with the message for each file. */
-export function toWire(items: Pending[]): AttachedIn[] {
+export function toWire(items: Pending[], binaryPuts?: boolean | null): AttachedIn[] {
   return items.flatMap((i) =>
-    i.state === "ready" && i.file ? [{ id: i.file.id, ...(i.put ? { put_path: i.put } : {}), ...(i.mode === "unseen" ? { unseen_ok: true } : {}), ...(i.mode === "hand" ? { hand: true } : {}) }] : []
+    i.state === "ready" && i.file ? [{ id: i.file.id, ...(i.put && !(binaryPuts === false && i.file.put_as === "file") ? { put_path: i.put } : {}), ...(i.mode === "unseen" ? { unseen_ok: true } : {}), ...(i.mode === "hand" ? { hand: true } : {}) }] : []
   );
 }
 
@@ -99,7 +102,7 @@ export function fromSent(sent: Attached[]): Pending[] {
       chars: a.chars ?? null,
       cut: a.cut === true,
       read_chars: null,
-      can_put: a.kind !== "image",
+      can_put: true,
       default_path: `attachments/${a.name}`,
     },
     put: a.put ?? null,
@@ -261,10 +264,13 @@ export function AttachmentTray({
   sees,
   crewSees = [],
   canPut = true,
+  binaryPuts,
   onRemove,
   onChange,
   onChooseModel,
 }: {
+  /** False: that computer's Promptly Desktop is known to be too old to take a file that isn't plain text. */
+  binaryPuts?: boolean | null;
   items: Pending[];
   /** Whether the model this message goes to can see pictures. */
   sees: boolean;
@@ -280,7 +286,7 @@ export function AttachmentTray({
   return (
     <ul data-testid="attachment-tray" className="mb-2 flex flex-col gap-2" aria-label="Attached to this message">
       {items.map((i) => (
-        <TrayItem key={i.key} item={i} sees={sees} crewSees={crewSees} canPut={canPut} onRemove={() => onRemove(i.key)} onChange={(c) => onChange(i.key, c)} onChooseModel={onChooseModel} />
+        <TrayItem key={i.key} item={i} sees={sees} crewSees={crewSees} canPut={canPut} binaryPuts={binaryPuts} onRemove={() => onRemove(i.key)} onChange={(c) => onChange(i.key, c)} onChooseModel={onChooseModel} />
       ))}
     </ul>
   );
@@ -291,10 +297,12 @@ function TrayItem({
   sees,
   crewSees,
   canPut,
+  binaryPuts,
   onRemove,
   onChange,
   onChooseModel,
 }: {
+  binaryPuts?: boolean | null;
   item: Pending;
   sees: boolean;
   crewSees: string[];
@@ -307,6 +315,8 @@ function TrayItem({
   // "Put this in the project": the place is shown and can be changed; it counts once it is confirmed.
   const [path, setPath] = useState<string | null>(null);
   const bad = path !== null && cleanPutPath(path) === null;
+  // A file that isn't plain text goes in pieces, which an older Promptly Desktop can't take.
+  const tooOld = !!f && binaryPuts === false && f.put_as === "file";
   const small = "rounded-lg border border-[var(--border)] px-2 py-1 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
   return (
     <li data-testid="attachment" data-state={item.state} className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2">
@@ -351,7 +361,7 @@ function TrayItem({
       )}
       {f && canPut && item.state === "ready" && (
         <div className="flex flex-col gap-1.5">
-          {item.put ? (
+          {item.put && !tooOld ? (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text)]" data-testid="put-set">
               <FolderInput className={cn("h-3.5 w-3.5 shrink-0", muted)} aria-hidden />
               <span className="min-w-0 break-all">
@@ -361,14 +371,23 @@ function TrayItem({
                 Don't put it there
               </button>
             </p>
-          ) : path === null ? (
-            f.can_put ? (
+          ) : path === null || tooOld ? (
+            tooOld ? (
+              <>
+                <button type="button" className={cn(small, "self-start disabled:cursor-not-allowed disabled:opacity-50")} disabled data-testid="put-offer">
+                  Put this in the project
+                </button>
+                <p className={cn("text-xs", muted)} data-testid="put-old">
+                  {PUT_NEEDS_UPDATE}
+                </p>
+              </>
+            ) : f.can_put ? (
               <button type="button" className={cn(small, "self-start")} onClick={() => setPath(f.default_path)} data-testid="put-offer">
                 Put this in the project
               </button>
             ) : (
               <p className={cn("text-xs", muted)} data-testid="put-not">
-                {f.kind === "image" ? "A picture can't be put in the project folder from here yet: only text files can." : "This file is too big to put in the project folder from here."}
+                This file is too big to put in the project folder from here.
               </p>
             )
           ) : (
@@ -413,7 +432,7 @@ function TrayItem({
 }
 
 /** What was attached to a message that has been sent: chips under it, a picture as a small preview. */
-export function SentAttachments({ items, align = "end" }: { items: Attached[] | undefined; align?: "start" | "end" }) {
+export function SentAttachments({ items, align = "end", putting }: { items: Attached[] | undefined; align?: "start" | "end"; putting?: Record<string, string> }) {
   if (!items || !items.length) return null;
   return (
     <ul data-testid="sent-attachments" className={cn("flex max-w-[88%] flex-wrap gap-1.5", align === "end" ? "justify-end self-end" : "self-start")} aria-label="Attached">
@@ -424,7 +443,8 @@ export function SentAttachments({ items, align = "end" }: { items: Attached[] | 
             <span className="block truncate text-xs font-medium text-[var(--text)]">{a.name}</span>
             <span className={cn("block text-[11px]", muted)}>
               {readWords(a)}
-              {a.put ? ` · put in the project at ${a.put}` : ""}
+              {/* On its way into the folder: said on the chip, with how far it has got, until it has ended. */}
+              {putting?.[a.id] ? <span data-testid="chip-putting" role="status">{` · ${putting[a.id]}`}</span> : a.put ? ` · put in the project at ${a.put}` : ""}
             </span>
           </span>
         </li>

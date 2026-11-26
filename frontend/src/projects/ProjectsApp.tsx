@@ -16,7 +16,7 @@ import { AgentPage } from "./AgentPage";
 import { useFolderPick } from "./pick";
 import { ProjectPage } from "./ProjectPage";
 import { tabTitle } from "./decisions";
-import { ComputerList, ConnectForm, NewProjectForm, NotAvailable, ProjectList, type NewProjectDraft } from "./views";
+import { ComputerList, ConnectForm, draftUsesDocker, NewProjectForm, NotAvailable, ProjectList, type NewProjectDraft } from "./views";
 import { dollarsToMicros, nameFromFolder, tidyCode } from "./words";
 
 /**
@@ -265,11 +265,27 @@ function NewProjectPage() {
   const pick = useFolderPick(draft.computerId, list?.find((c) => c.id === draft.computerId)?.online === true, (folder) =>
     setDraft((d) => ({ ...d, folder, name: d.name.trim() ? d.name : nameFromFolder(folder.name) }))
   );
+  // Docker files at the top of the chosen folder: Docker is then offered (never switched on by itself).
+  const folderId = draft.folder?.id ?? "";
+  const dockerFiles = useQuery({
+    queryKey: ["projects", "docker-files", draft.computerId, folderId],
+    queryFn: () => projectsApi.folderDockerFiles(draft.computerId, folderId),
+    enabled: !!draft.computerId && !!folderId,
+    staleTime: 60_000,
+    retry: false,
+  });
   const create = useMutation({
     mutationFn: () => {
       const budget = dollarsToMicros(draft.budget);
       if (!draft.folder || budget === null) throw new Error("not ready");
-      return projectsApi.create({ name: draft.name.trim(), runner_id: draft.computerId, folder_id: draft.folder.id, budget_micros: budget, ...(chosen ? { model: chosen } : {}) });
+      return projectsApi.create({
+        name: draft.name.trim(),
+        runner_id: draft.computerId,
+        folder_id: draft.folder.id,
+        budget_micros: budget,
+        ...(chosen ? { model: chosen } : {}),
+        ...(draftUsesDocker(draft, list ?? []) ? { uses_docker: true } : {}),
+      });
     },
     onMutate: () => setError(null),
     onSuccess: (made) => {
@@ -311,6 +327,7 @@ function NewProjectPage() {
             models={usable.map((m) => ({ key: `${m.provider_id}|${m.model_id}`, label: `${m.display_name} (${m.provider_name})` }))}
             hasCustomModels={(models.data ?? []).some((m) => m.is_custom)}
             floor={floor.data ?? null}
+            dockerFiles={dockerFiles.data ?? []}
           />
         )}
       </div>

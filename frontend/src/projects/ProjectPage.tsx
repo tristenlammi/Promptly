@@ -18,8 +18,10 @@ import { CrewStatusLine, FolderWhere } from "./chatParts";
 import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, SummaryJobs } from "./crew";
 import { crewLine, shortModel } from "./crewWords";
 import { DecisionBar, tabTitle } from "./decisions";
+import { DockerOfferCard, TurnOffDocker } from "./docker";
 import { MoveProject } from "./move";
 import { RewindDialog, UndoRewindBar, type RewindTarget } from "./rewind";
+import { ServicesList } from "./services";
 import { needsMove, ProjectSettings, setupLine } from "./settings";
 import { useThreadStream } from "./stream";
 import { maskedWords } from "./workWords";
@@ -200,6 +202,36 @@ function Inside({
     onError: (e) => toast.error(apiErrorMessage(e, "That couldn't be saved. Try again.")),
   });
 
+  // ---- "This project uses Docker": the kind of sandbox. Changed only by the owner's yes, and only while nothing is going.
+  const [dockerError, setDockerError] = useState<string | null>(null);
+  const setDocker = useMutation({
+    mutationFn: (uses: boolean) => projectsApi.update(project.id, { uses_docker: uses }),
+    onMutate: () => setDockerError(null),
+    onSuccess: (p) => {
+      qc.setQueryData(["projects", "one", project.id], p);
+      refreshProject();
+      toast.success(p.uses_docker ? "This is a Docker project now. Its sandbox is made again when it is next needed." : "This is an ordinary project again. Its sandbox is made again when it is next needed.");
+    },
+    // The server's own sentence (it refuses while the project is working, paused or waiting).
+    onError: (e) => setDockerError(apiErrorMessage(e, "That couldn't be changed. Try again.")),
+  });
+  // The one-time offer: the folder has Docker files. Asked of the computer once; never shown again after an answer.
+  const dockerOffer = useQuery({
+    queryKey: ["projects", "docker-offer", project.id],
+    queryFn: () => projectsApi.dockerFiles(project.id),
+    enabled: project.docker_offer === true && project.uses_docker !== true && online,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const noDockerOffer = useMutation({
+    mutationFn: () => projectsApi.update(project.id, { docker_offer: false }),
+    onSuccess: (p) => {
+      qc.setQueryData(["projects", "one", project.id], p);
+      refreshProject();
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "That couldn't be saved. Try again.")),
+  });
+
   // ---- decisions the AI is waiting on the owner for
   const openAsks = work.asks.filter((a) => a.status === "open");
   const [answerError, setAnswerError] = useState<string | null>(null);
@@ -220,7 +252,7 @@ function Inside({
   }, [project.name, waitingCount]);
 
   const ask = useMutation({
-    mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim(), attachments: toWire(attached.items), ...(once !== null && once.trim() && !busyTurn ? { check_command: once.trim() } : {}) }),
+    mutationFn: () => projectsApi.ask(threadId, { prompt: prompt.trim(), attachments: toWire(attached.items, project.binary_puts), ...(once !== null && once.trim() && !busyTurn ? { check_command: once.trim() } : {}) }),
     onMutate: () => setError(null),
     onSuccess: () => {
       setPrompt("");
@@ -434,6 +466,8 @@ function Inside({
             onCarryOn={() => carryOn.mutate(t.id)}
             onRaise={(gate, micros) => raise.mutate({ gate, micros })}
             onOpenChange={(path) => setDiff({ turnId: t.id, path })}
+            puts={work.puts[t.id]}
+            dockerOff={project.uses_docker === true && !busyTurn ? <TurnOffDocker busy={setDocker.isPending} error={dockerError} onConfirm={() => setDocker.mutate(false)} /> : undefined}
             crewStatus={<CrewStatusLine jobs={work.jobs.filter((j) => j.turn_id === t.id)} agents={work.agents} live={t.status === "running"} onOpen={showCrew} />}
             summaryCrew={
               t.summary?.jobs ? (
@@ -480,9 +514,18 @@ function Inside({
             }}
           />
         )}
+        {!busyTurn && project.docker_offer === true && project.uses_docker !== true && dockerOffer.data?.offer === true && dockerOffer.data.found.length > 0 && (
+          <DockerOfferCard
+            found={dockerOffer.data.found}
+            busy={setDocker.isPending || noDockerOffer.isPending}
+            error={dockerError}
+            onUse={() => setDocker.mutate(true)}
+            onNotNow={() => noDockerOffer.mutate()}
+          />
+        )}
         <DecisionBar asks={work.asks} busy={answer.isPending} error={answerError} onAnswer={(answers) => answer.mutate(answers)} />
         {history.data?.can_undo && <UndoRewindBar busy={undo.isPending} onUndo={() => undo.mutate()} />}
-        <AttachmentTray items={attached.items} sees={sees} crewSees={crewSees} onRemove={attached.remove} onChange={attached.patch} onChooseModel={() => setShowSetup(true)} />
+        <AttachmentTray items={attached.items} sees={sees} crewSees={crewSees} binaryPuts={project.binary_puts} onRemove={attached.remove} onChange={attached.patch} onChooseModel={() => setShowSetup(true)} />
         <form
           className={cn("flex items-end gap-1 rounded-2xl", dropping && "outline-dashed outline-2 outline-[var(--accent)]")}
           data-testid="composer"
@@ -671,7 +714,13 @@ function Inside({
         </div>
       </div>
 
-      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Project settings" description={project.name} widthClass="max-w-xl">
+      <Modal
+        open={showSetup}
+        onClose={() => {
+          setShowSetup(false);
+          setDockerError(null);
+        }}
+        title="Project settings" description={project.name} widthClass="max-w-xl">
         {showSetup && (
           <ProjectSettings
             project={project}
@@ -698,6 +747,10 @@ function Inside({
               setShowSetup(false);
               setMoving(true);
             }}
+            dockerSaving={setDocker.isPending}
+            dockerError={dockerError}
+            onDocker={(uses) => setDocker.mutate(uses)}
+            services={<ServicesList projectId={project.id} />}
           />
         )}
       </Modal>

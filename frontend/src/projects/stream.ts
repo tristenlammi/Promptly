@@ -42,7 +42,31 @@ export interface Work {
   agents: Agent[];
   /** Decisions asked of the owner: every open one of the project, and those asked in this conversation. */
   asks: Ask[];
+  /** Files on their way into the project folder right now: by prompt, then by ``putKey``. Live only, never stored. */
+  puts: Record<string, Record<string, PutProgress>>;
 }
+
+/** How much of a file being put in the project has been sent to the computer so far. */
+export interface PutProgress {
+  sent: number;
+  size: number;
+}
+
+/** The live, unstored event that says how far a put has got (between the ``put`` and ``put_done`` steps). */
+export interface PutEvent {
+  ev: "put";
+  /** The prompt it belongs to. */
+  turn: string;
+  /** The attachment, and the message it came with (``prompt``, or a later message's id). */
+  att: string;
+  src: string;
+  /** Bytes sent so far, of how many. */
+  sent: number;
+  size: number;
+}
+
+/** One put, among a prompt's: the message it came with and the attachment. */
+export const putKey = (src: unknown, att: unknown): string => `${String(src ?? "")}|${String(att ?? "")}`;
 
 export const EMPTY: Work = {
   connected: false,
@@ -59,6 +83,7 @@ export const EMPTY: Work = {
   jobs: [],
   agents: [],
   asks: [],
+  puts: {},
 };
 
 /** Output kept per command on the page. The whole of it stays on the computer. */
@@ -141,12 +166,29 @@ export function reduce(state: Work, e: StreamEvent | { ev: "_lost" } | { ev: "_g
         writing = { ...writing };
         delete writing[e.turn];
       }
-      return { ...state, steps, gates, writing };
+      // A put that has ended (either way) is no longer on its way.
+      let { puts } = state;
+      const key = putKey(step.payload?.src, step.payload?.att);
+      if (step.kind === "put_done" && puts[e.turn]?.[key]) {
+        const rest = { ...puts[e.turn] };
+        delete rest[key];
+        puts = { ...puts, [e.turn]: rest };
+      }
+      return { ...state, steps, gates, writing, puts };
     }
     case "out":
       return { ...state, output: { ...state.output, [e.request_id]: tail((state.output[e.request_id] ?? "") + e.d) } };
     case "delta":
       return { ...state, writing: { ...state.writing, [e.turn]: (state.writing[e.turn] ?? "") + e.text } };
+    case "put": {
+      const p = e as unknown as PutEvent;
+      if (typeof p.turn !== "string" || typeof p.att !== "string" || !Number.isFinite(p.sent) || !Number.isFinite(p.size)) return state;
+      const key = putKey(p.src, p.att);
+      // Its end may already be here (events can cross): then it is not on its way any more.
+      if ((state.steps[p.turn] ?? []).some((s) => s.kind === "put_done" && putKey(s.payload?.src, s.payload?.att) === key)) return state;
+      const size = Math.max(0, p.size);
+      return { ...state, puts: { ...state.puts, [p.turn]: { ...state.puts[p.turn], [key]: { sent: Math.max(0, Math.min(p.sent, size || p.sent)), size } } } };
+    }
     case "spend":
       return { ...state, spentMicros: e.spent_micros, budgetMicros: e.budget_micros };
     case "computer":

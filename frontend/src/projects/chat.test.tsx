@@ -31,7 +31,7 @@ const file = (over: Partial<Attachment> = {}): Attachment => ({
   ...over,
 });
 const ready = (over: Partial<Pending> = {}): Pending => ({ key: "k1", name: "plan.pdf", state: "ready", file: file(), ...over });
-const picture = (over: Partial<Pending> = {}): Pending => ready({ key: "k2", name: "shot.png", file: file({ id: "a2", name: "shot.png", kind: "image", mime: "image/png", pages: null, chars: null, read_chars: null, can_put: false, default_path: "attachments/shot.png" }), ...over });
+const picture = (over: Partial<Pending> = {}): Pending => ready({ key: "k2", name: "shot.png", file: file({ id: "a2", name: "shot.png", kind: "image", mime: "image/png", pages: null, chars: null, read_chars: null, can_put: true, put_as: "file", default_path: "attachments/shot.png" }), ...over });
 const TURN: Turn = {
   id: "t1",
   thread_id: "th1",
@@ -110,7 +110,9 @@ describe("files on a message", () => {
     expect(text).toContain("The model this goes to can't see pictures. What should happen with this one?");
     expect(text).toContain("Send it anyway, and I'll describe it");
     expect(text).toContain("Let Gemini Pro look at it");
-    expect(text).toContain("A picture can't be put in the project folder from here yet: only text files can.");
+    // Any file can be put in the project now, a picture too: nothing says "only text files".
+    expect(text.match(/Put this in the project/g)).toHaveLength(2);
+    expect(text).not.toContain("only text files");
     // No crew member sees either: the way out is another model.
     expect(words(<AttachmentTray items={[picture()]} sees={false} onRemove={noop} onChange={noop} onChooseModel={noop} />)).toContain("Choose a model that can see");
     // A model that sees: no warning at all.

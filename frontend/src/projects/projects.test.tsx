@@ -223,7 +223,8 @@ describe("a new project", () => {
 
   it("has nowhere to type a path: the folder is chosen on the computer", () => {
     const html = draw(form({ ...whole, folder: null }));
-    expect(html.match(/<input/g)).toHaveLength(2); // name and budget
+    expect(html.match(/<input/g)).toHaveLength(3); // name and budget, and the Docker switch (a tick box)
+    expect(html.match(/<input[^>]*type="checkbox"/g)).toHaveLength(1);
     expect(words(form({ ...whole, folder: null }, { picking: true }))).toContain("A window has opened on Sam's PC. Choose the folder there.");
   });
 

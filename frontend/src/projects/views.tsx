@@ -10,6 +10,7 @@ import { cn } from "@/utils/cn";
 
 import { middle } from "./chatParts";
 import { waitingWords } from "./decisions";
+import { dockerHint, NewProjectDocker } from "./docker";
 import { codeIsWhole, computerLine, dollarsToMicros, MAX_BUDGET_DOLLARS, money, platformName, spendLine, spendPercent } from "./words";
 
 /**
@@ -266,6 +267,13 @@ export interface NewProjectDraft {
   budget: string;
   /** ``provider|model``, or "" to choose later. */
   model?: string;
+  /** "This project uses Docker". */
+  usesDocker?: boolean;
+}
+
+/** Whether the project being made is to be a Docker project: the switch is on and its computer doesn't say it can't. */
+export function draftUsesDocker(draft: NewProjectDraft, computers: Computer[]): boolean {
+  return draft.usesDocker === true && !dockerHint(computers.find((c) => c.id === draft.computerId)).blocks;
 }
 
 /** A model that can be chosen for a project. */
@@ -399,7 +407,10 @@ export function NewProjectForm({
   knownFolders = [],
   onCancelPick,
   onUseFolder,
+  dockerFiles = [],
 }: {
+  /** Docker files at the top of the chosen folder (asked of its computer once the folder is chosen). */
+  dockerFiles?: string[];
   /** The request to open the folder window is on its way. */
   pickStarting?: boolean;
   /** How long the folder window has been open on the computer. */
@@ -462,7 +473,7 @@ export function NewProjectForm({
           <label htmlFor="proj-computer" className="sr-only">
             Computer
           </label>
-          <select id="proj-computer" value={draft.computerId} onChange={(e) => onChange({ computerId: e.target.value, folder: null })} className={field}>
+          <select id="proj-computer" value={draft.computerId} onChange={(e) => onChange({ computerId: e.target.value, folder: null, usesDocker: false })} className={field}>
             {computers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.online ? "connected" : "not connected"})
@@ -475,18 +486,22 @@ export function NewProjectForm({
       {step(
         2,
         "Which folder",
-        <FolderChooser
-          computerName={computer?.name ?? null}
-          online={computer?.online === true}
-          folder={draft.folder}
-          waiting={picking}
-          starting={pickStarting}
-          minutes={pickMinutes}
-          known={knownFolders}
-          onPick={onPick}
-          onCancel={onCancelPick}
-          onUse={onUseFolder}
-        />
+        <div>
+          <FolderChooser
+            computerName={computer?.name ?? null}
+            online={computer?.online === true}
+            folder={draft.folder}
+            waiting={picking}
+            starting={pickStarting}
+            minutes={pickMinutes}
+            known={knownFolders}
+            onPick={onPick}
+            onCancel={onCancelPick}
+            onUse={onUseFolder}
+          />
+          {/* The kind of sandbox: asked here because it is about this folder. Never switched on without the owner. */}
+          <NewProjectDocker computer={computer} folderId={draft.folder?.id ?? null} found={dockerFiles} uses={draft.usesDocker === true} onChange={(usesDocker) => onChange({ usesDocker })} />
+        </div>
       )}
       {step(
         3,

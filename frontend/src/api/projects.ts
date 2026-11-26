@@ -17,6 +17,9 @@ export interface Computer {
   version: string | null;
   last_seen_at: string | null;
   created_at: string | null;
+  /** Whether Docker projects work on this computer, as it said when its sandbox engine last started. A hint only.
+   *  null (or absent): an older Promptly Desktop that doesn't say. ``reason``: its plain words when not available. */
+  docker?: { available: boolean; reason: string } | null;
 }
 
 /** A folder on a computer: the id that computer gave it and its name.
@@ -80,8 +83,10 @@ export interface Attachment {
   chars: number | null;
   cut: boolean;
   read_chars: number | null;
-  /** Whether "Put this in the project" is possible (text files, up to a size). */
+  /** Whether "Put this in the project" is possible (any file, up to a size). */
   can_put: boolean;
+  /** How it would be put: ``text`` in one write, or ``file`` in pieces (which needs a newer Promptly Desktop). */
+  put_as?: "text" | "file";
   default_path: string;
 }
 
@@ -136,6 +141,12 @@ export interface Project {
   open_decisions?: number;
   /** "If I don't answer in N minutes, go with the recommended option." null: off. */
   decision_default_minutes?: number | null;
+  /** "This project uses Docker": its sandbox has a container engine of its own. */
+  uses_docker?: boolean;
+  /** True while the one-time "this folder has Docker files" offer may still be shown. */
+  docker_offer?: boolean;
+  /** False: this computer's Promptly Desktop is known to be too old to take files that aren't plain text. */
+  binary_puts?: boolean | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -229,6 +240,8 @@ export interface TurnSummary {
   error?: string;
   /** The computer's own reason for the failure (its engine's error line), secrets hidden and cut to size. */
   error_detail?: string;
+  /** Why a Docker project's sandbox couldn't be used, when that is what failed. */
+  error_code?: "docker_unavailable" | "docker_not_ready" | "docker_wall" | "docker_old" | string;
   /** Set when it ended before anything was done in the folder: the sandbox never started, or the work never got that far. */
   not_started?: "sandbox" | "work";
   /** With a crew: each job's record as code kept it. */
@@ -484,7 +497,7 @@ export const projectsApi = {
   /** Whether to show Projects to this person at all. */
   available: () => apiClient.get<{ available: boolean }>("/projects/available").then((r) => r.data.available === true).catch(() => false),
   list: () => apiClient.get<{ projects: Project[] }>("/projects").then((r) => r.data.projects),
-  create: (body: { name: string; runner_id: string; folder_id: string; budget_micros: number; model?: { provider_id: string; model_id: string } }) =>
+  create: (body: { name: string; runner_id: string; folder_id: string; budget_micros: number; model?: { provider_id: string; model_id: string }; uses_docker?: boolean }) =>
     apiClient.post<Project>("/projects", body).then((r) => r.data),
   /** The smallest budget a new project may have with this model (or with none chosen), and why. */
   budgetFloor: (model?: { provider_id: string; model_id: string } | null) =>
@@ -501,9 +514,25 @@ export const projectsApi = {
       /** 0 turns it off. */
       decision_default_minutes?: number;
       model?: { provider_id: string; model_id: string };
+      /** Only while the project is idle (409 with a plain sentence otherwise). Also ends the offer. */
+      uses_docker?: boolean;
+      /** ``false``: don't offer Docker for this folder again. */
+      docker_offer?: false;
     }
   ) =>
     apiClient.patch<Project>(`/projects/${id}`, body).then((r) => r.data),
+  /** Which Docker files are at the top of a folder on a computer (for the new-project page). Empty on any trouble. */
+  folderDockerFiles: (computerId: string, folderId: string) =>
+    apiClient
+      .get<{ found: string[] }>(`/projects/runners/${computerId}/folders/${folderId}/docker-files`)
+      .then((r) => (Array.isArray(r.data.found) ? r.data.found : []))
+      .catch(() => [] as string[]),
+  /** The one-time offer inside a project: whether it may be shown, and the Docker files found in its folder. */
+  dockerFiles: (projectId: string) =>
+    apiClient
+      .get<{ offer: boolean; found: string[] }>(`/projects/${projectId}/docker-files`)
+      .then((r) => ({ offer: r.data.offer === true, found: Array.isArray(r.data.found) ? r.data.found : [] }))
+      .catch(() => ({ offer: false, found: [] as string[] })),
 
   threads: (projectId: string) => apiClient.get<{ threads: Thread[] }>(`/projects/${projectId}/threads`).then((r) => r.data.threads),
   newThread: (projectId: string) => apiClient.post<Thread>(`/projects/${projectId}/threads`, {}).then((r) => r.data),

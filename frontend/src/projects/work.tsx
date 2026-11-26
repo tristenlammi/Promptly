@@ -30,7 +30,7 @@ import { StepsGroup, Words } from "./chatParts";
 import { OwnMessage } from "./rewind";
 import { DecisionCard } from "./decisions";
 import { dollarsToMicros, money, spendPercent } from "./words";
-import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, parts, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
+import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, openPuts, parts, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
 
 /**
  * What the inside of a project draws: the conversation with the agent, each
@@ -232,7 +232,7 @@ const ICONS: Record<Row["icon"], ReactNode> = {
   note: <HistoryIcon className="h-3.5 w-3.5" aria-hidden />,
 };
 
-export function RowView({ row, output, onRewind }: { row: Row; output: string | undefined; onRewind?: (row: Row) => void }) {
+export function RowView({ row, output, onRewind, putting }: { row: Row; output: string | undefined; onRewind?: (row: Row) => void; putting?: Record<string, string> }) {
   const running = row.state === "running";
   const hasBody = row.kind === "command" && (running || !!row.output);
   const [open, setOpen] = useState<boolean | null>(null);
@@ -242,7 +242,11 @@ export function RowView({ row, output, onRewind }: { row: Row; output: string | 
     return <Words text={row.text} />;
   }
   if (row.kind === "note") {
-    return <p className={cn("text-xs", muted)}>{row.text}</p>;
+    return (
+      <p className={cn("text-xs", muted)} data-testid={row.note === "putting" ? "putting" : undefined} role={row.note === "putting" ? "status" : undefined}>
+        {row.text}
+      </p>
+    );
   }
   if (row.kind === "message") {
     // The owner's own words, on the owner's side, with what became of them.
@@ -252,7 +256,7 @@ export function RowView({ row, output, onRewind }: { row: Row; output: string | 
         <OwnMessage steer onRewind={onRewind && !row.from ? () => onRewind(row) : undefined}>
           <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[var(--hover)] px-4 py-2.5 text-[15px] text-[var(--text)]">{row.text}</p>
         </OwnMessage>
-        <SentAttachments items={row.attachments} />
+        <SentAttachments items={row.attachments} putting={putting} />
         <p className={cn("max-w-[88%] text-right text-xs", muted)}>{row.detail}</p>
       </div>
     );
@@ -325,9 +329,12 @@ export function SummaryCard({
   summary,
   onOpenChange,
   crew,
+  dockerOff,
 }: {
   turn: Turn;
   summary: TurnSummary;
+  /** For a Docker project whose sandbox couldn't be used on this computer: the way to make it an ordinary project (drawn by the caller). */
+  dockerOff?: ReactNode;
   onOpenChange?: (path: string) => void;
   /** With a crew: each job's record and the cost by model, drawn by the caller. */
   crew?: ReactNode;
@@ -359,6 +366,7 @@ export function SummaryCard({
             <pre className={cn(mono, "mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg)] p-2 text-[var(--text)]")}>{summary.error_detail}</pre>
           </details>
         )}
+        {(summary.error_code === "docker_unavailable" || summary.error_code === "docker_old") && dockerOff}
         {check && check.ran > 0 && (
           <div className="mt-2 text-xs text-[var(--text)]">
             <p>
@@ -482,7 +490,13 @@ export function TurnView({
   onAnswer,
   openSteps,
   onRewind,
+  puts,
+  dockerOff,
 }: {
+  /** Files on their way into the project folder for this prompt, and how far each has got (live). */
+  puts?: Record<string, { sent: number; size: number }>;
+  /** "Turn off Docker for this project", shown beside a failure that says Docker can't be used on this computer. */
+  dockerOff?: ReactNode;
   /** Rewind from one of the owner's messages: the prompt itself, or one sent while it worked (``steer``). */
   onRewind?: (what: { text: string; attachments: Attached[]; steer: boolean }) => void;
   /** Start with every "N steps" line open (the step-by-step log in full). */
@@ -513,7 +527,8 @@ export function TurnView({
   onRaise: (gate: Gate, micros: number) => void;
   onOpenChange?: (path: string) => void;
 }) {
-  const all = activity(steps, turn);
+  const all = activity(steps, turn, puts);
+  const putting = openPuts(steps, turn, puts);
   const ended = turn.status === "done" || turn.status === "stopped" || turn.status === "failed";
   const running = turn.status === "running";
   // Why it paused, in the run's own words (written by code on the server): shown in the box with the buttons, not twice.
@@ -530,7 +545,7 @@ export function TurnView({
       <OwnMessage steer={false} onRewind={canRewind ? () => onRewind?.({ text: turn.prompt, attachments: turn.attachments ?? [], steer: false }) : undefined} testId="own-prompt">
         <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[var(--hover)] px-4 py-2.5 text-[15px] text-[var(--text)]">{turn.prompt}</p>
       </OwnMessage>
-      <SentAttachments items={turn.attachments} />
+      <SentAttachments items={turn.attachments} putting={putting} />
       {turn.rewound && (
         <p className={cn("flex items-center gap-1.5 text-xs", muted)}>
           <Undo2 className="h-3.5 w-3.5" aria-hidden /> Taken back by a rewind. The folder no longer has this work; it is kept here to read.
@@ -550,7 +565,7 @@ export function TurnView({
             })}
           </div>
         ) : (
-          <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} onRewind={rewindRow} />
+          <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} onRewind={rewindRow} putting={putting} />
         )
       )}
       {running && writing && <Words text={writing} />}
@@ -605,7 +620,7 @@ export function TurnView({
         </div>
       )}
 
-      {ended && turn.summary && <SummaryCard turn={turn} summary={turn.summary} onOpenChange={turn.rewound ? undefined : onOpenChange} crew={summaryCrew} />}
+      {ended && turn.summary && <SummaryCard turn={turn} summary={turn.summary} onOpenChange={turn.rewound ? undefined : onOpenChange} crew={summaryCrew} dockerOff={turn.rewound ? undefined : dockerOff} />}
       {turn.status === "failed" && !turn.rewound && (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="primary" onClick={onCarryOn} loading={busy} disabled={!online}>

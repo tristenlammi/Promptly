@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import type { AvailableModel } from "@/api/types";
 import type { CheckSuggestion, Project } from "@/api/projects";
@@ -6,6 +6,7 @@ import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 import { FolderWhere } from "./chatParts";
+import { DockerSetting } from "./docker";
 import { awayFor } from "./workWords";
 
 /**
@@ -58,7 +59,17 @@ export function ProjectSettings({
   onOnce,
   onDefaultMinutes,
   onMove,
+  dockerSaving = false,
+  dockerError = null,
+  onDocker,
+  services,
 }: {
+  /** "This project uses Docker" is being saved; the server's sentence if it refused; and the change itself (after the owner's yes). */
+  dockerSaving?: boolean;
+  dockerError?: string | null;
+  onDocker?: (uses: boolean) => void;
+  /** A Docker project's services (``ServicesList``), drawn by the caller: it asks the computer itself. */
+  services?: ReactNode;
   project: Project;
   hasCrew: boolean;
   /** "Crew: Opus plans, 2 builders…" */
@@ -231,6 +242,19 @@ export function ProjectSettings({
           Off unless you turn it on. Only for decisions that have a recommended option. One taken this way is marked "chosen for you", and you can change it afterwards.
         </p>
       </section>
+
+      {/* ---- Docker: the kind of sandbox */}
+      {onDocker && (
+        <section aria-labelledby="set-docker" data-testid="setup-docker">
+          <h3 id="set-docker" className={heading}>
+            Docker
+          </h3>
+          <div className="mt-2">
+            <DockerSetting project={project} busy={busy} saving={dockerSaving} error={dockerError} onChange={onDocker} />
+          </div>
+          {project.uses_docker === true && services && <div className="mt-3">{services}</div>}
+        </section>
+      )}
 
       {/* ---- where it lives */}
       <section aria-labelledby="set-computer" data-testid="setup-computer">
