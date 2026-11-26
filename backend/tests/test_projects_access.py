@@ -307,7 +307,7 @@ async def test_the_owner_gets_what_the_table_says(user, client, db):
 
 
 async def test_off_by_default_and_off_means_404_for_the_owner_too(user, client, db):
-    assert (await client.get("/api/admin/projects/settings", headers=hdr(user))).json() == {"enabled": False}
+    assert (await client.get("/api/admin/projects/settings", headers=hdr(user))).json() == {"enabled": False, "preview_domain": None, "preview_problem": None}
     assert (await client.get(f"{P}/available", headers=hdr(user))).json() == {"available": False}
     assert (await client.get(P, headers=hdr(user))).status_code == 404
     assert (await client.post(f"{P}/runners/connect/start", json={"name": "PC", "platform": "windows"})).status_code == 404

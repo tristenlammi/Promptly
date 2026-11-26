@@ -24,7 +24,7 @@ from starlette.responses import RedirectResponse, Response
 from app.auth.models import User
 from app.database import get_db
 
-from . import preview
+from . import preview, preview_origin
 from .access import require_projects_user
 from .router import my_project
 
@@ -63,6 +63,27 @@ async def preview_start(project_id: str, body: StartPreview, user: User = Depend
         return {"preview": await preview.start(project, user.id, port=body.port, static_dir=body.static_dir)}
     except preview.Refused as e:
         raise HTTPException(e.status, e.words) from e
+
+
+@router.get("/preview-address")
+async def preview_address(user: User = Depends(require_projects_user)) -> dict[str, Any]:
+    """Where a preview can be shown at an address of its own: the domain an
+    admin set (``*.localhost`` needs none), why not if Promptly's cookies would
+    reach it, and what the page needs to try an address from the browser."""
+    domain = await preview_origin.domain()
+    return {"domain": domain, "problem": preview_origin.cookie_problem(preview_origin.suffix_of(domain)), "probe": preview_origin.probe()}
+
+
+@router.post("/{project_id}/preview/ticket")
+async def preview_ticket(project_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, str]:
+    """A one-time way in to the preview's own address, for this page to open
+    now. Only the project's owner gets one; it is good once, for a minute."""
+    project = await my_project(db, user, project_id)
+    await db.close()
+    pv = preview.of_project(project.id)
+    if pv is None or pv.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No preview is open for this project.")
+    return {"ticket": preview_origin.ticket(pv)}
 
 
 @router.delete("/{project_id}/preview")

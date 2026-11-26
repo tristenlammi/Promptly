@@ -151,6 +151,12 @@ class Preview:
     sockets: int = 0
     # When its owner was last seen to be allowed to use Projects.
     checked: float = field(default_factory=time.monotonic)
+    # Its address of its own (``preview_origin.py``): the first label of the host it is
+    # shown at, the one-time tickets not yet used (digest -> runs out at) and the browsers
+    # let in (digest of their cookie -> what was said when they came in). All die with it.
+    label: str = ""
+    tickets: dict[str, float] = field(default_factory=dict)
+    sessions: dict[str, Any] = field(default_factory=dict)
 
     @property
     def base(self) -> str:
@@ -159,12 +165,14 @@ class Preview:
 
 _by_project: dict[uuid.UUID, Preview] = {}
 _by_key: dict[str, Preview] = {}
+_by_label: dict[str, Preview] = {}
 
 
 def reset() -> None:
     """Tests."""
     _by_project.clear()
     _by_key.clear()
+    _by_label.clear()
 
 
 def _digest(key: str) -> str:
@@ -173,6 +181,33 @@ def _digest(key: str) -> str:
 
 def new_key() -> str:
     return secrets.token_urlsafe(32)
+
+
+LABEL = re.compile(r"^pv[a-z2-7]{52}$")
+
+
+def new_label() -> str:
+    """The first label of a preview's own address: ``pv`` and 256 random bits
+    in lowercase letters and digits (54 characters; a DNS label holds 63, which
+    leaves room for ``-<port>`` when a project has several services). Made
+    beside the key, not from it: a name is looked up by resolvers and is seen
+    on the wire when a secure connection is opened, so it is treated as an
+    address, never as the thing that lets somebody in, and knowing it says
+    nothing about the key."""
+    return "pv" + base64.b32encode(secrets.token_bytes(32)).decode().lower().rstrip("=")
+
+
+def find_label(label: str) -> Preview | None:
+    """The open preview shown at this label, or None (as :func:`find`)."""
+    if not isinstance(label, str) or not LABEL.match(label):
+        return None
+    pv = _by_label.get(label)
+    if pv is None:
+        return None
+    if _expired(pv):
+        forget(pv.project_id)
+        return None
+    return pv
 
 
 def of_project(project_id: uuid.UUID) -> Preview | None:
@@ -245,6 +280,10 @@ def forget(project_id: uuid.UUID) -> Preview | None:
     pv = _by_project.pop(project_id, None)
     if pv is not None:
         _by_key.pop(_digest(pv.key), None)
+        # Its own address goes with it, and so does every browser's way in.
+        _by_label.pop(pv.label, None)
+        pv.tickets.clear()
+        pv.sessions.clear()
         events.publish(pv.user_id, {"type": "preview", "project": str(project_id), "open": False})
     return pv
 
@@ -282,9 +321,11 @@ def remember(
         static_dir=static_dir[:400] if mode == "static" and isinstance(static_dir, str) else None,
         by_command=isinstance(answer.get("running"), bool),
         keep_prefix=keep_prefix and mode == "port",
+        label=new_label(),
     )
     _by_project[project_id] = pv
     _by_key[_digest(key)] = pv
+    _by_label[pv.label] = pv
     events.publish(user_id, {"type": "preview", "project": str(project_id), "open": True})
     return pv
 
@@ -381,22 +422,35 @@ def target_of(scope: dict[str, Any], key: str, *, keep_prefix: bool = False) -> 
     them (still percent-encoded). None: not something a preview is asked.
     ``keep_prefix``: the app knows the prefix it is shown under and is asked
     for the whole path; otherwise the prefix is taken off."""
-    raw = scope.get("raw_path")
-    if isinstance(raw, (bytes, bytearray)):
-        path = bytes(raw).decode("latin-1").split("?", 1)[0]
-    else:
-        path = quote(str(scope.get("path", "")), safe="/%:@!$&'()*+,;=-._~")
+    path = _raw_path(scope)
     head = PREFIX + key
     if not path.startswith(head):
         return None
     rest = path[len(head) :] or "/"
+    return _target(rest, scope, head if keep_prefix else "")
+
+
+def _raw_path(scope: dict[str, Any]) -> str:
+    raw = scope.get("raw_path")
+    if isinstance(raw, (bytes, bytearray)):
+        return bytes(raw).decode("latin-1").split("?", 1)[0]
+    return quote(str(scope.get("path", "")), safe="/%:@!$&'()*+,;=-._~")
+
+
+def _target(rest: str, scope: dict[str, Any], head: str = "") -> str | None:
     if not rest.startswith("/") or rest.startswith("//") or rest.startswith("/\\"):
         return None
     query = scope.get("query_string") or b""
-    full = (head + rest if keep_prefix else rest) + ("?" + bytes(query).decode("latin-1") if query else "")
+    full = head + rest + ("?" + bytes(query).decode("latin-1") if query else "")
     if len(full) > MAX_TARGET or any(not (0x21 <= ord(c) <= 0x7E) for c in full):
         return None
     return full
+
+
+def root_target(scope: dict[str, Any]) -> str | None:
+    """As :func:`target_of`, for a preview at an address of its own: the app
+    is at the root there, so the path is asked for as it is."""
+    return _target(_raw_path(scope) or "/", scope)
 
 
 def request_headers(pv: Preview, headers: Any, method: str) -> list[list[str]]:
@@ -504,7 +558,7 @@ def _preflight(request: Request) -> Response:
 # ------------------------------------------------------------------ the route
 
 
-async def _send(pv: Preview, request: Request, target: str) -> dict[str, Any]:
+async def _send(pv: Preview, request: Request, target: str, headers: list[list[str]]) -> dict[str, Any]:
     """The whole request to the app, its body in pieces: the app's first answer."""
     method = request.method
     declared = request.headers.get("content-length")
@@ -535,7 +589,7 @@ async def _send(pv: Preview, request: Request, target: str) -> dict[str, Any]:
         total = len(held)
     first = await take(min(total, PIECE))
     sent = len(first)
-    args: dict[str, Any] = {"method": method, "path": target, "headers": request_headers(pv, request.headers, method), "length": total}
+    args: dict[str, Any] = {"method": method, "path": target, "headers": headers, "length": total}
     if first:
         args["body"] = base64.b64encode(first).decode()
     if sent < total:
@@ -563,32 +617,51 @@ async def serve(request: Request, key: str) -> Response:
         return _say(request, 400, "That address can't be asked of a preview.")
     if request.method == "OPTIONS" and "access-control-request-method" in request.headers:
         return _preflight(request)
+    return await carry(pv, request, target, headers=request_headers(pv, request.headers, request.method), shape=lambda raw: response_headers(pv, raw), say=_say)
+
+
+def _answer(status: int, headers: Any, body: Any = None) -> Response:
+    """``headers`` is a dict, or a list of pairs when a name may come twice (``Set-Cookie``)."""
+    plain = body is None or isinstance(body, bytes)
+    if isinstance(headers, dict):
+        return Response(body, status_code=status, headers=headers) if plain else StreamingResponse(body, status_code=status, headers=headers)
+    resp = Response(body, status_code=status) if plain else StreamingResponse(body, status_code=status)
+    taken = {name.lower() for name, _v in headers}
+    resp.raw_headers = [h for h in resp.raw_headers if h[0].decode("latin-1") not in taken] + [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers]
+    return resp
+
+
+async def carry(pv: Preview, request: Request, target: str, *, headers: list[list[str]], shape: Any, say: Any) -> Response:
+    """The request goes to the app and its answer comes back. ``headers`` is
+    what of the request goes on, ``shape`` turns the app's headers into what
+    the browser gets, ``say`` is this server's own plain answer; the three
+    differ between the boxed address and an address of its own."""
     if request.method not in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
-        return _say(request, 405, "That kind of request can't be sent to a preview.")
+        return say(request, 405, "That kind of request can't be sent to a preview.")
     if pv.starting >= MAX_STARTING or pv.open >= MAX_OPEN:
-        return _say(request, 503, "Too much of the preview is loading at once. Try again in a moment.", retry=True)
+        return say(request, 503, "Too much of the preview is loading at once. Try again in a moment.", retry=True)
     pv.used = time.monotonic()
     pv.starting += 1
     try:
-        got = await _send(pv, request, target)
+        got = await _send(pv, request, target, headers)
         status = got.get("status")
         if not isinstance(status, int) or isinstance(status, bool) or not (200 <= status <= 599):
             _drop_later(pv, got.get("stream"))
             raise Problem(502, "The app's answer could not be read.")
         first = _bytes(got)
     except Problem as e:
-        return _say(request, e.status, e.words, retry=e.retry)
+        return say(request, e.status, e.words, retry=e.retry)
     finally:
         pv.starting -= 1
-    headers = response_headers(pv, got.get("headers"))
+    back = shape(got.get("headers"))
     bodiless = request.method == "HEAD" or status in (204, 304)
     upstream = got.get("stream") if isinstance(got.get("stream"), str) else None
     if got.get("done") is True or bodiless or upstream is None:
         if not got.get("done"):
             _drop_later(pv, upstream)
         if bodiless:
-            return Response(status_code=status, headers=headers)
-        return Response(first, status_code=status, headers=headers)
+            return _answer(status, back)
+        return _answer(status, back, first)
 
     async def rest() -> AsyncIterator[bytes]:
         # Counted from the moment the body is really being sent: a browser that left before
@@ -614,7 +687,7 @@ async def serve(request: Request, key: str) -> Response:
             if not done:
                 _drop_later(pv, upstream)
 
-    return StreamingResponse(rest(), status_code=status, headers=headers)
+    return _answer(status, back, rest())
 
 
 async def tunnel(ws: WebSocket, key: str) -> None:
@@ -626,6 +699,13 @@ async def tunnel(ws: WebSocket, key: str) -> None:
     if pv is not None and not await still_allowed(pv):
         pv = None
     target = target_of(ws.scope, key, keep_prefix=pv.keep_prefix) if pv is not None else None
+    await pipe(ws, pv, target)
+
+
+async def pipe(ws: WebSocket, pv: Preview | None, target: str | None, extra: list[list[str]] | None = None) -> None:
+    """The socket itself, once it is known whose it is. ``extra``: headers of
+    the app's own that go with the opening request (its cookies, at an address
+    of its own)."""
     if pv is None or target is None or pv.mode != "port" or pv.sockets >= MAX_SOCKETS:
         await ws.close(code=1008)
         return
@@ -637,6 +717,7 @@ async def tunnel(ws: WebSocket, key: str) -> None:
     agent = ws.headers.get("user-agent")
     if agent and len(agent) < 400 and agent.isprintable():
         headers.append(["User-Agent", agent])
+    headers.extend(extra or [])
     pv.used = time.monotonic()
     pv.sockets += 1
     upstream: Any = None
@@ -759,6 +840,10 @@ def _shown(pv: Preview, said: Any) -> dict[str, Any]:
         "log": _clean_log(said.get("log")),
         "opened_at": pv.opened,
         "sandbox": SANDBOX.removeprefix("sandbox "),
+        # Its address of its own: the label, and the path to open there (an app that was told
+        # its path prefix is asked for whole paths at either address). The page puts the two
+        # together with where it is itself; nothing is let in by the label alone.
+        "own": {"label": pv.label, "path": pv.base if pv.keep_prefix else "/"},
     }
 
 
@@ -917,6 +1002,6 @@ def after_tool(run: Any, name: str, made: dict[str, Any] | None, ok: bool, data:
 
 __all__ = [
     "ISOLATION", "PREFIX", "SANDBOX", "TOOL_NAMES", "Preview", "Problem", "Refused",
-    "after_tool", "before_tool", "close", "find", "forget", "of_project", "remember", "request_headers",
-    "reset", "response_headers", "serve", "start", "state", "target_of", "tunnel",
+    "after_tool", "before_tool", "carry", "close", "find", "find_label", "forget", "new_label", "of_project", "pipe", "remember",
+    "request_headers", "reset", "response_headers", "root_target", "serve", "start", "state", "target_of", "tunnel",
 ]  # fmt: skip

@@ -766,7 +766,7 @@ async def person(db, role: str = "user"):
 
 async def turn_on(client, admin, on: bool = True) -> None:
     r = await client.patch("/api/admin/projects/settings", headers=hdr(admin), json={"enabled": on})
-    assert r.status_code == 200 and r.json() == {"enabled": on}, r.text
+    assert r.status_code == 200 and r.json()["enabled"] is on, r.text
 
 
 async def wait(pred, seconds: float = 3.0) -> None:

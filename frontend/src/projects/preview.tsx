@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FolderOpen, Play, RefreshCw, Square } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { apiClient } from "@/api/client";
 import { Button } from "@/components/shared/Button";
@@ -32,6 +32,19 @@ import { Away } from "./work";
  * The address has a long random key in it, made when the preview starts and
  * given only to the project's owner. It works until the preview is stopped,
  * replaced, or left unused for two hours.
+ *
+ * **An address of its own.** Boxed like that, the app has no storage, no
+ * cookies and no sign-in of its own either. Where it can, the preview is
+ * shown at an origin of its own instead (``ownOrigin``):
+ * ``http://<label>.localhost:<port>`` when Promptly itself is open on this
+ * computer, ``https://<label>.<the preview domain>`` when an admin has set
+ * one. There the app is at the root, with its own storage and cookies, and
+ * the browser keeps it apart from Promptly because it is another origin. The
+ * label is only an address: this page asks the server for a one-time ticket
+ * and opens ``/__promptly/enter`` with it, which is what lets the browser in.
+ * When that address can't be used (a phone on the home network, no preview
+ * domain, a browser that blocks it), the boxed preview is shown and the pane
+ * says what will not work in it.
  */
 
 export interface PreviewInfo {
@@ -48,6 +61,18 @@ export interface PreviewInfo {
   opened_at: number;
   /** The sandbox rules the server sends with every answer; the frame uses the same. */
   sandbox: string;
+  /** Its address of its own: the first label of the host, and the path the app is at there. */
+  own?: { label: string; path: string } | null;
+}
+
+/** Where previews can have an address of their own, as the server tells it. */
+export interface PreviewAddress {
+  /** ``*.preview.example.org`` when an admin set one. */
+  domain: string | null;
+  /** Plain words when the server refuses the own-address mode. */
+  problem: string | null;
+  /** For trying an address from this browser: a label nobody has, and what this server answers to the nonce. */
+  probe: { label: string; nonce: string; proof: string };
 }
 
 export interface PreviewState {
@@ -62,7 +87,85 @@ export const previewApi = {
   start: (projectId: string, what: { port: number } | { static_dir: string }) =>
     apiClient.post<{ preview: PreviewInfo }>(`/projects/${projectId}/preview`, what).then((r) => r.data.preview),
   stop: (projectId: string) => apiClient.delete<{ stopped: boolean }>(`/projects/${projectId}/preview`).then((r) => r.data),
+  address: () => apiClient.get<PreviewAddress>("/projects/preview-address").then((r) => r.data),
+  /** A one-time way in to the preview's own address. Used once, within a minute. */
+  ticket: (projectId: string) => apiClient.post<{ ticket: string }>(`/projects/${projectId}/preview/ticket`).then((r) => r.data.ticket),
 };
+
+/**
+ * What the frame may do at an address of its own. ``allow-same-origin`` is
+ * right here and only here: the page's origin is the preview's, not this
+ * site's, so it gives the app its own storage and cookies and nothing of
+ * Promptly's (a sandboxed frame can only undo its own sandbox when it shares
+ * an origin with the page around it, and this one never does). What stays
+ * out: navigating the tab around it away, and popups that shed the sandbox.
+ */
+export const OWN_FRAME_SANDBOX = "allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-downloads";
+
+type Here = { protocol: string; hostname: string; port: string };
+
+/** Whether Promptly itself is open on this computer (so ``*.localhost`` comes back here). */
+export function isLocal(here: Here): boolean {
+  return here.hostname === "localhost" || here.hostname === "127.0.0.1" || here.hostname === "[::1]";
+}
+
+/**
+ * The origin a preview with this label has, from where this page is: under
+ * ``localhost`` on this computer, under the preview domain over https. null:
+ * there is none from here.
+ */
+export function ownOrigin(label: string, here: Here, domain: string | null): string | null {
+  if (!/^pv[a-z2-7]{52}$/.test(label)) return null;
+  if (isLocal(here)) return `${here.protocol}//${label}.localhost${here.port ? `:${here.port}` : ""}`;
+  if (domain && /^\*\.[a-z0-9.-]+(:\d{1,5})?$/.test(domain) && here.protocol === "https:") return `https://${label}.${domain.slice(2)}`;
+  return null;
+}
+
+const CANT = "This app can't save sign-ins or data in this preview.";
+
+/** Why the preview is boxed, in plain words (what will not work, and what would lift it). */
+export function whyBoxed(here: Here, address: PreviewAddress | null, tried: "unreachable" | "blocked" | "chosen" | null): string {
+  if (tried === "chosen") return `${CANT} It is boxed because that was chosen on this browser.`;
+  if (address?.problem) return `${CANT} ${address.problem}`;
+  if (tried === "blocked") return `${CANT} This browser would not let it keep its own address inside this page.`;
+  if (isLocal(here)) return `${CANT} This browser doesn't open addresses ending in .localhost, which a preview on this computer uses.`;
+  if (!address?.domain) return `${CANT} Set a preview address in Admin, Projects to lift that.`;
+  if (here.protocol !== "https:") return `${CANT} Open Promptly at its https address to lift that.`;
+  return `${CANT} The preview address (${address.domain}) couldn't be reached from this browser. Check it in Admin, Projects.`;
+}
+
+/**
+ * Whether an origin under a preview address really is this Promptly: a tiny
+ * well-known answer, compared with what the server said it would be. Also
+ * fails when the name does not resolve or its certificate is not valid.
+ */
+export async function reaches(origin: string, probe: PreviewAddress["probe"], ms = 6000): Promise<boolean> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ms);
+  try {
+    const r = await fetch(`${origin}/__promptly/ping?n=${probe.nonce}`, { mode: "cors", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: stop.signal });
+    if (!r.ok) return false;
+    const said = (await r.json()) as { promptly_preview?: boolean; proof?: string };
+    return said.promptly_preview === true && said.proof === probe.proof;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Set ``promptly.preview.mode`` to ``boxed`` in this browser's storage to keep previews boxed here. */
+function boxedChosen(): boolean {
+  try {
+    return window.localStorage.getItem("promptly.preview.mode") === "boxed";
+  } catch {
+    return false;
+  }
+}
+
+// What this browser was found able to do, by the address tried (it does not change while the page is open).
+const reached = new Map<string, Promise<boolean>>();
+let frameBlocked = false;
 
 /** What the frame may do. Never ``allow-same-origin``: with it the page would be Promptly. */
 export const FRAME_SANDBOX = "allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-pointer-lock";
@@ -83,14 +186,14 @@ export function showing(p: PreviewInfo): string {
   return `Port ${p.port} in the sandbox`;
 }
 
-/** The frame itself, apart from the bar around it. */
-export function PreviewFrame({ src, title }: { src: string; title: string }) {
+/** The frame itself, apart from the bar around it. ``own``: the page is at an origin of its own. */
+export function PreviewFrame({ src, title, own = false }: { src: string; title: string; own?: boolean }) {
   return (
     <iframe
       data-testid="preview-frame"
       title={title}
       src={src}
-      sandbox={FRAME_SANDBOX}
+      sandbox={own ? OWN_FRAME_SANDBOX : FRAME_SANDBOX}
       referrerPolicy="no-referrer"
       allow=""
       className="h-full w-full border-0 bg-white"
@@ -120,7 +223,19 @@ export function PreviewView({
   onReload,
   onStart,
   onStop,
+  address,
+  frameSrc,
+  onOpenTab,
 }: {
+  /**
+   * How it is shown: at an address of its own, or boxed (and why). Left out:
+   * boxed, with nothing said (the address is still being worked out).
+   */
+  address?: { mode: "own" } | { mode: "boxed"; why: string };
+  /** At an address of its own: what the frame loads (null until its way in is ready). */
+  frameSrc?: string | null;
+  /** At an address of its own: open it in a tab (it needs a way in of its own). */
+  onOpenTab?: () => void;
   /** null while it is being read for the first time. */
   state: PreviewState | null;
   failed?: boolean;
@@ -190,6 +305,9 @@ export function PreviewView({
 
   const src = `${preview.url}${path}`;
   const stopped = preview.running === false;
+  const own = address?.mode === "own";
+  const shown = own ? (frameSrc ?? null) : src;
+  const tabClass = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]";
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="preview" data-mode={preview.mode}>
       <form onSubmit={onGo} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--border)] px-2 py-1.5">
@@ -215,17 +333,30 @@ export function PreviewView({
           data-testid="preview-path"
           className="h-9 min-w-0 flex-1 basis-32 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[16px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none md:text-xs"
         />
-        <a
-          href={src}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Open in a new tab"
-          title="Open in a new tab"
-          data-testid="preview-open"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]"
-        >
-          <ExternalLink className="h-4 w-4" />
-        </a>
+        {address && (
+          <span
+            data-testid="preview-address"
+            data-address={address.mode}
+            tabIndex={0}
+            title={
+              own
+                ? "This preview has an address of its own, so the app's sign-ins, saved data and cookies work. It is still kept apart from Promptly."
+                : address.why
+            }
+            className="shrink-0 cursor-help rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]"
+          >
+            {own ? "Own address" : "Boxed"}
+          </span>
+        )}
+        {own ? (
+          <button type="button" onClick={onOpenTab} aria-label="Open in a new tab" title="Open in a new tab" data-testid="preview-open" className={tabClass}>
+            <ExternalLink className="h-4 w-4" />
+          </button>
+        ) : (
+          <a href={src} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" data-testid="preview-open" className={tabClass}>
+            <ExternalLink className="h-4 w-4" />
+          </a>
+        )}
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onStop} leftIcon={<Square className="h-3 w-3" />} data-testid="preview-stop">
           Stop
         </Button>
@@ -240,12 +371,17 @@ export function PreviewView({
         </p>
       )}
       <div className="min-h-0 flex-1 bg-white">
-        <PreviewFrame key={`${src}#${turn}`} src={src} title={`Preview of ${projectName}`} />
+        {shown ? <PreviewFrame key={`${shown}#${turn}`} src={shown} own={own} title={`Preview of ${projectName}`} /> : <Skeleton className="h-full w-full" />}
       </div>
       <div className="shrink-0 border-t border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
         <p>
           {showing(preview)}, on {computerName ?? "your computer"}. On your phone: open this project in Promptly there and choose Preview.
         </p>
+        {address?.mode === "boxed" && (
+          <p className="mt-1" data-testid="preview-boxed-why">
+            {address.why}
+          </p>
+        )}
         {preview.log && (
           <details className="mt-1">
             <summary className="cursor-pointer select-none">What the app printed</summary>
@@ -287,6 +423,95 @@ export function PreviewPane({
   const [typed, setTyped] = useState("/");
   const [path, setPath] = useState("");
   const [turn, setTurn] = useState(0);
+
+  // ---- an address of its own, when this browser can reach one
+  const here = window.location;
+  const address = useQuery({ queryKey: ["projects", "preview-address"], queryFn: previewApi.address, enabled: active, staleTime: 5 * 60_000, retry: false });
+  const own = state.data?.preview?.own ?? null;
+  const origin = own && address.data && !address.data.problem ? ownOrigin(own.label, here, address.data.domain) : null;
+  // Whether addresses like that come back to this Promptly, tried once with a label nobody has.
+  const [can, setCan] = useState<boolean | null>(null);
+  const [blocked, setBlocked] = useState(frameBlocked);
+  const probe = address.data?.probe;
+  const tryAt = probe && address.data && !address.data.problem ? ownOrigin(probe.label, here, address.data.domain) : null;
+  useEffect(() => {
+    if (!probe || !tryAt) return;
+    let live = true;
+    const suffix = tryAt.replace(probe.label, "*");
+    if (!reached.has(suffix)) reached.set(suffix, reaches(tryAt, probe));
+    void reached.get(suffix)!.then((ok) => live && setCan(ok));
+    return () => {
+      live = false;
+    };
+  }, [probe, tryAt]);
+  const chosen = boxedChosen();
+  const deciding = !chosen && !blocked && (address.isLoading || (tryAt !== null && can === null));
+  const useOwn = !chosen && !blocked && origin !== null && can === true;
+  const shownAs: { mode: "own" } | { mode: "boxed"; why: string } | undefined = deciding
+    ? undefined
+    : useOwn
+      ? { mode: "own" }
+      : { mode: "boxed", why: whyBoxed(here, address.data ?? null, chosen ? "chosen" : blocked ? "blocked" : tryAt !== null ? "unreachable" : null) };
+
+  // Each load of the frame goes in with a ticket of its own.
+  const [frameSrc, setFrameSrc] = useState<string | null>(null);
+  const entered = useRef(0);
+  const retries = useRef(0);
+  const entry = (ticket: string) => `${origin}/__promptly/enter?t=${encodeURIComponent(ticket)}&to=${encodeURIComponent(`${own?.path ?? "/"}${path}`)}`;
+  useEffect(() => {
+    setFrameSrc(null);
+    if (!useOwn || !origin || !own) return;
+    let live = true;
+    previewApi
+      .ticket(projectId)
+      .then((ticket) => {
+        if (!live) return;
+        entered.current = Date.now();
+        setFrameSrc(entry(ticket));
+      })
+      .catch(() => live && void qc.invalidateQueries({ queryKey: key }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useOwn, origin, own?.label, own?.path, path, turn, projectId]);
+  // The server's own page at that address says when it is not showing the app
+  // (it says nothing else). Straight after going in, that means this browser
+  // would not keep the way in inside a frame: the boxed preview is shown instead.
+  useEffect(() => {
+    if (!useOwn || !origin) return;
+    const heard = (e: MessageEvent) => {
+      if (e.origin !== origin) return;
+      const what = (e.data as { promptlyPreview?: string } | null)?.promptlyPreview;
+      if (what === "closed") void qc.invalidateQueries({ queryKey: key });
+      else if (what === "cookie" || what === "ticket") {
+        const soon = Date.now() - entered.current < 20_000;
+        if (what === "cookie" && soon && retries.current >= 1) {
+          frameBlocked = true;
+          setBlocked(true);
+        } else {
+          retries.current += 1;
+          setTurn((n) => n + 1);
+        }
+      }
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener("message", heard);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useOwn, origin]);
+  const openTab = () => {
+    // Opened now, while the click allows it; it is sent on once its way in has come.
+    const tab = window.open("", "_blank");
+    if (!tab) return;
+    tab.opener = null;
+    previewApi
+      .ticket(projectId)
+      .then((ticket) => tab.location.replace(entry(ticket)))
+      .catch(() => {
+        tab.close();
+        toast.error("The preview couldn't be opened. Try again.");
+      });
+  };
   // A new preview starts at its front page.
   useEffect(() => {
     setTyped("/");
@@ -330,6 +555,9 @@ export function PreviewPane({
       onReload={() => setTurn((n) => n + 1)}
       onStart={(what) => start.mutate(what)}
       onStop={() => stop.mutate()}
+      address={shownAs}
+      frameSrc={frameSrc}
+      onOpenTab={openTab}
     />
   );
 }

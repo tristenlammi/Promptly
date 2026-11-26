@@ -312,6 +312,14 @@ app.add_middleware(
     expose_headers=["Content-Disposition"],
 )
 
+# A project's live preview at an address of its own (``<label>.localhost``,
+# or under the preview domain an admin set): a request whose Host is such a
+# name is answered there and reaches nothing below, so at a preview's origin
+# there is no Promptly at all. Outside CORS and the Host allow-list on purpose.
+from app.projects.preview_origin import PreviewHostMiddleware  # noqa: E402
+
+app.add_middleware(PreviewHostMiddleware)
+
 # Outermost: requests from the containers that run untrusted input (the
 # Office converter) never reach any route (security review M1).
 from app.isolated_peers import IsolatedPeerMiddleware  # noqa: E402
