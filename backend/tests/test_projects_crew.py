@@ -463,6 +463,47 @@ async def test_taken_away_between_being_started_and_its_turn_to_work_is_refused_
     assert got["jobs"][0]["state"] == "failed" and "isn't a model you can use" in got["jobs"][0]["reason"] and model.of(A) == []
 
 
+async def test_the_orchestrator_can_show_what_has_landed_in_a_preview_and_a_builder_in_a_copy_cannot(user, client, db, provider, monkeypatch):
+    """The preview is of the project folder's own sandbox. The orchestrator
+    may start and stop one (after jobs have landed there) and is told so; a
+    builder works in a copy, has no such tool and cannot call it."""
+    from app.projects import preview, tools
+
+    assert {r for r, names in tools.BY_ROLE.items() if "preview_start" in names} == {"orchestrator"} == {r for r, names in tools.BY_ROLE.items() if "preview_stop" in names}
+    scripts = {
+        LEAD: [
+            call(("start_jobs", {"jobs": [job("builder", "The page", A, ["index.html"]), job("builder", "The notes", B, ["b.txt"])]})),
+            call(("wait", {})),
+            call(("wait", {})),
+            call(("preview_start", {"static_dir": ""})),
+            say("Both landed. The preview is open."),
+        ],
+        A: [call(("write_file", {"path": "index.html", "text": "<h1>Shop</h1>"})), call(("preview_start", {"static_dir": ""})), say("Wrote the page.")],
+        B: [call(("write_file", {"path": "b.txt", "text": "B\n"})), say("Wrote the notes.")],
+    }
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts)
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t
+    # Who is offered it, and what the orchestrator is told.
+    lead_tools = {t_["function"]["name"] for t_ in model.of(LEAD)[0]["tools"]}
+    assert {"preview_start", "preview_stop"} <= lead_tools and "run_command" not in lead_tools and "write_file" not in lead_tools
+    for m in (A, B):
+        assert not {"preview_start", "preview_stop"} & {t_["function"]["name"] for t_ in model.of(m)[0]["tools"]}
+    assert "After work has landed, start a preview so the owner can see it" in model.of(LEAD)[0]["system"]
+    # The builder's try was refused as a tool it does not have, and reached no computer.
+    tried = json.loads(model.of(A)[2]["messages"][-1]["content"])
+    assert tried["ok"] is False and "no tool called 'preview_start'" in tried["error"]
+    # The orchestrator's one opened, of the folder's own sandbox, showing what landed.
+    opened = [m for m in pc.asked if m["op"] == "preview.open"]
+    assert len(opened) == 1 and opened[0]["args"]["static_dir"] == "" and not str(opened[0].get("sandbox") or "").startswith("sandbox_c")
+    pv = preview.of_project(uuid.UUID(proj["id"]))
+    assert pv is not None and pv.mode == "static"
+    assert (await client.get(pv.base)).text == "<h1>Shop</h1>"
+    said = [s["payload"] for s in t["steps"] if s["kind"] == "result" and s["payload"].get("name") == "preview_start"]
+    assert len(said) == 1 and said[0]["ok"] is True and said[0]["data"]["open"] is True and pv.key not in json.dumps(t)
+
+
 # ------------------------------------------------------------------ money, steering, stopping
 
 
@@ -491,8 +532,12 @@ async def test_three_agents_at_once_cannot_spend_past_the_projects_budget(user, 
     assert t["status"] == "paused" and t["pause_reason"] == "budget", t
     rows = (await db.execute(select(UsageLedger))).scalars().all()
     total = sum(r.cost_micros or 0 for r in rows)
-    # Never past the budget by more than the calls already in flight could overrun their holds (none here did).
+    # Never past the budget. (A reply that costs more than was held for it may take the total past it by that
+    # much, for each call in flight at the end; here the first round's replies ran 445 past their holds, which
+    # is far less than the room that was left, so the total stays under. A fifth reply never fits: when one got
+    # through, it was a call that had settled in the middle of another's check and was counted by neither read.)
     assert total <= used + 16_000, (total, used)
+    assert len([r for r in rows if (r.cost_micros or 0) == 3_500]) <= 4, [(r.model_id, r.cost_micros) for r in rows]
     assert (await db.execute(select(UsageReservation))).scalars().all() == []
     # One question, asked by the prompt itself; its agents wait with it.
     gates = (await client.get(f"{P}/{proj['id']}/gates", headers=hdr(user))).json()["gates"]
@@ -526,6 +571,9 @@ async def test_a_message_from_the_owner_wakes_the_orchestrator_at_once(user, cli
     await wait(lambda: len(model.of(LEAD)) == 3)
     seen = model.of(LEAD)[2]["messages"]
     assert json.loads(seen[-2]["content"])["data"]["owner_wrote"] and "Capitals, please." in seen[-1]["content"]
+    # It was the message that ended its half-hour wait (within the three seconds ``wait`` allows above), not the clock or a job.
+    woke = json.loads(seen[-2]["content"])["data"]
+    assert "timed_out" not in woke and woke["changed"] == [] and woke["still_going"] == 1
     # (Its new instructions are written before the builder is let go on: otherwise the two race.)
     await wait(lambda: len(model.of(LEAD)) == 4)
     go.set()

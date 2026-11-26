@@ -9,7 +9,7 @@ import { money } from "./words";
 
 export interface Row {
   key: string;
-  kind: "words" | "note" | "tool" | "command" | "message" | "asked";
+  kind: "words" | "note" | "tool" | "command" | "message" | "asked" | "preview";
   /** For ``asked``: the decisions this step put to the owner (their ids), drawn as cards right here. */
   asks?: string[];
   /** For a message the owner sent while it worked: what became of it. */
@@ -105,6 +105,12 @@ function toolLine(name: string, args: Any): Pick<Row, "icon" | "text" | "code" |
   }
 }
 
+/** The slim line for a preview the AI started: what is being shown, and whether it answers yet. */
+export function previewWords(data: Any): string {
+  const what = typeof data.showing === "string" && data.showing ? data.showing : "the project";
+  return data.listening === false ? `The AI started a preview of ${what}. Nothing is answering there yet.` : `The AI started a preview of ${what}.`;
+}
+
 /** What became of a message sent while the work was going, in a few words. */
 export function sentWords(state: SentState, turn: Pick<Turn, "status">): string {
   switch (state) {
@@ -131,7 +137,7 @@ export type Part = { kind: "row"; row: Row } | { kind: "steps"; key: string; row
 export function parts(rows: Row[]): Part[] {
   const out: Part[] = [];
   for (const row of rows) {
-    if (row.kind === "words" || row.kind === "message" || row.kind === "asked") {
+    if (row.kind === "words" || row.kind === "message" || row.kind === "asked" || row.kind === "preview") {
       out.push({ kind: "row", row });
       continue;
     }
@@ -222,6 +228,8 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">, puts: Record
         if (d.timed_out || d.exit !== 0) row.state = "failed";
       }
       rows.push(row);
+      // The AI started a preview: one slim line in the conversation itself, with the way to open it.
+      if (p.name === "preview_start" && r && r.ok && r.data?.open === true) rows.push({ key: `${key}p`, kind: "preview", icon: "run", text: previewWords((r.data ?? {}) as Any), state: "ok" });
     } else if (s.kind === "check") {
       // Each check command has its own answer; older records only had one for the round.
       const legacy = checkResults[checks++];

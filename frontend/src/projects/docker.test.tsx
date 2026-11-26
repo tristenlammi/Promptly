@@ -8,7 +8,7 @@ import type { Attachment, Computer, Project, Step, Turn, TurnSummary } from "@/a
 
 import { AttachmentTray, PUT_NEEDS_UPDATE, SentAttachments, toWire, type Pending } from "./attach";
 import { DOCKER_TRADEOFF, dockerChangeWords, dockerHint, DockerOfferCard, DockerSetting, NewProjectDocker, offerWords, TurnOffDocker } from "./docker";
-import { cantPreview, emptyWords, openServicePreview, PREVIEW_EVENT, ServicesList, type Services } from "./services";
+import { cantPreview, emptyWords, ServicesList, type Services } from "./services";
 import { ProjectSettings } from "./settings";
 import { EMPTY, putKey, reduce, type StreamEvent, type Work } from "./stream";
 import { draftUsesDocker, NewProjectForm, type NewProjectDraft } from "./views";
@@ -282,7 +282,7 @@ describe("a Docker project's services", () => {
 
   it("asks once when opened and again only on Refresh, and lists each service with its state, health and ports", async () => {
     const load = vi.fn(() => Promise.resolve(SERVICES));
-    const box = mount(<ServicesList projectId="p1" load={load} />);
+    const box = mount(<ServicesList projectId="p1" load={load} onPreview={noop} />);
     expect(one(box, "services")?.getAttribute("data-state")).toBe("loading");
     expect(said(box)).toContain("Asking your computer");
     await settle();
@@ -305,34 +305,39 @@ describe("a Docker project's services", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("Preview hands the port to whoever is listening, and says so when nobody is", async () => {
+  it("Preview hands the published port to whoever draws the list, which opens the live preview on it", async () => {
     const onPreview = vi.fn();
-    const heard: unknown[] = [];
-    const listen = (e: Event) => heard.push((e as CustomEvent).detail);
-    window.addEventListener(PREVIEW_EVENT, listen);
-    try {
-      const box = mount(<ServicesList projectId="p1" load={() => Promise.resolve(SERVICES)} onPreview={onPreview} />);
-      await settle();
-      click(all(box, "service-preview")[1]);
-      expect(onPreview).toHaveBeenCalledWith(8080);
-      expect(heard).toEqual([{ projectId: "p1", port: 8080 }]);
-      expect(one(box, "preview-untaken")).toBeNull();
-      // Nobody takes it: the button doesn't do nothing silently.
-      const alone = mount(<ServicesList projectId="p1" load={() => Promise.resolve(SERVICES)} />);
-      await settle();
-      click(all(alone, "service-preview")[0]);
-      expect(heard).toEqual([{ projectId: "p1", port: 8080 }, { projectId: "p1", port: 5432 }]);
-      expect(said(one(alone, "preview-untaken"))).toContain("The live preview isn't part of this page yet. The service answers on port 5432 inside the sandbox.");
-    } finally {
-      window.removeEventListener(PREVIEW_EVENT, listen);
-    }
-    // The stub itself: true when something took it (a handler, or a listener that prevented the default).
-    expect(openServicePreview("p1", 3000)).toBe(false);
-    expect(openServicePreview("p1", 3000, noop)).toBe(true);
-    const take = (e: Event) => e.preventDefault();
-    window.addEventListener(PREVIEW_EVENT, take);
-    expect(openServicePreview("p1", 3000)).toBe(true);
-    window.removeEventListener(PREVIEW_EVENT, take);
+    const box = mount(<ServicesList projectId="p1" load={() => Promise.resolve(SERVICES)} onPreview={onPreview} />);
+    await settle();
+    expect(all(box, "service-preview").map((b) => said(b))).toEqual(["Preview", "Preview"]);
+    click(all(box, "service-preview")[1]);
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    expect(onPreview).toHaveBeenCalledWith(8080);
+    // No stand-in any more: nothing is announced on the window, and nothing says the preview is missing.
+    expect(one(box, "preview-untaken")).toBeNull();
+    // With nobody to open it (a place that only lists), no button is drawn: never one that does nothing.
+    const alone = mount(<ServicesList projectId="p1" load={() => Promise.resolve(SERVICES)} />);
+    await settle();
+    expect(all(alone, "service-preview")).toHaveLength(0);
+    expect(all(alone, "service-port").length).toBeGreaterThan(0);
+  });
+
+  it("says which service the preview is showing, and offers the others as a switch", async () => {
+    const onPreview = vi.fn();
+    const box = mount(<ServicesList projectId="p1" load={() => Promise.resolve(SERVICES)} onPreview={onPreview} current={8080} />);
+    await settle();
+    expect(said(one(box, "service-showing"))).toBe("Showing in the preview");
+    // One preview at a time: the other published port is a switch, not a second preview.
+    expect(all(box, "service-preview").map((b) => said(b))).toEqual(["Show this instead"]);
+    click(all(box, "service-preview")[0]);
+    expect(onPreview).toHaveBeenCalledWith(5432);
+    // While one is being started the buttons wait.
+    const waiting = mount(<ServicesList projectId="p1" load={() => Promise.resolve(SERVICES)} onPreview={onPreview} busy />);
+    await settle();
+    expect(all(waiting, "service-preview").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  it("knows which published ports can be shown", () => {
     expect(cantPreview({ published: 1024, protocol: "tcp" })).toBeNull();
     expect(cantPreview({ published: 1023, protocol: "tcp" })).toContain("1024");
     expect(cantPreview({ published: 5000, protocol: "udp" })).toContain("TCP");

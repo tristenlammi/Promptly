@@ -143,6 +143,8 @@ export interface Project {
   decision_default_minutes?: number | null;
   /** "This project uses Docker": its sandbox has a container engine of its own. */
   uses_docker?: boolean;
+  /** On the answer to a change of kind only: an open preview was stopped with the old sandbox. */
+  preview_closed?: boolean;
   /** True while the one-time "this folder has Docker files" offer may still be shown. */
   docker_offer?: boolean;
   /** False: this computer's Promptly Desktop is known to be too old to take files that aren't plain text. */
@@ -565,7 +567,7 @@ export const projectsApi = {
   /** ``stop``: work that is going is stopped first, and waited for. */
   rewind: (projectId: string, turnId: string, stop = false) =>
     apiClient
-      .post<{ files_restored: number | null; taken_back: number; not_restored: string[]; stopped_first?: boolean; restore?: { text: string; attachments: Attached[] } }>(
+      .post<{ files_restored: number | null; taken_back: number; not_restored: string[]; stopped_first?: boolean; preview_closed?: boolean; restore?: { text: string; attachments: Attached[] } }>(
         `/projects/${projectId}/rewind`,
         { turn_id: turnId, stop },
         { timeout: 320_000 }
@@ -584,7 +586,7 @@ export const projectsApi = {
   attachmentBlob: (attachmentId: string) => apiClient.get<Blob>(`/projects/attachments/${attachmentId}/content`, { responseType: "blob" }).then((r) => r.data),
   /** Write to one job's agent while it works. The orchestrator is told. */
   tellJob: (jobId: string, text: string, attachments: AttachedIn[] = []) => apiClient.post(`/projects/jobs/${jobId}/tell`, { text, attachments }).then(() => undefined),
-  undoRewind: (projectId: string) => apiClient.post(`/projects/${projectId}/rewind/undo`, null, { timeout: 320_000 }).then(() => undefined),
+  undoRewind: (projectId: string) => apiClient.post<{ preview_closed?: boolean }>(`/projects/${projectId}/rewind/undo`, null, { timeout: 320_000 }).then((r) => r.data),
   memory: (projectId: string) => apiClient.get<Memory>(`/projects/${projectId}/memory`).then((r) => r.data),
   strike: (projectId: string, decisionId: string, struck: boolean) =>
     apiClient.patch(`/projects/${projectId}/decisions/${decisionId}`, { struck }).then(() => undefined),

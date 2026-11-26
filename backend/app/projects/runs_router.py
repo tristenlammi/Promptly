@@ -604,6 +604,19 @@ async def _stop_all(db: AsyncSession, user: User, project: ProjProject) -> None:
     raise HTTPException(status.HTTP_409_CONFLICT, STILL_STOPPING)
 
 
+async def _close_preview(project: ProjProject, user: User) -> bool:
+    """Stop the project's preview, if one is open, before the folder is put
+    back to another state: its app runs in the sandbox on the files as they
+    were, and may have been started by a request that is being taken back.
+    The simple rule: any rewind (and its undo) closes it. Whether one was."""
+    from . import preview
+
+    if preview.of_project(project.id) is None:
+        return False
+    await preview.close(project, user.id)
+    return True
+
+
 async def _free(db: AsyncSession, project: ProjProject) -> None:
     if await _unfinished(db, project.id) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "The project is working right now. Let it finish, or stop it first.")
@@ -641,6 +654,8 @@ async def rewind(project_id: str, body: RewindTo, user: User = Depends(require_p
     saved = await _ask(project, user, "cp.take", {"label": "Before a rewind"}, timeout=180)
     if not isinstance(saved.get("id"), str):
         raise HTTPException(status.HTTP_409_CONFLICT, "Your computer couldn't save the folder as it is now, so nothing was changed.")
+    # The folder is about to change under whatever is being shown: an open preview is stopped first (any rewind does).
+    preview_closed = await _close_preview(project, user)
     got = {"restored": 0} if untouched else await _ask(project, user, "cp.restore", {"id": turn.checkpoint}, timeout=300)
     row = ProjRewind(user_id=user.id, project_id=project.id, turn_id=turn.id, checkpoint_before=saved["id"][:64])
     db.add(row)
@@ -664,6 +679,7 @@ async def rewind(project_id: str, body: RewindTo, user: User = Depends(require_p
         "files_restored": got.get("restored"),
         "taken_back": len(later),
         "stopped_first": stopped,
+        "preview_closed": preview_closed,
         "not_restored": [str(p)[:400] for p in not_restored[:100]],
         "rewind_does_not_restore": REWIND_LIMITS,
         # What that message was, to put back in the message box for editing.
@@ -686,6 +702,7 @@ async def undo_rewind(project_id: str, user: User = Depends(require_projects_use
     )
     if newer:
         raise HTTPException(status.HTTP_409_CONFLICT, "Work has been done since that rewind, so it can't be undone any more. You can still rewind to a later prompt.")
+    preview_closed = await _close_preview(project, user)
     got = await _ask(project, user, "cp.restore", {"id": last.checkpoint_before}, timeout=300)
     back = (await db.execute(select(ProjTurn).where(ProjTurn.rewind_id == last.id))).scalars().all()
     for t in back:
@@ -693,7 +710,7 @@ async def undo_rewind(project_id: str, user: User = Depends(require_projects_use
     last.undone_at = datetime.now(timezone.utc)
     await db.commit()
     events.publish(user.id, {"type": "proj", "project": str(project.id), "ev": "rewound"})
-    return {"ok": True, "files_restored": got.get("restored"), "put_back": len(back)}
+    return {"ok": True, "files_restored": got.get("restored"), "put_back": len(back), "preview_closed": preview_closed}
 
 
 # ------------------------------------------------------------------ the live stream

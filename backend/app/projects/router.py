@@ -300,6 +300,7 @@ async def patch_project(
     project_id: str, body: ProjectPatch, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
     row = await my_project(db, user, project_id)
+    switched = False
     if body.name is not None:
         row.name = body.name.strip() or row.name
     if body.network_mode is not None:
@@ -339,6 +340,7 @@ async def patch_project(
         if await busy(db, row.id):
             raise HTTPException(status.HTTP_409_CONFLICT, DOCKER_BUSY)
         row.uses_docker = body.uses_docker
+        switched = True
     if body.budget_micros is not None:
         spent = (await _spent(db, [row.id])).get(row.id, 0)
         if body.budget_micros < spent:
@@ -346,7 +348,15 @@ async def patch_project(
         row.budget_micros = body.budget_micros
     await db.commit()
     await db.refresh(row)
-    return await _one(db, row)
+    out = await _one(db, row)
+    if switched:
+        # The sandbox is made again as the other kind, and what ran in the old one is gone: an open preview with it.
+        from . import preview
+
+        if preview.of_project(row.id) is not None:
+            await preview.close(row, user.id)
+            out["preview_closed"] = True
+    return out
 
 
 DOCKER_BUSY = "This project is in the middle of something (working, paused or waiting). Let it finish or stop it first: changing this makes the project's sandbox again."

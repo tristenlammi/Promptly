@@ -32,6 +32,13 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(SHOTS, `dock-${name}.png`) });
 }
 
+/** The merged layout's own pictures (merge-*.png), beside the others. */
+async function mergeShot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, `merge-${name}.png`) });
+}
+
 async function bearer(page: Page): Promise<string> {
   const seen = page.waitForRequest((r) => !!r.headers()["authorization"] && r.url().includes("/api/"));
   await page.goto("/chat");
@@ -197,13 +204,8 @@ test("a Docker project: the offer and its trade-off, services, a picture put in 
     await expect(services.getByTestId("service").filter({ hasText: "shop-stack-db-1" }).getByTestId("service-state")).toHaveText("running · healthy");
     await expect(services.getByTestId("service").filter({ hasText: "shop-stack-db-1" })).toContainText("Publishes no port, so there is nothing to preview.");
     await expect(services.getByTestId("service").filter({ hasText: "shop-stack-dns-1" })).toContainText("can't be previewed: it isn't a TCP port");
-    // One Preview action in all: the TCP port from 1024 up. It hands the port to whoever shows previews.
+    // One Preview action in all: the TCP port from 1024 up.
     await expect(services.getByTestId("service-preview")).toHaveCount(1);
-    await dana.evaluate(() => {
-      window.addEventListener("promptly:projects-preview", (e) => ((window as unknown as { __preview?: unknown }).__preview = (e as CustomEvent).detail));
-    });
-    await web.getByRole("button", { name: "Preview web on port 8080" }).click();
-    expect(await dana.evaluate(() => (window as unknown as { __preview?: unknown }).__preview)).toEqual({ projectId, port: 8080 });
     await shot(dana, "04-settings-services");
     // Asked when it was opened, and again only on Refresh.
     expect(pc.asked.filter((m) => m.op === "preview.services").length).toBe(1);
@@ -211,8 +213,48 @@ test("a Docker project: the offer and its trade-off, services, a picture put in 
     await services.getByTestId("services-refresh").click();
     await expect(web.getByTestId("service-state")).toHaveText("exited", { timeout: 30_000 });
     expect(pc.asked.filter((m) => m.op === "preview.services").length).toBe(2);
-    await dana.keyboard.press("Escape");
-    await expect(dana.getByTestId("project-settings")).toHaveCount(0);
+    pc.services = pc.services!.map((s) => (s.service === "web" ? { ...s, state: "running" } : s));
+
+    // ---- C2. "Preview" on a service is the real thing: the live preview opens on its published port, in the Preview pane.
+    // (What "web" and a second service answer on the sandbox's own loopback.)
+    pc.preview.apps[8080] = () => ({ body: '<!doctype html><meta charset="utf-8"><h1 id="title">The shop, from compose</h1>' });
+    pc.preview.apps[9000] = () => ({ body: '<!doctype html><meta charset="utf-8"><h1 id="title">The admin, from compose</h1>' });
+    await web.getByRole("button", { name: "Preview web on port 8080" }).click();
+    await expect(dana.getByTestId("project-settings")).toHaveCount(0); // the settings step aside for it
+    const side = dana.getByTestId("side-panel");
+    await expect(side).toHaveAttribute("data-side", "preview");
+    const frame = dana.frameLocator('[data-testid="preview-frame"]');
+    await expect(frame.locator("#title")).toHaveText("The shop, from compose", { timeout: 30_000 });
+    expect(pc.preview.opened.at(-1)).toMatchObject({ port: 8080 });
+    expect(pc.preview.opened.at(-1)).not.toHaveProperty("command");
+    const pane = dana.getByTestId("preview");
+    await expect(pane).toContainText("Port 8080 in the sandbox");
+    // The services are one press away in the pane, and say which one is showing.
+    pc.services = [...pc.services!, { service: "admin", name: "shop-stack-admin-1", state: "running", health: "", ports: [{ published: 9000, target: 9000, protocol: "tcp" }] }];
+    await pane.getByTestId("preview-services-toggle").click();
+    const inPane = pane.getByTestId("preview-services").getByTestId("services");
+    await expect(inPane.getByTestId("service")).toHaveCount(4, { timeout: 30_000 });
+    await expect(inPane.getByTestId("service").filter({ hasText: "shop-stack-web-1" }).getByTestId("service-showing")).toHaveText("Showing in the preview");
+    await mergeShot(dana, "06-docker-services-in-the-preview-pane");
+    // Another service: the pane switches to it (one preview at a time: the first is closed, the other opened).
+    await inPane.getByRole("button", { name: "Preview admin on port 9000" }).click();
+    await expect(frame.locator("#title")).toHaveText("The admin, from compose", { timeout: 30_000 });
+    expect(pc.preview.opened.at(-1)).toMatchObject({ port: 9000 });
+    await expect(inPane.getByTestId("service").filter({ hasText: "shop-stack-admin-1" }).getByTestId("service-showing")).toHaveText("Showing in the preview");
+    await expect(inPane.getByTestId("service").filter({ hasText: "shop-stack-web-1" }).getByRole("button", { name: "Preview web on port 8080" })).toHaveText("Show this instead");
+    await mergeShot(dana, "07-docker-switched-to-another-service");
+    // Stopped: nothing is running, and the services are offered right there.
+    await pane.getByTestId("preview-stop").click();
+    await expect(pane).toContainText("Nothing is running yet.");
+    await expect(pane.getByTestId("preview-services").getByTestId("service")).toHaveCount(4, { timeout: 30_000 });
+    await expect(pane.getByTestId("preview-services").getByTestId("service-preview")).toHaveCount(2);
+    await mergeShot(dana, "08-docker-nothing-running-services-offered");
+    // Shown again from there, so one is open for what comes next; then back to the crew beside the conversation.
+    await pane.getByTestId("preview-services").getByRole("button", { name: "Preview web on port 8080" }).click();
+    await expect(frame.locator("#title")).toHaveText("The shop, from compose", { timeout: 30_000 });
+    await dana.getByTestId("side-crew").click();
+    await expect(side).toHaveAttribute("data-side", "crew");
+    pc.services = pc.services!.filter((s) => s.service !== "admin");
 
     // ---- D. A picture, put in the project: it goes to the computer in pieces and arrives byte for byte.
     const logo = png();
@@ -281,6 +323,9 @@ test("a Docker project: the offer and its trade-off, services, a picture put in 
     await shot(dana, "08-turn-off-docker-question");
     await sure.getByTestId("docker-confirm-yes").click();
     await expect(dana.getByTestId("docker-off")).toHaveCount(0, { timeout: 30_000 });
+    // The preview that was open went with the old sandbox, and the page says so.
+    await expect(dana.getByText("The preview was stopped; start it again when you want to see the project.")).toBeVisible();
+    expect(pc.preview.open).toBeNull();
     expect((await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).uses_docker).toBe(false);
     // As an ordinary project it works on that computer, and the computer was told the kind changed.
     await box.fill("projloop: again, as an ordinary project");

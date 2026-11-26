@@ -10,10 +10,17 @@ import { cn } from "@/utils/cn";
  * each one's state and health, and the ports it publishes.
  *
  * This file stands by itself (its fetching is in here, and it imports nothing
- * else from the Projects pages), so the Preview pane can embed ``ServicesList``
- * as it is. The list is asked of the computer when it is opened and when
- * Refresh is pressed, never on a timer: answering runs a command there, which
- * can take up to 20 seconds.
+ * else from the Projects pages): the Preview pane embeds ``ServicesList`` as
+ * it is, and so do the project's settings. The list is asked of the computer
+ * when it is opened and when Refresh is pressed, never on a timer: answering
+ * runs a command there, which can take up to 20 seconds.
+ *
+ * "Preview" on a published port calls ``onPreview(port)``: whoever draws the
+ * list opens the live preview on it (``preview.open {port}``: a published
+ * port is on the sandbox's own loopback, so it is opened like any other port
+ * of the project). One preview is shown at a time, so pressing it for another
+ * service switches the pane to that one. With no ``onPreview`` the ports are
+ * listed and no button is drawn.
  */
 
 export interface ServicePort {
@@ -51,32 +58,6 @@ export function fetchServices(projectId: string, dir?: string): Promise<Services
     .then((r) => ({ docker: r.data.docker === true, compose: r.data.compose === true, services: Array.isArray(r.data.services) ? r.data.services : [], note: r.data.note ?? null }));
 }
 
-/** The name of the event a Preview pane listens for. ``detail``: ``{projectId, port}``. */
-export const PREVIEW_EVENT = "promptly:projects-preview";
-
-/**
- * Show a service in the live preview.
- *
- * A stub until this branch is merged with ``projects-preview``: after the
- * merge it is to call that branch's existing ``preview.open {port}`` flow (a
- * published port is on the sandbox's own loopback, so it is opened exactly
- * like any other port of the project). Today it only tells whoever is
- * listening: it calls ``onPreview`` if one was given, and dispatches a
- * cancelable ``CustomEvent("promptly:projects-preview", {detail: {projectId,
- * port}})`` on ``window``. A Preview pane that takes it calls
- * ``preventDefault()``.
- *
- * @returns whether anything took it (``onPreview`` was given, or a listener called ``preventDefault()``).
- */
-export function openServicePreview(projectId: string, port: number, onPreview?: (port: number) => void): boolean {
-  onPreview?.(port);
-  let taken = false;
-  if (typeof window !== "undefined" && typeof CustomEvent !== "undefined") {
-    taken = !window.dispatchEvent(new CustomEvent(PREVIEW_EVENT, { detail: { projectId, port }, cancelable: true }));
-  }
-  return taken || !!onPreview;
-}
-
 /** Why a published port can't be shown in the preview, or null when it can. */
 export function cantPreview(port: Pick<ServicePort, "published" | "protocol">): string | null {
   if (String(port.protocol).toLowerCase() !== "tcp") return "can't be previewed: it isn't a TCP port";
@@ -103,15 +84,21 @@ export function ServicesList({
   dir,
   usesDocker = true,
   onPreview,
+  current = null,
+  busy = false,
   load = fetchServices,
   className,
 }: {
+  /** The published port the preview is showing now, if any: its row says so instead of offering it again. */
+  current?: number | null;
+  /** A preview is being started or stopped: the buttons wait. */
+  busy?: boolean;
   projectId: string;
   /** A folder inside the project that holds the compose file (default: the project folder). */
   dir?: string;
   /** False for a project that isn't a Docker project: nothing is asked, and it says so. */
   usesDocker?: boolean;
-  /** Called with the published port when "Preview" is pressed (see ``openServicePreview``). */
+  /** Called with the published port when "Preview" is pressed: the caller opens the live preview on it. Left out: no button. */
   onPreview?: (port: number) => void;
   /** How the list is fetched (for tests). */
   load?: (projectId: string, dir?: string) => Promise<Services>;
@@ -120,8 +107,6 @@ export function ServicesList({
   const [data, setData] = useState<Services | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  // A port whose "Preview" nothing took: said under it, so the button never does nothing silently.
-  const [untaken, setUntaken] = useState<number | null>(null);
   const asked = useRef(0);
   const refresh = useCallback(() => {
     const mine = ++asked.current;
@@ -219,22 +204,22 @@ export function ServicesList({
                         </span>
                         {why ? (
                           <span className={muted}>{why}</span>
-                        ) : (
+                        ) : current === p.published ? (
+                          <span className="font-medium text-[var(--success)]" data-testid="service-showing">
+                            Showing in the preview
+                          </span>
+                        ) : onPreview ? (
                           <button
                             type="button"
                             data-testid="service-preview"
                             aria-label={`Preview ${s.service} on port ${p.published}`}
-                            onClick={() => setUntaken(openServicePreview(projectId, p.published, onPreview) ? null : p.published)}
-                            className="inline-flex min-h-[28px] items-center rounded-lg bg-[#D97757] px-2.5 text-xs font-semibold text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                            disabled={busy}
+                            onClick={() => onPreview(p.published)}
+                            className="inline-flex min-h-[28px] items-center rounded-lg bg-[#D97757] px-2.5 text-xs font-semibold text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
                           >
-                            Preview
+                            {current ? "Show this instead" : "Preview"}
                           </button>
-                        )}
-                        {untaken === p.published && !why && (
-                          <span className={cn("basis-full", muted)} data-testid="preview-untaken" role="status">
-                            The live preview isn't part of this page yet. The service answers on port {p.published} inside the sandbox.
-                          </span>
-                        )}
+                        ) : null}
                       </li>
                     );
                   })}

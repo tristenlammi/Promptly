@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowUp, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { modelsApi } from "@/api/models";
@@ -20,7 +20,7 @@ import { crewLine, shortModel } from "./crewWords";
 import { DecisionBar, tabTitle } from "./decisions";
 import { dockerHint, DockerOfferCard, TurnOffDocker } from "./docker";
 import { MoveProject } from "./move";
-import { PreviewPane } from "./preview";
+import { PreviewPane, previewKey, usePreviewStart } from "./preview";
 import { RewindDialog, UndoRewindBar, type RewindTarget } from "./rewind";
 import { ServicesList } from "./services";
 import { needsMove, ProjectSettings, setupLine } from "./settings";
@@ -39,9 +39,20 @@ import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView 
  * The crew's jobs live in the crew panel (a tab on a phone), the step-by-step
  * log folds into one line, and the project's settings are behind the gear.
  * While decisions are open a bar is pinned above the message box.
+ *
+ * On a wide screen the right side is one panel with two faces, chosen by the
+ * strip at its top: "Crew" (the jobs, the History entry and what the project
+ * remembers) or "Preview" (the project running; it takes half the width).
+ * The conversation, with the decision bar and the message box, stays in the
+ * middle in both. On a phone each is a tab: Chat, Crew, Files, Preview,
+ * History.
  */
 
 type Tab = "chat" | "crew" | "files" | "history" | "preview";
+/** The right side of a wide screen. */
+type Side = "crew" | "preview";
+/** Said after something that stops an open preview (a rewind, a change of the project's kind). */
+const PREVIEW_STOPPED = "The preview was stopped; start it again when you want to see the project.";
 const UNFINISHED = new Set(["running", "paused", "interrupted"]);
 
 export function ProjectPage() {
@@ -120,8 +131,16 @@ function Inside({
   const qc = useQueryClient();
   const work = useThreadStream(threadId);
   const [tab, setTab] = useState<Tab>("chat");
-  // On a wide screen the preview sits beside the conversation, where the history was.
-  const [beside, setBeside] = useState(false);
+  // On a wide screen the right side shows the crew (with the history) or the preview: one at a time, both one press away.
+  const [side, setSide] = useState<Side>("crew");
+  const beside = side === "preview";
+  const openPreview = () => {
+    setTab("preview");
+    setSide("preview");
+  };
+  // A service's "Preview" in the settings: the same start the Preview pane uses, then the pane itself.
+  const startPreview = usePreviewStart(project.id);
+  const forgetPreview = () => void qc.invalidateQueries({ queryKey: previewKey(project.id) });
   // "Tell the orchestrator instead", from an agent's page, arrives with what was being written there.
   const arrived = useLocation().state as { draft?: string } | null;
   const [prompt, setPrompt] = useState(() => (typeof arrived?.draft === "string" ? arrived.draft : ""));
@@ -213,7 +232,11 @@ function Inside({
     onSuccess: (p) => {
       qc.setQueryData(["projects", "one", project.id], p);
       refreshProject();
-      toast.success(p.uses_docker ? "This is a Docker project now. Its sandbox is made again when it is next needed." : "This is an ordinary project again. Its sandbox is made again when it is next needed.");
+      toast.success(
+        (p.uses_docker ? "This is a Docker project now. Its sandbox is made again when it is next needed." : "This is an ordinary project again. Its sandbox is made again when it is next needed.") +
+          (p.preview_closed ? ` ${PREVIEW_STOPPED}` : "")
+      );
+      forgetPreview();
     },
     // The server's own sentence (it refuses while the project is working, paused or waiting).
     onError: (e) => setDockerError(apiErrorMessage(e, "That couldn't be changed. Try again.")),
@@ -313,15 +336,18 @@ function Inside({
       setRewindTarget(null);
       setShowHistory(false);
       setTab("chat");
-      toast.success(r.not_restored.length ? `Rewound, but ${r.not_restored.length} files couldn't be put back.` : "The folder is back to how it was. Your message is in the box to change and send again.");
+      forgetPreview();
+      const stopped = r.preview_closed ? ` ${PREVIEW_STOPPED}` : "";
+      toast.success((r.not_restored.length ? `Rewound, but ${r.not_restored.length} files couldn't be put back.` : "The folder is back to how it was. Your message is in the box to change and send again.") + stopped);
     },
     onError: (e) => setRewindError(apiErrorMessage(e, "The rewind didn't work. Nothing was changed.")),
   });
   const undo = useMutation({
     mutationFn: () => projectsApi.undoRewind(project.id),
-    onSuccess: () => {
+    onSuccess: (r) => {
       afterRewind();
-      toast.success("The rewind was undone.");
+      forgetPreview();
+      toast.success("The rewind was undone." + (r?.preview_closed ? ` ${PREVIEW_STOPPED}` : ""));
     },
     onError: (e) => toast.error(apiErrorMessage(e, "The rewind couldn't be undone.")),
   });
@@ -412,6 +438,7 @@ function Inside({
   const crewPanel = useRef<HTMLDivElement | null>(null);
   const showCrew = () => {
     setTab("crew");
+    setSide("crew");
     requestAnimationFrame(() => crewPanel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   // While it works, what is typed goes to the work that is going: no model or computer needed to keep it.
@@ -471,6 +498,7 @@ function Inside({
             onRaise={(gate, micros) => raise.mutate({ gate, micros })}
             onOpenChange={(path) => setDiff({ turnId: t.id, path })}
             puts={work.puts[t.id]}
+            onOpenPreview={openPreview}
             dockerOff={project.uses_docker === true && !busyTurn ? <TurnOffDocker busy={setDocker.isPending} error={dockerError} onConfirm={() => setDocker.mutate(false)} /> : undefined}
             crewStatus={<CrewStatusLine jobs={work.jobs.filter((j) => j.turn_id === t.id)} agents={work.agents} live={t.status === "running"} onOpen={showCrew} />}
             summaryCrew={
@@ -666,6 +694,27 @@ function Inside({
     </button>
   );
 
+  const sideButton = (which: Side, label: string, icon: ReactNode, testId: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={side === which}
+      data-testid={testId}
+      onClick={() => {
+        setSide(which);
+        // (Kept in step, so narrowing the window lands on the same thing.)
+        setTab(which === "preview" ? "preview" : "crew");
+      }}
+      className={cn(
+        "inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 border-b-2 px-3 text-xs font-medium",
+        side === which ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+      )}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+
   return (
     <>
       <TopNav
@@ -698,19 +747,7 @@ function Inside({
           )}
           {/* Where the project lives: the folder's full path on its computer (text only), shortened in the middle. */}
           <FolderWhere className="order-last min-w-0 max-w-full basis-full sm:order-none sm:flex-1 sm:basis-56" path={project.folder.path} name={project.folder.name} computer={computerName} away={!!project.computer && !online} />
-          <button
-            type="button"
-            aria-pressed={beside}
-            onClick={() => setBeside((v) => !v)}
-            data-testid="preview-toggle"
-            className={cn(
-              "ml-auto hidden h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium lg:inline-flex",
-              beside ? "border-[var(--accent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
-            )}
-          >
-            <MonitorPlay className="h-4 w-4" aria-hidden /> Preview
-          </button>
-          <div className="ml-auto w-44 max-w-full lg:ml-0">
+          <div className="ml-auto w-44 max-w-full">
             <BudgetMeter spentMicros={spent} budgetMicros={budget} />
           </div>
         </div>
@@ -722,21 +759,39 @@ function Inside({
           {tabButton("history", "History")}
         </div>
         <div className="flex min-h-0 flex-1">
-          <aside className={cn("w-full shrink-0 overflow-y-auto lg:block lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden")}>{files}</aside>
+          {/* With the preview beside the conversation the files give up their column until the screen is wide enough for all three (they are one press away: "Crew"). */}
+          <aside className={cn("w-full shrink-0 overflow-y-auto lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden", beside ? "lg:hidden xl:block" : "lg:block")}>{files}</aside>
           <div className={cn("min-h-0 min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
-          <div className={cn("min-h-0 min-w-0 w-full lg:w-1/2 lg:shrink-0 lg:border-l lg:border-[var(--border)]", tab === "preview" ? "flex" : "hidden", beside ? "lg:flex" : "lg:hidden")}>
-            <PreviewPane projectId={project.id} projectName={project.name} folderName={project.folder.name} online={online} computerName={computerName} active={tab === "preview" || beside} />
-          </div>
-          <aside
+          {/* The right side: on a phone its three parts are tabs of their own; from lg it is one panel, switched by the strip at its top. */}
+          <div
+            data-testid="side-panel"
+            data-side={side}
             className={cn(
-              "w-full shrink-0 overflow-y-auto lg:w-80 lg:border-l lg:border-[var(--border)]",
-              tab === "history" || tab === "crew" ? "block" : "hidden",
-              beside ? "lg:hidden" : "lg:block"
+              "min-h-0 w-full min-w-0 flex-col lg:flex lg:shrink-0 lg:border-l lg:border-[var(--border)]",
+              tab === "preview" || tab === "crew" || tab === "history" ? "flex" : "hidden",
+              beside ? "lg:w-1/2" : "lg:w-80"
             )}
           >
-            <div className={cn("lg:block lg:border-b lg:border-[var(--border)]", tab === "crew" ? "block" : "hidden")}>{crewPane}</div>
-            <div className={cn("lg:block", tab === "history" ? "block" : "hidden")}>{past}</div>
-          </aside>
+            <div role="tablist" aria-label="Beside the conversation" className="hidden shrink-0 border-b border-[var(--border)] lg:flex">
+              {sideButton("crew", "Crew", <Users className="h-3.5 w-3.5" aria-hidden />, "side-crew")}
+              {sideButton("preview", "Preview", <MonitorPlay className="h-3.5 w-3.5" aria-hidden />, "preview-toggle")}
+            </div>
+            <div className={cn("min-h-0 min-w-0 flex-1", tab === "preview" ? "flex" : "hidden", beside ? "lg:flex" : "lg:hidden")}>
+              <PreviewPane
+                projectId={project.id}
+                projectName={project.name}
+                folderName={project.folder.name}
+                online={online}
+                computerName={computerName}
+                active={tab === "preview" || beside}
+                usesDocker={project.uses_docker === true}
+              />
+            </div>
+            <aside className={cn("min-h-0 w-full flex-1 overflow-y-auto", tab === "history" || tab === "crew" ? "block" : "hidden", beside ? "lg:hidden" : "lg:block")}>
+              <div className={cn("lg:block lg:border-b lg:border-[var(--border)]", tab === "crew" ? "block" : "hidden")}>{crewPane}</div>
+              <div className={cn("lg:block", tab === "history" ? "block" : "hidden")}>{past}</div>
+            </aside>
+          </div>
         </div>
       </div>
 
@@ -776,7 +831,18 @@ function Inside({
             dockerSaving={setDocker.isPending}
             dockerError={dockerError}
             onDocker={(uses) => setDocker.mutate(uses)}
-            services={<ServicesList projectId={project.id} />}
+            services={
+              <ServicesList
+                projectId={project.id}
+                busy={startPreview.isPending}
+                onPreview={(port) => {
+                  // The real thing: preview.open {port}, then the pane it shows in.
+                  startPreview.mutate({ port });
+                  setShowSetup(false);
+                  openPreview();
+                }}
+              />
+            }
           />
         )}
       </Modal>

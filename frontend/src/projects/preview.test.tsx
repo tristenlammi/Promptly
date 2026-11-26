@@ -3,7 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
+import type { Step } from "@/api/projects";
+
+import { PreviewLine } from "./chatParts";
 import { FRAME_SANDBOX, OWN_FRAME_SANDBOX, PreviewFrame, PreviewView, frameAddress, isLocal, ownOrigin, showing, tidyPath, whyBoxed, type PreviewAddress, type PreviewInfo, type PreviewState } from "./preview";
+import { activity, parts, previewWords } from "./workWords";
 
 const noop = () => undefined;
 const draw = (el: ReactElement) => renderToStaticMarkup(<MemoryRouter>{el}</MemoryRouter>);
@@ -193,5 +197,71 @@ describe("a preview at an address of its own", () => {
     expect(words(view(state, { address: { mode: "boxed", why } }))).toContain(why);
     // Still being worked out: boxed, and nothing said yet.
     expect(draw(view(state))).not.toContain('data-testid="preview-address"');
+  });
+});
+
+describe("a Docker project's services in the Preview pane", () => {
+  const LIST = <p data-testid="services">THE SERVICES</p>;
+
+  it("offers them where nothing is running yet", () => {
+    const html = draw(view({ computer_online: true, preview: null, ports: [8080] }, { services: LIST }));
+    expect(html).toContain('data-testid="preview-services"');
+    expect(html).toContain("THE SERVICES");
+    // The other ways to start one are still there.
+    expect(html).toContain('data-testid="preview-port-8080"');
+    expect(html).toContain('data-testid="preview-folder"');
+    // An ordinary project has no such list.
+    expect(draw(view({ computer_online: true, preview: null, ports: [] }))).not.toContain("preview-services");
+  });
+
+  it("keeps them one press away while something is shown, closed until asked for", () => {
+    const html = draw(view({ computer_online: true, preview: APP, ports: [] }, { services: LIST }));
+    expect(html).toContain('data-testid="preview-services-toggle"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("THE SERVICES");
+    expect(html).toContain('data-testid="preview-frame"');
+    expect(draw(view({ computer_online: true, preview: APP, ports: [] }))).not.toContain("preview-services-toggle");
+  });
+});
+
+describe("a preview the AI started, in the conversation", () => {
+  const step = (seq: number, kind: string, payload: Step["payload"], request_id: string | null = null): Step => ({ seq, kind, payload, request_id, at: null });
+  const started = (data: Record<string, unknown>, ok = true) => [
+    step(1, "model", { text: "I'll start it." }),
+    step(2, "tool", { call_id: "c1", name: "read_file", args: { path: "package.json" } }, "r1"),
+    step(3, "result", { call_id: "c1", ok: true, data: { text: "{}" } }, "r1"),
+    step(4, "tool", { call_id: "c2", name: "preview_start", args: { command: "npm run dev" } }, "r2"),
+    step(5, "result", ok ? { call_id: "c2", ok: true, data } : { call_id: "c2", ok: false, error: "It ended at once.", code: "preview_failed" }, "r2"),
+    step(6, "model", { text: "It is up." }),
+  ];
+
+  it("is one slim line of its own, outside the folded steps, with the way to open it", () => {
+    const rows = activity(started({ open: true, showing: "port 5173", listening: true }), { status: "done" });
+    const line = rows.find((r) => r.kind === "preview");
+    const said = line?.text ?? "";
+    expect(said).toBe("The AI started a preview of port 5173.");
+    // The step itself stays in the step log; the line stands by itself in the conversation.
+    const shape = parts(rows).map((p) => (p.kind === "steps" ? `steps:${p.rows.length}` : p.row.kind));
+    expect(shape).toEqual(["words", "steps:2", "preview", "words"]);
+    const opened: number[] = [];
+    const html = draw(<PreviewLine text={said} onOpen={() => opened.push(1)} />);
+    expect(html).toContain('data-testid="preview-line"');
+    expect(words(<PreviewLine text={said} onOpen={noop} />)).toBe("The AI started a preview of port 5173. Open preview");
+    // Taken back by a rewind: the line stays to read, with nothing to press.
+    expect(words(<PreviewLine text={said} />)).toBe("The AI started a preview of port 5173.");
+    expect(draw(<PreviewLine text={said} />)).toContain("disabled");
+  });
+
+  it("says when nothing answers yet, and is not drawn for a preview that didn't start", () => {
+    expect(previewWords({ open: true, showing: "the folder site", listening: false })).toBe("The AI started a preview of the folder site. Nothing is answering there yet.");
+    expect(previewWords({ open: true })).toBe("The AI started a preview of the project.");
+    const failed = activity(started({}, false), { status: "done" });
+    expect(failed.some((r) => r.kind === "preview")).toBe(false);
+    // Still starting: no line until the computer has answered.
+    const going = activity(started({}).slice(0, 4), { status: "running" });
+    expect(going.some((r) => r.kind === "preview")).toBe(false);
+    // Stopping one is an ordinary step.
+    const stopped = activity([step(1, "tool", { call_id: "c1", name: "preview_stop", args: {} }, "r1"), step(2, "result", { call_id: "c1", ok: true, data: { stopped: true } }, "r1")], { status: "done" });
+    expect(stopped.map((r) => r.kind)).toEqual(["tool"]);
   });
 });

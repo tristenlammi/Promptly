@@ -720,3 +720,93 @@ def test_the_websocket_frames_are_read_and_written_right():
     small = w.Reader(max_message=10)
     with pytest.raises(w.Broken):
         small.feed(bytes([0x01, 6]) + b"aaaaaa" + bytes([0x80, 6]) + b"bbbbbb")
+
+
+# ------------------------------------------------------------------ with the rest of Projects (decisions, crews, Docker, rewind)
+
+
+async def test_a_rewind_and_its_undo_stop_an_open_preview(user, client, db, provider, monkeypatch):
+    """The app runs in the sandbox on the folder as it was, and may have been
+    started by the request being taken back: any rewind closes the preview."""
+    from app.projects import preview
+
+    pc, proj, thread = await loop._world(client, db, user, provider, files={"index.html": "<h1>hi</h1>"})
+    pid = uuid.UUID(proj["id"])
+    pc.preview.commands["npm run dev"] = (5173, lambda ask: Answer(body=b"dev"))
+    loop.Model(monkeypatch, [loop.call(("write_file", {"path": "index.html", "text": "<h1>new</h1>"})), loop.call(("preview_start", {"command": "npm run dev"})), loop.say("Up.")])
+    turn = await loop._ask(client, user, thread, "Change it and show me")
+    t = await loop._settled(client, user, turn["id"])
+    assert t["status"] == "done", t
+    pv = preview.of_project(pid)
+    assert pv is not None and (await client.get(pv.base)).text == "dev"
+
+    r = await client.post(f"{P}/{proj['id']}/rewind", headers=hdr(user), json={"turn_id": turn["id"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["preview_closed"] is True
+    # Its key stops working at once, the computer stopped the app it had started, and the folder is back.
+    assert preview.of_project(pid) is None and (await client.get(pv.base)).status_code == 404
+    assert pc.preview.stopped == ["npm run dev"] and pc.preview.open == {}
+    assert pc.folders[proj["folder"]["id"]]["files"]["index.html"] == "<h1>hi</h1>"
+    # The app was stopped before the files were put back, not after.
+    ops = [m["op"] for m in pc.asked]
+    assert ops.index("preview.close") < len(ops) - 1 - ops[::-1].index("cp.restore")
+    assert (await client.get(f"{P}/{proj['id']}/preview", headers=hdr(user))).json()["preview"] is None
+
+    # One the owner started since goes the same way when the rewind is undone.
+    r = await client.post(f"{P}/{proj['id']}/preview", headers=hdr(user), json={"static_dir": ""})
+    assert r.status_code == 200, r.text
+    r = await client.post(f"{P}/{proj['id']}/rewind/undo", headers=hdr(user))
+    assert r.status_code == 200 and r.json()["preview_closed"] is True, r.text
+    assert preview.of_project(pid) is None and pc.preview.open == {}
+    # With nothing open, a rewind says so and asks the computer to close nothing.
+    closes = len([m for m in pc.asked if m["op"] == "preview.close"])
+    r = await client.post(f"{P}/{proj['id']}/rewind", headers=hdr(user), json={"turn_id": turn["id"]})
+    assert r.status_code == 200 and r.json()["preview_closed"] is False, r.text
+    assert len([m for m in pc.asked if m["op"] == "preview.close"]) == closes
+
+
+async def test_changing_the_kind_of_project_stops_an_open_preview(user, client, db, provider):
+    """Its sandbox is made again as the other kind, and what ran in the old one is gone."""
+    from app.projects import preview
+
+    pc, proj, url = await _static(client, user)
+    pid = uuid.UUID(proj["id"])
+    assert preview.of_project(pid) is not None
+    # Something else about the project changes: the preview stays.
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"name": "Renamed"})
+    assert r.status_code == 200 and "preview_closed" not in r.json() and preview.of_project(pid) is not None
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"uses_docker": True})
+    assert r.status_code == 200 and r.json()["uses_docker"] is True and r.json()["preview_closed"] is True, r.text
+    assert preview.of_project(pid) is None and pc.preview.open == {} and (await client.get(url)).status_code == 404
+    assert [m["op"] for m in pc.asked][-1] == "preview.close"
+    # Saying the same kind again changes nothing; with none open, switching back says nothing of a preview.
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"uses_docker": True})
+    assert r.status_code == 200 and "preview_closed" not in r.json()
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"uses_docker": False})
+    assert r.status_code == 200 and "preview_closed" not in r.json()
+
+
+async def test_a_docker_projects_published_port_is_previewed_like_any_port_and_the_pane_switches_between_services(user, client, db, provider):
+    """What the services list's "Preview" does: ``preview.open {port}`` on the
+    published port. One preview at a time: another service replaces it."""
+    from app.projects import memory, preview
+
+    pc, proj = await _made(client, user)
+    pid = uuid.UUID(proj["id"])
+    pc.preview.apps[8080] = lambda ask: Answer(body=b"web " + ask["path"].encode())
+    pc.preview.apps[9000] = lambda ask: Answer(body=b"admin " + ask["path"].encode())
+    r = await client.post(f"{P}/{proj['id']}/preview", headers=hdr(user), json={"port": 8080})
+    assert r.status_code == 200, r.text
+    first = preview.of_project(pid)
+    assert first is not None and first.port == 8080 and (await client.get(first.base + "x")).text == "web /x"
+    r = await client.post(f"{P}/{proj['id']}/preview", headers=hdr(user), json={"port": 9000})
+    assert r.status_code == 200, r.text
+    second = preview.of_project(pid)
+    assert second is not None and second.port == 9000 and second.key != first.key and second.label != first.label
+    assert (await client.get(second.base + "x")).text == "admin /x"
+    # The one before is closed: its address answers nothing, and the computer has one open.
+    assert (await client.get(first.base + "x")).status_code == 404 and len(pc.preview.open) == 1
+    # The agents of a Docker project are told a published port is shown this way.
+    lone, lead = memory.docker_block(True), memory.docker_block(True, "orchestrator")
+    assert "preview_start {port: <published port>}" in lone and "services list in the Preview pane" in lone
+    assert "preview_start {port: <published port>}" in lead and "A builder's copy cannot be previewed." in lead

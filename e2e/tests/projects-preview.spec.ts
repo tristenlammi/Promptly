@@ -34,6 +34,13 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(SHOTS, `prev-${name}.png`) });
 }
 
+/** The merged layout's own pictures (merge-*.png), beside the others. */
+async function mergeShot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, `merge-${name}.png`) });
+}
+
 async function bearer(page: Page): Promise<string> {
   const seen = page.waitForRequest((r) => !!r.headers()["authorization"] && r.url().includes("/api/"));
   await page.goto("/chat");
@@ -106,7 +113,15 @@ test("the owner sees the project running in a Preview pane that can never act as
     await dana.setViewportSize({ width: 1440, height: 900 });
     await dana.goto(`/projects/p/${projectId}`);
     await expect(dana.getByText("Ask for something to be done in shop-site")).toBeVisible();
+    // The right side is one panel with two faces: the crew (with the History entry) and the preview.
+    const side = dana.getByTestId("side-panel");
+    await expect(side).toHaveAttribute("data-side", "crew");
+    await expect(dana.getByTestId("open-history")).toBeVisible();
+    await mergeShot(dana, "01-desktop-crew-side");
     await dana.getByTestId("preview-toggle").click();
+    await expect(side).toHaveAttribute("data-side", "preview");
+    await expect(dana.getByTestId("open-history")).toBeHidden();
+    await expect(dana.getByTestId("composer")).toBeVisible(); // the conversation and its message box stay
     const pane = dana.getByTestId("preview");
     await expect(pane).toContainText("Nothing is running yet.");
     await expect(pane).toContainText("Ask for a preview in the conversation, or start one:");
@@ -219,11 +234,24 @@ test("the owner sees the project running in a Preview pane that can never act as
 
     // ---- the agent starts one: "show me"
     pc.preview.commands["npm run dev"] = { port: 5173, app: () => ({ body: '<!doctype html><meta charset="utf-8"><h1 id="title">Started by the agent</h1>' }) };
+    // (The crew is beside the conversation again: the line in the conversation is the way to the preview.)
+    await dana.getByTestId("side-crew").click();
+    await expect(side).toHaveAttribute("data-side", "crew");
+    await expect(dana.getByTestId("open-history")).toBeVisible();
     await dana.locator("#proj-prompt").fill("projpreview: show me the site");
     await dana.getByRole("button", { name: "Send" }).click();
     const turn = dana.getByTestId("turn").first();
-    await expect(turn.getByText("Started a preview: npm run dev")).toBeVisible({ timeout: 30_000 });
+    // One slim line in the conversation says so, with the way to open it; the step itself is in the folded log.
+    const line = turn.getByTestId("preview-line");
+    await expect(line).toContainText("The AI started a preview of port 5173.", { timeout: 30_000 });
+    await expect(line).toContainText("Open preview");
+    await expect(turn).toHaveAttribute("data-status", "done", { timeout: 30_000 });
+    await expect(dana.getByTestId("preview-frame")).toHaveCount(0); // nothing was put in front of the owner unasked
+    await mergeShot(dana, "02-preview-line-in-the-conversation");
+    await line.click();
+    await expect(side).toHaveAttribute("data-side", "preview");
     await expect(frame.locator("#title")).toHaveText("Started by the agent", { timeout: 20_000 });
+    await mergeShot(dana, "03-desktop-preview-side");
     await expect(turn).toHaveAttribute("data-status", "done", { timeout: 30_000 });
     // The computer was told the path the app is shown under; the conversation never shows the key.
     const opened = pc.preview.opened.at(-1)!;
@@ -236,11 +264,24 @@ test("the owner sees the project running in a Preview pane that can never act as
     // ---- on a phone: a tab of its own
     await dana.setViewportSize({ width: 390, height: 800 });
     await dana.reload(); // as a phone opens it: the same preview is there, by the same address
+    // Tabs for everything: Chat, Crew, Files, Preview, History.
+    await expect(dana.getByRole("tab")).toHaveText(["Chat", "Crew", "Files", "Preview", "History"]);
+    await mergeShot(dana, "04-phone-chat");
     await dana.getByRole("tab", { name: "Preview" }).click();
     await expect(frame.locator("#title")).toHaveText("Started by the agent");
     await expect(dana.getByTestId("preview-stop")).toBeVisible();
     expect(await dana.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await shot(dana, "08-phone");
+    await mergeShot(dana, "05-phone-preview");
+    // The crew and the history are still each a tab away, and the line in the conversation leads back here.
+    await dana.getByRole("tab", { name: "Crew" }).click();
+    await expect(dana.getByTestId("preview-frame")).toBeHidden();
+    await dana.getByRole("tab", { name: "History" }).click();
+    await expect(dana.getByTestId("open-history")).toBeVisible();
+    await dana.getByRole("tab", { name: "Chat" }).click();
+    await dana.getByTestId("turn").first().getByTestId("preview-line").click();
+    await expect(dana.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+    await expect(frame.locator("#title")).toHaveText("Started by the agent");
     await dana.getByTestId("preview-stop").click();
     await expect(dana.getByTestId("preview")).toContainText("Nothing is running yet.");
     await expect(dana.getByTestId("preview")).toContainText("Serve this folder");

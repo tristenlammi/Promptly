@@ -26,7 +26,7 @@ import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 import { SentAttachments } from "./attach";
-import { StepsGroup, Words } from "./chatParts";
+import { PreviewLine, StepsGroup, Words } from "./chatParts";
 import { OwnMessage } from "./rewind";
 import { DecisionCard } from "./decisions";
 import { dollarsToMicros, money, spendPercent } from "./words";
@@ -492,7 +492,10 @@ export function TurnView({
   onRewind,
   puts,
   dockerOff,
+  onOpenPreview,
 }: {
+  /** Open the Preview pane (from the slim line where the AI started a preview). */
+  onOpenPreview?: () => void;
   /** Files on their way into the project folder for this prompt, and how far each has got (live). */
   puts?: Record<string, { sent: number; size: number }>;
   /** "Turn off Docker for this project", shown beside a failure that says Docker can't be used on this computer. */
@@ -564,6 +567,8 @@ export function TurnView({
               return ask ? <DecisionCard key={id} ask={ask} busy={answering} onAnswer={(a) => onAnswer?.(a)} /> : null;
             })}
           </div>
+        ) : part.row.kind === "preview" ? (
+          <PreviewLine key={part.row.key} text={part.row.text} onOpen={turn.rewound ? undefined : onOpenPreview} />
         ) : (
           <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} onRewind={rewindRow} putting={putting} />
         )

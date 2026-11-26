@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, FolderOpen, Play, RefreshCw, Square } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Boxes, ExternalLink, FolderOpen, Play, RefreshCw, Square } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { apiClient } from "@/api/client";
 import { Button } from "@/components/shared/Button";
@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { ServicesList } from "./services";
 import { Away } from "./work";
 
 /**
@@ -231,6 +232,27 @@ export function PreviewFrame({ src, title, own = false }: { src: string; title: 
 
 export type StartWhat = { port: number } | { static_dir: string };
 
+/** Where a project's preview state is kept (the pane and whoever starts one share it). */
+export const previewKey = (projectId: string) => ["projects", "preview", projectId];
+
+/**
+ * Start a preview from the page: a port something listens on in the sandbox
+ * (a compose service's published port is one), or a folder of pages. Opening
+ * one replaces whatever was open, so this is also how the pane is switched
+ * from one service to another.
+ */
+export function usePreviewStart(projectId: string, onStarted?: () => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (what: StartWhat) => previewApi.start(projectId, what),
+    onSuccess: (p) => {
+      qc.setQueryData<PreviewState>(previewKey(projectId), (old) => ({ computer_online: true, ports: (old?.ports ?? []).filter((n) => n !== p.port), preview: p }));
+      onStarted?.();
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "The preview couldn't be started. Try again.")),
+  });
+}
+
 /**
  * What the Preview tab shows, given what is known. No fetching here: the
  * same view serves the tests.
@@ -254,7 +276,10 @@ export function PreviewView({
   address,
   frameSrc,
   onOpenTab,
+  services,
 }: {
+  /** A Docker project's compose services (``ServicesList``), drawn by the caller: offered where nothing runs, and behind "Services" while something does. */
+  services?: ReactNode;
   /**
    * How it is shown: at an address of its own, or boxed (and why). Left out:
    * boxed, with nothing said (the address is still being worked out).
@@ -284,6 +309,7 @@ export function PreviewView({
   onStop: () => void;
 }) {
   const preview = state?.preview ?? null;
+  const [showServices, setShowServices] = useState(false);
   if (!online && !preview) {
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-3" data-testid="preview">
@@ -314,6 +340,11 @@ export function PreviewView({
           <p className="text-base font-medium text-[var(--text)]">Nothing is running yet.</p>
           <p className="mt-1 text-sm text-[var(--text-muted)]">Ask for a preview in the conversation, or start one:</p>
         </div>
+        {services && (
+          <div className="w-full max-w-sm text-left" data-testid="preview-services">
+            {services}
+          </div>
+        )}
         <div className="flex w-full max-w-sm flex-col gap-2">
           {ports.map((port) => (
             <Button key={port} variant="secondary" disabled={busy} onClick={() => onStart({ port })} leftIcon={<Play className="h-3.5 w-3.5" />} data-testid={`preview-port-${port}`}>
@@ -385,10 +416,21 @@ export function PreviewView({
             <ExternalLink className="h-4 w-4" />
           </a>
         )}
+        {services && (
+          <Button type="button" size="sm" variant="ghost" aria-expanded={showServices} onClick={() => setShowServices((v) => !v)} leftIcon={<Boxes className="h-3.5 w-3.5" />} data-testid="preview-services-toggle">
+            Services
+          </Button>
+        )}
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onStop} leftIcon={<Square className="h-3 w-3" />} data-testid="preview-stop">
           Stop
         </Button>
       </form>
+      {services && showServices && (
+        <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-[var(--border)] p-3" data-testid="preview-services">
+          {services}
+          <p className="mt-2 text-xs text-[var(--text-muted)]">One service is shown at a time: choosing another stops this preview and opens that one.</p>
+        </div>
+      )}
       {(!online || stopped || !preview.listening) && (
         <p role="status" className="shrink-0 border-b border-[var(--border)] bg-[var(--hover)] px-3 py-1.5 text-xs text-[var(--text)]" data-testid="preview-note">
           {!online
@@ -428,7 +470,10 @@ export function PreviewPane({
   online,
   computerName,
   active,
+  usesDocker = false,
 }: {
+  /** A Docker project: its compose services are listed here, each published port one press from being shown. */
+  usesDocker?: boolean;
   projectId: string;
   projectName: string;
   folderName: string;
@@ -438,7 +483,7 @@ export function PreviewPane({
   active: boolean;
 }) {
   const qc = useQueryClient();
-  const key = ["projects", "preview", projectId];
+  const key = previewKey(projectId);
   const state = useQuery({
     queryKey: key,
     queryFn: () => previewApi.state(projectId),
@@ -550,14 +595,8 @@ export function PreviewPane({
     setPath("");
   }, [url]);
 
-  const start = useMutation({
-    mutationFn: (what: StartWhat) => previewApi.start(projectId, what),
-    onSuccess: (p) => {
-      qc.setQueryData<PreviewState>(key, (old) => ({ computer_online: true, ports: (old?.ports ?? []).filter((n) => n !== p.port), preview: p }));
-      setTurn((n) => n + 1);
-    },
-    onError: (e) => toast.error(apiErrorMessage(e, "The preview couldn't be started. Try again.")),
-  });
+  const start = usePreviewStart(projectId, () => setTurn((n) => n + 1));
+  const shownPort = state.data?.preview?.mode === "port" ? state.data.preview.port : null;
   const stop = useMutation({
     mutationFn: () => previewApi.stop(projectId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: key }),
@@ -590,6 +629,8 @@ export function PreviewPane({
       address={shownAs}
       frameSrc={frameSrc}
       onOpenTab={openTab}
+      // Asked of the computer only while the pane is on screen (it runs a command there).
+      services={usesDocker && active && online ? <ServicesList projectId={projectId} current={shownPort} busy={start.isPending || stop.isPending} onPreview={(port) => start.mutate({ port })} /> : undefined}
     />
   );
 }

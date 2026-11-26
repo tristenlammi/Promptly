@@ -1472,9 +1472,11 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         await _step(run, "result", payload, rid, also=_both)
         return
 
-    if tool.changes and run.agent_id is None and run.role is None:
+    if tool.changes and run.agent_id is None:
         # With no crew: while a decision stops the work, nothing is changed, whatever is asked for.
-        held = asks.lone_held(await asks.open_for(run.project_id))
+        # An orchestrator changes nothing itself; the one thing it starts (a preview) waits for a decision that blocks everything.
+        waiting = await asks.open_for(run.project_id)
+        held = asks.lone_held(waiting) if run.role is None else next((a for a in waiting if a.blocks_all), None)
         if held is not None:
             why = f"Not done: the owner has not answered decision {held.seq} ({held.title!r}) yet, and nothing may be changed until then. The work waits here; the answer is given to you as a message."
             await _step(run, "result", {**base, "ok": False, "error": why, "code": "blocked"}, rid)

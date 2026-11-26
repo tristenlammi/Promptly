@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Copy, FolderOpen, Loader2, Users, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, FolderOpen, Loader2, MonitorPlay, Users, X } from "lucide-react";
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -89,6 +89,28 @@ export function CrewStatusLine({ jobs, agents, live, onOpen }: { jobs: Job[]; ag
       <span className="min-w-0 flex-1 truncate">{crewLineWords(jobs, agents)}</span>
       <span className="shrink-0 font-medium text-[var(--accent-text,var(--accent))]">See the crew</span>
       <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+    </button>
+  );
+}
+
+/** One slim line where the AI started a preview: what it shows, and the way to open the Preview pane. */
+export function PreviewLine({ text, onOpen }: { text: string; onOpen?: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="preview-line"
+      onClick={onOpen}
+      disabled={!onOpen}
+      className={cn("flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-xs hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:hover:bg-transparent", muted)}
+    >
+      <MonitorPlay className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{text}</span>
+      {onOpen && (
+        <>
+          <span className="shrink-0 font-medium text-[var(--accent-text,var(--accent))]">Open preview</span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        </>
+      )}
     </button>
   );
 }
