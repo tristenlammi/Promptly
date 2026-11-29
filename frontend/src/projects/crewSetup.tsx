@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { projectsApi, type CrewInfo, type CrewMember, type CrewTemplate } from "@/api/projects";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -137,6 +137,7 @@ export function CrewSetup({
   onCancel,
   initial,
   saveLabel,
+  onMode,
 }: {
   projectId: string;
   info: CrewInfo;
@@ -147,6 +148,8 @@ export function CrewSetup({
   initial?: CrewMode | null;
   /** What the map's save button says, when it isn't the usual (changing a proposed team). */
   saveLabel?: string;
+  /** Told which way is showing, so the dialog can give the map more room. */
+  onMode?: (mode: CrewMode) => void;
 }) {
   const qc = useQueryClient();
   // A saved team put in the form: the form starts again from it (nothing is saved until Save).
@@ -155,6 +158,7 @@ export function CrewSetup({
   const tree = isTree(shown.members);
   const [mode, setMode] = useState<CrewMode>(() => (tree ? "advanced" : (initial ?? loadMode(projectId) ?? "simple")));
   const now: CrewMode = tree ? "advanced" : mode;
+  useEffect(() => onMode?.(now), [now, onMode]);
   const choose = (m: CrewMode) => {
     setMode(m);
     saveMode(projectId, m);

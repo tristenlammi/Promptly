@@ -1,5 +1,5 @@
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, CircleCheck, CircleSlash, Loader2, Plus, RotateCcw, Trash2, Users } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, CircleCheck, CircleSlash, Loader2, Plus, RotateCcw, Users } from "lucide-react";
+import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Agent, CrewMember, Job, Role } from "@/api/projects";
 import { cn } from "@/utils/cn";
@@ -19,6 +19,7 @@ import {
   jobOutcome,
   jobRouteWords,
   modelColour,
+  plainModel,
   replacedBy,
   roleName,
   shortModel,
@@ -35,7 +36,6 @@ import {
  */
 
 const muted = "text-[var(--text-muted)]";
-const ACCENT = "#D97757";
 
 // ------------------------------------------------------------------ a job's state, as an icon
 
@@ -93,72 +93,117 @@ export function memberWork(m: MapMember, jobs: Job[], agents: Agent[]): { job: J
   return { job: last ? (jobs.find((j) => j.id === last.job_id) ?? null) : null, busy: !!busy, spent: mine.reduce((n, a) => n + a.cost_micros, 0) };
 }
 
+/** A short line of the map, joining a member to the one above or below it. */
+function Line() {
+  return <span aria-hidden className="h-4 w-px shrink-0 bg-[var(--map-line)]" />;
+}
+
 /** The look of a node, shared by the map in the Crew tab and the crew builder. */
 export function MapNode({
   member,
-  lead,
   busy,
+  leads,
   line,
   sub,
   selected,
   onClick,
-  actions,
   testId = "map-node",
 }: {
   member: MapMember;
-  lead?: boolean;
   busy?: boolean;
+  /** How many members report to it (said on the node when there are any). */
+  leads?: number;
   line?: ReactNode;
   sub?: ReactNode;
   selected?: boolean;
   onClick?: () => void;
-  actions?: ReactNode;
   testId?: string;
 }) {
   const body = (
     <>
-      <span className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: busy ? ACCENT : undefined }}>
-        <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: modelColour(member.modelId) }} />
-        <span className={cn("truncate", !busy && "text-[var(--text)]")}>{member.name}</span>
+      <span className={cn("flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide", busy ? "text-[#D97757]" : muted)}>
+        <span className="truncate">
+          {roleName(member.role)}
+          {member.fallback ? " · fallback" : ""}
+          {leads ? ` · leads ${leads}` : ""}
+        </span>
         {busy && <Loader2 className="ml-auto h-3 w-3 shrink-0 animate-spin" aria-label="Working" />}
       </span>
-      <span className={cn("block truncate text-[11px]", muted)}>
-        {roleName(member.role)}
-        {member.fallback ? " · fallback" : ""}
-        {lead ? "" : member.goodAt ? ` · ${member.goodAt}` : ""}
+      <span className="flex items-start gap-1.5 text-xs font-semibold text-[var(--text)]">
+        <span aria-hidden className="mt-[3px] h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: modelColour(member.modelId) }} />
+        <span className="line-clamp-2 min-w-0 break-words">{plainModel(member.name)}</span>
       </span>
+      {member.goodAt && member.role !== "orchestrator" && <span className={cn("block truncate text-[11px]", muted)}>{member.goodAt}</span>}
       {line && <span className="block truncate text-[11px] text-[var(--text)]">{line}</span>}
       {sub && <span className={cn("block truncate text-[11px]", muted)}>{sub}</span>}
     </>
   );
   const shell = cn(
-    "relative flex w-44 min-w-0 max-w-full flex-col gap-0.5 rounded-card border bg-[var(--surface)] px-2.5 py-2 text-left shadow-sm transition",
-    busy ? "border-[#D97757] ring-2 ring-[#D97757]/30" : selected ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/30" : "border-[var(--border)]"
+    "relative flex w-40 min-w-0 flex-col gap-0.5 rounded-card border bg-[var(--surface)] px-2.5 py-2 text-left shadow-sm transition",
+    busy || selected ? "border-[#D97757] ring-2 ring-[#D97757]/30" : "border-[var(--border)]"
   );
-  return (
-    <div className="flex flex-col items-center">
-      {!lead && <span aria-hidden className="h-3 w-px bg-[var(--border)]" />}
-      {onClick ? (
-        <button type="button" data-testid={testId} data-role={member.role} data-busy={busy ? "yes" : "no"} onClick={onClick} className={cn(shell, "hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757]")}>
-          {body}
-        </button>
-      ) : (
-        <div data-testid={testId} data-role={member.role} data-busy={busy ? "yes" : "no"} className={shell}>
-          {body}
-        </div>
-      )}
-      {actions}
+  return onClick ? (
+    <button
+      type="button"
+      data-testid={testId}
+      data-role={member.role}
+      data-busy={busy ? "yes" : "no"}
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(shell, "hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757]")}
+    >
+      {body}
+    </button>
+  ) : (
+    <div data-testid={testId} data-role={member.role} data-busy={busy ? "yes" : "no"} className={shell}>
+      {body}
     </div>
   );
 }
 
-/** The tree's frame: the lead on top, a line down, and its members in rows that wrap (never sideways scrolling). */
-export function MapTree({ lead, children, testId = "crew-map", label }: { lead: ReactNode; children: ReactNode; testId?: string; label: string }) {
+/**
+ * One member and everyone under it, drawn as a tree: the member on top, one
+ * line down, a bar across exactly from its first report to its last, and a
+ * line into each. Nothing wraps, so a member is always under the one it
+ * reports to (a wide crew scrolls sideways inside ``MapFrame``).
+ * ``add`` sits on the line under the member: the "+" that adds a report.
+ */
+export function MapTree({ lead, children, add, testId = "crew-map", label }: { lead: ReactNode; children?: ReactNode; add?: ReactNode; testId?: string; label: string }) {
+  const kids = Children.toArray(children);
   return (
-    <div data-testid={testId} role="group" aria-label={label} className="flex min-w-0 flex-col items-center">
+    <div data-testid={testId} role="group" aria-label={label} className="flex flex-col items-center">
       {lead}
-      <span aria-hidden className="h-3 w-px bg-[var(--border)]" />
-      <div className="flex w-full min-w-0 flex-wrap justify-center gap-x-3 gap-y-1 border-t border-[var(--border)] pt-0">{children}</div>
+      {add && (
+        <>
+          <Line />
+          {add}
+        </>
+      )}
+      {kids.length > 0 && (
+        <>
+          <Line />
+          <div className="flex items-start">
+            {kids.map((kid, i) => (
+              <div key={isValidElement(kid) && kid.key != null ? kid.key : i} className="relative flex flex-col items-center px-1.5">
+                {kids.length > 1 && (
+                  <span aria-hidden className={cn("absolute top-0 h-px bg-[var(--map-line)]", i === 0 ? "left-1/2 right-0" : i === kids.length - 1 ? "left-0 right-1/2" : "inset-x-0")} />
+                )}
+                <Line />
+                {kid}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The map's frame: the tree in the middle, scrolling sideways when the crew is wider than the space. */
+export function MapFrame({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("min-w-0 overflow-x-auto [--map-line:color-mix(in_srgb,var(--text-muted)_45%,transparent)]", className)}>
+      <div className="mx-auto w-max">{children}</div>
     </div>
   );
 }
@@ -169,30 +214,45 @@ export function MapTree({ lead, children, testId = "crew-map", label }: { lead: 
  * model works, with the job it is on and what it has spent. On a small
  * screen the same tree is a list, indented by level.
  */
-export function CrewMap({ members, jobs, agents, onOpenJob }: { members: MapMember[]; jobs: Job[]; agents: Agent[]; onOpenJob: (jobId: string) => void }) {
+export function CrewMap({ members: all, jobs, agents, onOpenJob }: { members: MapMember[]; jobs: Job[]; agents: Agent[]; onOpenJob: (jobId: string) => void }) {
+  // A fallback is drawn only once it has taken a job over: until then it isn't working on anything.
+  const members = all.filter((m) => !m.fallback || !!memberWork(m, jobs, agents).job);
   const lead = members.find((m) => m.role === "orchestrator" && !m.fallback);
-  if (!lead) return null;
+  // The tree needs a node's width for every member side by side; in less space than that the crew is a list.
+  const box = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState<boolean | null>(null);
   const known = new Set(members.map((m) => m.key));
   // A member whose head isn't in the list is drawn under the lead, never lost.
   const under = (key: string | null) => members.filter((m) => m !== lead && (m.parent && known.has(m.parent) ? m.parent : null) === key);
+  const leaves = (key: string | null): number => {
+    const kids = under(key);
+    return kids.length ? kids.reduce((n, k) => n + leaves(k.key), 0) : 1;
+  };
+  const need = leaves(null) * 172;
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setWide(el.clientWidth >= need));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [need]);
+  if (!lead) return null;
   const words = (m: MapMember, isLead: boolean) => {
     const w = memberWork(m, jobs, agents);
-    return { w, line: w.job ? `Job ${w.job.n}: ${w.job.title}` : isLead ? "Plans and hands out the work" : "No job yet", sub: w.spent > 0 ? `${costWords(w.spent)} spent` : undefined };
+    return { w, line: w.job ? `Job ${w.job.n}: ${w.job.title}` : isLead ? "Hands out the work" : "No job yet", sub: w.spent > 0 ? `${costWords(w.spent)} spent` : undefined };
   };
   const node = (m: MapMember, isLead: boolean) => {
     const { w, line, sub } = words(m, isLead);
     const job = w.job;
-    return <MapNode key={m.key} member={m} lead={isLead} busy={w.busy} line={line} sub={sub} onClick={job ? () => onOpenJob(job.id) : undefined} />;
+    return <MapNode member={m} busy={w.busy} leads={isLead ? undefined : under(m.key).length || undefined} line={line} sub={sub} onClick={job ? () => onOpenJob(job.id) : undefined} />;
   };
   const branch = (m: MapMember): ReactNode => {
     const kids = under(m.key);
-    if (!kids.length) return node(m, false);
+    if (!kids.length) return <div key={m.key}>{node(m, false)}</div>;
     return (
-      <div key={m.key} className="flex min-w-0 flex-col items-center">
-        <MapTree lead={node(m, false)} label={`Reporting to ${m.name}`} testId="crew-branch">
-          {kids.map(branch)}
-        </MapTree>
-      </div>
+      <MapTree key={m.key} lead={node(m, false)} label={`Reporting to ${m.name}`} testId="crew-branch">
+        {kids.map(branch)}
+      </MapTree>
     );
   };
   const row = (m: MapMember, level: number): ReactNode => {
@@ -203,7 +263,7 @@ export function CrewMap({ members, jobs, agents, onOpenJob }: { members: MapMemb
         <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: modelColour(m.modelId) }} />
         <span className="min-w-0 flex-1">
           <span className={cn("block truncate text-xs font-semibold", w.busy ? "text-[#D97757]" : "text-[var(--text)]")}>
-            {m.name}{" "}
+            {plainModel(m.name)}{" "}
             <span className={cn("font-normal", muted)}>
               · {roleName(m.role)}
               {m.fallback ? " · fallback" : ""}
@@ -236,18 +296,23 @@ export function CrewMap({ members, jobs, agents, onOpenJob }: { members: MapMemb
       </li>
     );
   };
+  // Until the space is measured (and where it can't be), the screen's own width decides, as before.
   return (
-    <>
-      <div className="hidden min-w-0 sm:block">
-        <MapTree lead={node(lead, true)} label="The crew">
-          {under(null).map(branch)}
-        </MapTree>
-      </div>
-      <ul data-testid="crew-map-list" aria-label="The crew" className="rounded-card border border-[var(--border)] p-1 sm:hidden">
-        {row(lead, 0)}
-        {under(null).map((m) => row(m, 1))}
-      </ul>
-    </>
+    <div ref={box} className="min-w-0">
+      {wide !== false && (
+        <MapFrame className={cn(wide === null && "hidden sm:block")}>
+          <MapTree lead={node(lead, true)} label="The crew">
+            {under(null).map(branch)}
+          </MapTree>
+        </MapFrame>
+      )}
+      {wide !== true && (
+        <ul data-testid="crew-map-list" aria-label="The crew" className={cn("rounded-card border border-[var(--border)] p-1", wide === null && "sm:hidden")}>
+          {row(lead, 0)}
+          {under(null).map((m) => row(m, 1))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -434,31 +499,22 @@ export function CrewPanel({
 
 // ------------------------------------------------------------------ building the crew on the map
 
-/** A dashed "+ Add member" node. */
-export function AddNode({ onClick, label = "Add member" }: { onClick: () => void; label?: string }) {
+/** The "+" on the line under a member: adds a member who reports to it. */
+export function AddUnder({ onClick, label, disabled }: { onClick: () => void; label: string; disabled?: boolean }) {
   return (
-    <div className="flex flex-col items-center">
-      <span aria-hidden className="h-3 w-px bg-[var(--border)]" />
-      <button
-        type="button"
-        data-testid="map-add"
-        onClick={onClick}
-        className={cn(
-          "flex w-44 max-w-full items-center justify-center gap-1.5 rounded-card border-2 border-dashed border-[var(--border)] px-2.5 py-3 text-xs font-medium hover:border-[#D97757] hover:text-[#D97757] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757]",
-          muted
-        )}
-      >
-        <Plus className="h-3.5 w-3.5" aria-hidden /> {label}
-      </button>
-    </div>
-  );
-}
-
-/** A remove button under a node of the builder. */
-export function RemoveNode({ onClick, label }: { onClick: () => void; label: string }) {
-  return (
-    <button type="button" onClick={onClick} aria-label={label} title={label} className={cn("mt-1 inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-[var(--hover)] hover:text-[var(--danger)]", muted)}>
-      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+    <button
+      type="button"
+      data-testid="map-add"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--map-line)] bg-[var(--surface)] hover:border-[#D97757] hover:bg-[#D97757] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--map-line)] disabled:hover:bg-[var(--surface)] disabled:hover:text-[var(--text-muted)]",
+        muted
+      )}
+    >
+      <Plus className="h-3.5 w-3.5" aria-hidden />
     </button>
   );
 }

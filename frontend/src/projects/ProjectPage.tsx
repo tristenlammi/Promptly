@@ -315,6 +315,9 @@ function Inside({
   const [picking, setPicking] = useState(false);
   // Which way of setting the crew up was asked for (the first time: "Simple" or "Advanced"); null: as last time.
   const [pickMode, setPickMode] = useState<CrewMode | null>(null);
+  // The map needs more room than the simple form: the dialog widens while it shows.
+  const [crewMap, setCrewMap] = useState(false);
+  const onCrewMode = useCallback((m: CrewMode) => setCrewMap(m === "advanced"), []);
   // A team the orchestrator proposed, being changed on the crew map: what is saved there answers its card.
   const [proposalAsk, setProposalAsk] = useState<Ask | null>(null);
   useEffect(() => {
@@ -1125,13 +1128,14 @@ function Inside({
         onClose={() => !saveCrew.isPending && setPicking(false)}
         title={hasCrew ? "This project's crew" : "Set up a crew"}
         description="Which models work on this project, and what each one does."
-        widthClass="max-w-3xl"
+        widthClass={crewMap ? "max-w-6xl" : "max-w-3xl"}
       >
         {crew.data ? (
           <CrewSetup
             key={picking ? `open-${proposalAsk?.id ?? ""}` : "closed"}
             projectId={project.id}
             initial={pickMode}
+            onMode={onCrewMode}
             // Changing a proposed team: the map opens with that team in it. Nothing is saved until Save.
             info={proposalAsk ? { ...crew.data, members: proposedMembers(proposalAsk), has_crew: true } : crew.data}
             saveLabel={proposalAsk ? "Save and use this team" : undefined}

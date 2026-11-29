@@ -461,7 +461,7 @@ describe("the Crew tab: a map, then one row per job", () => {
     expect(html).toMatch(/data-role="builder" data-busy="yes"/);
     expect(html).toMatch(/data-role="scout" data-busy="no"/);
     const text = words(<CrewMap members={members} jobs={[job()]} agents={[agent()]} onOpenJob={noop} />);
-    expect(text).toMatch(/deepseek-chat Builder · backend code Job 1: Add the login form under \$0\.01 spent|deepseek-chat Builder · backend code Job 1: Add the login form \$0\.00 spent/);
+    expect(text).toMatch(/Builder deepseek-chat backend code Job 1: Add the login form under \$0\.01 spent|Builder deepseek-chat backend code Job 1: Add the login form \$0\.00 spent/);
     expect(text).toContain("No job yet");
     expect(memberWork(members[1], [job()], [agent()]).busy).toBe(true);
   });

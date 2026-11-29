@@ -122,6 +122,8 @@ describe("the crew builder (the map)", () => {
   it("asks what becomes of a head's reports before removing it", async () => {
     const onSave = vi.fn();
     const el = await mount(<CrewBuilder info={info(TREE)} busy={false} error={null} onSave={onSave} onCancel={() => undefined} />);
+    // Removing is in the member's own panel: open "head" (the second node), then remove it.
+    await click(all(el, "build-node")[1]);
     await click(el.querySelector('[aria-label="Remove Model head"]'));
     const ask = el.querySelector('[data-testid="remove-head"]') as HTMLElement;
     expect(ask.textContent).toContain("2 members report to Model head. What should happen to them?");

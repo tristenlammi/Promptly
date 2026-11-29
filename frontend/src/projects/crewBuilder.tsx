@@ -1,20 +1,25 @@
-import { useMemo, useState } from "react";
+import { Plus, Trash2, X } from "lucide-react";
+import { useState } from "react";
 
-import type { CrewInfo, CrewMember, CrewModel, Role } from "@/api/projects";
+import type { CrewInfo, CrewMember, Role } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 import { canBe, GoodAt, ROLE_ORDER } from "./crew";
-import { AddNode, MapNode, MapTree, RemoveNode, type MapMember } from "./crewPanel";
-import { crewProblem, goodAtIdea, memberKey, ROLE_WORDS, roleName, shortModel } from "./crewWords";
-import { dollarsToMicros, money } from "./words";
+import { AddUnder, MapFrame, MapNode, MapTree, type MapMember } from "./crewPanel";
+import { crewProblem, goodAtIdea, memberKey, plainModel, ROLE_WORDS, roleName, shortModel } from "./crewWords";
+import { dollarsToMicros } from "./words";
 
 /**
  * The crew as a map you build: the orchestrator on top, the members under it,
  * and under a builder the members that report to it (at most three levels).
- * "+" adds a member under a node; a node opens to change its model, its job,
- * what it is good at and the owner's own instructions for it. It saves the
- * same list the simple form does, checked by the server the same way.
+ *
+ * One way to do each thing, the same at every level: the "+" on the line
+ * under a member adds a member who reports to it (the orchestrator and
+ * builders have one; nobody else can lead); clicking a member opens it beside
+ * the map, to change its model, its job, what it is good at and the owner's
+ * own instructions, or to remove it. It saves the same list the simple form
+ * does, checked by the server the same way.
  */
 
 const muted = "text-[var(--text-muted)]";
@@ -122,7 +127,6 @@ export function CrewBuilder({
 }) {
   const [nodes, setNodes] = useState<Node[]>(() => nodesFrom(info.has_crew ? info.members : info.suggestion));
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState<string | "lead" | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const problem = treeProblem(nodes);
   const usable = info.models.filter((m) => m.roles.builder.ok || m.roles.adviser.ok);
@@ -131,34 +135,60 @@ export function CrewBuilder({
   const lead = nodes.find((n) => n.role === "orchestrator" && !n.fallback) ?? null;
   const put = (key: string, patch: Partial<Node>) => setNodes((all) => all.map((n) => (n.key === key ? { ...n, ...patch } : n)));
   const asMap = (n: Node): MapMember => ({ key: n.key, parent: n.parent, role: n.role, fallback: n.fallback, modelId: n.model_id, name: nameOf(n), goodAt: n.good_at || undefined });
-
-  const add = (parent: string | null, m: CrewModel, role: Role) => {
-    const node: Node = { key: newKey(), parent, role, fallback: false, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" };
-    setNodes((all) => [...all, node]);
-    setAdding(null);
-    setEditing(node.key);
+  const full = nodes.filter((n) => !n.fallback).length >= MAX_MEMBERS;
+  const open = (key: string | null) => {
+    setEditing(key);
+    setRemoving(null);
   };
+
+  // "+" adds a builder on the same model as the one it reports to (or the first model that can build), and opens it
+  // to be changed: one press, and the new member is where it was asked for.
+  const addUnder = (head: Node | null) => {
+    const like = head ?? lead;
+    const same = like ? model(like) : undefined;
+    const m = (same && canBe(same, "builder").ok ? same : undefined) ?? usable.find((x) => canBe(x, "builder").ok) ?? usable[0];
+    if (!m) return;
+    const role: Role = canBe(m, "builder").ok ? "builder" : "adviser";
+    const node: Node = { key: newKey(), parent: head?.key ?? null, role, fallback: false, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" };
+    setNodes((all) => [...all, node]);
+    open(node.key);
+  };
+  const chooseLead = () => {
+    const m = usable.find((x) => canBe(x, "orchestrator").ok) ?? usable[0];
+    if (!m) return;
+    const node: Node = { key: newKey(), parent: null, role: "orchestrator", fallback: false, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" };
+    setNodes((all) => [...all, node]);
+    open(node.key);
+  };
+  const plus = (head: Node | null) => (
+    <AddUnder
+      onClick={() => addUnder(head)}
+      disabled={full}
+      label={full ? `A crew can have at most ${MAX_MEMBERS} members` : head ? `Add a member under ${nameOf(head)}` : "Add a member under the orchestrator"}
+    />
+  );
 
   const subtree = (n: Node): React.ReactNode => {
     const kids = nodes.filter((x) => x.parent === n.key && !x.fallback);
-    const node = (
-      <MapNode
-        member={asMap(n)}
-        testId="build-node"
-        selected={editing === n.key}
-        sub={n.prompt ? "Has your instructions" : n.budget_micros ? `Up to ${money(n.budget_micros)}` : undefined}
-        onClick={() => setEditing(editing === n.key ? null : n.key)}
-        actions={<RemoveNode onClick={() => (below(nodes, n.key).length ? setRemoving(n.key) : setNodes((all) => removeNode(all, n.key, "up")))} label={`Remove ${nameOf(n)}`} />}
-      />
-    );
-    if (!kids.length && !mayHaveReports(nodes, n)) return <div key={n.key}>{node}</div>;
     return (
-      <div key={n.key} className="flex min-w-0 flex-col items-center">
-        <MapTree lead={node} label={`Reporting to ${nameOf(n)}`} testId="build-branch">
-          {kids.map(subtree)}
-          {mayHaveReports(nodes, n) && nodes.length < MAX_MEMBERS && <AddNode onClick={() => setAdding(n.key)} label="Add a report" />}
-        </MapTree>
-      </div>
+      <MapTree
+        key={n.key}
+        label={kids.length ? `Reporting to ${nameOf(n)}` : nameOf(n)}
+        testId="build-branch"
+        add={mayHaveReports(nodes, n) ? plus(n) : undefined}
+        lead={
+          <MapNode
+            member={asMap(n)}
+            testId="build-node"
+            selected={editing === n.key}
+            leads={kids.length || undefined}
+            sub={n.prompt ? "Has your instructions" : undefined}
+            onClick={() => open(editing === n.key ? null : n.key)}
+          />
+        }
+      >
+        {kids.map(subtree)}
+      </MapTree>
     );
   };
 
@@ -166,180 +196,252 @@ export function CrewBuilder({
   const edited = nodes.find((n) => n.key === editing) ?? null;
   const fallbacks = nodes.filter((n) => n.fallback);
   const usedRoles = ROLE_ORDER.filter((r) => nodes.some((n) => n.role === r && !n.fallback));
+  const under = edited ? below(nodes, edited.key).length : 0;
+  const remove = (key: string, reports: "up" | "all") => {
+    setNodes((all) => removeNode(all, key, reports));
+    open(null);
+  };
   return (
     <div data-testid="crew-builder" className="flex flex-col gap-4">
-      <p className={cn("text-sm", muted)}>
-        The orchestrator leads. Add members under it, and under a builder the members that report to it (up to {MAX_DEPTH} levels). Click a member to change it.
-      </p>
-      <div className="min-w-0 rounded-card border border-[var(--border)] p-3">
-        {lead ? (
-          <MapTree
-            lead={<MapNode member={asMap(lead)} lead testId="build-node" selected={editing === lead.key} sub={lead.prompt ? "Has your instructions" : "Plans and hands out the work"} onClick={() => setEditing(editing === lead.key ? null : lead.key)} />}
-            label="The crew"
-            testId="crew-map-builder"
-          >
-            {top.map(subtree)}
-            {nodes.length < MAX_MEMBERS && <AddNode onClick={() => setAdding("lead")} />}
-          </MapTree>
-        ) : (
-          <div className="flex justify-center">
-            <AddNode onClick={() => setAdding("lead-new")} label="Choose the orchestrator" />
-          </div>
-        )}
-      </div>
-
-      {adding !== null && (
-        <AddForm
-          models={usable}
-          lead={adding === "lead-new"}
-          onAdd={(m, role) => (adding === "lead-new" ? add(null, m, "orchestrator") : add(adding === "lead" ? null : adding, m, role))}
-          onCancel={() => setAdding(null)}
-        />
-      )}
-
-      {removing && (
-        <div role="alertdialog" aria-label="Remove a member who has reports" data-testid="remove-head" className="flex flex-col gap-2 rounded-card border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3">
-          <p className="text-sm text-[var(--text)]">
-            {below(nodes, removing).length} member{below(nodes, removing).length === 1 ? " reports" : "s report"} to {nameOf(nodes.find((n) => n.key === removing)!)}. What should happen to them?
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1 rounded-card border border-[var(--border)]">
+          <MapFrame className="p-4">
+            {lead ? (
+              <MapTree
+                label="The crew"
+                testId="crew-map-builder"
+                add={plus(null)}
+                lead={
+                  <MapNode
+                    member={asMap(lead)}
+                    testId="build-node"
+                    selected={editing === lead.key}
+                    sub={lead.prompt ? "Has your instructions" : "Hands out the work"}
+                    onClick={() => open(editing === lead.key ? null : lead.key)}
+                  />
+                }
+              >
+                {top.map(subtree)}
+              </MapTree>
+            ) : (
+              <button
+                type="button"
+                data-testid="map-lead"
+                onClick={chooseLead}
+                className={cn("flex w-40 items-center justify-center gap-1.5 rounded-card border-2 border-dashed border-[var(--border)] px-2.5 py-4 text-xs font-medium hover:border-[#D97757] hover:text-[#D97757]", muted)}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Choose the orchestrator
+              </button>
+            )}
+          </MapFrame>
+          <p className={cn("border-t border-[var(--border)] px-3 py-2 text-xs", muted)}>
+            <Plus className="mr-1 inline h-3 w-3 align-[-2px]" aria-hidden />
+            adds a member under the one above it. The orchestrator and builders can lead others, up to {MAX_DEPTH} levels down.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => (setNodes((all) => removeNode(all, removing, "up")), setRemoving(null))}>
-              Move them up a level
-            </Button>
-            <Button size="sm" onClick={() => (setNodes((all) => removeNode(all, removing, "all")), setRemoving(null))}>
-              Remove them too
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>
-              Keep everything
-            </Button>
-          </div>
         </div>
-      )}
 
-      {edited && (
-        <section data-testid="node-editor" aria-label={`Change ${nameOf(edited)}`} className="flex flex-col gap-3 rounded-card border border-[var(--border)] p-3">
-          <p className="text-sm font-medium text-[var(--text)]">{edited.role === "orchestrator" ? "The orchestrator" : nameOf(edited)}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="node-model" className="mb-1 block text-xs font-medium text-[var(--text)]">
-                Model
-              </label>
-              <select id="node-model" value={memberKey(edited)} onChange={(e) => {
-                const m = info.models.find((x) => memberKey(x) === e.target.value);
-                if (m) put(edited.key, { provider_id: m.provider_id, model_id: m.model_id });
-              }} className={field}>
-                {usable.filter((m) => canBe(m, edited.role).ok).map((m) => (
-                  <option key={memberKey(m)} value={memberKey(m)}>
-                    {m.name} ({m.provider_name})
-                  </option>
-                ))}
-              </select>
+        <div className="lg:sticky lg:top-0 lg:w-80 lg:shrink-0">
+          {!edited && (
+            <div data-testid="node-hint" className={cn("rounded-card border border-dashed border-[var(--border)] p-4 text-sm", muted)}>
+              Click a member to choose its model, its job and your own instructions for it.
             </div>
-            {edited.role !== "orchestrator" && (
-              <div>
-                <label htmlFor="node-role" className="mb-1 block text-xs font-medium text-[var(--text)]">
-                  Its job
-                </label>
-                <select id="node-role" value={edited.role} onChange={(e) => {
-                  const role = e.target.value as Role;
-                  // A member that isn't a builder can't keep reports: they move up to its own head.
-                  setNodes((all) => all.map((n) => (n.key === edited.key ? { ...n, role } : role !== "builder" && n.parent === edited.key ? { ...n, parent: edited.parent } : n)));
-                }} className={field}>
-                  {JOBS.map((r) => (
-                    <option key={r} value={r} disabled={!canBe(model(edited) ?? usable[0], r).ok}>
-                      {ROLE_WORDS[r].name}
-                    </option>
-                  ))}
-                </select>
+          )}
+          {edited && (
+            <section data-testid="node-editor" aria-label={`Change ${nameOf(edited)}`} className="flex flex-col gap-3 rounded-card border border-[#D97757]/60 p-3">
+              <div className="flex items-start gap-2">
+                <p className="min-w-0 flex-1 text-sm font-medium text-[var(--text)]">
+                  {plainModel(nameOf(edited))}
+                  <span className={cn("block text-xs font-normal", muted)}>
+                    {roleName(edited.role)}
+                    {edited.role === "orchestrator"
+                      ? " · leads the crew"
+                      : edited.parent
+                        ? ` · reports to ${plainModel(nameOf(nodes.find((n) => n.key === edited.parent) ?? edited))}`
+                        : " · reports to the orchestrator"}
+                  </span>
+                </p>
+                <button type="button" onClick={() => open(null)} aria-label="Close" title="Close" className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-[var(--hover)]", muted)}>
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
               </div>
-            )}
-            {edited.role !== "orchestrator" && (
+              <p className={cn("text-xs", muted)}>{ROLE_WORDS[edited.role].does}</p>
               <div>
-                <label htmlFor="node-parent" className="mb-1 block text-xs font-medium text-[var(--text)]">
-                  Reports to
-                </label>
-                <select id="node-parent" value={edited.parent ?? ""} onChange={(e) => put(edited.key, { parent: e.target.value || null })} className={field}>
-                  {headsFor(nodes, edited).map((h) => (
-                    <option key={h?.key ?? "lead"} value={h?.key ?? ""}>
-                      {h ? `${nameOf(h)} (builder)` : "The orchestrator"}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {edited.role !== "orchestrator" && below(nodes, edited.key).length > 0 && (
-              <div>
-                <label htmlFor="node-cap" className="mb-1 block text-xs font-medium text-[var(--text)]">
-                  Most its branch may spend (optional, US dollars)
-                </label>
-                <input
-                  id="node-cap"
-                  inputMode="decimal"
-                  defaultValue={edited.budget_micros ? (edited.budget_micros / 1_000_000).toFixed(2) : ""}
-                  onBlur={(e) => put(edited.key, { budget_micros: e.target.value.trim() ? dollarsToMicros(e.target.value) : null })}
-                  placeholder="No cap of its own"
-                  className={field}
-                />
-              </div>
-            )}
-          </div>
-          {edited.role !== "orchestrator" && <GoodAt id={edited.key} idea={goodAtIdea(edited.model_id, nameOf(edited))} value={edited.good_at ?? ""} onChange={(v) => put(edited.key, { good_at: v })} />}
-          <div>
-            <label htmlFor="node-prompt" className="mb-1 block text-xs font-medium text-[var(--text)]">
-              Your instructions for it <span className={cn("font-normal", muted)}>(added to what Promptly tells it; they can't change its tools, budget or rules)</span>
-            </label>
-            <textarea
-              id="node-prompt"
-              value={edited.prompt ?? ""}
-              maxLength={PROMPT_MAX}
-              rows={3}
-              onChange={(e) => put(edited.key, { prompt: e.target.value })}
-              placeholder="For example: keep each change small, and explain why in one line."
-              className={cn(field, "h-auto py-2")}
-            />
-          </div>
-          <div>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
-              Done
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {usedRoles.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-card border border-[var(--border)] p-3" data-testid="build-fallbacks">
-          <p className="text-sm font-medium text-[var(--text)]">If a model can't go on</p>
-          <p className={cn("text-xs", muted)}>Its job goes to the model you choose here, with a note of the work so far. Optional.</p>
-          {usedRoles.map((role) => {
-            const now = fallbacks.find((f) => f.role === role);
-            return (
-              <div key={role}>
-                <label htmlFor={`build-fallback-${role}`} className="mb-1 block text-xs font-medium text-[var(--text)]">
-                  Fallback for the {roleName(role).toLowerCase()}
+                <label htmlFor="node-model" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                  Model
                 </label>
                 <select
-                  id={`build-fallback-${role}`}
-                  value={now ? memberKey(now) : ""}
+                  id="node-model"
+                  value={memberKey(edited)}
                   onChange={(e) => {
                     const m = info.models.find((x) => memberKey(x) === e.target.value);
-                    setNodes((all) => [
-                      ...all.filter((n) => !(n.fallback && n.role === role)),
-                      ...(m ? [{ key: newKey(), parent: null, role, fallback: true, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" } as Node] : []),
-                    ]);
+                    if (m) put(edited.key, { provider_id: m.provider_id, model_id: m.model_id });
                   }}
                   className={field}
                 >
-                  <option value="">None</option>
-                  {info.models.filter((m) => canBe(m, role).ok).map((m) => (
-                    <option key={memberKey(m)} value={memberKey(m)}>
-                      {m.name} ({m.provider_name})
-                    </option>
-                  ))}
+                  {usable
+                    .filter((m) => canBe(m, edited.role).ok)
+                    .map((m) => (
+                      <option key={memberKey(m)} value={memberKey(m)}>
+                        {m.name} ({m.provider_name})
+                      </option>
+                    ))}
                 </select>
               </div>
-            );
-          })}
+              {edited.role !== "orchestrator" && (
+                <div>
+                  <label htmlFor="node-role" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                    Its job
+                  </label>
+                  <select
+                    id="node-role"
+                    value={edited.role}
+                    onChange={(e) => {
+                      const role = e.target.value as Role;
+                      // A member that isn't a builder can't keep reports: they move up to its own head.
+                      setNodes((all) => all.map((n) => (n.key === edited.key ? { ...n, role } : role !== "builder" && n.parent === edited.key ? { ...n, parent: edited.parent } : n)));
+                    }}
+                    className={field}
+                  >
+                    {JOBS.map((r) => (
+                      <option key={r} value={r} disabled={!canBe(model(edited) ?? usable[0], r).ok}>
+                        {ROLE_WORDS[r].name}
+                      </option>
+                    ))}
+                  </select>
+                  {under > 0 && <p className={cn("mt-1 text-xs", muted)}>Only a builder can lead. If you change its job, the members under it move up a level.</p>}
+                </div>
+              )}
+              {edited.role !== "orchestrator" && <GoodAt id={edited.key} idea={goodAtIdea(edited.model_id, nameOf(edited))} value={edited.good_at ?? ""} onChange={(v) => put(edited.key, { good_at: v })} />}
+              <div>
+                <label htmlFor="node-prompt" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                  Your instructions for it
+                </label>
+                <textarea
+                  id="node-prompt"
+                  value={edited.prompt ?? ""}
+                  maxLength={PROMPT_MAX}
+                  rows={5}
+                  onChange={(e) => put(edited.key, { prompt: e.target.value })}
+                  placeholder="For example: you are the creative writer in the team. Keep the tone warm and plain."
+                  className={cn(field, "h-auto py-2")}
+                />
+                <p className={cn("mt-1 text-xs", muted)}>Added to what Promptly tells it; they can't change its tools, budget or rules.</p>
+              </div>
+              {edited.role !== "orchestrator" && (
+                <details className="text-xs">
+                  <summary className={cn("cursor-pointer", muted)}>More</summary>
+                  <div className="mt-2 flex flex-col gap-3">
+                    <div>
+                      <label htmlFor="node-parent" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                        Reports to
+                      </label>
+                      <select id="node-parent" value={edited.parent ?? ""} onChange={(e) => put(edited.key, { parent: e.target.value || null })} className={field}>
+                        {headsFor(nodes, edited).map((h) => (
+                          <option key={h?.key ?? "lead"} value={h?.key ?? ""}>
+                            {h ? `${nameOf(h)} (builder)` : "The orchestrator"}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {under > 0 && (
+                      <div>
+                        <label htmlFor="node-cap" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                          Most it and the members under it may spend (optional, US dollars)
+                        </label>
+                        <input
+                          id="node-cap"
+                          inputMode="decimal"
+                          defaultValue={edited.budget_micros ? (edited.budget_micros / 1_000_000).toFixed(2) : ""}
+                          onBlur={(e) => put(edited.key, { budget_micros: e.target.value.trim() ? dollarsToMicros(e.target.value) : null })}
+                          placeholder="No cap of its own"
+                          className={field}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </details>
+              )}
+              {edited.role !== "orchestrator" &&
+                (removing === edited.key ? (
+                  <div role="alertdialog" aria-label="Remove a member who leads others" data-testid="remove-head" className="flex flex-col gap-2 rounded-card border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3">
+                    <p className="text-sm text-[var(--text)]">
+                      {under} member{under === 1 ? " reports" : "s report"} to {nameOf(edited)}. What should happen to them?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" onClick={() => remove(edited.key, "up")}>
+                        Move them up a level
+                      </Button>
+                      <Button size="sm" onClick={() => remove(edited.key, "all")}>
+                        Remove them too
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>
+                        Keep everything
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                    <button
+                      type="button"
+                      aria-label={`Remove ${nameOf(edited)}`}
+                      onClick={() => (under ? setRemoving(edited.key) : remove(edited.key, "up"))}
+                      className="inline-flex items-center gap-1.5 text-sm text-[var(--danger)] hover:underline"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden /> Remove from the crew
+                    </button>
+                    <Button size="sm" onClick={() => open(null)}>
+                      Done
+                    </Button>
+                  </div>
+                ))}
+            </section>
+          )}
         </div>
+      </div>
+
+      {usedRoles.length > 0 && (
+        <details className="rounded-card border border-[var(--border)] px-3 py-2" data-testid="build-fallbacks">
+          <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+            If a model can't go on{" "}
+            <span className={cn("font-normal", muted)}>· {fallbacks.length ? `${fallbacks.length} fallback${fallbacks.length === 1 ? "" : "s"} chosen` : "no fallbacks chosen"}</span>
+          </summary>
+          <div className="mt-2 flex flex-col gap-2">
+            <p className={cn("text-xs", muted)}>Its job goes to the model you choose here, with a note of the work so far. Optional.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {usedRoles.map((role) => {
+                const now = fallbacks.find((f) => f.role === role);
+                return (
+                  <div key={role}>
+                    <label htmlFor={`build-fallback-${role}`} className="mb-1 block text-xs font-medium text-[var(--text)]">
+                      Fallback for the {roleName(role).toLowerCase()}
+                    </label>
+                    <select
+                      id={`build-fallback-${role}`}
+                      value={now ? memberKey(now) : ""}
+                      onChange={(e) => {
+                        const m = info.models.find((x) => memberKey(x) === e.target.value);
+                        setNodes((all) => [
+                          ...all.filter((n) => !(n.fallback && n.role === role)),
+                          ...(m ? [{ key: newKey(), parent: null, role, fallback: true, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" } as Node] : []),
+                        ]);
+                      }}
+                      className={field}
+                    >
+                      <option value="">None</option>
+                      {info.models
+                        .filter((m) => canBe(m, role).ok)
+                        .map((m) => (
+                          <option key={memberKey(m)} value={memberKey(m)}>
+                            {m.name} ({m.provider_name})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </details>
       )}
 
       {(problem || error) && (
@@ -356,56 +458,5 @@ export function CrewBuilder({
         </Button>
       </div>
     </div>
-  );
-}
-
-/** Adding a member: which model (from those this person may use), and its job. */
-function AddForm({ models, lead, onAdd, onCancel }: { models: CrewModel[]; lead: boolean; onAdd: (m: CrewModel, role: Role) => void; onCancel: () => void }) {
-  const [key, setKey] = useState(() => (models[0] ? memberKey(models[0]) : ""));
-  const m = useMemo(() => models.find((x) => memberKey(x) === key) ?? null, [models, key]);
-  const [role, setRole] = useState<Role>(lead ? "orchestrator" : "builder");
-  const ok = !!m && canBe(m, role).ok;
-  return (
-    <section data-testid="add-member" aria-label="Add a member" className="flex flex-col gap-3 rounded-card border border-[#D97757]/50 p-3">
-      <p className="text-sm font-medium text-[var(--text)]">{lead ? "Choose the orchestrator" : "Add a member"}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="add-model" className="mb-1 block text-xs font-medium text-[var(--text)]">
-            Model
-          </label>
-          <select id="add-model" value={key} onChange={(e) => setKey(e.target.value)} className={field}>
-            {models.map((x) => (
-              <option key={memberKey(x)} value={memberKey(x)}>
-                {x.name} ({x.provider_name})
-              </option>
-            ))}
-          </select>
-        </div>
-        {!lead && (
-          <div>
-            <label htmlFor="add-role" className="mb-1 block text-xs font-medium text-[var(--text)]">
-              Its job
-            </label>
-            <select id="add-role" value={role} onChange={(e) => setRole(e.target.value as Role)} className={field}>
-              {JOBS.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_WORDS[r].name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-      <p className={cn("text-xs", muted)}>{ROLE_WORDS[role].does}</p>
-      {m && !ok && <p className="text-xs text-[var(--danger)]">{canBe(m, role).why}</p>}
-      <div className="flex gap-2">
-        <Button size="sm" variant="primary" className="!bg-[#D97757] !text-white" disabled={!ok} onClick={() => m && onAdd(m, role)} data-testid="add-confirm">
-          Add
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </section>
   );
 }

@@ -23,6 +23,12 @@ export function shortModel(modelId: string): string {
   return cut.length > 34 ? `${cut.slice(0, 33)}…` : cut;
 }
 
+/** A model's name as a node shows it: without the maker in front ("DeepSeek: DeepSeek Pro" is "DeepSeek Pro"). */
+export function plainModel(name: string): string {
+  const at = name.indexOf(": ");
+  return at > 0 && at < name.length - 2 ? name.slice(at + 2) : name;
+}
+
 export const ROLE_WORDS: Record<Role, { name: string; does: string }> = {
   orchestrator: { name: "Orchestrator", does: "Talks to you, plans the work and hands it out. Reads the folder but never changes it." },
   builder: { name: "Builder", does: "Changes files and runs commands, in its own copy of the project. Several can work at once." },
