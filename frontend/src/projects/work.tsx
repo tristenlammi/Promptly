@@ -11,6 +11,7 @@ import {
   FolderOpen,
   History as HistoryIcon,
   Loader2,
+  MonitorPlay,
   Pencil,
   Search,
   Square,
@@ -26,11 +27,11 @@ import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 import { SentAttachments } from "./attach";
-import { PreviewLine, StepsGroup, Words } from "./chatParts";
+import { ActivityLine, PreviewLine, StepsGroup, Words } from "./chatParts";
 import { OwnMessage } from "./rewind";
 import { DecisionCard } from "./decisions";
 import { dollarsToMicros, money, spendPercent } from "./words";
-import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, openPuts, parts, pausedTitle, pausedWords, stateTone, tally, type Row } from "./workWords";
+import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, openPuts, parts, pausedTitle, pausedWords, resultChip, tally, workedWords, type Row } from "./workWords";
 
 /**
  * What the inside of a project draws: the conversation with the agent, each
@@ -45,9 +46,22 @@ const mono = "font-mono text-[12.5px] leading-relaxed";
 
 // ------------------------------------------------------------------ the budget
 
-export function BudgetMeter({ spentMicros, budgetMicros }: { spentMicros: number; budgetMicros: number }) {
+export function BudgetMeter({ spentMicros, budgetMicros, compact = false }: { spentMicros: number; budgetMicros: number; compact?: boolean }) {
   const p = { spent_micros: spentMicros, budget_micros: budgetMicros };
   const pct = spendPercent(p);
+  if (compact) {
+    // One line: a small bar and "$0.40 of $1.00 used".
+    return (
+      <div className="flex min-w-0 items-center gap-2" data-testid="budget-meter" title="What this project has spent of its budget">
+        <div role="progressbar" aria-label="Budget used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-[var(--hover)]">
+          <div className={cn("h-full rounded-full", pct >= 90 ? "bg-[var(--danger)]" : "bg-[var(--text-muted)]")} style={{ width: `${pct}%` }} />
+        </div>
+        <p className={cn("min-w-0 truncate text-xs tabular-nums", muted)}>
+          {spentMicros > 0 ? money(spentMicros) : "$0.00"} of {money(budgetMicros)}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="min-w-0" data-testid="budget-meter">
       <div
@@ -296,13 +310,13 @@ export function RowView({ row, output, onRewind, putting }: { row: Row; output: 
   );
 }
 
-// ------------------------------------------------------------------ the summary (built by code)
+/// ------------------------------------------------------------------ the result (built by code)
 
-const TONE: Record<ReturnType<typeof stateTone>, string> = {
-  good: "border-[var(--success)]/40 bg-[var(--success)]/10",
-  bad: "border-[var(--danger-border)] bg-[var(--danger-bg)]",
-  plain: "border-[var(--border)] bg-[var(--hover)]",
-  warn: "border-[var(--warning-border)] bg-[var(--warning-bg)]",
+const CHIP_TONE: Record<"good" | "warn" | "bad" | "plain", string> = {
+  good: "border-[var(--success)]/40 bg-[var(--success)]/10 text-[var(--text)]",
+  warn: "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--text)]",
+  bad: "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--text)]",
+  plain: "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
 };
 
 function Change({ f, onOpen }: { f: ChangedFile; onOpen?: (path: string) => void }) {
@@ -324,12 +338,44 @@ function Change({ f, onOpen }: { f: ChangedFile; onOpen?: (path: string) => void
   );
 }
 
+type Opened = "state" | "files" | "cost" | null;
+
+function Chip({ which, open, onOpen, tone = "plain", icon, children, testId, title }: { which: Exclude<Opened, null>; open: Opened; onOpen: (o: Opened) => void; tone?: keyof typeof CHIP_TONE; icon?: ReactNode; children: ReactNode; testId: string; title?: string }) {
+  const on = open === which;
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-expanded={on}
+      title={title}
+      onClick={() => onOpen(on ? null : which)}
+      className={cn(
+        "inline-flex min-h-[30px] max-w-full items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757]",
+        CHIP_TONE[tone],
+        on && "ring-1 ring-[var(--text-muted)]"
+      )}
+    >
+      {icon}
+      <span className="truncate">{children}</span>
+      {on ? <ChevronDown className="h-3 w-3 shrink-0" aria-hidden /> : <ChevronRight className="h-3 w-3 shrink-0" aria-hidden />}
+    </button>
+  );
+}
+
+/**
+ * What a prompt came to, as a row of small chips built by Promptly from its
+ * own records: how it ended (a green chip only when Promptly's own check
+ * passed or the work landed), the files changed, the cost and, when the AI
+ * started one, the preview. Each opens what is behind it. A real failure,
+ * one that needs the owner, is said in words under the chips.
+ */
 export function SummaryCard({
   turn,
   summary,
   onOpenChange,
   crew,
   dockerOff,
+  onOpenPreview,
 }: {
   turn: Turn;
   summary: TurnSummary;
@@ -338,35 +384,77 @@ export function SummaryCard({
   onOpenChange?: (path: string) => void;
   /** With a crew: each job's record and the cost by model, drawn by the caller. */
   crew?: ReactNode;
+  /** The AI started a preview in this prompt: the way to the Preview pane. */
+  onOpenPreview?: () => void;
 }) {
+  const [open, setOpen] = useState<Opened>(null);
   const [showTail, setShowTail] = useState(summary.state === "check_failed");
   const h = headline(summary);
+  const chip = resultChip(summary);
   const check = summary.check;
   // A prompt stopped while it was paused has a summary with only its state: nothing was asked of the computer.
   const files = summary.files ?? null;
+  const flags = summary.flags ?? [];
+  const filesWord = summary.not_started ? "Nothing was changed" : files === null ? "What changed" : files.length === 0 ? "No files changed" : `${files.length} file${files.length === 1 ? "" : "s"} changed`;
+  const cost = typeof summary.cost_micros === "number" ? (summary.cost_micros > 0 ? money(summary.cost_micros) : "$0.00") : "Cost";
+  const failed = summary.state === "failed" || (summary.state === "check_failed" && !summary.check?.passed);
   return (
-    <section data-testid="summary" data-state={summary.state} aria-label="What was done" className="flex flex-col gap-3">
-      <div className={cn("rounded-card border p-3", TONE[stateTone(summary.state)])}>
-        <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
-          {summary.state === "checked" ? (
-            <Check className="h-4 w-4 text-[var(--success)]" aria-hidden />
-          ) : summary.state === "check_failed" || summary.state === "failed" ? (
-            <AlertTriangle className="h-4 w-4 text-[var(--danger)]" aria-hidden />
-          ) : (
-            <CircleSlash className={cn("h-4 w-4", muted)} aria-hidden />
-          )}
-          {h.title}
-        </p>
+    <section data-testid="summary" data-state={summary.state} aria-label="What was done" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="result-chips">
+        <Chip
+          which="state"
+          open={open}
+          onOpen={setOpen}
+          tone={chip.tone}
+          testId="summary-state"
+          title="Set by Promptly from its own check and records, never from what the AI says."
+          icon={
+            chip.tone === "good" ? (
+              <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden />
+            ) : chip.tone === "bad" ? (
+              <AlertTriangle className="h-3.5 w-3.5 text-[var(--danger)]" aria-hidden />
+            ) : chip.tone === "warn" ? (
+              <AlertTriangle className="h-3.5 w-3.5 text-[var(--warning)]" aria-hidden />
+            ) : (
+              <CircleSlash className={cn("h-3.5 w-3.5", muted)} aria-hidden />
+            )
+          }
+        >
+          {chip.label}
+          {flags.length ? ` · ${flags.length} to look at` : ""}
+        </Chip>
+        <Chip which="files" open={open} onOpen={setOpen} testId="summary-files" icon={<FileDiff className={cn("h-3.5 w-3.5", muted)} aria-hidden />}>
+          {filesWord}
+        </Chip>
+        <Chip which="cost" open={open} onOpen={setOpen} testId="summary-cost">
+          {cost}
+        </Chip>
+        {onOpenPreview && (
+          <button
+            type="button"
+            data-testid="summary-preview"
+            onClick={onOpenPreview}
+            className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 text-xs font-medium text-[#D97757] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757]"
+          >
+            <MonitorPlay className="h-3.5 w-3.5" aria-hidden /> Open preview
+          </button>
+        )}
+      </div>
+
+      {failed && summary.error && <p className="text-sm text-[var(--danger)]">{summary.error}</p>}
+      {(summary.error_code === "docker_unavailable" || summary.error_code === "docker_old") && dockerOff}
+
+      <div hidden={open !== "state"} data-testid="summary-detail" className="rounded-card border border-[var(--border)] p-3">
+        <p className="text-sm font-medium text-[var(--text)]">{h.title}</p>
         <p className="mt-1 text-sm text-[var(--text)]">{h.body}</p>
-        {summary.error && <p className="mt-1 text-sm text-[var(--text)]">{summary.error}</p>}
+        {summary.error && !failed && <p className="mt-1 text-sm text-[var(--text)]">{summary.error}</p>}
         {summary.error && summary.error_detail && (
           <details className="mt-1.5 text-xs" data-testid="error-detail">
-            <summary className="cursor-pointer font-medium text-[var(--accent-text,var(--accent))] hover:underline">Details</summary>
+            <summary className="cursor-pointer font-medium text-[#D97757] hover:underline">Details</summary>
             <p className={cn("mt-1", muted)}>What the computer said, word for word:</p>
             <pre className={cn(mono, "mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg)] p-2 text-[var(--text)]")}>{summary.error_detail}</pre>
           </details>
         )}
-        {(summary.error_code === "docker_unavailable" || summary.error_code === "docker_old") && dockerOff}
         {check && check.ran > 0 && (
           <div className="mt-2 text-xs text-[var(--text)]">
             <p>
@@ -392,7 +480,7 @@ export function SummaryCard({
             )}
             {check.passed && !check.after_last_change && <p className="mt-1">The folder changed after the check ran, so this pass doesn't count.</p>}
             {check.tail && (
-              <button type="button" onClick={() => setShowTail(!showTail)} className="mt-1 font-medium text-[var(--accent-text,var(--accent))] hover:underline">
+              <button type="button" onClick={() => setShowTail(!showTail)} className="mt-1 font-medium text-[#D97757] hover:underline">
                 {showTail ? "Hide the check's output" : "Show the check's output"}
               </button>
             )}
@@ -403,7 +491,7 @@ export function SummaryCard({
             {check.tail}
           </pre>
         )}
-        {(summary.flags ?? []).map((f) => (
+        {flags.map((f) => (
           <p key={f.code} className="mt-2 flex items-start gap-1.5 text-xs text-[var(--text)]">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" aria-hidden />
             {f.code === "changed_check_files"
@@ -415,20 +503,8 @@ export function SummaryCard({
         ))}
       </div>
 
-      {crew && (
-        // With a crew: each job's record and the cost by model, a tap away. The crew panel has the jobs while they run.
-        <details data-testid="summary-crew" className="group">
-          <summary className="cursor-pointer list-none rounded-lg px-1 py-1 text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline">
-            {`Each job and what it cost (${(summary.jobs ?? []).length} job${(summary.jobs ?? []).length === 1 ? "" : "s"})`}
-          </summary>
-          <div className="mt-2 flex flex-col gap-3">{crew}</div>
-        </details>
-      )}
-
-      <div className={cn(card, "overflow-hidden")} data-testid="changes">
-        <p className="px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          {summary.not_started ? "Nothing was changed" : files === null ? "What changed" : files.length === 0 ? "No files were changed" : `${files.length} file${files.length === 1 ? "" : "s"} changed`}
-        </p>
+      <div hidden={open !== "files"} className="overflow-hidden rounded-card border border-[var(--border)]" data-testid="changes">
+        <p className={cn("px-3 pt-2.5 text-xs font-medium", muted)}>{filesWord}</p>
         {summary.not_started ? (
           <p className={cn("px-3 pb-3 pt-1 text-sm", muted)} data-testid="not-started">
             {summary.not_started === "sandbox"
@@ -439,6 +515,8 @@ export function SummaryCard({
           <p className={cn("px-3 pb-3 pt-1 text-sm", muted)}>
             {summary.files === null ? "The computer was away when this ended, so what changed isn't known here." : "This was stopped while it was paused, so what it had changed by then wasn't listed. The History tab's rewind still takes it back."}
           </p>
+        ) : files.length === 0 ? (
+          <p className={cn("px-3 pb-3 pt-1 text-sm", muted)}>Nothing in the folder was changed.</p>
         ) : (
           <ul className="py-1">
             {files.map((f) => (
@@ -446,20 +524,20 @@ export function SummaryCard({
             ))}
           </ul>
         )}
-        <p className={cn("border-t border-[var(--border)] px-3 py-2 text-xs", muted)}>
+      </div>
+
+      <div hidden={open !== "cost"} className={cn("flex-col gap-3 rounded-card border border-[var(--border)] p-3", open === "cost" && "flex")} data-testid="summary-cost-detail">
+        <p className={cn("text-xs", muted)}>
           {tally(summary, turn)}
           {(summary.over_hold_micros ?? 0) > 0 && ` · replies ran ${money(summary.over_hold_micros ?? 0)} past what was set aside for them (counted in the cost)`}
         </p>
+        {crew && (
+          // With a crew: each job's record and the cost by model.
+          <div data-testid="summary-crew" className="flex flex-col gap-3">
+            {crew}
+          </div>
+        )}
       </div>
-
-      {summary.words && (
-        <div data-testid="closing-words">
-          <p className={cn("mb-1 text-xs font-semibold uppercase tracking-wide", muted)}>
-            {summary.jobs ? "What the orchestrator said (its own words, not checked)" : "What the AI said (its own words, not checked)"}
-          </p>
-          <Words text={summary.words} />
-        </div>
-      )}
     </section>
   );
 }
@@ -484,6 +562,7 @@ export const TurnView = memo(function TurnView({
   onRaise,
   onOpenChange,
   crewStatus,
+  jobCount = 0,
   summaryCrew,
   asks = [],
   answering,
@@ -502,10 +581,12 @@ export const TurnView = memo(function TurnView({
   dockerOff?: ReactNode;
   /** Rewind from one of the owner's messages: the prompt itself, or one sent while it worked (``steer``). */
   onRewind?: (what: { text: string; attachments: Attached[]; steer: boolean }) => void;
-  /** Start with every "N steps" line open (the step-by-step log in full). */
+  /** Start with the activity line open (the step-by-step log in full). */
   openSteps?: boolean;
-  /** With a crew: one slim line saying what the crew is doing (the jobs themselves are in the crew panel). */
+  /** With a crew: what the crew is doing, for the live activity line (the jobs themselves are in the crew panel). */
   crewStatus?: ReactNode;
+  /** With a crew: how many jobs this prompt had. */
+  jobCount?: number;
   /** The decisions asked of the owner (the conversation's; a card is drawn where each was asked). */
   asks?: Ask[];
   answering?: boolean;
@@ -539,11 +620,20 @@ export const TurnView = memo(function TurnView({
   const pauseNote = turn.status === "paused" && all.length && all[all.length - 1].note === `paused_${turn.pause_reason}` ? all[all.length - 1] : null;
   const rows = pauseNote ? all.slice(0, -1) : all;
   const title = turn.status === "paused" ? pausedTitle(turn.pause_reason) : null;
-  // Its closing words are shown under the summary, not twice.
+  // Its closing words are the reply, shown under the activity line, not twice.
   const shown = ended && turn.summary?.words ? rows.filter((r, i) => !(r.kind === "words" && i === rows.map((x) => x.kind).lastIndexOf("words") && r.text === turn.summary?.words)) : rows;
   // A message can be rewound from when there is a saved point to go back to (or the work is still going: it is stopped first).
   const canRewind = !!onRewind && !turn.rewound && (turn.has_checkpoint || !ended);
   const rewindRow = canRewind ? (row: Row) => onRewind?.({ text: row.text, attachments: row.attachments ?? [], steer: true }) : undefined;
+  // What stands on its own in the conversation: the owner's messages and the decisions asked. The rest (the
+  // steps and what the AI said along the way) is behind the one activity line.
+  // Once it has ended, the reply is the AI's closing words (the summary's, or else the last it wrote).
+  const lastWords = ended && !turn.summary?.words ? shown.map((r) => r.kind).lastIndexOf("words") : -1;
+  const reply = ended ? (turn.summary?.words ?? (lastWords >= 0 ? shown[lastWords].text : null)) : null;
+  const stands = (r: Row) => r.kind === "message" || r.kind === "asked" || r.note === "putting";
+  const standing = shown.filter(stands);
+  const inside = shown.filter((r, i) => !stands(r) && i !== lastWords);
+  const previewed = shown.some((r) => r.kind === "preview");
   return (
     <article data-testid="turn" data-status={turn.status} className={cn("flex flex-col gap-3", turn.rewound && "opacity-50")} aria-label={`Prompt ${turn.seq}`}>
       <OwnMessage steer={false} onRewind={canRewind ? () => onRewind?.({ text: turn.prompt, attachments: turn.attachments ?? [], steer: false }) : undefined} testId="own-prompt">
@@ -555,41 +645,55 @@ export const TurnView = memo(function TurnView({
           <Undo2 className="h-3.5 w-3.5" aria-hidden /> Taken back by a rewind. The folder no longer has this work; it is kept here to read.
         </p>
       )}
-      {parts(shown).map((part) =>
-        part.kind === "steps" ? (
-          // The step-by-step log: one line that opens, so the conversation stays a conversation.
-          <StepsGroup key={part.key} rows={part.rows} live={running} startOpen={openSteps}>
-            {(row) => <RowView key={row.key} row={row} output={row.requestId ? output[row.requestId] : undefined} />}
-          </StepsGroup>
-        ) : part.row.kind === "asked" ? (
-          <div key={part.row.key} className="flex flex-col gap-2" data-testid="asked">
-            {(part.row.asks ?? []).map((id) => {
+      {(inside.length > 0 || running) && (
+        <ActivityLine
+          rows={inside}
+          live={running}
+          online={online}
+          since={turn.created_at}
+          summary={ended ? workedWords(turn, inside, jobCount) : null}
+          crew={running ? crewStatus : undefined}
+          startOpen={openSteps}
+          whileClosed={(() => {
+            const going = running ? [...inside].reverse().find((r) => r.kind === "command" && r.state === "running") : undefined;
+            return going ? <RowView row={going} output={going.requestId ? output[going.requestId] : undefined} /> : null;
+          })()}
+          stop={
+            running ? (
+              <Button size="sm" variant="ghost" onClick={onStop} disabled={busy} leftIcon={<Square className="h-3 w-3" />} data-testid="turn-stop">
+                Stop
+              </Button>
+            ) : undefined
+          }
+        >
+          {parts(inside).map((part) =>
+            part.kind === "steps" ? (
+              // The step-by-step log: one line that opens.
+              <StepsGroup key={part.key} rows={part.rows} live={running} startOpen={openSteps}>
+                {(row) => <RowView key={row.key} row={row} output={row.requestId ? output[row.requestId] : undefined} />}
+              </StepsGroup>
+            ) : part.row.kind === "preview" ? (
+              <PreviewLine key={part.row.key} text={part.row.text} onOpen={turn.rewound ? undefined : onOpenPreview} />
+            ) : (
+              <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} putting={putting} />
+            )
+          )}
+        </ActivityLine>
+      )}
+      {standing.map((row) =>
+        row.kind === "asked" ? (
+          <div key={row.key} className="flex flex-col gap-2" data-testid="asked">
+            {(row.asks ?? []).map((id) => {
               const ask = asks.find((a) => a.id === id);
               return ask ? <DecisionCard key={id} ask={ask} busy={answering} onAnswer={(a) => onAnswer?.(a)} /> : null;
             })}
           </div>
-        ) : part.row.kind === "preview" ? (
-          <PreviewLine key={part.row.key} text={part.row.text} onOpen={turn.rewound ? undefined : onOpenPreview} />
         ) : (
-          <RowView key={part.row.key} row={part.row} output={part.row.requestId ? output[part.row.requestId] : undefined} onRewind={rewindRow} putting={putting} />
+          <RowView key={row.key} row={row} output={undefined} onRewind={rewindRow} putting={putting} />
         )
       )}
       {running && writing && <Words text={writing} />}
-      {!ended && crewStatus}
-
-      {running && (
-        <div className="flex flex-col gap-2">
-          {!online && <Away name={computerName} working since={awaySince} />}
-          <div className="flex items-center gap-3">
-            <span className={cn("flex items-center gap-2 text-sm", muted)} role="status">
-              <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" aria-hidden /> {online ? "Working…" : "Waiting for your computer…"}
-            </span>
-            <Button size="sm" onClick={onStop} disabled={busy} leftIcon={<Square className="h-3 w-3" />}>
-              Stop
-            </Button>
-          </div>
-        </div>
-      )}
+      {running && !online && <Away name={computerName} working since={awaySince} />}
 
       {turn.status === "paused" && turn.pause_reason === "budget" && gate && !turn.rewound && (
         <BudgetGate gate={gate} budgetMicros={budgetMicros} spentMicros={spentMicros} busy={busy} error={error} onRaise={(m) => onRaise(gate, m)} onStop={onStop} />
@@ -626,7 +730,21 @@ export const TurnView = memo(function TurnView({
         </div>
       )}
 
-      {ended && turn.summary && <SummaryCard turn={turn} summary={turn.summary} onOpenChange={turn.rewound ? undefined : onOpenChange} crew={summaryCrew} dockerOff={turn.rewound ? undefined : dockerOff} />}
+      {reply && (
+        <div data-testid="closing-words" title={turn.summary?.jobs ? "The orchestrator's own words: Promptly didn't check them. The chips below are Promptly's." : "The AI's own words: Promptly didn't check them. The chips below are Promptly's."}>
+          <Words text={reply} />
+        </div>
+      )}
+      {ended && turn.summary && (
+        <SummaryCard
+          turn={turn}
+          summary={turn.summary}
+          onOpenChange={turn.rewound ? undefined : onOpenChange}
+          crew={summaryCrew}
+          dockerOff={turn.rewound ? undefined : dockerOff}
+          onOpenPreview={previewed && !turn.rewound ? onOpenPreview : undefined}
+        />
+      )}
       {turn.status === "failed" && !turn.rewound && (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="primary" onClick={onCarryOn} loading={busy} disabled={!online}>
@@ -810,7 +928,7 @@ export function MemoryPanel({ memory, onStrike }: { memory: Memory; onStrike: (i
         the list of what is still to do.
       </p>
       <div>
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Still to do</p>
+        <p className="mb-1 text-xs font-medium text-[var(--text-muted)]">Still to do</p>
         {open.length === 0 ? (
           <p className={cn("text-sm", muted)}>Nothing is listed.</p>
         ) : (
@@ -822,7 +940,7 @@ export function MemoryPanel({ memory, onStrike }: { memory: Memory; onStrike: (i
         )}
       </div>
       <div>
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Decisions</p>
+        <p className="mb-1 text-xs font-medium text-[var(--text-muted)]">Decisions</p>
         {memory.decisions.length === 0 ? (
           <p className={cn("text-sm", muted)}>None recorded yet.</p>
         ) : (

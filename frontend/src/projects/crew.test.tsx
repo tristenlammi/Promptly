@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { Agent, CrewInfo, CrewMember, CrewModel, Job, Judged, Step, SummaryJob } from "@/api/projects";
 
 import { AgentCard, AgentView, CostByModel, CrewColumn, CrewPicker, CrewPrompt, draftFrom, JobLines, membersFrom, ModelChip, SummaryJobs } from "./crew";
-import { agentNow, agentOf, costRows, crewLine, crewProblem, goodAtIdea, jobEvidence, jobRouteWords, jobStateWord, modelColour, scoreWords, shortModel, toolsWords } from "./crewWords";
+import { CrewMap, CrewPanel, mapMembers, memberWork, type MapMember } from "./crewPanel";
+import { agentNow, agentOf, costRows, crewCounts, crewLine, crewProblem, foldedWords, goodAtIdea, jobFolds, jobEvidence, jobRouteWords, jobStateWord, modelColour, scoreWords, shortModel, toolsWords } from "./crewWords";
 import { EMPTY, NO_AGENT, reduce, reduceAgent } from "./stream";
 import { SummaryCard } from "./work";
 import { activity, headline, tally } from "./workWords";
@@ -149,7 +150,7 @@ describe("the crew column", () => {
 
   it("says what a crew is when there is none, and never sets one up by itself", () => {
     expect(words(<CrewColumn jobs={[]} agents={[]} hasCrew={false} onSetUp={noop} />)).toMatch(/works with one model.*Set up a crew|Set up a crew.*works with one model/);
-    expect(words(<CrewPrompt onSetUp={noop} onDismiss={noop} />)).toMatch(/Put a crew on this project\..*Set up a crew Not now/);
+    expect(words(<CrewPrompt onSetUp={noop} onDismiss={noop} />)).toMatch(/Put a crew on this project\..*Simple setup Advanced: the crew map Not now/);
   });
 });
 
@@ -170,7 +171,7 @@ describe("choosing the crew", () => {
     expect(crewProblem([m("orchestrator", "a")])).toMatch(/at least one model the builder role/);
     expect(crewProblem([m("orchestrator", "a"), m("orchestrator", "b"), m("builder", "a")])).toMatch(/Only one model can be the orchestrator/);
     expect(crewProblem([m("orchestrator", "a"), m("builder", "a"), m("builder", "b")])).toBeNull();
-    expect(crewLine([m("orchestrator", "a"), m("builder", "a"), m("builder", "b"), m("scout", "b")], (x) => x.model_id.toUpperCase())).toBe("A orchestrates · 2 builders · 1 scout");
+    expect(crewLine([m("orchestrator", "a"), m("builder", "a"), m("builder", "b"), m("scout", "b")], (x) => x.model_id.toUpperCase())).toBe("A leads · 2 builders · 1 scout");
   });
 
   it("the picker shows each model's tool use, price, context and the owner's own runs, and a suggestion is only a suggestion", () => {
@@ -266,9 +267,11 @@ describe("the summary of a prompt a crew worked on", () => {
     expect(tally({ state: "not_checked", jobs: [sj()], tokens: { input: 900, output: 100 }, cost_micros: 31_000 }, { model: null })).toBe("1 job · 1,000 tokens · $0.03");
     const turn = { id: "t1", thread_id: "th", seq: 1, prompt: "x", status: "done" as const, pause_reason: null, model: null, check_command: null, has_checkpoint: true, rewound: false, summary: null, created_at: null, finished_at: null };
     const text = words(<SummaryCard turn={turn} summary={{ state: "not_checked", jobs: [sj()], files: [], words: "Both jobs are in." }} crew={<SummaryJobs jobs={[sj()]} />} />);
+    // The state is a chip; the jobs are behind the cost chip. The closing words are drawn by the prompt, above the chips.
+    expect(text).toMatch(/^Landed · not checked No files changed Cost /);
     expect(text).toMatch(/1 of 1 job landed/);
-    expect(text).toMatch(/What the orchestrator said \(its own words, not checked\) Both jobs are in\./);
-    expect(text.indexOf("Each job, from Promptly's records")).toBeLessThan(text.indexOf("What the orchestrator said"));
+    expect(text).toContain("Each job, from Promptly's records");
+    expect(text).not.toContain("Both jobs are in.");
   });
 });
 
@@ -404,5 +407,62 @@ describe("what each member is good at", () => {
     expect(html).toContain('placeholder="For example: backend code, cheap bulk work"');
     expect(html).not.toContain('value="backend code, cheap bulk work"');
     expect(words(<CrewPicker info={info} busy={false} error={null} onSave={noop} onCancel={noop} />)).toMatch(/Use “backend code, cheap bulk work”/);
+  });
+});
+
+describe("the Crew tab: a map, then one row per job", () => {
+  const panel = (jobs: Job[], agents: Agent[], members: MapMember[] = []) => (
+    <CrewPanel projectId="p" jobs={jobs} agents={agents} hasCrew members={members} open={null} onOpen={noop} onSetUp={noop} onTellOrchestrator={noop} />
+  );
+  it("shows each job on two lines: its title, then model · outcome · cost, and the reason it went where", () => {
+    const jobs = [job(), job({ id: "j2", n: 2, title: "Write the page copy", state: "landed", check: { passed: true }, files_changed: [], pick_why: "creative writing" })];
+    const agents = [agent(), agent({ id: "a2", job_id: "j2", state: "done", cost_micros: 90_000, model: { provider_id: "p", model_id: "google/gemini-3-pro" } })];
+    const text = words(panel(jobs, agents));
+    expect(text).toMatch(/^Crew · 1 working · 1 landed/);
+    expect(text).toMatch(/Add the login form deepseek-chat · Editing src\/login\.tsx · under \$0\.01/);
+    expect(text).toMatch(/Write the page copy gemini-3-pro · landed · check passed · \$0\.09 → gemini-3-pro · creative writing/);
+    expect(text).not.toMatch(/STATES ARE SET/i);
+    const html = draw(panel(jobs, agents));
+    expect(html.match(/data-testid="job-line"/g)).toHaveLength(2);
+    // The tick is Promptly's: its meaning is on the icon itself.
+    expect(html).toMatch(/data-testid="job-icon" data-state="landed" title="Landed: Promptly ran its check itself and put the work in your folder\."/);
+  });
+
+  it("folds jobs that were replaced or stopped before they did anything into one quiet line", () => {
+    const jobs = [
+      job({ id: "j1", n: 1, title: "Post it", state: "stopped", stopped_by: "orchestrator" }),
+      job({ id: "j2", n: 2, title: "Post it", state: "stopped", stopped_by: "orchestrator", replaces: 1 }),
+      job({ id: "j3", n: 3, title: "Post it", state: "running", replaces: 2 }),
+    ];
+    const agents = [agent({ id: "a1", job_id: "j1", state: "stopped", cost_micros: 40_000 }), agent({ id: "a2", job_id: "j2", state: "stopped", cost_micros: 50_000 }), agent({ id: "a3", job_id: "j3" })];
+    expect(jobFolds(jobs[0], jobs)).toBe(true);
+    expect(jobFolds(jobs[2], jobs)).toBe(false);
+    // A job the owner stopped, or one that changed files, doesn't fold.
+    expect(jobFolds(job({ state: "stopped", stopped_by: "owner" }), [])).toBe(false);
+    expect(jobFolds(job({ state: "stopped", stopped_by: "orchestrator", files_changed: [{ path: "a", change: "modified" }] }), [])).toBe(false);
+    const html = draw(panel(jobs, agents));
+    expect(html.match(/data-testid="job-line"/g)).toHaveLength(1);
+    expect(words(panel(jobs, agents))).toContain("2 earlier tries, replaced · $0.09");
+    expect(foldedWords([jobs[0]], agents)).toBe("1 earlier try, replaced · $0.04");
+    expect(crewCounts(jobs, agents)).toBe("1 working");
+  });
+
+  it("draws the crew as a tree: the lead on top, members under it, a node lit while its model works", () => {
+    const members = mapMembers(
+      [
+        { role: "orchestrator", fallback: false, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "" },
+        { role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", note: "", good_at: "backend code" },
+        { role: "scout", fallback: false, provider_id: "p", model_id: "google/gemini-pro", note: "" },
+      ],
+      (m) => shortModel(m.model_id)
+    );
+    const html = draw(<CrewMap members={members} jobs={[job()]} agents={[agent()]} onOpenJob={noop} />);
+    expect(html.match(/data-testid="map-node"/g)).toHaveLength(3);
+    expect(html).toMatch(/data-role="builder" data-busy="yes"/);
+    expect(html).toMatch(/data-role="scout" data-busy="no"/);
+    const text = words(<CrewMap members={members} jobs={[job()]} agents={[agent()]} onOpenJob={noop} />);
+    expect(text).toMatch(/deepseek-chat Builder · backend code Job 1: Add the login form under \$0\.01 spent|deepseek-chat Builder · backend code Job 1: Add the login form \$0\.00 spent/);
+    expect(text).toContain("No job yet");
+    expect(memberWork(members[1], [job()], [agent()]).busy).toBe(true);
   });
 });

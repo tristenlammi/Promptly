@@ -44,6 +44,9 @@ const LEAD = "e2e-mock-tools";
 const A = "e2e-mock-builder-a";
 /** Open every "N steps" line of a request, so the step-by-step log can be read. */
 async function openSteps(turn: import("@playwright/test").Locator): Promise<void> {
+  // The work of a request is one quiet line first; the groups of steps are inside it.
+  const line = turn.locator('[data-testid="activity-toggle"][aria-expanded="false"]');
+  if (await line.count()) await line.first().click();
   for (let i = 0; i < 12; i++) {
     const closed = turn.locator('[data-testid="steps-toggle"][aria-expanded="false"]');
     if ((await closed.count()) === 0) return;
@@ -140,7 +143,8 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     // ---- A. The owner writes while a job runs: the orchestrator passes it on as a note, and the job is not restarted.
     await dana.locator("#proj-prompt").fill("projnote: write a greeting");
     await dana.getByRole("button", { name: "Send", exact: true }).click();
-    const cards = dana.getByTestId("crew-column").getByTestId("agent-card");
+    // One row per job in the Crew tab: its title, then "model · what it is doing · cost".
+    const cards = dana.getByTestId("crew-column").getByTestId("job-line");
     await expect(cards).toHaveCount(1, { timeout: 30_000 });
     await expect(cards.first().getByTestId("agent-now")).toContainText("Running npm run slow", { timeout: 30_000 });
     await dana.locator("#proj-prompt").fill("Write it in capitals, please.");
@@ -149,17 +153,18 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     await expect(turn.getByTestId("sent-message")).toContainText("Write it in capitals, please.");
     await expect(turn.getByTestId("sent-message")).toContainText("read by the AI", { timeout: 30_000 });
     // In the orchestrator's own log: a note passed on, not a job stopped and started again.
-    await expect.poll(async () => pc.asked.length > 0 && (await turn.locator('[data-testid="steps-toggle"]').count()), { timeout: 30_000 }).toBeGreaterThan(1);
+    await openSteps(turn);
+    await expect.poll(async () => pc.asked.length > 0 && (await turn.locator('[data-testid="steps-toggle"]').count()), { timeout: 30_000 }).toBeGreaterThan(0);
     await openSteps(turn);
     await expect(turn).toContainText("Passed a note to job 1", { timeout: 30_000 });
     await expect(turn).not.toContainText("Stopped job 1");
     await expect(cards).toHaveCount(1);
     await shot(dana, "01-note-passed-on");
 
-    // On the agent's page: the note, marked as the orchestrator's, in its timeline.
+    // The job's detail, in the panel: the note, marked as the orchestrator's, in its agent's timeline.
     await cards.first().click();
-    await expect(dana).toHaveURL(/\/projects\/p\/[0-9a-f-]+\/agent\/[0-9a-f-]+/);
-    const view = dana.getByTestId("agent-view");
+    await expect(dana.getByTestId("job-detail")).toBeVisible();
+    const view = dana.getByTestId("crew-column").getByTestId("agent-view");
     const note = view.getByTestId("sent-message").filter({ hasText: "The owner says: write it in capitals." });
     await expect(note).toContainText("A note from the orchestrator", { timeout: 30_000 });
     await expect(note).toHaveAttribute("data-from", "orchestrator_note");
@@ -181,10 +186,10 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     await expect(note).toContainText("read by the agent");
     await expect(mine).toContainText("read by the agent");
     await shot(dana, "03-agent-over");
-    // "Tell the orchestrator instead" leads to the project's own box.
+    // "Tell the orchestrator instead" puts it in the project's own box.
     await view.getByTestId("tell-orchestrator").click();
-    await expect(dana).toHaveURL(new RegExp(`/projects/p/${projectId}$`));
     await expect(dana.locator("#proj-prompt")).toHaveValue(/About job 1 \(Write the greeting\)/);
+    await dana.getByTestId("job-back").click();
     const first = dana.getByTestId("turn").first();
     await expect(first).toHaveAttribute("data-status", "done", { timeout: 60_000 });
     // The orchestrator was told that the owner wrote to the agent (one job, one agent, never restarted).
@@ -237,6 +242,7 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     expect(pc.asked.some((m) => m.op === "fs.write" && m.args?.path === "docs/notes.md" && m.args?.text === "# Notes\n\nShip on Friday.\n")).toBe(true);
     expect(pc.files["docs/notes.md"]).toBe("# Notes\n\nShip on Friday.\n");
     await expect(second.getByTestId("changes")).toContainText("docs/notes.md");
+    await openSteps(second);
     await expect(second).toContainText("Put notes.md in the project at docs/notes.md.");
     await shot(dana, "05-attachments-sent");
     // Someone who isn't an admin has none of it.

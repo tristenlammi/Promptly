@@ -271,11 +271,15 @@ describe("a conversation that is just the conversation", () => {
     // A line written by code on its own stays a line; the tool steps between two replies are one group.
     expect(split.map((p) => (p.kind === "steps" ? `steps:${p.rows.length}` : p.row.kind))).toEqual(["note", "words", "steps:3", "words"]);
     expect(stepsLine(split[2].kind === "steps" ? split[2].rows : [])).toBe("3 steps · 1 look, 1 change, 1 command, 1 didn't work");
+    // Closed, the whole of the work is one quiet line; opened, the groups of steps are in it, each a line that opens.
     const closed = draw(view());
-    expect(closed.match(/data-testid="steps-group"/g)).toHaveLength(1);
+    expect(closed.match(/data-testid="activity-toggle"/g)).toHaveLength(1);
+    expect(closed).not.toContain('data-testid="steps-group"');
     expect(closed).not.toContain('data-testid="step"');
     expect(text(closed)).not.toContain("Read index.html");
     const el = mount(view());
+    click(one(el, "activity-toggle"));
+    expect(all(el, "steps-group")).toHaveLength(1);
     click(one(el, "steps-toggle"));
     expect(all(el, "step")).toHaveLength(3);
     expect(el.textContent).toContain("Read index.html");
@@ -285,7 +289,8 @@ describe("a conversation that is just the conversation", () => {
   });
 
   it("draws the AI's words as markdown, and never as HTML of the model's making", () => {
-    const html = draw(view());
+    // What the AI said along the way is in the opened activity line.
+    const html = draw(view({ openSteps: true }));
     expect(html).toContain("<strong>Home</strong>");
     expect(html).toContain("<code>index.html</code>");
     expect(html).not.toContain("**Home**");

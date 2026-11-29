@@ -417,3 +417,68 @@ export function pausedWords(turn: Pick<Turn, "status" | "pause_reason">): string
       return "This is paused.";
   }
 }
+
+// ------------------------------------------------------------------ one prompt, quietly
+
+/** The result's state chip: a few words and how it looks. Red only for what needs the owner. */
+export function resultChip(s: Pick<TurnSummary, "state" | "check" | "jobs">): { label: string; tone: "good" | "warn" | "bad" | "plain" } {
+  const ran = !!s.check && (s.check.ran ?? 0) > 0;
+  if (s.jobs && s.jobs.length) {
+    const builders = s.jobs.filter((j) => j.role === "builder");
+    const landed = builders.filter((j) => j.state === "landed").length;
+    const failed = s.jobs.filter((j) => j.state === "failed").length;
+    if (builders.length === 0) return { label: failed ? `${failed} job${failed === 1 ? "" : "s"} didn't finish` : "Reported back", tone: failed ? "bad" : "plain" };
+    const check = s.state === "checked" ? " · check passed" : s.state === "check_failed" && ran && !s.check?.passed ? " · check didn't pass" : "";
+    const label = `${landed} of ${builders.length} job${builders.length === 1 ? "" : "s"} landed${check}`;
+    if (s.state === "check_failed" && !s.check?.passed) return { label, tone: "bad" };
+    if (landed === builders.length) return { label: landed === 1 && builders.length === 1 ? `Landed${check || (ran ? "" : " · not checked")}` : label, tone: s.state === "checked" || landed > 0 ? "good" : "plain" };
+    return { label, tone: landed === 0 && failed ? "bad" : "warn" };
+  }
+  switch (s.state) {
+    case "checked":
+      return { label: "Check passed", tone: "good" };
+    case "check_failed":
+      return s.check?.passed ? { label: "Not checked: changed after the check", tone: "warn" } : { label: "Check didn't pass", tone: "bad" };
+    case "not_checked":
+      return { label: "Not checked", tone: "plain" };
+    case "stopped":
+      return { label: "Stopped", tone: "plain" };
+    default:
+      return { label: "Didn't finish", tone: "bad" };
+  }
+}
+
+/** "9 min", "40 s", "1 h 5 min". */
+export function durationWords(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+/** "2:13" for a clock that is running. */
+export function clockWords(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(mm).padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
+}
+
+/** The steps among a prompt's rows (not the words, notes, messages, decisions or preview lines). */
+export function stepCount(rows: Row[]): number {
+  return rows.filter((r) => r.kind === "tool" || r.kind === "command").length;
+}
+
+/** The quiet activity line of a prompt that has ended: "Worked for 9 min · 5 jobs · 14 steps". */
+export function workedWords(turn: Pick<Turn, "created_at" | "finished_at">, rows: Row[], jobs: number): string {
+  const bits: string[] = [];
+  const a = turn.created_at ? Date.parse(turn.created_at) : NaN;
+  const b = turn.finished_at ? Date.parse(turn.finished_at) : NaN;
+  bits.push(Number.isFinite(a) && Number.isFinite(b) ? `Worked for ${durationWords(b - a)}` : "What it did");
+  if (jobs) bits.push(`${jobs} job${jobs === 1 ? "" : "s"}`);
+  const n = stepCount(rows);
+  bits.push(`${n} step${n === 1 ? "" : "s"}`);
+  return bits.join(" · ");
+}

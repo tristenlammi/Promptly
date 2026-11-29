@@ -290,7 +290,8 @@ test("a Docker project: the offer and its trade-off, services, a picture put in 
     expect(pc.asked.some((m) => m.op === "fs.write" && m.args?.path === "assets/logo.png")).toBe(false);
     // On the page: the chip says where it was put, the log says it was, and it is one of this request's changes.
     await expect(second.getByTestId("sent-attachment").filter({ hasText: "logo.png" })).toContainText("put in the project at assets/logo.png");
-    // (The step-by-step log is folded into one "N steps" line: open it to read it.)
+    // (The work is folded into one quiet line, and its steps into "N steps" lines: open them to read it.)
+    await second.getByTestId("activity-toggle").click();
     for (let i = 0; i < 12; i++) {
       const closed = second.locator('[data-testid="steps-toggle"][aria-expanded="false"]');
       if ((await closed.count()) === 0) break;
@@ -310,6 +311,7 @@ test("a Docker project: the offer and its trade-off, services, a picture put in 
     const broke = third.getByTestId("summary");
     await expect(broke).toHaveAttribute("data-state", "failed");
     await expect(broke).toContainText("Docker"); // the server's own plain sentence
+    await broke.getByTestId("summary-state").click();
     await broke.getByTestId("error-detail").locator("summary").click();
     await expect(broke.getByTestId("error-detail")).toContainText(`Docker isn't available on this computer's sandbox engine: ${WHY_NOT}.`);
     await expect(broke.getByTestId("not-started")).toContainText("The sandbox never started, so nothing was run and nothing in the folder was touched.");

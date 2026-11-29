@@ -278,3 +278,33 @@ describe("a preview the AI started, in the conversation", () => {
     expect(stopped.map((r) => r.kind)).toEqual(["tool"]);
   });
 });
+
+describe("the preview's bar at any width", () => {
+  const RUNNING: PreviewState = { computer_online: true, ports: [], preview: APP };
+  it("keeps every button, with words when there is room and icons with names when there isn't", () => {
+    const wide = draw(view(RUNNING, { narrow: false, onWiden: noop, services: <span>svc</span> }));
+    expect(wide).toContain('data-narrow="no"');
+    expect(words(view(RUNNING, { narrow: false, services: <span>svc</span> }))).toMatch(/Services.*Stop/);
+    const narrow = draw(view(RUNNING, { narrow: true, onWiden: noop, services: <span>svc</span> }));
+    expect(narrow).toContain('data-narrow="yes"');
+    // Stop and Services are still there, named for a screen reader and on hover; only their words go.
+    expect(narrow).toMatch(/data-testid="preview-stop"/);
+    expect(narrow).toMatch(/aria-label="Stop the preview"/);
+    expect(narrow).toMatch(/aria-label="Services"/);
+    expect(narrow).toMatch(/data-testid="preview-widen"/);
+    expect(narrow).toMatch(/data-testid="preview-open"/);
+    // The path box gives way first: it may shrink to nothing, the buttons never do.
+    expect(narrow).toMatch(/data-testid="preview-path"[^>]*class="[^"]*min-w-0 flex-1/);
+  });
+
+  it("says that hiding the preview doesn't stop the app, and that Stop does", () => {
+    const text = words(view(RUNNING));
+    expect(text).toContain("Switching to another tab only hides the preview: the app keeps running in the sandbox. Stop ends it.");
+  });
+
+  it("widens to nearly the whole width and back", () => {
+    expect(draw(view(RUNNING, { onWiden: noop, widened: false }))).toMatch(/aria-label="Widen the preview"/);
+    expect(draw(view(RUNNING, { onWiden: noop, widened: true }))).toMatch(/aria-pressed="true"[^>]*aria-label="Back to the panel&#x27;s width"/);
+    expect(draw(view(RUNNING))).not.toContain("preview-widen");
+  });
+});

@@ -7,7 +7,7 @@ import type { Agent, Job } from "@/api/projects";
 import { cn } from "@/utils/cn";
 
 import { agentBusy } from "./crewWords";
-import { stepsLine, type Row } from "./workWords";
+import { clockWords, stepsLine, type Row } from "./workWords";
 
 /**
  * The small pieces that keep the conversation a conversation: the AI's words
@@ -152,6 +152,88 @@ export function StepsGroup({ rows, live, startOpen = false, children }: { rows: 
   );
 }
 
+/** Seconds since ``since``, counting while ``live`` (only this line is drawn again each second). */
+function useClock(since: string | null | undefined, live: boolean): string | null {
+  const start = since ? Date.parse(since) : NaN;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [live]);
+  return live && Number.isFinite(start) ? clockWords(now - start) : null;
+}
+
+/**
+ * A prompt's work as ONE quiet line that opens to every step and what the
+ * AI said along the way. While it works the line is live: what is being done
+ * right now, the crew's state and the time so far, with Stop beside it.
+ */
+export function ActivityLine({
+  rows,
+  live,
+  online = true,
+  since,
+  summary,
+  crew,
+  stop,
+  startOpen = false,
+  whileClosed,
+  children,
+}: {
+  /** Shown under the line while it is closed: a command that is running, with its output as it comes. */
+  whileClosed?: React.ReactNode;
+  rows: Row[];
+  live: boolean;
+  online?: boolean;
+  since?: string | null;
+  /** Once it has ended: "Worked for 9 min · 5 jobs · 14 steps". */
+  summary: string | null;
+  /** With a crew, while it works: what the crew is doing (a slim line of its own). */
+  crew?: React.ReactNode;
+  stop?: React.ReactNode;
+  startOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const clock = useClock(since, live);
+  const going = live ? ([...rows].reverse().find((r) => r.state === "running" && r.kind !== "words") ?? null) : null;
+  const failed = rows.some((r) => (r.kind === "tool" || r.kind === "command") && r.state === "failed");
+  const hidden = rows.reduce((k, r) => k + (r.masked ?? 0), 0);
+  const secrets = hidden ? ` · ${hidden} value${hidden === 1 ? "" : "s"} that looked like a secret hidden` : "";
+  const words = live ? (!online ? "Waiting for your computer…" : going ? going.text : "Working…") : (summary ?? stepsLine(rows));
+  return (
+    <div data-testid="activity" data-open={open} data-live={live ? "yes" : "no"} className="flex flex-col gap-2">
+      <div className="flex min-w-0 items-center gap-1">
+        <button
+          type="button"
+          data-testid="activity-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left text-xs hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757]", muted)}
+        >
+          {live ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#D97757]" aria-hidden />
+          ) : failed ? (
+            <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          ) : (
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          )}
+          <span role={live ? "status" : undefined} className={cn("min-w-0 truncate", going?.code && "font-mono")}>
+            {words}
+            {secrets}
+          </span>
+          {clock && <span className="shrink-0 tabular-nums">· {clock}</span>}
+          <span className="ml-auto shrink-0">{open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}</span>
+        </button>
+        {stop}
+      </div>
+      {crew}
+      {open ? <div className="flex flex-col gap-2 border-l-2 border-[var(--border)] pl-3">{children}</div> : whileClosed}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ where the folder is
 
 /** A long path with its middle left out: the start (the drive) and the end (the folder) are what tell it apart. */
@@ -169,7 +251,7 @@ export function middle(text: string, max = 52): string {
  * Long ones are shortened in the middle; a tap shows the whole of it, and it
  * can be copied.
  */
-export function FolderWhere({ path, name, computer, away, className }: { path?: string | null; name: string; computer: string | null; away?: boolean; className?: string }) {
+export function FolderWhere({ path, name, computer, away, className, quiet = false }: { path?: string | null; name: string; computer: string | null; away?: boolean; className?: string; quiet?: boolean }) {
   const [whole, setWhole] = useState(false);
   const [copied, setCopied] = useState(false);
   const text = path || name;
@@ -193,7 +275,7 @@ export function FolderWhere({ path, name, computer, away, className }: { path?: 
     }
   };
   return (
-    <span data-testid="folder-where" className={cn("flex min-w-0 items-center gap-1.5 text-xs", muted, className)}>
+    <span data-testid="folder-where" title={quiet ? `On ${computer ?? "no computer"}${away ? " (away)" : ""}` : undefined} className={cn("flex min-w-0 items-center gap-1.5 text-xs", muted, className)}>
       <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
       <button
         type="button"
@@ -206,10 +288,14 @@ export function FolderWhere({ path, name, computer, away, className }: { path?: 
       >
         {whole ? text : middle(text)}
       </button>
-      <span className="shrink-0">
-        on {computer ?? "no computer"}
-        {away ? " (away)" : ""}
-      </span>
+      {quiet ? (
+        away ? <span className="shrink-0">(computer away)</span> : null
+      ) : (
+        <span className="shrink-0">
+          on {computer ?? "no computer"}
+          {away ? " (away)" : ""}
+        </span>
+      )}
       {path && (
         <button
           type="button"

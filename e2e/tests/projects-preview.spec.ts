@@ -241,11 +241,13 @@ test("the owner sees the project running in a Preview pane that can never act as
     await dana.locator("#proj-prompt").fill("projpreview: show me the site");
     await dana.getByRole("button", { name: "Send" }).click();
     const turn = dana.getByTestId("turn").first();
-    // One slim line in the conversation says so, with the way to open it; the step itself is in the folded log.
-    const line = turn.getByTestId("preview-line");
-    await expect(line).toContainText("The AI started a preview of port 5173.", { timeout: 30_000 });
-    await expect(line).toContainText("Open preview");
+    // An "Open preview" chip under the reply is the way to it; the step itself is in the folded activity line.
     await expect(turn).toHaveAttribute("data-status", "done", { timeout: 30_000 });
+    const line = turn.getByTestId("summary-preview");
+    await expect(line).toHaveText(/Open preview/);
+    await turn.getByTestId("activity-toggle").click();
+    await expect(turn.getByTestId("preview-line")).toContainText("The AI started a preview of port 5173.");
+    await turn.getByTestId("activity-toggle").click();
     await expect(dana.getByTestId("preview-frame")).toHaveCount(0); // nothing was put in front of the owner unasked
     await mergeShot(dana, "02-preview-line-in-the-conversation");
     await line.click();
@@ -264,9 +266,9 @@ test("the owner sees the project running in a Preview pane that can never act as
     // ---- on a phone: a tab of its own
     await dana.setViewportSize({ width: 390, height: 800 });
     await dana.reload(); // as a phone opens it: the same preview is there, by the same address
-    // Tabs for everything: Chat, Crew, Files, Preview, History.
-    await expect(dana.getByRole("tab")).toHaveText(["Chat", "Crew", "Files", "Preview", "History"]);
-    await expect(dana.getByTestId("turn").first().getByTestId("preview-line")).toBeVisible({ timeout: 20_000 });
+    // Tabs for everything: Chat, Crew, Preview, Files, History.
+    await expect(dana.getByRole("tab")).toHaveText(["Chat", "Crew", "Preview", "Files", "History"]);
+    await expect(dana.getByTestId("turn").first().getByTestId("summary-preview")).toBeVisible({ timeout: 20_000 });
     await mergeShot(dana, "04-phone-chat");
     await dana.getByRole("tab", { name: "Preview" }).click();
     await expect(frame.locator("#title")).toHaveText("Started by the agent");
@@ -280,7 +282,7 @@ test("the owner sees the project running in a Preview pane that can never act as
     await dana.getByRole("tab", { name: "History" }).click();
     await expect(dana.getByTestId("open-history")).toBeVisible();
     await dana.getByRole("tab", { name: "Chat" }).click();
-    await dana.getByTestId("turn").first().getByTestId("preview-line").click();
+    await dana.getByTestId("turn").first().getByTestId("summary-preview").click();
     await expect(dana.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
     await expect(frame.locator("#title")).toHaveText("Started by the agent");
     await dana.getByTestId("preview-stop").click();

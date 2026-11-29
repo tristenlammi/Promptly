@@ -190,12 +190,12 @@ export function crewProblem(members: CrewMember[]): string | null {
   return null;
 }
 
-/** "Sonnet orchestrates · 2 builders · 1 scout". */
+/** "Sonnet leads · 2 builders · 1 scout". */
 export function crewLine(members: CrewMember[], nameOf: (m: CrewMember) => string): string {
   const lead = members.find((m) => m.role === "orchestrator" && !m.fallback);
   if (!lead) return "No crew";
   const n = (role: Role) => members.filter((m) => m.role === role && !m.fallback).length;
-  const parts = [`${nameOf(lead)} orchestrates`];
+  const parts = [`${nameOf(lead)} leads`];
   for (const [role, one, many] of [
     ["builder", "builder", "builders"],
     ["scout", "scout", "scouts"],
@@ -260,4 +260,93 @@ export function jobRouteWords(job: Pick<Job, "pick_why">, agent: Pick<Agent, "mo
   const why = (job.pick_why ?? "").trim();
   if (!why || !agent) return null;
   return `→ ${shortModel(agent.model.model_id)} · ${why}`;
+}
+
+// ------------------------------------------------------------------ the crew panel's list
+
+/** What a job's agents have cost so far, all of them (a handover is two). */
+export function jobCost(job: Pick<Job, "id">, agents: Agent[]): number {
+  return agents.filter((a) => a.job_id === job.id).reduce((n, a) => n + a.cost_micros, 0);
+}
+
+/** The short outcome on a job's row: what it is doing now, or how it ended, from Promptly's record. */
+export function jobOutcome(job: Job, agent: Agent | null): string {
+  switch (job.state) {
+    case "waiting":
+      return "waiting to start";
+    case "running":
+      return agent && agentBusy(agent) ? agentNow(agent, job) : "working";
+    case "checked":
+      return "check passed · waiting to land";
+    case "landing":
+      return "landing";
+    case "sent_back":
+      return "sent back to rework";
+    case "landed":
+      return !job.check_command ? "landed · no check" : "landed · check passed";
+    case "done":
+      return job.role === "reviewer" ? "gave its verdict" : "reported back";
+    case "stopped":
+      return job.stopped_by === "owner" ? "stopped by you" : "stopped";
+    default:
+      return "didn't finish";
+  }
+}
+
+/** What the state icon of a job means, for its tooltip: a tick is only ever Promptly's own record, never an agent's word. */
+export function jobIconTitle(job: Job): string {
+  switch (job.state) {
+    case "landed":
+      return job.check_command
+        ? "Landed: Promptly ran its check itself and put the work in your folder."
+        : "Landed: Promptly put the work in your folder. It had no check, so nothing proved it right.";
+    case "checked":
+      return "Its check passed in its own copy (run by Promptly). Not in your folder yet.";
+    case "done":
+      return "Finished and reported back. What it reported is its own words: Promptly didn't check them.";
+    case "failed":
+      return "Didn't finish.";
+    case "stopped":
+      return "Stopped. Nothing of it reached your folder.";
+    case "sent_back":
+      return "Sent back by Promptly: it clashed with work that landed first, or its check failed on the combined work.";
+    default:
+      return "Working. Only Promptly sets a job's state, never what an agent says.";
+  }
+}
+
+/** Whether a job tried and gave way: replaced by a later job, or stopped by the orchestrator before it changed anything. */
+export function jobFolds(job: Job, jobs: Job[]): boolean {
+  if (jobs.some((j) => j.replaces === job.n && j.turn_id === job.turn_id)) return true;
+  return job.state === "stopped" && job.stopped_by === "orchestrator" && !(job.files_changed && job.files_changed.length) && !job.check;
+}
+
+/** The job that replaced this one, if one did. */
+export function replacedBy(job: Job, jobs: Job[]): Job | null {
+  return jobs.find((j) => j.replaces === job.n && j.turn_id === job.turn_id) ?? null;
+}
+
+/** "4 earlier tries, replaced · $0.09". */
+export function foldedWords(folded: Job[], agents: Agent[]): string {
+  const cost = folded.reduce((n, j) => n + jobCost(j, agents), 0);
+  const n = folded.length;
+  const all = folded.every((j) => j.state === "stopped");
+  return `${n} earlier ${n === 1 ? "try" : "tries"}, ${all ? "replaced" : "set aside"} · ${costWords(cost)}`;
+}
+
+/** The panel's header line: "2 working · 1 landed · 1 didn't finish". */
+export function crewCounts(jobs: Job[], agents: Agent[]): string {
+  const mine = jobs.filter((j) => !jobFolds(j, jobs));
+  const count = (f: (j: Job) => boolean) => mine.filter(f).length;
+  const working = count((j) => !jobEnded(j.state) && j.state !== "waiting" && agents.some((a) => a.job_id === j.id && agentBusy(a)));
+  const bits = [
+    working ? `${working} working` : null,
+    count((j) => j.state === "waiting") ? `${count((j) => j.state === "waiting")} waiting` : null,
+    count((j) => j.state === "sent_back") ? `${count((j) => j.state === "sent_back")} sent back` : null,
+    count((j) => j.state === "landed") ? `${count((j) => j.state === "landed")} landed` : null,
+    count((j) => j.state === "done") ? `${count((j) => j.state === "done")} reported back` : null,
+    count((j) => j.state === "failed") ? `${count((j) => j.state === "failed")} didn't finish` : null,
+    count((j) => j.state === "stopped") ? `${count((j) => j.state === "stopped")} stopped` : null,
+  ].filter(Boolean);
+  return bits.length ? bits.join(" · ") : "nobody working";
 }

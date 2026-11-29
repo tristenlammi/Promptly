@@ -144,7 +144,7 @@ export function ServicesList({
   return (
     <div data-testid="services" data-state={error ? "error" : loading && !data ? "loading" : empty ? "empty" : "list"} className={cn("flex flex-col gap-2", className)}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Services</p>
+        <p className="text-xs font-medium text-[var(--text-muted)]">Services</p>
         <button
           type="button"
           onClick={refresh}

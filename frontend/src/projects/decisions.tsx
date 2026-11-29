@@ -177,7 +177,7 @@ export function DecisionCard({ ask, busy, onAnswer }: { ask: Ask; busy?: boolean
   return (
     <section data-testid="decision-card" data-status={changing ? "changing" : "open"} aria-label={`Decision ${ask.n}: ${ask.title}`} className={cn(card, "flex flex-col gap-3 p-4")} style={{ borderLeft: `3px solid ${BRAND}` }}>
       <div>
-        <p className={cn("flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide", muted)}>
+        <p className={cn("flex items-center gap-1.5 text-xs font-medium", muted)}>
           <CircleHelp className="h-3.5 w-3.5" aria-hidden /> Decision {ask.n} · {changing ? "change your answer" : "your call"}
         </p>
         <h3 className="mt-1 break-words text-base font-semibold text-[var(--text)]">{ask.title}</h3>

@@ -291,6 +291,8 @@ export interface Job {
   reason: string | null;
   /** Why it went to the model it did: the orchestrator's few words, or the strengths that matched. */
   pick_why?: string | null;
+  /** The number of the job of this prompt this one replaces (one the orchestrator stopped and started again). */
+  replaces?: number | null;
   check: JobCheck | null;
   check_rounds: number;
   sent_back: number;
@@ -324,6 +326,8 @@ export interface Agent {
   cost_micros: number;
   model_calls: number;
   handover_from: string | null;
+  /** The crew member it was started as (its key in the crew), when known. */
+  member?: string | null;
   running: boolean;
   started_at: string | null;
   ended_at: string | null;
@@ -384,6 +388,13 @@ export interface CrewMember {
   note: string;
   /** What the owner says this model is good at ("creative writing, page copy"). Apart from its role; on the orchestrator's team sheet. */
   good_at?: string;
+  /** The tree: this member's key, and the key of the member it reports to (null: the orchestrator). */
+  key?: string;
+  parent?: string | null;
+  /** The owner's own instructions for this member (added to its role's prompt; they change nothing it may do). */
+  prompt?: string;
+  /** An optional cap on what this member's branch may spend, inside the project's budget. */
+  budget_micros?: number | null;
 }
 
 /** A model this person could put in a crew, with what it can be and why not. */

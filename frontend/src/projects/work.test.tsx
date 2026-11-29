@@ -205,12 +205,15 @@ describe("what a prompt looks like", () => {
   it("while working: the steps, the live output of the command, and a Stop button", () => {
     const text = words(view(TURN, STEPS));
     expect(text).toContain("Make x two");
-    // The step-by-step log is one line that opens; the command that is running shows its output as it comes.
-    expect(text).toContain("3 steps · 1 look, 1 change, 1 command, 1 didn't work");
+    // The work is one live line that opens (what is being done now, Stop beside it); the command that is
+    // running shows its output as it comes.
+    expect(draw(view(TURN, STEPS))).toContain('data-live="yes"');
     expect(text).not.toContain("Read src/app.py");
     expect(text).toContain("building...");
-    expect(words(view(TURN, STEPS, { openSteps: true }))).toContain("Read src/app.py");
-    expect(text).toContain("Working…");
+    const opened = words(view(TURN, STEPS, { openSteps: true }));
+    expect(opened).toContain("Read src/app.py");
+    expect(opened).toContain("3 steps · 1 look, 1 change, 1 command, 1 didn't work");
+    expect(text).toContain("npm test");
     expect(text).toContain("Stop");
     expect(draw(view(TURN, STEPS))).not.toContain('data-testid="summary"');
   });
@@ -250,8 +253,11 @@ describe("what a prompt looks like", () => {
     expect(text).toContain("2 files changed");
     expect(text).toContain("src/app.py changed +1 −1");
     expect(text).toContain("NOTES.md new +3");
-    expect(text).toContain("What the AI said (its own words, not checked)");
-    // Its closing words appear once, under the summary.
+    // The AI's words are the reply, with no banner; the chips under them are Promptly's.
+    expect(text).not.toContain("its own words, not checked");
+    expect(html).toContain("The AI&#x27;s own words: Promptly didn&#x27;t check them.");
+    expect(text).toMatch(/All done, the tests pass\. Check passed 2 files changed \$0\.03/);
+    // Its closing words appear once.
     expect(text.split("All done, the tests pass.").length - 1).toBe(1);
     expect(text).not.toContain("Working…");
   });
@@ -476,7 +482,7 @@ describe("hidden secrets, and a computer that stays away", () => {
     expect(rows.map((r) => r.masked)).toEqual([1, 2]);
     const shut = words(<TurnView turn={{ ...TURN, status: "running" }} steps={steps} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />);
     // Said on the closed line too: it is a thing to know without opening anything.
-    expect(shut).toContain("2 steps · 1 look, 1 command, 3 values that looked like a secret hidden");
+    expect(shut).toContain("3 values that looked like a secret hidden");
     const text = words(<TurnView openSteps turn={{ ...TURN, status: "running" }} steps={steps} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />);
     expect(text).toContain("1 value that looked like a secret was hidden here, from the AI too.");
     expect(text).toContain("2 values that looked like secrets were hidden here, from the AI too.");

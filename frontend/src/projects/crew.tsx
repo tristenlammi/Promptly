@@ -91,7 +91,7 @@ export function JobLines({ jobs, agents, onOpen }: { jobs: Job[]; agents: Agent[
   if (jobs.length === 0) return null;
   return (
     <section data-testid="job-lines" aria-label="The crew's jobs" className={cn(card, "overflow-hidden")}>
-      <p className={cn("px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide", muted)}>
+      <p className={cn("px-3 pt-2.5 text-xs font-medium", muted)}>
         {jobs.length} job{jobs.length === 1 ? "" : "s"} · states are set by Promptly, not by what an agent says
       </p>
       <ul className="divide-y divide-[var(--border)]">
@@ -184,7 +184,7 @@ export function CrewColumn({ jobs, agents, hasCrew, onOpen, onSetUp }: { jobs: J
   return (
     <section data-testid="crew-column" aria-label="The crew" className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <p className={cn("flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide", muted)}>
+        <p className={cn("flex items-center gap-1.5 text-xs font-medium", muted)}>
           <Users className="h-3.5 w-3.5" aria-hidden /> Crew{mine.length ? ` · ${working ? `${working} working` : "nobody working"}` : ""}
         </p>
         {onSetUp && (
@@ -218,7 +218,7 @@ export function CostByModel({ rows }: { rows: ModelUse[] }) {
   if (lines.length === 0) return null;
   return (
     <div data-testid="cost-by-model" className={cn(card, "p-3")}>
-      <p className={cn("mb-2 text-xs font-semibold uppercase tracking-wide", muted)}>What this cost, by model</p>
+      <p className={cn("mb-2 text-xs font-medium", muted)}>What this cost, by model</p>
       <ul className="flex flex-col gap-2">
         {lines.map((r) => (
           <li key={r.modelId} className="flex flex-col gap-1">
@@ -244,7 +244,7 @@ export function SummaryJobs({ jobs }: { jobs: SummaryJob[] }) {
   if (jobs.length === 0) return null;
   return (
     <div data-testid="summary-jobs" className={cn(card, "overflow-hidden")}>
-      <p className={cn("px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide", muted)}>Each job, from Promptly's records</p>
+      <p className={cn("px-3 pt-2.5 text-xs font-medium", muted)}>Each job, from Promptly's records</p>
       <ul className="divide-y divide-[var(--border)]">
         {jobs.map((j) => {
           const c = j.check;
@@ -317,9 +317,9 @@ export function membersFrom(d: CrewDraft): CrewMember[] {
   return out;
 }
 
-const ROLE_ORDER: Role[] = ["orchestrator", "builder", "scout", "reviewer", "adviser"];
+export const ROLE_ORDER: Role[] = ["orchestrator", "builder", "scout", "reviewer", "adviser"];
 
-function canBe(m: CrewModel, role: Role): { ok: boolean; why: string | null } {
+export function canBe(m: CrewModel, role: Role): { ok: boolean; why: string | null } {
   const j = role === "adviser" ? m.roles.adviser : m.roles.builder;
   return { ok: j.ok, why: j.why };
 }
@@ -544,7 +544,8 @@ function draftLine(members: CrewMember[], nameOf: (k: string) => string): string
 }
 
 /** Shown to a project with no crew: what a crew is, and the way to set one up. Never sets one up by itself. */
-export function CrewPrompt({ onSetUp, onDismiss }: { onSetUp: () => void; onDismiss: () => void }) {
+/** Asked once on a project with no crew: set one up the simple way (a form) or the advanced way (the map), or not now. */
+export function CrewPrompt({ onSetUp, onDismiss }: { onSetUp: (mode: "simple" | "advanced") => void; onDismiss: () => void }) {
   return (
     <div data-testid="crew-prompt" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3">
       <Users className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden />
@@ -552,8 +553,11 @@ export function CrewPrompt({ onSetUp, onDismiss }: { onSetUp: () => void; onDism
         <span className="font-semibold">Put a crew on this project.</span> One model plans and hands out the work; others build at the same time, each on the model you
         choose for it.
       </p>
-      <Button size="sm" variant="primary" className="!bg-[#D97757] !text-white" onClick={onSetUp}>
-        Set up a crew
+      <Button size="sm" variant="primary" className="!bg-[#D97757] !text-white" onClick={() => onSetUp("simple")} data-testid="crew-prompt-simple" title="Tick the models to use and what each one does.">
+        Simple setup
+      </Button>
+      <Button size="sm" onClick={() => onSetUp("advanced")} data-testid="crew-prompt-advanced" title="Build the crew as a map: members under members, each with your own instructions.">
+        Advanced: the crew map
       </Button>
       <button type="button" onClick={onDismiss} className={cn("text-xs font-medium hover:underline", muted)}>
         Not now
@@ -704,7 +708,7 @@ export function AgentView({
       )}
 
       <section data-testid="agent-changes" className={cn(card, "overflow-hidden")}>
-        <p className={cn("px-3 pt-2.5 text-xs font-semibold uppercase tracking-wide", muted)}>
+        <p className={cn("px-3 pt-2.5 text-xs font-medium", muted)}>
           {changesWhere === "copy" ? "Changes in its copy (not in your folder yet)" : changesWhere === "landed" ? "What it landed in your folder" : changesWhere === "folder" ? "Changes in your folder since it started" : "Changes"}
         </p>
         {changes === null ? (
@@ -728,7 +732,7 @@ export function AgentView({
       </section>
 
       <section data-testid="agent-steps" aria-label="What it did" className="flex flex-col gap-3">
-        <p className={cn("text-xs font-semibold uppercase tracking-wide", muted)}>What it did, step by step</p>
+        <p className={cn("text-xs font-medium", muted)}>What it did, step by step</p>
         {rows.length === 0 && !writing && <p className={cn("text-sm", muted)}>{live ? "It hasn't done anything yet." : "It took no steps."}</p>}
         {rows.map((row) => (
           <RowView key={row.key} row={row} output={row.requestId ? output[row.requestId] : undefined} />

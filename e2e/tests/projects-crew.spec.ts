@@ -106,7 +106,7 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await ready(dana);
     await expect(dana.getByTestId("crew-prompt")).toContainText("Put a crew on this project.");
     expect((await (await call(dana, auth, "GET", `/projects/${projectId}/crew`)).json()).has_crew).toBe(false);
-    await dana.getByTestId("crew-prompt").getByRole("button", { name: "Set up a crew" }).click();
+    await dana.getByTestId("crew-prompt").getByRole("button", { name: "Simple setup" }).click();
     const picker = dana.getByTestId("crew-picker");
     await expect(picker.getByTestId("crew-suggestion")).toContainText("Nothing is chosen until you press the button");
     // What Promptly knows about each model: its price, whether it really uses tools.
@@ -139,7 +139,7 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     expect(saved.members.filter((m: { role: string; fallback: boolean }) => m.role === "builder" && !m.fallback).map((m: { model_id: string }) => m.model_id).sort()).toEqual([A, B]);
     // Its catalog didn't say whether it uses tools, so it was asked once, and it did.
     expect(saved.members.find((m: { model_id: string; role: string }) => m.model_id === B && m.role === "builder").tools).toBe("checked");
-    await expect(dana.getByRole("button", { name: /Crew: E2E Mock Tools orchestrates · 2 builders/ })).toBeVisible();
+    await expect(dana.getByRole("button", { name: /E2E Mock Tools leads · 2 builders/ })).toBeVisible();
 
     // Ask. The orchestrator hands out two jobs; each builder is on its own model.
     await dana.locator("#proj-prompt").fill("projcrew: make x two and add a note about the crew");
@@ -151,43 +151,36 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await expect(turn.getByTestId("job-line")).toHaveCount(0);
     await expect(turn.getByTestId("crew-status")).toHaveCount(1);
     await expect(turn.getByTestId("crew-status")).toContainText(/of 2 jobs landed/);
+    // The work is one quiet line; opened, its groups of steps are in it.
+    await turn.getByTestId("activity-toggle").click();
     await turn.getByTestId("steps-toggle").first().click();
     await expect(turn.getByText("Handed out 2 jobs")).toBeVisible();
-    await turn.getByTestId("steps-toggle").first().click();
+    await turn.getByTestId("activity-toggle").click();
     await expect(lines.nth(0)).toContainText("Make x two");
     await expect(lines.nth(0)).toContainText("e2e-mock-builder-a");
     await expect(lines.nth(1)).toContainText("e2e-mock-builder-b");
     // Builder B is quick: its job lands while A is still working in its copy.
     await expect(lines.nth(1)).toHaveAttribute("data-state", "landed", { timeout: 30_000 });
-    await expect(lines.nth(1)).toContainText("Landed in your folder. Promptly's check passed.");
+    await expect(lines.nth(1)).toContainText("landed · check passed");
+    await expect(lines.nth(1).getByTestId("job-icon")).toHaveAttribute("title", /Promptly ran its check itself/);
     await expect(lines.nth(0)).toHaveAttribute("data-state", "running");
     expect(pc.files["notes/crew.txt"]).toContain("Builder B wrote this.");
     // A's change is in its copy only: the folder still has the old line.
     expect(pc.files["src/app.js"]).toBe("export const x = 1;\n");
     expect(Object.values(pc.copies).some((c) => c.files["src/app.js"] === "export const x = 2;\n")).toBe(true);
 
-    // The crew column: a card per agent, with its model, what it is doing right now and what it has cost.
-    const cards = dana.getByTestId("crew-column").getByTestId("agent-card");
-    await expect(cards).toHaveCount(2);
-    const cardA = cards.filter({ hasText: "e2e-mock-builder-a" });
+    // One row per job: its model, what it is doing right now and what it has cost. The map above lights the model at work.
+    const cardA = lines.filter({ hasText: "e2e-mock-builder-a" });
     await expect(cardA.getByTestId("agent-now")).toContainText("Running npm run slow");
-    await expect(cardA).toContainText("works in its own copy");
     await expect(dana.getByTestId("crew-column")).toContainText("Crew · 1 working");
+    await expect(dana.getByTestId("crew-map").locator('[data-role="builder"][data-busy="yes"]')).toHaveCount(1);
     await expect(turn.getByTestId("crew-status")).toContainText("1 of 2 jobs landed · 1 working");
-    // What each job was asked to do is in the panel too.
-    await lines.nth(0).locator("xpath=..").getByTestId("job-brief").locator("summary").click();
-    await expect(lines.nth(0).locator("xpath=..").getByTestId("job-brief")).toContainText("crew-job-a: change x to 2 in src/app.js.");
-    // Each model has its own colour, the same wherever it shows.
-    const colour = (loc: ReturnType<Page["getByTestId"]>) => loc.getByTestId("model-chip").first().locator("span").first().evaluate((el) => getComputedStyle(el).backgroundColor);
-    const colourA = await colour(cardA);
-    expect(colourA).not.toBe(await colour(cards.filter({ hasText: "e2e-mock-builder-b" })));
-    expect(await colour(lines.nth(0))).toBe(colourA);
     await shot(dana, "03-crew-working");
 
-    // An agent's own page: its brief, each step, its command's output live, and what it changed in its copy.
+    // A job's detail, in the panel: its brief, each step, its command's output live, and what it changed in its copy.
     await cardA.click();
-    await expect(dana).toHaveURL(/\/projects\/p\/[0-9a-f-]+\/agent\/[0-9a-f-]+/);
-    const view = dana.getByTestId("agent-view");
+    await expect(dana.getByTestId("job-detail")).toBeVisible();
+    const view = dana.getByTestId("crew-column").getByTestId("agent-view");
     await expect(view).toContainText("Builder · job 1");
     await expect(view.getByText("Wrote src/app.js")).toBeVisible();
     await expect(view.getByTestId("command-output")).toContainText("painting...");
@@ -227,14 +220,14 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     expect(ops.filter((o) => o === "copy.create").length).toBe(2);
     await shot(dana, "05-agent-landed");
 
-    // Back in the conversation: the summary is Promptly's own, job by job, with what each model cost.
-    await dana.getByRole("link", { name: "Back to the project" }).click();
+    // Back to the list. In the conversation the result is Promptly's own, job by job, with what each model cost.
+    await dana.getByTestId("job-back").click();
     const done = dana.getByTestId("turn").first();
     await expect(done).toHaveAttribute("data-status", "done", { timeout: 40_000 });
     await expect(done.getByTestId("summary")).toContainText("2 of 2 jobs landed");
     // The work is over: no crew line, and each job's record is a tap away under the summary.
     await expect(done.getByTestId("crew-status")).toHaveCount(0);
-    await done.getByTestId("summary-crew").locator("summary").click();
+    await done.getByTestId("summary-cost").click();
     const jobs = done.getByTestId("summary-job");
     await expect(jobs).toHaveCount(2);
     await expect(jobs.nth(0)).toContainText("check passed on the combined work");
@@ -243,8 +236,8 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await expect(done.getByTestId("cost-by-model")).toContainText("e2e-mock-builder-a");
     await expect(done.getByTestId("cost-by-model")).toContainText("e2e-mock-builder-b");
     await expect(done.getByTestId("changes")).toContainText("2 files changed");
-    // The orchestrator's own claim is shown apart, labelled as its own words.
-    await expect(done.getByTestId("closing-words")).toContainText("What the orchestrator said (its own words, not checked)");
+    // The orchestrator's own claim is its reply; the chips under it are Promptly's.
+    await expect(done.getByTestId("closing-words")).toHaveAttribute("title", /The orchestrator's own words: Promptly didn't check them/);
     await expect(done.getByTestId("closing-words")).toContainText("It all works perfectly, trust me.");
     await done.getByTestId("summary").scrollIntoViewIfNeeded();
     await shot(dana, "06-done-summary");
@@ -254,23 +247,22 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await dana.reload(); // the app chooses its phone layout when it loads
     await expect(dana.getByTestId("turn").first().getByTestId("summary")).toBeVisible();
     expect(await fits(dana)).toBe(true);
-    await dana.getByTestId("turn").first().getByTestId("summary-crew").locator("summary").click();
+    await dana.getByTestId("turn").first().getByTestId("summary-cost").click();
     await dana.getByTestId("turn").first().getByTestId("summary-jobs").scrollIntoViewIfNeeded();
     await shot(dana, "07-phone-summary");
     await dana.getByRole("tab", { name: "Crew" }).click();
-    const phoneCards = dana.getByTestId("crew-column").getByTestId("agent-card");
-    await expect(phoneCards).toHaveCount(2);
+    const phoneCards = dana.getByTestId("crew-column").getByTestId("job-line");
     // On a phone the jobs are in the Crew tab, with the same information.
-    await expect(dana.getByTestId("crew-column").getByTestId("job-line")).toHaveCount(2);
-    await expect(dana.getByTestId("crew-column").getByTestId("job-line").first()).toContainText("Landed in your folder.");
-    await expect(dana.getByTestId("crew-column")).toContainText("nobody working");
+    await expect(phoneCards).toHaveCount(2);
+    await expect(phoneCards.first()).toContainText("landed · check passed");
+    await expect(dana.getByTestId("crew-column")).toContainText("Crew · 2 landed");
     expect(await fits(dana)).toBe(true);
     await shot(dana, "08-phone-crew");
     await phoneCards.first().click();
     await expect(dana.getByTestId("agent-view")).toContainText("What it did, step by step");
     expect(await fits(dana)).toBe(true);
     await shot(dana, "09-phone-agent");
-    await dana.getByRole("link", { name: "Back to the project" }).click();
+    await dana.getByTestId("job-back").click();
     // The picker at phone width, opened from the crew tab.
     await dana.getByRole("tab", { name: "Crew" }).click();
     await dana.getByRole("button", { name: "Change the crew" }).click();

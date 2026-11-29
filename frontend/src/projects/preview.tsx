@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, ExternalLink, FolderOpen, Play, RefreshCw, Square } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Boxes, ExternalLink, FolderOpen, Maximize2, Minimize2, Play, RefreshCw, Square } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { apiClient } from "@/api/client";
 import { Button } from "@/components/shared/Button";
@@ -215,6 +215,25 @@ export function showing(p: PreviewInfo): string {
   return `Port ${p.port} in the sandbox`;
 }
 
+/** Below this width the preview's bar shows icons only (each still named, for a screen reader and on hover). */
+export const PREVIEW_BAR_NARROW = 430;
+
+/** Whether the element is narrower than ``px`` (watched as it is resized). */
+export function useNarrow(ref: RefObject<HTMLElement | null>, px: number): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < px));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, px]);
+  return narrow;
+}
+
+/** The words beside Stop: hiding the pane doesn't end the app, Stop does. */
+export const STOP_HINT = "Switching to another tab only hides the preview: the app keeps running in the sandbox. Stop ends it.";
+
 /** The frame itself, apart from the bar around it. ``own``: the page is at an origin of its own. */
 export function PreviewFrame({ src, title, own = false }: { src: string; title: string; own?: boolean }) {
   return (
@@ -278,7 +297,15 @@ export function PreviewView({
   onOpenTab,
   services,
   hidden = false,
+  narrow: narrowGiven,
+  widened,
+  onWiden,
 }: {
+  /** Icons only in the bar (worked out from its own width when left out). */
+  narrow?: boolean;
+  /** On a wide screen: whether the pane has been widened to nearly the whole width, and the way to widen it and back. */
+  widened?: boolean;
+  onWiden?: () => void;
   /**
    * The pane is not on screen: the app is not kept running in a frame nobody
    * sees (its scripts, timers and live-reload socket stop). Shown again, it is
@@ -317,6 +344,9 @@ export function PreviewView({
 }) {
   const preview = state?.preview ?? null;
   const [showServices, setShowServices] = useState(false);
+  const bar = useRef<HTMLFormElement | null>(null);
+  const measured = useNarrow(bar, PREVIEW_BAR_NARROW);
+  const narrow = narrowGiven ?? measured;
   if (!online && !preview) {
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-3" data-testid="preview">
@@ -376,7 +406,7 @@ export function PreviewView({
   const tabClass = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]";
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="preview" data-mode={preview.mode}>
-      <form onSubmit={onGo} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--border)] px-2 py-1.5">
+      <form ref={bar} onSubmit={onGo} data-narrow={narrow ? "yes" : "no"} data-testid="preview-bar" className="flex min-w-0 shrink-0 items-center gap-1 border-b border-[var(--border)] px-1.5 py-1.5">
         <button
           type="button"
           onClick={onReload}
@@ -397,7 +427,7 @@ export function PreviewView({
           autoCorrect="off"
           inputMode="url"
           data-testid="preview-path"
-          className="h-9 min-w-0 flex-1 basis-32 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[16px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none md:text-xs"
+          className="h-9 w-0 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[16px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none md:text-xs"
         />
         {address && (
           <span
@@ -409,9 +439,10 @@ export function PreviewView({
                 ? "This preview has an address of its own, so the app's sign-ins, saved data and cookies work. It is still kept apart from Promptly. If something only works outside this page, use Open in a new tab: inside it, a browser may treat the app's cookies as another site's."
                 : address.why
             }
+            aria-label={own ? "Own address" : "Boxed"}
             className="shrink-0 cursor-help rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]"
           >
-            {own ? "Own address" : "Boxed"}
+            {narrow ? (own ? "Own" : "Box") : own ? "Own address" : "Boxed"}
           </span>
         )}
         {own ? (
@@ -423,13 +454,48 @@ export function PreviewView({
             <ExternalLink className="h-4 w-4" />
           </a>
         )}
+        {onWiden && (
+          <button
+            type="button"
+            onClick={onWiden}
+            aria-pressed={!!widened}
+            aria-label={widened ? "Back to the panel's width" : "Widen the preview"}
+            title={widened ? "Back to the panel's width" : "Widen the preview"}
+            data-testid="preview-widen"
+            className={tabClass}
+          >
+            {widened ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+        )}
         {services && (
-          <Button type="button" size="sm" variant="ghost" aria-expanded={showServices} onClick={() => setShowServices((v) => !v)} leftIcon={<Boxes className="h-3.5 w-3.5" />} data-testid="preview-services-toggle">
-            Services
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-expanded={showServices}
+            aria-label="Services"
+            title="Services"
+            onClick={() => setShowServices((v) => !v)}
+            leftIcon={<Boxes className="h-3.5 w-3.5" />}
+            data-testid="preview-services-toggle"
+            className="shrink-0"
+          >
+            {narrow ? null : "Services"}
           </Button>
         )}
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onStop} leftIcon={<Square className="h-3 w-3" />} data-testid="preview-stop">
-          Stop
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          onClick={onStop}
+          aria-label="Stop the preview"
+          title={STOP_HINT}
+          leftIcon={<Square className="h-3 w-3" />}
+          data-testid="preview-stop"
+          className="shrink-0"
+        >
+          {narrow ? null : "Stop"}
         </Button>
       </form>
       {services && showServices && (
@@ -460,6 +526,9 @@ export function PreviewView({
         <p>
           {showing(preview)}, on {computerName ?? "your computer"}. On your phone: open this project in Promptly there and choose Preview.
         </p>
+        <p className="mt-1" data-testid="preview-stop-hint">
+          {STOP_HINT}
+        </p>
         {address?.mode === "boxed" && (
           <p className="mt-1" data-testid="preview-boxed-why">
             {address.why}
@@ -484,7 +553,12 @@ export function PreviewPane({
   computerName,
   active,
   usesDocker = false,
+  widened,
+  onWiden,
 }: {
+  /** On a wide screen: the pane is widened to nearly the whole width, and the way to widen it and back. */
+  widened?: boolean;
+  onWiden?: () => void;
   /** A Docker project: its compose services are listed here, each published port one press from being shown. */
   usesDocker?: boolean;
   projectId: string;
@@ -643,6 +717,8 @@ export function PreviewPane({
       address={shownAs}
       frameSrc={frameSrc}
       onOpenTab={openTab}
+      widened={widened}
+      onWiden={onWiden}
       hidden={!active}
       // Asked of the computer only while the pane is on screen (it runs a command there).
       services={usesDocker && active && online ? <ServicesList projectId={projectId} current={shownPort} busy={start.isPending || stop.isPending} onPreview={(port) => start.mutate({ port })} /> : undefined}

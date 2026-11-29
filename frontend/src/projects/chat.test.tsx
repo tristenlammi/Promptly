@@ -145,7 +145,7 @@ describe("the conversation: notes, files and rewind", () => {
       step(6, "put_done", { att: "a3", name: "blue.txt", path: "x/blue.txt", src: "s1", ok: false, error: "That file is locked." }, "r2"),
     ];
     const html = draw(turnView({ turn: { ...TURN, attachments: [{ id: "a1", name: "plan.md", kind: "document", put: "docs/plan.md" }] }, steps, onRewind: noop }));
-    const text = words(turnView({ turn: { ...TURN, attachments: [{ id: "a1", name: "plan.md", kind: "document", put: "docs/plan.md" }] }, steps, onRewind: noop }));
+    const text = words(turnView({ turn: { ...TURN, attachments: [{ id: "a1", name: "plan.md", kind: "document", put: "docs/plan.md" }] }, steps, onRewind: noop, openSteps: true }));
     expect(text).toContain("plan.md read as text · put in the project at docs/plan.md");
     expect(text).toContain("Put plan.md in the project at docs/plan.md.");
     expect(text).toContain("blue.txt couldn't be put in the project at x/blue.txt: That file is locked.");

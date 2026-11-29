@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2, Users } from "lucide-react";
+import { ArrowLeft, ArrowUp, FolderTree, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2, Users } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -9,13 +9,16 @@ import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
 import { Skeleton } from "@/components/shared/Skeleton";
+import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { AttachButtons, AttachmentTray, blocked, dropHandlers, pasteFiles, toWire, useAttachments } from "./attach";
 import { CrewStatusLine, FolderWhere } from "./chatParts";
-import { CostByModel, CrewColumn, CrewPicker, CrewPrompt, SummaryJobs } from "./crew";
+import { CostByModel, CrewPrompt, SummaryJobs } from "./crew";
+import { CrewSetup, type CrewMode } from "./crewSetup";
+import { CrewPanel, mapMembers } from "./crewPanel";
 import { crewLine, shortModel } from "./crewWords";
 import { DecisionBar, tabTitle } from "./decisions";
 import { dockerHint, DockerOfferCard, TurnOffDocker } from "./docker";
@@ -23,7 +26,9 @@ import { MoveProject } from "./move";
 import { PreviewPane, previewKey, usePreviewStart } from "./preview";
 import { RewindDialog, UndoRewindBar, type RewindTarget } from "./rewind";
 import { ServicesList } from "./services";
-import { needsMove, ProjectSettings, setupLine } from "./settings";
+import { clampWidth, loadWidth, PANEL_DEFAULT, saveWidth, widestWidth } from "./panelWidth";
+import { PanelResizer } from "./resizer";
+import { needsMove, ProjectSettings } from "./settings";
 import { useThreadStream } from "./stream";
 import { maskedWords } from "./workWords";
 import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
@@ -50,7 +55,7 @@ import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView 
 
 type Tab = "chat" | "crew" | "files" | "history" | "preview";
 /** The right side of a wide screen. */
-type Side = "crew" | "preview";
+type Side = "crew" | "preview" | "files";
 /** Said after something that stops an open preview (a rewind, a change of the project's kind). */
 const PREVIEW_STOPPED = "The preview was stopped; start it again when you want to see the project.";
 const UNFINISHED = new Set(["running", "paused", "interrupted"]);
@@ -170,6 +175,7 @@ const ConversationTurn = memo(function ConversationTurn({
       onOpenPreview={actions.openPreview}
       dockerOff={dockerOff ? <TurnOffDocker busy={dockerBusy} error={dockerError} onConfirm={actions.dockerOff} /> : undefined}
       crewStatus={<CrewStatusLine jobs={jobs} agents={agents} live={turn.status === "running"} onOpen={actions.showCrew} />}
+      jobCount={jobs.length}
       summaryCrew={
         turn.summary?.jobs ? (
           <>
@@ -267,6 +273,24 @@ function Inside({
     setTab("preview");
     setSide("preview");
   };
+  // The job whose detail is open in the Crew tab.
+  const [openJob, setOpenJob] = useState<string | null>(null);
+  // ---- the right panel's width: dragged by its edge, remembered in this browser for this person
+  const userId = useAuthStore((st) => st.user?.id ?? null);
+  const row = useRef<HTMLDivElement | null>(null);
+  const rowWidth = () => row.current?.clientWidth ?? (typeof window !== "undefined" ? window.innerWidth : 1280);
+  const [panelWidth, setPanelWidth] = useState(() => loadWidth(userId) ?? PANEL_DEFAULT);
+  const [dragging, setDragging] = useState(false);
+  // The preview's own "widen": nearly the whole width, and back.
+  const [widened, setWidened] = useState(false);
+  const [, reflow] = useState(0);
+  useEffect(() => {
+    if (!wide) return;
+    const heard = () => reflow((n) => n + 1);
+    window.addEventListener("resize", heard);
+    return () => window.removeEventListener("resize", heard);
+  }, [wide]);
+  const sideWidth = widened && side === "preview" ? widestWidth(rowWidth()) : clampWidth(panelWidth, rowWidth());
   // A service's "Preview" in the settings: the same start the Preview pane uses, then the pane itself.
   const startPreview = usePreviewStart(project.id);
   const forgetPreview = () => void qc.invalidateQueries({ queryKey: previewKey(project.id) });
@@ -283,12 +307,16 @@ function Inside({
   const [once, setOnce] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ turnId: string; path: string } | null>(null);
   const [file, setFile] = useState<string | null>(null);
-  const go = useNavigate();
 
   // ---- the crew: which models work on this project, and as what
   const crew = useQuery({ queryKey: ["projects", "crew", project.id], queryFn: () => projectsApi.crew(project.id), staleTime: 60_000, retry: false });
   const hasCrew = crew.data?.has_crew === true;
   const [picking, setPicking] = useState(false);
+  // Which way of setting the crew up was asked for (the first time: "Simple" or "Advanced"); null: as last time.
+  const [pickMode, setPickMode] = useState<CrewMode | null>(null);
+  useEffect(() => {
+    if (!picking) setPickMode(null);
+  }, [picking]);
   // "Move to another computer": the way out when this project's computer is gone for good.
   const [moving, setMoving] = useState(false);
   const [crewError, setCrewError] = useState<string | null>(null);
@@ -311,7 +339,6 @@ function Inside({
     },
     onError: (e) => setCrewError(apiErrorMessage(e, "The crew couldn't be saved. Try again.")),
   });
-  const openAgent = (agentId: string) => go(`/projects/p/${project.id}/agent/${agentId}`);
 
   const online = work.connected ? work.online : project.computer?.online === true;
   // While the computer is away, "away since 14:32 (12 minutes)" keeps counting.
@@ -557,7 +584,7 @@ function Inside({
 
   const cantAsk = !project.model ? "Choose a model first." : null;
   const whoWorks = hasCrew
-    ? "Crew: " + crewLine(crew.data?.members ?? [], (m) => crew.data?.models.find((x) => x.provider_id === m.provider_id && x.model_id === m.model_id)?.name ?? shortModel(m.model_id))
+    ? crewLine(crew.data?.members ?? [], (m) => crew.data?.models.find((x) => x.provider_id === m.provider_id && x.model_id === m.model_id)?.name ?? shortModel(m.model_id))
     : project.model
       ? (usable.find((m) => `${m.provider_id}|${m.model_id}` === modelKey)?.display_name ?? project.model.model_id)
       : "No model chosen";
@@ -565,6 +592,10 @@ function Inside({
   const moveWhy = needsMove(project, online, work.awaySince);
   // The slim crew line in the conversation leads to the crew panel: a tab on a phone, already beside the chat on a wide screen.
   const crewPanel = useRef<HTMLDivElement | null>(null);
+  const crewMembers = useMemo(
+    () => mapMembers(crew.data?.members ?? [], (m) => crew.data?.models.find((x) => x.provider_id === m.provider_id && x.model_id === m.model_id)?.name ?? shortModel(m.model_id)),
+    [crew.data]
+  );
   const showCrew = () => {
     setTab("crew");
     setSide("crew");
@@ -698,7 +729,10 @@ function Inside({
         {!work.connected && work.turns.length > 0 && <p className="mb-2 text-xs text-[var(--text-muted)]">Reconnecting to Promptly…</p>}
         {!busyTurn && crew.isSuccess && !hasCrew && !noCrewPrompt && (crew.data?.models.length ?? 0) > 0 && (
           <CrewPrompt
-            onSetUp={() => setPicking(true)}
+            onSetUp={(mode) => {
+              setPickMode(mode);
+              setPicking(true);
+            }}
             onDismiss={() => {
               setNoCrewPrompt(true);
               try {
@@ -772,9 +806,15 @@ function Inside({
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
           {/* One quiet line: who does the work and whether it is checked. The settings themselves are behind it. */}
-          <button type="button" onClick={() => setShowSetup(true)} data-testid="setup-line" className="min-w-0 truncate text-left hover:text-[var(--text)] hover:underline">
-            {setupLine(whoWorks, projectChecks.length, once !== null && !!once.trim())}
+          <button type="button" onClick={() => (hasCrew ? setPicking(true) : setShowSetup(true))} data-testid="setup-line" className="min-w-0 truncate text-left hover:text-[var(--text)] hover:underline">
+            {whoWorks}
+            {once !== null && once.trim() ? " · a different check for the next request" : ""}
           </button>
+          {projectChecks.length === 0 && (once === null || !once.trim()) && (
+            <button type="button" onClick={() => setShowSetup(true)} data-testid="setup-check" className="shrink-0 font-medium text-[#D97757] hover:underline">
+              No check set: add one
+            </button>
+          )}
           {cantAsk && <span>{cantAsk}</span>}
         </div>
       </div>
@@ -783,8 +823,13 @@ function Inside({
 
   const files = (
     <div className="flex min-w-0 flex-col" data-testid="files">
-      <div className="flex items-center justify-between px-3 pt-3">
-        <p className="truncate text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{project.folder.name}</p>
+      <div className="flex items-center justify-between gap-2 px-3 pt-3" title="Read from your computer, to look at only. A dot marks what the last prompt changed.">
+        <p className="min-w-0 truncate text-sm font-medium text-[var(--text)]">{project.folder.name}</p>
+        {changed.size > 0 && (
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" /> changed last time
+          </span>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -810,13 +855,26 @@ function Inside({
       ) : (
         <FileTree byFolder={tree} open={open} loading={loading} changed={changed} selected={file} onToggle={toggle} onOpen={setFile} />
       )}
-      <p className="px-3 pb-3 text-xs text-[var(--text-muted)]">Read from your computer, to look at only. A dot marks what the last prompt changed.</p>
+      <p className="px-3 pb-3 text-xs text-[var(--text-muted)]">To look at only.</p>
     </div>
   );
 
   const crewPane = (
     <div className="p-3" ref={crewPanel}>
-      <CrewColumn jobs={work.jobs} agents={work.agents} hasCrew={hasCrew} onOpen={openAgent} onSetUp={busyTurn ? undefined : () => setPicking(true)} />
+      <CrewPanel
+        projectId={project.id}
+        jobs={work.jobs}
+        agents={work.agents}
+        hasCrew={hasCrew}
+        members={crewMembers}
+        open={openJob}
+        onOpen={setOpenJob}
+        onSetUp={busyTurn ? undefined : () => setPicking(true)}
+        onTellOrchestrator={(draft) => {
+          setPrompt(draft);
+          setTab("chat");
+        }}
+      />
     </div>
   );
 
@@ -866,7 +924,7 @@ function Inside({
       onClick={() => {
         setSide(which);
         // (Kept in step, so narrowing the window lands on the same thing.)
-        setTab(which === "preview" ? "preview" : "crew");
+        setTab(which);
       }}
       className={cn(
         "inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 border-b-2 px-3 text-xs font-medium",
@@ -895,12 +953,13 @@ function Inside({
         }
       />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 md:px-5">
-          <Link to="/projects" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">
-            <ArrowLeft className="h-4 w-4" /> Projects
+        {/* One line: back, the conversation, where the folder is, the budget. The computer's name is on hover and in the settings. */}
+        <div className="flex shrink-0 items-center gap-x-3 border-b border-[var(--border)] px-3 py-1.5 md:px-5">
+          <Link to="/projects" className="inline-flex shrink-0 items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)]" aria-label="Back to your projects">
+            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Projects</span>
           </Link>
           {threads.length > 1 && (
-            <select aria-label="Conversation" value={threadId} onChange={(e) => onThread(e.target.value)} className="h-8 max-w-[14rem] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]">
+            <select aria-label="Conversation" value={threadId} onChange={(e) => onThread(e.target.value)} className="h-8 max-w-[11rem] shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]">
               {threads.map((t, i) => (
                 <option key={t.id} value={t.id}>
                   {t.title || `Conversation ${threads.length - i}`}
@@ -908,38 +967,47 @@ function Inside({
               ))}
             </select>
           )}
-          {/* Where the project lives: the folder's full path on its computer (text only), shortened in the middle. */}
-          <FolderWhere className="order-last min-w-0 max-w-full basis-full sm:order-none sm:flex-1 sm:basis-56" path={project.folder.path} name={project.folder.name} computer={computerName} away={!!project.computer && !online} />
-          <div className="ml-auto w-44 max-w-full">
-            <BudgetMeter spentMicros={spent} budgetMicros={budget} />
+          <FolderWhere className="min-w-0 flex-1" path={project.folder.path} name={project.folder.name} computer={computerName} away={!!project.computer && !online} quiet />
+          <div className="w-32 shrink-0 sm:w-40">
+            <BudgetMeter spentMicros={spent} budgetMicros={budget} compact />
           </div>
         </div>
         <div role="tablist" aria-label="Project" className="flex shrink-0 border-b border-[var(--border)] lg:hidden">
           {tabButton("chat", waitingCount > 0 ? `Chat (${waitingCount})` : "Chat")}
           {tabButton("crew", "Crew")}
-          {tabButton("files", "Files")}
           {tabButton("preview", "Preview")}
+          {tabButton("files", "Files")}
           {tabButton("history", "History")}
         </div>
-        <div className="flex min-h-0 flex-1">
-          {/* With the preview beside the conversation the files give up their column, so the conversation keeps room to be read, until the screen is wide enough for all three (they are one press away: "Crew"). */}
-          <aside className={cn("w-full shrink-0 overflow-y-auto lg:w-64 lg:border-r lg:border-[var(--border)]", tab === "files" ? "block" : "hidden", beside ? "lg:hidden 2xl:block" : "lg:block")}>{files}</aside>
-          <div className={cn("min-h-0 min-w-0 flex-1 lg:flex", tab === "chat" ? "flex" : "hidden")}>{chat}</div>
-          {/* The right side: on a phone its three parts are tabs of their own; from lg it is one panel, switched by the strip at its top. */}
+        <div className="flex min-h-0 flex-1" ref={row}>
+          <div className={cn("min-h-0 min-w-0 flex-1", wide || tab === "chat" ? "flex" : "hidden")}>{chat}</div>
+          {wide && (
+            <PanelResizer
+              width={sideWidth}
+              total={rowWidth}
+              onWidth={(w) => {
+                setWidened(false);
+                setPanelWidth(w);
+              }}
+              onDone={(w) => saveWidth(w, userId)}
+              onDragging={setDragging}
+            />
+          )}
+          {/* The right side: Crew, Preview and Files. On a phone each is a tab of its own; from lg it is one panel, switched by the strip at its top, as wide as it was left. */}
           <div
             data-testid="side-panel"
             data-side={side}
-            className={cn(
-              "min-h-0 w-full min-w-0 flex-col lg:flex lg:shrink-0 lg:border-l lg:border-[var(--border)]",
-              tab === "preview" || tab === "crew" || tab === "history" ? "flex" : "hidden",
-              beside ? "lg:w-1/2" : "lg:w-80"
-            )}
+            style={wide ? { width: sideWidth } : undefined}
+            className={cn("relative min-h-0 w-full min-w-0 flex-col lg:shrink-0", wide || tab === "preview" || tab === "crew" || tab === "history" || tab === "files" ? "flex" : "hidden")}
           >
-            <div role="tablist" aria-label="Beside the conversation" className="hidden shrink-0 border-b border-[var(--border)] lg:flex">
-              {sideButton("crew", "Crew", <Users className="h-3.5 w-3.5" aria-hidden />, "side-crew")}
-              {sideButton("preview", "Preview", <MonitorPlay className="h-3.5 w-3.5" aria-hidden />, "preview-toggle")}
-            </div>
-            <div className={cn("min-h-0 min-w-0 flex-1", tab === "preview" ? "flex" : "hidden", beside ? "lg:flex" : "lg:hidden")}>
+            {wide && (
+              <div role="tablist" aria-label="Beside the conversation" className="flex shrink-0 border-b border-[var(--border)]">
+                {sideButton("crew", "Crew", <Users className="h-3.5 w-3.5" aria-hidden />, "side-crew")}
+                {sideButton("preview", "Preview", <MonitorPlay className="h-3.5 w-3.5" aria-hidden />, "preview-toggle")}
+                {sideButton("files", "Files", <FolderTree className="h-3.5 w-3.5" aria-hidden />, "side-files")}
+              </div>
+            )}
+            <div className={cn("min-h-0 min-w-0 flex-1", (wide ? side === "preview" : tab === "preview") ? "flex" : "hidden")}>
               <PreviewPane
                 projectId={project.id}
                 projectName={project.name}
@@ -948,12 +1016,17 @@ function Inside({
                 computerName={computerName}
                 active={wide ? beside : tab === "preview"}
                 usesDocker={project.uses_docker === true}
+                widened={wide ? widened : undefined}
+                onWiden={wide ? () => setWidened((v) => !v) : undefined}
               />
             </div>
-            <aside className={cn("min-h-0 w-full flex-1 overflow-y-auto", tab === "history" || tab === "crew" ? "block" : "hidden", beside ? "lg:hidden" : "lg:block")}>
-              <div className={cn("lg:block lg:border-b lg:border-[var(--border)]", tab === "crew" ? "block" : "hidden")}>{crewPane}</div>
-              <div className={cn("lg:block", tab === "history" ? "block" : "hidden")}>{past}</div>
+            <aside className={cn("min-h-0 w-full flex-1 overflow-y-auto", (wide ? side === "files" : tab === "files") ? "block" : "hidden")}>{files}</aside>
+            <aside className={cn("min-h-0 w-full flex-1 overflow-y-auto", (wide ? side === "crew" : tab === "crew" || tab === "history") ? "block" : "hidden")}>
+              <div className={cn(wide || tab === "crew" ? "block" : "hidden", "border-b border-[var(--border)]")}>{crewPane}</div>
+              {!openJob && <div className={cn(wide || tab === "history" ? "block" : "hidden")}>{past}</div>}
             </aside>
+            {/* While the edge is dragged the preview's frame would take the pointer: a sheet lies over the panel until it is let go. */}
+            {dragging && <div data-testid="drag-sheet" className="absolute inset-0 z-20 cursor-col-resize" />}
           </div>
         </div>
       </div>
@@ -1036,10 +1109,10 @@ function Inside({
         onClose={() => !saveCrew.isPending && setPicking(false)}
         title={hasCrew ? "This project's crew" : "Set up a crew"}
         description="Which models work on this project, and what each one does."
-        widthClass="max-w-2xl"
+        widthClass="max-w-3xl"
       >
         {crew.data ? (
-          <CrewPicker key={picking ? "open" : "closed"} info={crew.data} busy={saveCrew.isPending} error={crewError} onSave={(members) => saveCrew.mutate(members)} onCancel={() => setPicking(false)} />
+          <CrewSetup key={picking ? "open" : "closed"} projectId={project.id} initial={pickMode} info={crew.data} busy={saveCrew.isPending} error={crewError} onSave={(members) => saveCrew.mutate(members)} onCancel={() => setPicking(false)} />
         ) : (
           <Skeleton className="h-40 rounded-xl" />
         )}

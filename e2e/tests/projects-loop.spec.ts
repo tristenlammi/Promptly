@@ -149,7 +149,9 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
 
     // No check yet: ones found in the folder's own files are offered. One tap saves one; nothing was set before that.
     // Under the message box there is one quiet line; the settings are behind it (and behind the gear).
-    await expect(dana.getByTestId("setup-line")).toContainText("E2E Mock Tools · work is not checked yet: add a check");
+    await expect(dana.getByTestId("setup-line")).toContainText("E2E Mock Tools");
+    // A warning only when there is something to do about it: here, a link to add a check.
+    await expect(dana.getByTestId("setup-check")).toHaveText("No check set: add one");
     await expect(dana.getByTestId("project-settings")).toHaveCount(0);
     await expect(dana.getByText("Move to another computer")).toHaveCount(0);
     await dana.getByTestId("setup-line").click();
@@ -170,11 +172,13 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(settings.getByTestId("setup-computer").getByTestId("folder-path")).toHaveAttribute("title", FOLDER_PATH);
     await shot(dana, "01b-project-settings");
     await dana.keyboard.press("Escape");
-    await expect(dana.getByTestId("setup-line")).toContainText("E2E Mock Tools · checked after each request");
+    await expect(dana.getByTestId("setup-line")).toContainText("E2E Mock Tools");
+    await expect(dana.getByTestId("setup-check")).toHaveCount(0);
     // The title area says which folder this is: the full path on that computer (text, never a link), and it can be copied.
     const where = dana.getByTestId("folder-where").first();
     await expect(where.getByTestId("folder-path")).toHaveAttribute("title", FOLDER_PATH);
-    await expect(where).toContainText(`on ${pc.name}`);
+    // The computer's name is on hover (and in the settings), not on the line itself.
+    await expect(where).toHaveAttribute("title", `On ${pc.name}`);
     await expect(where.getByTestId("folder-copy")).toBeVisible();
     await expect(where.locator("a")).toHaveCount(0);
     expect((await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).check_commands).toEqual(["npm test"]);
@@ -196,8 +200,10 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(first.getByTestId("summary")).toHaveAttribute("data-state", "checked", { timeout: 30_000 });
     // The conversation stays a conversation: the step-by-step log is one line, and it opens.
     await expect(first.getByTestId("step")).toHaveCount(0);
-    await expect(first.getByTestId("steps-toggle")).toContainText(/\d+ steps · 1 look, 1 change, 1 command, 1 check/);
+    await expect(first.getByTestId("activity-toggle")).toContainText(/Worked for .* · \d+ steps/);
     await shot(dana, "chat-01-steps-folded");
+    await first.getByTestId("activity-toggle").click();
+    await expect(first.getByTestId("steps-toggle")).toContainText(/\d+ steps · 1 look, 1 change, 1 command, 1 check/);
     await first.getByTestId("steps-toggle").click();
     await expect(first.getByText("Read README.md")).toBeVisible();
     await expect(first.getByText("Wrote notes/hello.txt")).toBeVisible();
@@ -206,8 +212,9 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(first.getByTestId("summary")).toContainText("Check, run by Promptly: npm test · exit code 0");
     await expect(first.getByTestId("changes")).toContainText("1 file changed");
     await expect(first.getByTestId("changes")).toContainText("notes/hello.txt");
-    // The model's own claim is shown apart, labelled as its own words.
-    await expect(first.getByTestId("closing-words")).toContainText("its own words, not checked");
+    // The model's own claim is its reply; the chips under it are Promptly's.
+    await expect(first.getByTestId("closing-words")).toHaveAttribute("title", /The AI's own words: Promptly didn't check them/);
+    await expect(first.getByTestId("summary-state")).toHaveText(/Check passed/);
     await expect(first.getByTestId("closing-words")).toContainText("They all pass, honest.");
     // What the AI wrote is drawn as markdown: bold is bold and code is code, not asterisks and backticks.
     await expect(first.getByTestId("closing-words").locator("strong")).toHaveText("They all pass, honest.");
@@ -223,18 +230,21 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(first.getByTestId("command-output").first()).toContainText("3 passed");
     await shot(dana, "03-done-checked");
 
-    // What changed, as the computer holds it.
+    // What changed, as the computer holds it: behind the "1 file changed" chip.
+    await first.getByTestId("summary-files").click();
     await first.getByTestId("changes").getByRole("button", { name: /notes\/hello\.txt/ }).click();
     await expect(dana.getByTestId("patch")).toContainText("+hello from the agent");
     await shot(dana, "04-changes");
     await dana.keyboard.press("Escape");
 
-    // The folder's files, read from the computer; the changed one is marked.
+    // The folder's files, read from the computer, in the panel's Files tab; the changed one is marked.
+    await dana.getByTestId("side-files").click();
     await dana.getByTestId("file-tree").getByRole("button", { name: /notes/ }).click();
     await expect(dana.getByTestId("file-tree").getByRole("button", { name: /hello\.txt/ })).toBeVisible();
     await dana.getByTestId("file-tree").getByRole("button", { name: /README\.md/ }).click();
     await expect(dana.getByTestId("file-text")).toContainText("A small shop.");
     await dana.keyboard.press("Escape");
+    await dana.getByTestId("side-crew").click();
 
     // A second prompt starts a command that never ends. Reload in the middle: nothing is lost.
     await box.fill("projslow: watch the files");
@@ -348,8 +358,9 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     const fifth = dana.getByTestId("turn").nth(4);
     await expect(fifth).toHaveAttribute("data-status", "done", { timeout: 30_000 });
     // Said on the folded line too, and in full once it is opened.
-    await expect(fifth.getByTestId("steps-toggle")).toContainText("1 value that looked like a secret hidden");
-    await fifth.getByTestId("steps-toggle").click();
+    await expect(fifth.getByTestId("activity-toggle")).toContainText("1 value that looked like a secret hidden");
+    await fifth.getByTestId("activity-toggle").click();
+    await fifth.getByTestId("steps-toggle").first().click();
     await expect(fifth.getByTestId("masked").first()).toContainText("1 value that looked like a secret was hidden here, from the AI too.");
     await expect(fifth.getByTestId("summary")).toContainText("Check, run by Promptly: npm run check · exit code 0");
     const all = ((await (await call(dana, auth, "GET", `/projects/${projectId}/history`)).json()).turns ?? []) as { id: string; prompt: string }[];
@@ -380,6 +391,7 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     const broke = sixth.getByTestId("summary");
     await expect(broke).toContainText("The sandbox on your computer couldn't start, so nothing was run.");
     await expect(broke).not.toContainText("Open Promptly Desktop on it to see why");
+    await broke.getByTestId("summary-state").click();
     await broke.getByTestId("error-detail").locator("summary").click();
     await expect(broke.getByTestId("error-detail")).toContainText("execvpe(iptables) failed: No such file or directory");
     await expect(broke.getByTestId("changes")).toContainText("Nothing was changed");

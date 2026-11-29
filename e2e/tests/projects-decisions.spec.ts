@@ -99,7 +99,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     await expect(where.getByTestId("folder-path")).toHaveAttribute("title", WHERE);
     await expect(where.getByTestId("folder-path")).toContainText("…");
     await expect(where.getByTestId("folder-path")).toContainText("PROJECT TEST");
-    await expect(where).toContainText(`on ${pc.name}`);
+    await expect(where).toHaveAttribute("title", `On ${pc.name}`);
     await where.getByTestId("folder-path").click();
     await expect(where.getByTestId("folder-path")).toHaveText(WHERE);
     await where.getByTestId("folder-path").click();
@@ -139,7 +139,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     const lines = dana.getByTestId("crew-column").getByTestId("job-line");
     await expect(lines).toHaveCount(1, { timeout: 30_000 });
     await expect(lines.nth(0)).toContainText("Make x two");
-    const cardA = dana.getByTestId("crew-column").getByTestId("agent-card").filter({ hasText: A });
+    const cardA = lines.filter({ hasText: A });
     await expect(cardA.getByTestId("agent-now")).toContainText("Running npm run slow", { timeout: 30_000 });
     const jobs = async () => (await (await call(dana, auth, "GET", `/projects/turns/${await turnId()}/jobs`)).json()).jobs as { title: string; state: string }[];
     const turnId = async () => ((await (await call(dana, auth, "GET", `/projects/${projectId}/history`)).json()).turns as { id: string }[])[0].id;
@@ -223,7 +223,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     // The jobs are a tab away, with the same information.
     await dana.getByRole("tab", { name: "Crew" }).click();
     await expect(dana.getByTestId("crew-column").getByTestId("job-line")).toHaveCount(1);
-    await expect(dana.getByTestId("crew-column").getByTestId("job-line").first()).toContainText("Landed in your folder.");
+    await expect(dana.getByTestId("crew-column").getByTestId("job-line").first()).toContainText(/· landed/);
     expect(await fits(dana)).toBe(true);
     await shot(dana, "chat-03-phone-crew-tab");
     await dana.getByRole("tab", { name: "Chat (2)" }).click();
@@ -285,7 +285,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     await expect(panel).toHaveCount(2);
     await expect(panel.nth(1)).toContainText("Add a note about the crew");
     await expect(panel.nth(1)).toContainText(B);
-    await expect(panel.nth(1)).toContainText("Landed in your folder.");
+    await expect(panel.nth(1)).toContainText(/· landed/);
     await said.scrollIntoViewIfNeeded();
     await shot(dana, "chat-04-clean-conversation-markdown");
 
