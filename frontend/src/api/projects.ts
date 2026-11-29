@@ -366,6 +366,8 @@ export interface Agent {
 
 export interface AgentDetail extends Agent {
   brief: string;
+  /** The name of the head of the crew that gave it this job (null: the orchestrator did). */
+  given_by?: string | null;
   job: Job | null;
   steps: Step[];
   live: { request_id: string | null; out: string; text: string } | null;

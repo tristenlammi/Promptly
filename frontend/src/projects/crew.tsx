@@ -660,7 +660,10 @@ export function AgentView({
   onHandOver,
   onOpenChange,
   messageBox,
+  givenBy,
 }: {
+  /** Who gave it the job, when a head of the crew did (its name). Not given: the orchestrator. */
+  givenBy?: string | null;
   /** The box for writing to this agent while it works (or, once its job is over, what says so). */
   messageBox?: ReactNode;
   agent: Agent;
@@ -749,7 +752,7 @@ export function AgentView({
         <button type="button" onClick={() => setShowBrief(!showBrief)} aria-expanded={showBrief} className="text-sm font-semibold text-[var(--text)] hover:underline">
           Its brief {showBrief ? "(hide)" : "(show)"}
         </button>
-        <p className={cn("mt-0.5 text-xs", muted)}>What the orchestrator asked it to do. This is all it was told, besides the project's rules.</p>
+        <p className={cn("mt-0.5 text-xs", muted)}>What {givenBy || "the orchestrator"} asked it to do. This is all it was told, besides the project's rules.</p>
         {showBrief && (
           <pre data-testid="agent-brief" className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg)] p-2 font-mono text-[12.5px] leading-relaxed text-[var(--text)]">
             {brief}

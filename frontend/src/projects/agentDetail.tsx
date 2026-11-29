@@ -106,6 +106,7 @@ export function AgentDetail({ projectId, agentId, onTellOrchestrator }: { projec
         agent={agent}
         job={job}
         brief={first.data?.brief ?? ""}
+        givenBy={first.data?.given_by ?? (job?.parent ? "the head of its team" : null)}
         steps={steps}
         output={work.output}
         writing={work.writing}

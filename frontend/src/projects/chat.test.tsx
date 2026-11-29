@@ -176,6 +176,9 @@ describe("the conversation: notes, files and rewind", () => {
       ["message", "orchestrator_note", "A note from the orchestrator · read by the agent"],
       ["message", "owner", "From you, to this agent · the agent reads this before its next step"],
     ]);
+    // A head's note to one of its own team is under the head's name, not the orchestrator's.
+    const fromHead = activity([step(1, "steer", { id: "h1", text: "Use tabs.", from: "orchestrator_note", from_name: "Builder 1" }), step(2, "steer", { id: "h2", text: "New brief.", from: "orchestrator", from_name: "Builder 1" })], { status: "running" });
+    expect(fromHead.map((r) => r.detail)).toEqual(["A note from Builder 1 · the agent reads this before its next step", "New instructions from Builder 1 · the agent reads this before its next step"]);
     const told = activity([step(1, "steer", { id: "i1", text: "The owner told job 3 ('Fix it'): \"Tabs\"", from: "owner_to_job", job: 3 })], { status: "running" });
     expect(told.map((r) => [r.kind, r.text])).toEqual([["note", "You wrote to job 3's agent directly. The orchestrator was told, so it doesn't work against it."]]);
     // A note passed on by the orchestrator is one line in its own log.

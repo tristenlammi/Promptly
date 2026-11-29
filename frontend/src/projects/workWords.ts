@@ -256,7 +256,9 @@ export function activity(steps: Step[], turn: Pick<Turn, "status">, puts: Record
       rows.push({ key, kind: "note", icon: "note", text: `You wrote to job ${String(p.job ?? "")}'s agent directly. The orchestrator was told, so it doesn't work against it.`, state: "ok", note: "owner_to_job" });
     } else if (s.kind === "steer") {
       const state = sent.get(String(p.id)) ?? "waiting";
-      const from = p.from === "orchestrator" ? "New instructions from the orchestrator" : p.from === "orchestrator_note" ? "A note from the orchestrator" : p.from === "owner" ? "From you, to this agent" : null;
+      // Sent by a head of the crew to one of its own team: under the head's name.
+      const sender = typeof p.from_name === "string" && p.from_name.trim() ? p.from_name.trim() : "the orchestrator";
+      const from = p.from === "orchestrator" ? `New instructions from ${sender}` : p.from === "orchestrator_note" ? `A note from ${sender}` : p.from === "owner" ? "From you, to this agent" : null;
       const when = state === "read" ? "read by the agent" : live ? "the agent reads this before its next step" : "not read: the job ended first";
       rows.push({
         key,

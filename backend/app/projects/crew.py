@@ -829,6 +829,8 @@ async def do_tool(run: engine.Run, name: str, args: dict[str, Any]) -> dict[str,
     # Whose jobs these are: the orchestrator's (None) or this head's own (its job).
     scope = None if lead else run.job_id
     desk = _desk(crew, scope)
+    # A head's notes and new instructions are marked with its own name, not as the orchestrator's.
+    who = None if lead or run.agent_id is None else ((await _sits(run.agent_id))[1] or "the head of this job's team")
     if name == "start_jobs":
         known = await _known_attachments(run)
         for spec in args["jobs"]:
@@ -856,14 +858,14 @@ async def do_tool(run: engine.Run, name: str, args: dict[str, Any]) -> dict[str,
             )
         return {"ok": True, "data": data}
     if name == "rebrief_job":
-        ok, said = await rebrief(job.id, args.get("text"), by="orchestrator", check=args.get("check"))
+        ok, said = await rebrief(job.id, args.get("text"), by="orchestrator", check=args.get("check"), by_name=who)
         return {"ok": True, "data": {"job": job.seq, "said": said}} if ok else {"ok": False, "error": said, "code": "ended"}
     if name == "tell_job":
         known = await _known_attachments(run)
         missing = [a for a in args.get("attachments") or [] if str(a) not in known]
         if missing:
             return {"ok": False, "error": NO_ATTACHMENT.format(id=str(missing[0])[:64]), "code": "bad_call"}
-        ok, said = await tell(job.id, str(args["text"]), by="orchestrator", attachments=[known[str(a)] for a in args.get("attachments") or []])
+        ok, said = await tell(job.id, str(args["text"]), by="orchestrator", attachments=[known[str(a)] for a in args.get("attachments") or []], by_name=who)
         return {"ok": True, "data": {"job": job.seq, "said": said}} if ok else {"ok": False, "error": said, "code": "ended"}
     return {"ok": False, "error": "Unknown tool.", "code": "bad_call"}
 
@@ -1460,7 +1462,7 @@ def _stopped_words(by: str | None) -> str:
     return {"owner": "Stopped by the owner.", "head": "Stopped: the job it was part of ended or was stopped."}.get(by or "owner", "Stopped by the orchestrator.")
 
 
-async def rebrief(job_id: uuid.UUID, text: str | None, *, by: str, check: str | None = None) -> tuple[bool, str]:
+async def rebrief(job_id: uuid.UUID, text: str | None, *, by: str, check: str | None = None, by_name: str | None = None) -> tuple[bool, str]:
     """New instructions for a job that is still going.
 
     A job whose agent has not started its work yet is corrected **in place**:
@@ -1473,6 +1475,8 @@ async def rebrief(job_id: uuid.UUID, text: str | None, *, by: str, check: str | 
 
     words = scrub.text(text)[0][: engine.MAX_STEER_CHARS] if text and text.strip() else None
     new_check = None
+    # ``by_name``: the head that sent it, by its name (the page says "from Builder 1", not "from the orchestrator").
+    named = {"from_name": by_name[: crewrules.NAME_CHARS]} if by_name else {}
     if check is not None and check.strip():
         lines = checks.clean(check)
         for line in lines:
@@ -1514,7 +1518,7 @@ async def rebrief(job_id: uuid.UUID, text: str | None, *, by: str, check: str | 
             await run.ready.wait()
             async with run.lock:
                 if not run.closed:
-                    await engine._step_locked(run, "steer", {"id": uuid.uuid4().hex[:16], "text": "Your brief was corrected before you started. The brief is now:\n" + words, "from": by})
+                    await engine._step_locked(run, "steer", {"id": uuid.uuid4().hex[:16], "text": "Your brief was corrected before you started. The brief is now:\n" + words, "from": by, **named})
         if by == "owner" and words is not None:
             await _job(crew or Crew(turn_id=turn_id, project_id=job.project_id, user_id=job.user_id, thread_id=uuid.uuid4()), job_id, rebriefed=job.rebriefed + 1)
         changed = " and ".join(x for x in ("brief" if words is not None else "", "check" if new_check is not None else "") if x)
@@ -1524,13 +1528,13 @@ async def rebrief(job_id: uuid.UUID, text: str | None, *, by: str, check: str | 
             await run.ready.wait()
             async with run.lock:
                 if not run.closed:
-                    await engine._step_locked(run, "steer", {"id": uuid.uuid4().hex[:16], "text": "This job's check has been changed. When you finish, Promptly will run: " + "; then ".join(checks.of_turn(new_check)), "from": by})
+                    await engine._step_locked(run, "steer", {"id": uuid.uuid4().hex[:16], "text": "This job's check has been changed. When you finish, Promptly will run: " + "; then ".join(checks.of_turn(new_check)), "from": by, **named})
         return True, "Its new check is kept: it is the one Promptly runs when the agent finishes."
     if run is None or crew is None:
         return False, "That job's agent isn't working right now. Its new instructions can be given once the work carries on." + (" Its new check is kept." if new_check else "")
     if new_check is not None:
         words += "\n\nThis job's check has been changed. When you finish, Promptly will run: " + "; then ".join(checks.of_turn(new_check))
-    payload = {"id": uuid.uuid4().hex[:16], "text": words, "from": by}
+    payload = {"id": uuid.uuid4().hex[:16], "text": words, "from": by, **named}
     await run.ready.wait()
     async with run.lock:
         if run.closed:
@@ -1546,7 +1550,7 @@ def ended_words(job: ProjJob) -> str:
     return f"Job {job.seq} is over ({how}), so nothing more can be told to it. Start a new job for what is still to do."
 
 
-async def tell(job_id: uuid.UUID, text: str, *, by: str, attachments: list[dict[str, Any]] | None = None) -> tuple[bool, str]:
+async def tell(job_id: uuid.UUID, text: str, *, by: str, attachments: list[dict[str, Any]] | None = None, by_name: str | None = None) -> tuple[bool, str]:
     """A note for a job that is still going, **without restarting it**: its
     agent is given it before its next model call (the way the orchestrator
     is given what the owner sends mid-run), marked with who it is from
@@ -1563,6 +1567,9 @@ async def tell(job_id: uuid.UUID, text: str, *, by: str, attachments: list[dict[
     payload: dict[str, Any] = {"id": uuid.uuid4().hex[:16], "text": words, "from": {"owner": "owner", "decision": "decision"}.get(by, "orchestrator_note")}
     if attachments:
         payload["attachments"] = attachments
+    if by_name:
+        # A head's note to one of its own team: the page names the head.
+        payload["from_name"] = by_name[: crewrules.NAME_CHARS]
     for _ in range(4):
         async with SessionLocal() as db:
             job = await db.get(ProjJob, job_id)

@@ -174,6 +174,16 @@ INFORM_ONLY = ("owner_to_job",)
 REBRIEF_PREFIX = "[Promptly: new instructions for this job from the orchestrator, sent while you were working. Take them into account from here on; keep the work you have done unless they say otherwise.]\n"
 
 
+def steer_prefix(payload: dict[str, Any]) -> str:
+    """How a steer step is put to the model. One sent by a head of the crew to its own team
+    (``from_name``) says so by the head's name, not as the orchestrator's."""
+    prefix = {"orchestrator": REBRIEF_PREFIX, **PREFIXES}.get(payload.get("from"), STEER_PREFIX)
+    name = " ".join(str(payload.get("from_name") or "").split())
+    if name and payload.get("from") in ("orchestrator", "orchestrator_note"):
+        prefix = prefix.replace("the orchestrator", f"{name!r}, the member of the crew who gave you this job")
+    return prefix
+
+
 def steers(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Every message the owner sent while this prompt was running, in order,
     as ``{"id", "text", "state"}``. ``state``: ``waiting`` (not in a model
@@ -254,7 +264,7 @@ def history(prior: list[dict[str, Any]], prompt: str, steps: list[dict[str, Any]
     results = {s["payload"].get("call_id"): s["payload"] for s in steps if s["kind"] == "result"}
     args_by_call = {s["payload"].get("call_id"): s["payload"].get("args") or {} for s in steps if s["kind"] == "tool"}
     steer_text = {
-        s["payload"].get("id"): {"orchestrator": REBRIEF_PREFIX, **PREFIXES}.get(s["payload"].get("from"), STEER_PREFIX) + str(s["payload"].get("text") or "")
+        s["payload"].get("id"): steer_prefix(s["payload"]) + str(s["payload"].get("text") or "")
         for s in steps
         if s["kind"] == "steer"
     }

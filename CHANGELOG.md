@@ -127,6 +127,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: on an agent's page the "Re-brief" button is replaced by the message box at the bottom of the page.
 
 ### Fixed
+- Projects: a note or new instructions that a builder with a team gives to one of its own members is shown under that builder's name ("A note from Builder 1"), not as from the orchestrator. The member's page says whose brief it has ("What Builder 1 asked it to do"), and the member itself is told who the note is from.
 - Projects: when a builder with a team of its own asks you to decide something for its part of the work, the question now has a card in the conversation like the orchestrator's, under the member's name ("Builder 1 asks"), and is answered there.
 - Projects: the Preview's bar fits a narrow panel: the path box gives way, Stop is always there (icons only when there is no room), and it says that switching tabs only hides the preview while Stop ends it.
 - Projects: with several agents working at once, a project could go past its budget by a whole AI call. The budget check read what the project had spent and what was set aside for calls still running in two steps; a call that finished between the two was counted by neither, and one more call was let through. Both are now read together, so every call is counted. Seen as a test that failed now and then; it is a real fault, fixed, with a test that forces that moment.

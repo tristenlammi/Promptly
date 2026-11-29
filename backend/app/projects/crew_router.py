@@ -456,7 +456,11 @@ async def get_agent(
     agent = await my_agent(db, user, agent_id)
     job = await db.get(ProjJob, agent.job_id)
     steps = (await db.execute(select(ProjStep).where(ProjStep.agent_id == agent.id, ProjStep.seq > after).order_by(ProjStep.seq))).scalars().all()
-    return {**crew.agent_out(agent), "brief": agent.brief, "job": crew.job_out(job) if job is not None else None, "steps": _step_rows(list(steps)), "live": crew.live(agent.id)}
+    # Who gave it the job, when a head of the crew did (its name): the page says whose brief it is.
+    given_by = None
+    if job is not None and job.parent_job_id is not None:
+        given_by = await db.scalar(select(ProjAgent.seat).where(ProjAgent.job_id == job.parent_job_id, ProjAgent.seat.is_not(None)).order_by(ProjAgent.created_at.desc()).limit(1))
+    return {**crew.agent_out(agent), "brief": agent.brief, "given_by": given_by, "job": crew.job_out(job) if job is not None else None, "steps": _step_rows(list(steps)), "live": crew.live(agent.id)}
 
 
 @router.get("/agents/{agent_id}/changes")

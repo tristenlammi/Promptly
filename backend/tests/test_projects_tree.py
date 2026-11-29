@@ -289,3 +289,42 @@ async def test_a_head_asks_the_owner_for_its_own_part_and_the_answer_comes_back_
     # The answer went to the head, as a message; the orchestrator was not the one told.
     assert "Green" in json.dumps(model.of(HEAD)[-2]["messages"]) or "Green" in json.dumps(model.of(HEAD)[-1]["messages"])
     assert "Which colour" not in json.dumps([m for m in model.of(LEAD)[-1]["messages"] if m.get("role") == "user"])
+
+
+async def test_a_heads_note_to_its_report_carries_the_heads_name_not_the_orchestrators(user, client, db, provider, monkeypatch):
+    go = asyncio.Event()
+    scripts = {
+        LEAD: [call(("start_jobs", {"jobs": [FEATURE]})), call(("wait", {})), say("Done.")],
+        HEAD: [call(("start_jobs", {"jobs": [job("builder", "Part one", R1, ["a.txt"], "test-it")]})), call(("tell_job", {"job": 2, "text": "Keep the first line in capitals."})), call(("wait", {})), say("All of it is done.")],
+        R1: [("hold", go, call(("write_file", {"path": "a.txt", "text": "ONE\ntwo\nthree\n"}))), say("Part one done.")],
+    }
+    pc, proj, thread, model = await _tree_world(client, db, user, provider, monkeypatch, scripts)
+    turn = await _ask(client, user, thread)
+
+    async def _report():
+        got = await _jobs(client, user, turn["id"])
+        seats = {a["job_id"]: a["seat"] for a in got["agents"]}
+        two = next((j for j in got["jobs"] if j["n"] == 2), None)
+        mine = next((a for a in got["agents"] if two and a["job_id"] == two["id"]), None)
+        return (await _agent(client, user, mine["id"])) if mine else None, seats.get(got["jobs"][0]["id"]) if got["jobs"] else None
+
+    for _ in range(400):
+        detail, head_name = await _report()
+        notes = [s for s in (detail or {}).get("steps", []) if s["kind"] == "steer"]
+        if notes:
+            break
+        await asyncio.sleep(0.02)
+    else:
+        raise AssertionError("the head's note never reached its report")
+    assert head_name == "Builder 1"
+    # The note is marked with who sent it: the head, by its name. So is the brief.
+    assert notes[0]["payload"]["from"] == "orchestrator_note" and notes[0]["payload"]["from_name"] == head_name
+    assert detail["given_by"] == head_name
+    go.set()
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    told = json.dumps([m for asked in model.of(R1) for m in asked["messages"] if m.get("role") == "user"])
+    assert "a note from 'Builder 1', the member of the crew who gave you this job" in told and "a note from the orchestrator" not in told
+    # The orchestrator's own job was given by the orchestrator: no name.
+    one = next(a for a in (await _jobs(client, user, turn["id"]))["agents"] if a["seat"] == head_name)
+    assert (await _agent(client, user, one["id"]))["given_by"] is None
