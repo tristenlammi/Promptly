@@ -266,6 +266,41 @@ def tree_problem(members: list[dict[str, Any]]) -> str | None:
     return None
 
 
+def shape_problem(members: list[dict[str, Any]]) -> str | None:
+    """What is wrong with a crew as a whole, in plain words, or None: its
+    roles, one orchestrator, one fallback per role, a builder, and the tree.
+    Each member is ``{key, parent, role, fallback, provider_id, model_id}``.
+    The one check an owner's save and a proposed team both go through."""
+    from .models import ROLES
+
+    seen: set[tuple[str, bool]] = set()
+    pairs: set[tuple[str, str, str, bool]] = set()
+    for m in members:
+        role, fallback = m["role"], bool(m.get("fallback"))
+        if role not in ROLES:
+            return "There is no such role."
+        # Several models may share a role (two builders on different models);
+        # a role has one fallback, and there is one orchestrator.
+        if (role, fallback) in seen and (fallback or role == "orchestrator"):
+            return f"The {role} has more than one {'fallback' if fallback else 'model'}. Choose one."
+        pair = (role, str(m["provider_id"]), str(m["model_id"]), fallback)
+        if pair in pairs:
+            return f"The same model is in the crew twice as {role}. Once is enough."
+        seen.add((role, fallback))
+        pairs.add(pair)
+    for m in members:
+        if m.get("fallback") and (m["role"], False) not in seen:
+            return f"The {m['role']} has a fallback but no model of its own. Choose its model first."
+    if members and ("orchestrator", False) not in seen:
+        return "A crew needs an orchestrator. Give one model that role."
+    problem = tree_problem([{"key": m.get("key") or f"#{i}", "parent": m.get("parent"), "role": m["role"], "fallback": bool(m.get("fallback")), "name": str(m["model_id"])[:80]} for i, m in enumerate(members)])
+    if problem:
+        return problem
+    if members and ("builder", False) not in seen:
+        return "A crew needs a builder: the orchestrator doesn't change files itself. Give one model that role."
+    return None
+
+
 def instructions_block(prompt: str | None) -> str:
     """A member's own instructions, as the section added to its role's fixed prompt."""
     words = (prompt or "").strip()
@@ -292,4 +327,4 @@ def of_role(rows: list[ProjCrew], role: str) -> list[ProjCrew]:
     return sorted((r for r in rows if r.role == role), key=lambda r: r.rank)
 
 
-__all__ = ["CHECK_TOOL", "GOOD_AT_CHARS", "MAX_DEPTH", "MAX_MEMBERS", "Judged", "PICK_WHY_CHARS", "clean_prompt", "clean_words", "fit", "instructions_block", "tree_problem", "judge", "members", "of_role", "pick", "price_of", "tool_check"]
+__all__ = ["CHECK_TOOL", "GOOD_AT_CHARS", "MAX_DEPTH", "MAX_MEMBERS", "Judged", "PICK_WHY_CHARS", "clean_prompt", "clean_words", "fit", "instructions_block", "shape_problem", "tree_problem", "judge", "members", "of_role", "pick", "price_of", "tool_check"]

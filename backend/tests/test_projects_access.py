@@ -23,7 +23,7 @@ P = "/api/projects"
 # (method, path, body, what the owner gets, kind)
 #   {p} the owner's project   {t} a thread in it   {r} the owner's computer
 #   {c} a pairing code nobody has answered   {mine} a code the owner allowed
-#   {x} a file the owner attached in {p}
+#   {x} a file the owner attached in {p}   {m} a team the owner saved
 #   {u} a finished prompt in {t}   {g} a question that prompt asked   {d} a decision in the log
 # kind:
 #   "object"  about one thing of the owner's: another admin gets 404
@@ -99,6 +99,10 @@ PERSON_ROUTES: list[tuple[str, str, dict | None, int | None, str]] = [
     # Not a model of this project's crew.
     ("POST", "/agents/{a}/handover", {"provider_id": "00000000-0000-4000-8000-000000000001", "model_id": "another"}, 422, "object"),
     ("PUT", "/{p}/crew", {"members": []}, 200, "object"),
+    # Saved teams (crew_router.py): a person's own. The project has no crew any more, so there is none to save.
+    ("GET", "/crew/templates", None, 200, "list"),
+    ("POST", "/{p}/crew/template", {"name": "My team"}, 422, "object"),
+    ("DELETE", "/crew/templates/{m}", None, 200, "object"),
     ("POST", "/{p}/rewind", {"turn_id": "{u}"}, 409, "object"),
     ("POST", "/{p}/rewind/undo", None, 409, "object"),
     # The live preview (preview_router.py): what is shown, start one, stop it.
@@ -148,6 +152,7 @@ def _template(path: str) -> str:
         .replace("{t}", "{thread_id}")
         .replace("{r}", "{runner_id}")
         .replace("{f}", "{folder_id}")
+        .replace("{m}", "{template_id}")
         .replace("{c}", "{code}")
         .replace("{mine}", "{code}")
     )
@@ -181,7 +186,7 @@ async def _world(client, db, owner):
     assert (await client.post(f"{P}/runners/connect/code/{allowed['code']}/approve", headers=hdr(owner))).status_code == 200
     # The owner's pick-folder row needs a folder to be "chosen" on the computer.
     runner.picks.append(("notes", {}))
-    from app.projects.models import ProjAgent, ProjDecision, ProjGate, ProjJob, ProjTurn
+    from app.projects.models import ProjAgent, ProjCrewTemplate, ProjDecision, ProjGate, ProjJob, ProjTurn
 
     pid, tid = uuid.UUID(proj["id"]), uuid.UUID(thread["id"])
     turn = ProjTurn(thread_id=tid, seq=1, prompt="Add a readme", status="done", summary={"state": "not_checked", "files": []})
@@ -193,14 +198,15 @@ async def _world(client, db, owner):
     db.add_all([gate, decision, job])
     await db.flush()
     agent = ProjAgent(user_id=owner.id, project_id=pid, turn_id=turn.id, job_id=job.id, role="builder", model_id="some-model", brief="Write a readme.", state="done")
-    db.add(agent)
+    team = ProjCrewTemplate(user_id=owner.id, name="The owner's team", members=[])
+    db.add_all([agent, team])
     await db.commit()
     made = await client.post(f"{P}/{proj['id']}/attachments", headers=hdr(owner), files={"file": ("notes.txt", b"The owner's notes.", "text/plain")})
     assert made.status_code == 201, made.text
     ids = {
         "x": made.json()["id"],
         "p": proj["id"], "t": thread["id"], "r": runner.runner_id, "f": proj["folder"]["id"], "c": waiting["code"], "mine": allowed["code"],
-        "u": str(turn.id), "g": str(gate.id), "d": str(decision.id), "j": str(job.id), "a": str(agent.id),
+        "u": str(turn.id), "g": str(gate.id), "d": str(decision.id), "j": str(job.id), "a": str(agent.id), "m": str(team.id),
     }  # fmt: skip
     return runner, ids
 
@@ -307,7 +313,7 @@ async def test_another_admin_gets_404_and_never_sees_it_in_a_list(user, client, 
         r = await _call(client, other, method, path, body, ids)
         if kind == "list":
             assert r.status_code == 200, (method, path, r.status_code)
-            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"} or set(r.json()) == {"domain", "problem", "probe"} or r.json().get("scores") == [], (method, path, r.text)
+            assert r.json() in ({"runners": []}, {"projects": []}) or set(r.json()) == {"min_micros", "why"} or set(r.json()) == {"domain", "problem", "probe"} or r.json().get("scores") == [] or r.json() == {"templates": []}, (method, path, r.text)
         else:
             assert r.status_code == 404, (method, path, r.status_code)
         assert not _mentions(r, ids), (method, path)

@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at``, ``0498_proj_job_replaces``, ``0499_proj_crew_tree`` and ``0500_proj_job_tree``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at``, ``0498_proj_job_replaces``, ``0499_proj_crew_tree``, ``0500_proj_job_tree`` and ``0501_proj_propose``).
 
 Not kept on the server, ever: file contents as such, or a runner's credential
 (only its hash). A folder is an opaque id the computer chose, plus the label
@@ -173,6 +173,8 @@ class ProjAsk(_Owned, Base):
     blocks: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     # The head's job that asked (0500): the answer goes to its agent. None: the orchestrator, or the lone agent.
     job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_jobs.id", ondelete="SET NULL"), nullable=True)
+    # A proposed team (0501, ``propose.py``): {"members": [...], "tier": {...}}. None: an ordinary question.
+    proposal: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # What the agent said it keeps doing that depends on none of the answers.
     meanwhile: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="open", server_default="open")
@@ -270,6 +272,17 @@ class ProjCrew(_Owned, Base):
     prompt: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     # An optional cap on what this member's branch may spend, inside the project's budget.
     budget_micros: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class ProjCrewTemplate(UUIDPKMixin, CreatedAtMixin, Base):
+    """A saved team (0501): a crew's shape under a name, its owner's alone, to start another project from."""
+
+    __tablename__ = "proj_crew_templates"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    # [{key, parent, role, fallback, provider_id, model_id, note, good_at, prompt, budget_micros}]
+    members: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
 class ProjModelCheck(UUIDPKMixin, CreatedAtMixin, Base):

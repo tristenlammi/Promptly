@@ -1467,11 +1467,16 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         return
     if tool.name == "run_command":
         base["args"] = {"command": str(parsed.args.get("command", ""))[:300]}
-    if tool.name == "ask_owner":
-        # The questions and the step that says they were asked are one transaction.
+    if tool.name in ("ask_owner", "propose_crew"):
+        # The questions (or the proposed team) and the step that says they were asked are one transaction.
         said: dict[str, Any] = {}
         made: list[dict[str, Any]] = []
-        ask = asks.writer(run, parsed.args, said, made)
+        if tool.name == "propose_crew":
+            from . import propose
+
+            ask = propose.writer(run, parsed.args, said, made)
+        else:
+            ask = asks.writer(run, parsed.args, said, made)
         asked: dict[str, Any] = dict(base)
 
         async def _asked(db: Any) -> None:

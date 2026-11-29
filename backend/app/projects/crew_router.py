@@ -24,9 +24,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 
-from . import attach, crew, crewrules, engine, events, relay
+from . import attach, crew, crewrules, engine, events, propose, relay
 from .access import NOT_FOUND, require_projects_user
-from .models import JOB_ENDED, ROLES, TOOL_ROLES, ProjAgent, ProjCrew, ProjJob, ProjProject, ProjStep, ProjThread, ProjTurn
+from .models import JOB_ENDED, ROLES, TOOL_ROLES, ProjAgent, ProjCrew, ProjCrewTemplate, ProjJob, ProjProject, ProjStep, ProjThread, ProjTurn
 from .router import _uuid, my_project
 from .runs_router import AWAY, PING_SECONDS, Attached, _ask, _frame, _sees, _wanted, my_turn
 
@@ -195,31 +195,20 @@ async def put_crew(project_id: str, body: CrewIn, user: User = Depends(require_p
     without tools in a role that needs them, none without a price. A model
     whose tool use isn't known is asked, once, to call a harmless tool."""
     project = await my_project(db, user, project_id)
-    seen: set[tuple[str, bool]] = set()
-    pairs: set[tuple[str, uuid.UUID, str, bool]] = set()
-    for m in body.members:
-        if m.role not in ROLES:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "There is no such role.")
-        # Several models may share a role (two builders on different models);
-        # a role has one fallback, and there is one orchestrator.
-        if (m.role, m.fallback) in seen and (m.fallback or m.role == "orchestrator"):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"The {m.role} has more than one {'fallback' if m.fallback else 'model'}. Choose one.")
-        if (m.role, m.provider_id, m.model_id, m.fallback) in pairs:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"The same model is in the crew twice as {m.role}. Once is enough.")
-        seen.add((m.role, m.fallback))
-        pairs.add((m.role, m.provider_id, m.model_id, m.fallback))
-    for m in body.members:
-        if m.fallback and (m.role, False) not in seen:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"The {m.role} has a fallback but no model of its own. Choose its model first.")
-    if body.members and ("orchestrator", False) not in seen:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A crew needs an orchestrator. Give one model that role.")
-    problem = crewrules.tree_problem(
-        [{"key": m.key or f"#{i}", "parent": m.parent, "role": m.role, "fallback": m.fallback, "name": m.model_id[:80]} for i, m in enumerate(body.members)]
-    )
+    await save_crew(db, user, project, body.members)
+    await db.commit()
+    return await get_crew(project_id, user, db)
+
+
+async def save_crew(db: AsyncSession, user: User, project: ProjProject, members: list[Member]) -> None:
+    """The one way a project's crew changes: the owner's save (``PUT``), and
+    the owner choosing "Use this team" on a proposed team (``asks.answer``).
+    Everything is checked here; a refusal is an ``HTTPException`` with plain
+    words. The caller commits."""
+    body = CrewIn(members=members)
+    problem = crewrules.shape_problem([{"key": m.key, "parent": m.parent, "role": m.role, "fallback": m.fallback, "provider_id": m.provider_id, "model_id": m.model_id} for m in body.members])
     if problem:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, problem)
-    if body.members and ("builder", False) not in seen:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A crew needs a builder: the orchestrator doesn't change files itself. Give one model that role.")
     busy = (
         await db.execute(
             select(ProjTurn.id).join(ProjThread, ProjThread.id == ProjTurn.thread_id).where(ProjThread.project_id == project.id, ProjTurn.status == "running").limit(1)
@@ -251,8 +240,69 @@ async def put_crew(project_id: str, body: CrewIn, user: User = Depends(require_p
     for i, m in enumerate(body.members):
         if m.parent:
             made[m.key or f"#{i}"].parent_id = made[m.parent].id
+    await db.flush()
+
+
+# ------------------------------------------------------------------ saved teams
+
+
+def _template_out(t: ProjCrewTemplate) -> dict[str, Any]:
+    return {"id": str(t.id), "name": t.name, "members": t.members or [], "created_at": t.created_at.isoformat() if t.created_at else None}
+
+
+@router.get("/crew/templates")
+async def crew_templates(user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """This person's saved teams: a crew's shape under a name, to start another project from."""
+    rows = (await db.execute(select(ProjCrewTemplate).where(ProjCrewTemplate.user_id == user.id).order_by(ProjCrewTemplate.created_at.desc()))).scalars().all()
+    return {"templates": [_template_out(t) for t in rows]}
+
+
+class TemplateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    # The team as it stands on the page; left out: the crew this project has saved.
+    members: list[Member] | None = Field(default=None, max_length=64)
+
+
+@router.post("/{project_id}/crew/template", status_code=201)
+async def save_crew_template(project_id: str, body: TemplateIn, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Save a crew's shape as a named team of this person's. Its models are
+    not checked here: a team is loaded into the crew setup and saved there
+    like any crew, where every model is checked."""
+    project = await my_project(db, user, project_id)
+    name = crewrules.clean_words(body.name, propose.NAME_CHARS)
+    if not name:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the team a name.")
+    if body.members is not None:
+        given = [{"key": m.key or f"#{i}", "parent": m.parent, "role": m.role, "fallback": m.fallback, "provider_id": str(m.provider_id), "model_id": m.model_id,
+                  "note": crewrules.clean_words(m.note, MAX_NOTE_CHARS), "good_at": crewrules.clean_words(m.good_at, crewrules.GOOD_AT_CHARS), "prompt": crewrules.clean_prompt(m.prompt), "budget_micros": m.budget_micros}
+                 for i, m in enumerate(body.members)]  # fmt: skip
+    else:
+        given = [{"key": str(r.id), "parent": str(r.parent_id) if r.parent_id else None, "role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id,
+                  "note": r.note, "good_at": r.good_at, "prompt": r.prompt, "budget_micros": r.budget_micros}
+                 for r in await crewrules.members(db, project.id)]  # fmt: skip
+    if not given:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "There is no crew to save yet. Set one up first.")
+    problem = crewrules.shape_problem(given)
+    if problem:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, problem)
+    count = await db.scalar(select(func.count()).select_from(ProjCrewTemplate).where(ProjCrewTemplate.user_id == user.id))
+    if (count or 0) >= propose.MAX_TEMPLATES:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"You have {propose.MAX_TEMPLATES} saved teams, which is the most there can be. Delete one first.")
+    row = ProjCrewTemplate(user_id=user.id, name=name, members=given)
+    db.add(row)
     await db.commit()
-    return await get_crew(project_id, user, db)
+    await db.refresh(row)
+    return _template_out(row)
+
+
+@router.delete("/crew/templates/{template_id}")
+async def delete_crew_template(template_id: str, user: User = Depends(require_projects_user), db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    row = await db.get(ProjCrewTemplate, _uuid(template_id))
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    await db.delete(row)
+    await db.commit()
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ jobs and agents

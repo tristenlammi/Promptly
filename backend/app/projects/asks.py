@@ -89,6 +89,8 @@ def ask_out(a: ProjAsk) -> dict[str, Any]:
         "blocks": {"everything": a.blocks_all, "work": a.blocks},
         # Asked by a head for its own part of the work (its job), not by the orchestrator.
         "job_id": str(a.job_id) if a.job_id else None,
+        # A team the orchestrator proposed (propose.py): its members and a rough cost. None: an ordinary question.
+        "proposal": a.proposal,
         "meanwhile": a.meanwhile,
         "status": a.status,
         "answer": {k: v for k, v in (a.answer or {}).items() if k != "log"} if a.answer else None,
@@ -419,6 +421,10 @@ async def answer(project_id: uuid.UUID, user_id: uuid.UUID, picks: list[dict[str
             before = row.answer if row.status == "answered" else None
             if before is not None and before.get("option") == option and before.get("text") == text and before.get("by") == by:
                 continue  # the same answer again: nothing to tell anyone
+            if row.proposal and option == 0 and by == "owner":
+                # "Use this team": the owner's own save of the proposed crew, checked like any save.
+                # (A proposal by itself saves nothing; a refusal here leaves the question open.)
+                await _use_team(db, project, row)
             # The decisions log: later prompts are shown it. A changed answer replaces its line.
             if before is not None and before.get("log"):
                 old = await db.get(ProjDecision, uuid.UUID(before["log"]))
@@ -486,6 +492,26 @@ async def answer(project_id: uuid.UUID, user_id: uuid.UUID, picks: list[dict[str
             continue
         await engine.resume_waiting(target)
     return outs
+
+
+async def _use_team(db: Any, project: ProjProject, row: ProjAsk) -> None:
+    from fastapi import HTTPException
+
+    from app.auth.models import User
+
+    from . import crew_router
+
+    user = await db.get(User, project.user_id)
+    try:
+        members = [
+            crew_router.Member(**{k: m.get(k) for k in ("role", "provider_id", "model_id", "key", "parent") if m.get(k) is not None}, good_at=m.get("good_at") or "", prompt=m.get("prompt") or "")
+            for m in (row.proposal or {}).get("members") or []
+        ]
+        await crew_router.save_crew(db, user, project, members)
+    except HTTPException as e:
+        raise Refused(e.status_code, str(e.detail)) from e
+    except ValueError as e:
+        raise Refused(422, "That team can't be used as it is. Choose \"Change it\" to set it up yourself.") from e
 
 
 # ------------------------------------------------------------------ "go with the recommended option"

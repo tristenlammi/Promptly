@@ -307,6 +307,43 @@ def docker_hint(command: str, data: dict[str, Any], *, can_ask: bool) -> str | N
 MAX_ASK_QUESTIONS = 4
 
 
+class ProposeCrew(_ProjectTool):
+    name = "propose_crew"
+    description = (
+        "Propose a team (a crew) for this project to its owner, when the work would go better with one than with the setup the project has. "
+        "Call it with no members first: it answers with the table of models the owner may use (id, price, context size, what each can be). "
+        "Then call it with members: a tree with one orchestrator on top, each member with a role (builder, scout, reviewer, adviser), a model id from that table and nothing else, "
+        "a few words on what it is good at, and instructions for it. A builder may have members reporting to it (parent = that builder's key). "
+        "Nothing is saved and nothing runs from a proposal: the owner is shown the team and chooses to use it, change it, or keep the project as it is, "
+        "and no work starts until they answer. Their answer is given to you as a message. Propose once, early, and only when it is worth the owner's time."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "why": {"type": "string", "description": "One or two plain sentences for the owner: why this team suits the work."},
+            "members": {
+                "type": "array",
+                "maxItems": 16,
+                "description": "The team. Leave out (or give an empty list) to be given the table of models the owner may use.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "key": {"type": "string", "description": "A short name of your own for this member, used by parent."},
+                        "parent": {"type": "string", "description": "The key of the builder this member reports to. Leave out: it reports to the orchestrator."},
+                        "role": {"type": "string", "enum": ["orchestrator", "builder", "scout", "reviewer", "adviser"]},
+                        "model": {"type": "string", "description": "A model id exactly as the table gives it. No other model can be used."},
+                        "good_at": {"type": "string", "description": "A few words on what this member is good at, for sending it the right jobs."},
+                        "instructions": {"type": "string", "description": "What you want from this member, in plain words. Words only: they change no tool, budget or rule."},
+                    },
+                    "required": ["role", "model"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "additionalProperties": False,
+    }
+
+
 class AskOwner(_ProjectTool):
     name = "ask_owner"
     description = (
@@ -549,7 +586,7 @@ TOOLS: dict[str, _ProjectTool] = {
     t.name: t
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
-        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(), ReadAttachment(), PreviewServices(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(), ProposeCrew(), ReadAttachment(), PreviewServices(),
         PreviewStart(), PreviewStop(),
     )
 }  # fmt: skip
@@ -560,9 +597,9 @@ _LOOK = ("read_file", "read_files", "list_files", "search_files")
 # The preview is of the project folder's own sandbox: the lone agent has it, and a crew's
 # orchestrator (for what has landed in the folder). A builder works in a copy, which has none.
 _PREVIEW = ("preview_start", "preview_stop")
-LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner", "read_attachment", "preview_services", *_PREVIEW)
+LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner", "propose_crew", "read_attachment", "preview_services", *_PREVIEW)
 BY_ROLE: dict[str, tuple[str, ...]] = {
-    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "read_attachment", "preview_services", *_PREVIEW),
+    "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "propose_crew", "read_attachment", "preview_services", *_PREVIEW),
     "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment", "preview_services"),
     "scout": (*_LOOK, "read_attachment"),
     "reviewer": (*_LOOK, "give_verdict", "read_attachment"),
