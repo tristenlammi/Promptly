@@ -88,6 +88,15 @@ _ALL: Any = object()
 OLD_DESKTOP = "Promptly Desktop on your computer is too old to keep a team's work inside its head's copy. Update Promptly Desktop, then start this again."
 # Times a landing into a head's copy is tried again when the head wrote in it meanwhile.
 LAND_IN_TRIES = 4
+# A landing the computer refused as "changed" twice running while the place it lands in was the very same
+# both times: nothing moved under the job. What would be written is not the set of files that was checked,
+# which is what an ignore rule does when it leaves out a file that is already part of the work.
+NOT_MOVED = (
+    "This job's work couldn't be landed in {where}, and not because anything changed there: {where_it} is exactly as it was. "
+    "What would be written is not the same set of files the check passed on. The usual cause is an ignore rule (a line in a .gitignore) "
+    "in this job's own changes that leaves out a file which is already part of the project's work. "
+    "Take that rule out, or change it so the file stays in, and start the job again. {left}"
+)
 
 
 def at_once(docker: bool) -> int:
@@ -2318,6 +2327,8 @@ async def _land(crew: Crew, run: engine.Run, ctx: _ACtx, commands: list[str], re
         await _agent(crew, run.agent_id, now="Landing its work in the folder" if parent is None else "Landing its work in its head's copy")
         check = _slim(result, after_last_change=True) if result else None
         tries = 2 if parent is None else LAND_IN_TRIES
+        # The tree of the place as it was when the last try was refused as "changed".
+        refused_on: str | None = None
         for attempt in range(1, tries + 1):
             if into is None:
                 ok, base = await _host(run, "cp.take", {"label": f"Before landing job {job.seq}"}, timeout=180)
@@ -2352,15 +2363,25 @@ async def _land(crew: Crew, run: engine.Run, ctx: _ACtx, commands: list[str], re
                 ok, landed = await _host(run, "copy.land_in", {**args, "into": into}, timeout=300)
             if ok and isinstance(landed.get("checkpoint"), str):
                 break
+            left = "The folder was left as it was." if parent is None else "The copy was left as it was."
+            if not ok and landed.get("code") == "changed" and refused_on is not None and base.get("tree") == refused_on:
+                # Refused as "changed" again, and the place is the very one the last try saw: nothing moved under it,
+                # and trying again cannot help. Said as what it is, not as "the folder changed".
+                said = engine._clean_words(landed.get("error"))
+                raise _JobFailed(
+                    NOT_MOVED.format(where="the project folder" if parent is None else where, where_it="the folder" if parent is None else "that copy", left=left)
+                    + (f' (Your computer said: "{said}")' if said else "")
+                )
             if not ok and landed.get("code") == "changed" and attempt < tries:
                 # It moved in that moment (in a head's copy: the head wrote meanwhile): once more from the top.
+                refused_on = base.get("tree") if isinstance(base.get("tree"), str) else None
                 await asyncio.sleep(0 if into is None else 0.2 * attempt)
                 continue
             if not ok and landed.get("code") == "unknown_op":
                 raise _JobFailed(OLD_DESKTOP)
             raise _JobFailed(
                 f"This job's work couldn't be written into {'the project folder' if parent is None else where}: {engine._clean_words(landed.get('error')) or 'no reason was given'}. "
-                + ("The folder was left as it was." if parent is None else "The copy was left as it was.")
+                + left
             )
         files = await _files_between(run, base["id"], landed["checkpoint"])
         await _finish_landed(crew, run, ctx, checkpoint=landed["checkpoint"][:64], tree=landed.get("tree"), files=files, report=report, check=check)

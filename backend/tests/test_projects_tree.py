@@ -328,3 +328,25 @@ async def test_a_heads_note_to_its_report_carries_the_heads_name_not_the_orchest
     # The orchestrator's own job was given by the orchestrator: no name.
     one = next(a for a in (await _jobs(client, user, turn["id"]))["agents"] if a["seat"] == head_name)
     assert (await _agent(client, user, one["id"]))["given_by"] is None
+
+
+async def test_a_landing_refused_as_changed_when_nothing_moved_is_said_as_what_it_is_and_not_tried_four_times(user, client, db, provider, monkeypatch):
+    scripts = {
+        LEAD: [call(("start_jobs", {"jobs": [FEATURE]})), call(("wait", {})), say("It did not go in.")],
+        HEAD: [call(("start_jobs", {"jobs": [job("builder", "Part one", R1, ["a.txt"], "test-it")]})), call(("wait", {})), say("Part one did not land.")],
+        R1: [call(("write_file", {"path": "a.txt", "text": "ONE\n"})), say("Part one done.")],
+    }
+    pc, proj, thread, model = await _tree_world(client, db, user, provider, monkeypatch, scripts)
+    pc.landing_trees_differ = True
+    turn = await _ask(client, user, thread)
+    two = await _job_is(client, user, turn["id"], 2, ("failed",))
+    # Into a head's copy: the second refusal on the very same copy ends it (not all four tries), and the words are true.
+    assert sum(1 for m in pc.asked if m["op"] == "copy.land_in") == 2
+    assert "not because anything changed there: that copy is exactly as it was" in two["reason"]
+    assert "an ignore rule (a line in a .gitignore)" in two["reason"] and "The copy was left as it was." in two["reason"]
+    assert 'Your computer said: "The copy it lands in changed while this was being landed.' in two["reason"]
+    # Into the folder: the same, and the folder is untouched.
+    one = await _job_is(client, user, turn["id"], 1, ("failed",))
+    assert "not because anything changed there: the folder is exactly as it was" in one["reason"] and "The folder was left as it was." in one["reason"]
+    assert pc.landed == [] and pc.landed_in == [] and "c.txt" not in _files(pc, proj) and _files(pc, proj)["a.txt"] == "one\ntwo\nthree\n"
+    await _settled(client, user, turn["id"])

@@ -197,6 +197,10 @@ class FakeRunner:
         self.blobs: dict[str, dict[str, bytes]] = {}
         # Open puts: id -> {"folder", "path", "size", "sha256", "data", "seq", "last", "part"}.
         self.puts: dict[str, dict[str, Any]] = {}
+        # Set: every landing is refused as "changed" though nothing moved, as the real runner does when the files that
+        # count as the copy's are not the files that count as the folder's (an ignore rule that leaves out a file the
+        # work already holds).
+        self.landing_trees_differ = False
         # Ops that arrived while a put was open in that folder and must not have (cp.take, check.run, copy.land).
         self.during_put: list[str] = []
         # Every put op that arrived, in order: (op, put id or path).
@@ -856,7 +860,7 @@ class FakeRunner:
             into = copies.get(str(args.get("into")))
             if into is None:
                 await no("That copy isn't on this computer any more.", "no_copy")
-            elif self.tree_hash(into["files"]) != args.get("onto_tree"):
+            elif self.tree_hash(into["files"]) != args.get("onto_tree") or self.landing_trees_differ:
                 await no("The copy it lands in changed while this was being landed. Nothing was written.", "changed")
             elif args.get("tree") and self.tree_hash(mine["files"]) != args["tree"]:
                 await no("The copy changed after its check ran. Nothing was written.", "changed")
@@ -901,7 +905,7 @@ class FakeRunner:
             mine["base"], mine["base_id"] = dict(onto["files"]), str(args.get("onto"))
             await self._finish(rid, ok=True, data={"tree": self.tree_hash(out), "base": mine["base_id"], "changed": out != before, "conflicts": conflicts})
         elif op == "copy.land":
-            if self.tree_hash(files) != args.get("onto_tree"):
+            if self.tree_hash(files) != args.get("onto_tree") or self.landing_trees_differ:
                 await no("The folder changed while this was being landed. Nothing was written.", "changed")
             elif args.get("tree") and self.tree_hash(mine["files"]) != args["tree"]:
                 await no("The copy changed after its check ran. Nothing was written.", "changed")

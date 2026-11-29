@@ -128,6 +128,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: on an agent's page the "Re-brief" button is replaced by the message box at the bottom of the page.
 
 ### Fixed
+- Projects: a job whose work could not be landed because of an ignore rule no longer says "the folder changed" when nothing had changed. When the computer refuses a landing twice and the folder (or the copy it lands in) is exactly as it was, the job now ends at once with the real reason: an ignore rule (a .gitignore line) in the job's own changes leaves out a file that is already part of the work, and what to do about it. It used to try up to four times first.
 - Projects: "Save as a team" in the crew setup now saves the crew as it is in the form right now, including changes you haven't saved to the project yet. It used to save the project's last saved crew. It is offered as soon as there is a crew in the form, and says why when the crew can't be saved as it stands.
 - Projects: a note or new instructions that a builder with a team gives to one of its own members is shown under that builder's name ("A note from Builder 1"), not as from the orchestrator. The member's page says whose brief it has ("What Builder 1 asked it to do"), and the member itself is told who the note is from.
 - Projects: when a builder with a team of its own asks you to decide something for its part of the work, the question now has a card in the conversation like the orchestrator's, under the member's name ("Builder 1 asks"), and is answered there.
