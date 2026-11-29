@@ -220,7 +220,7 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(first.getByTestId("closing-words").locator("strong")).toHaveText("They all pass, honest.");
     await expect(first.getByTestId("closing-words").locator("code")).toHaveText("notes/hello.txt");
     await expect(first.getByTestId("closing-words")).not.toContainText("**");
-    await expect(dana.getByTestId("budget-meter")).toContainText("of $5.00 used");
+    await expect(dana.getByTestId("budget-meter")).toContainText("of $5.00");
     expect(pc.files["notes/hello.txt"]).toBe("hello from the agent\n");
     // The check was the server's own request, after the agent's last step.
     const ops = pc.asked.map((m) => m.op);

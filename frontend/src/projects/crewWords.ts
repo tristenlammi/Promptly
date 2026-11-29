@@ -334,6 +334,23 @@ export function foldedWords(folded: Job[], agents: Agent[]): string {
   return `${n} earlier ${n === 1 ? "try" : "tries"}, ${all ? "replaced" : "set aside"} · ${costWords(cost)}`;
 }
 
+/** The jobs in the order they are shown: each job a head handed out follows that head's job, one level in. */
+export function jobTree(jobs: Job[]): { job: Job; depth: number }[] {
+  const ids = new Set(jobs.map((j) => j.id));
+  const out: { job: Job; depth: number }[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const j of jobs) {
+      // A job whose head isn't in the list (folded away, or not loaded) is shown at the top level, never lost.
+      const under = j.parent && ids.has(j.parent) ? j.parent : null;
+      if (under !== parent) continue;
+      out.push({ job: j, depth });
+      if (depth < 6) walk(j.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
 /** The panel's header line: "2 working · 1 landed · 1 didn't finish". */
 export function crewCounts(jobs: Job[], agents: Agent[]): string {
   const mine = jobs.filter((j) => !jobFolds(j, jobs));

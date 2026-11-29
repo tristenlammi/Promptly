@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Agent, CrewInfo, CrewMember, CrewModel, Job, Judged } from "@/api/projects";
+
+import { below, CrewBuilder, depthOf, headsFor, MAX_DEPTH, mayHaveReports, nodesFrom, removeNode, treeProblem, type Node } from "./crewBuilder";
+import { CrewMap, CrewPanel, mapMembers, memberWork } from "./crewPanel";
+import { jobTree } from "./crewWords";
+import { CrewSetup, isTree, loadMode, saveMode } from "./crewSetup";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const judged: Judged = { ok: true, why: null, code: null, name: "x", tools: "yes", context: 128000, price: { input_micros_per_mtok: 1_000_000, output_micros_per_mtok: 2_000_000 } };
+const model = (id: string, name: string): CrewModel => ({ provider_id: "p", provider_name: "OpenRouter", model_id: id, name, context: 128000, tools: "yes", price: judged.price, roles: { builder: judged, adviser: judged } });
+const m = (key: string, role: CrewMember["role"], parent: string | null = null, over: Partial<CrewMember> = {}): CrewMember => ({ key, parent, role, fallback: false, provider_id: "p", model_id: `m/${key}`, note: "", good_at: "", prompt: "", ...over });
+const TREE: CrewMember[] = [m("lead", "orchestrator"), m("head", "builder"), m("under", "builder", "head", { prompt: "Write tests first." }), m("help", "scout", "under"), m("scout", "scout")];
+const info = (members: CrewMember[]): CrewInfo => ({
+  members,
+  has_crew: members.length > 0,
+  roles: ["orchestrator", "builder", "scout", "reviewer", "adviser"],
+  tool_roles: ["orchestrator", "builder", "scout", "reviewer"],
+  models: ["lead", "head", "under", "help", "scout", "spare"].map((k) => model(`m/${k}`, `Model ${k}`)),
+  suggestion: [m("lead", "orchestrator"), m("head", "builder")],
+  scores: [],
+  max_at_once: 4,
+});
+
+let host: HTMLDivElement | null = null;
+let root: Root | null = null;
+afterEach(async () => {
+  if (root) await act(async () => root?.unmount());
+  host?.remove();
+  host = null;
+  root = null;
+  try {
+    window.localStorage.clear();
+  } catch {
+    // nothing to clear
+  }
+});
+async function mount(el: React.ReactElement) {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root?.render(el));
+  return host;
+}
+const click = async (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
+const all = (el: HTMLElement, id: string) => Array.from(el.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`));
+
+describe("the crew as a tree", () => {
+  const nodes = nodesFrom(TREE);
+  it("knows how deep each member is, who is under whom and who may have reports", () => {
+    expect(depthOf(nodes, "head")).toBe(1);
+    expect(depthOf(nodes, "help")).toBe(3);
+    expect(below(nodes, "head").map((n) => n.key)).toEqual(["under", "help"]);
+    const by = (k: string) => nodes.find((n) => n.key === k) as Node;
+    expect(mayHaveReports(nodes, by("head"))).toBe(true);
+    // A scout never has reports, and nobody at the deepest level does.
+    expect(mayHaveReports(nodes, by("scout"))).toBe(false);
+    expect(mayHaveReports(nodes, by("help"))).toBe(false);
+    expect(mayHaveReports(nodes, null)).toBe(true);
+    expect(MAX_DEPTH).toBe(3);
+  });
+
+  it("says what is wrong in plain words, the way the server does", () => {
+    expect(treeProblem(nodes)).toBeNull();
+    expect(treeProblem(nodesFrom([...TREE, m("deep", "scout", "help")]))).toMatch(/Only a builder can have members|at most 3 levels/);
+    expect(treeProblem(nodesFrom([m("lead", "orchestrator"), m("s", "scout"), m("b", "builder", "s")]))).toBe("Only a builder can have members reporting to it.");
+    expect(treeProblem(nodesFrom([m("lead", "orchestrator"), m("b", "builder", "nobody")]))).toMatch(/isn't in the crew/);
+    expect(treeProblem(nodesFrom([m("lead", "orchestrator"), ...Array.from({ length: 16 }, (_x, i) => m(`b${i}`, "builder"))]))).toMatch(/at most 16 members/);
+  });
+
+  it("removing a head either moves its reports up a level or takes them too", () => {
+    expect(removeNode(nodes, "head", "up").map((n) => [n.key, n.parent])).toEqual([["lead", null], ["under", null], ["help", "under"], ["scout", null]]);
+    expect(removeNode(nodes, "head", "all").map((n) => n.key)).toEqual(["lead", "scout"]);
+  });
+
+  it("offers only heads that keep the tree within its depth, never the member itself or one under it", () => {
+    const by = (k: string) => nodes.find((n) => n.key === k) as Node;
+    // "under" has a report of its own, so it can sit under the orchestrator or under "head", never under itself.
+    expect(headsFor(nodes, by("under")).map((h) => h?.key ?? null)).toEqual([null, "head"]);
+    // "head" has two levels under it: only the orchestrator can be its head.
+    expect(headsFor(nodes, by("head")).map((h) => h?.key ?? null)).toEqual([null]);
+    expect(headsFor(nodes, by("scout")).map((h) => h?.key ?? null)).toEqual([null, "head", "under"]);
+  });
+});
+
+describe("the crew builder (the map)", () => {
+  it("draws the lead on top and each member under its head, with a place to add under any builder that may have reports", async () => {
+    const el = await mount(<CrewBuilder info={info(TREE)} busy={false} error={null} onSave={() => undefined} onCancel={() => undefined} />);
+    expect(all(el, "build-node")).toHaveLength(5);
+    // Under the orchestrator, under "head" and under "under" (the scouts and the deepest level take none).
+    expect(all(el, "map-add")).toHaveLength(3);
+    expect(el.textContent).toContain("Has your instructions");
+  });
+
+  it("opens a member to change its model, job, strengths and instructions, and saves the tree as it stands", async () => {
+    const onSave = vi.fn();
+    const el = await mount(<CrewBuilder info={info(TREE)} busy={false} error={null} onSave={onSave} onCancel={() => undefined} />);
+    await click(all(el, "build-node")[2]);
+    const editor = el.querySelector('[data-testid="node-editor"]') as HTMLElement;
+    expect(editor.textContent).toContain("Your instructions for it");
+    expect(editor.textContent).toContain("they can't change its tools, budget or rules");
+    // Only models this person may use are on offer.
+    expect(Array.from(editor.querySelectorAll("#node-model option")).map((o) => o.textContent)).toEqual(["lead", "head", "under", "help", "scout", "spare"].map((k) => `Model ${k} (OpenRouter)`));
+    await click(el.querySelector('[data-testid="crew-save"]'));
+    const saved = onSave.mock.calls[0][0] as CrewMember[];
+    expect(saved.map((x) => [x.key, x.parent])).toEqual([["lead", null], ["head", null], ["under", "head"], ["help", "under"], ["scout", null]]);
+    expect(saved[2].prompt).toBe("Write tests first.");
+  });
+
+  it("asks what becomes of a head's reports before removing it", async () => {
+    const onSave = vi.fn();
+    const el = await mount(<CrewBuilder info={info(TREE)} busy={false} error={null} onSave={onSave} onCancel={() => undefined} />);
+    await click(el.querySelector('[aria-label="Remove Model head"]'));
+    const ask = el.querySelector('[data-testid="remove-head"]') as HTMLElement;
+    expect(ask.textContent).toContain("2 members report to Model head. What should happen to them?");
+    await click(Array.from(ask.querySelectorAll("button")).find((b) => b.textContent === "Move them up a level"));
+    await click(el.querySelector('[data-testid="crew-save"]'));
+    expect((onSave.mock.calls[0][0] as CrewMember[]).map((x) => [x.key, x.parent])).toEqual([["lead", null], ["under", null], ["help", "under"], ["scout", null]]);
+  });
+});
+
+describe("two ways to set a crew up", () => {
+  it("starts simple, remembers the choice for the project, and a crew with levels is only changed on the map", async () => {
+    expect(isTree(TREE)).toBe(true);
+    expect(isTree(TREE.filter((x) => !x.parent))).toBe(false);
+    expect(loadMode("p1")).toBeNull();
+    saveMode("p1", "advanced");
+    expect(loadMode("p1")).toBe("advanced");
+    const flat = await mount(<CrewSetup projectId="p2" info={info([])} busy={false} error={null} onSave={() => undefined} onCancel={() => undefined} />);
+    expect(flat.querySelector('[data-testid="crew-picker"]')).not.toBeNull();
+    await click(flat.querySelector('[data-testid="crew-mode-advanced"]'));
+    expect(flat.querySelector('[data-testid="crew-builder"]')).not.toBeNull();
+    expect(loadMode("p2")).toBe("advanced");
+    await act(async () => root?.unmount());
+    root = null;
+    const tree = await mount(<CrewSetup projectId="p3" info={info(TREE)} busy={false} error={null} onSave={() => undefined} onCancel={() => undefined} />);
+    expect(tree.querySelector('[data-testid="crew-builder"]')).not.toBeNull();
+    expect((tree.querySelector('[data-testid="crew-mode-simple"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("opens the way that was asked for the first time", async () => {
+    const el = await mount(<CrewSetup projectId="p4" initial="advanced" info={info([])} busy={false} error={null} onSave={() => undefined} onCancel={() => undefined} />);
+    expect(el.querySelector('[data-testid="crew-builder"]')).not.toBeNull();
+  });
+});
+
+describe("the map in the Crew tab, with levels", () => {
+  const job = (over: Partial<Job>): Job =>
+    ({ id: "j1", turn_id: "t", n: 1, role: "builder", title: "Build the API", brief: "", files: [], check_command: null, state: "running", reason: null, check: null, check_rounds: 0, sent_back: 0, handovers: 0, rebriefed: 0, stopped_by: null, files_changed: null, review: null, report: null, clean: null, timeline: [], started_at: null, ended_at: null, ...over }) as Job;
+  const agent = (over: Partial<Agent>): Agent =>
+    ({ id: "a1", turn_id: "t", job_id: "j1", role: "builder", model: { provider_id: "p", model_id: "m/head" }, state: "running", reason: null, now: "Editing api.py", in_copy: true, in_folder: false, tokens: { input: 0, output: 0 }, cost_micros: 20_000, model_calls: 1, handover_from: null, running: true, started_at: null, ended_at: null, ...over }) as Agent;
+  const members = mapMembers(TREE, (x) => `Model ${x.key}`);
+
+  it("draws each member under its head and lights the one that is working, matched by the member it was started as", () => {
+    // Two agents on the same model and role: only the member each was started as lights up.
+    const jobs = [job({}), job({ id: "j2", n: 2, title: "Write its tests" })];
+    const agents = [agent({ member: "head" }), agent({ id: "a2", job_id: "j2", member: "under", model: { provider_id: "p", model_id: "m/head" } })];
+    const html = renderToStaticMarkup(<CrewMap members={members} jobs={jobs} agents={agents} onOpenJob={() => undefined} />);
+    expect(html.match(/data-testid="map-node"/g)).toHaveLength(5);
+    expect(html.match(/data-testid="crew-branch"/g)).toHaveLength(2);
+    expect(memberWork(members[1], jobs, agents).job?.n).toBe(1);
+    expect(memberWork(members[2], jobs, agents).job?.n).toBe(2);
+    expect(memberWork(members[4], jobs, agents).busy).toBe(false);
+    // The same tree as a list, for a small screen.
+    expect(html.match(/data-testid="map-row"/g)).toHaveLength(5);
+    expect(html).toContain('data-testid="crew-map-list"');
+  });
+  it("lists a head's own jobs under the head's job, one step in", () => {
+    const jobs = [job({}), job({ id: "j2", n: 2, title: "Part one", parent: "j1" }), job({ id: "j3", n: 3, title: "Another top job" }), job({ id: "j4", n: 4, title: "Part two", parent: "j1" })];
+    expect(jobTree(jobs).map((x) => [x.job.n, x.depth])).toEqual([[1, 0], [2, 1], [4, 1], [3, 0]]);
+    // A job whose head isn't in the list is still shown.
+    expect(jobTree([jobs[1]]).map((x) => [x.job.n, x.depth])).toEqual([[2, 0]]);
+    const html = renderToStaticMarkup(<CrewPanel projectId="p" jobs={jobs} agents={[]} hasCrew members={[]} open={null} onOpen={() => undefined} onTellOrchestrator={() => undefined} />);
+    expect(html.match(/data-testid="job-line"[^>]*data-depth="1"/g)).toHaveLength(2);
+    const detail = renderToStaticMarkup(<CrewPanel projectId="p" jobs={jobs} agents={[]} hasCrew members={[]} open="j2" onOpen={() => undefined} onTellOrchestrator={() => undefined} />);
+    expect(detail).toContain("Part of job 1 (Build the API)");
+  });
+});

@@ -14,6 +14,7 @@ import {
   jobCost,
   jobEvidence,
   jobFolds,
+  jobTree,
   jobIconTitle,
   jobOutcome,
   jobRouteWords,
@@ -252,7 +253,7 @@ export function CrewMap({ members, jobs, agents, onOpenJob }: { members: MapMemb
 
 // ------------------------------------------------------------------ the list of jobs
 
-function JobRow({ job, jobs, agents, onOpen }: { job: Job; jobs: Job[]; agents: Agent[]; onOpen: (jobId: string) => void }) {
+function JobRow({ job, jobs, agents, onOpen, depth = 0 }: { job: Job; jobs: Job[]; agents: Agent[]; onOpen: (jobId: string) => void; depth?: number }) {
   const a = agentOf(job, agents);
   const route = jobRouteWords(job, a);
   const busy = !!a && agentBusy(a);
@@ -263,7 +264,10 @@ function JobRow({ job, jobs, agents, onOpen }: { job: Job; jobs: Job[]; agents: 
         type="button"
         data-testid="job-line"
         data-state={job.state}
+        data-depth={depth}
         onClick={() => onOpen(job.id)}
+        // A job a head handed to its own team sits under that head's job, one step in.
+        style={depth ? { paddingLeft: 12 + depth * 18 } : undefined}
         className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D97757]"
       >
         <span className="mt-0.5">
@@ -298,6 +302,8 @@ export function JobDetail({ projectId, job, jobs, agents, onBack, onTellOrchestr
   const a = agentOf(job, agents);
   const route = jobRouteWords(job, a);
   const by = replacedBy(job, jobs);
+  const head = job.parent ? (jobs.find((j) => j.id === job.parent) ?? null) : null;
+  const team = jobs.filter((j) => j.parent === job.id);
   return (
     <div data-testid="job-detail" className="flex min-w-0 flex-col gap-3">
       <button type="button" onClick={onBack} data-testid="job-back" className={cn("inline-flex items-center gap-1 self-start rounded-lg px-1 py-1 text-sm hover:bg-[var(--hover)] hover:text-[var(--text)]", muted)}>
@@ -313,6 +319,12 @@ export function JobDetail({ projectId, job, jobs, agents, onBack, onTellOrchestr
           </p>
           <p className={cn("break-words text-xs", job.state === "failed" ? "text-[var(--danger)]" : muted)}>{jobEvidence(job)}</p>
           {by && <p className={cn("text-xs", muted)}>Replaced by job {by.n}, which the orchestrator started in its place.</p>}
+          {head && <p className={cn("text-xs", muted)}>Part of job {head.n} ({head.title}): its work lands in that job's copy, and reaches your folder when job {head.n} lands.</p>}
+          {team.length > 0 && (
+            <p className={cn("text-xs", muted)}>
+              It handed {team.length} job{team.length === 1 ? "" : "s"} to its own team ({team.map((j) => `job ${j.n}`).join(", ")}). Their work lands in this job's copy first.
+            </p>
+          )}
           {job.replaces ? <p className={cn("text-xs", muted)}>Started in place of job {job.replaces}.</p> : null}
           {route && <p className="text-xs text-[#D97757]">{route}</p>}
           <p className={cn("mt-1 text-[11px]", muted)}>Only Promptly sets a job's state, from its own checks and records. What an agent says about its work is its own account.</p>
@@ -389,8 +401,8 @@ export function CrewPanel({
       ) : (
         <div className="overflow-hidden rounded-card border border-[var(--border)]">
           <ul data-testid="job-list" aria-label="The jobs of the newest request" className="divide-y divide-[var(--border)]">
-            {shown.map((j) => (
-              <JobRow key={j.id} job={j} jobs={mine} agents={agents} onOpen={(id) => onOpen(id)} />
+            {jobTree(shown).map(({ job: j, depth }) => (
+              <JobRow key={j.id} job={j} jobs={mine} agents={agents} depth={depth} onOpen={(id) => onOpen(id)} />
             ))}
           </ul>
           {folded.length > 0 && (

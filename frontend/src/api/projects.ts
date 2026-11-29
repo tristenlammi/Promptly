@@ -293,6 +293,8 @@ export interface Job {
   pick_why?: string | null;
   /** The number of the job of this prompt this one replaces (one the orchestrator stopped and started again). */
   replaces?: number | null;
+  /** The job of the head that handed this one out (null: the orchestrator did). */
+  parent?: string | null;
   check: JobCheck | null;
   check_rounds: number;
   sent_back: number;
