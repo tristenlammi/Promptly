@@ -916,3 +916,40 @@ async def test_good_at_is_saved_scrubbed_shown_to_the_orchestrator_and_decides_w
     assert "outside/model" not in {a["model"]["model_id"] for a in got["agents"]} and not model.of("outside/model")
     told = json.loads(next(m for m in model.of(LEAD)[1]["messages"] if m.get("role") == "tool")["content"])["data"]["jobs"]
     assert told[0]["for"] == "creative writing" and "for" not in told[2]
+
+
+# ------------------------------------------------------------------ a job that is cut off
+
+
+def test_a_check_command_that_is_cut_off_is_found_without_running_anything():
+    from app.projects import checks
+
+    assert "single quote (') at character" in checks.cut_off("""curl -s -X POST localhost:3000/api -d '{\"""")
+    assert "double quote" in checks.cut_off('pytest -k "login')
+    assert "$(" in checks.cut_off("echo $(date")
+    assert "ends with &&" in checks.cut_off("npm test &&")
+    assert "lone backslash" in checks.cut_off("npm test \\")
+    for whole in ("npm test", 'pytest -k "a and b" && echo ok', "python -c 'print(1)'", "echo ${HOME} `date`", "case x in a) echo;; esac", "echo ok # it's fine", """curl -d '{"a": 1}' x"""):
+        assert checks.cut_off(whole) is None, whole
+    assert "never closed" in checks.brief_cut_off("Do this:\n```py\nprint(") and checks.brief_cut_off("Run ```npm test``` then stop.") is None
+
+
+async def test_a_job_whose_check_is_cut_off_is_refused_before_anything_starts(user, client, db, provider, monkeypatch):
+    scripts = {
+        LEAD: [
+            call(("start_jobs", {"jobs": [job("builder", "Post it", A, ["a.txt"], """curl -s localhost:3000/api -d '{\""""), job("builder", "Change b", B, ["b.txt"])]})),
+            call(("wait", {})),
+            say("Done."),
+        ],
+    }
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts)
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    got = await _jobs(client, user, turn["id"])
+    # Only the whole one was made and started; the cut-off one never became a job.
+    assert [(j["n"], j["title"]) for j in got["jobs"]] == [(1, "Change b")] and not model.of(A)
+    told = json.loads(next(m for m in model.of(LEAD)[1]["messages"] if m.get("role") == "tool")["content"])["data"]
+    refused = told["not_started"]
+    assert [r["title"] for r in refused] == ["Post it"] and "check command looks cut off" in refused[0]["why"] and "single quote" in refused[0]["why"]
+    assert "write it whole and start it again now" in told["next"]

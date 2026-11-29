@@ -120,3 +120,104 @@ def suggest(names: set[str], texts: dict[str, str]) -> list[dict[str, str]]:
 
 
 __all__ = ["MAX_CHECKS", "MAX_CHECK_CHARS", "MAX_SUGGESTIONS", "READ", "READ_CHARS", "clean", "of_project", "of_turn", "suggest"]
+
+
+# ------------------------------------------------------------------ a check that is cut off
+
+_EXCERPT = 24
+_OPEN_WORDS = {"'": "the single quote (')", '"': 'the double quote (")', "`": "the backquote (`)", "$(": "the $( ", "(": "the bracket (", "${": "the ${ "}
+
+
+def _around(text: str, at: int) -> str:
+    start = max(0, at - _EXCERPT // 2)
+    bit = text[start : at + _EXCERPT]
+    return ("…" if start else "") + " ".join(bit.split()) + ("…" if at + _EXCERPT < len(text) else "")
+
+
+def cut_off(command: str) -> str | None:
+    """Why a check command looks cut off, in plain words, or None.
+
+    Read the way a POSIX shell reads one line, without running anything: a
+    quote, backquote, ``$(``, ``(`` or ``${`` that is never closed, a
+    backslash at the very end, or a line that ends on ``|``, ``&&`` or
+    ``||``. Anything after an unquoted ``#`` at the start of a word is a
+    comment. A stray closing bracket is let through (``case`` patterns use
+    one), so this only ever finds commands that can't be whole."""
+    s = command or ""
+    stack: list[tuple[str, int]] = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        top = stack[-1][0] if stack else ""
+        if top == '"':
+            if c == "\\":
+                i += 2
+                continue
+            if c == '"':
+                stack.pop()
+            elif c == "`":
+                stack.append(("`", i))
+            elif s.startswith("$(", i):
+                stack.append(("$(", i))
+                i += 2
+                continue
+            elif s.startswith("${", i):
+                stack.append(("${", i))
+                i += 2
+                continue
+            i += 1
+            continue
+        # Outside double quotes: at the top, or inside $( ( ${ or backquotes.
+        if c == "\\":
+            if i == n - 1:
+                return f"it ends with a lone backslash ({_around(s, i)})"
+            i += 2
+            continue
+        if c == "'":
+            end = s.find("'", i + 1)
+            if end < 0:
+                return f"{_OPEN_WORDS[c]} at character {i + 1} is never closed ({_around(s, i)})"
+            i = end + 1
+            continue
+        if c == '"':
+            stack.append(('"', i))
+        elif c == "`":
+            if top == "`":
+                stack.pop()
+            else:
+                stack.append(("`", i))
+        elif s.startswith("$(", i):
+            stack.append(("$(", i))
+            i += 2
+            continue
+        elif s.startswith("${", i):
+            stack.append(("${", i))
+            i += 2
+            continue
+        elif c == "(":
+            stack.append(("(", i))
+        elif c == ")":
+            if top in ("(", "$("):
+                stack.pop()
+        elif c == "}":
+            if top == "${":
+                stack.pop()
+        elif c == "#" and top not in ("${",) and (i == 0 or s[i - 1] in " \t;&|("):
+            break  # a comment: the rest of the line is not read by the shell
+        i += 1
+    if stack:
+        kind, at = stack[0] if stack[0][0] in ("'", '"', "`") else stack[-1]
+        return f"{_OPEN_WORDS[kind].strip()} at character {at + 1} is never closed ({_around(s, at)})"
+    tail = s.rstrip()
+    for op in ("&&", "||", "|"):
+        if tail.endswith(op):
+            return f"it ends with {op}, so the command after it is missing ({_around(tail, len(tail) - len(op))})"
+    return None
+
+
+def brief_cut_off(brief: str) -> str | None:
+    """Why a brief looks cut off, or None. Only what is certain: a ``` block opened and never closed."""
+    if (brief or "").count("```") % 2:
+        at = brief.rfind("```")
+        return f"a ``` block of it is opened at character {at + 1} and never closed ({_around(brief, at)})"
+    return None

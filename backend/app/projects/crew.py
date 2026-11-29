@@ -728,6 +728,21 @@ async def _job_by_number(crew: Crew, n: int) -> ProjJob | None:
         return (await db.execute(select(ProjJob).where(ProjJob.turn_id == crew.turn_id, ProjJob.seq == n))).scalars().first()
 
 
+def cut_off_refusal(spec: dict[str, Any]) -> str | None:
+    """Why this job looks cut off and is refused before anything starts, or None.
+    Its check command is read the way a shell would read it (nothing is run);
+    its brief only for a ``` block that never closes."""
+    if spec.get("role") == "builder" and spec.get("check"):
+        for line in checks.clean(spec["check"]):
+            why = checks.cut_off(line)
+            if why:
+                return f"Not started: its check command looks cut off: {why}. Write the whole command and start this job again."
+    why = checks.brief_cut_off(str(spec.get("brief") or ""))
+    if why:
+        return f"Not started: its brief looks cut off: {why}. Write the whole brief and start this job again."
+    return None
+
+
 def _paths(given: Any) -> list[str]:
     out = []
     for p in given or []:
@@ -758,7 +773,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
         held: list[dict[str, Any]] = []
         allowed = []
         for spec in specs:
-            why = asks.job_refusal(open_asks, spec)
+            why = asks.job_refusal(open_asks, spec) or cut_off_refusal(spec)
             if why is None:
                 allowed.append(spec)
             else:
@@ -853,7 +868,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
     data: dict[str, Any] = {"jobs": said, "next": "Call wait to hear how they go." if said else "No job was started."}
     if held:
         data["not_started"] = held
-        data["next"] = ("Call wait to hear how the started ones go. " if said else "") + "The jobs under not_started were NOT started: start each again once the decision it waits for is answered (the answer comes to you as a message)."
+        data["next"] = ("Call wait to hear how the started ones go. " if said else "") + "The jobs under not_started were NOT started, and each says why. One that waits for a decision: start it again once the answer comes (it comes to you as a message). One that looks cut off: write it whole and start it again now."
     return {"ok": True, "data": data}
 
 
