@@ -118,6 +118,8 @@ def _suggest(models: list[dict[str, Any]], current: tuple[str, str] | None) -> l
     if (lead["provider_id"], lead["model_id"]) != (cheap["provider_id"], cheap["model_id"]):
         out.append({"role": "builder", "fallback": True, "provider_id": lead["provider_id"], "model_id": lead["model_id"], "note": "", "good_at": ""})
     out.append({"role": "scout", "fallback": False, "provider_id": cheap["provider_id"], "model_id": cheap["model_id"], "note": "", "good_at": ""})
+    for m, name in zip(out, crewrules.fill_names(out)):
+        m["name"] = name
     return out
 
 
@@ -129,12 +131,14 @@ async def get_crew(project_id: str, user: User = Depends(require_projects_user),
     from app.models_config.router import list_available_models_for
 
     project = await my_project(db, user, project_id)
-    rows = await crewrules.members(db, project.id)
+    rows = sorted(await crewrules.members(db, project.id), key=lambda r: (r.pos, r.created_at))
     members = []
     for r in rows:
         j = await crewrules.judge(db, user, r.provider_id, r.model_id, r.role)
+        # ``name`` is the seat's own name; the model's is ``model_name``. ``notebook``: what the seat has kept from its jobs here.
         members.append({"role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id, "note": r.note, "good_at": r.good_at,
-                        "key": str(r.id), "parent": str(r.parent_id) if r.parent_id else None, "prompt": r.prompt, "budget_micros": r.budget_micros, **_judged_out(j)})  # fmt: skip
+                        "key": str(r.id), "parent": str(r.parent_id) if r.parent_id else None, "prompt": r.prompt, "budget_micros": r.budget_micros, **_judged_out(j),
+                        "model_name": j.name, "name": crewrules.seat_label(r), "notebook": r.notebook})  # fmt: skip
     models = []
     for m in await list_available_models_for(user, db):
         tool_role = await crewrules.judge(db, user, m.provider_id, m.model_id, "builder")
@@ -161,7 +165,10 @@ async def get_crew(project_id: str, user: User = Depends(require_projects_user),
         "models": models,
         "suggestion": _suggest(models, current) if not rows else [],
         "scores": await _scores(db, user),
-        "max_at_once": crew.MAX_AT_ONCE,
+        # The most agents that work at the same time in this project (fewer when it uses Docker). A member does one job
+        # at a time, so a crew with fewer members than this never reaches it.
+        "max_at_once": crew.at_once(bool(project.uses_docker)),
+        "uses_docker": bool(project.uses_docker),
     }
 
 
@@ -170,8 +177,11 @@ class Member(BaseModel):
     fallback: bool = False
     provider_id: uuid.UUID
     model_id: str = Field(min_length=1, max_length=255)
+    # The seat's name ("UI builder"): one of its own within the crew. Blank: it is given one ("Builder 2").
+    # (Longer than a name may be, so the limit is said in plain words rather than refused by the schema.)
+    name: str = Field(default="", max_length=200)
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
-    # What the owner says this model is good at ("creative writing, page copy"). Kept apart from its role.
+    # What the owner uses this member for ("creative writing, page copy"). Kept apart from its role.
     good_at: str = Field(default="", max_length=crewrules.GOOD_AT_CHARS)
     # The tree: this member's own key (any short text the page chose), and the key of the member it reports to (None: the orchestrator).
     key: str | None = Field(default=None, max_length=64)
@@ -206,9 +216,11 @@ async def save_crew(db: AsyncSession, user: User, project: ProjProject, members:
     Everything is checked here; a refusal is an ``HTTPException`` with plain
     words. The caller commits."""
     body = CrewIn(members=members)
-    problem = crewrules.shape_problem([{"key": m.key, "parent": m.parent, "role": m.role, "fallback": m.fallback, "provider_id": m.provider_id, "model_id": m.model_id} for m in body.members])
+    shape = [{"key": m.key, "parent": m.parent, "role": m.role, "fallback": m.fallback, "provider_id": m.provider_id, "model_id": m.model_id, "name": m.name} for m in body.members]
+    problem = crewrules.shape_problem(shape)
     if problem:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, problem)
+    names = crewrules.fill_names(shape)
     busy = (
         await db.execute(
             select(ProjTurn.id).join(ProjThread, ProjThread.id == ProjTurn.thread_id).where(ProjThread.project_id == project.id, ProjTurn.status == "running").limit(1)
@@ -216,7 +228,12 @@ async def save_crew(db: AsyncSession, user: User, project: ProjProject, members:
     ).first()
     if busy is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "The project is working right now. Change the crew when it has finished, or stop it first.")
+    checked: set[tuple[uuid.UUID, str, str]] = set()
     for m in body.members:
+        # The same model in several seats of a role is checked once.
+        if (m.provider_id, m.model_id, m.role) in checked:
+            continue
+        checked.add((m.provider_id, m.model_id, m.role))
         j = await crewrules.judge(db, user, m.provider_id, m.model_id, m.role)
         if j.ok and j.tools == "unknown" and m.role in TOOL_ROLES:
             # Not known from its catalog: ask it once, and keep the answer.
@@ -224,14 +241,19 @@ async def save_crew(db: AsyncSession, user: User, project: ProjProject, members:
             j = await crewrules.judge(db, user, m.provider_id, m.model_id, m.role)
         if not j.ok:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, j.why)
-    for row in await crewrules.members(db, project.id):
+    # A seat keeps its notebook through a save: by its key when the page sent the one it was given, else by its name.
+    old = await crewrules.members(db, project.id)
+    by_key = {str(r.id): r.notebook for r in old if r.notebook}
+    by_name = {crewrules.seat_label(r).lower(): r.notebook for r in old if r.notebook}
+    for row in old:
         await db.delete(row)
     await db.flush()
     made: dict[str, ProjCrew] = {}
     for i, m in enumerate(body.members):
+        notebook = by_key.get(m.key or "") or by_name.get(names[i].lower()) or ""
         row = ProjCrew(user_id=user.id, project_id=project.id, role=m.role, rank=1 if m.fallback else 0, provider_id=m.provider_id, model_id=m.model_id,
                        note=crewrules.clean_words(m.note, MAX_NOTE_CHARS), good_at=crewrules.clean_words(m.good_at, crewrules.GOOD_AT_CHARS),
-                       prompt=crewrules.clean_prompt(m.prompt), budget_micros=m.budget_micros)  # fmt: skip
+                       prompt=crewrules.clean_prompt(m.prompt), budget_micros=m.budget_micros, name=names[i][: crewrules.NAME_CHARS], pos=i, notebook=notebook)  # fmt: skip
         db.add(row)
         made[m.key or f"#{i}"] = row
         if m.role == "orchestrator" and not m.fallback:
@@ -247,7 +269,11 @@ async def save_crew(db: AsyncSession, user: User, project: ProjProject, members:
 
 
 def _template_out(t: ProjCrewTemplate) -> dict[str, Any]:
-    return {"id": str(t.id), "name": t.name, "members": t.members or [], "created_at": t.created_at.isoformat() if t.created_at else None}
+    # A team saved before members had names is given them here, as a save would.
+    members = [dict(m) for m in (t.members or []) if isinstance(m, dict) and m.get("role")]
+    for m, name in zip(members, crewrules.fill_names(members)):
+        m["name"] = name[: crewrules.NAME_CHARS]
+    return {"id": str(t.id), "name": t.name, "members": members, "created_at": t.created_at.isoformat() if t.created_at else None}
 
 
 @router.get("/crew/templates")
@@ -273,18 +299,20 @@ async def save_crew_template(project_id: str, body: TemplateIn, user: User = Dep
     if not name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the team a name.")
     if body.members is not None:
-        given = [{"key": m.key or f"#{i}", "parent": m.parent, "role": m.role, "fallback": m.fallback, "provider_id": str(m.provider_id), "model_id": m.model_id,
+        given = [{"key": m.key or f"#{i}", "parent": m.parent, "name": crewrules.clean_name(m.name), "role": m.role, "fallback": m.fallback, "provider_id": str(m.provider_id), "model_id": m.model_id,
                   "note": crewrules.clean_words(m.note, MAX_NOTE_CHARS), "good_at": crewrules.clean_words(m.good_at, crewrules.GOOD_AT_CHARS), "prompt": crewrules.clean_prompt(m.prompt), "budget_micros": m.budget_micros}
                  for i, m in enumerate(body.members)]  # fmt: skip
     else:
-        given = [{"key": str(r.id), "parent": str(r.parent_id) if r.parent_id else None, "role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id,
+        given = [{"key": str(r.id), "parent": str(r.parent_id) if r.parent_id else None, "name": r.name, "role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id,
                   "note": r.note, "good_at": r.good_at, "prompt": r.prompt, "budget_micros": r.budget_micros}
-                 for r in await crewrules.members(db, project.id)]  # fmt: skip
+                 for r in sorted(await crewrules.members(db, project.id), key=lambda r: (r.pos, r.created_at))]  # fmt: skip
     if not given:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "There is no crew to save yet. Set one up first.")
     problem = crewrules.shape_problem(given)
     if problem:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, problem)
+    for m, seat in zip(given, crewrules.fill_names(given)):
+        m["name"] = seat[: crewrules.NAME_CHARS]
     count = await db.scalar(select(func.count()).select_from(ProjCrewTemplate).where(ProjCrewTemplate.user_id == user.id))
     if (count or 0) >= propose.MAX_TEMPLATES:
         raise HTTPException(status.HTTP_409_CONFLICT, f"You have {propose.MAX_TEMPLATES} saved teams, which is the most there can be. Delete one first.")

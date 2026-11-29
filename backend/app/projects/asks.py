@@ -504,7 +504,9 @@ async def _use_team(db: Any, project: ProjProject, row: ProjAsk) -> None:
     user = await db.get(User, project.user_id)
     try:
         members = [
-            crew_router.Member(**{k: m.get(k) for k in ("role", "provider_id", "model_id", "key", "parent") if m.get(k) is not None}, good_at=m.get("good_at") or "", prompt=m.get("prompt") or "")
+            crew_router.Member(**{k: m.get(k) for k in ("role", "provider_id", "model_id", "key", "parent") if m.get(k) is not None}, good_at=m.get("good_at") or "", prompt=m.get("prompt") or "",
+                               # The member's own name. (A team proposed before members had names kept the model's name there: it is given one instead.)
+                               name=(m.get("name") or "") if "model_name" in m else "")
             for m in (row.proposal or {}).get("members") or []
         ]
         await crew_router.save_crew(db, user, project, members)

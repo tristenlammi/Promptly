@@ -1,14 +1,16 @@
 """The orchestrator proposes the team (``propose_crew``), and saved teams.
 
 The prompt's own agent (the orchestrator, or the lone agent of a project
-with no crew yet) may *propose* a crew: a tree of members, each with a job
-(builder, scout, reviewer, adviser), a model, what it is good at and
-instructions. What this file keeps, by code:
+with no crew yet) may *propose* a crew: a tree of members, each a seat with
+a name of its own, a job (builder, scout, reviewer, adviser), a model, what
+to use it for and instructions. The same model may be in any number of
+seats. What this file keeps, by code:
 
 * **Only the owner's models.** Called with no members the tool answers
   with the table of models this owner may use (name, id, price, context
-  size, whether it uses tools and sees pictures). A member that names any
-  other model is refused, by name.
+  size, whether it uses tools and sees pictures, and what the owner already
+  uses it for in this project's crew). A member that names any other model
+  is refused, by name.
 * **Checked exactly like a save.** The same shape rules
   (``crewrules.shape_problem``: one orchestrator, a builder, at most 16
   members, three levels, only a builder has reports) and the same check of
@@ -48,12 +50,20 @@ MAX_TEMPLATES = 30
 NAME_CHARS = 80
 
 
-async def table(db: Any, user: Any) -> list[dict[str, Any]]:
-    """The models this owner may put in a crew, as the proposing agent is shown them."""
+async def table(db: Any, user: Any, project_id: Any = None) -> list[dict[str, Any]]:
+    """The models this owner may put in a crew, as the proposing agent is
+    shown them. With ``project_id``: what the owner says they use each for,
+    from the crew this project has (their own words; costs nothing to add)."""
     from app.models_config.router import list_available_models_for
 
     from . import engine
 
+    uses: dict[tuple[str, str], list[str]] = {}
+    if project_id is not None:
+        for r in await crewrules.members(db, project_id):
+            words = " ".join((r.good_at or "").split())
+            if words and words not in uses.setdefault((str(r.provider_id), r.model_id), []):
+                uses[(str(r.provider_id), r.model_id)].append(words)
     out = []
     for m in (await list_available_models_for(user, db))[:MAX_TABLE]:
         j = await crewrules.judge(db, user, m.provider_id, m.model_id, "builder")
@@ -70,6 +80,7 @@ async def table(db: Any, user: Any) -> list[dict[str, Any]]:
                 # A model that can't use tools can only be an adviser.
                 "can_be": ["orchestrator", "builder", "scout", "reviewer", "adviser"] if j.ok else ["adviser"],
                 "sees_pictures": bool(engine.sees_images(j.provider or a.provider, m.model_id)),
+                **({"the_owner_uses_it_for": "; ".join(uses[(str(m.provider_id), m.model_id)])[:300]} if (str(m.provider_id), m.model_id) in uses else {}),
             }
         )
     return out
@@ -119,7 +130,9 @@ async def check(db: Any, user: Any, given: list[dict[str, Any]]) -> tuple[str | 
                 "fallback": False,
                 "provider_id": m["provider_id"],
                 "model_id": m["id"],
-                "name": m["name"],
+                # The seat's own name (given one below when left out), and the model's.
+                "name": crewrules.clean_name(g.get("name")),
+                "model_name": m["name"],
                 "note": "",
                 "good_at": crewrules.clean_words(g.get("good_at"), crewrules.GOOD_AT_CHARS),
                 "prompt": crewrules.clean_prompt(g.get("instructions")),
@@ -130,6 +143,8 @@ async def check(db: Any, user: Any, given: list[dict[str, Any]]) -> tuple[str | 
     problem = crewrules.shape_problem(rows)
     if problem:
         return problem, [], {}
+    for r, name in zip(rows, crewrules.fill_names(rows)):
+        r["name"] = name[: crewrules.NAME_CHARS]
     prices = []
     for r in rows:
         j = await crewrules.judge(db, user, uuid.UUID(r["provider_id"]), r["model_id"], r["role"])
@@ -159,7 +174,7 @@ def writer(run: Any, args: dict[str, Any], done: dict[str, Any], made: list[dict
             done.update(
                 ok=True,
                 data={
-                    "models": await table(db, user),
+                    "models": await table(db, user, run.project_id),
                     "roles": {
                         "orchestrator": "plans and hands out the work (exactly one, at the top)",
                         "builder": "changes files and runs commands; may have members reporting to it",
@@ -167,7 +182,8 @@ def writer(run: Any, args: dict[str, Any], done: dict[str, Any], made: list[dict
                         "reviewer": "reads landed work and gives a verdict",
                         "adviser": "answers in words from files it is given",
                     },
-                    "rules": f"At most {crewrules.MAX_MEMBERS} members and {crewrules.MAX_DEPTH} levels under the orchestrator; only a builder can have members reporting to it (parent = that builder's key). One orchestrator and at least one builder.",
+                    "rules": f"At most {crewrules.MAX_MEMBERS} members and {crewrules.MAX_DEPTH} levels under the orchestrator; only a builder can have members reporting to it (parent = that builder's key). One orchestrator and at least one builder. "
+                    "Each member is one agent that does one job at a time, with a name of its own: for work that should go on side by side, propose several members. The same model may be used for any number of them.",
                     "next": "Call propose_crew again with members. Only these models can be used: any other is refused.",
                 },
             )

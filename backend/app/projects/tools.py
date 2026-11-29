@@ -312,8 +312,10 @@ class ProposeCrew(_ProjectTool):
     description = (
         "Propose a team (a crew) for this project to its owner, when the work would go better with one than with the setup the project has. "
         "Call it with no members first: it answers with the table of models the owner may use (id, price, context size, what each can be). "
-        "Then call it with members: a tree with one orchestrator on top, each member with a role (builder, scout, reviewer, adviser), a model id from that table and nothing else, "
-        "a few words on what it is good at, and instructions for it. A builder may have members reporting to it (parent = that builder's key). "
+        "Then call it with members: a tree with one orchestrator on top, each member with a short name of its own (\"UI builder\"), a role (builder, scout, reviewer, adviser), "
+        "a model id from that table and nothing else, a few words on what to use it for, and instructions for it. Each member is one agent that does one job at a time: "
+        "for work that should go on side by side, propose several members (the same model may be used for any number of them). "
+        "A builder may have members reporting to it (parent = that builder's key). "
         "Nothing is saved and nothing runs from a proposal: the owner is shown the team and chooses to use it, change it, or keep the project as it is, "
         "and no work starts until they answer. Their answer is given to you as a message. Propose once, early, and only when it is worth the owner's time."
     )
@@ -328,11 +330,12 @@ class ProposeCrew(_ProjectTool):
                 "items": {
                     "type": "object",
                     "properties": {
-                        "key": {"type": "string", "description": "A short name of your own for this member, used by parent."},
+                        "key": {"type": "string", "description": "A short key of your own for this member, used by parent."},
+                        "name": {"type": "string", "maxLength": 40, "description": "The member's name, as the owner will see it and as jobs are addressed to it: short and its own, for example \"UI builder\". Left out, it is given one (\"Builder 2\")."},
                         "parent": {"type": "string", "description": "The key of the builder this member reports to. Leave out: it reports to the orchestrator."},
                         "role": {"type": "string", "enum": ["orchestrator", "builder", "scout", "reviewer", "adviser"]},
                         "model": {"type": "string", "description": "A model id exactly as the table gives it. No other model can be used."},
-                        "good_at": {"type": "string", "description": "A few words on what this member is good at, for sending it the right jobs."},
+                        "good_at": {"type": "string", "description": "One line on what to use this member for, for sending it the right jobs."},
                         "instructions": {"type": "string", "description": "What you want from this member, in plain words. Words only: they change no tool, budget or rule."},
                     },
                     "required": ["role", "model"],
@@ -463,7 +466,8 @@ _ATTACHMENTS = {
 class StartJobs(_ProjectTool):
     name = "start_jobs"
     description = (
-        "Hand work to the crew: one job or several at once (they run side by side). Returns at once; call wait to hear how they go. "
+        "Hand work to the crew: one job or several at once. Each job goes to one member (name it in to). A member does one job at a time, "
+        "so jobs given to different members run side by side and a job given to a busy member waits for it. Returns at once; call wait to hear how they go. "
         "Each job names a role (builder: changes files and runs commands in its own copy of the project; scout: reads and reports, changes nothing; "
         "adviser: reads the files you name and answers in words), a short title, a brief that stands on its own (the agent knows nothing else), "
         "the files or folders that are its to change (give jobs that run together different files), and for a builder the check command that shows its work is right."
@@ -483,15 +487,20 @@ class StartJobs(_ProjectTool):
                         "brief": {"type": "string", "minLength": 10, "maxLength": 12000},
                         "files": {"type": "array", "maxItems": 40, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
                         "check": {"type": "string", "maxLength": 2000, "description": "A builder's check command. Leave out to use the project's own."},
+                        "to": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "description": "The name of the member that should take this job, exactly as your team sheet gives it. It must have this role and be one of your own members. Choose the one whose use fits the job; for follow-up work, the one that did the first part (it has its notes). Leave out and Promptly gives the job to a free member of this role. A member that is busy takes the job when it is free.",
+                        },
                         "model": {
                             "type": "string",
                             "maxLength": 255,
-                            "description": "Optional: the id of the crew member that should take this job: one that has this role, exactly as the crew table gives it. Choose the one whose strengths (good at) fit the job. Leave out and Promptly spreads the jobs across that role's members. A model not in the crew table is refused.",
+                            "description": "Instead of to: a model id from your team sheet. The job goes to a member of this role that is on that model. Prefer to.",
                         },
                         "why": {
                             "type": "string",
                             "maxLength": 120,
-                            "description": "Optional: a few words on which strength this job needs, for example \"creative writing\" or \"tricky bug\". Shown to the owner beside the job.",
+                            "description": "Optional: a few words on what this job needs, for example \"creative writing\" or \"tricky bug\". Shown to the owner beside the job.",
                         },
                         "attachments": _ATTACHMENTS,
                         "waits_for": {
@@ -582,11 +591,26 @@ class GiveVerdict(_ProjectTool):
     }
 
 
+class KeepNotes(_ProjectTool):
+    name = "keep_notes"
+    description = (
+        "Write your notebook for next time. You start every job fresh, and of your earlier jobs in this project you have only your notebook. "
+        "Call this once, before you say you are finished, with the whole notebook rewritten: what you built or found, which files are your area, and the conventions you chose. "
+        "It replaces the old notebook, so carry over what still matters. Notes only: never a secret."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {"notes": {"type": "string", "minLength": 3, "maxLength": 4000, "description": "Your whole notebook, in plain words. At most 1,500 characters are kept."}},
+        "required": ["notes"],
+        "additionalProperties": False,
+    }
+
+
 TOOLS: dict[str, _ProjectTool] = {
     t.name: t
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
-        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(), ProposeCrew(), ReadAttachment(), PreviewServices(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), KeepNotes(), AskOwner(), ProposeCrew(), ReadAttachment(), PreviewServices(),
         PreviewStart(), PreviewStop(),
     )
 }  # fmt: skip
@@ -600,8 +624,8 @@ _PREVIEW = ("preview_start", "preview_stop")
 LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner", "propose_crew", "read_attachment", "preview_services", *_PREVIEW)
 BY_ROLE: dict[str, tuple[str, ...]] = {
     "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "propose_crew", "read_attachment", "preview_services", *_PREVIEW),
-    "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment", "preview_services"),
-    "scout": (*_LOOK, "read_attachment"),
+    "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment", "preview_services", "keep_notes"),
+    "scout": (*_LOOK, "read_attachment", "keep_notes"),
     "reviewer": (*_LOOK, "give_verdict", "read_attachment"),
     "adviser": (),
 }

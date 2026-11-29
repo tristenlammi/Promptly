@@ -120,7 +120,7 @@ async def test_a_saved_team_is_its_owners_checked_for_shape_and_can_be_deleted(u
     # The crew the project has, under a name.
     r = await client.post(f"{P}/{proj['id']}/crew/template", headers=hdr(user), json={"name": "  Small   team "})
     assert r.status_code == 201, r.text
-    assert r.json()["name"] == "Small team" and [(m["role"], m["model_id"]) for m in r.json()["members"]] == [("builder", A), ("orchestrator", LEAD)]
+    assert r.json()["name"] == "Small team" and [(m["role"], m["model_id"], m["name"]) for m in r.json()["members"]] == [("orchestrator", LEAD, "Orchestrator"), ("builder", A, "Builder 1")]
     # The team as it stands on the page (not saved to the project), with its tree and instructions.
     members = [
         {"key": "lead", "role": "orchestrator", "provider_id": pid, "model_id": LEAD},
@@ -148,3 +148,45 @@ async def test_a_saved_team_is_its_owners_checked_for_shape_and_can_be_deleted(u
     again = await client.put(f"{P}/{proj['id']}/crew", headers=hdr(user), json={"members": kept})
     assert again.status_code == 200, again.text
     assert any(m["parent"] for m in again.json()["members"])
+
+
+async def test_a_proposed_team_carries_names_and_may_use_one_model_for_several_members(user, client, db, provider, monkeypatch):
+    team = [
+        {"key": "lead", "role": "orchestrator", "model": LEAD},
+        {"key": "ui", "name": "UI builder", "role": "builder", "model": A, "good_at": "pages"},
+        {"key": "api", "name": "API builder", "role": "builder", "model": A},
+        {"key": "x", "role": "builder", "model": A},
+    ]
+    scripts = {
+        LEAD: [
+            call(("propose_crew", {})),
+            call(("propose_crew", {"why": "x", "members": [team[0], team[1], {**team[2], "name": "ui builder"}]})),
+            call(("propose_crew", {"why": "Three builders on the one model, each with its own part.", "members": team})),
+            call(("wait", {})),
+            say("On with it."),
+        ],
+    }
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts, crew=None)
+    pid = str(provider.id)
+    own = [{"role": "orchestrator", "provider_id": pid, "model_id": LEAD}, {"role": "builder", "provider_id": pid, "model_id": A, "good_at": "backend code"}]
+    assert (await client.put(f"{P}/{proj['id']}/crew", headers=hdr(user), json={"members": own})).status_code == 200
+    turn = await _ask(client, user, thread)
+    await _settled(client, user, turn["id"], statuses=("paused",))
+    said = _results(model, LEAD)
+    # The table says what the owner already uses a model for here (their own words), where they said.
+    table = {m["id"]: m for m in said[0]["data"]["models"]}
+    assert table[A]["the_owner_uses_it_for"] == "backend code" and "the_owner_uses_it_for" not in table[B]
+    # Two members with one name are refused like a save would; the same model three times is fine.
+    assert said[1]["ok"] is False and "both called" in said[1]["error"]
+    assert said[2]["ok"] is True and said[2]["data"]["proposed"] == 4
+    (card,) = (await client.get(f"{P}/{proj['id']}/asks", headers=hdr(user))).json()["asks"]
+    proposed = card["proposal"]["members"]
+    assert [(m["name"], m["model_id"], m["model_name"]) for m in proposed] == [("Orchestrator", LEAD, LEAD), ("UI builder", A, A), ("API builder", A, A), ("Builder 1", A, A)]
+    # "Use this team": the crew is saved with those members, each a seat of its own.
+    r = await client.post(f"{P}/{proj['id']}/asks/answer", headers=hdr(user), json={"answers": [{"id": card["id"], "option": 0}]})
+    assert r.status_code == 200, r.text
+    t = await _settled(client, user, turn["id"], statuses=("done", "failed"))
+    assert t["status"] == "done", t["summary"]
+    saved = (await client.get(f"{P}/{proj['id']}/crew", headers=hdr(user))).json()["members"]
+    assert [(m["name"], m["role"], m["model_id"]) for m in saved] == [("Orchestrator", "orchestrator", LEAD), ("UI builder", "builder", A), ("API builder", "builder", A), ("Builder 1", "builder", A)]
+    assert saved[1]["good_at"] == "pages" and len({m["key"] for m in saved}) == 4

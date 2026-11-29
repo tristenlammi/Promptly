@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at``, ``0498_proj_job_replaces``, ``0499_proj_crew_tree``, ``0500_proj_job_tree`` and ``0501_proj_propose``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at``, ``0498_proj_job_replaces``, ``0499_proj_crew_tree``, ``0500_proj_job_tree``, ``0501_proj_propose`` and ``0502_proj_seats``).
 
 Not kept on the server, ever: file contents as such, or a runner's credential
 (only its hash). A folder is an opaque id the computer chose, plus the label
@@ -255,7 +255,10 @@ AGENT_ENDED = ("done", "failed", "stopped", "handed_over")
 
 
 class ProjCrew(_Owned, Base):
-    """One model the project may use, and as what."""
+    """One member of the project's crew: a **seat** (0502). One named agent on
+    one model in one role, working one job at a time. The same model may sit in
+    any number of seats. (A role's fallback, ``rank`` 1, is not a seat of its
+    own: it is the model that takes a seat over when its own cannot go on.)"""
 
     __tablename__ = "proj_crew"
 
@@ -272,6 +275,12 @@ class ProjCrew(_Owned, Base):
     prompt: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     # An optional cap on what this member's branch may spend, inside the project's budget.
     budget_micros: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # The seat's name (0502), e.g. "UI builder": one of its own within the crew, whatever the letters' case. Jobs are addressed to it.
+    name: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
+    # Where it stands in the crew as the owner saved it (0502): keeps the list in the owner's order.
+    pos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    # The seat's notebook (0502): short notes it keeps from one job to the next in this project. Never a transcript.
+    notebook: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
 class ProjCrewTemplate(UUIDPKMixin, CreatedAtMixin, Base):
@@ -281,7 +290,7 @@ class ProjCrewTemplate(UUIDPKMixin, CreatedAtMixin, Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
-    # [{key, parent, role, fallback, provider_id, model_id, note, good_at, prompt, budget_micros}]
+    # [{key, parent, name, role, fallback, provider_id, model_id, note, good_at, prompt, budget_micros}]
     members: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
@@ -333,6 +342,8 @@ class ProjJob(_Owned, Base):
     replaces: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The head's job that handed this one out (0500). None: the orchestrator did.
     parent_job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_jobs.id", ondelete="CASCADE"), nullable=True, index=True)
+    # What its agent asked to be kept in its seat's notebook (0502, ``keep_notes``). Written to the seat only when the job ends well.
+    seat_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Every change of state with its time: [{"at", "state", "why"?}]. For the run timeline.
     timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -363,5 +374,7 @@ class ProjAgent(_Owned, Base):
     handover_from: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     # The crew member it was started as (0499).
     member_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_crew.id", ondelete="SET NULL"), nullable=True)
+    # That seat's name when the job was given to it (0502): kept, so a record still says who did it after the crew changes.
+    seat: Mapped[str | None] = mapped_column(String(40), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
