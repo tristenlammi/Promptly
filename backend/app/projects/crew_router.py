@@ -253,8 +253,21 @@ async def my_agent(db: AsyncSession, user: User, agent_id: str) -> ProjAgent:
 async def crew_of_turns(db: AsyncSession, turn_ids: list[uuid.UUID]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     if not turn_ids:
         return [], []
-    jobs = (await db.execute(select(ProjJob).where(ProjJob.turn_id.in_(turn_ids)).order_by(ProjJob.created_at, ProjJob.seq))).scalars().all()
-    agents = (await db.execute(select(ProjAgent).where(ProjAgent.turn_id.in_(turn_ids)).order_by(ProjAgent.created_at))).scalars().all()
+    # In a prompt's order, then each job's number: ``seq`` is given by code one after the other, while
+    # ``created_at`` is the database clock's, which can step back (a machine's clock being corrected) and
+    # once put a reviewer's job before the job it reviewed.
+    jobs = (
+        await db.execute(select(ProjJob).join(ProjTurn, ProjTurn.id == ProjJob.turn_id).where(ProjJob.turn_id.in_(turn_ids)).order_by(ProjTurn.created_at, ProjJob.turn_id, ProjJob.seq))
+    ).scalars().all()
+    agents = (
+        await db.execute(
+            select(ProjAgent)
+            .join(ProjTurn, ProjTurn.id == ProjAgent.turn_id)
+            .join(ProjJob, ProjJob.id == ProjAgent.job_id)
+            .where(ProjAgent.turn_id.in_(turn_ids))
+            .order_by(ProjTurn.created_at, ProjAgent.turn_id, ProjJob.seq, ProjAgent.created_at)
+        )
+    ).scalars().all()
     return [crew.job_out(j) for j in jobs], [crew.agent_out(a) for a in agents]
 
 
