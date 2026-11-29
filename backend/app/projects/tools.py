@@ -495,17 +495,26 @@ class JobResult(_ProjectTool):
 
 class StopJob(_ProjectTool):
     name = "stop_job"
-    description = "Stop a job now. What it changed in its own copy is thrown away; nothing of it reaches the project folder."
+    description = "Stop a job now. What it changed in its own copy is thrown away; nothing of it reaches the project folder. To correct a job (its brief or its check), use rebrief_job instead."
     parameters = {"type": "object", "properties": {"job": _JOB_N}, "required": ["job"], "additionalProperties": False}
 
 
 class RebriefJob(_ProjectTool):
     name = "rebrief_job"
-    description = "Give a job that is still going new instructions. Its agent reads them before its next step and keeps its work so far."
+    description = (
+        "Correct a job that is still going, instead of stopping it and starting another. "
+        "A job that has not started its work yet (waiting) is corrected in place: text becomes its whole brief. "
+        "A working job's agent reads text as new instructions before its next step and keeps its work so far. "
+        "check gives a builder's job a new check command, the one Promptly runs when it finishes."
+    )
     parameters = {
         "type": "object",
-        "properties": {"job": _JOB_N, "text": {"type": "string", "minLength": 3, "maxLength": 8000}},
-        "required": ["job", "text"],
+        "properties": {
+            "job": _JOB_N,
+            "text": {"type": "string", "minLength": 3, "maxLength": 8000},
+            "check": {"type": "string", "minLength": 1, "maxLength": 2000, "description": "A builder's new check command."},
+        },
+        "required": ["job"],
         "additionalProperties": False,
     }
 

@@ -953,3 +953,68 @@ async def test_a_job_whose_check_is_cut_off_is_refused_before_anything_starts(us
     refused = told["not_started"]
     assert [r["title"] for r in refused] == ["Post it"] and "check command looks cut off" in refused[0]["why"] and "single quote" in refused[0]["why"]
     assert "write it whole and start it again now" in told["next"]
+
+
+# ------------------------------------------------------------------ correcting a job instead of starting it again
+
+
+async def test_a_job_that_has_not_started_is_corrected_in_place_with_rebrief_job(user, client, db, provider, monkeypatch):
+    from app.projects import crew as crew_mod
+
+    monkeypatch.setattr(crew_mod, "MAX_AT_ONCE", 1)  # job 2 waits its turn while job 1 works
+    go = asyncio.Event()
+    scripts = {
+        LEAD: [
+            call(("start_jobs", {"jobs": [job("builder", "Change a", A, ["a.txt"]), job("builder", "Change b", B, ["b.txt"], "wrong-check")]})),
+            call(("rebrief_job", {"job": 2, "check": "curl -d '{"})),
+            call(("rebrief_job", {"job": 2, "text": "Change b.txt so it says B in capitals.", "check": "test-it"})),
+            call(("wait", {})),
+            call(("wait", {})),
+            say("Done."),
+        ],
+        A: [("hold", go, call(("write_file", {"path": "a.txt", "text": "ONE\n"}))), say("Changed a.")],
+        B: [call(("write_file", {"path": "b.txt", "text": "B\n"})), say("Changed b.")],
+    }
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts)
+    pc.commands["test-it"] = Command(exit=0)
+    turn = await _ask(client, user, thread)
+    await wait(lambda: len(model.of(LEAD)) >= 4)
+    go.set()
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    got = await _jobs(client, user, turn["id"])
+    # No new job: job 2 was corrected where it stood, and started with its new brief and check.
+    assert [(j["n"], j["state"]) for j in got["jobs"]] == [(1, "landed"), (2, "landed")]
+    two = got["jobs"][1]
+    assert two["brief"] == "Change b.txt so it says B in capitals." and two["check_command"] == "test-it" and two["check"]["passed"]
+    assert "Change b.txt so it says B in capitals." in model.of(B)[0]["messages"][0]["content"] and "wrong-check" not in json.dumps(model.of(B)[0]["messages"]) + str(model.of(B)[0].get("system"))
+    results = [json.loads(m["content"]) for m in model.of(LEAD)[3]["messages"] if m.get("role") == "tool"]
+    assert results[1]["ok"] is False and "looks cut off" in results[1]["error"] and "Nothing was changed" in results[1]["error"]
+    assert results[2]["ok"] is True and "corrected in place" in results[2]["data"]["said"]
+
+
+async def test_a_job_the_orchestrator_stops_and_starts_again_is_recorded_as_replaced(user, client, db, provider, monkeypatch):
+    from app.projects import crew as crew_mod
+
+    assert crew_mod.same_job("Change the a file", "Change the a file again") and not crew_mod.same_job("Change the a file", "Write the docs")
+    scripts = {
+        LEAD: [
+            call(("start_jobs", {"jobs": [job("builder", "Change the a file", A, ["a.txt"])]})),
+            call(("stop_job", {"job": 1})),
+            call(("start_jobs", {"jobs": [job("builder", "Change the a file again", B, ["a.txt"]), job("builder", "Write the docs", B, ["b.txt"])]})),
+            call(("wait", {})),
+            call(("wait", {})),
+            call(("wait", {})),
+            say("Done."),
+        ],
+        A: [call(("run_command", {"command": "slow-a"})), say("Done a.")],
+    }
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts)
+    pc.commands["slow-a"] = Command(out=[("o", "working\n")], hold_after=1)
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    got = await _jobs(client, user, turn["id"])
+    assert [(j["n"], j["replaces"]) for j in got["jobs"]] == [(1, None), (2, 1), (3, None)] and got["jobs"][0]["state"] == "stopped"
+    told = [json.loads(m["content"]) for m in model.of(LEAD)[3]["messages"] if m.get("role") == "tool"]
+    assert told[2]["data"]["jobs"][0]["replaces"] == 1 and "rebrief_job" in json.dumps(told[1]["data"])

@@ -86,6 +86,8 @@ class Crew:
     tasks: dict[uuid.UUID, asyncio.Task] = field(default_factory=dict)
     # The crew table the orchestrator is shown, built when the prompt starts.
     table: str = ""
+    # Numbers of the jobs the orchestrator asked to stop (one that is still stopping is not "stopped" yet).
+    asked_stop: set[int] = field(default_factory=set)
 
 
 _crews: dict[uuid.UUID, Crew] = {}
@@ -165,6 +167,8 @@ def job_out(j: ProjJob) -> dict[str, Any]:
         "attachments": j.attachments or [],
         # Why it went to the model it did: the orchestrator's few words, or the strengths that matched.
         "pick_why": j.pick_why,
+        # The number of the job this one replaces (one the orchestrator stopped and started again).
+        "replaces": j.replaces,
         "check_command": j.check_command,
         "state": j.state,
         "reason": j.reason,
@@ -269,7 +273,7 @@ How to work:
 - Look at the project first, enough to split the request well.
 - Break the request into jobs. Jobs that touch different files can run side by side: start them in one start_jobs call. Give each job a short title, a brief that stands on its own (its agent knows nothing but the brief), the files that are its to change, and for a builder a check command that shows its work is right.
 - After start_jobs, call wait. It returns as soon as a job changes state or the owner writes to you. Then decide what is next: more jobs, a note for one that is going (tell_job), new instructions for one (rebrief_job), stopping one (stop_job), or a closer look at one (job_result).
-- When the owner writes to you while jobs are going and what they say concerns a job that is still going, pass it on to that job with tell_job: its agent reads your note before its next step and keeps all its work. Never stop a job and start it again just to tell it something. Use rebrief_job only when the job itself must change, and a new job only for new work.
+- When the owner writes to you while jobs are going and what they say concerns a job that is still going, pass it on to that job with tell_job: its agent reads your note before its next step and keeps all its work. Never stop a job and start it again just to tell it something. Use rebrief_job only when the job itself must change, and a new job only for new work. To correct a job you just started (a mistake in its brief or its check), use rebrief_job: a job that has not started its work is corrected in place, and a working one keeps its work. Never stop a job and start a near-copy of it.
 - The owner can also write to one job's agent directly, on that agent's page. You are told when they do. It is the owner speaking to that agent: do not undo it or work against it.
 - The owner may attach files to a message. A document's text is given to you with the message, and a picture is shown to you when your model sees pictures. To give a file to a job's agent, list its attachment id in attachments on start_jobs or tell_job: the agent is given the file itself. A picture you cannot see can be handed to a crew member whose row in the crew table says it sees pictures: ask it what you need to know.
 - A builder works in its own copy of the project. Promptly lands a builder's work in the owner's folder itself, one job at a time, and only after the job's check has passed on the combined result. "landed" is a state Promptly sets. Nothing you or an agent says makes a job landed. A job that is sent back is being reworked by its agent on top of the other work: wait for it.
@@ -368,6 +372,8 @@ def jobs_block(jobs: list[ProjJob], models: dict[uuid.UUID, str]) -> str:
             bits.append("no check" if not j.check_command else "check passed" if c.get("passed") else "check FAILED" if c else "not checked yet")
         if j.files_changed is not None:
             bits.append(f"{len(j.files_changed)} files changed")
+        if j.replaces:
+            bits.append(f"replaces job {j.replaces}")
         if j.reason:
             bits.append("why: " + " ".join(j.reason.split())[:200])
         if j.review:
@@ -690,10 +696,18 @@ async def do_tool(run: engine.Run, name: str, args: dict[str, Any]) -> dict[str,
         table = await _table(crew, only=[job.seq], full=True)
         return {"ok": True, "data": table[0]}
     if name == "stop_job":
+        if job.state not in JOB_ENDED:
+            crew.asked_stop.add(job.seq)
         said = await stop_job(job.id, by="orchestrator")
-        return {"ok": True, "data": {"job": job.seq, "state": said}}
+        data: dict[str, Any] = {"job": job.seq, "state": said}
+        if job.state not in JOB_ENDED:
+            data["note"] = (
+                ("It had not started its work. " if job.state == "waiting" else "")
+                + "To correct a job (its brief or its check) use rebrief_job instead: a job that has not started is corrected in place, and a working one keeps its work. Start a new job only for new work."
+            )
+        return {"ok": True, "data": data}
     if name == "rebrief_job":
-        ok, said = await rebrief(job.id, str(args["text"]), by="orchestrator")
+        ok, said = await rebrief(job.id, args.get("text"), by="orchestrator", check=args.get("check"))
         return {"ok": True, "data": {"job": job.seq, "said": said}} if ok else {"ok": False, "error": said, "code": "ended"}
     if name == "tell_job":
         known = await _known_attachments(run)
@@ -740,6 +754,25 @@ def cut_off_refusal(spec: dict[str, Any]) -> str | None:
     why = checks.brief_cut_off(str(spec.get("brief") or ""))
     if why:
         return f"Not started: its brief looks cut off: {why}. Write the whole brief and start this job again."
+    return None
+
+
+def same_job(a: str, b: str) -> bool:
+    """Whether two job titles say much the same thing: the same words, or most of them."""
+    x, y = crewrules._stems(a), crewrules._stems(b)
+    if not x or not y:
+        return " ".join(a.lower().split()) == " ".join(b.lower().split())
+    return len(x & y) / len(x | y) >= 0.6
+
+
+def _replaced(have: list[ProjJob], made: list[tuple[ProjJob, Any]], role: str, title: str, asked: set[int] | frozenset[int] = frozenset()) -> int | None:
+    """The job this new one replaces: of this prompt, the same role, stopped by
+    the orchestrator, much the same title, and not replaced already. The newest."""
+    taken = {j.replaces for j in have if j.replaces} | {j.replaces for j, _a in made if j.replaces}
+    for old in sorted(have, key=lambda j: -j.seq):
+        by_lead = old.seq in asked or (old.state == "stopped" and old.stopped_by == "orchestrator")
+        if old.role == role and by_lead and old.seq not in taken and same_job(old.title, title):
+            return old.seq
     return None
 
 
@@ -840,7 +873,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
             else:
                 pick_why = None
             job = ProjJob(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, seq=seq, role=role, title=title, brief=brief, files=_paths(spec.get("files")),
-                          check_command=check, state="waiting", pick_why=pick_why, timeline=[{"at": now, "state": "waiting", **({"why": "on the fallback model"} if used_fallback else {})}], attachments=passed)  # fmt: skip
+                          check_command=check, state="waiting", pick_why=pick_why, replaces=_replaced(list(have), made, role, title, crew.asked_stop), timeline=[{"at": now, "state": "waiting", **({"why": "on the fallback model"} if used_fallback else {})}], attachments=passed)  # fmt: skip
             db.add(job)
             await db.flush()
             agent = ProjAgent(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, job_id=job.id, role=role, provider_id=member.provider_id, model_id=member.model_id,
@@ -862,6 +895,8 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
             line["model"] = agent.model_id
             if job.pick_why:
                 line["for"] = job.pick_why
+            if job.replaces:
+                line["replaces"] = job.replaces
             _tell(crew, "crew_agent", who=agent_out(agent))
             _launch(crew, agent.id)
         said.append(line)
@@ -962,22 +997,77 @@ async def stop_job(job_id: uuid.UUID, *, by: str) -> str:
     return "stopped"
 
 
-async def rebrief(job_id: uuid.UUID, text: str, *, by: str) -> tuple[bool, str]:
-    """New instructions for a job that is still going: its agent reads them
-    before its next model call, and keeps its work."""
+async def rebrief(job_id: uuid.UUID, text: str | None, *, by: str, check: str | None = None) -> tuple[bool, str]:
+    """New instructions for a job that is still going.
+
+    A job whose agent has not started its work yet is corrected **in place**:
+    ``text`` becomes its whole brief, and it starts with it (no new job, no
+    stop). One that is working has ``text`` read by its agent before its
+    next model call, and keeps its work. ``check`` gives a builder's job a
+    new check command (read the way a shell would, and refused when it looks
+    cut off); it is the one run when the agent finishes."""
     from app.database import SessionLocal
 
+    words = scrub.text(text)[0][: engine.MAX_STEER_CHARS] if text and text.strip() else None
+    new_check = None
+    if check is not None and check.strip():
+        lines = checks.clean(check)
+        for line in lines:
+            why = checks.cut_off(line)
+            if why:
+                return False, f"That check command looks cut off: {why}. Nothing was changed. Write the whole command and call rebrief_job again."
+        new_check = "\n".join(lines) or None
+    if words is not None and checks.brief_cut_off(words):
+        return False, f"That text looks cut off: {checks.brief_cut_off(words)}. Nothing was changed. Write it whole and call rebrief_job again."
+    if words is None and new_check is None:
+        return False, "Say what is new: text (new instructions, or the whole new brief of a job that has not started) or check (a new check command)."
     async with SessionLocal() as db:
         job = await db.get(ProjJob, job_id)
         if job is None or job.state in JOB_ENDED:
             return False, "That job has ended, so it can't be given new instructions. Start a new job for what is still to do."
+        if new_check is not None and job.role != "builder":
+            return False, "Only a builder's job has a check. Nothing was changed."
         agent = (await db.execute(select(ProjAgent).where(ProjAgent.job_id == job_id, ProjAgent.state.notin_(AGENT_ENDED)).order_by(ProjAgent.created_at.desc()))).scalars().first()
         turn_id = job.turn_id
-    crew = _crews.get(turn_id)
-    run = crew.runs.get(agent.id) if crew is not None and agent is not None else None
+        crew = _crews.get(turn_id)
+        run = crew.runs.get(agent.id) if crew is not None and agent is not None else None
+        not_started = agent is not None and run is None and agent.state == "waiting" and job.state == "waiting"
+        if new_check is not None:
+            job.check_command = new_check
+        if not_started and words is not None:
+            job.brief = agent.brief = words
+        if new_check is not None or (not_started and words is not None):
+            await db.commit()
+            await db.refresh(job)
+            db.expunge(job)
+    if crew is not None:
+        _tell(crew, "job", job=job_out(job))
+        if agent is not None:
+            run = crew.runs.get(agent.id)
+    if not_started and (run is None or not run.steps):
+        # It had not started: what it is given when it does is the corrected record. If it started
+        # in between, it is told as well, so the change is never lost.
+        if run is not None and words is not None:
+            await run.ready.wait()
+            async with run.lock:
+                if not run.closed:
+                    await engine._step_locked(run, "steer", {"id": uuid.uuid4().hex[:16], "text": "Your brief was corrected before you started. The brief is now:\n" + words, "from": by})
+        if by == "owner" and words is not None:
+            await _job(crew or Crew(turn_id=turn_id, project_id=job.project_id, user_id=job.user_id, thread_id=uuid.uuid4()), job_id, rebriefed=job.rebriefed + 1)
+        changed = " and ".join(x for x in ("brief" if words is not None else "", "check" if new_check is not None else "") if x)
+        return True, f"Job {job.seq} had not started its work, so its {changed} was corrected in place. It starts with the new one. Do not start a new job for it."
+    if words is None:
+        if run is not None:
+            await run.ready.wait()
+            async with run.lock:
+                if not run.closed:
+                    await engine._step_locked(run, "steer", {"id": uuid.uuid4().hex[:16], "text": "This job's check has been changed. When you finish, Promptly will run: " + "; then ".join(checks.of_turn(new_check)), "from": by})
+        return True, "Its new check is kept: it is the one Promptly runs when the agent finishes."
     if run is None or crew is None:
-        return False, "That job's agent isn't working right now. Its new instructions can be given once the work carries on."
-    payload = {"id": uuid.uuid4().hex[:16], "text": scrub.text(text)[0][: engine.MAX_STEER_CHARS], "from": by}
+        return False, "That job's agent isn't working right now. Its new instructions can be given once the work carries on." + (" Its new check is kept." if new_check else "")
+    if new_check is not None:
+        words += "\n\nThis job's check has been changed. When you finish, Promptly will run: " + "; then ".join(checks.of_turn(new_check))
+    payload = {"id": uuid.uuid4().hex[:16], "text": words, "from": by}
     await run.ready.wait()
     async with run.lock:
         if run.closed:
@@ -1287,12 +1377,13 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
         turn=turn, project=project, user=user, provider=judged.provider, context_tokens=window, prior=[], out_limit=limit, limit_known=known, model_id=agent.model_id, job=job, agent=agent, brief=agent.brief,
         sees_images=engine.sees_images(judged.provider, agent.model_id), attachments=list(job.attachments or []), where=memory.where_block(project.folder_path, project.folder_label, computer),
     )  # fmt: skip
-    commands = checks.of_turn(job.check_command)
     files = ", ".join(job.files or []) or "(none named: keep to what the brief asks)"
 
     async def _pinned(rules: str | None) -> str:
         async with SessionLocal() as db:
             decisions = await _decisions(db, run.project_id)
+            # The check as it stands now: rebrief_job may have changed it.
+            commands = checks.of_turn(await db.scalar(select(ProjJob.check_command).where(ProjJob.id == job.id)))
         if agent.role == "builder":
             where = (
                 "You work in the project folder itself, through the tools you are given, and only there."
@@ -1570,12 +1661,22 @@ def _slim(result: dict[str, Any], **more: Any) -> dict[str, Any]:
     return {**{k: result.get(k) for k in ("command", "commands", "attempt", "exit", "passed", "timed_out", "tree", "parts")}, "tail": tools.clip(result.get("tail") or "", 3000), **more}
 
 
+async def _check_of(job: ProjJob) -> list[str]:
+    """A job's check commands as they stand in its record now (kept on ``job`` too)."""
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        job.check_command = await db.scalar(select(ProjJob.check_command).where(ProjJob.id == job.id))
+    return checks.of_turn(job.check_command)
+
+
 async def _builder(crew: Crew, run: engine.Run, ctx: _ACtx) -> None:
     """A builder's job: work, the job's check (run by the engine), landing."""
     job, agent = ctx.job, ctx.agent
-    commands = checks.of_turn(job.check_command)
     while True:
         await _loop(crew, run, ctx)
+        # Read now, not when the agent started: rebrief_job can give a job a new check while it works.
+        commands = await _check_of(job)
         result: dict[str, Any] | None = None
         if commands:
             if engine._next(run) == "end":

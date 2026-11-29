@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach`` and ``0497_proj_good_at``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at`` and ``0498_proj_job_replaces``).
 
 Not kept on the server, ever: file contents as such, or a runner's credential
 (only its hash). A folder is an opaque id the computer chose, plus the label
@@ -308,6 +308,8 @@ class ProjJob(_Owned, Base):
     attachments: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     # Why the job went to the model it did (0497): the orchestrator's few words, or the strengths that matched. Scrubbed.
     pick_why: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # The number of the job of this prompt that this one replaces (0498): one the orchestrator stopped and started again.
+    replaces: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Every change of state with its time: [{"at", "state", "why"?}]. For the run timeline.
     timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
