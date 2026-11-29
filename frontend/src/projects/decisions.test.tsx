@@ -9,7 +9,8 @@ import type { Agent, Ask, Job, Project, Step, Turn } from "@/api/projects";
 
 import { CrewStatusLine, crewLineWords, FolderWhere, middle, Words } from "./chatParts";
 import { CrewColumn } from "./crew";
-import { answerWords, blocksWords, DecisionBar, DecisionCard, tabTitle, waitingWords } from "./decisions";
+import { seatsByJob } from "./crewWords";
+import { answerWords, askedByWords, blocksWords, DecisionCard, DecisionCue, tabTitle, waitingWords } from "./decisions";
 import { needsMove, ProjectSettings, setupLine } from "./settings";
 import { EMPTY, reduce } from "./stream";
 import { ProjectList } from "./views";
@@ -140,51 +141,25 @@ describe("a decision card, in the conversation where it was asked", () => {
   });
 });
 
-describe("the bar pinned above the message box", () => {
-  it("is not there with nothing open", () => {
-    expect(draw(<DecisionBar asks={[]} onAnswer={noop} />)).toBe("");
-    expect(draw(<DecisionBar asks={[ask(1, { status: "answered", answer: { option: 0, text: "SQLite", by: "owner" } })]} onAnswer={noop} />)).toBe("");
-  });
-
-  it("counts what is waiting and steps through them like a short form, then sends every answer together", () => {
-    const sent = vi.fn();
-    const el = mount(<DecisionBar asks={[ask(1), ask(2, { title: "Dark theme" }), ask(3, { status: "cancelled" })]} onAnswer={sent} />);
+describe("the slim line by the message box", () => {
+  it("is not there with nothing out of view, and is one line with the count and Show: no question, no options", () => {
+    expect(draw(<DecisionCue count={0} onShow={noop} />)).toBe("");
+    const shown = vi.fn();
+    const el = mount(<DecisionCue count={2} onShow={shown} />);
+    expect(text(el.innerHTML)).toBe("2 decisions waiting Show");
     expect(one(el, "decision-count")?.textContent).toBe("2 decisions waiting");
-    expect(one(el, "decision-step")?.textContent).toBe("1 of 2");
-    expect(one(el, "decision-title")?.textContent).toBe("Which database");
-    const send = one(el, "decision-send") as HTMLButtonElement;
-    expect(send.textContent).toBe("Answer all");
-    expect(send.disabled).toBe(true);
-    // Choosing an option moves on to the next one that has no answer.
-    click(all(el, "decision-option")[1]);
-    expect(one(el, "decision-step")?.textContent).toBe("2 of 2");
-    expect(one(el, "decision-title")?.textContent).toBe("Dark theme");
-    expect(send.textContent).toBe("Send 1 of 2 answers");
-    expect(sent).not.toHaveBeenCalled();
-    // Own words for the second.
-    click(one(el, "decision-other"));
-    type(one(el, "decision-own-words"), "Only at night");
-    expect(send.textContent).toBe("Answer all");
-    // Previous goes back, and the first one's choice is still marked.
-    click(el.querySelector('[aria-label="Previous decision"]'));
-    expect(one(el, "decision-title")?.textContent).toBe("Which database");
-    expect(all(el, "decision-option")[1].getAttribute("aria-pressed")).toBe("true");
-    click(el.querySelector('[aria-label="Next decision"]'));
-    expect(one(el, "decision-title")?.textContent).toBe("Dark theme");
-    click(send);
-    expect(sent).toHaveBeenCalledTimes(1);
-    expect(sent).toHaveBeenCalledWith([
-      { id: "a1", option: 1 },
-      { id: "a2", text: "Only at night" },
-    ]);
+    expect(all(el, "decision-option")).toHaveLength(0);
+    click(one(el, "decision-cue"));
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(text(draw(<DecisionCue count={1} onShow={noop} />))).toBe("1 decision waiting Show");
   });
 
-  it("with one decision, has no stepping and says Send answer; an error is said in it", () => {
-    const el = mount(<DecisionBar asks={[ask(1)]} error="Your answer couldn't be sent. Try again." onAnswer={noop} />);
-    expect(one(el, "decision-count")?.textContent).toBe("1 decision waiting");
-    expect(one(el, "decision-step")).toBeNull();
-    expect(one(el, "decision-send")?.textContent).toBe("Send answer");
+  it("an answer that couldn't be sent is said on the card it was for, and only there", () => {
+    const error = { id: "a1", text: "Your answer couldn't be sent. Try again." };
+    const el = mount(<DecisionCard ask={ask(1)} error={error} onAnswer={noop} />);
     expect(el.querySelector('[role="alert"]')?.textContent).toBe("Your answer couldn't be sent. Try again.");
+    expect(one(el, "decision-card")?.getAttribute("data-ask")).toBe("a1");
+    expect(draw(<DecisionCard ask={ask(2)} error={error} onAnswer={noop} />)).not.toContain('role="alert"');
   });
 
   it("the count is in the tab title and on the project in the list", () => {
@@ -246,6 +221,26 @@ describe("the conversation's own state", () => {
     expect(pausedWords({ status: "paused", pause_reason: "decision" })).toContain("answer the open decisions");
     const auto = activity([step(1, "steer", { id: "s2", text: "…", from: "decision", by: "default" })], { status: "running" });
     expect(auto[0].text).toBe("The recommended option was taken for you, and the AI was told: it reads it before its next step.");
+  });
+
+  it("gives a head's own question a card in the conversation too, under the member's name, answerable there", () => {
+    // Its ask_owner step is in the head's own log, not the orchestrator's: the card comes from the question itself.
+    const asks = [ask(1, { job_id: "j1", title: "Which colour" }), ask(2, { job_id: "j9", turn_id: "other" })];
+    const sent = vi.fn();
+    const el = mount(
+      <TurnView turn={{ ...TURN, status: "running" }} steps={[]} asks={asks} seats={{ j1: "Builder 1" }} onAnswer={sent} output={{}} writing={undefined} gate={null} online computerName="PC" budgetMicros={1} spentMicros={0} busy={false} error={null} onStop={noop} onCarryOn={noop} onRaise={noop} />
+    );
+    const cards = all(el, "decision-card");
+    expect(cards).toHaveLength(1); // another request's question is not drawn here
+    expect(text(cards[0].innerHTML)).toContain("Builder 1 asks · Decision 1 · your call");
+    click(all(cards[0], "decision-option")[1]);
+    expect(sent).toHaveBeenCalledWith({ id: "a1", option: 1 });
+    // Answered: one line, still under its name. With no name known it still says a member asked.
+    const done = text(draw(<DecisionCard ask={ask(1, { job_id: "j1", status: "answered", answer: { option: 0, text: "SQLite", by: "owner" } })} by={askedByWords(asks[0], { j1: "Builder 1" })} onAnswer={noop} />));
+    expect(done).toContain("Decision 1 · Builder 1 asks Which database: SQLite");
+    expect(askedByWords(asks[1], {})).toBe("A crew member asks");
+    expect(askedByWords(ask(3))).toBeNull();
+    expect(seatsByJob([{ job_id: "j1", seat: "Builder 1" }, { job_id: "j2", seat: null }])).toEqual({ j1: "Builder 1" });
   });
 });
 

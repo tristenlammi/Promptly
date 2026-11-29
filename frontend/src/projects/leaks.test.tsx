@@ -13,7 +13,7 @@ import { projectsApi, type Ask, type Attachment, type Step, type Turn } from "@/
 
 import { holdThumb, thumbsHeld, useAttachments } from "./attach";
 import { useSettled } from "./AgentPage";
-import { DecisionBar } from "./decisions";
+import { DecisionCard } from "./decisions";
 import { NO_AGENT, reduceAgent, type StreamEvent } from "./stream";
 import { TurnView } from "./work";
 import * as workWords from "./workWords";
@@ -211,23 +211,20 @@ describe("decisions", () => {
       ...over,
     }) as Ask;
 
-  it("drop the draft of one that was answered elsewhere", () => {
-    let set: (asks: Ask[]) => void = noop;
-    function Bar() {
-      const [asks, setAsks] = useState([ask(1), ask(2)]);
-      set = setAsks;
-      return <DecisionBar asks={asks} onAnswer={noop} />;
+  it("an open card forgets what was being typed once it is answered elsewhere", () => {
+    let set: (a: Ask) => void = noop;
+    function Card() {
+      const [one, setOne] = useState(ask(1));
+      set = setOne;
+      return <DecisionCard ask={one} onAnswer={noop} />;
     }
-    const { box } = mount(<Bar />);
-    const options = () => Array.from(box.querySelectorAll('[data-testid="decision-option"]'));
-    act(() => options()[1].dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    // Answered on another device: it leaves the bar, and so does its draft.
-    act(() => set([ask(1, { status: "answered" }), ask(2)]));
-    // Asked again (the same decision opened once more): it starts with no choice made.
-    act(() => set([ask(1), ask(2)]));
-    const first = box.querySelector('[aria-label="Previous decision"]');
-    if (first && !(first as HTMLButtonElement).disabled) act(() => first.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    expect(options().some((o) => o.getAttribute("aria-pressed") === "true")).toBe(false);
+    const { box } = mount(<Card />);
+    act(() => box.querySelector('[data-testid="decision-other"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(box.querySelector('[data-testid="decision-own-words"]')).not.toBeNull();
+    // Answered on another device, then asked again: it starts with no text box open.
+    act(() => set(ask(1, { status: "answered", answer: { option: 0, text: "One", by: "owner" } })));
+    act(() => set(ask(1)));
+    expect(box.querySelector('[data-testid="decision-own-words"]')).toBeNull();
   });
 });
 

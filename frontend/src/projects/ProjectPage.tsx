@@ -19,8 +19,8 @@ import { CrewStatusLine, FolderWhere } from "./chatParts";
 import { CostByModel, CrewPrompt, SummaryJobs } from "./crew";
 import { CrewSetup, type CrewMode } from "./crewSetup";
 import { CrewPanel, mapMembers } from "./crewPanel";
-import { crewLine, shortModel } from "./crewWords";
-import { DecisionBar, tabTitle } from "./decisions";
+import { crewLine, seatsByJob, shortModel } from "./crewWords";
+import { askedByWords, DecisionCard, DecisionCue, tabTitle } from "./decisions";
 import { ProposalContext, proposedMembers } from "./proposal";
 import { dockerHint, DockerOfferCard, TurnOffDocker } from "./docker";
 import { MoveProject } from "./move";
@@ -114,6 +114,7 @@ const ConversationTurn = memo(function ConversationTurn({
   busy,
   asks,
   answering,
+  answerError,
   error,
   puts,
   dockerOff,
@@ -137,6 +138,7 @@ const ConversationTurn = memo(function ConversationTurn({
   busy: boolean;
   asks: Ask[];
   answering: boolean;
+  answerError: { id: string; text: string } | null;
   error: string | null;
   puts: Record<string, { sent: number; size: number }> | undefined;
   dockerOff: boolean;
@@ -150,8 +152,10 @@ const ConversationTurn = memo(function ConversationTurn({
   const onStop = useCallback(() => actions.stop(id), [actions, id]);
   const onCarryOn = useCallback(() => actions.carryOn(id), [actions, id]);
   const onOpenChange = useCallback((path: string) => actions.openChange(id, path), [actions, id]);
+  const seats = useMemo(() => seatsByJob(agents), [agents]);
   return (
     <TurnView
+      seats={seats}
       onRewind={rewindable ? onRewind : undefined}
       turn={turn}
       steps={steps}
@@ -166,6 +170,7 @@ const ConversationTurn = memo(function ConversationTurn({
       busy={busy}
       asks={asks}
       answering={answering}
+      answerError={answerError}
       onAnswer={actions.answer}
       error={error}
       onStop={onStop}
@@ -436,12 +441,12 @@ function Inside({
 
   // ---- decisions the AI is waiting on the owner for
   const openAsks = work.asks.filter((a) => a.status === "open");
-  const [answerError, setAnswerError] = useState<string | null>(null);
+  const [answerError, setAnswerError] = useState<{ id: string; text: string } | null>(null);
   const answer = useMutation({
     mutationFn: (answers: AskAnswer[]) => projectsApi.answerAsks(project.id, answers),
     onMutate: () => setAnswerError(null),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["projects"] }),
-    onError: (e) => setAnswerError(apiErrorMessage(e, "Your answer couldn't be sent. Try again.")),
+    onError: (e, answers) => setAnswerError({ id: answers[0]?.id ?? "", text: apiErrorMessage(e, "Your answer couldn't be sent. Try again.") }),
   });
   // The count is in the browser tab too, so it is seen from another tab.
   const waitingCount = work.connected ? openAsks.length : (project.open_decisions ?? 0);
@@ -601,6 +606,47 @@ function Inside({
     if (atBottom.current && tab === "chat") bottom.current?.scrollIntoView({ block: "end" });
   }, [stepCount, liveSize, work.turns.length, tab]);
 
+  // ---- a waiting decision is shown once, as its card in the conversation
+  const conversation = useRef<HTMLDivElement | null>(null);
+  const openIds = openAsks.map((a) => a.id).join(",");
+  const openCards = () => Array.from(conversation.current?.querySelectorAll<HTMLElement>('[data-testid="decision-card"][data-status="open"]') ?? []);
+  // A card that has just appeared is brought into view, once.
+  const shownCards = useRef(new Set<string>());
+  useEffect(() => {
+    if (tab !== "chat" && !wide) return;
+    const fresh = openCards().filter((el) => !shownCards.current.has(el.dataset.ask ?? ""));
+    if (!fresh.length) return;
+    for (const el of fresh) shownCards.current.add(el.dataset.ask ?? "");
+    fresh[0].scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [openIds, stepCount, tab, wide]);
+  // While one is scrolled out of view, a slim line by the message box says so and brings it back.
+  const [unseen, setUnseen] = useState<string[]>([]);
+  useEffect(() => {
+    const root = conversation.current;
+    const cards = openCards();
+    if (!root || !cards.length || typeof IntersectionObserver === "undefined") {
+      setUnseen((was) => (was.length ? [] : was));
+      return;
+    }
+    const seen = new Map<string, boolean>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) seen.set((e.target as HTMLElement).dataset.ask ?? "", e.isIntersecting);
+        setUnseen([...seen].filter(([, on]) => !on).map(([id]) => id));
+      },
+      { root, threshold: 0.15 }
+    );
+    for (const el of cards) io.observe(el);
+    return () => io.disconnect();
+  }, [openIds, stepCount, tab]);
+  const showDecision = () => {
+    const cards = openCards();
+    (cards.find((el) => unseen.includes(el.dataset.ask ?? "")) ?? cards[0])?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  };
+  // One asked in another conversation of this project has no card of its own here: it is drawn at the end, so it can still be answered.
+  const askedElsewhere = work.connected ? openAsks.filter((a) => !work.turns.some((t) => t.id === a.turn_id)) : [];
+  const seats = useMemo(() => seatsByJob(work.agents), [work.agents]);
+
   const cantAsk = !project.model ? "Choose a model first." : null;
   const whoWorks = hasCrew
     ? crewLine(crew.data?.members ?? [], (m) => crew.data?.models.find((x) => x.provider_id === m.provider_id && x.model_id === m.model_id)?.name ?? shortModel(m.model_id))
@@ -678,7 +724,7 @@ function Inside({
 
   const chat = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-3 py-4 md:px-5" data-testid="conversation">
+      <div ref={conversation} className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-3 py-4 md:px-5" data-testid="conversation">
         {!work.connected && work.turns.length === 0 && !work.gone && <Skeleton className="h-24 rounded-2xl" />}
         {work.gone && <p className="text-sm text-[var(--text)]">This conversation isn't here any more.</p>}
         {work.connected && work.turns.length === 0 && (
@@ -715,6 +761,7 @@ function Inside({
             busy={stop.isPending || carryOn.isPending || raise.isPending}
             asks={work.asks}
             answering={answer.isPending}
+            answerError={answerError}
             error={busyTurn?.id === t.id && !ask.isError ? error : null}
             puts={work.puts[t.id]}
             dockerOff={project.uses_docker === true && !busyTurn}
@@ -724,6 +771,14 @@ function Inside({
             agents={work.agents}
           />
         ))}
+        {askedElsewhere.length > 0 && (
+          <div data-testid="asked-elsewhere" className="flex flex-col gap-2">
+            <p className="text-xs text-[var(--text-muted)]">Asked in another conversation of this project</p>
+            {askedElsewhere.map((a) => (
+              <DecisionCard key={a.id} ask={a} by={askedByWords(a, seats)} busy={answer.isPending} error={answerError} onAnswer={(one) => answer.mutate([one])} />
+            ))}
+          </div>
+        )}
         <div ref={bottom} aria-hidden className="h-px" />
       </div>
 
@@ -771,7 +826,7 @@ function Inside({
             onNotNow={() => noDockerOffer.mutate()}
           />
         )}
-        <DecisionBar asks={work.asks} busy={answer.isPending} error={answerError} onAnswer={(answers) => answer.mutate(answers)} />
+        <DecisionCue count={unseen.length ? openAsks.length : 0} onShow={showDecision} />
         {history.data?.can_undo && <UndoRewindBar busy={undo.isPending} onUndo={() => undo.mutate()} />}
         <AttachmentTray items={attached.items} sees={sees} crewSees={crewSees} binaryPuts={project.binary_puts} onRemove={attached.remove} onChange={attached.patch} onChooseModel={() => setShowSetup(true)} />
         <form

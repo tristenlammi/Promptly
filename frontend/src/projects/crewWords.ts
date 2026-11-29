@@ -424,3 +424,10 @@ export function crewCounts(jobs: Job[], agents: Agent[]): string {
   ].filter(Boolean);
   return bits.length ? bits.join(" · ") : "nobody working";
 }
+
+/** The crew member's name by job: who a job's agent is, for "Builder 1 asks". (The newest agent of a job wins: a handover keeps the seat.) */
+export function seatsByJob(agents: Pick<Agent, "job_id" | "seat">[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of agents) if (a.seat) out[a.job_id] = a.seat;
+  return out;
+}

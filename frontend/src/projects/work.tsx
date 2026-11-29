@@ -29,7 +29,7 @@ import { cn } from "@/utils/cn";
 import { SentAttachments } from "./attach";
 import { ActivityLine, PreviewLine, StepsGroup, Words } from "./chatParts";
 import { OwnMessage } from "./rewind";
-import { DecisionCard } from "./decisions";
+import { askedByWords, DecisionCard } from "./decisions";
 import { dollarsToMicros, money, spendPercent } from "./words";
 import { activity, awayFor, AWAY_HONEST_MINUTES, headline, maskedWords, openPuts, parts, pausedTitle, pausedWords, resultChip, tally, workedWords, type Row } from "./workWords";
 
@@ -565,7 +565,9 @@ export const TurnView = memo(function TurnView({
   jobCount = 0,
   summaryCrew,
   asks = [],
+  seats,
   answering,
+  answerError,
   onAnswer,
   openSteps,
   onRewind,
@@ -589,7 +591,11 @@ export const TurnView = memo(function TurnView({
   jobCount?: number;
   /** The decisions asked of the owner (the conversation's; a card is drawn where each was asked). */
   asks?: Ask[];
+  /** The crew member's name by job: a question a head asked for its own part is a card here too, under that name. */
+  seats?: Record<string, string>;
   answering?: boolean;
+  /** The last answer couldn't be sent, and for which decision: said on its card. */
+  answerError?: { id: string; text: string } | null;
   onAnswer?: (answer: AskAnswer) => void;
   /** With a crew: each job's record and the cost by model, for the summary. */
   summaryCrew?: ReactNode;
@@ -634,6 +640,8 @@ export const TurnView = memo(function TurnView({
   const standing = shown.filter(stands);
   const inside = shown.filter((r, i) => !stands(r) && i !== lastWords);
   const previewed = shown.some((r) => r.kind === "preview");
+  // What a head of the crew asked for its own part of the work. Its step is in that job's own log, so the card is drawn here.
+  const headAsks = asks.filter((a) => a.job_id && a.turn_id === turn.id);
   return (
     <article data-testid="turn" data-status={turn.status} className={cn("flex flex-col gap-3", turn.rewound && "opacity-50")} aria-label={`Prompt ${turn.seq}`}>
       <OwnMessage steer={false} onRewind={canRewind ? () => onRewind?.({ text: turn.prompt, attachments: turn.attachments ?? [], steer: false }) : undefined} testId="own-prompt">
@@ -685,12 +693,19 @@ export const TurnView = memo(function TurnView({
           <div key={row.key} className="flex flex-col gap-2" data-testid="asked">
             {(row.asks ?? []).map((id) => {
               const ask = asks.find((a) => a.id === id);
-              return ask ? <DecisionCard key={id} ask={ask} busy={answering} onAnswer={(a) => onAnswer?.(a)} /> : null;
+              return ask ? <DecisionCard key={id} ask={ask} busy={answering} error={answerError} onAnswer={(a) => onAnswer?.(a)} /> : null;
             })}
           </div>
         ) : (
           <RowView key={row.key} row={row} output={undefined} onRewind={rewindRow} putting={putting} />
         )
+      )}
+      {headAsks.length > 0 && (
+        <div className="flex flex-col gap-2" data-testid="asked-by-head">
+          {headAsks.map((ask) => (
+            <DecisionCard key={ask.id} ask={ask} by={askedByWords(ask, seats)} busy={answering} error={answerError} onAnswer={(a) => onAnswer?.(a)} />
+          ))}
+        </div>
       )}
       {running && writing && <Words text={writing} />}
       {running && !online && <Away name={computerName} working since={awaySince} />}
@@ -719,7 +734,7 @@ export const TurnView = memo(function TurnView({
             <Button size="sm" onClick={onStop} disabled={busy}>
               Stop here
             </Button>
-            {turn.pause_reason === "decision" && <span className={cn("text-xs", muted)}>Answer above the message box and it carries on by itself.</span>}
+            {turn.pause_reason === "decision" && <span className={cn("text-xs", muted)}>Answer the decision in the conversation and it carries on by itself.</span>}
             {!online && turn.pause_reason !== "computer" && turn.pause_reason !== "decision" && <span className={cn("text-xs", muted)}>Your computer needs to be connected first.</span>}
           </div>
           {error && (

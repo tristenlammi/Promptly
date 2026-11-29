@@ -5,12 +5,13 @@
 // job that waits for the first decision and starts the other, whose builder
 // runs a slow command. Covered: a card per decision in the conversation where
 // it was asked (title, question, an option per button with what it leads to,
-// the recommendation, "Something else"), the bar pinned above the message box
-// that stays in view while the builder's output streams, the count in the tab
+// the recommendation, "Something else"), each decision shown once (no second
+// copy by the message box: only a slim "N decisions waiting · Show" line while
+// a card is scrolled out of view, which brings it back), the count in the tab
 // title and on the project in the list, the notification, one job blocked and
 // one carrying on, the prompt "waiting on you" once nothing more may be done,
-// both answers sent together from the bar (an option and the owner's own
-// words), the cards collapsing to the choice, the blocked job starting by
+// each answered on its own card (an option, and the owner's own words),
+// the cards collapsing to the choice, the blocked job starting by
 // itself, an answer changed afterwards, the decisions log, the chat staying a
 // conversation (no job block, one slim crew line, markdown drawn), where the
 // folder is, and the phone layout.
@@ -48,7 +49,7 @@ const B = "e2e-mock-builder-b";
 const WHERE = "C:\\Users\\dana\\Documents\\Work\\Clients\\Acme\\Websites\\PROJECT TEST";
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
-test("decisions: two asked, one job waits and one carries on, the bar stays put, the answers start the rest", async ({ dana, alice }) => {
+test("decisions: two asked, one job waits and one carries on, each is shown once, the answers start the rest", async ({ dana, alice }) => {
   test.setTimeout(300_000);
   const auth = await bearer(dana);
   const before = await (await call(dana, auth, "GET", "/admin/projects/settings")).json();
@@ -103,7 +104,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     await where.getByTestId("folder-path").click();
     await expect(where.getByTestId("folder-path")).toHaveText(WHERE);
     await where.getByTestId("folder-path").click();
-    await expect(dana.getByTestId("decision-bar")).toHaveCount(0);
+    await expect(dana.getByTestId("decision-cue")).toHaveCount(0);
 
     await dana.locator("#proj-prompt").fill("projdecide: make x two and add a note about the crew");
     await dana.getByRole("button", { name: "Send" }).click();
@@ -127,13 +128,11 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     // The recommendation is tagged in the brand's terracotta.
     expect(await options.nth(0).getByTestId("recommended").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(217, 119, 87)");
 
-    // The bar pinned above the message box, and the count in the browser tab.
-    const bar = dana.getByTestId("decision-bar");
-    await expect(bar.getByTestId("decision-count")).toHaveText("2 decisions waiting");
-    await expect(bar.getByTestId("decision-step")).toHaveText("1 of 2");
-    await expect(bar.getByTestId("decision-send")).toHaveText("Answer all");
-    await expect(bar.getByTestId("decision-send")).toBeDisabled();
+    // Each decision is shown once: there is no second copy of it by the message box. The count is in the browser tab.
+    await expect(dana.getByTestId("decision-bar")).toHaveCount(0);
+    await expect(dana.getByTestId("decision-option")).toHaveCount(4); // two per card, and nowhere else
     await expect(dana).toHaveTitle(`(2) ${name}`);
+
 
     // One job carries on (its builder is running a command); the one that waits for decision 1 was not started.
     const lines = dana.getByTestId("crew-column").getByTestId("job-line");
@@ -160,15 +159,18 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     await dana.getByRole("button", { name: "Send" }).click();
     await expect(turn.getByTestId("sent-message")).toContainText("how's it going");
     await expect(turn.getByTestId("crew-status")).toHaveCount(1);
-    await expect(turn.getByTestId("job-line")).toHaveCount(0);
 
-    // The builder's output is streaming on its own page meanwhile; here the bar has not moved, wherever the conversation is scrolled.
+    // Scrolled away from the cards, one slim line by the message box says what is waiting, and Show brings the card back.
     await dana.getByTestId("conversation").evaluate((el) => el.scrollTo({ top: 0 }));
-    await expect(bar).toBeInViewport({ ratio: 1 });
-    await dana.getByTestId("conversation").evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await expect(bar).toBeInViewport({ ratio: 1 });
+    const cue = dana.getByTestId("decision-cue");
+    if (!(await cards.nth(0).isVisible()) || (await cue.count())) {
+      await expect(cue).toHaveText(/2 decisions waiting\s*Show/);
+      await expect(cue).toBeInViewport({ ratio: 1 });
+      await shot(dana, "dec-01-two-decisions-slim-line");
+      await cue.click();
+    }
+    await expect(cards.nth(0)).toBeInViewport();
     await expect(cardA.getByTestId("agent-now")).toContainText("Running npm run slow");
-    await shot(dana, "dec-01-two-decisions-bar-pinned");
     await cards.nth(0).scrollIntoViewIfNeeded();
     await shot(dana, "dec-02-cards-in-the-conversation");
     await shot(dana, "chat-02-crew-one-slim-line");
@@ -194,7 +196,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     expect(told?.title).toContain("2 decisions are waiting for you");
     await badge.click();
     await ready(dana);
-    await expect(dana.getByTestId("decision-bar").getByTestId("decision-count")).toHaveText("2 decisions waiting");
+    await expect(dana.getByTestId("turn").first().locator('[data-testid="decision-card"][data-status="open"]')).toHaveCount(2);
 
     // The free job ends. Nothing more may be done without an answer: the prompt waits on the owner, and says for what.
     pc.release();
@@ -211,15 +213,14 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     await shot(dana, "dec-04-waiting-on-you");
     const spentWaiting = (await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).spent_micros as number;
 
-    // On a phone: the bar is above the message box there too, and nothing is wider than the screen.
+    // On a phone: the cards are in the conversation there too, and nothing is wider than the screen.
     await dana.setViewportSize({ width: 390, height: 800 });
     await dana.reload(); // the app chooses its phone layout when it loads
-    const phoneBar = dana.getByTestId("decision-bar");
-    await expect(phoneBar.getByTestId("decision-count")).toHaveText("2 decisions waiting");
+    const phoneCards = dana.getByTestId("turn").first().getByTestId("decision-card");
+    await expect(phoneCards).toHaveCount(2);
     await expect(dana.getByRole("tab", { name: "Chat (2)" })).toBeVisible();
     expect(await fits(dana)).toBe(true);
-    await expect(phoneBar).toBeInViewport();
-    await shot(dana, "dec-05-phone-bar");
+    await shot(dana, "dec-05-phone-cards");
     // The jobs are a tab away, with the same information.
     await dana.getByRole("tab", { name: "Crew" }).click();
     await expect(dana.getByTestId("crew-column").getByTestId("job-line")).toHaveCount(1);
@@ -228,23 +229,21 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     await shot(dana, "chat-03-phone-crew-tab");
     await dana.getByRole("tab", { name: "Chat (2)" }).click();
 
-    // Step through them like a short form: an option for the first (which moves on), own words for the second, one send.
-    await phoneBar.getByTestId("decision-option").nth(1).click();
-    await expect(phoneBar.getByTestId("decision-step")).toHaveText("2 of 2");
-    await expect(phoneBar.getByTestId("decision-title")).toHaveText("Keep the old value in a comment");
-    await expect(phoneBar.getByTestId("decision-send")).toHaveText("Send 1 of 2 answers");
-    await phoneBar.getByTestId("decision-other").click();
-    await phoneBar.getByTestId("decision-own-words").fill("Only where the value is surprising");
-    await expect(phoneBar.getByTestId("decision-send")).toHaveText("Answer all");
-    await phoneBar.getByRole("button", { name: "Previous decision" }).click();
-    await expect(phoneBar.getByTestId("decision-title")).toHaveText("Where the note goes");
-    await expect(phoneBar.getByTestId("decision-option").nth(1)).toHaveAttribute("aria-pressed", "true");
-    await shot(dana, "dec-06-phone-answering");
+    // Each is answered on its own card: an option for the first (the job that waited for it starts), own words for the second.
     expect((await (await call(dana, auth, "GET", `/projects/${projectId}`)).json()).spent_micros).toBe(spentWaiting); // nothing was spent while it waited
-    await phoneBar.getByTestId("decision-send").click();
+    await phoneCards.nth(0).scrollIntoViewIfNeeded();
+    await phoneCards.nth(0).getByTestId("decision-option").nth(1).click();
+    await expect(phoneCards.nth(0)).toHaveAttribute("data-status", "answered", { timeout: 20_000 });
+    await expect(dana.getByRole("tab", { name: "Chat (1)" })).toBeVisible();
+    await phoneCards.nth(1).scrollIntoViewIfNeeded();
+    await phoneCards.nth(1).getByTestId("decision-other").click();
+    await phoneCards.nth(1).getByTestId("decision-own-words").fill("Only where the value is surprising");
+    await shot(dana, "dec-06-phone-answering");
+    await phoneCards.nth(1).getByRole("button", { name: "Send this answer" }).click();
 
-    // The bar goes, the cards close to the choice, and the work carries on by itself: the job that waited starts.
-    await expect(dana.getByTestId("decision-bar")).toHaveCount(0, { timeout: 20_000 });
+    // The cards close to the choice, nothing is left waiting, and the work carries on by itself: the job that waited starts.
+    await expect(phoneCards.nth(1)).toHaveAttribute("data-status", "answered", { timeout: 20_000 });
+    await expect(dana.getByTestId("decision-cue")).toHaveCount(0);
     await expect(dana).toHaveTitle(name);
     const after = dana.getByTestId("turn").first();
     const closed = after.getByTestId("decision-card");
@@ -259,7 +258,7 @@ test("decisions: two asked, one job waits and one carries on, the bar stays put,
     expect(pc.files["notes/crew.txt"]).toContain("Builder B wrote this.");
     // The AI was given the question and the answer, as the owner's.
     const all = (await (await call(dana, auth, "GET", `/projects/turns/${await turnId()}`)).json()).steps as { kind: string; payload: { text?: string; from?: string } }[];
-    const given = all.find((s) => s.kind === "steer" && s.payload.from === "decision")?.payload.text ?? "";
+    const given = all.filter((s) => s.kind === "steer" && s.payload.from === "decision").map((s) => s.payload.text ?? "").join(" ");
     expect(given).toContain("Decision 1, 'Where the note goes': the owner chose \"docs/\"");
     expect(given).toContain("the owner answered in their own words: \"Only where the value is surprising\"");
     await closed.nth(0).scrollIntoViewIfNeeded();
