@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { Agent, CrewInfo, CrewMember, CrewModel, Job, Judged, Step, SummaryJob } from "@/api/projects";
+import { crewInfo, type Agent, type CrewInfo, type CrewMember, type CrewModel, type Job, type Judged, type Step, type SummaryJob } from "@/api/projects";
 
 import { AgentCard, AgentView, CostByModel, countOf, CrewColumn, CrewPicker, CrewPrompt, draftFrom, JobLines, membersFrom, ModelChip, SummaryJobs } from "./crew";
 import { CrewMap, CrewPanel, mapMembers, memberWork, type MapMember } from "./crewPanel";
@@ -209,6 +209,9 @@ describe("choosing the crew", () => {
     expect(crewProblem([m("orchestrator", "Lead"), m("builder", "Maker"), m("builder", "maker")])).toBe('Two members are both called "maker". Give each member a name of its own.');
     expect(crewProblem([m("orchestrator", "Lead"), m("builder", "x".repeat(41))])).toMatch(/at most 40 letters/);
     expect(crewProblem([m("orchestrator", "Lead"), ...Array.from({ length: 16 }, (_x, i) => m("builder", `B${i}`))])).toMatch(/at most 16 members/);
+    // A server from before names sends the model's name there: it is never taken for the member's own.
+    expect(crewInfo({ ...INFO, members: [{ ...m("builder", "DeepSeek Chat") }] }).members[0].name).toBe("");
+    expect(crewInfo({ ...INFO, members: [{ ...m("builder", "UI builder"), model_name: "DeepSeek Chat" }] }).members[0].name).toBe("UI builder");
   });
 
   it("says in plain words what a crew still needs", () => {

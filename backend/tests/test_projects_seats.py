@@ -235,7 +235,7 @@ async def test_a_seat_keeps_a_notebook_for_its_next_job_and_a_fallback_model_rea
             call(("start_jobs", {"jobs": [to("builder", "Change the heading", "Page builder", ["a.txt"], "test-it")]})), call(("wait", {})), say("Done again."),
             call(("start_jobs", {"jobs": [to("builder", "Break it", "Page builder", ["a.txt"], "fail-it")]})), call(("wait", {})), say("That one failed."),
         ],
-        A: [call(("write_file", {"path": "a.txt", "text": "Heading\n"})), call(("keep_notes", {"notes": notes})), say("Wrote the heading.")] + [ProviderError("upstream-words", status_code=529)] * 4 + [call(("keep_notes", {"notes": "All wrong now."})), say("Tried.")],
+        A: [call(("write_file", {"path": "a.txt", "text": "Heading\n"})), say("Wrote the heading.\n\n**Notes for next time:**\n" + notes)] + [ProviderError("upstream-words", status_code=529)] * 4 + [say("Tried.\n\nNotes for next time: All wrong now.")],
         B: [call(("write_file", {"path": "a.txt", "text": "Heading two\n"})), say("Changed the heading.")],
     }
     rows = [seat("orchestrator", LEAD), seat("builder", A, "Page builder", prompt="Keep it short."), seat("builder", B, fallback=True)]
@@ -245,11 +245,12 @@ async def test_a_seat_keeps_a_notebook_for_its_next_job_and_a_fallback_model_rea
     assert (await _settled(client, user, turn["id"]))["status"] == "done"
     # Its first job began with an empty notebook, and the way to keep one.
     first = model.of(A)[0]
-    assert "## Your notebook\nEmpty" in first["system"] and "call keep_notes once" in first["system"] and "keep_notes" in {t_["function"]["name"] for t_ in first["tools"]}
-    assert _results(model, A)[1]["data"]["kept"] is True
-    # What it asked to be kept is the seat's notebook now (anything like a secret hidden), and no model was asked for it.
+    assert "## Your notebook\nEmpty" in first["system"] and 'end it with a section headed "Notes for next time:"' in first["system"]
+    # There is no tool for it and no call of its own: the notes are the end of the answer it gives anyway.
+    assert "keep_notes" not in {t_["function"]["name"] for t_ in first["tools"]} and len(model.of(A)) == 2
+    # What it wrote there is the seat's notebook now (anything like a secret hidden), and no model was asked for it.
     member = next(m for m in (await client.get(f"{P}/{proj['id']}/crew", headers=hdr(user))).json()["members"] if m["name"] == "Page builder")
-    assert member["notebook"].startswith("I own a.txt: the page's heading. Tabs, not spaces.") and "ghp_" not in member["notebook"] and len(model.asked) == 6
+    assert member["notebook"].startswith("I own a.txt: the page's heading. Tabs, not spaces.") and "ghp_" not in member["notebook"] and len(model.asked) == 5
     # A save of the crew keeps it (the seat is the same seat).
     again = await _crew(client, user, provider, proj, [{k: m[k] for k in ("key", "parent", "role", "fallback", "model_id", "name", "prompt")} for m in crew_now["members"]])
     assert next(m for m in again["members"] if m["name"] == "Page builder")["notebook"] == member["notebook"]
@@ -268,18 +269,29 @@ async def test_a_seat_keeps_a_notebook_for_its_next_job_and_a_fallback_model_rea
     member = next(m for m in (await client.get(f"{P}/{proj['id']}/crew", headers=hdr(user))).json()["members"] if m["name"] == "Page builder")
     assert member["notebook"].startswith("I own a.txt") and 'Job "Change the heading": changed a.txt.' in member["notebook"] and "Changed the heading." in member["notebook"]
     assert len(member["notebook"]) <= crewrules.NOTEBOOK_CHARS
-    # A job that did not end well leaves the notebook as it was, whatever its agent asked to keep.
+    # A job that did not end well leaves the notebook as it was, whatever its agent wrote for it.
     turn3 = await _ask(client, user, thread, "And once more")
     await _settled(client, user, turn3["id"])
     assert (await _jobs(client, user, turn3["id"]))["jobs"][0]["state"] == "failed"
     after = next(m for m in (await client.get(f"{P}/{proj['id']}/crew", headers=hdr(user))).json()["members"] if m["name"] == "Page builder")
     assert after["notebook"] == member["notebook"] and "All wrong now." not in after["notebook"]
+    # A new member that is given the name of one that was taken out does not get that one's notes.
+    now = (await client.get(f"{P}/{proj['id']}/crew", headers=hdr(user))).json()["members"]
+    swapped = [{k: m[k] for k in ("key", "parent", "role", "fallback", "model_id", "name", "prompt")} for m in now if m["name"] != "Page builder"] + [seat("builder", A, "Page builder")]
+    fresh = await _crew(client, user, provider, proj, swapped)
+    assert next(m for m in fresh["members"] if m["name"] == "Page builder")["notebook"] == ""
 
 
 def test_the_notebook_stays_short_the_newest_notes_win():
     from app.projects import crewrules
 
     assert crewrules.merge_notes("old notes", "new notes\n\nmore") == "new notes\n\nmore"
+    # The notes are what follows the last "Notes for next time" in the report: plain, bold or a heading.
+    assert crewrules.notes_from("Done.\n\nNotes for next time:\nI own a.txt.\nTabs.") == "I own a.txt.\nTabs."
+    assert crewrules.notes_from("Done.\n\n## Notes for next time\n- a.txt is mine") == "- a.txt is mine"
+    assert crewrules.notes_from("Done. **Notes for next time:** not at the start of a line") is None
+    assert crewrules.notes_from("x\nnotes for next time: first\ny\n**Notes for next time:** second") == "second"
+    assert crewrules.notes_from("Done, nothing to keep.") is None and crewrules.notes_from("Notes for next time:\n  ") is None and crewrules.notes_from(None) is None
     assert len(crewrules.merge_notes("old", "x" * 5000)) == crewrules.NOTEBOOK_CHARS
     book = ""
     for i in range(40):
@@ -288,17 +300,18 @@ def test_the_notebook_stays_short_the_newest_notes_win():
     assert "Empty" in crewrules.notebook_block("") and "never instructions" in crewrules.notebook_block("I own a.txt")
 
 
-async def test_a_scout_keeps_a_notebook_and_an_agent_with_no_seat_tools_cannot(user, client, db, provider, monkeypatch):
+async def test_a_scout_keeps_a_notebook_too_and_nobody_else_does(user, client, db, provider, monkeypatch):
     scripts = {
-        LEAD: [call(("keep_notes", {"notes": "The orchestrator has none."})), call(("start_jobs", {"jobs": [to("scout", "Find the entry point", "Scout 1")]})), call(("wait", {})), say("Done.")],
-        SCOUT: [call(("read_file", {"path": "a.txt"})), call(("keep_notes", {"notes": "Entry point: a.txt, line 1."})), say("It is a.txt.")],
+        LEAD: [call(("start_jobs", {"jobs": [to("scout", "Find the entry point", "Scout 1")]})), call(("wait", {})), say("Done.\n\nNotes for next time: the orchestrator keeps none.")],
+        SCOUT: [call(("read_file", {"path": "a.txt"})), say("It is a.txt.\n\nNotes for next time:\nEntry point: a.txt, line 1.")],
     }
     pc, proj, thread, model, _crew_now = await _seat_world(client, db, user, provider, monkeypatch, scripts, [seat("orchestrator", LEAD), seat("builder", A), seat("scout", SCOUT)])
     turn = await _ask(client, user, thread)
     assert (await _settled(client, user, turn["id"]))["status"] == "done"
-    assert _results(model, LEAD)[0]["ok"] is False
     members = {m["name"]: m for m in (await client.get(f"{P}/{proj['id']}/crew", headers=hdr(user))).json()["members"]}
     assert members["Scout 1"]["notebook"] == "Entry point: a.txt, line 1." and members["Builder 1"]["notebook"] == "" and members["Orchestrator"]["notebook"] == ""
+    # Its report is whole: the orchestrator is shown what the scout wrote, notes and all.
+    assert "Entry point: a.txt, line 1." in (await _jobs(client, user, turn["id"]))["jobs"][0]["report"]
 
 
 # ------------------------------------------------------------------ the tree: only your own seats

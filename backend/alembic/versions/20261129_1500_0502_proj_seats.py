@@ -13,8 +13,6 @@ number of seats, and each seat keeps a short notebook from one job to the next.
 * ``proj_crew.notebook``: the seat's notes (short text, capped by code).
 * ``uq_proj_crew_member`` goes: the same model may be in a role more than once.
 * ``proj_agents.seat``: the seat's name when a job was given to it.
-* ``proj_jobs.seat_notes``: what a job's agent asked to be kept in its seat's
-  notebook, written there only when the job ends well.
 
 Revision ID: 0502_proj_seats
 """
@@ -73,7 +71,6 @@ def upgrade() -> None:
     op.add_column("proj_crew", sa.Column("pos", sa.SmallInteger(), nullable=False, server_default="0"))
     op.add_column("proj_crew", sa.Column("notebook", sa.Text(), nullable=False, server_default=""))
     op.add_column("proj_agents", sa.Column("seat", sa.String(40), nullable=True))
-    op.add_column("proj_jobs", sa.Column("seat_notes", sa.Text(), nullable=True))
     op.drop_constraint("uq_proj_crew_member", "proj_crew", type_="unique")
     # Every member there is becomes one seat, with a name of its own.
     name_existing(op.get_bind())
@@ -87,7 +84,6 @@ def downgrade() -> None:
         "and (a.pos, a.id::text) > (b.pos, b.id::text)"
     )
     op.create_unique_constraint("uq_proj_crew_member", "proj_crew", ["project_id", "role", "provider_id", "model_id", "rank"])
-    op.drop_column("proj_jobs", "seat_notes")
     op.drop_column("proj_agents", "seat")
     op.drop_column("proj_crew", "notebook")
     op.drop_column("proj_crew", "pos")

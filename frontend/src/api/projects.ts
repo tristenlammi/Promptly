@@ -473,6 +473,13 @@ export interface CrewInfo {
   uses_docker?: boolean;
 }
 
+/** A server from before members had names sends the model's name as ``name`` (and no ``model_name``): that is not the
+ *  member's name, so it is dropped and the page gives each member one, as a newer server would. */
+export function crewInfo(info: CrewInfo): CrewInfo {
+  if (!info?.members?.some((m) => m.model_name === undefined)) return info;
+  return { ...info, members: info.members.map((m) => (m.model_name === undefined ? { ...m, name: "" } : m)) };
+}
+
 export interface Turn {
   id: string;
   thread_id: string;
@@ -648,12 +655,12 @@ export const projectsApi = {
     apiClient.patch(`/projects/${projectId}/decisions/${decisionId}`, { struck }).then(() => undefined),
 
   /** The project's crew, every model that could be in it, and a suggestion to start from. */
-  crew: (projectId: string) => apiClient.get<CrewInfo>(`/projects/${projectId}/crew`).then((r) => r.data),
+  crew: (projectId: string) => apiClient.get<CrewInfo>(`/projects/${projectId}/crew`).then((r) => crewInfo(r.data)),
   /** Save the crew (an empty list: back to one agent). A model whose tool use isn't known is asked once, so this can take a moment. */
   crewTemplates: () => apiClient.get<{ templates: CrewTemplate[] }>(`/projects/crew/templates`).then((r) => r.data.templates),
   saveCrewTemplate: (projectId: string, name: string, members?: CrewMember[]) => apiClient.post<CrewTemplate>(`/projects/${projectId}/crew/template`, { name, members }).then((r) => r.data),
   deleteCrewTemplate: (id: string) => apiClient.delete(`/projects/crew/templates/${id}`).then(() => undefined),
-  saveCrew: (projectId: string, members: CrewMember[]) => apiClient.put<CrewInfo>(`/projects/${projectId}/crew`, { members }, { timeout: 180_000 }).then((r) => r.data),
+  saveCrew: (projectId: string, members: CrewMember[]) => apiClient.put<CrewInfo>(`/projects/${projectId}/crew`, { members }, { timeout: 180_000 }).then((r) => crewInfo(r.data)),
   agent: (agentId: string) => apiClient.get<AgentDetail>(`/projects/agents/${agentId}`).then((r) => r.data),
   agentChanges: (agentId: string) =>
     apiClient.get<{ files: ChangedFile[] | null; known: boolean; where: "copy" | "folder" | "landed" | "none" }>(`/projects/agents/${agentId}/changes`).then((r) => r.data),

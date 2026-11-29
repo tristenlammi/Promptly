@@ -279,7 +279,7 @@ class ProjCrew(_Owned, Base):
     name: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
     # Where it stands in the crew as the owner saved it (0502): keeps the list in the owner's order.
     pos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
-    # The seat's notebook (0502): short notes it keeps from one job to the next in this project. Never a transcript.
+    # The seat's notebook (0502): short notes it keeps from one job to the next in this project (taken from the end of its own reports). Never a transcript.
     notebook: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
@@ -342,8 +342,6 @@ class ProjJob(_Owned, Base):
     replaces: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The head's job that handed this one out (0500). None: the orchestrator did.
     parent_job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_jobs.id", ondelete="CASCADE"), nullable=True, index=True)
-    # What its agent asked to be kept in its seat's notebook (0502, ``keep_notes``). Written to the seat only when the job ends well.
-    seat_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Every change of state with its time: [{"at", "state", "why"?}]. For the run timeline.
     timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

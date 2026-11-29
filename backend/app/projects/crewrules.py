@@ -374,6 +374,22 @@ def seat_label(row: Any) -> str:
     return (getattr(row, "name", "") or "").strip() or ROLE_TITLES.get(row.role, row.role)
 
 
+# The heading an agent ends its report with: what follows it is its notebook for next time.
+NOTES_HEADING = "Notes for next time"
+_NOTES = re.compile(r"^[ \t>]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*notes for next time[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*:?[ \t]*", re.IGNORECASE | re.MULTILINE)
+
+
+def notes_from(report: str | None) -> str | None:
+    """What an agent wrote under "Notes for next time" at the end of its
+    report (the last such heading; plain, bold or a markdown heading). None:
+    it wrote none."""
+    found = list(_NOTES.finditer(report or ""))
+    if not found:
+        return None
+    words = (report or "")[found[-1].end():].strip()
+    return words or None
+
+
 def notebook_block(text: str | None) -> str:
     """A seat's notebook, as the section of its agent's prompt."""
     words = (text or "").strip()
@@ -390,10 +406,11 @@ def notebook_block(text: str | None) -> str:
 
 
 def merge_notes(old: str | None, new: str | None, derived: str | None = None) -> str:
-    """The seat's notebook after a job. ``new``: what its agent asked to be
-    kept (its whole notebook, rewritten): it replaces the old one. Without
-    it, ``derived`` (a line code built from the job's record) is added to the
-    old notes and the oldest lines go first to keep it under the cap."""
+    """The seat's notebook after a job. ``new``: what its agent wrote under
+    "Notes for next time" (its whole notebook, rewritten): it replaces the
+    old one. Without it, ``derived`` (a line code built from the job's
+    record) is added to the old notes and the oldest lines go first to keep
+    it under the cap."""
     from . import scrub
 
     if new and new.strip():
@@ -408,5 +425,5 @@ def merge_notes(old: str | None, new: str | None, derived: str | None = None) ->
 
 __all__ = [
     "CHECK_TOOL", "GOOD_AT_CHARS", "MAX_DEPTH", "MAX_MEMBERS", "NAME_CHARS", "NOTEBOOK_CHARS", "ROLE_TITLES", "Judged", "PICK_WHY_CHARS", "clean_name", "clean_prompt", "clean_words",
-    "fill_names", "fit", "instructions_block", "merge_notes", "notebook_block", "seat_label", "seats", "shape_problem", "tree_problem", "judge", "members", "of_role", "pick", "price_of", "tool_check",
+    "fill_names", "fit", "instructions_block", "merge_notes", "notebook_block", "notes_from", "NOTES_HEADING", "seat_label", "seats", "shape_problem", "tree_problem", "judge", "members", "of_role", "pick", "price_of", "tool_check",
 ]  # fmt: skip

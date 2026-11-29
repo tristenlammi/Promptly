@@ -591,26 +591,11 @@ class GiveVerdict(_ProjectTool):
     }
 
 
-class KeepNotes(_ProjectTool):
-    name = "keep_notes"
-    description = (
-        "Write your notebook for next time. You start every job fresh, and of your earlier jobs in this project you have only your notebook. "
-        "Call this once, before you say you are finished, with the whole notebook rewritten: what you built or found, which files are your area, and the conventions you chose. "
-        "It replaces the old notebook, so carry over what still matters. Notes only: never a secret."
-    )
-    parameters = {
-        "type": "object",
-        "properties": {"notes": {"type": "string", "minLength": 3, "maxLength": 4000, "description": "Your whole notebook, in plain words. At most 1,500 characters are kept."}},
-        "required": ["notes"],
-        "additionalProperties": False,
-    }
-
-
 TOOLS: dict[str, _ProjectTool] = {
     t.name: t
     for t in (
         ReadFile(), ReadFiles(), ListFiles(), SearchFiles(), WriteFile(), EditFile(), RunCommand(), RecordDecision(), SetOpenWork(),
-        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), KeepNotes(), AskOwner(), ProposeCrew(), ReadAttachment(), PreviewServices(),
+        StartJobs(), Wait(), JobResult(), StopJob(), RebriefJob(), TellJob(), GiveVerdict(), AskOwner(), ProposeCrew(), ReadAttachment(), PreviewServices(),
         PreviewStart(), PreviewStop(),
     )
 }  # fmt: skip
@@ -624,8 +609,8 @@ _PREVIEW = ("preview_start", "preview_stop")
 LONE = (*_LOOK, "write_file", "edit_file", "run_command", "record_decision", "set_open_work", "ask_owner", "propose_crew", "read_attachment", "preview_services", *_PREVIEW)
 BY_ROLE: dict[str, tuple[str, ...]] = {
     "orchestrator": (*_LOOK, "record_decision", "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "propose_crew", "read_attachment", "preview_services", *_PREVIEW),
-    "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment", "preview_services", "keep_notes"),
-    "scout": (*_LOOK, "read_attachment", "keep_notes"),
+    "builder": (*_LOOK, "write_file", "edit_file", "run_command", "read_attachment", "preview_services"),
+    "scout": (*_LOOK, "read_attachment"),
     "reviewer": (*_LOOK, "give_verdict", "read_attachment"),
     "adviser": (),
 }

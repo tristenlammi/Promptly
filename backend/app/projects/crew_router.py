@@ -244,7 +244,10 @@ async def save_crew(db: AsyncSession, user: User, project: ProjProject, members:
     # A seat keeps its notebook through a save: by its key when the page sent the one it was given, else by its name.
     old = await crewrules.members(db, project.id)
     by_key = {str(r.id): r.notebook for r in old if r.notebook}
-    by_name = {crewrules.seat_label(r).lower(): r.notebook for r in old if r.notebook}
+    # (By name only for a save that sends no keys at all: with keys, a new member that happens to be given
+    # the name of one that was taken out must not get that one's notes.)
+    keyed = any((m.key or "") in {str(r.id) for r in old} for m in body.members)
+    by_name = {} if keyed else {crewrules.seat_label(r).lower(): r.notebook for r in old if r.notebook}
     for row in old:
         await db.delete(row)
     await db.flush()

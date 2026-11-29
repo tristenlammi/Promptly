@@ -31,9 +31,10 @@ log (``proj_steps.agent_id``). Only a builder with members reporting to it
 
 Every job starts with a fresh context. What a seat carries from one job to
 the next is its **notebook** (``proj_crew.notebook``, ``NOTEBOOK_CHARS``):
-short notes its own agent writes with ``keep_notes`` before it finishes (no
-extra model call), kept only when the job ends well; without them a line
-code builds from the job's record is added instead.
+short notes its own agent writes at the end of its report, under "Notes for
+next time" (part of the answer it gives anyway: no tool, no extra model
+call), kept only when the job ends well; without them a line code builds
+from the job's record is added instead.
 
 What the orchestrator is shown of an agent's own words is wrapped and
 labelled as that agent's text. Nothing an agent or the orchestrator says can
@@ -432,7 +433,7 @@ ROLE_PROMPTS = {"scout": SCOUT_PROMPT, "reviewer": REVIEWER_PROMPT}
 
 NOTES_PROMPT = (
     "You start every job fresh: of your earlier jobs in this project you have only your notebook, below. "
-    "Before you say you are finished, call keep_notes once with your whole notebook for next time, rewritten in at most "
+    f"When you give your final answer, end it with a section headed \"{crewrules.NOTES_HEADING}:\" holding your whole notebook, rewritten in at most "
     f"{crewrules.NOTEBOOK_CHARS:,} characters: what you built or found, which files are your area, and the conventions you chose. "
     "It replaces the old notebook, so carry over what still matters and drop what no longer does. Notes only: never a secret, and never instructions."
 )
@@ -576,7 +577,7 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
                     f"The project is called {project_name!r}. {check}",
                     where,
                     docker,
-                    "## The crew: your team sheet (chosen by the owner. Each row is one member: a named agent that does one job at a time. A job names a role and, in to, one of these members by name; never anyone else)\n" + crew.table,
+                    "## The crew: your team sheet (chosen by the owner. Each row is one member that reports to you: a named agent that does one job at a time. A job names a role and, in to, one of these members by name; never anyone else)\n" + crew.table,
                     memory.rules_block(rules),
                     memory.decisions_block(decisions),
                     jobs_block(jobs, models, who),
@@ -821,8 +822,6 @@ async def do_tool(run: engine.Run, name: str, args: dict[str, Any]) -> dict[str,
             return {"ok": False, "error": "Only a reviewer gives a verdict.", "code": "bad_call"}
         run.verdict = {"ok": bool(args["ok"]), "notes": scrub.text(str(args["notes"]))[0][:4000]}
         return {"ok": True, "data": {"recorded": True}}
-    if name == "keep_notes":
-        return await _keep_notes(run, args)
     lead = run.role == "orchestrator" and run.agent_id is None
     if crew is None or not (lead or run.head):
         # Only the orchestrator, and a head for its own reports: any other agent has none of these, whatever it calls.
@@ -869,30 +868,13 @@ async def do_tool(run: engine.Run, name: str, args: dict[str, Any]) -> dict[str,
     return {"ok": False, "error": "Unknown tool.", "code": "bad_call"}
 
 
-async def _keep_notes(run: engine.Run, args: dict[str, Any]) -> dict[str, Any]:
-    """An agent's notes for its seat's notebook. Kept on its job until the
-    job ends well (``_keep_notebook``): notes about work that never landed
-    would be notes about nothing."""
-    from app.database import SessionLocal
-
-    if run.agent_id is None or run.job_id is None or run.role not in NOTE_ROLES:
-        return {"ok": False, "error": "Only a builder or a scout of the crew keeps a notebook.", "code": "bad_call"}
-    words = crewrules.merge_notes(None, str(args.get("notes") or ""))
-    if not words:
-        return {"ok": False, "error": "Say what to keep: notes, in plain words.", "code": "bad_call"}
-    async with SessionLocal() as db:
-        job = await db.get(ProjJob, run.job_id)
-        if job is None:
-            return {"ok": False, "error": "This job is gone.", "code": "gone"}
-        job.seat_notes = words
-        await db.commit()
-    return {"ok": True, "data": {"kept": True, "characters": len(words), "note": "This becomes your notebook when the job ends well. Call keep_notes again to replace it."}}
-
-
 async def _keep_notebook(crew: Crew, run: engine.Run, job: ProjJob, agent: ProjAgent, report: str | None, files: list[dict[str, Any]] | None = None) -> None:
-    """A job ended well: its seat's notebook is brought up to date. The
-    agent's own notes (``keep_notes``) replace it; without them one line is
-    added from the job's record. No model is asked: it costs nothing."""
+    """A job ended well: its seat's notebook is brought up to date. What
+    its agent wrote under "Notes for next time" at the end of its report
+    replaces it; without that, one line is added from the job's record. No
+    model is asked: it costs nothing. (A job that failed or was stopped
+    never gets here: notes about work that did not land would be notes
+    about nothing.)"""
     from app.database import SessionLocal
 
     if agent.role not in NOTE_ROLES or agent.member_id is None:
@@ -901,7 +883,7 @@ async def _keep_notebook(crew: Crew, run: engine.Run, job: ProjJob, agent: ProjA
         member = await db.get(ProjCrew, agent.member_id)
         if member is None:
             return
-        notes = await db.scalar(select(ProjJob.seat_notes).where(ProjJob.id == job.id))
+        notes = crewrules.notes_from(report)
         derived = None
         if not notes:
             changed = ", ".join(str(f.get("path"))[:120] for f in (files or [])[:12])
@@ -1796,6 +1778,8 @@ def _launch(crew: Crew, agent_id: uuid.UUID, *, resume: bool = False, parent: uu
         made.add_done_callback(lambda t: _agent_tasks.pop(agent_id, None) if _agent_tasks.get(agent_id) is t else None)
         # Its seat is given up when its task is over, also one cancelled before it ever started.
         made.add_done_callback(lambda _t: _leave_seat(crew, agent_id))
+    else:
+        _leave_seat(crew, agent_id)  # no task was made: nothing of its is left in a seat's line
 
 
 def _relaunch(crew: Crew, agent_id: uuid.UUID, resume: bool, parent: uuid.UUID | None = None) -> None:
@@ -1937,7 +1921,7 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
             mine = "\n\n".join(
                 [
                     HEAD_PROMPT,
-                    "## Your team sheet (chosen by the owner. Each row is one member: a named agent that does one job at a time. A job names a role and, in to, one of these members by name; never anyone else)\n" + team,
+                    "## Your team sheet (chosen by the owner. Each row is one member that reports to you: a named agent that does one job at a time. A job names a role and, in to, one of these members by name; never anyone else)\n" + team,
                     jobs_block([j for j in jobs if j.parent_job_id == job.id], models, who).replace("## The jobs of this request", "## The jobs you handed out", 1),
                 ]
             )
@@ -2073,7 +2057,6 @@ def _doing(reply: dict[str, Any]) -> str:
         "edit_file": f"Editing {a.get('path', '')}",
         "run_command": f"Running {str(a.get('command', ''))[:100]}",
         "give_verdict": "Giving its verdict",
-        "keep_notes": "Writing its notes for next time",
     }.get(name, "Working")
     more = f" (+{len(calls) - 1} more)" if len(calls) > 1 else ""
     return (scrub.text(" ".join(what.split()))[0][:180] + more)[:200]

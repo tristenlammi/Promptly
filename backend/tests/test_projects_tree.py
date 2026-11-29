@@ -117,7 +117,7 @@ async def test_a_head_hands_work_to_its_own_reports_and_it_all_lands_through_the
     assert {"start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner", "write_file", "run_command"} <= names(HEAD)
     assert "preview_start" not in names(HEAD) and "record_decision" not in names(HEAD)
     # A report has a builder's tools and nothing else: what it calls beyond them does nothing.
-    assert names(R1) == {"read_file", "read_files", "list_files", "search_files", "write_file", "edit_file", "run_command", "read_attachment", "preview_services", "keep_notes"}
+    assert names(R1) == {"read_file", "read_files", "list_files", "search_files", "write_file", "edit_file", "run_command", "read_attachment", "preview_services"}
     assert _results(model, R1)[0]["ok"] is False and len(got["jobs"]) == 4
     # The orchestrator sees and steers only the job it handed out; the head only its own three.
     lead_said = _results(model, LEAD)
