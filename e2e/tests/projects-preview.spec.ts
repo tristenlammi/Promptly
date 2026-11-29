@@ -113,14 +113,14 @@ test("the owner sees the project running in a Preview pane that can never act as
     await dana.setViewportSize({ width: 1440, height: 900 });
     await dana.goto(`/projects/p/${projectId}`);
     await expect(dana.getByText("Ask for something to be done in shop-site")).toBeVisible();
-    // The right side is one panel with two faces: the crew (with the History entry) and the preview.
+    // The right side is one panel with two faces: the crew (with the quiet "History and notes" line) and the preview.
     const side = dana.getByTestId("side-panel");
     await expect(side).toHaveAttribute("data-side", "crew");
-    await expect(dana.getByTestId("open-history")).toBeVisible();
+    await expect(dana.getByTestId("project-notes")).toBeVisible();
     await mergeShot(dana, "01-desktop-crew-side");
     await dana.getByTestId("preview-toggle").click();
     await expect(side).toHaveAttribute("data-side", "preview");
-    await expect(dana.getByTestId("open-history")).toBeHidden();
+    await expect(dana.getByTestId("project-notes")).toBeHidden();
     await expect(dana.getByTestId("composer")).toBeVisible(); // the conversation and its message box stay
     const pane = dana.getByTestId("preview");
     await expect(pane).toContainText("Nothing is running yet.");
@@ -237,7 +237,7 @@ test("the owner sees the project running in a Preview pane that can never act as
     // (The crew is beside the conversation again: the line in the conversation is the way to the preview.)
     await dana.getByTestId("side-crew").click();
     await expect(side).toHaveAttribute("data-side", "crew");
-    await expect(dana.getByTestId("open-history")).toBeVisible();
+    await expect(dana.getByTestId("project-notes")).toBeVisible();
     await dana.locator("#proj-prompt").fill("projpreview: show me the site");
     await dana.getByRole("button", { name: "Send" }).click();
     const turn = dana.getByTestId("turn").first();

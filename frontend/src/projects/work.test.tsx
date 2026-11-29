@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Gate, History, Step, Turn, TurnSummary } from "@/api/projects";
 
 import { cursor, EMPTY, MAX_OUTPUT_CHARS, reduce, type StreamEvent, type Work } from "./stream";
-import { Away, BudgetGate, BudgetMeter, CheckSuggestions, FileTree, HistoryList, Patch, SummaryCard, TurnView } from "./work";
+import { Away, BudgetGate, BudgetMeter, CheckSuggestions, FileTree, HistoryList, MemoryAbout, MemoryPanel, Patch, SummaryCard, TurnView } from "./work";
 import { activity, awayFor, headline, joinOutput, maskedWords, pausedTitle, pausedWords, sentWords, tally } from "./workWords";
 
 const noop = () => undefined;
@@ -548,5 +548,30 @@ describe("a prompt stopped while it was paused", () => {
     expect(renderToStaticMarkup(<SummaryCard turn={{ ...TURN, status: "failed" }} summary={{ ...s, error_detail: undefined }} />)).not.toContain("error-detail");
     // The computer really was away at the end: that is still said.
     expect(words(<SummaryCard turn={{ ...TURN, status: "failed" }} summary={{ state: "failed", files: null, error: "x" }} />)).toContain("The computer was away when this ended");
+  });
+});
+
+describe("what is still to do and the decisions, under the jobs", () => {
+  const none = { rules_file: "PROMPTLY.md", decisions: [], work: [] };
+  const some = { rules_file: "PROMPTLY.md", decisions: [{ id: "d1", n: 1, text: "Use SQLite", struck: false }], work: [{ id: "w1", n: 1, text: "Write the tests", done: false }, { id: "w2", n: 2, text: "Old", done: true }] };
+
+  it("takes no room when both lists are empty, and each list shows only when it has something", () => {
+    expect(draw(<MemoryPanel memory={none} onStrike={noop} />)).toBe("");
+    const both = words(<MemoryPanel memory={some} onStrike={noop} />);
+    expect(both).toContain("Still to do Write the tests");
+    expect(both).toContain("Decisions 1. Use SQLite Strike");
+    expect(both).not.toContain("Old");
+    const onlyWork = draw(<MemoryPanel memory={{ ...some, decisions: [] }} onStrike={noop} />);
+    expect(onlyWork).toContain("memory-work");
+    expect(onlyWork).not.toContain("Decisions");
+    // The explainer is not in it any more.
+    expect(both).not.toContain("three things");
+  });
+
+  it("the explainer lives on its own, and says which lists are empty", () => {
+    expect(words(<MemoryAbout memory={none} />)).toBe(
+      "The AI is given three things at every step: your rules (the file PROMPTLY.md in the project folder, if there is one), the decisions recorded and the list of what is still to do. Nothing is listed as still to do. No decisions are recorded yet."
+    );
+    expect(words(<MemoryAbout memory={some} />)).not.toContain("Nothing is listed");
   });
 });

@@ -273,7 +273,8 @@ test("an admin works in a project: budget, live steps, the check, changes, stop,
     await expect(second.getByTestId("summary")).toContainText("Stopped");
     expect(pc.asked.some((m) => m.op === "proc.run" && m.args?.command === "npm run watch")).toBe(true);
 
-    // History: rewind to before the first prompt, see it greyed, undo.
+    // History (behind "History and notes" under the crew): rewind to before the first prompt, see it greyed, undo.
+    await dana.getByTestId("project-notes").click();
     await dana.getByTestId("open-history").click();
     const history = dana.getByTestId("history");
     await expect(history.getByTestId("history-row")).toHaveCount(2);

@@ -934,31 +934,25 @@ export function HistoryList({
 
 // ------------------------------------------------------------------ what the AI is always told
 
+/** What is still to do and the decisions recorded. Each list takes room only when it has something in it. */
 export function MemoryPanel({ memory, onStrike }: { memory: Memory; onStrike: (id: string, struck: boolean) => void }) {
   const open = memory.work.filter((w) => !w.done);
+  if (open.length === 0 && memory.decisions.length === 0) return null;
   return (
     <div data-testid="memory" className="flex flex-col gap-3">
-      <p className={cn("text-xs", muted)}>
-        The AI is given three things at every step: your rules (the file {memory.rules_file} in the project folder, if there is one), the decisions below, and
-        the list of what is still to do.
-      </p>
-      <div>
-        <p className="mb-1 text-xs font-medium text-[var(--text-muted)]">Still to do</p>
-        {open.length === 0 ? (
-          <p className={cn("text-sm", muted)}>Nothing is listed.</p>
-        ) : (
+      {open.length > 0 && (
+        <div data-testid="memory-work">
+          <p className="mb-1 text-xs font-medium text-[var(--text-muted)]">Still to do</p>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-[var(--text)]">
             {open.map((w) => (
               <li key={w.id}>{w.text}</li>
             ))}
           </ul>
-        )}
-      </div>
-      <div>
-        <p className="mb-1 text-xs font-medium text-[var(--text-muted)]">Decisions</p>
-        {memory.decisions.length === 0 ? (
-          <p className={cn("text-sm", muted)}>None recorded yet.</p>
-        ) : (
+        </div>
+      )}
+      {memory.decisions.length > 0 && (
+        <div data-testid="memory-decisions">
+          <p className="mb-1 text-xs font-medium text-[var(--text-muted)]">Decisions</p>
           <ul className="flex flex-col gap-1">
             {memory.decisions.map((d) => (
               <li key={d.id} className="flex items-start justify-between gap-2 text-sm">
@@ -971,8 +965,20 @@ export function MemoryPanel({ memory, onStrike }: { memory: Memory; onStrike: (i
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** What the AI is always told, in a few words, and which of the lists are empty. Kept out of the way (under "History and notes"). */
+export function MemoryAbout({ memory }: { memory: Memory }) {
+  const open = memory.work.filter((w) => !w.done).length;
+  const empty = [open === 0 ? "Nothing is listed as still to do." : null, memory.decisions.length === 0 ? "No decisions are recorded yet." : null].filter(Boolean).join(" ");
+  return (
+    <p data-testid="memory-about" className={cn("text-xs", muted)}>
+      The AI is given three things at every step: your rules (the file {memory.rules_file} in the project folder, if there is one), the decisions recorded and the list of what is still to do.
+      {empty ? ` ${empty}` : ""}
+    </p>
   );
 }

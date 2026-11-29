@@ -275,7 +275,9 @@ test("talking to a crew while it works, files on a message, and rewind from a me
     // The message taken back stays, greyed out, with "Undo the rewind" until something new is sent.
     await expect(second).toContainText("Taken back by a rewind");
     await expect(dana.getByTestId("undo-rewind")).toContainText("The greyed-out messages are kept until you send something new.");
-    // The side panel keeps one line for the history; the long explanation lives in the question.
+    // The side panel keeps the history behind one quiet line ("History and notes"); the long explanation lives in the question.
+    await expect(dana.getByTestId("open-history")).toBeHidden();
+    await dana.getByTestId("project-notes").click();
     await expect(dana.getByTestId("open-history")).toContainText("To rewind, use the control on a message you sent.");
     await shot(dana, "07-rewound-message-back");
 

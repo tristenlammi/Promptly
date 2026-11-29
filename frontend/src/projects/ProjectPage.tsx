@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, FolderTree, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2, Users } from "lucide-react";
+import { ArrowLeft, ArrowUp, ChevronDown, ChevronRight, FolderTree, History as HistoryIcon, MonitorPlay, Plus, RefreshCw, Settings, Undo2, Users } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -32,7 +32,7 @@ import { PanelResizer } from "./resizer";
 import { needsMove, ProjectSettings } from "./settings";
 import { useThreadStream } from "./stream";
 import { maskedWords } from "./workWords";
-import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView } from "./work";
+import { Away, BudgetMeter, FileTree, HistoryList, MemoryAbout, MemoryPanel, Patch, TurnView } from "./work";
 
 /**
  * Inside one project (``/projects/p/:id``): the conversation with the agent
@@ -47,8 +47,8 @@ import { Away, BudgetMeter, FileTree, HistoryList, MemoryPanel, Patch, TurnView 
  * While decisions are open a bar is pinned above the message box.
  *
  * On a wide screen the right side is one panel with two faces, chosen by the
- * strip at its top: "Crew" (the jobs, the History entry and what the project
- * remembers) or "Preview" (the project running; it takes half the width).
+ * strip at its top: "Crew" (the jobs, what is still to do and the decisions
+ * recorded when there are any, and a closed "History and notes" line) or "Preview" (the project running; it takes half the width).
  * The conversation, with the decision bar and the message box, stays in the
  * middle in both. On a phone each is a tab: Chat, Crew, Files, Preview,
  * History.
@@ -505,6 +505,7 @@ function Inside({
   const [rewindTarget, setRewindTarget] = useState<RewindTarget | null>(null);
   const [rewindError, setRewindError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const [showTakenBack, setShowTakenBack] = useState(false);
   const rewind = useMutation({
     mutationFn: (target: RewindTarget) => projectsApi.rewind(project.id, target.turnId, !!busyTurn),
@@ -952,25 +953,42 @@ function Inside({
     </div>
   );
 
-  // The panel keeps one line for the history: rewinding is done from the messages themselves now. The list of every
-  // request (of every conversation in the project) is one tap away.
+  // Under the jobs: what is still to do and the decisions recorded, each only when it has something in it. The History
+  // entry (rewinding is done from the messages themselves; the list of every request is one tap away) and what the AI
+  // is always told are behind one quiet line, closed until asked for. On a phone this is the History tab, so it is open.
+  const notesOpen = showNotes || !wide;
   const past = (
-    <div className="flex min-w-0 flex-col gap-5 p-3">
-      <button
-        type="button"
-        data-testid="open-history"
-        onClick={() => setShowHistory(true)}
-        className="flex w-full items-center gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-      >
-        <HistoryIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium">History</span>
-          <span className="block text-xs text-[var(--text-muted)]">
-            {history.data ? `${history.data.turns.length} request${history.data.turns.length === 1 ? "" : "s"} in this project` : "Every request in this project"}. To rewind, use the control on a message you sent.
-          </span>
-        </span>
-      </button>
+    <div className="flex min-w-0 flex-col gap-4 p-3">
       {memory.data && <MemoryPanel memory={memory.data} onStrike={(did, struck) => strike.mutate({ did, struck })} />}
+      {wide && (
+        <button
+          type="button"
+          data-testid="project-notes"
+          aria-expanded={showNotes}
+          onClick={() => setShowNotes(!showNotes)}
+          className="flex items-center gap-1 self-start rounded-lg py-1 pr-2 text-xs text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        >
+          {showNotes ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+          History and notes
+        </button>
+      )}
+      {notesOpen && (
+        <button
+          type="button"
+          data-testid="open-history"
+          onClick={() => setShowHistory(true)}
+          className="flex w-full items-center gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        >
+          <HistoryIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">History</span>
+            <span className="block text-xs text-[var(--text-muted)]">
+              {history.data ? `${history.data.turns.length} request${history.data.turns.length === 1 ? "" : "s"} in this project` : "Every request in this project"}. To rewind, use the control on a message you sent.
+            </span>
+          </span>
+        </button>
+      )}
+      {notesOpen && memory.data && <MemoryAbout memory={memory.data} />}
     </div>
   );
 
