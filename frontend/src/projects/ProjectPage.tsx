@@ -44,12 +44,13 @@ import { Away, BudgetMeter, FileTree, HistoryList, MemoryAbout, MemoryPanel, Pat
  * the AI said, the decisions it asked for, and the summary Promptly wrote.
  * The crew's jobs live in the crew panel (a tab on a phone), the step-by-step
  * log folds into one line, and the project's settings are behind the gear.
- * While decisions are open a bar is pinned above the message box.
+ * A waiting decision is shown once, as its card in the conversation; while that
+ * card is out of view one slim line by the message box brings it back.
  *
  * On a wide screen the right side is one panel with two faces, chosen by the
  * strip at its top: "Crew" (the jobs, what is still to do and the decisions
  * recorded when there are any, and a closed "History and notes" line) or "Preview" (the project running; it takes half the width).
- * The conversation, with the decision bar and the message box, stays in the
+ * The conversation, with the message box, stays in the
  * middle in both. On a phone each is a tab: Chat, Crew, Files, Preview,
  * History.
  */
