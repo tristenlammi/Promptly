@@ -57,7 +57,7 @@ MAX_OWN_WORDS = 2000
 SWEEP_SECONDS = 15.0
 DECISIONS_LOG_MAX = 500
 
-ONLY_LEAD = "Only the orchestrator can ask the owner. Say what you need decided in your closing words, and the orchestrator will ask."
+ONLY_LEAD = "Only the orchestrator, or a member with a team of its own, can ask the owner. Say what you need decided in your closing words, and the one who gave you this job will ask."
 
 
 class Refused(Exception):
@@ -87,6 +87,8 @@ def ask_out(a: ProjAsk) -> dict[str, Any]:
         "recommended": a.recommended,
         "allow_other": a.allow_other,
         "blocks": {"everything": a.blocks_all, "work": a.blocks},
+        # Asked by a head for its own part of the work (its job), not by the orchestrator.
+        "job_id": str(a.job_id) if a.job_id else None,
         "meanwhile": a.meanwhile,
         "status": a.status,
         "answer": {k: v for k, v in (a.answer or {}).items() if k != "log"} if a.answer else None,
@@ -113,6 +115,15 @@ async def open_for(project_id: uuid.UUID) -> list[ProjAsk]:
         rows = await open_in(db, project_id)
         db.expunge_all()
         return rows
+
+
+def scoped(rows: list[ProjAsk], job_id: uuid.UUID | None) -> list[ProjAsk]:
+    """The open decisions that hold work handed out by one desk: the
+    orchestrator's own (``job_id`` None), or a head's own plus any of the
+    orchestrator's that blocks everything."""
+    if job_id is None:
+        return [a for a in rows if a.job_id is None]
+    return [a for a in rows if a.job_id == job_id or (a.job_id is None and a.blocks_all)]
 
 
 def _name(a: ProjAsk) -> str:
@@ -155,7 +166,8 @@ def writer(run: Any, args: dict[str, Any], done: dict[str, Any], made: list[dict
     step's answer; ``made`` gets what the pages are told."""
 
     async def _write(db: Any) -> None:
-        if run.agent_id is not None or run.role not in (None, "orchestrator"):
+        head = bool(getattr(run, "head", False))
+        if not head and (run.agent_id is not None or run.role not in (None, "orchestrator")):
             done.update(ok=False, error=ONLY_LEAD, code="bad_call")
             return
         project = await db.get(ProjProject, run.project_id)
@@ -187,7 +199,8 @@ def writer(run: Any, args: dict[str, Any], done: dict[str, Any], made: list[dict
         for q in questions:
             last += 1
             said = _clean(q.get("blocks"), 300)
-            everything = said.strip(" .\"'").lower() in ("everything", "all", "all work", "everything else")
+            # A head's question holds its own part of the work, never everyone's.
+            everything = not head and said.strip(" .\"'").lower() in ("everything", "all", "all work", "everything else")
             rec = int(q["recommended"]) - 1 if q.get("recommended") is not None else None
             row = ProjAsk(
                 user_id=run.user_id,
@@ -201,6 +214,7 @@ def writer(run: Any, args: dict[str, Any], done: dict[str, Any], made: list[dict
                 allow_other=q.get("allow_other") is not False,
                 blocks_all=everything,
                 blocks="" if everything else said,
+                job_id=run.job_id if head else None,
                 meanwhile=meanwhile,
                 status="open",
                 auto_at=_now() + timedelta(minutes=minutes) if minutes and rec is not None else None,
@@ -212,6 +226,13 @@ def writer(run: Any, args: dict[str, Any], done: dict[str, Any], made: list[dict
             await db.refresh(row)
             made.append(ask_out(row))
         lone = run.role is None
+        if head:
+            nxt = (
+                "The owner has been asked. This holds your own part of the work only. Go on with what depends on none of these: every job in start_jobs must say waits_for "
+                "(an empty list when it depends on none). Each answer is given to you as a message; do not guess one. With nothing left to do, call wait: it returns when the answer comes, and costs nothing meanwhile."
+            )
+            done.update(ok=True, data={"asked": [{"decision": m["n"], "id": m["id"], "title": m["title"], "waiting_for_it": m["blocks"]["work"] or "your part of the work"} for m in made], "next": nxt})
+            return
         if lone and lone_held([*have, *rows]) is not None:
             nxt = "The owner has been asked. The work pauses here until they answer; nothing may be changed until then. Each answer is given to you as a message."
         elif lone:
@@ -298,6 +319,25 @@ async def cancel(db: Any, *, turn_ids: list[uuid.UUID]) -> list[dict[str, Any]]:
     return [ask_out(a) for a in rows]
 
 
+async def cancel_for_job(job_id: uuid.UUID) -> None:
+    """A head's job has ended: nobody waits for what it asked any more."""
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        rows = (await db.execute(select(ProjAsk).where(ProjAsk.job_id == job_id, ProjAsk.status == "open"))).scalars().all()
+        if not rows:
+            return
+        for a in rows:
+            a.status, a.auto_at = "cancelled", None
+        await db.flush()
+        outs = [ask_out(a) for a in rows]
+        user_id, project_id, turn_id = rows[0].user_id, rows[0].project_id, rows[0].turn_id
+        turn = await db.get(ProjTurn, turn_id)
+        thread_id = turn.thread_id if turn is not None else None
+        await db.commit()
+    tell(user_id, project_id, thread_id, outs)
+
+
 async def cancel_for_turn(run: Any) -> None:
     from app.database import SessionLocal
 
@@ -341,6 +381,8 @@ async def answer(project_id: uuid.UUID, user_id: uuid.UUID, picks: list[dict[str
     from . import crewrules, engine
 
     by_turn: dict[uuid.UUID, list[str]] = {}
+    # A head's own questions: (its job, the turn) -> what it is told.
+    by_job: dict[tuple[uuid.UUID, uuid.UUID], list[str]] = {}
     outs: list[dict[str, Any]] = []
     async with SessionLocal() as db:
         project = await db.get(ProjProject, project_id)
@@ -391,7 +433,11 @@ async def answer(project_id: uuid.UUID, user_id: uuid.UUID, picks: list[dict[str
                 log_id = str(line.id)
             row.status, row.answered_at, row.auto_at = "answered", _now(), None
             row.answer = {"option": option, "text": text, "by": by, **({"changed": True} if before is not None else {}), **({"minutes": minutes} if by == "default" else {}), **({"log": log_id} if log_id else {})}
-            by_turn.setdefault(row.turn_id, []).append(_told(row, text, leads_to, by, minutes, str(before.get("text")) if before is not None else None))
+            told = _told(row, text, leads_to, by, minutes, str(before.get("text")) if before is not None else None)
+            if row.job_id is not None:
+                by_job.setdefault((row.job_id, row.turn_id), []).append(told)
+            else:
+                by_turn.setdefault(row.turn_id, []).append(told)
             await db.flush()
             outs.append(ask_out(row))
         await db.commit()
@@ -412,6 +458,16 @@ async def answer(project_id: uuid.UUID, user_id: uuid.UUID, picks: list[dict[str
         ).scalars().first()
     for out in outs:
         tell(user_id, project_id, threads.get(uuid.UUID(out["turn_id"])), [out])
+    for (job_id, turn_id), lines in by_job.items():
+        # To the head that asked, as a message it reads before its next step. If its job has
+        # ended meanwhile, the orchestrator hears the answer instead.
+        from . import crew
+
+        ok, _said = await crew.tell(job_id, "\n".join(lines), by="decision")
+        if not ok:
+            by_turn.setdefault(turn_id, []).extend(lines)
+        else:
+            await engine.resume_waiting(turn_id)
     for turn_id, lines in by_turn.items():
         text = "\n".join(lines)
         extra = {"from": "decision", "by": by}

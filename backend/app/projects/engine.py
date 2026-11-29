@@ -202,6 +202,10 @@ class Run:
     tool_names: tuple[str, ...] | None = None
     # The copy a builder works in. Its sandbox is ``sandbox``.
     copy_id: str | None = None
+    # A head: a builder with members reporting to it. It has the crew's tools, for its own reports only.
+    head: bool = False
+    # Whether it holds one of its prompt's places to work (a head gives its up while it waits for its reports).
+    has_slot: bool = False
     # Builds this run's system prompt from the rules file's text. None: the lone agent's.
     pinned: Any = None
     # ``stop`` was set because the prompt is pausing (not by Stop): the agent is left to be carried on.
@@ -1003,7 +1007,8 @@ async def _pinned(run: Run, ctx: _Ctx) -> str:
 
     ok, got = await _ask(run, "fs.read", {"path": memory.RULES_FILE, "max_chars": memory.MAX_RULES_CHARS + 200}, timeout=30)
     rules = got.get("text") if ok and isinstance(got.get("text"), str) else None
-    waiting = asks.block(await asks.open_for(run.project_id)) if run.agent_id is None else ""
+    # The orchestrator (and the lone agent) see every open decision; a head sees its own.
+    waiting = asks.block([a for a in await asks.open_for(run.project_id) if run.agent_id is None or a.job_id == run.job_id]) if run.agent_id is None or run.head else ""
     if run.pinned is not None:
         return await run.pinned(rules) + (f"\n\n{waiting}" if waiting else "")
     async with SessionLocal() as db:

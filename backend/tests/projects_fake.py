@@ -43,7 +43,7 @@ OPS = frozenset(
     {
         "sandbox.ensure", "fs.read", "fs.read_many", "fs.list_tree", "fs.search", "fs.write", "fs.edit",
         "proc.run", "check.run", "cp.take", "cp.list", "cp.diff", "cp.restore", "view.tree", "view.file",
-        "copy.create", "copy.diff", "copy.rebase", "copy.land", "copy.drop",
+        "copy.create", "copy.diff", "copy.rebase", "copy.land", "copy.drop", "copy.save", "copy.land_in",
         "preview.services", "fs.put_begin", "fs.put_chunk", "fs.put_end", "fs.put_abort",
     }
     | PREVIEW_OPS
@@ -178,6 +178,10 @@ class FakeRunner:
         self.ran: list[str] = []
         # Copies landed in a folder, in the order they landed.
         self.landed: list[str] = []
+        # (copy, into): copies landed into another copy (a head's), never into the folder.
+        self.landed_in: list[tuple[str, str]] = []
+        # Ops this computer answers ``unknown_op`` to (an older Promptly Desktop).
+        self.unknown_ops: set[str] = set()
         self.asked: list[dict[str, Any]] = []
         self.heard: list[dict[str, Any]] = []
         # ---- Docker projects and puts (the contract's two newest sections)
@@ -839,6 +843,31 @@ class FakeRunner:
         if op == "copy.drop":
             copies.pop(str(args.get("copy")), None)
             await self._finish(rid, ok=True, data={"dropped": True})
+        elif op == "copy.save":
+            # A saved point holding this copy as it is now (a head's copy, for its reports to start from and land onto).
+            if "copy.save" in self.unknown_ops:
+                await no("Unknown op.", "unknown_op")
+                return
+            cid = "cp_" + uuid.uuid4().hex[:24]
+            cps[cid] = {"files": dict(mine["files"]), "label": str(args.get("label", ""))[:120], "at": len(cps) + 1}
+            await self._finish(rid, ok=True, data={"id": cid, "tree": self.tree_hash(mine["files"])})
+        elif op == "copy.land_in":
+            # ``copy.land``, into another copy (a head's) instead of the folder. The folder is never touched.
+            into = copies.get(str(args.get("into")))
+            if into is None:
+                await no("That copy isn't on this computer any more.", "no_copy")
+            elif self.tree_hash(into["files"]) != args.get("onto_tree"):
+                await no("The copy it lands in changed while this was being landed. Nothing was written.", "changed")
+            elif args.get("tree") and self.tree_hash(mine["files"]) != args["tree"]:
+                await no("The copy changed after its check ran. Nothing was written.", "changed")
+            else:
+                n = len(self._diff(into["files"], mine["files"]))
+                into["files"].clear()
+                into["files"].update(mine["files"])
+                cid = "cp_" + uuid.uuid4().hex[:24]
+                cps[cid] = {"files": dict(into["files"]), "label": "Landed in a copy", "at": len(cps) + 1}
+                self.landed_in.append((str(args.get("copy")), str(args.get("into"))))
+                await self._finish(rid, ok=True, data={"tree": self.tree_hash(into["files"]), "checkpoint": cid, "files": n})
         elif op == "copy.diff":
             path = str(args.get("path") or "")
             if path:

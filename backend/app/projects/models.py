@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at``, ``0498_proj_job_replaces`` and ``0499_proj_crew_tree``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at``, ``0498_proj_job_replaces``, ``0499_proj_crew_tree`` and ``0500_proj_job_tree``).
 
 Not kept on the server, ever: file contents as such, or a runner's credential
 (only its hash). A folder is an opaque id the computer chose, plus the label
@@ -171,6 +171,8 @@ class ProjAsk(_Owned, Base):
     # Everything waits for this answer. Otherwise ``blocks`` says which work does, in words.
     blocks_all: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     blocks: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # The head's job that asked (0500): the answer goes to its agent. None: the orchestrator, or the lone agent.
+    job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_jobs.id", ondelete="SET NULL"), nullable=True)
     # What the agent said it keeps doing that depends on none of the answers.
     meanwhile: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="open", server_default="open")
@@ -316,6 +318,8 @@ class ProjJob(_Owned, Base):
     pick_why: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # The number of the job of this prompt that this one replaces (0498): one the orchestrator stopped and started again.
     replaces: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The head's job that handed this one out (0500). None: the orchestrator did.
+    parent_job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_jobs.id", ondelete="CASCADE"), nullable=True, index=True)
     # Every change of state with its time: [{"at", "state", "why"?}]. For the run timeline.
     timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

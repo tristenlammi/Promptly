@@ -568,6 +568,8 @@ BY_ROLE: dict[str, tuple[str, ...]] = {
     "reviewer": (*_LOOK, "give_verdict", "read_attachment"),
     "adviser": (),
 }
+# A head (a builder with members reporting to it): a builder's tools, and the crew's for its own reports.
+HEAD: tuple[str, ...] = (*BY_ROLE["builder"], "start_jobs", "wait", "job_result", "stop_job", "rebrief_job", "tell_job", "ask_owner")
 
 
 def schemas(names: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
@@ -652,4 +654,4 @@ def for_model(result: dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
 
-__all__ = ["BY_ROLE", "LONE", "TOOLS", "Parsed", "clip", "docker_hint", "for_model", "parse", "schemas", "shape_result"]
+__all__ = ["BY_ROLE", "HEAD", "LONE", "TOOLS", "Parsed", "clip", "docker_hint", "for_model", "parse", "schemas", "shape_result"]
