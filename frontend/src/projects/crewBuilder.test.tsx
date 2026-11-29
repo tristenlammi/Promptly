@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Agent, CrewInfo, CrewMember, CrewModel, Job, Judged } from "@/api/projects";
+import type { Agent, Ask, CrewInfo, CrewMember, CrewModel, CrewTemplate, Job, Judged } from "@/api/projects";
 
 import { below, CrewBuilder, depthOf, headsFor, MAX_DEPTH, mayHaveReports, nodesFrom, removeNode, treeProblem, type Node } from "./crewBuilder";
 import { CrewMap, CrewPanel, mapMembers, memberWork } from "./crewPanel";
 import { jobTree } from "./crewWords";
-import { CrewSetup, isTree, loadMode, saveMode } from "./crewSetup";
+import { CrewSetup, isTree, loadMode, saveMode, SavedTeams } from "./crewSetup";
+import { DecisionCard } from "./decisions";
+import { ProposalContext, proposedMembers } from "./proposal";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,7 +48,10 @@ async function mount(el: React.ReactElement) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root?.render(el));
+  // (The crew setup asks for the saved teams: here it is given none, and never reaches a server.)
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, queryFn: async () => [] } } });
+  qc.setQueryData(["projects", "crew-templates"], []);
+  await act(async () => root?.render(<QueryClientProvider client={qc}>{el}</QueryClientProvider>));
   return host;
 }
 const click = async (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
@@ -180,5 +186,98 @@ describe("the map in the Crew tab, with levels", () => {
     expect(html.match(/data-testid="job-line"[^>]*data-depth="1"/g)).toHaveLength(2);
     const detail = renderToStaticMarkup(<CrewPanel projectId="p" jobs={jobs} agents={[]} hasCrew members={[]} open="j2" onOpen={() => undefined} onTellOrchestrator={() => undefined} />);
     expect(detail).toContain("Part of job 1 (Build the API)");
+  });
+});
+
+describe("a team the orchestrator proposed", () => {
+  const ask: Ask = {
+    id: "k1",
+    n: 1,
+    turn_id: "t",
+    title: "The team for this project",
+    question: "A backend builder with its own tester, and a scout.",
+    options: [
+      { label: "Use this team", leads_to: "This crew is saved for the project and the work goes on with it." },
+      { label: "Change it", leads_to: "You change the team on the crew map first; what you save is what is used." },
+      { label: "Keep it simple", leads_to: "Nothing is saved: the work goes on with the project as it is set up now." },
+    ],
+    recommended: 0,
+    allow_other: false,
+    blocks: { everything: true, work: "" },
+    meanwhile: "",
+    status: "open",
+    answer: null,
+    auto_at: null,
+    created_at: null,
+    answered_at: null,
+    proposal: {
+      tier: { name: "medium", words: "Medium: a mix of prices, or several members working at once." },
+      members: [
+        { key: "lead", parent: null, role: "orchestrator", provider_id: "p", model_id: "m/lead", name: "Model lead" },
+        { key: "api", parent: null, role: "builder", provider_id: "p", model_id: "m/head", name: "Model head", good_at: "backend code", prompt: "Keep changes small." },
+        { key: "tests", parent: "api", role: "builder", provider_id: "p", model_id: "m/under", name: "Model under" },
+      ],
+    },
+  };
+
+  it("shows the team as a tree with a rough cost, and the three answers; nothing on the card saves anything", async () => {
+    const onAnswer = vi.fn();
+    const change = vi.fn();
+    const el = await mount(
+      <ProposalContext.Provider value={{ change }}>
+        <DecisionCard ask={ask} onAnswer={onAnswer} />
+      </ProposalContext.Provider>
+    );
+    expect(all(el, "proposed-member")).toHaveLength(3);
+    const text = el.textContent ?? "";
+    expect(text).toContain("The proposed team · 3 members");
+    expect(text).toContain("Medium cost");
+    expect(text).toContain("Model head · Builder · good at backend code");
+    expect(text).toContain("Its instructions: Keep changes small.");
+    expect(text).toContain("Nothing is saved and no work starts until you answer.");
+    const button = (label: string) => Array.from(el.querySelectorAll("button")).find((b) => (b.textContent ?? "").includes(label));
+    // "Use this team" and "Keep it simple" are answers (the server saves the crew on the first, nothing on the last).
+    await click(button("Use this team"));
+    expect(onAnswer).toHaveBeenLastCalledWith({ id: "k1", option: 0 });
+    await click(button("Keep it simple"));
+    expect(onAnswer).toHaveBeenLastCalledWith({ id: "k1", option: 2 });
+    // "Change it" and "Open in the crew map" open the map with the team in it: no answer is sent yet.
+    await click(button("Change it"));
+    await click(button("Open in the crew map"));
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    expect(proposedMembers(ask).map((m) => [m.key, m.parent, m.role, m.prompt])).toEqual([["lead", null, "orchestrator", ""], ["api", null, "builder", "Keep changes small."], ["tests", "api", "builder", ""]]);
+  });
+
+  it("with no map to open (the bar above the message box), every option is an answer", async () => {
+    const onAnswer = vi.fn();
+    const el = await mount(<DecisionCard ask={ask} onAnswer={onAnswer} />);
+    await click(Array.from(el.querySelectorAll("button")).find((b) => (b.textContent ?? "").includes("Change it")));
+    expect(onAnswer).toHaveBeenLastCalledWith({ id: "k1", option: 1 });
+    expect(el.querySelector('[data-testid="proposed-open-map"]')).toBeNull();
+  });
+});
+
+describe("saved teams", () => {
+  const team: CrewTemplate = { id: "s1", name: "Backend team", members: TREE, created_at: null };
+  it("offers a saved team to start from and the project's crew to save, and says nothing changes until the crew is saved", async () => {
+    const onUse = vi.fn();
+    const onSave = vi.fn();
+    const el = await mount(<SavedTeams templates={[team]} hasCrew busy={false} error={null} said={null} onUse={onUse} onSave={onSave} onDelete={() => undefined} />);
+    expect(el.textContent).toContain("Saved teams · 1 saved");
+    expect(el.textContent).toContain("Backend team (5 members)");
+    expect(el.textContent).toContain("Nothing changes until you save the crew below.");
+    const select = el.querySelector("#saved-team") as HTMLSelectElement;
+    await act(async () => {
+      select.value = "s1";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click(el.querySelector('[data-testid="saved-team-use"]'));
+    expect(onUse).toHaveBeenCalledWith(team);
+    // With no team and no crew there is nothing to show.
+    await act(async () => root?.unmount());
+    root = null;
+    const none = await mount(<SavedTeams templates={[]} hasCrew={false} busy={false} error={null} said={null} onUse={onUse} onSave={onSave} onDelete={() => undefined} />);
+    expect(none.querySelector('[data-testid="saved-teams"]')).toBeNull();
   });
 });

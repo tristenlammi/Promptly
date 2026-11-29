@@ -410,6 +410,23 @@ export class FakeRunner {
         this.landed.push(cid);
         return ok({ tree: tree(this.files), checkpoint: cp, files: n });
       }
+      // A head's copy, for its own team (the contract's nested copies): a saved point of a copy, and landing into a copy.
+      if (op === "copy.save") {
+        const cp = "cp_" + crypto.randomBytes(12).toString("hex");
+        this.checkpoints[cp] = { ...mine.files };
+        return ok({ id: cp, tree: tree(mine.files) });
+      }
+      if (op === "copy.land_in") {
+        const into = this.copies[String(args.into)];
+        if (!into) return no("That copy isn't on this computer any more.", "no_copy");
+        if (tree(into.files) !== args.onto_tree) return no("The copy it lands in changed while this was being landed. Nothing was written.", "changed");
+        if (args.tree && tree(mine.files) !== args.tree) return no("The copy changed after its check ran. Nothing was written.", "changed");
+        const n = this.diff(into.files, mine.files).length;
+        into.files = { ...mine.files };
+        const cp = "cp_" + crypto.randomBytes(12).toString("hex");
+        this.checkpoints[cp] = { ...into.files };
+        return ok({ tree: tree(into.files), checkpoint: cp, files: n });
+      }
       return no("This computer doesn't know how to do that.", "unknown_op");
     }
     // An agent op names the sandbox it runs in: the folder's own, or a copy's.

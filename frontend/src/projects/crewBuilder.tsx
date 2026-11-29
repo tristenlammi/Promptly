@@ -110,12 +110,15 @@ export function CrewBuilder({
   error,
   onSave,
   onCancel,
+  saveLabel,
 }: {
   info: CrewInfo;
   busy: boolean;
   error: string | null;
   onSave: (members: CrewMember[]) => void;
   onCancel: () => void;
+  /** What the save button says, when it isn't the usual. */
+  saveLabel?: string;
 }) {
   const [nodes, setNodes] = useState<Node[]>(() => nodesFrom(info.has_crew ? info.members : info.suggestion));
   const [editing, setEditing] = useState<string | null>(null);
@@ -346,7 +349,7 @@ export function CrewBuilder({
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" className="!bg-[#D97757] !text-white" onClick={() => onSave(nodes)} disabled={!!problem || nodes.length === 0} loading={busy} data-testid="crew-save">
-          {info.has_crew ? "Save the crew" : "Use this crew"}
+          {saveLabel ?? (info.has_crew ? "Save the crew" : "Use this crew")}
         </Button>
         <Button onClick={onCancel} disabled={busy}>
           Cancel

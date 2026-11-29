@@ -39,6 +39,26 @@ export interface AskOption {
   leads_to: string;
 }
 
+/** One member of a team the orchestrator proposed (a decision card's ``proposal``). */
+export interface ProposedMember {
+  key: string;
+  parent: string | null;
+  role: Role;
+  provider_id: string;
+  model_id: string;
+  name?: string;
+  good_at?: string;
+  prompt?: string;
+}
+
+/** A saved team: a crew's shape under a name, to start another project from. */
+export interface CrewTemplate {
+  id: string;
+  name: string;
+  members: CrewMember[];
+  created_at: string | null;
+}
+
 export interface Ask {
   id: string;
   /** Its number in the project: "decision 3". */
@@ -52,6 +72,10 @@ export interface Ask {
   /** Whether the owner may answer in their own words. */
   allow_other: boolean;
   blocks: { everything: boolean; work: string };
+  /** Asked by a head for its own part of the work (its job), not by the orchestrator. */
+  job_id?: string | null;
+  /** A team the orchestrator proposed: its members and a rough word for its cost. Nothing is saved from it until the owner says so. */
+  proposal?: { members: ProposedMember[]; tier?: { name: string; words: string } } | null;
   /** What the AI said it keeps doing that depends on none of the answers. */
   meanwhile: string;
   status: "open" | "answered" | "cancelled";
@@ -612,6 +636,9 @@ export const projectsApi = {
   /** The project's crew, every model that could be in it, and a suggestion to start from. */
   crew: (projectId: string) => apiClient.get<CrewInfo>(`/projects/${projectId}/crew`).then((r) => r.data),
   /** Save the crew (an empty list: back to one agent). A model whose tool use isn't known is asked once, so this can take a moment. */
+  crewTemplates: () => apiClient.get<{ templates: CrewTemplate[] }>(`/projects/crew/templates`).then((r) => r.data.templates),
+  saveCrewTemplate: (projectId: string, name: string, members?: CrewMember[]) => apiClient.post<CrewTemplate>(`/projects/${projectId}/crew/template`, { name, members }).then((r) => r.data),
+  deleteCrewTemplate: (id: string) => apiClient.delete(`/projects/crew/templates/${id}`).then(() => undefined),
   saveCrew: (projectId: string, members: CrewMember[]) => apiClient.put<CrewInfo>(`/projects/${projectId}/crew`, { members }, { timeout: 180_000 }).then((r) => r.data),
   agent: (agentId: string) => apiClient.get<AgentDetail>(`/projects/agents/${agentId}`).then((r) => r.data),
   agentChanges: (agentId: string) =>

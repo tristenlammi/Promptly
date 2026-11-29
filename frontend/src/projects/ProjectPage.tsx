@@ -21,6 +21,7 @@ import { CrewSetup, type CrewMode } from "./crewSetup";
 import { CrewPanel, mapMembers } from "./crewPanel";
 import { crewLine, shortModel } from "./crewWords";
 import { DecisionBar, tabTitle } from "./decisions";
+import { ProposalContext, proposedMembers } from "./proposal";
 import { dockerHint, DockerOfferCard, TurnOffDocker } from "./docker";
 import { MoveProject } from "./move";
 import { PreviewPane, previewKey, usePreviewStart } from "./preview";
@@ -314,9 +315,24 @@ function Inside({
   const [picking, setPicking] = useState(false);
   // Which way of setting the crew up was asked for (the first time: "Simple" or "Advanced"); null: as last time.
   const [pickMode, setPickMode] = useState<CrewMode | null>(null);
+  // A team the orchestrator proposed, being changed on the crew map: what is saved there answers its card.
+  const [proposalAsk, setProposalAsk] = useState<Ask | null>(null);
   useEffect(() => {
-    if (!picking) setPickMode(null);
+    if (!picking) {
+      setPickMode(null);
+      setProposalAsk(null);
+    }
   }, [picking]);
+  const proposalActions = useMemo(
+    () => ({
+      change: (ask: Ask) => {
+        setProposalAsk(ask);
+        setPickMode("advanced");
+        setPicking(true);
+      },
+    }),
+    []
+  );
   // "Move to another computer": the way out when this project's computer is gone for good.
   const [moving, setMoving] = useState(false);
   const [crewError, setCrewError] = useState<string | null>(null);
@@ -937,7 +953,7 @@ function Inside({
   );
 
   return (
-    <>
+    <ProposalContext.Provider value={proposalActions}>
       <TopNav
         title={project.name}
         actions={
@@ -1112,7 +1128,21 @@ function Inside({
         widthClass="max-w-3xl"
       >
         {crew.data ? (
-          <CrewSetup key={picking ? "open" : "closed"} projectId={project.id} initial={pickMode} info={crew.data} busy={saveCrew.isPending} error={crewError} onSave={(members) => saveCrew.mutate(members)} onCancel={() => setPicking(false)} />
+          <CrewSetup
+            key={picking ? `open-${proposalAsk?.id ?? ""}` : "closed"}
+            projectId={project.id}
+            initial={pickMode}
+            // Changing a proposed team: the map opens with that team in it. Nothing is saved until Save.
+            info={proposalAsk ? { ...crew.data, members: proposedMembers(proposalAsk), has_crew: true } : crew.data}
+            saveLabel={proposalAsk ? "Save and use this team" : undefined}
+            busy={saveCrew.isPending}
+            error={crewError}
+            onSave={(members) => {
+              const asked = proposalAsk;
+              saveCrew.mutate(members, { onSuccess: () => asked && answer.mutate([{ id: asked.id, option: 1 }]) });
+            }}
+            onCancel={() => setPicking(false)}
+          />
         ) : (
           <Skeleton className="h-40 rounded-xl" />
         )}
@@ -1159,6 +1189,6 @@ function Inside({
           </>
         )}
       </Modal>
-    </>
+    </ProposalContext.Provider>
   );
 }

@@ -242,6 +242,21 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await done.getByTestId("summary").scrollIntoViewIfNeeded();
     await shot(dana, "06-done-summary");
 
+    // The same crew on the map (Advanced): the orchestrator on top, its members under it, a place to add under each builder.
+    await dana.getByTestId("crew-column").getByRole("button", { name: "Change the crew" }).click();
+    await dana.getByTestId("crew-mode-advanced").click();
+    const map = dana.getByTestId("crew-builder");
+    await expect(map.getByTestId("build-node")).toHaveCount(4);
+    await expect(map.getByTestId("map-add").first()).toBeVisible();
+    await map.getByTestId("build-node").nth(1).click();
+    await expect(map.getByTestId("node-editor")).toContainText("Your instructions for it");
+    await expect(map.getByTestId("node-editor")).toContainText("they can't change its tools, budget or rules");
+    await shot(dana, "10-crew-map");
+    await map.getByRole("button", { name: "Cancel" }).click();
+    await dana.getByTestId("crew-column").getByRole("button", { name: "Change the crew" }).click();
+    await dana.getByTestId("crew-mode-simple").click();
+    await dana.getByTestId("crew-picker").getByRole("button", { name: "Cancel" }).click();
+
     // On a phone: a Crew tab beside Chat, Files and History, and nothing wider than the screen.
     await dana.setViewportSize({ width: 390, height: 800 });
     await dana.reload(); // the app chooses its phone layout when it loads

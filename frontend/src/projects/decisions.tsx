@@ -1,9 +1,11 @@
 import { Check, ChevronLeft, ChevronRight, CircleHelp } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 
 import type { Ask, AskAnswer } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
+
+import { ProposalContext, ProposedTeam } from "./proposal";
 
 /**
  * Decisions the AI asked the owner for.
@@ -152,6 +154,7 @@ function OwnWords({ id, value, onChange, disabled }: { id: string; value: string
 export function DecisionCard({ ask, busy, onAnswer }: { ask: Ask; busy?: boolean; onAnswer: (answer: AskAnswer) => void }) {
   const [changing, setChanging] = useState(false);
   const [other, setOther] = useState<string | null>(null);
+  const proposal = useContext(ProposalContext);
   // Once the answer is in, the card closes again.
   useEffect(() => {
     setChanging(false);
@@ -183,7 +186,15 @@ export function DecisionCard({ ask, busy, onAnswer }: { ask: Ask; busy?: boolean
         <h3 className="mt-1 break-words text-base font-semibold text-[var(--text)]">{ask.title}</h3>
         <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--text)]">{ask.question}</p>
       </div>
-      <Options ask={ask} picked={other !== null ? "other" : null} disabled={busy} onPick={(option) => onAnswer({ id: ask.id, option })} onOther={() => setOther(other === null ? "" : null)} />
+      {ask.proposal && <ProposedTeam ask={ask} />}
+      <Options
+        ask={ask}
+        picked={other !== null ? "other" : null}
+        disabled={busy}
+        // A proposed team's "Change it" opens the crew map with the team in it; what is saved there is the answer.
+        onPick={(option) => (ask.proposal && option === 1 && proposal.change && !changing ? proposal.change(ask) : onAnswer({ id: ask.id, option }))}
+        onOther={() => setOther(other === null ? "" : null)}
+      />
       {other !== null && (
         <div className="flex flex-col gap-2">
           <OwnWords id={`own-${ask.id}`} value={other} onChange={setOther} disabled={busy} />
