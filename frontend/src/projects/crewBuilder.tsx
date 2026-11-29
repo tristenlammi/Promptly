@@ -6,7 +6,7 @@ import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 import { canBe, GoodAt, ROLE_ORDER } from "./crew";
-import { AddUnder, MapFrame, MapNode, MapTree, type MapMember } from "./crewPanel";
+import { AddUnder, MapCanvas, MapNode, MapTree, type MapMember } from "./crewPanel";
 import { crewProblem, goodAtIdea, memberKey, plainModel, ROLE_WORDS, roleName, shortModel } from "./crewWords";
 import { dollarsToMicros } from "./words";
 
@@ -14,8 +14,8 @@ import { dollarsToMicros } from "./words";
  * The crew as a map you build: the orchestrator on top, the members under it,
  * and under a builder the members that report to it (at most three levels).
  *
- * One way to do each thing, the same at every level: the "+" on the line
- * under a member adds a member who reports to it (the orchestrator and
+ * One way to do each thing, the same at every level: "+ Add" in the row
+ * under a member adds a member who reports to it, in that place (the orchestrator and
  * builders have one; nobody else can lead); clicking a member opens it beside
  * the map, to change its model, its job, what it is good at and the owner's
  * own instructions, or to remove it. It saves the same list the simple form
@@ -205,7 +205,7 @@ export function CrewBuilder({
     <div data-testid="crew-builder" className="flex flex-col gap-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1 rounded-card border border-[var(--border)]">
-          <MapFrame className="p-4">
+          <MapCanvas className="h-[min(52vh,720px)] min-h-[300px]">
             {lead ? (
               <MapTree
                 label="The crew"
@@ -233,10 +233,9 @@ export function CrewBuilder({
                 <Plus className="h-3.5 w-3.5" aria-hidden /> Choose the orchestrator
               </button>
             )}
-          </MapFrame>
+          </MapCanvas>
           <p className={cn("border-t border-[var(--border)] px-3 py-2 text-xs", muted)}>
-            <Plus className="mr-1 inline h-3 w-3 align-[-2px]" aria-hidden />
-            adds a member under the one above it. The orchestrator and builders can lead others, up to {MAX_DEPTH} levels down.
+            "Add" puts a new member in that spot, reporting to the one above. The orchestrator and builders can lead others, up to {MAX_DEPTH} levels down.
           </p>
         </div>
 

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, CircleCheck, CircleSlash, Loader2, Plus, RotateCcw, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, CircleCheck, CircleSlash, Loader2, Minus, Plus, RotateCcw, Users } from "lucide-react";
 import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Agent, CrewMember, Job, Role } from "@/api/projects";
@@ -166,19 +166,15 @@ export function MapNode({
  * line down, a bar across exactly from its first report to its last, and a
  * line into each. Nothing wraps, so a member is always under the one it
  * reports to (a wide crew scrolls sideways inside ``MapFrame``).
- * ``add`` sits on the line under the member: the "+" that adds a report.
+ * ``add`` is the last place in the row under the member: the "+ Add" that
+ * puts another member there, beside the ones already under it.
  */
 export function MapTree({ lead, children, add, testId = "crew-map", label }: { lead: ReactNode; children?: ReactNode; add?: ReactNode; testId?: string; label: string }) {
-  const kids = Children.toArray(children);
+  // The "+" is the last place in the row: it sits exactly where the member it adds will appear.
+  const kids = [...Children.toArray(children), ...(add ? [<div key="add">{add}</div>] : [])];
   return (
     <div data-testid={testId} role="group" aria-label={label} className="flex flex-col items-center">
       {lead}
-      {add && (
-        <>
-          <Line />
-          {add}
-        </>
-      )}
       {kids.length > 0 && (
         <>
           <Line />
@@ -204,6 +200,85 @@ export function MapFrame({ children, className }: { children: ReactNode; classNa
   return (
     <div className={cn("min-w-0 overflow-x-auto [--map-line:color-mix(in_srgb,var(--text-muted)_45%,transparent)]", className)}>
       <div className="mx-auto w-max">{children}</div>
+    </div>
+  );
+}
+
+const ZOOM_MIN = 0.4;
+const ZOOM_MAX = 1.25;
+
+/**
+ * The map's canvas in the crew builder: a tall space the whole tree is fitted
+ * into, however big the crew. It starts (and stays, as members are added)
+ * zoomed so everything shows; the buttons zoom in and out or fit it again,
+ * and the map can be dragged around when it is bigger than the space.
+ */
+export function MapCanvas({ children, className }: { children: ReactNode; className?: string }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number; fw: number; fh: number } | null>(null);
+  // null: fitted to the space. A number: the zoom the owner chose.
+  const [chosen, setChosen] = useState<number | null>(null);
+  useEffect(() => {
+    const f = frame.current;
+    const i = inner.current;
+    if (!f || !i || typeof ResizeObserver === "undefined") return;
+    // offsetWidth is the tree's own size, whatever the zoom (a transform doesn't change it).
+    const measure = () => setSize({ w: i.offsetWidth, h: i.offsetHeight, fw: f.clientWidth, fh: f.clientHeight });
+    const ro = new ResizeObserver(measure);
+    ro.observe(f);
+    ro.observe(i);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  const fit = size && size.w > 0 && size.h > 0 ? Math.max(ZOOM_MIN, Math.min(1, size.fw / size.w, size.fh / size.h)) : 1;
+  const zoom = chosen ?? fit;
+  const step = (by: number) => setChosen(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round((zoom + by) * 20) / 20)));
+  // Dragging the background moves the map (a press on a member or a button is that control's own).
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const btn = cn("inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-medium hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757] disabled:opacity-40", muted);
+  return (
+    <div className={cn("relative [--map-line:color-mix(in_srgb,var(--text-muted)_45%,transparent)]", className)}>
+      <div
+        ref={frame}
+        data-testid="map-canvas"
+        className="h-full w-full cursor-grab overflow-auto active:cursor-grabbing"
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+          const f = e.currentTarget;
+          drag.current = { x: e.clientX, y: e.clientY, left: f.scrollLeft, top: f.scrollTop };
+          f.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          e.currentTarget.scrollLeft = d.left - (e.clientX - d.x);
+          e.currentTarget.scrollTop = d.top - (e.clientY - d.y);
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      >
+        {/* The box takes the zoomed size, so the scrollbars are true; the tree inside is scaled from its top left. */}
+        <div className="mx-auto" style={size ? { width: size.w * zoom, height: size.h * zoom } : undefined}>
+          <div ref={inner} className="w-max p-6" style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}>
+            {children}
+          </div>
+        </div>
+      </div>
+      <div className="absolute bottom-2 right-2 flex items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5 shadow-sm">
+        <button type="button" className={btn} onClick={() => step(-0.1)} disabled={zoom <= ZOOM_MIN} aria-label="Zoom out" title="Zoom out">
+          <Minus className="h-3.5 w-3.5" aria-hidden />
+        </button>
+        <span className={cn("w-10 text-center text-xs tabular-nums", muted)} aria-live="polite">
+          {Math.round(zoom * 100)}%
+        </span>
+        <button type="button" className={btn} onClick={() => step(0.1)} disabled={zoom >= ZOOM_MAX} aria-label="Zoom in" title="Zoom in">
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+        </button>
+        <button type="button" className={btn} onClick={() => setChosen(null)} disabled={chosen === null} data-testid="map-fit" title="Show the whole crew">
+          Fit
+        </button>
+      </div>
     </div>
   );
 }
@@ -499,7 +574,7 @@ export function CrewPanel({
 
 // ------------------------------------------------------------------ building the crew on the map
 
-/** The "+" on the line under a member: adds a member who reports to it. */
+/** "+ Add" in the row under a member: adds a member who reports to it, in that place. */
 export function AddUnder({ onClick, label, disabled }: { onClick: () => void; label: string; disabled?: boolean }) {
   return (
     <button
@@ -510,11 +585,11 @@ export function AddUnder({ onClick, label, disabled }: { onClick: () => void; la
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--map-line)] bg-[var(--surface)] hover:border-[#D97757] hover:bg-[#D97757] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--map-line)] disabled:hover:bg-[var(--surface)] disabled:hover:text-[var(--text-muted)]",
+        "inline-flex h-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-card border border-dashed border-[var(--map-line)] px-3 text-xs font-medium hover:border-[#D97757] hover:text-[#D97757] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--map-line)] disabled:hover:text-[var(--text-muted)]",
         muted
       )}
     >
-      <Plus className="h-3.5 w-3.5" aria-hidden />
+      <Plus className="h-3.5 w-3.5" aria-hidden /> Add
     </button>
   );
 }

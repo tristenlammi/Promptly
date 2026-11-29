@@ -1128,7 +1128,7 @@ function Inside({
         onClose={() => !saveCrew.isPending && setPicking(false)}
         title={hasCrew ? "This project's crew" : "Set up a crew"}
         description="Which models work on this project, and what each one does."
-        widthClass={crewMap ? "max-w-6xl" : "max-w-3xl"}
+        widthClass={crewMap ? "max-w-[min(96vw,1700px)]" : "max-w-3xl"}
       >
         {crew.data ? (
           <CrewSetup
