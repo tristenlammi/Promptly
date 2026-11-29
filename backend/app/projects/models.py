@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at`` and ``0498_proj_job_replaces``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach``, ``0497_proj_good_at``, ``0498_proj_job_replaces`` and ``0499_proj_crew_tree``).
 
 Not kept on the server, ever: file contents as such, or a runner's credential
 (only its hash). A folder is an opaque id the computer chose, plus the label
@@ -262,6 +262,12 @@ class ProjCrew(_Owned, Base):
     note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     # What the owner says this model is good at (0497), e.g. "creative writing, page copy". Shown to the orchestrator.
     good_at: Mapped[str] = mapped_column(String(120), nullable=False, default="", server_default="")
+    # The member this one reports to (0499). None: the orchestrator. At most three levels below it.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_crew.id", ondelete="CASCADE"), nullable=True)
+    # The owner's own instructions for this member, added to its role's fixed prompt. Words: they change no permission.
+    prompt: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # An optional cap on what this member's branch may spend, inside the project's budget.
+    budget_micros: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class ProjModelCheck(UUIDPKMixin, CreatedAtMixin, Base):
@@ -338,5 +344,7 @@ class ProjAgent(_Owned, Base):
     model_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     now: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
     handover_from: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    # The crew member it was started as (0499).
+    member_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proj_crew.id", ondelete="SET NULL"), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

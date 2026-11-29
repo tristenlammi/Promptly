@@ -133,7 +133,8 @@ async def get_crew(project_id: str, user: User = Depends(require_projects_user),
     members = []
     for r in rows:
         j = await crewrules.judge(db, user, r.provider_id, r.model_id, r.role)
-        members.append({"role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id, "note": r.note, "good_at": r.good_at, **_judged_out(j)})
+        members.append({"role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id, "note": r.note, "good_at": r.good_at,
+                        "key": str(r.id), "parent": str(r.parent_id) if r.parent_id else None, "prompt": r.prompt, "budget_micros": r.budget_micros, **_judged_out(j)})  # fmt: skip
     models = []
     for m in await list_available_models_for(user, db):
         tool_role = await crewrules.judge(db, user, m.provider_id, m.model_id, "builder")
@@ -172,11 +173,19 @@ class Member(BaseModel):
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
     # What the owner says this model is good at ("creative writing, page copy"). Kept apart from its role.
     good_at: str = Field(default="", max_length=crewrules.GOOD_AT_CHARS)
+    # The tree: this member's own key (any short text the page chose), and the key of the member it reports to (None: the orchestrator).
+    key: str | None = Field(default=None, max_length=64)
+    parent: str | None = Field(default=None, max_length=64)
+    # The owner's own instructions for this member: added to its role's prompt; they never change what it may do.
+    prompt: str = Field(default="", max_length=crewrules.PROMPT_CHARS + 200)
+    # An optional cap on what this member's branch may spend, inside the project's budget.
+    budget_micros: int | None = Field(default=None, ge=0, le=10_000_000_000)
 
 
 class CrewIn(BaseModel):
-    # An empty list takes the crew away: the project goes back to one agent.
-    members: list[Member] = Field(max_length=16)
+    # An empty list takes the crew away: the project goes back to one agent. (Longer than a crew may be, so the
+    # limit is said in plain words below rather than refused by the schema.)
+    members: list[Member] = Field(max_length=64)
 
 
 @router.put("/{project_id}/crew")
@@ -204,6 +213,11 @@ async def put_crew(project_id: str, body: CrewIn, user: User = Depends(require_p
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"The {m.role} has a fallback but no model of its own. Choose its model first.")
     if body.members and ("orchestrator", False) not in seen:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A crew needs an orchestrator. Give one model that role.")
+    problem = crewrules.tree_problem(
+        [{"key": m.key or f"#{i}", "parent": m.parent, "role": m.role, "fallback": m.fallback, "name": m.model_id[:80]} for i, m in enumerate(body.members)]
+    )
+    if problem:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, problem)
     if body.members and ("builder", False) not in seen:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A crew needs a builder: the orchestrator doesn't change files itself. Give one model that role.")
     busy = (
@@ -224,11 +238,19 @@ async def put_crew(project_id: str, body: CrewIn, user: User = Depends(require_p
     for row in await crewrules.members(db, project.id):
         await db.delete(row)
     await db.flush()
-    for m in body.members:
-        db.add(ProjCrew(user_id=user.id, project_id=project.id, role=m.role, rank=1 if m.fallback else 0, provider_id=m.provider_id, model_id=m.model_id,
-                       note=crewrules.clean_words(m.note, MAX_NOTE_CHARS), good_at=crewrules.clean_words(m.good_at, crewrules.GOOD_AT_CHARS)))  # fmt: skip
+    made: dict[str, ProjCrew] = {}
+    for i, m in enumerate(body.members):
+        row = ProjCrew(user_id=user.id, project_id=project.id, role=m.role, rank=1 if m.fallback else 0, provider_id=m.provider_id, model_id=m.model_id,
+                       note=crewrules.clean_words(m.note, MAX_NOTE_CHARS), good_at=crewrules.clean_words(m.good_at, crewrules.GOOD_AT_CHARS),
+                       prompt=crewrules.clean_prompt(m.prompt), budget_micros=m.budget_micros)  # fmt: skip
+        db.add(row)
+        made[m.key or f"#{i}"] = row
         if m.role == "orchestrator" and not m.fallback:
             project.orchestrator_provider_id, project.orchestrator_model_id = m.provider_id, m.model_id
+    await db.flush()
+    for i, m in enumerate(body.members):
+        if m.parent:
+            made[m.key or f"#{i}"].parent_id = made[m.parent].id
     await db.commit()
     return await get_crew(project_id, user, db)
 

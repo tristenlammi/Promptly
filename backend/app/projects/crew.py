@@ -51,7 +51,7 @@ from sqlalchemy.exc import IntegrityError
 from app.background import spawn
 
 from . import asks, attach, checks, crewrules, engine, events, memory, scrub, stuck, tools
-from .models import AGENT_ENDED, JOB_ENDED, ProjAgent, ProjDecision, ProjJob, ProjProject, ProjStep, ProjTurn
+from .models import AGENT_ENDED, JOB_ENDED, ProjAgent, ProjCrew, ProjDecision, ProjJob, ProjProject, ProjStep, ProjTurn
 
 logger = logging.getLogger("promptly.projects.crew")
 
@@ -204,6 +204,8 @@ def agent_out(a: ProjAgent) -> dict[str, Any]:
         "cost_micros": a.cost_micros,
         "model_calls": a.model_calls,
         "handover_from": str(a.handover_from) if a.handover_from else None,
+        # The crew member it was started as (the map lights that node).
+        "member": str(a.member_id) if a.member_id else None,
         "running": agent_run(a.id) is not None,
         "started_at": _iso(a.started_at),
         "ended_at": _iso(a.ended_at),
@@ -416,8 +418,10 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
         chosen = next(((r, judged[r.id]) for r in crewrules.of_role(rows, "orchestrator") if judged[r.id].ok), None)
         if chosen is None:
             raise engine._Fail(judged[crewrules.pick(rows, "orchestrator").id].why + " Change the crew in the project's settings, then press Continue.")
-        table = "\n".join(crew_line(r.role, r.rank, r.model_id, judged[r.id], r.note, r.good_at) for r in rows if r.role != "orchestrator")
+        # The orchestrator hands jobs to the members that report to it (a member under a head is that head's to use).
+        table = "\n".join(crew_line(r.role, r.rank, r.model_id, judged[r.id], r.note, r.good_at) for r in rows if r.role != "orchestrator" and r.parent_id is None)
     row, j = chosen
+    lead_words = crewrules.instructions_block(row.prompt)
     if (ctx.turn.provider_id, ctx.turn.model_id) != (row.provider_id, row.model_id):
         ctx.turn.provider_id, ctx.turn.model_id = row.provider_id, row.model_id
         await engine._set_turn(run, provider_id=row.provider_id, model_id=row.model_id)
@@ -446,6 +450,7 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
                 b
                 for b in (
                     ORCHESTRATOR_PROMPT,
+                    lead_words,
                     f"The project is called {project_name!r}. {check}",
                     where,
                     docker,
@@ -832,7 +837,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
             # Named by the orchestrator (from the crew's table only), or else
             # the one with the fewest jobs of this request so far; the role's
             # fallback only when no other may be used.
-            mine = crewrules.of_role(rows, role)
+            mine = [r for r in crewrules.of_role(rows, role) if r.parent_id is None]
             wanted = str(spec.get("model") or "").strip()
             # The orchestrator's few words on which strength the job needs. They only ever
             # order the owner's own members of this role: they never add one.
@@ -877,7 +882,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
             db.add(job)
             await db.flush()
             agent = ProjAgent(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, job_id=job.id, role=role, provider_id=member.provider_id, model_id=member.model_id,
-                              brief=brief, state="waiting", direct=role != "builder" or alone, now="Waiting to start")  # fmt: skip
+                              brief=brief, state="waiting", direct=role != "builder" or alone, now="Waiting to start", member_id=member.id)  # fmt: skip
             db.add(agent)
             made.append((job, agent))
         await db.commit()
@@ -1368,6 +1373,8 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
         from .models import ProjRunner
 
         computer = await db.scalar(select(ProjRunner.name).where(ProjRunner.id == project.runner_id))
+        # The owner's own instructions for the member it was started as (words only: nothing they say changes what it may do).
+        own_words = crewrules.instructions_block(await db.scalar(select(ProjCrew.prompt).where(ProjCrew.id == agent.member_id)) if agent.member_id else None)
         db.expunge_all()
     run.runner_id, run.folder_id = project.runner_id, project.folder_id
     run.docker = bool(project.uses_docker)
@@ -1396,9 +1403,11 @@ async def _open(crew: Crew, run: engine.Run) -> _ACtx | None:
                 check = "When you finish, Promptly will run this job's check itself: " + "; then ".join(commands)
             head = BUILDER_PROMPT.format(where=where) + _AGENT_COMMON + f"\n\nThe project is called {named!r}. The files that are yours to change: {files}. {check}"
         elif agent.role == "adviser":
-            return ADVISER_PROMPT
+            return "\n\n".join(b for b in (ADVISER_PROMPT, own_words) if b)
         else:
             head = ROLE_PROMPTS[agent.role] + _AGENT_COMMON + f"\n\nThe project is called {named!r}."
+        if own_words:
+            head += "\n\n" + own_words
         docker = memory.docker_block(run.docker, copy=not agent.direct) if agent.role == "builder" else ""
         return "\n\n".join([b for b in (head, ctx.where, docker, memory.rules_block(rules), memory.decisions_block(decisions)) if b])
 
