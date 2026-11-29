@@ -230,3 +230,34 @@ export function timelineWords(job: Job): string {
     .map((t) => `${new Date(t.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} ${jobStateWord(t.state)}`)
     .join(" → ");
 }
+
+// ------------------------------------------------------------------ what a member is good at
+
+/** The longest "Good at" the server keeps. */
+export const GOOD_AT_MAX = 120;
+
+/** Starting ideas for well-known model families: shown as a hint and a one-click fill, never saved unless the owner takes one. */
+const GOOD_AT_IDEAS: { match: RegExp; words: string }[] = [
+  { match: /gemini|gemma/, words: "creative writing, long documents" },
+  { match: /claude|anthropic|sonnet|opus|haiku/, words: "tricky bugs, UI and front end" },
+  { match: /deepseek/, words: "backend code, cheap bulk work" },
+  { match: /\bgpt|openai|\bo[134]\b|\bo[134]-/, words: "planning, general code" },
+  { match: /qwen/, words: "general code, cheap bulk work" },
+  { match: /kimi|moonshot/, words: "long tasks, general code" },
+  { match: /grok|x-ai|xai/, words: "quick answers, research" },
+  { match: /mistral|codestral|devstral/, words: "quick edits, small tasks" },
+  { match: /llama/, words: "simple tasks, cheap bulk work" },
+];
+
+/** A starting idea for what a model is good at, from its id and name. null: no idea for this one. */
+export function goodAtIdea(modelId: string, name = ""): string | null {
+  const said = `${modelId} ${name}`.toLowerCase();
+  return GOOD_AT_IDEAS.find((i) => i.match.test(said))?.words ?? null;
+}
+
+/** "→ gemini-3-pro · creative writing": where a job went and why. null: nothing chose it but the spreading. */
+export function jobRouteWords(job: Pick<Job, "pick_why">, agent: Pick<Agent, "model"> | null): string | null {
+  const why = (job.pick_why ?? "").trim();
+  if (!why || !agent) return null;
+  return `→ ${shortModel(agent.model.model_id)} · ${why}`;
+}

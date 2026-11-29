@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Agent, CrewInfo, CrewMember, CrewModel, Job, Judged, Step, SummaryJob } from "@/api/projects";
 
 import { AgentCard, AgentView, CostByModel, CrewColumn, CrewPicker, CrewPrompt, draftFrom, JobLines, membersFrom, ModelChip, SummaryJobs } from "./crew";
-import { agentNow, agentOf, costRows, crewLine, crewProblem, jobEvidence, jobStateWord, modelColour, scoreWords, shortModel, toolsWords } from "./crewWords";
+import { agentNow, agentOf, costRows, crewLine, crewProblem, goodAtIdea, jobEvidence, jobRouteWords, jobStateWord, modelColour, scoreWords, shortModel, toolsWords } from "./crewWords";
 import { EMPTY, NO_AGENT, reduce, reduceAgent } from "./stream";
 import { SummaryCard } from "./work";
 import { activity, headline, tally } from "./workWords";
@@ -83,9 +83,9 @@ const INFO: CrewInfo = {
     model("old/no-tools", "Old Model", { tools: "no", roles: { builder: judged({ ok: false, why: "Old Model can't use tools, so it can't be the builder. It can still be an adviser, which only reads and writes words.", code: "no_tools", tools: "no" }), adviser: judged({ tools: "no" }) } }),
   ],
   suggestion: [
-    { role: "orchestrator", fallback: false, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "" },
-    { role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", note: "" },
-    { role: "builder", fallback: true, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "" },
+    { role: "orchestrator", fallback: false, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "", good_at: "" },
+    { role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", note: "", good_at: "" },
+    { role: "builder", fallback: true, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "", good_at: "" },
   ],
   scores: [{ provider_id: "p", model_id: "deepseek/deepseek-chat", role: "builder", enough: true, need: 10, jobs: 12, clean: 9, clean_share: 0.75 }],
   max_at_once: 4,
@@ -160,7 +160,7 @@ describe("choosing the crew", () => {
     expect(d.fallbacks).toEqual({ builder: "p|anthropic/claude-sonnet" });
     expect(membersFrom(d)).toEqual(INFO.suggestion);
     // A fallback for a role nobody has is dropped rather than sent.
-    expect(membersFrom({ roles: { "p|x": ["orchestrator"] }, notes: {}, fallbacks: { scout: "p|x" } })).toHaveLength(1);
+    expect(membersFrom({ roles: { "p|x": ["orchestrator"] }, notes: {}, goodAt: {}, fallbacks: { scout: "p|x" } })).toHaveLength(1);
   });
 
   it("says in plain words what a crew still needs", () => {
@@ -371,5 +371,38 @@ describe("an agent's page", () => {
     const text = words(view({ agent: agent({ state: "failed", running: false, reason: "x isn't using its tools." }), job: job({ state: "failed", reason: "x isn't using its tools." }) }));
     expect(text).toMatch(/Hand to another model/);
     expect(words(view({ agent: agent({ state: "failed", running: false }), job: job({ state: "failed" }), models: [] }))).not.toMatch(/Hand to another model/);
+  });
+});
+
+describe("what each member is good at", () => {
+  it("offers a starting idea for well-known model families, and none for the rest", () => {
+    expect(goodAtIdea("google/gemini-3-pro")).toBe("creative writing, long documents");
+    expect(goodAtIdea("anthropic/claude-sonnet-4.5")).toBe("tricky bugs, UI and front end");
+    expect(goodAtIdea("deepseek/deepseek-chat")).toBe("backend code, cheap bulk work");
+    expect(goodAtIdea("openai/gpt-5")).toBe("planning, general code");
+    expect(goodAtIdea("some/house-model", "House Model")).toBeNull();
+  });
+
+  it("a job says where it went and why, only when something chose it", () => {
+    expect(jobRouteWords(job({ pick_why: "creative writing" }), agent({ model: { provider_id: "p", model_id: "google/gemini-3-pro" } }))).toBe("→ gemini-3-pro · creative writing");
+    expect(jobRouteWords(job({ pick_why: null }), agent())).toBeNull();
+    expect(jobRouteWords(job({ pick_why: "x" }), null)).toBeNull();
+    const text = words(<JobLines jobs={[job({ pick_why: "creative writing" })]} agents={[agent({ model: { provider_id: "p", model_id: "google/gemini-3-pro" } })]} onOpen={noop} />);
+    expect(text).toMatch(/Add the login form → gemini-3-pro · creative writing Working\./);
+    expect(draw(<JobLines jobs={[job()]} agents={[agent()]} />)).not.toContain("job-route");
+  });
+
+  it("is kept per model in the draft and sent with every role of that model", () => {
+    const info: CrewInfo = { ...INFO, has_crew: true, members: INFO.suggestion.map((m) => ({ ...m, good_at: m.model_id.includes("claude") ? "tricky bugs" : "" })), suggestion: [] };
+    const d = draftFrom(info.members);
+    expect(d.goodAt).toEqual({ "p|anthropic/claude-sonnet": "tricky bugs" });
+    expect(membersFrom(d).filter((m) => m.model_id.includes("claude")).map((m) => m.good_at)).toEqual(["tricky bugs", "tricky bugs"]);
+    expect(membersFrom({ ...d, goodAt: { "p|anthropic/claude-sonnet": `  ${"a".repeat(200)} ` } })[0].good_at).toHaveLength(120);
+    const html = draw(<CrewPicker info={info} busy={false} error={null} onSave={noop} onCancel={noop} />);
+    expect(html).toContain('value="tricky bugs"');
+    // DeepSeek has no words yet: its family's idea is a hint and a button, not a value.
+    expect(html).toContain('placeholder="For example: backend code, cheap bulk work"');
+    expect(html).not.toContain('value="backend code, cheap bulk work"');
+    expect(words(<CrewPicker info={info} busy={false} error={null} onSave={noop} onCancel={noop} />)).toMatch(/Use “backend code, cheap bulk work”/);
   });
 });

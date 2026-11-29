@@ -289,6 +289,8 @@ export interface Job {
   check_command: string | null;
   state: JobState;
   reason: string | null;
+  /** Why it went to the model it did: the orchestrator's few words, or the strengths that matched. */
+  pick_why?: string | null;
   check: JobCheck | null;
   check_rounds: number;
   sent_back: number;
@@ -380,6 +382,8 @@ export interface CrewMember {
   model_id: string;
   /** The owner's own note about this model. The orchestrator is shown it. */
   note: string;
+  /** What the owner says this model is good at ("creative writing, page copy"). Apart from its role; on the orchestrator's team sheet. */
+  good_at?: string;
 }
 
 /** A model this person could put in a crew, with what it can be and why not. */

@@ -13,8 +13,11 @@ import {
   costRows,
   costWords,
   crewProblem,
+  GOOD_AT_MAX,
+  goodAtIdea,
   jobEnded,
   jobEvidence,
+  jobRouteWords,
   jobStateWord,
   jobTone,
   memberKey,
@@ -94,6 +97,7 @@ export function JobLines({ jobs, agents, onOpen }: { jobs: Job[]; agents: Agent[
       <ul className="divide-y divide-[var(--border)]">
         {jobs.map((j) => {
           const a = agentOf(j, agents);
+          const route = jobRouteWords(j, a);
           return (
             <li key={j.id}>
               <button
@@ -112,6 +116,11 @@ export function JobLines({ jobs, agents, onOpen }: { jobs: Job[]; agents: Agent[
                   {a && onOpen && <ChevronRight className={cn("ml-auto h-3.5 w-3.5 shrink-0", muted)} aria-hidden />}
                 </span>
                 <span className="break-words text-sm font-medium text-[var(--text)]">{j.title}</span>
+                {route && (
+                  <span data-testid="job-route" title="Why it went to this model" className="break-words text-xs text-[#D97757]">
+                    {route}
+                  </span>
+                )}
                 <span className={cn("break-words text-xs", j.state === "failed" ? "text-[var(--danger)]" : muted)}>{jobEvidence(j)}</span>
               </button>
               <details data-testid="job-brief" className="px-3 pb-2.5">
@@ -276,17 +285,20 @@ export interface CrewDraft {
   /** model key → the roles it has. */
   roles: Record<string, Role[]>;
   notes: Record<string, string>;
+  /** model key → what the owner says it is good at. Only what they typed or accepted: a suggestion is never put here by itself. */
+  goodAt: Record<string, string>;
   /** role → the model key that takes over when one of that role's models can't go on. */
   fallbacks: Partial<Record<Role, string>>;
 }
 
 export function draftFrom(members: CrewMember[]): CrewDraft {
-  const d: CrewDraft = { roles: {}, notes: {}, fallbacks: {} };
+  const d: CrewDraft = { roles: {}, notes: {}, goodAt: {}, fallbacks: {} };
   for (const m of members) {
     const k = memberKey(m);
     if (m.fallback) d.fallbacks[m.role] = k;
     else d.roles[k] = [...(d.roles[k] ?? []), m.role];
     if (m.note) d.notes[k] = m.note;
+    if (m.good_at) d.goodAt[k] = m.good_at;
   }
   return d;
 }
@@ -296,10 +308,11 @@ export function membersFrom(d: CrewDraft): CrewMember[] {
     const [provider_id, ...rest] = k.split("|");
     return { provider_id, model_id: rest.join("|") };
   };
+  const words = (k: string) => ({ note: (d.notes[k] ?? "").trim(), good_at: (d.goodAt[k] ?? "").replace(/\s+/g, " ").trim().slice(0, GOOD_AT_MAX) });
   const out: CrewMember[] = [];
-  for (const [k, roles] of Object.entries(d.roles)) for (const role of roles) out.push({ role, fallback: false, ...split(k), note: (d.notes[k] ?? "").trim() });
+  for (const [k, roles] of Object.entries(d.roles)) for (const role of roles) out.push({ role, fallback: false, ...split(k), ...words(k) });
   for (const [role, k] of Object.entries(d.fallbacks)) {
-    if (k && out.some((m) => m.role === role && !m.fallback)) out.push({ role: role as Role, fallback: true, ...split(k), note: (d.notes[k] ?? "").trim() });
+    if (k && out.some((m) => m.role === role && !m.fallback)) out.push({ role: role as Role, fallback: true, ...split(k), ...words(k) });
   }
   return out;
 }
@@ -309,6 +322,36 @@ const ROLE_ORDER: Role[] = ["orchestrator", "builder", "scout", "reviewer", "adv
 function canBe(m: CrewModel, role: Role): { ok: boolean; why: string | null } {
   const j = role === "adviser" ? m.roles.adviser : m.roles.builder;
   return { ok: j.ok, why: j.why };
+}
+
+/** What a model is good at, in the owner's words. A starting idea for its family is shown as a hint and can be taken with one
+ *  click; it is only ever saved when the owner takes it (or types their own) and then presses the crew's save button. */
+export function GoodAt({ id, idea, value, onChange }: { id: string; idea: string | null; value: string; onChange: (v: string) => void }) {
+  return (
+    <div data-testid="crew-good-at">
+      <label htmlFor={`good-at-${id}`} className="mb-1 block text-xs font-medium text-[var(--text)]">
+        Good at <span className={cn("font-normal", muted)}>(the orchestrator sends it the jobs that fit, whatever its role)</span>
+      </label>
+      <input
+        id={`good-at-${id}`}
+        value={value}
+        maxLength={GOOD_AT_MAX}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={idea ? `For example: ${idea}` : "For example: creative writing, page copy"}
+        className={field}
+      />
+      {idea && value.trim() === "" && (
+        <button
+          type="button"
+          data-testid="good-at-idea"
+          onClick={() => onChange(idea)}
+          className="mt-1 min-h-[32px] rounded-full border border-[#D97757]/50 px-3 text-xs font-medium text-[#D97757] hover:bg-[#D97757]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97757]"
+        >
+          Use “{idea}”
+        </button>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -408,6 +451,7 @@ export function CrewPicker({
                 })}
               </div>
               {!m.roles.builder.ok && m.roles.adviser.ok && <p className={cn("text-xs", muted)}>{m.roles.builder.why}</p>}
+              {mine.length > 0 && <GoodAt id={k} idea={goodAtIdea(m.model_id, m.name)} value={draft.goodAt[k] ?? ""} onChange={(v) => setDraft((d) => ({ ...d, goodAt: { ...d.goodAt, [k]: v } }))} />}
               {mine.length > 0 && (
                 <div>
                   <label htmlFor={`note-${k}`} className="mb-1 block text-xs font-medium text-[var(--text)]">
