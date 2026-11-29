@@ -311,7 +311,7 @@ class ProposeCrew(_ProjectTool):
     name = "propose_crew"
     description = (
         "Propose a team (a crew) for this project to its owner, when the work would go better with one than with the setup the project has. "
-        "Call it with no members first: it answers with the table of models the owner may use (id, price, context size, what each can be). "
+        "Call it with no members first: it answers with the table of models the owner may use (id, price, context size, what each can be, and what the owner uses it for where they have said). "
         "Then call it with members: a tree with one orchestrator on top, each member with a short name of its own (\"UI builder\"), a role (builder, scout, reviewer, adviser), "
         "a model id from that table and nothing else, a few words on what to use it for, and instructions for it. Each member is one agent that does one job at a time: "
         "for work that should go on side by side, propose several members (the same model may be used for any number of them). "

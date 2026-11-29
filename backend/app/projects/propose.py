@@ -9,7 +9,8 @@ seats. What this file keeps, by code:
 * **Only the owner's models.** Called with no members the tool answers
   with the table of models this owner may use (name, id, price, context
   size, whether it uses tools and sees pictures, and what the owner already
-  uses it for in this project's crew). A member that names any other model
+  uses it for: in this project's crew, or else in their other projects'
+  crews and saved teams). A member that names any other model
   is refused, by name.
 * **Checked exactly like a save.** The same shape rules
   (``crewrules.shape_problem``: one orchestrator, a builder, at most 16
@@ -36,7 +37,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from . import asks, crewrules, scrub
-from .models import ROLES, ProjAsk, ProjProject
+from .models import ROLES, ProjAsk, ProjCrew, ProjCrewTemplate, ProjProject
 
 TITLE = "The team for this project"
 OPTIONS = [
@@ -52,8 +53,10 @@ NAME_CHARS = 80
 
 async def table(db: Any, user: Any, project_id: Any = None) -> list[dict[str, Any]]:
     """The models this owner may put in a crew, as the proposing agent is
-    shown them. With ``project_id``: what the owner says they use each for,
-    from the crew this project has (their own words; costs nothing to add)."""
+    shown them. With ``project_id``: what the owner says they use each for
+    (their own words; costs nothing to add): from the crew this project has,
+    or, for a model they have said nothing about here, from their other
+    projects' crews and their saved teams."""
     from app.models_config.router import list_available_models_for
 
     from . import engine
@@ -64,6 +67,15 @@ async def table(db: Any, user: Any, project_id: Any = None) -> list[dict[str, An
             words = " ".join((r.good_at or "").split())
             if words and words not in uses.setdefault((str(r.provider_id), r.model_id), []):
                 uses[(str(r.provider_id), r.model_id)].append(words)
+        # Said elsewhere by the same owner: only for a model with no words in this project.
+        here = {k for k, v in uses.items() if v}
+        other = (await db.execute(select(ProjCrew.provider_id, ProjCrew.model_id, ProjCrew.good_at).where(ProjCrew.user_id == user.id, ProjCrew.project_id != project_id, ProjCrew.good_at != "").limit(400))).all()
+        saved = (await db.execute(select(ProjCrewTemplate.members).where(ProjCrewTemplate.user_id == user.id).limit(MAX_TEMPLATES))).scalars().all()
+        said = [(str(p), str(m), g) for p, m, g in other] + [(str(x.get("provider_id")), str(x.get("model_id")), x.get("good_at")) for t in saved for x in (t or []) if isinstance(x, dict)]
+        for provider_id, model_id, good_at in said:
+            words = " ".join(str(good_at or "").split())
+            if words and (provider_id, model_id) not in here and words not in uses.setdefault((provider_id, model_id), []):
+                uses[(provider_id, model_id)].append(words)
     out = []
     for m in (await list_available_models_for(user, db))[:MAX_TABLE]:
         j = await crewrules.judge(db, user, m.provider_id, m.model_id, "builder")

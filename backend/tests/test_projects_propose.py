@@ -170,12 +170,16 @@ async def test_a_proposed_team_carries_names_and_may_use_one_model_for_several_m
     pid = str(provider.id)
     own = [{"role": "orchestrator", "provider_id": pid, "model_id": LEAD}, {"role": "builder", "provider_id": pid, "model_id": A, "good_at": "backend code"}]
     assert (await client.put(f"{P}/{proj['id']}/crew", headers=hdr(user), json={"members": own})).status_code == 200
+    # (A saved team of the owner's says what they use two models for: it counts only where this project says nothing.)
+    kept = [{"role": "orchestrator", "provider_id": pid, "model_id": LEAD, "good_at": "planning"}, {"role": "builder", "provider_id": pid, "model_id": A, "good_at": "said elsewhere"}]
+    assert (await client.post(f"{P}/{proj['id']}/crew/template", headers=hdr(user), json={"name": "Other team", "members": kept})).status_code == 201
     turn = await _ask(client, user, thread)
     await _settled(client, user, turn["id"], statuses=("paused",))
     said = _results(model, LEAD)
     # The table says what the owner already uses a model for here (their own words), where they said.
     table = {m["id"]: m for m in said[0]["data"]["models"]}
     assert table[A]["the_owner_uses_it_for"] == "backend code" and "the_owner_uses_it_for" not in table[B]
+    assert table[LEAD]["the_owner_uses_it_for"] == "planning"
     # Two members with one name are refused like a save would; the same model three times is fine.
     assert said[1]["ok"] is False and "both called" in said[1]["error"]
     assert said[2]["ok"] is True and said[2]["data"]["proposed"] == 4
