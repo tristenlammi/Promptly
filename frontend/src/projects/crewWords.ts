@@ -31,7 +31,7 @@ export function plainModel(name: string): string {
 
 export const ROLE_WORDS: Record<Role, { name: string; does: string }> = {
   orchestrator: { name: "Orchestrator", does: "Talks to you, plans the work and hands it out. Reads the folder but never changes it." },
-  builder: { name: "Builder", does: "Changes files and runs commands, in its own copy of the project. Several can work at once." },
+  builder: { name: "Builder", does: "Changes files and runs commands, in its own copy of the project. Each builder does one job at a time: add more to have more done at once." },
   scout: { name: "Scout", does: "Reads the code and reports back. Changes nothing." },
   reviewer: { name: "Reviewer", does: "Optional. Reads each job after it lands and says whether it looks right." },
   adviser: { name: "Adviser", does: "Optional. Is given files to read and answers in words. For models that can't use tools." },
@@ -176,6 +176,47 @@ export function scoreFor(scores: Score[], providerId: string, modelId: string): 
 
 export const memberKey = (m: Pick<CrewMember, "provider_id" | "model_id">) => `${m.provider_id}|${m.model_id}`;
 
+// ------------------------------------------------------------------ a member is one named agent
+
+/** The longest name a member can have, and the most members a crew can have (the server's own limits). */
+export const NAME_MAX = 40;
+export const CREW_MAX = 16;
+/** The most members of one kind on one model the simple setup offers. */
+export const SEATS_MAX = 8;
+
+const tidy = (name: string | undefined) => (name ?? "").replace(/\s+/g, " ").trim();
+
+/** The first name of this kind nobody has: "Builder 1", "Builder 2"; the one orchestrator is "Orchestrator", a fallback "Builder fallback". */
+export function nextName(taken: Iterable<string>, role: Role, fallback = false): string {
+  const have = new Set([...taken].map((t) => tidy(t).toLowerCase()));
+  const base = fallback ? `${roleName(role)} fallback` : roleName(role);
+  let n = fallback || role === "orchestrator" ? 0 : 1;
+  let name = n === 0 ? base : `${base} ${n}`;
+  while (have.has(name.toLowerCase())) {
+    n = Math.max(n, 1) + 1;
+    name = `${base} ${n}`;
+  }
+  return name;
+}
+
+/** Every member with a name: its own, or for a blank one the next free name of its kind (as the server would give it). */
+export function fillNames<T extends CrewMember>(members: T[]): T[] {
+  const taken = members.map((m) => tidy(m.name)).filter(Boolean);
+  return members.map((m) => {
+    if (tidy(m.name)) return m;
+    const name = nextName(taken, m.role, m.fallback);
+    taken.push(name);
+    return { ...m, name };
+  });
+}
+
+/** Whether a name is one Promptly made up for this kind of member ("Builder 3"), so it can follow a change of job. */
+export function isMadeUpName(name: string | undefined, role: Role): boolean {
+  const said = tidy(name).toLowerCase();
+  const base = roleName(role).toLowerCase();
+  return said === "" || said === base || new RegExp(`^${base} \\d+$`).test(said);
+}
+
 /** What is wrong with a crew as drafted, in plain words. null: it can be saved. */
 export function crewProblem(members: CrewMember[]): string | null {
   if (members.length === 0) return null;
@@ -187,11 +228,15 @@ export function crewProblem(members: CrewMember[]): string | null {
     if (count(role, true) > 1) return `The ${roleName(role).toLowerCase()} can have only one fallback.`;
     if (count(role, true) === 1 && count(role, false) === 0) return `The ${roleName(role).toLowerCase()} has a fallback but no model of its own.`;
   }
+  if (members.length > CREW_MAX) return `A crew can have at most ${CREW_MAX} members. Take some out first.`;
+  // A member is one agent: the same model can be in the crew any number of times, but each member has a name of its own.
   const seen = new Set<string>();
   for (const m of members) {
-    const k = `${m.role}|${memberKey(m)}`;
-    if (seen.has(k)) return "The same model is in the crew twice with the same role.";
-    seen.add(k);
+    const name = tidy(m.name);
+    if (!name) continue;
+    if (name.length > NAME_MAX) return `A member's name can be at most ${NAME_MAX} letters long. Shorten "${name.slice(0, 20)}…".`;
+    if (seen.has(name.toLowerCase())) return `Two members are both called "${name}". Give each member a name of its own.`;
+    seen.add(name.toLowerCase());
   }
   return null;
 }
@@ -239,7 +284,7 @@ export function timelineWords(job: Job): string {
 
 // ------------------------------------------------------------------ what a member is good at
 
-/** The longest "Good at" the server keeps. */
+/** The longest "Use it for" the server keeps. */
 export const GOOD_AT_MAX = 120;
 
 /** Starting ideas for well-known model families: shown as a hint and a one-click fill, never saved unless the owner takes one. */
@@ -261,11 +306,16 @@ export function goodAtIdea(modelId: string, name = ""): string | null {
   return GOOD_AT_IDEAS.find((i) => i.match.test(said))?.words ?? null;
 }
 
-/** "→ gemini-3-pro · creative writing": where a job went and why. null: nothing chose it but the spreading. */
-export function jobRouteWords(job: Pick<Job, "pick_why">, agent: Pick<Agent, "model"> | null): string | null {
+/** "→ UI builder · creative writing": the member a job went to and why. null: nothing chose it but who was free. */
+export function jobRouteWords(job: Pick<Job, "pick_why">, agent: Pick<Agent, "model" | "seat"> | null): string | null {
   const why = (job.pick_why ?? "").trim();
   if (!why || !agent) return null;
-  return `→ ${shortModel(agent.model.model_id)} · ${why}`;
+  return `→ ${agent.seat || shortModel(agent.model.model_id)} · ${why}`;
+}
+
+/** Who has a job: the member's name and the model it is on ("UI builder · claude-sonnet-4.5"), or just the model for older work. */
+export function jobWho(agent: Pick<Agent, "model" | "seat">): string {
+  return agent.seat ? `${agent.seat} · ${shortModel(agent.model.model_id)}` : shortModel(agent.model.model_id);
 }
 
 // ------------------------------------------------------------------ the crew panel's list
@@ -279,7 +329,8 @@ export function jobCost(job: Pick<Job, "id">, agents: Agent[]): number {
 export function jobOutcome(job: Job, agent: Agent | null): string {
   switch (job.state) {
     case "waiting":
-      return "waiting to start";
+      // A member does one job at a time: a job given to a busy one says who it waits for.
+      return agent && /^Waiting for .+ to be free$/.test(agent.now) ? agent.now.charAt(0).toLowerCase() + agent.now.slice(1) : "waiting to start";
     case "running":
       return agent && agentBusy(agent) ? agentNow(agent, job) : "working";
     case "checked":

@@ -46,7 +46,10 @@ export interface ProposedMember {
   role: Role;
   provider_id: string;
   model_id: string;
+  /** The member's own name ("UI builder"). (A team proposed before members had names has the model's name here, and no ``model_name``.) */
   name?: string;
+  /** The model's name, as people know it. */
+  model_name?: string;
   good_at?: string;
   prompt?: string;
 }
@@ -354,6 +357,8 @@ export interface Agent {
   handover_from: string | null;
   /** The crew member it was started as (its key in the crew), when known. */
   member?: string | null;
+  /** That member's name when the job was given to it. */
+  seat?: string | null;
   running: boolean;
   started_at: string | null;
   ended_at: string | null;
@@ -405,14 +410,17 @@ export interface Judged {
   price: { input_micros_per_mtok: number; output_micros_per_mtok: number } | null;
 }
 
+/** One member of a crew: one named agent on one model, doing one job at a time. The same model can be several members. */
 export interface CrewMember {
   role: Role;
   fallback: boolean;
   provider_id: string;
   model_id: string;
+  /** The member's own name ("UI builder"): one of its own within the crew. Blank: the server gives it one ("Builder 2"). */
+  name?: string;
   /** The owner's own note about this model. The orchestrator is shown it. */
   note: string;
-  /** What the owner says this model is good at ("creative writing, page copy"). Apart from its role; on the orchestrator's team sheet. */
+  /** What the owner uses this member for ("creative writing, page copy"). Apart from its role; on the orchestrator's team sheet. */
   good_at?: string;
   /** The tree: this member's key, and the key of the member it reports to (null: the orchestrator). */
   key?: string;
@@ -421,6 +429,9 @@ export interface CrewMember {
   prompt?: string;
   /** An optional cap on what this member's branch may spend, inside the project's budget. */
   budget_micros?: number | null;
+  /** From the server only: the model's name, and the short notes this member has kept from its earlier jobs in this project. */
+  model_name?: string;
+  notebook?: string;
 }
 
 /** A model this person could put in a crew, with what it can be and why not. */
@@ -448,7 +459,8 @@ export interface Score {
 }
 
 export interface CrewInfo {
-  members: (CrewMember & Partial<Judged>)[];
+  /** (``name`` here is the member's own name, not the model's: that is ``model_name``.) */
+  members: (CrewMember & Partial<Omit<Judged, "name">>)[];
   has_crew: boolean;
   roles: Role[];
   tool_roles: Role[];
@@ -456,7 +468,9 @@ export interface CrewInfo {
   /** A crew to start from, worked out by code. Never saved unless the owner confirms it. */
   suggestion: CrewMember[];
   scores: Score[];
+  /** The most agents that work at the same time in this project (fewer when it uses Docker). */
   max_at_once: number;
+  uses_docker?: boolean;
 }
 
 export interface Turn {

@@ -13,6 +13,7 @@ import {
   costRows,
   costWords,
   crewProblem,
+  fillNames,
   GOOD_AT_MAX,
   goodAtIdea,
   jobEnded,
@@ -27,6 +28,7 @@ import {
   roleName,
   scoreFor,
   scoreWords,
+  SEATS_MAX,
   shortModel,
   timelineWords,
   tokensWords,
@@ -112,12 +114,13 @@ export function JobLines({ jobs, agents, onOpen }: { jobs: Job[]; agents: Agent[
                   <span className={cn("text-xs font-semibold", muted)}>Job {j.n}</span>
                   <StateChip state={j.state} />
                   <span className={cn("text-xs", muted)}>{roleName(j.role)}</span>
+                  {a?.seat && <span className="text-xs font-medium text-[var(--text)]">{a.seat}</span>}
                   {a && <ModelChip modelId={a.model.model_id} />}
                   {a && onOpen && <ChevronRight className={cn("ml-auto h-3.5 w-3.5 shrink-0", muted)} aria-hidden />}
                 </span>
                 <span className="break-words text-sm font-medium text-[var(--text)]">{j.title}</span>
                 {route && (
-                  <span data-testid="job-route" title="Why it went to this model" className="break-words text-xs text-[#D97757]">
+                  <span data-testid="job-route" title="Why it went to this member" className="break-words text-xs text-[#D97757]">
                     {route}
                   </span>
                 )}
@@ -157,7 +160,7 @@ export function AgentCard({ agent, job, onOpen }: { agent: Agent; job: Job | nul
     >
       <span className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text)]">
-          {roleName(agent.role)}
+          {agent.seat || roleName(agent.role)}
           {job ? ` · job ${job.n}` : ""}
         </span>
         {busy && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" aria-label="Working" />}
@@ -281,26 +284,46 @@ export function SummaryJobs({ jobs }: { jobs: SummaryJob[] }) {
 
 // ------------------------------------------------------------------ choosing the crew
 
+/** What the simple setup keeps of a member it was given, so that saving doesn't make a new member of it. */
+type Kept = Pick<CrewMember, "key" | "name" | "prompt" | "budget_micros">;
+
 export interface CrewDraft {
   /** model key → the roles it has. */
   roles: Record<string, Role[]>;
+  /** model key → role → how many members of that kind are on that model (1 when not said). Each is one agent, doing one job at a time. */
+  counts: Record<string, Partial<Record<Role, number>>>;
+  /** model key → role → the members there were when the form opened (their names, keys and instructions are kept). */
+  kept: Record<string, Partial<Record<Role, Kept[]>>>;
   notes: Record<string, string>;
-  /** model key → what the owner says it is good at. Only what they typed or accepted: a suggestion is never put here by itself. */
+  /** model key → what the owner uses it for. Only what they typed or accepted: a suggestion is never put here by itself. */
   goodAt: Record<string, string>;
   /** role → the model key that takes over when one of that role's models can't go on. */
   fallbacks: Partial<Record<Role, string>>;
 }
 
+/** The roles the simple setup lets you have several of on one model. */
+export const MANY: Role[] = ["builder", "scout"];
+
 export function draftFrom(members: CrewMember[]): CrewDraft {
-  const d: CrewDraft = { roles: {}, notes: {}, goodAt: {}, fallbacks: {} };
+  const d: CrewDraft = { roles: {}, counts: {}, kept: {}, notes: {}, goodAt: {}, fallbacks: {} };
   for (const m of members) {
     const k = memberKey(m);
     if (m.fallback) d.fallbacks[m.role] = k;
-    else d.roles[k] = [...(d.roles[k] ?? []), m.role];
+    else {
+      if (!(d.roles[k] ?? []).includes(m.role)) d.roles[k] = [...(d.roles[k] ?? []), m.role];
+      d.counts[k] = { ...d.counts[k], [m.role]: (d.counts[k]?.[m.role] ?? 0) + 1 };
+      d.kept[k] = { ...d.kept[k], [m.role]: [...(d.kept[k]?.[m.role] ?? []), { key: m.key, name: m.name, prompt: m.prompt, budget_micros: m.budget_micros }] };
+    }
     if (m.note) d.notes[k] = m.note;
     if (m.good_at) d.goodAt[k] = m.good_at;
   }
   return d;
+}
+
+/** How many members of a kind are on a model in the draft. */
+export function countOf(d: CrewDraft, k: string, role: Role): number {
+  if (!(d.roles[k] ?? []).includes(role)) return 0;
+  return role === "orchestrator" ? 1 : Math.max(1, Math.min(SEATS_MAX, d.counts[k]?.[role] ?? 1));
 }
 
 export function membersFrom(d: CrewDraft): CrewMember[] {
@@ -310,11 +333,19 @@ export function membersFrom(d: CrewDraft): CrewMember[] {
   };
   const words = (k: string) => ({ note: (d.notes[k] ?? "").trim(), good_at: (d.goodAt[k] ?? "").replace(/\s+/g, " ").trim().slice(0, GOOD_AT_MAX) });
   const out: CrewMember[] = [];
-  for (const [k, roles] of Object.entries(d.roles)) for (const role of roles) out.push({ role, fallback: false, ...split(k), ...words(k) });
-  for (const [role, k] of Object.entries(d.fallbacks)) {
-    if (k && out.some((m) => m.role === role && !m.fallback)) out.push({ role: role as Role, fallback: true, ...split(k), ...words(k) });
+  for (const [k, roles] of Object.entries(d.roles)) {
+    for (const role of roles) {
+      // One member for each: the ones there were keep who they are, a new one is given the next free name.
+      for (let i = 0; i < countOf(d, k, role); i++) {
+        const was = d.kept[k]?.[role]?.[i];
+        out.push({ role, fallback: false, ...split(k), ...words(k), ...(was?.key ? { key: was.key } : {}), name: was?.name ?? "", ...(was?.prompt ? { prompt: was.prompt } : {}), ...(was?.budget_micros ? { budget_micros: was.budget_micros } : {}) });
+      }
+    }
   }
-  return out;
+  for (const [role, k] of Object.entries(d.fallbacks)) {
+    if (k && out.some((m) => m.role === role && !m.fallback)) out.push({ role: role as Role, fallback: true, ...split(k), ...words(k), name: "" });
+  }
+  return fillNames(out);
 }
 
 export const ROLE_ORDER: Role[] = ["orchestrator", "builder", "scout", "reviewer", "adviser"];
@@ -324,13 +355,13 @@ export function canBe(m: CrewModel, role: Role): { ok: boolean; why: string | nu
   return { ok: j.ok, why: j.why };
 }
 
-/** What a model is good at, in the owner's words. A starting idea for its family is shown as a hint and can be taken with one
- *  click; it is only ever saved when the owner takes it (or types their own) and then presses the crew's save button. */
+/** What a member is used for, in the owner's words: one optional line. A starting idea for its model's family is shown as a hint and
+ *  can be taken with one click; it is only ever saved when the owner takes it (or types their own) and then presses the crew's save button. */
 export function GoodAt({ id, idea, value, onChange }: { id: string; idea: string | null; value: string; onChange: (v: string) => void }) {
   return (
     <div data-testid="crew-good-at">
       <label htmlFor={`good-at-${id}`} className="mb-1 block text-xs font-medium text-[var(--text)]">
-        Good at <span className={cn("font-normal", muted)}>(the orchestrator sends it the jobs that fit, whatever its role)</span>
+        Use it for <span className={cn("font-normal", muted)}>(optional: the orchestrator sends it the jobs that fit)</span>
       </label>
       <input
         id={`good-at-${id}`}
@@ -355,7 +386,9 @@ export function GoodAt({ id, idea, value, onChange }: { id: string; idea: string
 }
 
 /**
- * The crew picker: tick the models this project may use and what each one is.
+ * The crew picker: tick the models this project may use and what each one is,
+ * and for builders and scouts how many (each is one agent that does one job at
+ * a time, so more of them means more done at once).
  * Every model shows what Promptly knows about it (whether it really uses
  * tools, its price, its context size) and how it did on this owner's own
  * jobs. Nothing is saved until the button is pressed; a suggested crew is
@@ -385,11 +418,14 @@ export function CrewPicker({
       const next = have.includes(role) ? have.filter((r) => r !== role) : [...have, role];
       const roles = { ...d.roles, [k]: next };
       if (next.length === 0) delete roles[k];
+      // Taken off and put back on, a role starts again at one.
+      const counts = have.includes(role) ? { ...d.counts, [k]: { ...d.counts[k], [role]: 1 } } : d.counts;
       // There is one orchestrator: choosing another takes the role from the first.
       if (role === "orchestrator" && next.includes(role)) for (const other of Object.keys(roles)) if (other !== k) roles[other] = roles[other].filter((r) => r !== "orchestrator");
       for (const other of Object.keys(roles)) if (roles[other].length === 0) delete roles[other];
-      return { ...d, roles };
+      return { ...d, roles, counts };
     });
+  const setCount = (k: string, role: Role, n: number) => setDraft((d) => ({ ...d, counts: { ...d.counts, [k]: { ...d.counts[k], [role]: Math.max(1, Math.min(SEATS_MAX, n)) } } }));
   const usedRoles = ROLE_ORDER.filter((r) => members.some((m) => m.role === r && !m.fallback));
   // The crew's own models first, then the ones that could join, then the ones that can't (with why). The order is
   // fixed when the picker opens, so a row doesn't jump as it is ticked.
@@ -451,6 +487,26 @@ export function CrewPicker({
                 })}
               </div>
               {!m.roles.builder.ok && m.roles.adviser.ok && <p className={cn("text-xs", muted)}>{m.roles.builder.why}</p>}
+              {MANY.filter((role) => mine.includes(role)).map((role) => (
+                <div key={role} className="flex flex-wrap items-center gap-2" data-testid={`crew-count-${role}`}>
+                  <label htmlFor={`count-${role}-${k}`} className="text-xs font-medium text-[var(--text)]">
+                    How many {roleName(role).toLowerCase()}s on this model
+                  </label>
+                  <select
+                    id={`count-${role}-${k}`}
+                    value={countOf(draft, k, role)}
+                    onChange={(e) => setCount(k, role, Number(e.target.value))}
+                    className="h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[16px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none md:text-sm"
+                  >
+                    {Array.from({ length: SEATS_MAX }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <span className={cn("text-xs", muted)}>{countOf(draft, k, role) === 1 ? "It does one job at a time." : `${countOf(draft, k, role)} work at the same time, each on one job.`}</span>
+                </div>
+              ))}
               {mine.length > 0 && <GoodAt id={k} idea={goodAtIdea(m.model_id, m.name)} value={draft.goodAt[k] ?? ""} onChange={(v) => setDraft((d) => ({ ...d, goodAt: { ...d.goodAt, [k]: v } }))} />}
               {mine.length > 0 && (
                 <div>
@@ -511,7 +567,10 @@ export function CrewPicker({
             <span className="font-semibold text-[var(--text)]">{ROLE_WORDS[r].name}.</span> {ROLE_WORDS[r].does}
           </p>
         ))}
-        <p className="mt-1">Up to {info.max_at_once} agents work at the same time. Everything they spend comes out of this project's one budget.</p>
+        <p className="mt-1" data-testid="crew-at-once">
+          Each member of the crew is one agent that does one job at a time: a job for a busy one waits for it. At most {info.max_at_once} work at the same time
+          {info.uses_docker ? " in a project that uses Docker" : ""}. Everything they spend comes out of this project's one budget.
+        </p>
       </div>
 
       {(problem || error) && (
@@ -539,7 +598,12 @@ export function CrewPicker({
 
 function draftLine(members: CrewMember[], nameOf: (k: string) => string): string {
   return ROLE_ORDER.filter((r) => members.some((m) => m.role === r && !m.fallback))
-    .map((r) => `${roleName(r)}: ${members.filter((m) => m.role === r && !m.fallback).map((m) => nameOf(memberKey(m))).join(", ")}`)
+    .map((r) => {
+      // "Builder: 3 × DeepSeek Pro, Sonnet".
+      const by = new Map<string, number>();
+      for (const m of members) if (m.role === r && !m.fallback) by.set(memberKey(m), (by.get(memberKey(m)) ?? 0) + 1);
+      return `${roleName(r)}: ${[...by].map(([k, n]) => (n > 1 ? `${n} × ${nameOf(k)}` : nameOf(k))).join(", ")}`;
+    })
     .join(" · ");
 }
 

@@ -7,7 +7,7 @@ import { cn } from "@/utils/cn";
 
 import { canBe, GoodAt, ROLE_ORDER } from "./crew";
 import { AddUnder, MapCanvas, MapNode, MapTree, type MapMember } from "./crewPanel";
-import { crewProblem, goodAtIdea, memberKey, plainModel, ROLE_WORDS, roleName, shortModel } from "./crewWords";
+import { crewProblem, fillNames, goodAtIdea, isMadeUpName, memberKey, NAME_MAX, nextName, plainModel, ROLE_WORDS, roleName, shortModel } from "./crewWords";
 import { dollarsToMicros } from "./words";
 
 /**
@@ -17,9 +17,11 @@ import { dollarsToMicros } from "./words";
  * One way to do each thing, the same at every level: "+ Add" in the row
  * under a member adds a member who reports to it, in that place (the orchestrator and
  * builders have one; nobody else can lead); clicking a member opens it beside
- * the map, to change its model, its job, what it is good at and the owner's
- * own instructions, or to remove it. It saves the same list the simple form
- * does, checked by the server the same way.
+ * the map, to change its name, its model, its job, what to use it for and the
+ * owner's own instructions, or to remove it. Each node is one member: one
+ * named agent that does one job at a time (the same model can be several).
+ * It saves the same list the simple form does, checked by the server the
+ * same way.
  */
 
 const muted = "text-[var(--text-muted)]";
@@ -34,6 +36,8 @@ const JOBS: Role[] = ["builder", "scout", "reviewer", "adviser"];
 export interface Node extends CrewMember {
   key: string;
   parent: string | null;
+  /** The member's own name: every node has one. */
+  name: string;
 }
 
 let made = 0;
@@ -41,7 +45,7 @@ const newKey = () => `n${Date.now().toString(36)}${(made++).toString(36)}`;
 
 /** The members as nodes of a tree: each with a key, and the key of the one it reports to. */
 export function nodesFrom(members: CrewMember[]): Node[] {
-  return members.map((m) => ({ ...m, key: m.key ?? newKey(), parent: m.parent ?? null }));
+  return fillNames(members).map((m) => ({ ...m, name: m.name ?? "", key: m.key ?? newKey(), parent: m.parent ?? null }));
 }
 
 /** How far below the orchestrator a node is (1: it reports to the orchestrator). */
@@ -131,10 +135,13 @@ export function CrewBuilder({
   const problem = treeProblem(nodes);
   const usable = info.models.filter((m) => m.roles.builder.ok || m.roles.adviser.ok);
   const model = (n: Pick<CrewMember, "provider_id" | "model_id">) => info.models.find((m) => memberKey(m) === memberKey(n));
+  /** The model's name. A member's own name is ``called``. */
   const nameOf = (n: Pick<CrewMember, "provider_id" | "model_id">) => model(n)?.name ?? shortModel(n.model_id);
+  const called = (n: Node) => n.name.trim() || roleName(n.role);
   const lead = nodes.find((n) => n.role === "orchestrator" && !n.fallback) ?? null;
   const put = (key: string, patch: Partial<Node>) => setNodes((all) => all.map((n) => (n.key === key ? { ...n, ...patch } : n)));
-  const asMap = (n: Node): MapMember => ({ key: n.key, parent: n.parent, role: n.role, fallback: n.fallback, modelId: n.model_id, name: nameOf(n), goodAt: n.good_at || undefined });
+  const asMap = (n: Node): MapMember => ({ key: n.key, parent: n.parent, role: n.role, fallback: n.fallback, modelId: n.model_id, name: called(n), model: nameOf(n), goodAt: n.good_at || undefined });
+  const names = () => nodes.map((n) => n.name);
   const full = nodes.filter((n) => !n.fallback).length >= MAX_MEMBERS;
   const open = (key: string | null) => {
     setEditing(key);
@@ -149,14 +156,15 @@ export function CrewBuilder({
     const m = (same && canBe(same, "builder").ok ? same : undefined) ?? usable.find((x) => canBe(x, "builder").ok) ?? usable[0];
     if (!m) return;
     const role: Role = canBe(m, "builder").ok ? "builder" : "adviser";
-    const node: Node = { key: newKey(), parent: head?.key ?? null, role, fallback: false, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" };
+    // The new member has a name of its own from the start ("Builder 3"), to be changed like everything else.
+    const node: Node = { key: newKey(), parent: head?.key ?? null, role, fallback: false, provider_id: m.provider_id, model_id: m.model_id, name: nextName(names(), role), note: "", good_at: "", prompt: "" };
     setNodes((all) => [...all, node]);
     open(node.key);
   };
   const chooseLead = () => {
     const m = usable.find((x) => canBe(x, "orchestrator").ok) ?? usable[0];
     if (!m) return;
-    const node: Node = { key: newKey(), parent: null, role: "orchestrator", fallback: false, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" };
+    const node: Node = { key: newKey(), parent: null, role: "orchestrator", fallback: false, provider_id: m.provider_id, model_id: m.model_id, name: nextName(names(), "orchestrator"), note: "", good_at: "", prompt: "" };
     setNodes((all) => [...all, node]);
     open(node.key);
   };
@@ -164,7 +172,7 @@ export function CrewBuilder({
     <AddUnder
       onClick={() => addUnder(head)}
       disabled={full}
-      label={full ? `A crew can have at most ${MAX_MEMBERS} members` : head ? `Add a member under ${nameOf(head)}` : "Add a member under the orchestrator"}
+      label={full ? `A crew can have at most ${MAX_MEMBERS} members` : head ? `Add a member under ${called(head)}` : "Add a member under the orchestrator"}
     />
   );
 
@@ -173,7 +181,7 @@ export function CrewBuilder({
     return (
       <MapTree
         key={n.key}
-        label={kids.length ? `Reporting to ${nameOf(n)}` : nameOf(n)}
+        label={kids.length ? `Reporting to ${called(n)}` : called(n)}
         testId="build-branch"
         add={mayHaveReports(nodes, n) ? plus(n) : undefined}
         lead={
@@ -235,27 +243,29 @@ export function CrewBuilder({
             )}
           </MapCanvas>
           <p className={cn("border-t border-[var(--border)] px-3 py-2 text-xs", muted)}>
-            "Add" puts a new member in that spot, reporting to the one above. The orchestrator and builders can lead others, up to {MAX_DEPTH} levels down.
+            "Add" puts a new member in that spot, reporting to the one above. Each member is one agent that does one job at a time; the same model can be several
+            members. The orchestrator and builders can lead others, up to {MAX_DEPTH} levels down. At most {info.max_at_once} work at the same time
+            {info.uses_docker ? " in a project that uses Docker" : ""}.
           </p>
         </div>
 
         <div className="lg:sticky lg:top-0 lg:w-80 lg:shrink-0">
           {!edited && (
             <div data-testid="node-hint" className={cn("rounded-card border border-dashed border-[var(--border)] p-4 text-sm", muted)}>
-              Click a member to choose its model, its job and your own instructions for it.
+              Click a member to choose its name, its model, its job and your own instructions for it. Each member is one agent that does one job at a time.
             </div>
           )}
           {edited && (
-            <section data-testid="node-editor" aria-label={`Change ${nameOf(edited)}`} className="flex flex-col gap-3 rounded-card border border-[#D97757]/60 p-3">
+            <section data-testid="node-editor" aria-label={`Change ${called(edited)}`} className="flex flex-col gap-3 rounded-card border border-[#D97757]/60 p-3">
               <div className="flex items-start gap-2">
-                <p className="min-w-0 flex-1 text-sm font-medium text-[var(--text)]">
-                  {plainModel(nameOf(edited))}
+                <p className="min-w-0 flex-1 break-words text-sm font-medium text-[var(--text)]">
+                  {called(edited)}
                   <span className={cn("block text-xs font-normal", muted)}>
-                    {roleName(edited.role)}
+                    {roleName(edited.role)} · {plainModel(nameOf(edited))}
                     {edited.role === "orchestrator"
                       ? " · leads the crew"
                       : edited.parent
-                        ? ` · reports to ${plainModel(nameOf(nodes.find((n) => n.key === edited.parent) ?? edited))}`
+                        ? ` · reports to ${called(nodes.find((n) => n.key === edited.parent) ?? edited)}`
                         : " · reports to the orchestrator"}
                   </span>
                 </p>
@@ -264,6 +274,23 @@ export function CrewBuilder({
                 </button>
               </div>
               <p className={cn("text-xs", muted)}>{ROLE_WORDS[edited.role].does}</p>
+              <div>
+                <label htmlFor="node-name" className="mb-1 block text-xs font-medium text-[var(--text)]">
+                  Name
+                </label>
+                <input
+                  id="node-name"
+                  data-testid="node-name-input"
+                  value={edited.name}
+                  maxLength={NAME_MAX}
+                  onChange={(e) => put(edited.key, { name: e.target.value })}
+                  // Left empty, it gets the next free name of its kind again.
+                  onBlur={(e) => !e.target.value.trim() && put(edited.key, { name: nextName(nodes.filter((n) => n.key !== edited.key).map((n) => n.name), edited.role, edited.fallback) })}
+                  placeholder="For example: UI builder"
+                  className={field}
+                />
+                <p className={cn("mt-1 text-xs", muted)}>What you and the orchestrator call it. Jobs are given to it by this name.</p>
+              </div>
               <div>
                 <label htmlFor="node-model" className="mb-1 block text-xs font-medium text-[var(--text)]">
                   Model
@@ -296,8 +323,10 @@ export function CrewBuilder({
                     value={edited.role}
                     onChange={(e) => {
                       const role = e.target.value as Role;
+                      // A name Promptly made up follows the job ("Builder 2" becomes "Scout 1"); one you typed stays.
+                      const name = isMadeUpName(edited.name, edited.role) ? nextName(nodes.filter((n) => n.key !== edited.key).map((n) => n.name), role) : edited.name;
                       // A member that isn't a builder can't keep reports: they move up to its own head.
-                      setNodes((all) => all.map((n) => (n.key === edited.key ? { ...n, role } : role !== "builder" && n.parent === edited.key ? { ...n, parent: edited.parent } : n)));
+                      setNodes((all) => all.map((n) => (n.key === edited.key ? { ...n, role, name } : role !== "builder" && n.parent === edited.key ? { ...n, parent: edited.parent } : n)));
                     }}
                     className={field}
                   >
@@ -337,11 +366,18 @@ export function CrewBuilder({
                       <select id="node-parent" value={edited.parent ?? ""} onChange={(e) => put(edited.key, { parent: e.target.value || null })} className={field}>
                         {headsFor(nodes, edited).map((h) => (
                           <option key={h?.key ?? "lead"} value={h?.key ?? ""}>
-                            {h ? `${nameOf(h)} (builder)` : "The orchestrator"}
+                            {h ? `${called(h)} (builder)` : "The orchestrator"}
                           </option>
                         ))}
                       </select>
                     </div>
+                    {edited.notebook ? (
+                      <div data-testid="node-notebook">
+                        <p className="mb-1 text-xs font-medium text-[var(--text)]">Its notebook</p>
+                        <p className={cn("max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border)] p-2 text-xs", muted)}>{edited.notebook}</p>
+                        <p className={cn("mt-1 text-xs", muted)}>Its own short notes from earlier jobs in this project. It starts each job fresh, with these.</p>
+                      </div>
+                    ) : null}
                     {under > 0 && (
                       <div>
                         <label htmlFor="node-cap" className="mb-1 block text-xs font-medium text-[var(--text)]">
@@ -364,7 +400,7 @@ export function CrewBuilder({
                 (removing === edited.key ? (
                   <div role="alertdialog" aria-label="Remove a member who leads others" data-testid="remove-head" className="flex flex-col gap-2 rounded-card border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3">
                     <p className="text-sm text-[var(--text)]">
-                      {under} member{under === 1 ? " reports" : "s report"} to {nameOf(edited)}. What should happen to them?
+                      {under} member{under === 1 ? " reports" : "s report"} to {called(edited)}. What should happen to them?
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" onClick={() => remove(edited.key, "up")}>
@@ -382,7 +418,7 @@ export function CrewBuilder({
                   <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
                     <button
                       type="button"
-                      aria-label={`Remove ${nameOf(edited)}`}
+                      aria-label={`Remove ${called(edited)}`}
                       onClick={() => (under ? setRemoving(edited.key) : remove(edited.key, "up"))}
                       className="inline-flex items-center gap-1.5 text-sm text-[var(--danger)] hover:underline"
                     >
@@ -421,7 +457,7 @@ export function CrewBuilder({
                         const m = info.models.find((x) => memberKey(x) === e.target.value);
                         setNodes((all) => [
                           ...all.filter((n) => !(n.fallback && n.role === role)),
-                          ...(m ? [{ key: newKey(), parent: null, role, fallback: true, provider_id: m.provider_id, model_id: m.model_id, note: "", good_at: "", prompt: "" } as Node] : []),
+                          ...(m ? [{ key: newKey(), parent: null, role, fallback: true, provider_id: m.provider_id, model_id: m.model_id, name: nextName(all.filter((n) => !(n.fallback && n.role === role)).map((n) => n.name), role, true), note: "", good_at: "", prompt: "" } as Node] : []),
                         ]);
                       }}
                       className={field}

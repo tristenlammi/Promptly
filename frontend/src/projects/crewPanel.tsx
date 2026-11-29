@@ -18,6 +18,7 @@ import {
   jobIconTitle,
   jobOutcome,
   jobRouteWords,
+  jobWho,
   modelColour,
   plainModel,
   replacedBy,
@@ -60,7 +61,7 @@ export function JobIcon({ job, busy }: { job: Job; busy?: boolean }) {
 
 // ------------------------------------------------------------------ the crew as a map
 
-/** One member of the map: a model in a role, and who it reports to. */
+/** One member of the map: one named agent, the model it is on, its role, and who it reports to. */
 export interface MapMember {
   key: string;
   /** The key of the member it reports to (null: the orchestrator). */
@@ -68,29 +69,43 @@ export interface MapMember {
   role: Role;
   fallback: boolean;
   modelId: string;
+  /** The member's own name ("UI builder"): the node's main line. */
   name: string;
+  /** The model's name, shown under it. */
+  model: string;
   goodAt?: string;
 }
 
-export function mapMembers(members: CrewMember[], nameOf: (m: CrewMember) => string): MapMember[] {
+export function mapMembers(members: CrewMember[], modelNameOf: (m: CrewMember) => string): MapMember[] {
   return members.map((m) => ({
     key: m.key ?? `${m.role}|${m.fallback ? 1 : 0}|${m.provider_id}|${m.model_id}`,
     parent: m.parent ?? null,
     role: m.role,
     fallback: m.fallback,
     modelId: m.model_id,
-    name: nameOf(m),
+    name: (m.name ?? "").trim() || roleName(m.role),
+    model: modelNameOf(m),
     goodAt: m.good_at || undefined,
   }));
 }
 
-/** What one member is doing in this prompt: the job it is on (or last was), whether it is working, and what it has spent. */
-export function memberWork(m: MapMember, jobs: Job[], agents: Agent[]): { job: Job | null; busy: boolean; spent: number } {
-  // An agent says which member it was started as; one that doesn't (older work) is matched by its model and role.
-  const mine = agents.filter((a) => (a.member ? a.member === m.key : a.model.model_id === m.modelId && a.role === m.role) && jobs.some((j) => j.id === a.job_id));
-  const busy = mine.find(agentBusy) ?? null;
-  const last = busy ?? mine[mine.length - 1] ?? null;
-  return { job: last ? (jobs.find((j) => j.id === last.job_id) ?? null) : null, busy: !!busy, spent: mine.reduce((n, a) => n + a.cost_micros, 0) };
+/** What one member is doing in this prompt: the job it is on (or last was), whether it is working, how many
+ *  more jobs wait for it (a member does one at a time), another model working in its place, and what it has spent. */
+export function memberWork(m: MapMember, jobs: Job[], agents: Agent[]): { job: Job | null; busy: boolean; spent: number; waiting: number; onModel: string | null } {
+  // Strictly by the member an agent says it was started as: two members can be on the same model in the same role.
+  const mine = agents.filter((a) => a.member === m.key && jobs.some((j) => j.id === a.job_id));
+  const jobOf = (a: Agent) => jobs.find((j) => j.id === a.job_id) ?? null;
+  const going = mine.filter(agentBusy);
+  // The one at work is the one whose job has started; the rest of the busy ones are waiting for this member.
+  const active = going.find((a) => jobOf(a)?.state !== "waiting") ?? going[0] ?? null;
+  const last = active ?? mine[mine.length - 1] ?? null;
+  return {
+    job: last ? jobOf(last) : null,
+    busy: !!active,
+    spent: mine.reduce((n, a) => n + a.cost_micros, 0),
+    waiting: going.filter((a) => a !== active && jobOf(a)?.state === "waiting").length,
+    onModel: active && active.model.model_id !== m.modelId ? active.model.model_id : null,
+  };
 }
 
 /** A short line of the map, joining a member to the one above or below it. */
@@ -129,11 +144,18 @@ export function MapNode({
         </span>
         {busy && <Loader2 className="ml-auto h-3 w-3 shrink-0 animate-spin" aria-label="Working" />}
       </span>
-      <span className="flex items-start gap-1.5 text-xs font-semibold text-[var(--text)]">
-        <span aria-hidden className="mt-[3px] h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: modelColour(member.modelId) }} />
-        <span className="line-clamp-2 min-w-0 break-words">{plainModel(member.name)}</span>
+      <span data-testid="node-name" className="line-clamp-2 min-w-0 break-words text-xs font-semibold text-[var(--text)]">
+        {member.name}
       </span>
-      {member.goodAt && member.role !== "orchestrator" && <span className={cn("block truncate text-[11px]", muted)}>{member.goodAt}</span>}
+      <span data-testid="node-model" className={cn("flex items-center gap-1.5 text-[11px]", muted)} title={member.model}>
+        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: modelColour(member.modelId) }} />
+        <span className="truncate">{plainModel(member.model)}</span>
+      </span>
+      {member.goodAt && member.role !== "orchestrator" && (
+        <span className={cn("block truncate text-[11px]", muted)} title={`Use it for: ${member.goodAt}`}>
+          {member.goodAt}
+        </span>
+      )}
       {line && <span className="block truncate text-[11px] text-[var(--text)]">{line}</span>}
       {sub && <span className={cn("block truncate text-[11px]", muted)}>{sub}</span>}
     </>
@@ -285,13 +307,14 @@ export function MapCanvas({ children, className }: { children: ReactNode; classN
 
 /**
  * The compact map at the top of the Crew tab while a crew works: the lead on
- * top, each member under the one it reports to. A node lights up while its
- * model works, with the job it is on and what it has spent. On a small
- * screen the same tree is a list, indented by level.
+ * top, each member under the one it reports to. A node lights up while that
+ * member works, with the job it is on, how many more wait for it (a member
+ * does one job at a time) and what it has spent. On a small screen the same
+ * tree is a list, indented by level.
  */
 export function CrewMap({ members: all, jobs, agents, onOpenJob }: { members: MapMember[]; jobs: Job[]; agents: Agent[]; onOpenJob: (jobId: string) => void }) {
-  // A fallback is drawn only once it has taken a job over: until then it isn't working on anything.
-  const members = all.filter((m) => !m.fallback || !!memberWork(m, jobs, agents).job);
+  // A fallback is not a member of its own: it is the model that takes a member's job over, and shows on that member.
+  const members = all.filter((m) => !m.fallback);
   const lead = members.find((m) => m.role === "orchestrator" && !m.fallback);
   // The tree needs a node's width for every member side by side; in less space than that the crew is a list.
   const box = useRef<HTMLDivElement>(null);
@@ -314,7 +337,12 @@ export function CrewMap({ members: all, jobs, agents, onOpenJob }: { members: Ma
   if (!lead) return null;
   const words = (m: MapMember, isLead: boolean) => {
     const w = memberWork(m, jobs, agents);
-    return { w, line: w.job ? `Job ${w.job.n}: ${w.job.title}` : isLead ? "Hands out the work" : "No job yet", sub: w.spent > 0 ? `${costWords(w.spent)} spent` : undefined };
+    const bits = [
+      w.waiting ? `${w.waiting} more waiting for it` : null,
+      w.onModel ? `on ${shortModel(w.onModel)} (the fallback)` : null,
+      w.spent > 0 ? `${costWords(w.spent)} spent` : null,
+    ].filter(Boolean);
+    return { w, line: w.job ? `Job ${w.job.n}: ${w.job.title}` : isLead ? "Hands out the work" : "No job yet", sub: bits.length ? bits.join(" · ") : undefined };
   };
   const node = (m: MapMember, isLead: boolean) => {
     const { w, line, sub } = words(m, isLead);
@@ -338,10 +366,9 @@ export function CrewMap({ members: all, jobs, agents, onOpenJob }: { members: Ma
         <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: modelColour(m.modelId) }} />
         <span className="min-w-0 flex-1">
           <span className={cn("block truncate text-xs font-semibold", w.busy ? "text-[#D97757]" : "text-[var(--text)]")}>
-            {plainModel(m.name)}{" "}
+            {m.name}{" "}
             <span className={cn("font-normal", muted)}>
-              · {roleName(m.role)}
-              {m.fallback ? " · fallback" : ""}
+              · {roleName(m.role)} · {plainModel(m.model)}
             </span>
           </span>
           <span className={cn("block truncate text-[11px]", muted)}>
@@ -420,7 +447,7 @@ function JobRow({ job, jobs, agents, onOpen, depth = 0 }: { job: Job; jobs: Job[
           <span className={cn("flex min-w-0 items-center gap-1 text-xs", muted)}>
             {a && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: modelColour(a.model.model_id) }} />}
             <span className="truncate">
-              {a ? shortModel(a.model.model_id) : roleName(job.role)}
+              {a ? jobWho(a) : roleName(job.role)}
               {" · "}
               <span data-testid="agent-now" className={job.state === "failed" ? "text-[var(--danger)]" : undefined}>
                 {by ? `replaced by job ${by.n}` : jobOutcome(job, a)}
@@ -429,7 +456,7 @@ function JobRow({ job, jobs, agents, onOpen, depth = 0 }: { job: Job; jobs: Job[
               {costWords(jobCost(job, agents))}
             </span>
           </span>
-          {route && <span className="truncate text-xs text-[#D97757]" data-testid="job-route" title="Why it went to this model">{route}</span>}
+          {route && <span className="truncate text-xs text-[#D97757]" data-testid="job-route" title="Why it went to this member">{route}</span>}
         </span>
         <ChevronRight className={cn("mt-0.5 h-4 w-4 shrink-0", muted)} aria-hidden />
       </button>

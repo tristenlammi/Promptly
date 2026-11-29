@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Agent, CrewInfo, CrewMember, CrewModel, Job, Judged, Step, SummaryJob } from "@/api/projects";
 
-import { AgentCard, AgentView, CostByModel, CrewColumn, CrewPicker, CrewPrompt, draftFrom, JobLines, membersFrom, ModelChip, SummaryJobs } from "./crew";
+import { AgentCard, AgentView, CostByModel, countOf, CrewColumn, CrewPicker, CrewPrompt, draftFrom, JobLines, membersFrom, ModelChip, SummaryJobs } from "./crew";
 import { CrewMap, CrewPanel, mapMembers, memberWork, type MapMember } from "./crewPanel";
-import { agentNow, agentOf, costRows, crewCounts, crewLine, crewProblem, foldedWords, goodAtIdea, jobFolds, jobEvidence, jobRouteWords, jobStateWord, modelColour, scoreWords, shortModel, toolsWords } from "./crewWords";
+import { agentNow, agentOf, costRows, crewCounts, crewLine, crewProblem, fillNames, foldedWords, goodAtIdea, isMadeUpName, jobOutcome, nextName, jobFolds, jobEvidence, jobRouteWords, jobStateWord, modelColour, scoreWords, shortModel, toolsWords } from "./crewWords";
 import { EMPTY, NO_AGENT, reduce, reduceAgent } from "./stream";
 import { SummaryCard } from "./work";
 import { activity, headline, tally } from "./workWords";
@@ -159,9 +159,56 @@ describe("choosing the crew", () => {
     const d = draftFrom(INFO.suggestion);
     expect(d.roles).toEqual({ "p|anthropic/claude-sonnet": ["orchestrator"], "p|deepseek/deepseek-chat": ["builder"] });
     expect(d.fallbacks).toEqual({ builder: "p|anthropic/claude-sonnet" });
-    expect(membersFrom(d)).toEqual(INFO.suggestion);
+    // Every member sent has a name of its own: a blank one is given the next free name of its kind.
+    expect(membersFrom(d)).toEqual(INFO.suggestion.map((m, i) => ({ ...m, name: ["Orchestrator", "Builder 1", "Builder fallback"][i] })));
     // A fallback for a role nobody has is dropped rather than sent.
-    expect(membersFrom({ roles: { "p|x": ["orchestrator"] }, notes: {}, goodAt: {}, fallbacks: { scout: "p|x" } })).toHaveLength(1);
+    expect(membersFrom({ roles: { "p|x": ["orchestrator"] }, counts: {}, kept: {}, notes: {}, goodAt: {}, fallbacks: { scout: "p|x" } })).toHaveLength(1);
+  });
+
+  it("the simple setup says how many: each one is a member of its own, and the ones there were stay who they are", () => {
+    const k = "p|deepseek/deepseek-chat";
+    const saved: CrewMember[] = [
+      { key: "k1", role: "orchestrator", fallback: false, provider_id: "p", model_id: "anthropic/claude-sonnet", name: "Orchestrator", note: "" },
+      { key: "k2", role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", name: "UI builder", note: "", prompt: "Keep it plain." },
+      { key: "k3", role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", name: "Builder 2", note: "" },
+    ];
+    const d = draftFrom(saved);
+    expect(d.roles[k]).toEqual(["builder"]);
+    expect(countOf(d, k, "builder")).toBe(2);
+    expect(countOf(d, k, "scout")).toBe(0);
+    // Four builders on the one model: the two there were keep their key, name and instructions, two more get names.
+    const four = membersFrom({ ...d, counts: { ...d.counts, [k]: { builder: 4 } } });
+    expect(four.filter((m) => m.role === "builder").map((m) => [m.key, m.name, m.prompt])).toEqual([["k2", "UI builder", "Keep it plain."], ["k3", "Builder 2", undefined], [undefined, "Builder 1", undefined], [undefined, "Builder 3", undefined]]);
+    expect(crewProblem(four)).toBeNull();
+    // One fewer takes the last one away; there is always one orchestrator, and never more than eight of a kind on a model.
+    expect(membersFrom({ ...d, counts: { [k]: { builder: 1 } } }).filter((m) => m.role === "builder").map((m) => m.name)).toEqual(["UI builder"]);
+    expect(countOf({ ...d, counts: { "p|anthropic/claude-sonnet": { orchestrator: 5 }, [k]: { builder: 99 } } }, "p|anthropic/claude-sonnet", "orchestrator")).toBe(1);
+    expect(countOf({ ...d, counts: { [k]: { builder: 99 } } }, k, "builder")).toBe(8);
+    const html = draw(<CrewPicker info={{ ...INFO, has_crew: true, members: saved, suggestion: [], max_at_once: 8 }} busy={false} error={null} onSave={noop} onCancel={noop} />);
+    expect(html).toContain('data-testid="crew-count-builder"');
+    expect(html).not.toContain('data-testid="crew-count-orchestrator"');
+    const text = words(<CrewPicker info={{ ...INFO, has_crew: true, members: saved, suggestion: [], max_at_once: 4, uses_docker: true }} busy={false} error={null} onSave={noop} onCancel={noop} />);
+    expect(text).toMatch(/How many builders on this model .* 2 work at the same time, each on one job\./);
+    expect(text).toMatch(/does one job at a time: a job for a busy one waits for it\. At most 4 work at the same time in a project that uses Docker\./);
+    expect(text).toMatch(/Builder: 2 × DeepSeek Chat/);
+    expect(text).toMatch(/Use it for/);
+    expect(text).not.toMatch(/Good at/);
+  });
+
+  it("names: the next free one of a kind, each member's own, and a made-up one follows the job", () => {
+    expect(nextName([], "builder")).toBe("Builder 1");
+    expect(nextName(["Builder 1", "builder 2", "UI builder"], "builder")).toBe("Builder 3");
+    expect(nextName([], "orchestrator")).toBe("Orchestrator");
+    expect(nextName(["Scout fallback"], "scout", true)).toBe("Scout fallback 2");
+    const m = (role: CrewMember["role"], name = "", fallback = false): CrewMember => ({ role, fallback, provider_id: "p", model_id: "a", note: "", name });
+    expect(fillNames([m("orchestrator"), m("builder"), m("builder", "Builder 1"), m("builder"), m("builder", "", true)]).map((x) => x.name)).toEqual(["Orchestrator", "Builder 2", "Builder 1", "Builder 3", "Builder fallback"]);
+    expect(isMadeUpName("Builder 12", "builder")).toBe(true);
+    expect(isMadeUpName("UI builder", "builder")).toBe(false);
+    // The same model twice in a role is fine now; the same name twice is not, whatever the letters' case.
+    expect(crewProblem([m("orchestrator", "Lead"), m("builder", "One"), m("builder", "Two")])).toBeNull();
+    expect(crewProblem([m("orchestrator", "Lead"), m("builder", "Maker"), m("builder", "maker")])).toBe('Two members are both called "maker". Give each member a name of its own.');
+    expect(crewProblem([m("orchestrator", "Lead"), m("builder", "x".repeat(41))])).toMatch(/at most 40 letters/);
+    expect(crewProblem([m("orchestrator", "Lead"), ...Array.from({ length: 16 }, (_x, i) => m("builder", `B${i}`))])).toMatch(/at most 16 members/);
   });
 
   it("says in plain words what a crew still needs", () => {
@@ -447,22 +494,51 @@ describe("the Crew tab: a map, then one row per job", () => {
     expect(crewCounts(jobs, agents)).toBe("1 working");
   });
 
-  it("draws the crew as a tree: the lead on top, members under it, a node lit while its model works", () => {
+  it("draws the crew as a tree: the lead on top, members under it, a node lit while that member works", () => {
     const members = mapMembers(
       [
-        { role: "orchestrator", fallback: false, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "" },
-        { role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", note: "", good_at: "backend code" },
-        { role: "scout", fallback: false, provider_id: "p", model_id: "google/gemini-pro", note: "" },
+        { key: "lead", role: "orchestrator", fallback: false, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "", name: "Orchestrator" },
+        { key: "api", role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", note: "", good_at: "backend code", name: "API builder" },
+        { key: "ui", role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", note: "", name: "UI builder" },
+        { key: "look", role: "scout", fallback: false, provider_id: "p", model_id: "google/gemini-pro", note: "", name: "Scout 1" },
+        { key: "spare", role: "builder", fallback: true, provider_id: "p", model_id: "anthropic/claude-sonnet", note: "", name: "Builder fallback" },
       ],
       (m) => shortModel(m.model_id)
     );
-    const html = draw(<CrewMap members={members} jobs={[job()]} agents={[agent()]} onOpenJob={noop} />);
-    expect(html.match(/data-testid="map-node"/g)).toHaveLength(3);
-    expect(html).toMatch(/data-role="builder" data-busy="yes"/);
+    const mine = [agent({ member: "api", seat: "API builder" })];
+    const html = draw(<CrewMap members={members} jobs={[job()]} agents={mine} onOpenJob={noop} />);
+    // (A fallback is not a member of its own: it is never a node.)
+    expect(html.match(/data-testid="map-node"/g)).toHaveLength(4);
+    // Two builders on the same model: only the one the agent was started as is lit.
+    expect(html.match(/data-role="builder" data-busy="yes"/g)).toHaveLength(1);
+    expect(html.match(/data-role="builder" data-busy="no"/g)).toHaveLength(1);
     expect(html).toMatch(/data-role="scout" data-busy="no"/);
-    const text = words(<CrewMap members={members} jobs={[job()]} agents={[agent()]} onOpenJob={noop} />);
-    expect(text).toMatch(/Builder deepseek-chat backend code Job 1: Add the login form under \$0\.01 spent|Builder deepseek-chat backend code Job 1: Add the login form \$0\.00 spent/);
-    expect(text).toContain("No job yet");
-    expect(memberWork(members[1], [job()], [agent()]).busy).toBe(true);
+    const text = words(<CrewMap members={members} jobs={[job()]} agents={mine} onOpenJob={noop} />);
+    // A node: the role, the member's name as its main line, the model, what it is used for, the job it is on.
+    expect(text).toMatch(/Builder API builder deepseek-chat backend code Job 1: Add the login form/);
+    expect(text).toMatch(/Builder UI builder deepseek-chat No job yet/);
+    expect(memberWork(members[1], [job()], mine).busy).toBe(true);
+    expect(memberWork(members[2], [job()], mine).busy).toBe(false);
+    // An agent that doesn't say which member it was started as lights nobody (two members can share a model and a role).
+    expect(members.some((m) => memberWork(m, [job()], [agent()]).job)).toBe(false);
+  });
+
+  it("a job given to a busy member waits under that member", () => {
+    const members = mapMembers([{ key: "api", role: "builder", fallback: false, provider_id: "p", model_id: "deepseek/deepseek-chat", note: "", name: "API builder" }], (m) => shortModel(m.model_id));
+    const jobs = [job(), job({ id: "j2", n: 2, title: "The next thing", state: "waiting" }), job({ id: "j3", n: 3, title: "And another", state: "waiting" })];
+    const agents = [
+      agent({ member: "api", seat: "API builder" }),
+      agent({ id: "a2", job_id: "j2", member: "api", seat: "API builder", state: "waiting", now: "Waiting for API builder to be free", cost_micros: 0 }),
+      agent({ id: "a3", job_id: "j3", member: "api", seat: "API builder", state: "waiting", now: "Waiting for API builder to be free", cost_micros: 0 }),
+    ];
+    const w = memberWork(members[0], jobs, agents);
+    expect([w.job?.n, w.busy, w.waiting, w.onModel]).toEqual([1, true, 2, null]);
+    expect(jobOutcome(jobs[1], agents[1])).toBe("waiting for API builder to be free");
+    expect(jobOutcome(jobs[1], null)).toBe("waiting to start");
+    // The fallback model working in a member's place is said on that member.
+    expect(memberWork(members[0], jobs, [agent({ member: "api", model: { provider_id: "p", model_id: "anthropic/claude-sonnet" } })]).onModel).toBe("anthropic/claude-sonnet");
+    const html = words(<CrewPanel projectId="p" jobs={jobs} agents={agents} hasCrew members={[{ key: "lead", parent: null, role: "orchestrator", fallback: false, modelId: "x", name: "Orchestrator", model: "X" }, ...members]} open={null} onOpen={noop} onTellOrchestrator={noop} />);
+    expect(html).toMatch(/Job 1: Add the login form 2 more waiting for it/);
+    expect(html).toMatch(/The next thing API builder · deepseek-chat · waiting for API builder to be free/);
   });
 });

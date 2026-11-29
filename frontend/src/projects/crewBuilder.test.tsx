@@ -124,12 +124,73 @@ describe("the crew builder (the map)", () => {
     const el = await mount(<CrewBuilder info={info(TREE)} busy={false} error={null} onSave={onSave} onCancel={() => undefined} />);
     // Removing is in the member's own panel: open "head" (the second node), then remove it.
     await click(all(el, "build-node")[1]);
-    await click(el.querySelector('[aria-label="Remove Model head"]'));
+    await click(el.querySelector('[aria-label="Remove Builder 1"]'));
     const ask = el.querySelector('[data-testid="remove-head"]') as HTMLElement;
-    expect(ask.textContent).toContain("2 members report to Model head. What should happen to them?");
+    expect(ask.textContent).toContain("2 members report to Builder 1. What should happen to them?");
     await click(Array.from(ask.querySelectorAll("button")).find((b) => b.textContent === "Move them up a level"));
     await click(el.querySelector('[data-testid="crew-save"]'));
     expect((onSave.mock.calls[0][0] as CrewMember[]).map((x) => [x.key, x.parent])).toEqual([["lead", null], ["under", null], ["help", "under"], ["scout", null]]);
+  });
+});
+
+describe("a member is one named agent", () => {
+  const type = async (input: HTMLInputElement, value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  it("a node shows the member's name as its main line, its role above and its model below", async () => {
+    const named = TREE.map((x) => (x.key === "head" ? { ...x, name: "API builder", good_at: "the server" } : x));
+    const el = await mount(<CrewBuilder info={info(named)} busy={false} error={null} onSave={() => undefined} onCancel={() => undefined} />);
+    const node = all(el, "build-node")[1];
+    expect(node.querySelector('[data-testid="node-name"]')?.textContent).toBe("API builder");
+    expect(node.querySelector('[data-testid="node-model"]')?.textContent).toBe("Model head");
+    expect(node.textContent).toMatch(/^Builder · leads 1API builderModel headthe server/);
+    // The ones with no name yet are given one each: nobody is shown as just its model.
+    expect(all(el, "node-name").map((n) => n.textContent)).toEqual(["Orchestrator", "API builder", "Builder 1", "Scout 1", "Scout 2"]);
+  });
+
+  it('"+ Add" names the new member, the panel starts with its name, and the same model can be several members', async () => {
+    const onSave = vi.fn();
+    // Two builders on the very same model, and a third added under the orchestrator.
+    const twins = [m("lead", "orchestrator"), m("one", "builder", null, { model_id: "m/head" }), m("two", "builder", null, { model_id: "m/head" })];
+    const el = await mount(<CrewBuilder info={info(twins)} busy={false} error={null} onSave={onSave} onCancel={() => undefined} />);
+    expect(el.querySelector('[data-testid="crew-problem"]')).toBeNull();
+    // (The orchestrator's own "+ Add" is the last one: it sits at the end of the row under it.)
+    await click(all(el, "map-add").at(-1));
+    const editor = el.querySelector('[data-testid="node-editor"]') as HTMLElement;
+    const name = editor.querySelector("#node-name") as HTMLInputElement;
+    expect(name.value).toBe("Builder 3");
+    // Name is the first field; what it is used for is one optional line.
+    expect(Array.from(editor.querySelectorAll("label")).map((l) => (l.textContent ?? "").replace(/\s*\(.*$/, ""))).toEqual(["Name", "Model", "Its job", "Use it for", "Your instructions for it", "Reports to"]);
+    // A name another member has is said, in plain words, and can't be saved.
+    await type(name, "builder 1");
+    expect(el.querySelector('[data-testid="crew-problem"]')?.textContent).toBe('Two members are both called "builder 1". Give each member a name of its own.');
+    expect((el.querySelector('[data-testid="crew-save"]') as HTMLButtonElement).disabled).toBe(true);
+    await type(name, "Tests builder");
+    expect(all(el, "node-name").map((n) => n.textContent)).toEqual(["Orchestrator", "Builder 1", "Builder 2", "Tests builder"]);
+    await click(el.querySelector('[data-testid="crew-save"]'));
+    const saved = onSave.mock.calls[0][0] as CrewMember[];
+    expect(saved.map((x) => [x.name, x.role, x.model_id])).toEqual([["Orchestrator", "orchestrator", "m/lead"], ["Builder 1", "builder", "m/head"], ["Builder 2", "builder", "m/head"], ["Tests builder", "builder", "m/lead"]]);
+  });
+
+  it("a made-up name follows a change of job, and a member's notebook is shown to its owner", async () => {
+    const el = await mount(<CrewBuilder info={info([m("lead", "orchestrator"), m("one", "builder", null, { notebook: "I own api.py. Tabs." }), m("two", "builder", null, { name: "Docs writer" })])} busy={false} error={null} onSave={() => undefined} onCancel={() => undefined} />);
+    const setRole = async (role: string) =>
+      act(async () => {
+        const select = el.querySelector("#node-role") as HTMLSelectElement;
+        select.value = role;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    await click(all(el, "build-node")[1]);
+    expect(el.querySelector('[data-testid="node-notebook"]')?.textContent).toContain("I own api.py. Tabs.");
+    await setRole("scout");
+    expect((el.querySelector("#node-name") as HTMLInputElement).value).toBe("Scout 1");
+    await click(all(el, "build-node")[2]);
+    expect(el.querySelector('[data-testid="node-notebook"]')).toBeNull();
+    await setRole("scout");
+    expect((el.querySelector("#node-name") as HTMLInputElement).value).toBe("Docs writer");
   });
 });
 
@@ -163,7 +224,7 @@ describe("the map in the Crew tab, with levels", () => {
     ({ id: "j1", turn_id: "t", n: 1, role: "builder", title: "Build the API", brief: "", files: [], check_command: null, state: "running", reason: null, check: null, check_rounds: 0, sent_back: 0, handovers: 0, rebriefed: 0, stopped_by: null, files_changed: null, review: null, report: null, clean: null, timeline: [], started_at: null, ended_at: null, ...over }) as Job;
   const agent = (over: Partial<Agent>): Agent =>
     ({ id: "a1", turn_id: "t", job_id: "j1", role: "builder", model: { provider_id: "p", model_id: "m/head" }, state: "running", reason: null, now: "Editing api.py", in_copy: true, in_folder: false, tokens: { input: 0, output: 0 }, cost_micros: 20_000, model_calls: 1, handover_from: null, running: true, started_at: null, ended_at: null, ...over }) as Agent;
-  const members = mapMembers(TREE, (x) => `Model ${x.key}`);
+  const members = mapMembers(nodesFrom(TREE), (x) => `Model ${x.key}`);
 
   it("draws each member under its head and lights the one that is working, matched by the member it was started as", () => {
     // Two agents on the same model and role: only the member each was started as lights up.
@@ -215,9 +276,9 @@ describe("a team the orchestrator proposed", () => {
     proposal: {
       tier: { name: "medium", words: "Medium: a mix of prices, or several members working at once." },
       members: [
-        { key: "lead", parent: null, role: "orchestrator", provider_id: "p", model_id: "m/lead", name: "Model lead" },
-        { key: "api", parent: null, role: "builder", provider_id: "p", model_id: "m/head", name: "Model head", good_at: "backend code", prompt: "Keep changes small." },
-        { key: "tests", parent: "api", role: "builder", provider_id: "p", model_id: "m/under", name: "Model under" },
+        { key: "lead", parent: null, role: "orchestrator", provider_id: "p", model_id: "m/lead", name: "Orchestrator", model_name: "Model lead" },
+        { key: "api", parent: null, role: "builder", provider_id: "p", model_id: "m/head", name: "API builder", model_name: "Maker: Model head", good_at: "backend code", prompt: "Keep changes small." },
+        { key: "tests", parent: "api", role: "builder", provider_id: "p", model_id: "m/head", name: "Tests builder", model_name: "Maker: Model head" },
       ],
     },
   };
@@ -234,7 +295,9 @@ describe("a team the orchestrator proposed", () => {
     const text = el.textContent ?? "";
     expect(text).toContain("The proposed team · 3 members");
     expect(text).toContain("Medium cost");
-    expect(text).toContain("Model head · Builder · good at backend code");
+    // A member: its own name, its job, its model, and what to use it for. The same model can be two members.
+    expect(text).toContain("API builder · Builder · Model head · use it for backend code");
+    expect(text).toContain("Tests builder · Builder · Model head");
     expect(text).toContain("Its instructions: Keep changes small.");
     expect(text).toContain("Nothing is saved and no work starts until you answer.");
     const button = (label: string) => Array.from(el.querySelectorAll("button")).find((b) => (b.textContent ?? "").includes(label));
@@ -248,7 +311,10 @@ describe("a team the orchestrator proposed", () => {
     await click(button("Open in the crew map"));
     expect(change).toHaveBeenCalledTimes(2);
     expect(onAnswer).toHaveBeenCalledTimes(2);
-    expect(proposedMembers(ask).map((m) => [m.key, m.parent, m.role, m.prompt])).toEqual([["lead", null, "orchestrator", ""], ["api", null, "builder", "Keep changes small."], ["tests", "api", "builder", ""]]);
+    expect(proposedMembers(ask).map((m) => [m.key, m.parent, m.role, m.prompt, m.name])).toEqual([["lead", null, "orchestrator", "", "Orchestrator"], ["api", null, "builder", "Keep changes small.", "API builder"], ["tests", "api", "builder", "", "Tests builder"]]);
+    // A team proposed before members had names kept the model's name there: it is not taken for the member's.
+    const old = { ...ask, proposal: { members: [{ key: "lead", parent: null, role: "orchestrator" as const, provider_id: "p", model_id: "m/lead", name: "Model lead" }] } };
+    expect(proposedMembers(old)[0].name).toBe("");
   });
 
   it("with no map to open (the bar above the message box), every option is an answer", async () => {

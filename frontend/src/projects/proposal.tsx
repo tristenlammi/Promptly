@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import type { Ask, CrewMember, ProposedMember } from "@/api/projects";
 import { cn } from "@/utils/cn";
 
-import { modelColour, roleName, shortModel } from "./crewWords";
+import { modelColour, plainModel, roleName, shortModel } from "./crewWords";
 
 /**
  * A team the orchestrator proposed, on its decision card: the proposed crew
@@ -29,6 +29,8 @@ export function proposedMembers(ask: Ask): CrewMember[] {
     fallback: false,
     provider_id: m.provider_id,
     model_id: m.model_id,
+    // The member's own name. (A team proposed before members had names kept the model's name there: it is given one instead.)
+    name: m.model_name ? (m.name ?? "") : "",
     note: "",
     good_at: m.good_at ?? "",
     prompt: m.prompt ?? "",
@@ -45,8 +47,12 @@ function Member({ m, all, level }: { m: ProposedMember; all: ProposedMember[]; l
         <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: modelColour(m.model_id) }} />
         <span className="min-w-0">
           <span className="block break-words text-sm text-[var(--text)]">
-            <span className="font-medium">{m.name || shortModel(m.model_id)}</span> <span className={muted}>· {m.role === "orchestrator" ? "Leads the crew" : roleName(m.role)}</span>
-            {m.good_at ? <span className={muted}> · good at {m.good_at}</span> : null}
+            <span className="font-medium">{m.name || shortModel(m.model_id)}</span>{" "}
+            <span className={muted}>
+              · {m.role === "orchestrator" ? "Leads the crew" : roleName(m.role)}
+              {m.model_name ? ` · ${plainModel(m.model_name)}` : ""}
+            </span>
+            {m.good_at ? <span className={muted}> · use it for {m.good_at}</span> : null}
           </span>
           {m.prompt ? (
             <span className={cn("block break-words text-xs", muted)} data-testid="proposed-instructions">
@@ -98,7 +104,7 @@ export function ProposedTeam({ ask }: { ask: Ask }) {
         ))}
       </ul>
       <p className={cn("text-xs", muted)}>
-        {tier?.words ? `${tier.words} ` : ""}Only models you may use are in it. Nothing is saved and no work starts until you answer.
+        {tier?.words ? `${tier.words} ` : ""}Each member is one agent that does one job at a time. Only models you may use are in it. Nothing is saved and no work starts until you answer.
       </p>
     </div>
   );
