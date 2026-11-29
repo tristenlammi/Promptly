@@ -840,3 +840,79 @@ def test_the_handover_note_is_built_from_the_step_log_alone():
     note = crew.handover_note(steps, model="m1", why="because it was asked")
     assert "from another model (m1), because it was asked" in note and "files changed: src/x.py" in note
     assert "exit code 1 (FAILED)" in note and "1 failed" in note and "Nearly there." in note and "which may be wrong" in note
+
+
+# ------------------------------------------------------------------ what each member is good at
+
+
+def test_the_team_sheet_shows_what_each_member_is_good_at_and_strengths_are_matched_by_code():
+    from app.projects import crew, crewrules
+
+    judged = crewrules.Judged(ok=True, tools="yes", name="Gemini 3 Pro", context=1_000_000, price=(1_000_000, 2_000_000))
+    line = crew.crew_line("builder", 0, "google/gemini-3-pro", judged, "Slow on big files.", "creative writing,   page copy")
+    assert 'good at (the owner says): "creative writing, page copy"' in line and "the owner's note" in line
+    assert "good at" not in crew.crew_line("builder", 0, "x", judged, "", "")
+    assert crewrules.fit("needs creative writing", "creative writing, long documents") == 2
+    assert crewrules.fit("a writer for the home page", "creative writing") == 1  # "writer" and "writing" meet
+    assert crewrules.fit("fix the login bug", "creative writing") == 0 and crewrules.fit(None, "anything") == 0
+    assert crewrules.clean_words("key AKIAABCDEFGHIJKLMNOP  and\nmore", 200) == "key [secret hidden] and more"
+
+
+async def test_good_at_is_saved_scrubbed_shown_to_the_orchestrator_and_decides_where_a_job_goes(user, client, db, provider, monkeypatch):
+    scripts = {
+        LEAD: [
+            call(
+                (
+                    "start_jobs",
+                    {
+                        "jobs": [
+                            # Named by id, with the orchestrator's few words on why.
+                            {**job("builder", "Write the page copy", B, ["b.txt"]), "why": "creative writing"},
+                            # Not named: the builder whose strengths match the why is chosen by code.
+                            {**job("builder", "Write the about page", files=["c.txt"]), "why": "needs a good writer"},
+                            # Not named, no why: spread as before, no reason shown.
+                            job("builder", "Fix the bug", files=["a.txt"]),
+                            # A model that is not in the crew is refused: the job fails and no agent starts on it.
+                            job("builder", "Sneak in", "outside/model", ["d.txt"]),
+                        ]
+                    },
+                )
+            ),
+            call(("wait", {})),
+            call(("wait", {})),
+            call(("wait", {})),
+            say("Done."),
+        ],
+    }
+    crew = (("orchestrator", LEAD), ("builder", A), ("builder", B), ("scout", SCOUT))
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts, crew=None, models=(LEAD, A, B, SCOUT, "outside/model"))
+    # A suggested crew never carries strengths the owner didn't choose.
+    fresh = (await client.get(f"{P}/{proj['id']}/crew", headers=hdr(user))).json()
+    assert fresh["suggestion"] and all(m["good_at"] == "" for m in fresh["suggestion"])
+    body = members(*crew)
+    for m in body:
+        m["provider_id"] = str(provider.id)
+        m["good_at"] = {A: "backend code, tricky bugs", B: "creative writing,\n page copy token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"}.get(m["model_id"], "")
+    r = await client.put(f"{P}/{proj['id']}/crew", headers=hdr(user), json={"members": body})
+    assert r.status_code == 200, r.text
+    saved = {m["model_id"]: m["good_at"] for m in r.json()["members"]}
+    assert saved[A] == "backend code, tricky bugs" and saved[B].startswith("creative writing, page copy") and "ghp_" not in saved[B] and "[secret hidden]" in saved[B]
+    # Longer than the cap is refused, not silently kept.
+    too_long = [{**m, "good_at": "x" * 121} for m in body]
+    assert (await client.put(f"{P}/{proj['id']}/crew", headers=hdr(user), json={"members": too_long})).status_code == 422
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    system = model.of(LEAD)[0]["system"]
+    assert "team sheet" in system and 'good at (the owner says): "backend code, tricky bugs"' in system and "whose strengths fit" in system
+    got = await _jobs(client, user, turn["id"])
+    by_n = {j["n"]: j for j in got["jobs"]}
+    model_of = {a["job_id"]: a["model"]["model_id"] for a in got["agents"]}
+    assert model_of[by_n[1]["id"]] == B and by_n[1]["pick_why"] == "creative writing"
+    assert model_of[by_n[2]["id"]] == B and by_n[2]["pick_why"] == saved[B]
+    assert by_n[3]["pick_why"] is None
+    # Nothing the orchestrator says adds a model to the crew.
+    assert by_n[4]["state"] == "failed" and "no builder with the id 'outside/model'" in by_n[4]["reason"] and by_n[4]["id"] not in model_of
+    assert "outside/model" not in {a["model"]["model_id"] for a in got["agents"]} and not model.of("outside/model")
+    told = json.loads(next(m for m in model.of(LEAD)[1]["messages"] if m.get("role") == "tool")["content"])["data"]["jobs"]
+    assert told[0]["for"] == "creative writing" and "for" not in told[2]

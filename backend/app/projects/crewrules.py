@@ -24,6 +24,7 @@ but ids and the kind of thing that went wrong.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -181,6 +182,35 @@ async def tool_check(db: Any, user: Any, provider: Any, model_id: str, project_i
     return "checked" if called else "failed"
 
 
+# ------------------------------------------------------------------ what a member is good at
+
+GOOD_AT_CHARS = 120
+PICK_WHY_CHARS = 200
+# Words that say nothing about a strength, left out when strengths are matched.
+_FILLER = frozenset(
+    "a an and any are as at be but by for from good great in into is it its job jobs of on or so than that the this to very well with work works".split()
+)
+_WORD = re.compile(r"[a-z0-9]+")
+
+
+def clean_words(text: Any, limit: int) -> str:
+    """Owner or orchestrator words kept on a record: anything that looks like
+    a secret hidden, one line, cut to ``limit``."""
+    from . import scrub
+
+    return " ".join(scrub.text(str(text or ""))[0].split())[:limit].strip()
+
+
+def _stems(text: str) -> set[str]:
+    # The first four letters of each word that says something: "writing" and "writer" meet at "writ".
+    return {w[:4] for w in _WORD.findall((text or "").lower()) if len(w) >= 3 and w not in _FILLER}
+
+
+def fit(why: str | None, good_at: str | None) -> int:
+    """How many of the words in ``why`` match the strengths in ``good_at``. 0: none."""
+    return len(_stems(why or "") & _stems(good_at or "")) if why and good_at else 0
+
+
 async def members(db: Any, project_id: uuid.UUID) -> list[ProjCrew]:
     return list((await db.execute(select(ProjCrew).where(ProjCrew.project_id == project_id).order_by(ProjCrew.role, ProjCrew.rank))).scalars().all())
 
@@ -194,4 +224,4 @@ def of_role(rows: list[ProjCrew], role: str) -> list[ProjCrew]:
     return sorted((r for r in rows if r.role == role), key=lambda r: r.rank)
 
 
-__all__ = ["CHECK_TOOL", "Judged", "judge", "members", "of_role", "pick", "price_of", "tool_check"]
+__all__ = ["CHECK_TOOL", "GOOD_AT_CHARS", "Judged", "PICK_WHY_CHARS", "clean_words", "fit", "judge", "members", "of_role", "pick", "price_of", "tool_check"]

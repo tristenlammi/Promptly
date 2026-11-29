@@ -113,11 +113,11 @@ def _suggest(models: list[dict[str, Any]], current: tuple[str, str] | None) -> l
 
     lead = next((m for m in usable if current and (m["provider_id"], m["model_id"]) == current), None) or max(usable, key=cost)
     cheap = min(usable, key=cost)
-    out = [{"role": "orchestrator", "fallback": False, "provider_id": lead["provider_id"], "model_id": lead["model_id"], "note": ""}]
-    out.append({"role": "builder", "fallback": False, "provider_id": cheap["provider_id"], "model_id": cheap["model_id"], "note": ""})
+    out = [{"role": "orchestrator", "fallback": False, "provider_id": lead["provider_id"], "model_id": lead["model_id"], "note": "", "good_at": ""}]
+    out.append({"role": "builder", "fallback": False, "provider_id": cheap["provider_id"], "model_id": cheap["model_id"], "note": "", "good_at": ""})
     if (lead["provider_id"], lead["model_id"]) != (cheap["provider_id"], cheap["model_id"]):
-        out.append({"role": "builder", "fallback": True, "provider_id": lead["provider_id"], "model_id": lead["model_id"], "note": ""})
-    out.append({"role": "scout", "fallback": False, "provider_id": cheap["provider_id"], "model_id": cheap["model_id"], "note": ""})
+        out.append({"role": "builder", "fallback": True, "provider_id": lead["provider_id"], "model_id": lead["model_id"], "note": "", "good_at": ""})
+    out.append({"role": "scout", "fallback": False, "provider_id": cheap["provider_id"], "model_id": cheap["model_id"], "note": "", "good_at": ""})
     return out
 
 
@@ -133,7 +133,7 @@ async def get_crew(project_id: str, user: User = Depends(require_projects_user),
     members = []
     for r in rows:
         j = await crewrules.judge(db, user, r.provider_id, r.model_id, r.role)
-        members.append({"role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id, "note": r.note, **_judged_out(j)})
+        members.append({"role": r.role, "fallback": r.rank == 1, "provider_id": str(r.provider_id), "model_id": r.model_id, "note": r.note, "good_at": r.good_at, **_judged_out(j)})
     models = []
     for m in await list_available_models_for(user, db):
         tool_role = await crewrules.judge(db, user, m.provider_id, m.model_id, "builder")
@@ -170,6 +170,8 @@ class Member(BaseModel):
     provider_id: uuid.UUID
     model_id: str = Field(min_length=1, max_length=255)
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
+    # What the owner says this model is good at ("creative writing, page copy"). Kept apart from its role.
+    good_at: str = Field(default="", max_length=crewrules.GOOD_AT_CHARS)
 
 
 class CrewIn(BaseModel):
@@ -223,7 +225,8 @@ async def put_crew(project_id: str, body: CrewIn, user: User = Depends(require_p
         await db.delete(row)
     await db.flush()
     for m in body.members:
-        db.add(ProjCrew(user_id=user.id, project_id=project.id, role=m.role, rank=1 if m.fallback else 0, provider_id=m.provider_id, model_id=m.model_id, note=" ".join(m.note.split())))
+        db.add(ProjCrew(user_id=user.id, project_id=project.id, role=m.role, rank=1 if m.fallback else 0, provider_id=m.provider_id, model_id=m.model_id,
+                       note=crewrules.clean_words(m.note, MAX_NOTE_CHARS), good_at=crewrules.clean_words(m.good_at, crewrules.GOOD_AT_CHARS)))  # fmt: skip
         if m.role == "orchestrator" and not m.fallback:
             project.orchestrator_provider_id, project.orchestrator_model_id = m.provider_id, m.model_id
     await db.commit()

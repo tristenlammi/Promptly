@@ -1,4 +1,4 @@
-"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks`` and ``0495_proj_attach``).
+"""Projects' tables (migrations ``0488_projects``, ``0489_proj_agents``, ``0491_proj_crew``, ``0492_proj_machine``, ``0493_proj_asks``, ``0495_proj_attach`` and ``0497_proj_good_at``).
 
 Not kept on the server, ever: file contents as such, or a runner's credential
 (only its hash). A folder is an opaque id the computer chose, plus the label
@@ -260,6 +260,8 @@ class ProjCrew(_Owned, Base):
     provider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("model_providers.id", ondelete="CASCADE"), nullable=False)
     model_id: Mapped[str] = mapped_column(String(255), nullable=False)
     note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # What the owner says this model is good at (0497), e.g. "creative writing, page copy". Shown to the orchestrator.
+    good_at: Mapped[str] = mapped_column(String(120), nullable=False, default="", server_default="")
 
 
 class ProjModelCheck(UUIDPKMixin, CreatedAtMixin, Base):
@@ -304,6 +306,8 @@ class ProjJob(_Owned, Base):
     clean: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Attachments of the owner's the orchestrator passed on with the brief (0495): the same shape as a prompt's.
     attachments: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Why the job went to the model it did (0497): the orchestrator's few words, or the strengths that matched. Scrubbed.
+    pick_why: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # Every change of state with its time: [{"at", "state", "why"?}]. For the run timeline.
     timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

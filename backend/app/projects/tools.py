@@ -449,7 +449,12 @@ class StartJobs(_ProjectTool):
                         "model": {
                             "type": "string",
                             "maxLength": 255,
-                            "description": "Optional: the id of one of the crew's models that has this role, exactly as the crew table gives it. Leave out and Promptly spreads the jobs across that role's models.",
+                            "description": "Optional: the id of the crew member that should take this job: one that has this role, exactly as the crew table gives it. Choose the one whose strengths (good at) fit the job. Leave out and Promptly spreads the jobs across that role's members. A model not in the crew table is refused.",
+                        },
+                        "why": {
+                            "type": "string",
+                            "maxLength": 120,
+                            "description": "Optional: a few words on which strength this job needs, for example \"creative writing\" or \"tricky bug\". Shown to the owner beside the job.",
                         },
                         "attachments": _ATTACHMENTS,
                         "waits_for": {

@@ -163,6 +163,8 @@ def job_out(j: ProjJob) -> dict[str, Any]:
         "files": j.files or [],
         # Files of the owner's the orchestrator passed on with the brief.
         "attachments": j.attachments or [],
+        # Why it went to the model it did: the orchestrator's few words, or the strengths that matched.
+        "pick_why": j.pick_why,
         "check_command": j.check_command,
         "state": j.state,
         "reason": j.reason,
@@ -272,7 +274,7 @@ How to work:
 - The owner may attach files to a message. A document's text is given to you with the message, and a picture is shown to you when your model sees pictures. To give a file to a job's agent, list its attachment id in attachments on start_jobs or tell_job: the agent is given the file itself. A picture you cannot see can be handed to a crew member whose row in the crew table says it sees pictures: ask it what you need to know.
 - A builder works in its own copy of the project. Promptly lands a builder's work in the owner's folder itself, one job at a time, and only after the job's check has passed on the combined result. "landed" is a state Promptly sets. Nothing you or an agent says makes a job landed. A job that is sent back is being reworked by its agent on top of the other work: wait for it.
 - Never say that work is done, landed, tested or verified beyond what the table of jobs below shows. Promptly writes the summary of every job for the owner itself, from its own records. Your closing words are shown under it: say what the owner should know or decide, and be honest about anything that failed.
-- The owner chose the crew: which models there are and what role each has. A job names a role. When several models share a role you may say which takes a job, by its id from the crew table (weigh its price, its context size and the owner's note); leave it out and Promptly spreads the jobs across them. No model outside the table can be used, by you or by an agent.
+- The owner chose the crew: which models there are, what role each has and what each is good at. The crew table below is your team sheet. A job names a role. Send each job to the member whose strengths fit it best: name that member in model, by its id exactly as the crew table gives it, and say in why, in a few words, which of its strengths fit (for example "creative writing"). A strength is apart from the role: a builder that is good at writing should get the writing jobs. Weigh its price, its context size and the owner's note too. Leave model out and Promptly spreads the jobs across that role's members, preferring one whose strengths match your why. No model outside the table can be used, by you or by an agent: a job that names one is refused.
 - When you settle something later work must keep to, record it with record_decision.
 - After work has landed, start a preview so the owner can see it: preview_start shows the project running in the Preview pane of the project's page. Give it the command that starts the app and keeps serving (with its port if you know it), a port something is already listening on, or static_dir for plain pages that need no server. It runs in the project folder's own sandbox, on what has landed there, never in a builder's copy, so start it once the jobs it should show have landed. It is the one thing you start yourself: use it only to show the project, never to do a job's work (no builds, installs or fixes through it: those are a builder's job). One preview at a time; preview_stop stops it. Say in your closing words that the preview is open.
 - Some choices are the owner's to make: what the product should do, a trade-off with a real cost, something that can't be undone, a preference you can't find in the project. Ask for those with ask_owner: early, while you plan, all of them in one call, each with 2 to 4 options, one line on what each leads to, and the one you recommend. Never ask what you or a scout can find out by reading the project, and never ask for permission for ordinary steps. Say what waits for each answer (everything, or which work). Then keep the rest going: start the jobs that depend on none of the open decisions (each job says waits_for, an empty list when none), and start the others when their answer comes. Promptly refuses to start a job that waits for an open decision, and gives you each answer as a message. Never guess an answer or work ahead of one. With nothing left that you may do, call wait or give your closing words: the work then waits for the owner and costs nothing.
@@ -336,9 +338,10 @@ def _dollars(micros: int | None) -> str:
     return "?" if micros is None else f"${micros / 1_000_000:,.2f}"
 
 
-def crew_line(role: str, rank: int, model_id: str, judged: crewrules.Judged, note: str) -> str:
-    """One row of the table the orchestrator is shown. Built by code from the
-    catalog, the price table and the owner's own note."""
+def crew_line(role: str, rank: int, model_id: str, judged: crewrules.Judged, note: str, good_at: str = "") -> str:
+    """One row of the table the orchestrator is shown (its team sheet). Built
+    by code from the catalog, the price table and the owner's own words: what
+    the model is good at, and their note."""
     price = f"{_dollars(judged.price[0])} in / {_dollars(judged.price[1])} out per million tokens" if judged.price else "no price"
     ctx = f"{judged.context:,} tokens of context" if judged.context else "context size not known"
     said = {"yes": "uses tools", "checked": "uses tools (checked by Promptly)", "unknown": "tool use not confirmed", "no": "cannot use tools", "failed": "failed the tool check"}[judged.tools]
@@ -347,6 +350,9 @@ def crew_line(role: str, rank: int, model_id: str, judged: crewrules.Judged, not
         line += " · sees pictures"
     if not judged.ok:
         line += " · NOT USABLE right now"
+    strengths = " ".join((good_at or "").split())[: crewrules.GOOD_AT_CHARS]
+    if strengths:
+        line += f" · good at (the owner says): \"{strengths}\""
     words = " ".join((note or "").split())[:300]
     return line + (f" · the owner's note: \"{words}\"" if words else "")
 
@@ -356,7 +362,7 @@ def jobs_block(jobs: list[ProjJob], models: dict[uuid.UUID, str]) -> str:
         return "## The jobs of this request\nNone started yet."
     lines = []
     for j in jobs:
-        bits = [f"{j.seq}. [{j.state.replace('_', ' ')}] {j.role}", models.get(j.id, "?"), j.title]
+        bits = [f"{j.seq}. [{j.state.replace('_', ' ')}] {j.role}", models.get(j.id, "?") + (f" (for: {j.pick_why})" if j.pick_why else ""), j.title]
         if j.role == "builder":
             c = j.check or {}
             bits.append("no check" if not j.check_command else "check passed" if c.get("passed") else "check FAILED" if c else "not checked yet")
@@ -404,7 +410,7 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
         chosen = next(((r, judged[r.id]) for r in crewrules.of_role(rows, "orchestrator") if judged[r.id].ok), None)
         if chosen is None:
             raise engine._Fail(judged[crewrules.pick(rows, "orchestrator").id].why + " Change the crew in the project's settings, then press Continue.")
-        table = "\n".join(crew_line(r.role, r.rank, r.model_id, judged[r.id], r.note) for r in rows if r.role != "orchestrator")
+        table = "\n".join(crew_line(r.role, r.rank, r.model_id, judged[r.id], r.note, r.good_at) for r in rows if r.role != "orchestrator")
     row, j = chosen
     if (ctx.turn.provider_id, ctx.turn.model_id) != (row.provider_id, row.model_id):
         ctx.turn.provider_id, ctx.turn.model_id = row.provider_id, row.model_id
@@ -437,7 +443,7 @@ async def adopt(run: engine.Run, ctx: Any) -> bool:
                     f"The project is called {project_name!r}. {check}",
                     where,
                     docker,
-                    "## The crew (chosen by the owner; you name a role, never a model)\n" + crew.table,
+                    "## The crew: your team sheet (chosen by the owner; a job names a role, and may name one of these members by id, never any other model)\n" + crew.table,
                     memory.rules_block(rules),
                     memory.decisions_block(decisions),
                     jobs_block(jobs, models),
@@ -620,6 +626,8 @@ def _wrap(text: str | None) -> dict[str, Any] | None:
 def _line(j: ProjJob, model: str | None, full: bool = False) -> dict[str, Any]:
     c = j.check or {}
     out: dict[str, Any] = {"job": j.seq, "role": j.role, "model": model, "title": j.title, "state": j.state}
+    if j.pick_why:
+        out["for"] = j.pick_why
     if j.reason:
         out["why"] = j.reason
     if j.role == "builder":
@@ -778,6 +786,9 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
             # fallback only when no other may be used.
             mine = crewrules.of_role(rows, role)
             wanted = str(spec.get("model") or "").strip()
+            # The orchestrator's few words on which strength the job needs. They only ever
+            # order the owner's own members of this role: they never add one.
+            reason = crewrules.clean_words(spec.get("why"), crewrules.PICK_WHY_CHARS)
             unknown = None
             if wanted:
                 named = [r for r in mine if r.model_id == wanted] or [r for r in mine if r.model_id.lower() == wanted.lower()]
@@ -785,7 +796,10 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
                     mine = named + [r for r in mine if r not in named]
                 else:
                     unknown = f"The crew has no {role} with the id {wanted[:120]!r}. Use an id from the crew table, or leave the model out."
-            mine = sorted(mine, key=lambda r: (r.rank, 0 if wanted and r.model_id.lower() == wanted.lower() else 1, given.get((r.provider_id, r.model_id), 0)))
+            mine = sorted(
+                mine,
+                key=lambda r: (r.rank, 0 if wanted and r.model_id.lower() == wanted.lower() else 1, -crewrules.fit(reason, r.good_at), given.get((r.provider_id, r.model_id), 0)),
+            )
             member, judged, used_fallback = None, None, False
             for row in [] if unknown else mine:
                 j = await crewrules.judge(db, user, row.provider_id, row.model_id, role)
@@ -803,8 +817,15 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
                 db.add(job)
                 made.append((job, None))
                 continue
+            # Why it went here, shown on the job: only when the choice was the orchestrator's or the strengths'.
+            if wanted and member.model_id.lower() == wanted.lower():
+                pick_why = reason or member.good_at or None
+            elif crewrules.fit(reason, member.good_at):
+                pick_why = member.good_at
+            else:
+                pick_why = None
             job = ProjJob(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, seq=seq, role=role, title=title, brief=brief, files=_paths(spec.get("files")),
-                          check_command=check, state="waiting", timeline=[{"at": now, "state": "waiting", **({"why": "on the fallback model"} if used_fallback else {})}], attachments=passed)  # fmt: skip
+                          check_command=check, state="waiting", pick_why=pick_why, timeline=[{"at": now, "state": "waiting", **({"why": "on the fallback model"} if used_fallback else {})}], attachments=passed)  # fmt: skip
             db.add(job)
             await db.flush()
             agent = ProjAgent(user_id=run.user_id, project_id=run.project_id, turn_id=run.turn_id, job_id=job.id, role=role, provider_id=member.provider_id, model_id=member.model_id,
@@ -824,6 +845,8 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
             line["why"] = job.reason
         else:
             line["model"] = agent.model_id
+            if job.pick_why:
+                line["for"] = job.pick_why
             _tell(crew, "crew_agent", who=agent_out(agent))
             _launch(crew, agent.id)
         said.append(line)
@@ -1138,7 +1161,8 @@ async def _hand_over(crew: Crew, run: engine.Run, provider_id: uuid.UUID, model_
         await db.commit()
         new_id = new.id
     await _agent(crew, run.agent_id, state="handed_over", reason=plain, now="")
-    await _job(crew, run.job_id, handovers=handovers, state="running", reason=None, why=plain)
+    # The reason it went to the first model is not the new one's.
+    await _job(crew, run.job_id, handovers=handovers, state="running", reason=None, pick_why=None, why=plain)
     row = await _agent(crew, new_id)
     if row is not None:
         _launch(crew, new_id)
