@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { projectsApi, type CrewInfo, type CrewMember, type CrewTemplate } from "@/api/projects";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -16,7 +16,8 @@ import { CrewBuilder } from "./crewBuilder";
  * can only be changed on the map.
  *
  * A crew can also be started from a **saved team** (a crew's shape kept
- * under a name), and the project's crew can be saved as one. A saved team
+ * under a name), and the crew in the form can be saved as one: what is in
+ * the form right now, saved to the project yet or not. A saved team
  * is loaded into the form and saved like any crew, so every model in it is
  * checked again for this project.
  */
@@ -48,19 +49,23 @@ export function isTree(members: CrewMember[]): boolean {
   return members.some((m) => !!m.parent);
 }
 
-/** Saved teams: start from one, or keep this project's crew as one. Pure view; the page's queries are in ``CrewSetup``. */
+/** Saved teams: start from one, or keep the crew in the form as one. Pure view; the page's queries are in ``CrewSetup``. */
 export function SavedTeams({
   templates,
   hasCrew,
   busy,
   error,
   said,
+  saveWhy,
   onUse,
   onSave,
   onDelete,
 }: {
   templates: CrewTemplate[];
+  /** There is a crew in the form to save as a team. */
   hasCrew: boolean;
+  /** Why the crew in the form can't be saved as a team yet (what is wrong with it), if anything. */
+  saveWhy?: string | null;
   busy: boolean;
   error: string | null;
   said: string | null;
@@ -110,12 +115,15 @@ export function SavedTeams({
             }}
           >
             <label htmlFor="team-name" className="text-xs font-medium text-[var(--text)]">
-              Save this project's crew as a team
+              Save this crew as a team
             </label>
             <input id="team-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="A name for it" className={cn(field, "flex-1")} />
-            <button type="submit" data-testid="saved-team-save" disabled={!name.trim() || busy} className="text-sm font-medium text-[#D97757] hover:underline disabled:opacity-50">
+            <button type="submit" data-testid="saved-team-save" disabled={!name.trim() || busy || !!saveWhy} className="text-sm font-medium text-[#D97757] hover:underline disabled:opacity-50">
               Save as a team
             </button>
+            <p data-testid="saved-team-what" className={cn("w-full text-xs", muted)}>
+              {saveWhy ? `It can be saved as a team once this is put right: ${saveWhy}` : "Saves the crew as it is in the form below right now, with any changes you haven't saved to the project yet."}
+            </p>
           </form>
         )}
         {(error || said) && (
@@ -167,8 +175,11 @@ export function CrewSetup({
   const [teamError, setTeamError] = useState<string | null>(null);
   const [teamSaid, setTeamSaid] = useState<string | null>(null);
   const again = () => void qc.invalidateQueries({ queryKey: ["projects", "crew-templates"] });
+  // What is in the form right now (Simple or the map), and what is wrong with it: "Save as a team" saves this, not the project's saved crew.
+  const [form, setForm] = useState<{ members: CrewMember[]; problem: string | null }>({ members: shown.has_crew ? shown.members : [], problem: null });
+  const onForm = useCallback((members: CrewMember[], problem: string | null) => setForm({ members, problem }), []);
   const keep = useMutation({
-    mutationFn: (name: string) => projectsApi.saveCrewTemplate(projectId, name),
+    mutationFn: (name: string) => projectsApi.saveCrewTemplate(projectId, name, form.members),
     onMutate: () => (setTeamError(null), setTeamSaid(null)),
     onSuccess: (t) => (setTeamSaid(`Saved as "${t.name}". You can start another project from it.`), again()),
     onError: (e) => setTeamError(apiErrorMessage(e, "The team couldn't be saved. Try again.")),
@@ -204,7 +215,8 @@ export function CrewSetup({
       </div>
       <SavedTeams
         templates={templates.data ?? []}
-        hasCrew={info.has_crew}
+        hasCrew={form.members.length > 0}
+        saveWhy={form.problem}
         busy={keep.isPending || drop.isPending}
         error={teamError}
         said={loaded ? `"${loaded.name}" is in the form below. Save the crew to use it.` : teamSaid}
@@ -213,9 +225,9 @@ export function CrewSetup({
         onDelete={(t) => drop.mutate(t)}
       />
       {now === "simple" ? (
-        <CrewPicker key={loaded?.id ?? "own"} info={shown} busy={busy} error={error} onSave={onSave} onCancel={onCancel} />
+        <CrewPicker key={loaded?.id ?? "own"} info={shown} busy={busy} error={error} onSave={onSave} onCancel={onCancel} onChange={onForm} />
       ) : (
-        <CrewBuilder key={loaded?.id ?? "own"} info={shown} busy={busy} error={error} onSave={onSave} onCancel={onCancel} saveLabel={saveLabel} />
+        <CrewBuilder key={loaded?.id ?? "own"} info={shown} busy={busy} error={error} onSave={onSave} onCancel={onCancel} saveLabel={saveLabel} onChange={onForm} />
       )}
     </div>
   );

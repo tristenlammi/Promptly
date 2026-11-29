@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Agent, Ask, CrewInfo, CrewMember, CrewModel, CrewTemplate, Job, Judged } from "@/api/projects";
+import { projectsApi, type Agent, type Ask, type CrewInfo, type CrewMember, type CrewModel, type CrewTemplate, type Job, type Judged } from "@/api/projects";
 
 import { below, CrewBuilder, depthOf, headsFor, MAX_DEPTH, mayHaveReports, nodesFrom, removeNode, treeProblem, type Node } from "./crewBuilder";
 import { CrewMap, CrewPanel, mapMembers, memberWork } from "./crewPanel";
@@ -317,7 +317,7 @@ describe("a team the orchestrator proposed", () => {
     expect(proposedMembers(old)[0].name).toBe("");
   });
 
-  it("with no map to open (the bar above the message box), every option is an answer", async () => {
+  it("with no map to open, every option is an answer", async () => {
     const onAnswer = vi.fn();
     const el = await mount(<DecisionCard ask={ask} onAnswer={onAnswer} />);
     await click(Array.from(el.querySelectorAll("button")).find((b) => (b.textContent ?? "").includes("Change it")));
@@ -347,5 +347,33 @@ describe("saved teams", () => {
     root = null;
     const none = await mount(<SavedTeams templates={[]} hasCrew={false} busy={false} error={null} said={null} onUse={onUse} onSave={onSave} onDelete={() => undefined} />);
     expect(none.querySelector('[data-testid="saved-teams"]')).toBeNull();
+  });
+
+  it("saves as a team what is in the form right now, unsaved changes and all, and not while something is wrong with it", async () => {
+    const kept = vi.spyOn(projectsApi, "saveCrewTemplate").mockResolvedValue({ id: "s9", name: "My team", members: [], created_at: null });
+    const listed = vi.spyOn(projectsApi, "crewTemplates").mockResolvedValue([]);
+    const onSave = vi.fn();
+    const el = await mount(<CrewSetup projectId="p5" info={info(TREE)} busy={false} error={null} onSave={onSave} onCancel={() => undefined} />);
+    expect(el.querySelector('[data-testid="saved-team-what"]')?.textContent).toContain("as it is in the form below right now");
+    // A change on the map that is not saved to the project: "head" is taken out and its reports move up.
+    await click(all(el, "build-node")[1]);
+    await click(el.querySelector('[aria-label="Remove Builder 1"]'));
+    await click(Array.from((el.querySelector('[data-testid="remove-head"]') as HTMLElement).querySelectorAll("button")).find((b) => b.textContent === "Move them up a level"));
+    const name = el.querySelector("#team-name") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(name, "My team");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(el.querySelector('[data-testid="saved-team-save"]'));
+    expect(kept).toHaveBeenCalledTimes(1);
+    const [project, called, members] = kept.mock.calls[0];
+    expect([project, called]).toEqual(["p5", "My team"]);
+    expect((members ?? []).map((x) => [x.key, x.parent])).toEqual([["lead", null], ["under", null], ["help", "under"], ["scout", null]]);
+    expect(onSave).not.toHaveBeenCalled(); // the project's own crew is untouched
+    kept.mockRestore();
+    listed.mockRestore();
+    // A crew that can't be saved can't be kept as a team either, and the reason is said.
+    const broken = renderToStaticMarkup(<SavedTeams templates={[]} hasCrew saveWhy="Give one model the orchestrator role." busy={false} error={null} said={null} onUse={() => undefined} onSave={() => undefined} onDelete={() => undefined} />);
+    expect(broken).toContain("once this is put right: Give one model the orchestrator role.");
   });
 });

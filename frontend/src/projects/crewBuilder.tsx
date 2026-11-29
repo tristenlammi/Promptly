@@ -1,5 +1,5 @@
 import { Plus, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { CrewInfo, CrewMember, Role } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
@@ -120,7 +120,10 @@ export function CrewBuilder({
   onSave,
   onCancel,
   saveLabel,
+  onChange,
 }: {
+  /** Told what is on the map now (and what is wrong with it, if anything), each time it changes. */
+  onChange?: (members: CrewMember[], problem: string | null) => void;
   info: CrewInfo;
   busy: boolean;
   error: string | null;
@@ -133,6 +136,7 @@ export function CrewBuilder({
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const problem = treeProblem(nodes);
+  useEffect(() => onChange?.(nodes, problem), [nodes, problem, onChange]);
   const usable = info.models.filter((m) => m.roles.builder.ok || m.roles.adviser.ok);
   const model = (n: Pick<CrewMember, "provider_id" | "model_id">) => info.models.find((m) => memberKey(m) === memberKey(n));
   /** The model's name. A member's own name is ``called``. */

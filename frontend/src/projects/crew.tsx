@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, ChevronRight, CircleSlash, Loader2, Square, Users } from "lucide-react";
-import { useMemo, useState, type ClipboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ClipboardEvent, type ReactNode } from "react";
 
 import type { Agent, AgentState, ChangedFile, CrewInfo, CrewMember, CrewModel, Job, JobState, ModelUse, Role, Step, SummaryJob } from "@/api/projects";
 import { Button } from "@/components/shared/Button";
@@ -400,17 +400,21 @@ export function CrewPicker({
   error,
   onSave,
   onCancel,
+  onChange,
 }: {
   info: CrewInfo;
   busy: boolean;
   error: string | null;
   onSave: (members: CrewMember[]) => void;
   onCancel: () => void;
+  /** Told what is in the form now (and what is wrong with it, if anything), each time it changes. */
+  onChange?: (members: CrewMember[], problem: string | null) => void;
 }) {
   const suggested = !info.has_crew && info.suggestion.length > 0;
   const [draft, setDraft] = useState<CrewDraft>(() => draftFrom(info.has_crew ? info.members : info.suggestion));
   const members = useMemo(() => membersFrom(draft), [draft]);
   const problem = crewProblem(members);
+  useEffect(() => onChange?.(members, problem), [members, problem, onChange]);
   const nameOf = (k: string) => info.models.find((m) => memberKey(m) === k)?.name ?? shortModel(k.split("|").slice(1).join("|"));
   const toggle = (k: string, role: Role) =>
     setDraft((d) => {
