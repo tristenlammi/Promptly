@@ -127,6 +127,9 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await shot(dana, "01-picker-suggestion");
     // A second builder on another model, with the owner's own note about it.
     await rowB.getByRole("button", { name: "Builder" }).click();
+    // Each builder is one agent that does one job at a time: the form says how many there are on a model (one, to start).
+    await expect(rowB.getByTestId("crew-count-builder").getByRole("combobox")).toHaveValue("1");
+    await expect(rowB.getByLabel(/Use it for/)).toBeVisible();
     await rowB.getByLabel("Your note about this model").fill("Good at notes. Small context.");
     await rowB.scrollIntoViewIfNeeded();
     await shot(dana, "02-picker-two-builders");
@@ -137,6 +140,9 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     const saved = await (await call(dana, auth, "GET", `/projects/${projectId}/crew`)).json();
     expect(saved.has_crew).toBe(true);
     expect(saved.members.filter((m: { role: string; fallback: boolean }) => m.role === "builder" && !m.fallback).map((m: { model_id: string }) => m.model_id).sort()).toEqual([A, B]);
+    // Every member has a name of its own, made up when the owner gave none.
+    expect(saved.members.filter((m: { role: string; fallback: boolean }) => m.role === "builder" && !m.fallback).map((m: { name: string }) => m.name).sort()).toEqual(["Builder 1", "Builder 2"]);
+    expect(saved.max_at_once).toBe(8);
     // Its catalog didn't say whether it uses tools, so it was asked once, and it did.
     expect(saved.members.find((m: { model_id: string; role: string }) => m.model_id === B && m.role === "builder").tools).toBe("checked");
     await expect(dana.getByRole("button", { name: /E2E Mock Tools leads · 2 builders/ })).toBeVisible();
@@ -157,8 +163,9 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await expect(turn.getByText("Handed out 2 jobs")).toBeVisible();
     await turn.getByTestId("activity-toggle").click();
     await expect(lines.nth(0)).toContainText("Make x two");
-    await expect(lines.nth(0)).toContainText("e2e-mock-builder-a");
-    await expect(lines.nth(1)).toContainText("e2e-mock-builder-b");
+    // Who has each job: the member's name, then the model it is on.
+    await expect(lines.nth(0)).toContainText(/Builder \d · e2e-mock-builder-a/);
+    await expect(lines.nth(1)).toContainText(/Builder \d · e2e-mock-builder-b/);
     // Builder B is quick: its job lands while A is still working in its copy.
     await expect(lines.nth(1)).toHaveAttribute("data-state", "landed", { timeout: 30_000 });
     await expect(lines.nth(1)).toContainText("landed · check passed");
@@ -248,7 +255,12 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     const map = dana.getByTestId("crew-builder");
     await expect(map.getByTestId("build-node")).toHaveCount(4);
     await expect(map.getByTestId("map-add").first()).toBeVisible();
+    // A node's main line is the member's name; its model is under it.
+    await expect(map.getByTestId("build-node").first().getByTestId("node-name")).toHaveText("Orchestrator");
+    await expect(map.getByTestId("build-node").first().getByTestId("node-model")).toContainText("E2E Mock Tools");
     await map.getByTestId("build-node").nth(1).click();
+    await expect(map.getByTestId("node-editor").getByLabel("Name")).toHaveValue(/^(Builder|Scout) \d$/);
+    await expect(map.getByTestId("node-editor").getByLabel(/Use it for/)).toBeVisible();
     await expect(map.getByTestId("node-editor")).toContainText("Your instructions for it");
     await expect(map.getByTestId("node-editor")).toContainText("they can't change its tools, budget or rules");
     await shot(dana, "10-crew-map");
