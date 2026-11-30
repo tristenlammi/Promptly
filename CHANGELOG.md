@@ -131,6 +131,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: on an agent's page the "Re-brief" button is replaced by the message box at the bottom of the page.
 
 ### Fixed
+- Projects: when the AI service account is out of credit, or the spending limit on its key is reached, the request now says so at once. It used to try four times and then say the service was overloaded.
 - Projects: each crew agent now reads what you asked for, word for word, beside the brief the orchestrator wrote for it. In tests the orchestrator left the details out of a brief or changed double quotes to single ones, so an agent built the wrong thing and the job was done two or three times.
 - Projects: the orchestrator can no longer hand out the same job over and over. Once a job's work has landed, the same job again is refused and it is told to read the result and say exactly what is still wrong. In a test one request had run the same job ten times until its budget ran out.
 - Projects: two builders who both ran the tests no longer clash over Python's cache files (`__pycache__`, `.pyc`) or a test runner's cache.

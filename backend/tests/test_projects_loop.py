@@ -692,6 +692,17 @@ async def test_a_wrong_key_is_not_retried(user, client, db, provider, monkeypatc
     assert t["status"] == "failed" and len(model.asked) == 1 and "sk-secret" not in json.dumps(t)
 
 
+async def test_an_account_out_of_credit_says_so_and_is_not_retried(user, client, db, provider, monkeypatch):
+    from app.models_config.provider import ProviderError
+
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(monkeypatch, [ProviderError("This request requires more credits, key https://example.test/keys/abc", status_code=402)])
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "failed" and len(model.asked) == 1
+    assert "out of credit" in json.dumps(t) and "overloaded" not in json.dumps(t) and "example.test" not in json.dumps(t)
+
+
 async def _restart(turn_id: str) -> None:
     """The server process dies and starts again: the task is gone, memory is empty."""
     from app.projects import engine

@@ -114,6 +114,7 @@ UNPRICED = (
 NO_TOOLS = "This model can't use tools, so it can't work in a project. Choose another model."
 NOT_ALLOWED = "That model isn't one you can use any more. Choose another model for this project."
 NO_COMPUTER = "This project's computer was removed. Move the project to another of your computers (under the model and check settings, \"Move to another computer\"), then press Continue."
+NO_CREDIT = "The account with the AI service is out of credit, or the spending limit on its key was reached. An admin needs to add credit or raise the limit with that provider."
 BUSY_PROVIDER = "The AI service kept failing (it is overloaded, or its rate limit was reached). What was done so far is kept: press Continue to try again."
 
 
@@ -1353,6 +1354,9 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
                 continue
             if code in (401, 403):
                 raise _Fail("The AI service refused the key for this model. An admin needs to check that provider's settings.") from e
+            if code == 402:
+                # Out of credit, or the key's spending limit: trying again changes nothing, and it is not "busy".
+                raise _Fail(NO_CREDIT) from e
             if code in (400, 404, 422):
                 raise _Fail("The AI service didn't accept the request for this model. Try another model, or ask an admin to check it.") from e
             if attempt == tries - 1:
