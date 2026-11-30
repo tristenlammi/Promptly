@@ -606,3 +606,14 @@ async def test_a_scanned_pdf_is_read_the_way_the_chat_reads_one(user, client, db
     rows = {scan["id"]: await attach.mine(db, user.id, scan["id"])}
     words, images = await attach.parts([{"id": scan["id"], "name": "letter.pdf"}], rows, sees_images=True, can_pass_on=False, cache={})
     assert "Its pages are shown to you as pictures" in words and images == [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA", "detail": "auto"}}]
+
+
+def test_a_command_that_ran_out_of_time_is_told_why_and_what_to_do():
+    from app.projects import tools
+
+    said = tools.hang_hint({"exit": None, "timed_out": True}, None)
+    assert f"after {tools.DEFAULT_COMMAND_S} seconds" in said and "plain `kill`" in said and "Do not run the same command again" in said
+    assert "after 30 seconds" in tools.hang_hint({"timed_out": True}, 30)
+    # A command that ended, however it ended, is told nothing.
+    assert tools.hang_hint({"exit": 1, "timed_out": False}, 30) is None and tools.hang_hint({"exit": 0}, None) is None
+    assert "plain `kill $pid`" in tools.RunCommand.description

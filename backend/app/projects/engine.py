@@ -1568,6 +1568,10 @@ async def _do_call(run: Run, call: dict[str, Any], *, request_id: str | None = N
         hint = tools.docker_hint(str(parsed.args.get("command") or ""), data, can_ask=run.agent_id is None)
         if hint:
             data = {**data, "note": hint}
+    if ok and tool.name == "run_command":
+        hang = tools.hang_hint(data, parsed.args.get("timeout_s"))
+        if hang:
+            data = {**data, "note": hang}
     await _step(run, "result", {**base, "ok": True, "data": data} if ok else {**base, "ok": False, **data}, rid)
 
 

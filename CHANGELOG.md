@@ -108,6 +108,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: a rewind (and undoing one) stops an open preview first, and so does switching a project to or from Docker: the app was running on files that are about to change, or in a sandbox that is being made again. The page says the preview was stopped.
 
 ### Changed
+- Projects: an agent whose command sat until its time ran out (a server it started and then waited on, or tests that leave a server open) is now told why and how to do it properly, and is told up front to give quick commands a short time limit. In tests this was costing one to two minutes at a time.
 - Projects: when a provider can serve a model from more than one place (OpenRouter), a project now uses the fastest one, not the cheapest. In tests the same work finished 2 to 9 times sooner; small jobs can cost a cent or two more. Project settings has a Fastest / Cheapest choice per project.
 - Projects: when the AI proposes a team, the list of models it chooses from says what you use each model for. For a model you have said nothing about in this project, it now takes your words from your other projects' crews and your saved teams.
 - Projects: a tidier Crew tab. The History box and the paragraph about what the AI is always told moved behind one small "History and notes" line under the jobs, closed until you open it (on a phone they are the History tab, as before). "Still to do" and "Decisions" show only when they have something in them. Rewinding and striking a decision work as before.

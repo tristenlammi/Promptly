@@ -198,7 +198,11 @@ class RunCommand(_ProjectTool):
     description = (
         "Run a shell command in the project's sandbox, from the project folder, and wait for it to end. "
         "Gives the exit code and the output (the start and the end of it when it is long). "
-        "Not for programs that never end, like a dev server."
+        "Not for programs that never end, like a dev server: a command that does not end holds you until its time runs out, "
+        "so give timeout_s the few seconds a quick command should need. "
+        "To try a server, do it all in ONE command: start it in the background with its output sent to a file, wait a second, "
+        "test it, then stop it with a plain `kill $pid` (a background program ignores `kill -INT`) and do not `wait` for it. "
+        "A test run that leaves a server or a timer open never ends either: close them in the tests."
     )
     parameters = {
         "type": "object",
@@ -217,6 +221,22 @@ class RunCommand(_ProjectTool):
             "head_chars": OUT_HEAD_CHARS,
             "tail_chars": OUT_TAIL_CHARS,
         }
+
+
+def hang_hint(data: dict[str, Any], timeout_s: Any) -> str | None:
+    """What to tell a model whose command was stopped because its time ran out, or None.
+    Seen in tests again and again: a server started in the background and then waited for, or
+    a test run that leaves a server open, sits for the whole two minutes, and the model then
+    tries the same thing once more."""
+    if not data.get("timed_out"):
+        return None
+    secs = int(timeout_s or DEFAULT_COMMAND_S)
+    return (
+        f"It had not ended after {secs} seconds and was stopped, with everything it started. Nearly always that is a program that never ends on its own: "
+        "a server, a test run that leaves a server or a timer open, or a `wait` for a background program that ignored `kill -INT` (use a plain `kill`). "
+        "Do not run the same command again as it is. Give timeout_s the few seconds it should need, and to try a server start it in the background "
+        "with its output in a file, test it, and stop it with `kill $pid`, all in one command."
+    )
 
 
 class RecordDecision(_ProjectTool):
