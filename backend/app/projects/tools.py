@@ -508,7 +508,7 @@ class StartJobs(_ProjectTool):
                         "title": {"type": "string", "minLength": 3, "maxLength": 120},
                         "brief": {"type": "string", "minLength": 10, "maxLength": 12000},
                         "files": {"type": "array", "maxItems": 40, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
-                        "check": {"type": "string", "maxLength": 2000, "description": "A builder's check command. Leave out to use the project's own."},
+                        "check": {"type": "string", "maxLength": 2000, "description": "A builder's check command. Leave out to use the project's own. Best is a command that runs a test file the builder writes (say so in the brief). A program given inline (node -e, python -c) must not hold the kind of quote that wraps it."},
                         "to": {
                             "type": "string",
                             "maxLength": 40,

@@ -114,6 +114,10 @@ UNPRICED = (
 NO_TOOLS = "This model can't use tools, so it can't work in a project. Choose another model."
 NOT_ALLOWED = "That model isn't one you can use any more. Choose another model for this project."
 NO_COMPUTER = "This project's computer was removed. Move the project to another of your computers (under the model and check settings, \"Move to another computer\"), then press Continue."
+# How hard a model that thinks before it answers is asked to think, on every call a project makes. A project's work is
+# many small steps, each checked by the next: left to itself one model spent minutes thinking before a single step, and
+# another wrote a million characters of thinking in one job and never finished it. (A model with no such setting ignores it.)
+THINKING = "low"
 NO_CREDIT = "The account with the AI service is out of credit, or the spending limit on its key was reached. An admin needs to add credit or raise the limit with that provider."
 BUSY_PROVIDER = "The AI service kept failing (it is overloaded, or its rate limit was reached). What was done so far is kept: press Continue to try again."
 
@@ -1274,6 +1278,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
             tools=schema or None,
             include_usage=True,
             route_by=route_of(ctx.project),
+            reasoning_effort=THINKING,
             source="project",
             bill_to=run.user_id,
             project_id=run.project_id,

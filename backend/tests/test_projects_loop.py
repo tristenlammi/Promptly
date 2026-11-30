@@ -703,6 +703,14 @@ async def test_an_account_out_of_credit_says_so_and_is_not_retried(user, client,
     assert "out of credit" in json.dumps(t) and "overloaded" not in json.dumps(t) and "example.test" not in json.dumps(t)
 
 
+async def test_every_call_asks_a_thinking_model_to_think_briefly(user, client, db, provider, monkeypatch):
+    pc, proj, thread = await _world(client, db, user, provider)
+    model = Model(monkeypatch, [say("Done.")])
+    turn = await _ask(client, user, thread)
+    await _settled(client, user, turn["id"])
+    assert model.asked and all(k.get("reasoning_effort") == "low" for k in model.asked)
+
+
 async def _restart(turn_id: str) -> None:
     """The server process dies and starts again: the task is gone, memory is empty."""
     from app.projects import engine

@@ -923,6 +923,33 @@ async def test_good_at_is_saved_scrubbed_shown_to_the_orchestrator_and_decides_w
 # ------------------------------------------------------------------ a job that is cut off
 
 
+def test_a_check_whose_inline_program_is_broken_by_its_own_quotes_is_refused():
+    from app.projects import checks, crew
+
+    broken = (
+        "node -e 'const s=require(process.cwd()+'/server/server.js');' 2>/dev/null; node --check server/server.js",
+        "node --check a.js && node -e 'const r=require('./web/render.js'); if(r.x!=='<li class='entry'>') throw 1'",
+        "python3 -c 'import app; assert app.f('a')=='b''",
+    )
+    sound = (
+        "node -e \"const r=require('./web/render.js')\"",
+        "node -e 'const r=require(\"./a.js\"); console.log(1)' && echo ok",
+        "node -e 'console.log(1)'; node -e 'console.log(2)'",
+        "sh -c 'echo it'\"'\"'s'",
+        "node -e 'x' 2>/dev/null",
+        "node -e 'a'>out.txt",
+        "python3 -m unittest discover -s tests",
+        "node test/render.test.js",
+    )
+    for c in broken:
+        assert "ends it early" in checks.quote_in_quote(c), c
+    for c in sound:
+        assert checks.quote_in_quote(c) is None, c
+    why = crew.cut_off_refusal({"role": "builder", "title": "Front end", "brief": "Build the front end.", "check": broken[1]})
+    assert why.startswith("Not started") and "test file" in why
+    assert crew.cut_off_refusal({"role": "builder", "title": "Front end", "brief": "Build the front end.", "check": sound[0]}) is None
+
+
 def test_a_check_command_that_is_cut_off_is_found_without_running_anything():
     from app.projects import checks
 

@@ -134,6 +134,20 @@ def _around(text: str, at: int) -> str:
     return ("…" if start else "") + " ".join(bit.split()) + ("…" if at + _EXCERPT < len(text) else "")
 
 
+# A program given inline in single quotes (node -e '...', python -c '...', sh -c '...') whose text goes on
+# straight after the closing quote: the program itself held a single quote, which ended the shell's quote early.
+_INLINE = re.compile(r"""(?:^|[\s;&|(])(?:node|nodejs|deno|bun|python3?|ruby|perl|php|sh|bash)\b[^'"\n;&|]*?\s-(?:e|c|r|p)\s+'([^']*)'(?=[^\s;&|)<>"\\])""")
+
+
+def quote_in_quote(command: str) -> str | None:
+    """Why an inline program in a check command is broken by its own quotes, or None. Nothing is run.
+    ``node -e 'require('./a.js')'`` reaches node as ``require(./a.js)``: the single quote inside ended the quote."""
+    m = _INLINE.search(command or "")
+    if not m:
+        return None
+    return f"the program after -e/-c is in single quotes and has a single quote inside it, which ends it early ({_around(command, m.end())})"
+
+
 def cut_off(command: str) -> str | None:
     """Why a check command looks cut off, in plain words, or None.
 

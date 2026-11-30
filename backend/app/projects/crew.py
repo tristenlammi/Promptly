@@ -942,6 +942,13 @@ def cut_off_refusal(spec: dict[str, Any]) -> str | None:
             why = checks.cut_off(line)
             if why:
                 return f"Not started: its check command looks cut off: {why}. Write the whole command and start this job again."
+            why = checks.quote_in_quote(line)
+            if why:
+                return (
+                    f"Not started: its check command would not run as written: {why}. Keep the program's own quotes as they are and put the program "
+                    "where it needs no quote around it: have the builder write it as a test file and make the check run that file, or wrap it in double quotes "
+                    "with the double quotes inside it escaped. Start this job again with the corrected check."
+                )
     why = checks.brief_cut_off(str(spec.get("brief") or ""))
     if why:
         return f"Not started: its brief looks cut off: {why}. Write the whole brief and start this job again."
