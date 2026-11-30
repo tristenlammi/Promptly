@@ -1075,3 +1075,82 @@ async def test_the_tree_and_instructions_are_saved_and_words_change_no_permissio
     assert {t_["function"]["name"] for t_ in scout["tools"]} == {"read_file", "read_files", "list_files", "search_files", "read_attachment"}
     assert scout["model_id"] == SCOUT
     assert (await client.get(f"{P}/{proj['id']}", headers=hdr(user))).json()["budget_micros"] == proj["budget_micros"]
+
+
+# ------------------------------------------------------------------ the same job again, and cache files
+
+
+def test_the_same_job_again_is_refused_once_its_work_has_landed():
+    from types import SimpleNamespace as J
+
+    from app.projects import crew
+
+    def spec(title, role="builder"):
+        return {"role": role, "title": title, "brief": "Do it."}
+
+    landed = [J(seq=1, role="builder", state="landed", title="Implement exact spec: lists, code, links")]
+    # The very same title as work that landed: refused, and told which job did it and what to do instead.
+    why = crew.repeat_refusal(spec("implement exact  spec: lists, code, links"), landed)
+    assert why and "job 1" in why and "already did this" in why and "exactly what is wrong" in why
+    # One more go in other words is allowed; a third is not.
+    again = spec("Rewrite to the exact spec: lists, code, links")
+    assert crew.same_job(landed[0].title, again["title"]) and crew.repeat_refusal(again, landed) is None
+    landed.append(J(seq=2, role="builder", state="landed", title=again["title"]))
+    assert "much the same" in crew.repeat_refusal(spec("Implement the exact spec for lists, code, links"), landed)
+    # A job that names what is wrong is its own job. So is another role's.
+    assert crew.repeat_refusal(spec("Fix nested list items losing their indent"), landed) is None
+    assert crew.repeat_refusal(spec(landed[0].title, role="reviewer"), landed) is None
+    # Work that failed or was stopped may be started again under the same title.
+    failed = [J(seq=1, role="builder", state=s, title="Write the README") for s in ("failed", "stopped")]
+    assert crew.repeat_refusal(spec("Write the README"), failed) is None
+
+
+def test_cache_files_are_told_from_work():
+    from app.projects import crew
+
+    for p in ("tests/__pycache__/test_a.cpython-311.pyc", "__pycache__/a.pyc", "pkg\__pycache__\b.pyc", "a.pyo", ".pytest_cache/v/cache/lastfailed", ".DS_Store", "x/.ruff_cache/0.1/1"):
+        assert crew.cache_file(p), p
+    for p in ("a.py", "tests/test_a.py", "docs/pycache.md", "cache/data.json", "node_modules/x/index.js", "", None):
+        assert not crew.cache_file(p), p
+
+
+async def test_a_job_started_again_after_it_landed_is_not_started(user, client, db, provider, monkeypatch):
+    scripts = {
+        LEAD: [
+            call(("start_jobs", {"jobs": [job("builder", "Change a", A, ["a.txt"])]})),
+            call(("wait", {})),
+            call(("start_jobs", {"jobs": [job("builder", "Change a", A, ["a.txt"])]})),
+            say("Done."),
+        ],
+        A: [call(("write_file", {"path": "a.txt", "text": "ONE\ntwo\nthree\n"})), say("Changed.")],
+    }
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts)
+    turn = await _ask(client, user, thread)
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    got = await _jobs(client, user, turn["id"])
+    assert [(j["n"], j["state"]) for j in got["jobs"]] == [(1, "landed")]
+    told = [json.loads(m["content"]) for m in model.of(LEAD)[-1]["messages"] if m.get("role") == "tool"][-1]["data"]
+    assert told["jobs"] == [] and "job 1" in told["not_started"][0]["why"] and "do not start it again" in told["next"]
+
+
+async def test_two_builders_who_both_wrote_a_cache_file_do_not_clash(user, client, db, provider, monkeypatch):
+    go = asyncio.Event()
+    pyc = "tests/__pycache__/t.cpython-311.pyc"
+    scripts = {
+        LEAD: [call(("start_jobs", {"jobs": [job("builder", "Change a", A, ["a.txt"], "test-it"), job("builder", "Change b", B, ["b.txt"], "test-it")]})), call(("wait", {})), call(("wait", {})), say("Done.")],
+        A: [call(("write_file", {"path": "a.txt", "text": "ONE\ntwo\nthree\n"})), call(("write_file", {"path": pyc, "text": "cache of A"})), say("Changed a.")],
+        B: [call(("write_file", {"path": "b.txt", "text": "B!\n"})), call(("write_file", {"path": pyc, "text": "cache of B"})), ("hold", go, say("Changed b."))],
+    }
+    pc, proj, thread, model = await _world(client, db, user, provider, monkeypatch, scripts)
+    pc.commands["test-it"] = Command(exit=0)
+    turn = await _ask(client, user, thread)
+    await _job_is(client, user, turn["id"], 1, ("landed",))
+    go.set()
+    t = await _settled(client, user, turn["id"])
+    assert t["status"] == "done", t["summary"]
+    got = await _jobs(client, user, turn["id"])
+    # The second landed without being sent back: the cache file was the only thing both had touched.
+    assert [(j["n"], j["state"], j["sent_back"]) for j in got["jobs"]] == [(1, "landed", 0), (2, "landed", 0)]
+    files = _files(pc, proj)
+    assert files["a.txt"].startswith("ONE") and files["b.txt"] == "B!\n" and files[pyc] == "cache of A"

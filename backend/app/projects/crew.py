@@ -956,6 +956,44 @@ def same_job(a: str, b: str) -> bool:
     return len(x & y) / len(x | y) >= 0.6
 
 
+def repeat_refusal(spec: dict[str, Any], have: list[Any]) -> str | None:
+    """Why this builder job is the same job again and is refused, or None.
+
+    A model that is not happy with work that landed tends to hand the very
+    same job out once more, and again after that: each helper does much the
+    same work, and the request runs until its budget ends. So, among the jobs
+    of the same desk whose work **landed**: a job under the same title as one
+    of them is refused, and so is a third go under much the same title. One
+    more try in other words stays allowed, and so does any job that names
+    what is wrong (a title of its own). A job that failed or was stopped
+    never counts: starting that again is the right thing."""
+    if spec.get("role") != "builder":
+        return None
+    title = " ".join(str(spec.get("title") or "").lower().split())
+    landed = [j for j in have if j.role == "builder" and j.state == "landed"]
+    same = [j for j in landed if " ".join(str(j.title or "").lower().split()) == title]
+    alike = [j for j in landed if same_job(str(j.title or ""), str(spec.get("title") or ""))]
+    if not same and len(alike) < 2:
+        return None
+    done = (same or alike)[-1]
+    times = "already did this" if same else f"and {len(alike) - 1} more before it already did much the same"
+    return (
+        f'Not started: job {done.seq} ("{str(done.title)[:120]}") {times}, and that work is in the project now. The same job again gets the same work again. '
+        "Read what it did (job_result) and the files as they are. If something is still wrong, start one job whose title and brief say exactly what is wrong: "
+        "the file, the input, what comes out and what should. If nothing is, finish and say what was done."
+    )
+
+
+CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
+
+
+def cache_file(path: Any) -> bool:
+    """A file a program writes for itself as it runs (Python's compiled files, a test runner's
+    cache). Two builders who both ran the tests both "changed" it; that is never a clash of work."""
+    parts = str(path or "").replace("\\", "/").split("/")
+    return any(part in CACHE_DIRS for part in parts) or parts[-1].lower().endswith((".pyc", ".pyo")) or parts[-1] in (".DS_Store", "Thumbs.db")
+
+
 def _replaced(have: list[ProjJob], made: list[tuple[ProjJob, Any]], role: str, title: str, asked: set[int] | frozenset[int] = frozenset()) -> int | None:
     """The job this new one replaces: of this prompt, the same role, stopped by
     the orchestrator, much the same title, and not replaced already. The newest."""
@@ -1018,7 +1056,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
         held: list[dict[str, Any]] = []
         allowed = []
         for spec in specs:
-            why = asks.job_refusal(open_asks, spec) or cut_off_refusal(spec)
+            why = asks.job_refusal(open_asks, spec) or cut_off_refusal(spec) or repeat_refusal(spec, have)
             if why is None:
                 allowed.append(spec)
             else:
@@ -1150,7 +1188,7 @@ async def _start_jobs(run: engine.Run, crew: Crew, specs: list[dict[str, Any]], 
     data: dict[str, Any] = {"jobs": said, "next": "Call wait to hear how they go." if said else "No job was started."}
     if held:
         data["not_started"] = held
-        data["next"] = ("Call wait to hear how the started ones go. " if said else "") + "The jobs under not_started were NOT started, and each says why. One that waits for a decision: start it again once the answer comes (it comes to you as a message). One that looks cut off: write it whole and start it again now."
+        data["next"] = ("Call wait to hear how the started ones go. " if said else "") + "The jobs under not_started were NOT started, and each says why. One that waits for a decision: start it again once the answer comes (it comes to you as a message). One that looks cut off: write it whole and start it again now. One that repeats a job that landed: do not start it again; do what its why says."
     return {"ok": True, "data": data}
 
 
@@ -2339,7 +2377,8 @@ async def _land(crew: Crew, run: engine.Run, ctx: _ACtx, commands: list[str], re
             ok, moved = await _host(run, "copy.rebase", {"copy": run.copy_id, "onto": base["id"]}, timeout=300)
             if not ok:
                 raise _JobFailed(f"This job's work couldn't be combined with {where} as it is now: {engine._clean_words(moved.get('error')) or 'no reason was given'}. Nothing was landed.")
-            conflicts = [c for c in (moved.get("conflicts") or []) if isinstance(c, dict)]
+            # A clash over a cache file is no clash: the copy holds the landed one, which is as good as any.
+            conflicts = [c for c in (moved.get("conflicts") or []) if isinstance(c, dict) and not cache_file(c.get("path"))]
             if conflicts:
                 await _send_back(crew, run, ctx, base["id"], conflicts=conflicts)
                 return False
