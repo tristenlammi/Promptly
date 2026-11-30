@@ -1256,6 +1256,7 @@ class ModelRouter:
         tool_choice: str | dict[str, Any] | None = None,
         include_usage: bool = False,
         reasoning_effort: str | None = None,
+        route_by: str | None = None,
         source: str = "other",
         bill_to: uuid.UUID | None = None,
         count_message: bool = False,
@@ -1336,6 +1337,7 @@ class ModelRouter:
             tool_choice=tool_choice,
             include_usage=True,
             reasoning_effort=reasoning_effort,
+            route_by=route_by,
         )
         try:
             async for ev in inner:
@@ -1383,6 +1385,7 @@ class ModelRouter:
         tool_choice: str | dict[str, Any] | None = None,
         include_usage: bool = False,
         reasoning_effort: str | None = None,
+        route_by: str | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """The provider call itself: one streamed chat completion.
 
@@ -1576,6 +1579,16 @@ class ModelRouter:
             eb = create_kwargs.setdefault("extra_body", {})
             if isinstance(eb, dict):
                 eb.setdefault("provider", {})["require_parameters"] = True
+
+        # ``route_by="speed"``: OpenRouter serves one model from several hosts
+        # and by default picks the cheapest, which can write at a fifth of the
+        # speed of the fastest. Asked for speed, it picks by measured tokens a
+        # second instead (Projects: a builder's whole job is waiting on this).
+        # The cost stays right either way: OpenRouter reports what it charged.
+        if provider.type == "openrouter" and route_by == "speed":
+            eb = create_kwargs.setdefault("extra_body", {})
+            if isinstance(eb, dict):
+                eb.setdefault("provider", {})["sort"] = "throughput"
 
         try:
             stream = await client.chat.completions.create(**create_kwargs)

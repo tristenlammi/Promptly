@@ -399,6 +399,11 @@ function Inside({
     onSuccess: refreshProject,
     onError: (e) => toast.error(apiErrorMessage(e, "The check couldn't be saved. Try again.")),
   });
+  const saveSpeed = useMutation({
+    mutationFn: (fast: boolean) => projectsApi.update(project.id, { prefer_speed: fast }),
+    onSuccess: refreshProject,
+    onError: (e) => toast.error(apiErrorMessage(e, "That couldn't be saved. Try again.")),
+  });
   const saveDefault = useMutation({
     mutationFn: (minutes: number) => projectsApi.update(project.id, { decision_default_minutes: minutes }),
     onSuccess: refreshProject,
@@ -1142,7 +1147,7 @@ function Inside({
             online={online}
             awaySince={work.awaySince}
             suggestions={suggestions.data ?? []}
-            saving={saveCheck.isPending || noSuggestions.isPending || saveDefault.isPending}
+            saving={saveCheck.isPending || noSuggestions.isPending || saveDefault.isPending || saveSpeed.isPending}
             once={busyTurn ? null : once}
             onModel={(key) => setModel.mutate(key)}
             onCrew={() => {
@@ -1153,6 +1158,7 @@ function Inside({
             onNoSuggestions={() => noSuggestions.mutate()}
             onOnce={setOnce}
             onDefaultMinutes={(m) => saveDefault.mutate(m)}
+            onSpeed={(fast) => saveSpeed.mutate(fast)}
             onMove={() => {
               setShowSetup(false);
               setMoving(true);

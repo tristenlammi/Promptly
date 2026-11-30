@@ -1374,6 +1374,15 @@ async def test_a_project_with_no_check_is_offered_some_and_the_choice_is_saved(u
     assert (await client.get(f"{P}/{proj['id']}/check-suggestions", headers=hdr(user))).json() == {"suggestions": []}
     assert len(pc.asked) == before
     await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"suggest_checks": True})
+    # A model's fastest host unless the owner says cheapest; the engine asks the provider accordingly.
+    from types import SimpleNamespace
+
+    from app.projects import engine
+
+    assert p["prefer_speed"] is True and engine.route_of(SimpleNamespace(settings=None)) == "speed"
+    r = await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"prefer_speed": False})
+    assert r.json()["prefer_speed"] is False and engine.route_of(SimpleNamespace(settings={"prefer_price": True})) == "price"
+    assert (await client.patch(f"{P}/{proj['id']}", headers=hdr(user), json={"prefer_speed": True})).json()["prefer_speed"] is True
     await pc.drop()
     assert (await client.get(f"{P}/{proj['id']}/check-suggestions", headers=hdr(user))).status_code == 409
 

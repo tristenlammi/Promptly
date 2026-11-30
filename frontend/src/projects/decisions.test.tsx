@@ -382,6 +382,12 @@ describe("where the project lives, and its settings", () => {
     expect(said).not.toContain("Check commands");
     expect(html).toContain('data-testid="check-suggestions"');
     expect(said).toContain("npm test");
+    // Fastest host is the default; the choice is only drawn where it can be saved.
+    expect(html).not.toContain('data-testid="set-speed"');
+    const speed = draw(settings({ onSpeed: noop }));
+    expect(text(speed)).toContain("When a model can be served from more than one place");
+    expect(speed).toMatch(/<input[^>]*checked=""[^>]*\/?>\s*<span>Fastest/);
+    expect(draw(settings({ onSpeed: noop, project: { ...project, prefer_speed: false } }))).toMatch(/<input[^>]*checked=""[^>]*\/?>\s*<span>Cheapest/);
     // Nothing about custom models unless the person has some.
     expect(said).not.toContain("custom models");
     expect(text(draw(settings({ anyCustom: true })))).toContain("your custom models aren't, because they can't work in a project yet");

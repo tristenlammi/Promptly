@@ -58,6 +58,7 @@ export function ProjectSettings({
   onNoSuggestions,
   onOnce,
   onDefaultMinutes,
+  onSpeed,
   onMove,
   dockerSaving = false,
   dockerError = null,
@@ -91,6 +92,8 @@ export function ProjectSettings({
   onNoSuggestions: () => void;
   onOnce: (command: string | null) => void;
   onDefaultMinutes: (minutes: number) => void;
+  /** Fastest host (true) or cheapest (false). Not drawn when left out. */
+  onSpeed?: (fast: boolean) => void;
   onMove: () => void;
 }) {
   const checks = project.check_commands ?? (project.check_command ? [project.check_command] : []);
@@ -137,6 +140,26 @@ export function ProjectSettings({
           {hasCrew ? "Change the crew" : "Work with a crew of several models instead"}
         </button>
         {busy && <p className={cn("mt-1 text-xs", muted)}>This can be changed once the work that is going has finished.</p>}
+        {onSpeed && (
+          <fieldset className="mt-3" data-testid="set-speed">
+            <legend className="text-xs font-medium text-[var(--text)]">When a model can be served from more than one place</legend>
+            {(
+              [
+                [true, "Fastest", "Work finishes sooner. Small jobs can cost a cent or two more."],
+                [false, "Cheapest", "The lowest price. The same work can take several times as long."],
+              ] as const
+            ).map(([fast, label, hint]) => (
+              <label key={label} className="mt-1.5 flex items-start gap-2 text-sm text-[var(--text)]">
+                <input type="radio" name="proj-speed" className="mt-1 h-4 w-4 accent-[#D97757]" checked={(project.prefer_speed !== false) === fast} disabled={saving} onChange={() => onSpeed(fast)} />
+                <span>
+                  {label}
+                  <span className={cn("block text-xs", muted)}>{hint}</span>
+                </span>
+              </label>
+            ))}
+            <p className={cn("mt-1 text-xs", muted)}>Only matters for providers that pick between hosts, like OpenRouter. Used from the next request.</p>
+          </fieldset>
+        )}
       </section>
 
       {/* ---- how the work is checked */}

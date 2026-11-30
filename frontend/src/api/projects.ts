@@ -164,6 +164,8 @@ export interface Project {
   check_commands?: string[];
   /** False once the owner said "not now" to check commands found in the folder. */
   suggest_checks?: boolean;
+  /** Where a provider has several hosts for a model: the fastest (the default) or the cheapest. */
+  prefer_speed?: boolean;
   /** Decisions the AI is waiting on the owner for. */
   open_decisions?: number;
   /** "If I don't answer in N minutes, go with the recommended option." null: off. */
@@ -577,6 +579,7 @@ export const projectsApi = {
       check_command?: string;
       check_commands?: string[];
       suggest_checks?: boolean;
+      prefer_speed?: boolean;
       /** 0 turns it off. */
       decision_default_minutes?: number;
       model?: { provider_id: string; model_id: string };

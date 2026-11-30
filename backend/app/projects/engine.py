@@ -253,6 +253,11 @@ def live(turn_id: uuid.UUID) -> dict[str, Any] | None:
     return {"turn": str(turn_id), "request_id": run.live_request, "out": run.live_out, "text": run.live_text}
 
 
+def route_of(project: Any) -> str:
+    """How a provider with several hosts for one model should pick: "speed" (the fastest host; the default) or "price" (the cheapest). The owner's choice, per project."""
+    return "price" if (getattr(project, "settings", None) or {}).get("prefer_price") else "speed"
+
+
 async def wait(turn_id: uuid.UUID, seconds: float = 10.0) -> None:
     """Until this prompt's task has ended (tests)."""
     run = _runs.get(turn_id)
@@ -1267,6 +1272,7 @@ async def _model_call(run: Run, ctx: _Ctx, system: str, messages: list[dict[str,
             max_tokens=ctx.out_limit,
             tools=schema or None,
             include_usage=True,
+            route_by=route_of(ctx.project),
             source="project",
             bill_to=run.user_id,
             project_id=run.project_id,

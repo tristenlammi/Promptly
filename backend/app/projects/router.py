@@ -118,6 +118,8 @@ def _out(p: ProjProject, runner: ProjRunner | None, spent: int, open_decisions: 
         "check_commands": checks.of_project(p.settings),
         # Whether to offer check commands found in the folder (the owner said "not now": no).
         "suggest_checks": not (p.settings or {}).get("no_check_suggestions"),
+        # Where a provider has several hosts for a model: the fastest (True, the default) or the cheapest.
+        "prefer_speed": not (p.settings or {}).get("prefer_price"),
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
@@ -287,6 +289,8 @@ class ProjectPatch(BaseModel):
     check_commands: list[str] | None = Field(default=None, max_length=20)
     # False: stop offering check commands found in the folder.
     suggest_checks: bool | None = None
+    # True: use a model's fastest host. False: its cheapest.
+    prefer_speed: bool | None = None
     # "If I don't answer in N minutes, go with the recommended option." 0: off (the default).
     decision_default_minutes: int | None = Field(default=None, ge=0, le=asks.MAX_DEFAULT_MINUTES)
     # "This project uses Docker". Only while nothing is being worked on: the sandbox is made again.
@@ -327,6 +331,13 @@ async def patch_project(
             settings["decision_default_minutes"] = body.decision_default_minutes
         else:
             settings.pop("decision_default_minutes", None)
+        row.settings = settings
+    if body.prefer_speed is not None:
+        settings = dict(row.settings or {})
+        if body.prefer_speed:
+            settings.pop("prefer_price", None)
+        else:
+            settings["prefer_price"] = True
         row.settings = settings
     if body.suggest_checks is not None:
         settings = dict(row.settings or {})
