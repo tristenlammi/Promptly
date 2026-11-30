@@ -490,7 +490,9 @@ class StartJobs(_ProjectTool):
         "so jobs given to different members run side by side and a job given to a busy member waits for it. Returns at once; call wait to hear how they go. "
         "Each job names a role (builder: changes files and runs commands in its own copy of the project; scout: reads and reports, changes nothing; "
         "adviser: reads the files you name and answers in words), a short title, a brief that stands on its own (the agent knows nothing else), "
-        "the files or folders that are its to change (give jobs that run together different files), and for a builder the check command that shows its work is right."
+        "the files or folders that are its to change (give jobs that run together different files), and for a builder the check command that shows its work is right. "
+        "The agent is also shown the owner's request word for word, so a brief need not copy it out: say which part of it is this job's and what you decided. "
+        "Where a brief or a check gives an exact text, give it exactly: a double quote stays a double quote (escaped in the JSON) and a line break stays a line break; never write one kind of quote for another."
     )
     parameters = {
         "type": "object",

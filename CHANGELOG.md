@@ -131,6 +131,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: on an agent's page the "Re-brief" button is replaced by the message box at the bottom of the page.
 
 ### Fixed
+- Projects: each crew agent now reads what you asked for, word for word, beside the brief the orchestrator wrote for it. In tests the orchestrator left the details out of a brief or changed double quotes to single ones, so an agent built the wrong thing and the job was done two or three times.
 - Projects: the orchestrator can no longer hand out the same job over and over. Once a job's work has landed, the same job again is refused and it is told to read the result and say exactly what is still wrong. In a test one request had run the same job ten times until its budget ran out.
 - Projects: two builders who both ran the tests no longer clash over Python's cache files (`__pycache__`, `.pyc`) or a test runner's cache.
 - Projects: a job whose work could not be landed because of an ignore rule no longer says "the folder changed" when nothing had changed. When the computer refuses a landing twice and the folder (or the copy it lands in) is exactly as it was, the job now ends at once with the real reason: an ignore rule (a .gitignore line) in the job's own changes leaves out a file that is already part of the work, and what to do about it. It used to try up to four times first.

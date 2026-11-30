@@ -984,6 +984,25 @@ def repeat_refusal(spec: dict[str, Any], have: list[Any]) -> str | None:
     )
 
 
+# How much of the owner's request an agent is shown beside its brief.
+REQUEST_CHARS = 6000
+
+
+def with_request(brief: str, prompt: Any) -> str:
+    """A job's brief as its agent reads it: the brief, then what the owner asked for, word for word.
+    The orchestrator writes a brief from the request and can leave part of it out or copy an exact
+    text wrongly (a quote changed, a list dropped); the agent then builds the wrong thing and the
+    job is done again. With the request beside it the agent can see what was meant."""
+    words = str(prompt or "").strip()
+    if not words:
+        return brief
+    return (
+        f"{brief}\n\nFor reference, what the owner asked the orchestrator for, word for word. Your job is the brief above: do that part, "
+        "not the whole of this. Where the brief leaves out a detail of your part, or gives an exact text, name or format differently "
+        "from this or from a file it points to, this and the file are right.\n<<<\n" + tools.clip(words, REQUEST_CHARS) + "\n>>>"
+    )
+
+
 CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
 
 
@@ -2156,7 +2175,7 @@ async def _loop(crew: Crew, run: engine.Run, ctx: _ACtx) -> None:
         fresh = engine._waiting(run)
         if fresh:
             await engine._step(run, "steer_read", {"ids": fresh})
-        msgs = memory.compact(memory.history([], ctx.brief, run.steps, await engine._extras(run, ctx)), memory.history_budget_chars(ctx.context_tokens, len(system), ctx.out_limit))
+        msgs = memory.compact(memory.history([], with_request(ctx.brief, getattr(ctx.turn, "prompt", None)), run.steps, await engine._extras(run, ctx)), memory.history_budget_chars(ctx.context_tokens, len(system), ctx.out_limit))
         reply = await engine._model_call(run, ctx, system, msgs)
         calls += 1
         await engine._step(run, "model", reply)

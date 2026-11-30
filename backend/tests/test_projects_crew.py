@@ -1105,10 +1105,23 @@ def test_the_same_job_again_is_refused_once_its_work_has_landed():
     assert crew.repeat_refusal(spec("Write the README"), failed) is None
 
 
+def test_an_agent_reads_the_owners_request_beside_its_brief():
+    from app.projects import crew
+
+    asked = 'Make a list.\n\nEach row is exactly <li class="entry">NAME</li>.'
+    got = crew.with_request("Build web/render.js.", asked)
+    assert got.startswith("Build web/render.js.\n\n")
+    assert asked in got, "word for word: quotes and line breaks kept"
+    assert "do that part" in got
+    assert crew.with_request("Build it.", "") == "Build it." == crew.with_request("Build it.", None)
+    long = crew.with_request("Build it.", "x" * (crew.REQUEST_CHARS * 2))
+    assert "characters left out" in long and len(long) < crew.REQUEST_CHARS + 1000
+
+
 def test_cache_files_are_told_from_work():
     from app.projects import crew
 
-    for p in ("tests/__pycache__/test_a.cpython-311.pyc", "__pycache__/a.pyc", "pkg\__pycache__\b.pyc", "a.pyo", ".pytest_cache/v/cache/lastfailed", ".DS_Store", "x/.ruff_cache/0.1/1"):
+    for p in ("tests/__pycache__/test_a.cpython-311.pyc", "__pycache__/a.pyc", r"pkg\__pycache__\b.pyc", "a.pyo", ".pytest_cache/v/cache/lastfailed", ".DS_Store", "x/.ruff_cache/0.1/1"):
         assert crew.cache_file(p), p
     for p in ("a.py", "tests/test_a.py", "docs/pycache.md", "cache/data.json", "node_modules/x/index.js", "", None):
         assert not crew.cache_file(p), p
