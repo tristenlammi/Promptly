@@ -21,6 +21,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- Mail: unread emails stand out in the list: bold with a dot beside the sender, while read ones are greyed.
+
 ### Removed
 - Projects (the early, off-by-default feature that let AI work in a folder on your own computer) has been taken out for now. Its admin switch, page and server routes are gone. Nothing you could use is lost: the program that connects a computer was never released. The work is kept on its own branch to come back to. Its database tables, which were empty, are removed too.
 

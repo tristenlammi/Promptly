@@ -1298,11 +1298,11 @@ function ThreadItem({ row, selected, picked, colour, people, labels, onOpen, onM
       {wide ? (
         // One line, as in a full-width list: who, then the subject running into the preview, then when.
         <>
-          <span className={`w-44 shrink-0 truncate text-sm ${unread ? "font-semibold text-[var(--text)]" : "text-[var(--text)]"}`}>{shownName(row.from, people)}{row.count > 1 && <span className="ml-1 font-normal text-[var(--text-muted)]">{row.count}</span>}</span>
+          <span className={`w-44 shrink-0 truncate text-sm ${unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{unread && <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full bg-[var(--accent)] align-middle" />}{shownName(row.from, people)}{row.count > 1 && <span className="ml-1 font-normal text-[var(--text-muted)]">{row.count}</span>}</span>
           <span className="flex min-w-0 flex-1 items-center gap-2">
             {row.needs_reply && <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
             <span className="min-w-0 truncate text-sm">
-              <span className={unread ? "font-semibold text-[var(--text)]" : "text-[var(--text)]"}>{row.subject || "(No subject)"}</span>
+              <span className={unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}>{row.subject || "(No subject)"}</span>
               {(row.summary || row.snippet) && <span className="text-[var(--text-muted)]"><span aria-hidden className="mx-1.5">·</span>{row.summary || row.snippet}</span>}
             </span>
           </span>
@@ -1315,11 +1315,11 @@ function ThreadItem({ row, selected, picked, colour, people, labels, onOpen, onM
       ) : (
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className={`min-w-0 flex-1 truncate text-sm ${unread ? "font-semibold text-[var(--text)]" : "text-[var(--text)]"}`}>{shownName(row.from, people)}{row.count > 1 && <span className="ml-1 font-normal text-[var(--text-muted)]">{row.count}</span>}</span>
+          <span className={`min-w-0 flex-1 truncate text-sm ${unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{unread && <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full bg-[var(--accent)] align-middle" />}{shownName(row.from, people)}{row.count > 1 && <span className="ml-1 font-normal text-[var(--text-muted)]">{row.count}</span>}</span>
           {colour && <span style={{ backgroundColor: colour }} className="h-2 w-2 shrink-0 rounded-full" />}
           <span className={`shrink-0 text-xs ${unread ? "font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`}>{shortWhen(row.at)}</span>
         </span>
-        <span className={`block truncate text-sm ${unread ? "font-medium text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{row.subject || "(No subject)"}</span>
+        <span className={`block truncate text-sm ${unread ? "font-semibold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{row.subject || "(No subject)"}</span>
         <span className="flex items-center gap-1.5">
           {row.needs_reply && <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
           <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{row.summary || row.snippet}</span>
