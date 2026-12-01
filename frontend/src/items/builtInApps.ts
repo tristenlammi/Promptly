@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, FolderGit2, GraduationCap, House, KeyRound, Lamp, Lightbulb, Mail, MessageCircle, Navigation, type LucideIcon } from "lucide-react";
+import { CalendarDays, ClipboardList, GraduationCap, House, KeyRound, Lamp, Lightbulb, Mail, MessageCircle, Navigation, type LucideIcon } from "lucide-react";
 
 // Plain data, no stores or API client: the Passwords page's copy of the
 // sidebar (passwords/ui/PromptlyNav.tsx) reads it too.
@@ -33,8 +33,6 @@ export const BUILT_IN_APPS: NavApp[] = [
   { id: "porch", name: "Porch", icon: "/item-icons/porch-192.png", glyph: House, to: "/porch", blurb: "Family news" },
   // Promptly Home (shown only once an admin has turned it on: useBuiltInApps)
   { id: "home", name: "Home", icon: "/item-icons/home-192.png", glyph: Lamp, to: "/home", blurb: "Lights & devices" },
-  // Projects (shown only to admins, and only once it is turned on: useBuiltInApps)
-  { id: "projects", name: "Projects", icon: "/item-icons/projects.svg", glyph: FolderGit2, to: "/projects", blurb: "AI in your own folders" },
 ];
 
 /** Apps that are there only for some people. ``true`` means the server said
@@ -42,10 +40,9 @@ export const BUILT_IN_APPS: NavApp[] = [
 export interface AppGates {
   porch?: boolean;
   home?: boolean;
-  projects?: boolean;
 }
 
-const GATED: (keyof AppGates)[] = ["porch", "home", "projects"];
+const GATED: (keyof AppGates)[] = ["porch", "home"];
 
 export function visibleBuiltInApps(gates: AppGates): NavApp[] {
   return BUILT_IN_APPS.filter((a) => !GATED.includes(a.id as keyof AppGates) || gates[a.id as keyof AppGates] === true);

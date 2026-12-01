@@ -4,7 +4,6 @@ import { useMemo, useRef, useState } from "react";
 import { authApi } from "@/api/auth";
 import { homeApi } from "@/api/home";
 import { porchApi } from "@/api/porch";
-import { projectsApi } from "@/api/projects";
 import { extractError } from "@/components/files/helpers";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
@@ -16,13 +15,12 @@ import { itemIcon } from "./itemIcons";
 export { BUILT_IN_APPS, type NavApp };
 
 /** The built-in apps this person can open: Porch and Home only when the admin
- *  has them on, Projects only for an admin once it is on (the server decides
- *  each; the app stays hidden until it says yes). */
+ *  has them on (the server decides each; the app stays hidden until it says
+ *  yes). */
 export function useBuiltInApps(): NavApp[] {
   const { data: porch } = useQuery({ queryKey: ["porch", "available"], queryFn: porchApi.available, staleTime: 5 * 60_000 });
   const { data: home } = useQuery({ queryKey: ["home", "available"], queryFn: homeApi.available, staleTime: 5 * 60_000 });
-  const { data: projects } = useQuery({ queryKey: ["projects", "available"], queryFn: projectsApi.available, staleTime: 5 * 60_000 });
-  return useMemo(() => visibleBuiltInApps({ porch, home, projects }), [porch, home, projects]);
+  return useMemo(() => visibleBuiltInApps({ porch, home }), [porch, home]);
 }
 
 /**

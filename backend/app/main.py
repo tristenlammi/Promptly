@@ -82,22 +82,6 @@ async def lifespan(_: FastAPI):
     from app.home.automations import close_interrupted
 
     await close_interrupted()
-    # Projects: a prompt that was being worked on when the server stopped is
-    # marked interrupted; it carries on when its computer next connects.
-    try:
-        from app.projects.engine import recover_interrupted as recover_project_turns
-
-        await recover_project_turns()
-        # "Go with the recommended option after N minutes": looked at in this process, where the runs live.
-        from app.projects.asks import start_sweeper as start_project_decisions
-
-        start_project_decisions()
-        # Previews that ran out are let go of, and their apps stopped on the computer.
-        from app.projects.preview import start_sweeper as start_preview_sweeper
-
-        start_preview_sweeper()
-    except Exception:  # noqa: BLE001 - a fresh database, a missing table
-        logger.exception("Couldn't mark interrupted project work")
     # Phase 7 (v2) — start the semantic conversation indexer. Continuously
     # embeds messages lacking an up-to-date vector so the search palette
     # can blend keyword + meaning-based recall. No-op when embeddings
@@ -184,15 +168,6 @@ async def lifespan(_: FastAPI):
             await flush_in_flight()
         except Exception:  # noqa: BLE001 — never block shutdown
             logger.exception("Error while flushing in-flight streams")
-        # Projects: its prompts are cancelled where they are (carried on after the
-        # restart), its sweepers stop, preview sockets and the computers' lines
-        # close, and usage still being written down is waited for. Bounded.
-        try:
-            from app.projects.engine import shutdown as shutdown_projects
-
-            await asyncio.wait_for(shutdown_projects(), timeout=45)
-        except (asyncio.TimeoutError, Exception):  # noqa: BLE001 — never block shutdown
-            logger.exception("Error while shutting Projects down")
         await stop_wyoming()
         for bg in (
             sweeper_task,
@@ -335,14 +310,6 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Accept", "X-Requested-With"],
     expose_headers=["Content-Disposition"],
 )
-
-# A project's live preview at an address of its own (``<label>.localhost``,
-# or under the preview domain an admin set): a request whose Host is such a
-# name is answered there and reaches nothing below, so at a preview's origin
-# there is no Promptly at all. Outside CORS and the Host allow-list on purpose.
-from app.projects.preview_origin import PreviewHostMiddleware  # noqa: E402
-
-app.add_middleware(PreviewHostMiddleware)
 
 # Outermost: requests from the containers that run untrusted input (the
 # Office converter) never reach any route (security review M1).
@@ -902,34 +869,6 @@ app.include_router(forms_router, prefix="/api/forms", tags=["forms"])
 from app.study.router import router as study_router  # noqa: E402
 
 app.include_router(study_router, prefix="/api/study", tags=["study"])
-# Projects (0488): a model works in a folder on the owner's own computer.
-# Admin accounts only for now, and off until an admin turns it on. A paired
-# computer's runner dials in to /api/projects/runner/ws. Order matters: the
-# fixed paths (/available, /runners...) go in before /{project_id}.
-from app.projects.admin_router import router as projects_admin_router  # noqa: E402
-from app.projects.attach_router import router as projects_attach_router  # noqa: E402
-from app.projects.router import open_router as projects_open_router  # noqa: E402
-from app.projects.router import router as projects_router  # noqa: E402
-from app.projects.runs_router import router as projects_runs_router  # noqa: E402
-from app.projects.crew_router import router as projects_crew_router  # noqa: E402
-from app.projects.runner_router import pc as projects_pc_router  # noqa: E402
-from app.projects.runner_router import router as projects_runner_router  # noqa: E402
-
-# The live preview's own content route goes first: it is reached by a key in
-# the path and must never be mistaken for a project's id.
-from app.projects.preview_router import content as projects_preview_content  # noqa: E402
-from app.projects.preview_router import router as projects_preview_router  # noqa: E402
-
-app.include_router(projects_preview_content, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_open_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_preview_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_pc_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_runner_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_attach_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_crew_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_runs_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_router, prefix="/api/projects", tags=["projects"])
-app.include_router(projects_admin_router, prefix="/api/admin/projects", tags=["projects"])
 # Forms (WP-F1.3): the answer side (no sign-in dependency: people without
 # an account answer link forms) and Admin → Forms.
 from app.forms.admin_router import router as forms_admin_router  # noqa: E402
