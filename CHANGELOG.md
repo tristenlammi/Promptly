@@ -35,6 +35,11 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 - P Maps driving: the traffic delay on the arrival bar is no longer cut short ("+1 mi…"). It has a line of its own under the time and distance when there is a delay, and a screen reader now reads it out too.
 
+## [0.56.1] - 2026-12-02
+
+### Changed
+- Mail: unread emails stand out in the list: bold with a dot beside the sender, while read ones are greyed.
+
 ### Removed
 - Projects (the early, off-by-default feature that let AI work in a folder on your own computer) has been taken out for now. Its admin switch, page and server routes are gone. Nothing you could use is lost: the program that connects a computer was never released. The work is kept on its own branch to come back to. Its database tables, which were empty, are removed too.
 
