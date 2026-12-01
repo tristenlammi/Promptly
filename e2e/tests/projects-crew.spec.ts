@@ -180,7 +180,8 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     const cardA = lines.filter({ hasText: "e2e-mock-builder-a" });
     await expect(cardA.getByTestId("agent-now")).toContainText("Running npm run slow");
     await expect(dana.getByTestId("crew-column")).toContainText("Crew · 1 working");
-    await expect(dana.getByTestId("crew-map").locator('[data-role="builder"][data-busy="yes"]')).toHaveCount(1);
+    // The map is a tree when the panel is wide enough for it and a list when it is not: one member is lit in either.
+    await expect(dana.locator('[data-testid="crew-map"] [data-role="builder"][data-busy="yes"], [data-testid="crew-map-list"] [data-testid="map-row"][data-busy="yes"]')).toHaveCount(1);
     await expect(turn.getByTestId("crew-status")).toContainText("1 of 2 jobs landed · 1 working");
     await shot(dana, "03-crew-working");
 
@@ -206,10 +207,10 @@ test("a crew: an orchestrator and two builders on different models, each in its 
     await view.getByRole("button", { name: "Send to this agent" }).click();
     await expect(view.getByTestId("sent-message")).toContainText("Keep the semicolon.");
     await expect(view.getByTestId("sent-message")).toContainText("From you, to this agent");
-    // Handing it to another model is offered, with the crew's other models to choose from.
+    // Handing it to another model is offered, with the crew's other members to choose from.
     await view.getByRole("button", { name: "Hand to another model" }).click();
     await expect(view.getByTestId("hand-over")).toContainText("a note of the work so far that Promptly writes from its own record");
-    await expect(view.locator("#agent-hand")).toContainText("E2E Mock Builder B");
+    await expect(view.locator("#agent-hand")).toContainText("Builder 2");
     await view.getByRole("button", { name: "Hand to another model" }).click();
 
     // The slow command ends. A's work is brought up to the folder (B's note is under it now), checked again, and landed.
