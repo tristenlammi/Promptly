@@ -165,10 +165,6 @@ ADMIN_ROUTES: dict[str, str] = {
     "POST /api/admin/home/boxes/{box_id}/setup": "config",
     "POST /api/admin/home/boxes/{box_id}/revoke": "config",
     "DELETE /api/admin/home/boxes/{box_id}": "config",
-    # Projects: the one switch. No admin route shows projects, runs,
-    # folders, computers or what a project cost (tests/test_projects_access.py).
-    "GET /api/admin/projects/settings": "config",
-    "PATCH /api/admin/projects/settings": "config",
     "PATCH /api/admin/forms/settings": "config",
     # --- the admin's own knowledge bases (own files only, AP3)
     "GET /api/admin/custom-models": "own",
