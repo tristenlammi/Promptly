@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.56.1] - 2026-12-02
+
 ### Changed
 - Mail: unread emails stand out in the list: bold with a dot beside the sender, while read ones are greyed.
 
