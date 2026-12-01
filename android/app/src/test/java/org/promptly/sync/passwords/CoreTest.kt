@@ -463,6 +463,29 @@ class CoreTest {
         assertEquals("""{"type":"webauthn.get","challenge":"${b64u(utf8("c2"))}","origin":"android:apk-key-hash:AAAA","crossOrigin":false}""", String(cd))
     }
 
+    @Test fun importedCountKeepsRisingAndIsSigned() {
+        val made = Passkeys.makeCredential("example.com", null, b64u(utf8("uid")), "ana", null, b64u(utf8("chal")), "https://example.com", true, true)
+        val (x, y) = Passkeys.publicOf(fromB64u(made.passkey.key))
+        val at = java.time.Instant.parse("2026-11-26T00:00:00Z")
+        val since2020 = (at.epochSecond - 1_577_836_800L).toInt()
+        // Made here: 0, as before.
+        assertEquals(0, Passkeys.getAssertion(made.passkey, "x", "https://example.com", true, now = at).signCount)
+        // Brought over with a count a site has seen: higher, in the signed bytes.
+        val imported = made.passkey.copy(signCount = 41)
+        val a = Passkeys.getAssertion(imported, "x", "https://example.com", true, now = at)
+        assertEquals(since2020, a.signCount)
+        val ad = fromB64u(a.authenticatorData)
+        assertEquals(37, ad.size)
+        assertEquals(0x1d, ad[32].toInt() and 255)
+        val counter = ((ad[33].toInt() and 255) shl 24) or ((ad[34].toInt() and 255) shl 16) or ((ad[35].toInt() and 255) shl 8) or (ad[36].toInt() and 255)
+        assertEquals(since2020, counter)
+        assertTrue(verifyEs256(x, y, concat(ad, Primitives.sha256(fromB64u(a.clientDataJSON))), fromB64u(a.signature)))
+        // Same second, or a clock behind the last count: still one more.
+        assertEquals(since2020 + 1, Passkeys.nextSignCount(imported.copy(signCount = since2020), at))
+        assertEquals(since2020 + 501, Passkeys.nextSignCount(imported.copy(signCount = since2020 + 500), at))
+        assertEquals(0, Passkeys.nextSignCount(imported.copy(signCount = -3), at))
+    }
+
     @Test fun privilegedCallerHashIsWhatIsSigned() {
         val made = Passkeys.makeCredential("example.com", null, b64u(utf8("uid")), "ana", null, b64u(utf8("chal")), "https://example.com", true, true)
         val (x, y) = Passkeys.publicOf(fromB64u(made.passkey.key))

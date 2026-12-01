@@ -393,7 +393,8 @@ test.describe("DM calls polish (WP-D5)", () => {
     // Quiet hours off: nothing to let through, so it's not offered.
     await bob.request.patch("/api/notifications/preferences", { headers: { Authorization: auth }, data: { quiet_enabled: false, call_quiet_hold: false } });
     await bob.reload();
-    await expect(bob.getByText("Calls", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // Within Notifications: the Usage tables on the account page have a "Calls" column too.
+    await expect(bob.locator("#section-notifications").getByText("Calls", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(bob.getByTestId("call-quiet-hold")).toHaveCount(0);
     expect(stamp).toBeTruthy();
   });

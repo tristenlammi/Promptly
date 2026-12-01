@@ -112,10 +112,25 @@ object Passkeys {
     private const val FLAG_BS = 0x10 // backed up
     private const val FLAG_AT = 0x40
 
-    /** A passkey that syncs reports a counter of 0, as the spec expects of multi-device keys. */
-    private fun authData(rpId: String, uv: Boolean, attested: ByteArray? = null): ByteArray {
+    /** 2020-01-01 in Unix seconds. Counting from here keeps the counter inside an Int until 2088. */
+    private const val COUNTER_EPOCH = 1_577_836_800L
+
+    /** The counter to sign with, as passkey.ts's nextSignCount. A passkey made here reports 0, as
+     *  the spec expects of keys that sync. One brought over from another manager can come with a
+     *  count the site has already seen (Bitwarden's older passkeys count up on every use), and the
+     *  site refuses anything not above it. So that one keeps counting up: seconds since 2020, or
+     *  one more than the last count if that's higher. */
+    fun nextSignCount(p: Passkey, now: Instant = Instant.now()): Int {
+        if (p.signCount <= 0) return 0
+        val byTime = now.epochSecond - COUNTER_EPOCH
+        return maxOf(p.signCount.toLong() + 1, byTime).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    private fun authData(rpId: String, uv: Boolean, attested: ByteArray? = null, signCount: Int = 0): ByteArray {
         val flags = FLAG_UP or (if (uv) FLAG_UV else 0) or FLAG_BE or FLAG_BS or (if (attested != null) FLAG_AT else 0)
-        return concat(Primitives.sha256(utf8(rpId)), byteArrayOf(flags.toByte(), 0, 0, 0, 0), attested ?: ByteArray(0))
+        val n = signCount
+        val counter = byteArrayOf((n ushr 24).toByte(), (n ushr 16).toByte(), (n ushr 8).toByte(), n.toByte())
+        return concat(Primitives.sha256(utf8(rpId)), byteArrayOf(flags.toByte()), counter, attested ?: ByteArray(0))
     }
 
     /** Key order and shape as the spec's serialization asks. */
@@ -153,14 +168,16 @@ object Passkeys {
         )
     }
 
-    class AssertResult(val credentialId: String, val clientDataJSON: String, val authenticatorData: String, val signature: String, val userHandle: String)
+    /** `signCount` is the counter it signed with: save it on the passkey, so the next one is higher. */
+    class AssertResult(val credentialId: String, val clientDataJSON: String, val authenticatorData: String, val signature: String, val userHandle: String, val signCount: Int = 0)
 
     /** The signature covers `authData || SHA-256(clientDataJSON)`. A privileged browser
      *  supplies its own hash, and the JSON we return is then only a placeholder. */
-    fun getAssertion(p: Passkey, challenge: String, origin: String, uv: Boolean, clientDataHash: ByteArray? = null): AssertResult {
+    fun getAssertion(p: Passkey, challenge: String, origin: String, uv: Boolean, clientDataHash: ByteArray? = null, now: Instant = Instant.now()): AssertResult {
         val clientBytes = if (clientDataHash != null) utf8("<placeholder>") else utf8(clientDataJson("webauthn.get", challenge, origin))
         val hash = clientDataHash ?: Primitives.sha256(clientBytes)
-        val auth = authData(p.rpId, uv)
+        val signCount = nextSignCount(p, now)
+        val auth = authData(p.rpId, uv, signCount = signCount)
         val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(fromB64u(p.key)))
         val sig = Signature.getInstance("SHA256withECDSA").run {
             initSign(key)
@@ -168,7 +185,7 @@ object Passkeys {
             update(hash)
             sign()
         }
-        return AssertResult(siteCredentialId(p.credentialId), b64u(clientBytes), b64u(auth), b64u(sig), p.userHandle)
+        return AssertResult(siteCredentialId(p.credentialId), b64u(clientBytes), b64u(auth), b64u(sig), p.userHandle, signCount)
     }
 
     data class Usable(val itemId: String, val passkey: Passkey, val title: String)

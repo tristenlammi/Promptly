@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-01
+
 ### Added
 - Projects: each member of a crew is now one agent with a name of its own ("UI builder"), and the same model can be several members. On the crew map a node's main line is the member's name, with its job above and its model below; the member's panel starts with Name, and "Good at" is now one optional line called "Use it for". "+ Add" gives the new member a name ("Builder 3") that you can change. Names must be each member's own, up to 40 letters; a blank one is filled in for you.
 - Projects: the simple crew setup says how many. For builders and scouts, choose 1 to 8 on a model; each one is saved as a member of its own with a name.
@@ -131,6 +133,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: on an agent's page the "Re-brief" button is replaced by the message box at the bottom of the page.
 
 ### Fixed
+- Passwords: passkeys brought over from another password manager, such as older Bitwarden ones, failed on sites that count sign-ins (GitHub said authentication failed). Promptly always reported a count of 0, and a site that has seen a higher count refuses that as a copied key. They now keep counting up from where they were, in the browser extension (0.2.7) and in Promptly for Android 1.18.1. Passkeys made in Promptly still report 0.
 - Projects: a model that thinks before it answers is now asked to think briefly on each step. In tests one model spent minutes thinking before a single step, and another wrote a million characters of thinking in one job and never finished it.
 - Projects: a crew job whose check command is broken by a quote inside a quote (`node -e '...'` with a single quote in the program) is sent back to the orchestrator before anything starts. It used to start, fail its check however good the work was, and be done again.
 - Projects: when the AI service account is out of credit, or the spending limit on its key is reached, the request now says so at once. It used to try four times and then say the service was overloaded.
