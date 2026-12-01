@@ -393,6 +393,11 @@ def _kind_of(file: Any) -> str:
 
 async def index_file(db: AsyncSession, file: Any, cfg: Any) -> str:
     """Index one file into its owner's Drive scope. Returns the status."""
+    # A background sweep has no signed-in user: the embedding is recorded
+    # against the file's owner.
+    from app.billing.usage_context import bill_fallback_to
+
+    bill_fallback_to(getattr(file, "user_id", None))
     from app.custom_models.ingestion import delete_existing_chunks, embed_text_to_chunks, insert_chunks
 
     kind = _kind_of(file)

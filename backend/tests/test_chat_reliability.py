@@ -818,6 +818,23 @@ async def test_openrouter_claude_gets_no_temperature(monkeypatch):
     kw = await run([{"id": "anthropic/claude-haiku-5.5", "supports_tools": True, "supports_temperature": False}], "anthropic/claude-haiku-5.5")
     assert "temperature" not in kw
     assert kw["extra_body"]["provider"]["require_parameters"] is True
+    # Not asked for speed: OpenRouter is left to pick the host as it does.
+    assert "sort" not in kw["extra_body"]["provider"]
+
+    # Asked for speed (Projects): the fastest host, and the strict routing is kept.
+    p = ModelProvider(name="or", type="openrouter", base_url=None, api_key="k", models=[{"id": "x/y", "supports_tools": True}])
+    async for _ in prov.model_router.stream_chat_events(provider=p, model_id="x/y", messages=[], system=None, tools=tools, route_by="speed"):
+        pass
+    assert sent[-1]["extra_body"]["provider"] == {"require_parameters": True, "sort": "throughput"}
+    # With no tools there was no routing block to add to: one is made.
+    async for _ in prov.model_router.stream_chat_events(provider=p, model_id="x/y", messages=[], system=None, route_by="speed"):
+        pass
+    assert sent[-1]["extra_body"]["provider"] == {"sort": "throughput"}
+    # Another kind of provider never gets OpenRouter's field.
+    d = ModelProvider(name="ds", type="deepseek", base_url=None, api_key="k", models=[])
+    async for _ in prov.model_router.stream_chat_events(provider=d, model_id="deepseek-chat", messages=[], system=None, route_by="speed"):
+        pass
+    assert "provider" not in (sent[-1].get("extra_body") or {})
     # Stale catalog without the flag: Claude still gets none, others keep theirs.
     assert "temperature" not in await run([], "anthropic/claude-haiku-5.5")
     assert (await run([], "deepseek/deepseek-v4"))["temperature"] == 0.4

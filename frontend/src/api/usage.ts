@@ -1,6 +1,9 @@
 import { apiClient } from "./client";
+import type { CostDisplay } from "@/utils/currency";
+
 import type {
   AnalyticsModelRow,
+  AnalyticsSourceRow,
   AnalyticsTimeseriesPoint,
   MyUsageSummary,
 } from "./types";
@@ -27,6 +30,20 @@ export const usageApi = {
       "/usage/me/by-model",
       { params: { days } }
     );
+    return data;
+  },
+  /** Where the caller's own usage went, by feature. */
+  async myBySource(days = 30): Promise<AnalyticsSourceRow[]> {
+    const { data } = await apiClient.get<AnalyticsSourceRow[]>(
+      "/usage/me/by-source",
+      { params: { days } }
+    );
+    return data;
+  },
+  /** How costs are shown: the admin-set second currency, if any. A
+   * server setting, nobody's usage. */
+  async display(): Promise<CostDisplay> {
+    const { data } = await apiClient.get<CostDisplay>("/usage/display");
     return data;
   },
 };

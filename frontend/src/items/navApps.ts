@@ -9,20 +9,18 @@ import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 
 import { itemsApi } from "./api";
-import { BUILT_IN_APPS, type NavApp } from "./builtInApps";
+import { BUILT_IN_APPS, visibleBuiltInApps, type NavApp } from "./builtInApps";
 import { itemIcon } from "./itemIcons";
 
 export { BUILT_IN_APPS, type NavApp };
 
-/** The built-in apps this person can open: Porch only when the admin has it
- *  on for them. */
+/** The built-in apps this person can open: Porch and Home only when the admin
+ *  has them on (the server decides each; the app stays hidden until it says
+ *  yes). */
 export function useBuiltInApps(): NavApp[] {
   const { data: porch } = useQuery({ queryKey: ["porch", "available"], queryFn: porchApi.available, staleTime: 5 * 60_000 });
   const { data: home } = useQuery({ queryKey: ["home", "available"], queryFn: homeApi.available, staleTime: 5 * 60_000 });
-  return useMemo(
-    () => BUILT_IN_APPS.filter((a) => (a.id !== "porch" || porch === true) && (a.id !== "home" || home === true)),
-    [porch, home]
-  );
+  return useMemo(() => visibleBuiltInApps({ porch, home }), [porch, home]);
 }
 
 /**

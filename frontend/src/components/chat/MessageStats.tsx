@@ -1,7 +1,7 @@
 import { Box, Clock, Coins, Cpu, Gauge, Info, Zap } from "lucide-react";
 
 import { cn } from "@/utils/cn";
-import { USD_TO_AUD, formatAud } from "@/utils/currency";
+import { formatUsd } from "@/utils/currency";
 
 interface MessageStatsProps {
   promptTokens?: number | null;
@@ -80,7 +80,7 @@ export function MessageStats({
       : null;
   const cost =
     typeof costUsd === "number" && Number.isFinite(costUsd) && costUsd > 0
-      ? formatAud(costUsd)
+      ? formatUsd(costUsd)
       : null;
 
   const model = typeof modelLabel === "string" && modelLabel.trim()
@@ -222,8 +222,9 @@ export function MessageStats({
           </ul>
           {cost && (
             <div className="mt-1.5 border-t border-[var(--border)] pt-1.5 text-[10px] text-[var(--text-muted)]">
-              Cost converted from provider USD at ~A${USD_TO_AUD.toFixed(2)}
-              /USD.
+              Cost as reported by the provider, in US dollars. Replies
+              from providers that don't report one show no cost here; the
+              Usage screen has estimates for those.
             </div>
           )}
         </div>

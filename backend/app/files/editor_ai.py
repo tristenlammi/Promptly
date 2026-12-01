@@ -108,9 +108,13 @@ async def complete(
     max_tokens: int = 2048,
     temperature: float = 0.3,
     timeout: float = 120.0,
+    source: str = "editor",
 ) -> str:
     """One whole answer (no streaming to the browser), ``<think>`` stripped.
     Retries with reasoning on for models that refuse to switch it off.
+
+    ``source`` is the feature asking, for the usage ledger
+    (``billing.ledger.SOURCES``); the call is recorded against ``user``.
 
     ``user`` is required on purpose: the model is always told today's date
     and time in their time zone (``None``: UTC, for work done for no one),
@@ -125,6 +129,7 @@ async def complete(
         parts: list[str] = []
         async with asyncio.timeout(timeout):
             async for token in model_router.stream_chat(
+                source=source, bill_to=getattr(user, "id", None),
                 provider=provider, model_id=model_id, messages=messages, system=system,
                 temperature=temperature, max_tokens=max_tokens, reasoning_effort=reasoning,
             ):
@@ -570,14 +575,14 @@ async def form_ai(
                 prompt += f"What the options should be: {body.prompt.strip()}\n"
             if body.existing:
                 prompt += "Options it already has: " + "; ".join(x[:100] for x in body.existing[:50]) + "\n"
-            raw = await complete(provider, model_id, system=form_ai_mod.OPTIONS_SYSTEM,
+            raw = await complete(source="forms", provider=provider, model_id=model_id, system=form_ai_mod.OPTIONS_SYSTEM,
                                  messages=[ChatMessage(role="user", content=prompt)], max_tokens=1200, temperature=0.4, user=user)
             have = {x.strip().lower() for x in body.existing}
             opts = [o for o in form_ai_mod.options_from(parse_json(raw)) if o["label"].lower() not in have]
             if not opts:
                 raise EditorAiError("No new options came back. Try saying what kind of options you want.")
             return FormAiResponse(options=opts)
-        raw = await complete(provider, model_id, system=form_ai_mod.DRAFT_SYSTEM,
+        raw = await complete(source="forms", provider=provider, model_id=model_id, system=form_ai_mod.DRAFT_SYSTEM,
                              messages=[ChatMessage(role="user", content=body.prompt.strip())], max_tokens=6000, temperature=0.4, user=user)
         try:
             draft = form_ai_mod.items_from(parse_json(raw))

@@ -14,6 +14,10 @@ export interface MapsConfig {
   traffic?: boolean;
   /** Buildings as solid blocks: this person's choice, the same on their phone. */
   buildings_3d?: boolean;
+  /** The chosen maps' box [west, south, east, north]: where the map opens. */
+  bounds?: [number, number, number, number] | null;
+  /** P Maps is on, but no admin has chosen a country yet (nothing downloaded). */
+  unchosen?: boolean;
 }
 
 export interface Spot {

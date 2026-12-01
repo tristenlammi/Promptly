@@ -140,6 +140,11 @@ async def get_current_user(
     if settings.SINGLE_USER_MODE:
         single = await _get_singleton_user(db)
         bind_user(single.id)
+        # Model calls made for this request are recorded against the one
+        # user there is (they used to go unrecorded in this mode).
+        from app.billing.usage_context import bill_usage_to
+
+        bill_usage_to(single.id)
         return single
 
     user = await _resolve_custom_user(credentials, db)

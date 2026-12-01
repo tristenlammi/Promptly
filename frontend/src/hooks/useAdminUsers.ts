@@ -14,6 +14,7 @@ import type {
   AdminUser,
   AdminUserUsage,
   AnalyticsModelRow,
+  AnalyticsSourceRow,
   AnalyticsSummary,
   AnalyticsTimeseriesPoint,
   AnalyticsUserRow,
@@ -228,6 +229,14 @@ export function useAnalyticsByModel(days = 30) {
   return useQuery<AnalyticsModelRow[]>({
     queryKey: ["admin", "analytics", "by-model", days] as const,
     queryFn: () => adminApi.analyticsByModel(days),
+    staleTime: 60_000,
+  });
+}
+
+export function useAnalyticsBySource(days = 30) {
+  return useQuery<AnalyticsSourceRow[]>({
+    queryKey: ["admin", "analytics", "by-source", days] as const,
+    queryFn: () => adminApi.analyticsBySource(days),
     staleTime: 60_000,
   });
 }

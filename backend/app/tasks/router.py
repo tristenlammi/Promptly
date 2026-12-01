@@ -906,7 +906,7 @@ async def test_task_graph(
     found = await problems(db, user=user, task=task, graph=body.graph)
     if found:
         return {"ok": False, "error": " ".join(found), "nodes": []}
-    from app.billing.usage import check_budget, record_usage
+    from app.billing.usage import check_budget
 
     if (await check_budget(db, user)).verdict == "blocked":
         return {"ok": False, "error": "Your usage budget is used up.", "nodes": []}
@@ -927,19 +927,8 @@ async def test_task_graph(
         return {"ok": False, "error": str(exc), "nodes": []}
     except Exception as exc:  # noqa: BLE001 — surface build errors, don't 500
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "nodes": []}
-    # Test runs spend the same tokens a real run does.
-    if usage.get("prompt_tokens") or usage.get("completion_tokens"):
-        try:
-            await record_usage(
-                db,
-                user_id=user.id,
-                prompt_tokens=usage.get("prompt_tokens"),
-                completion_tokens=usage.get("completion_tokens"),
-                cost_usd=usage.get("cost_usd"),
-            )
-            await db.commit()
-        except Exception:  # noqa: BLE001
-            pass
+    # Test runs spend the same tokens a real run does: each model call
+    # wrote its own usage-ledger row, billed to the person testing.
     return {"ok": True, "nodes": node_runs}
 
 

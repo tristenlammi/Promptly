@@ -62,7 +62,13 @@ ADMIN_ROUTES: dict[str, str] = {
     "DELETE /api/admin/groups/{group_id}": "account",
     "PUT /api/admin/groups/{group_id}/members": "account",
     # --- usage and analytics
-    "GET /api/admin/analytics/by-model": "counts",
+    "GET /api/admin/analytics/by-model": "counts",  # server-wide, from the usage ledger; no per-user version
+    "GET /api/admin/analytics/by-source": "counts",  # server-wide totals per feature
+    # The price table behind cost estimates, with server-wide call counts per model.
+    "GET /api/admin/usage/prices": "config",
+    "PUT /api/admin/usage/prices": "config",
+    "DELETE /api/admin/usage/prices/{provider_id}/{model_id:path}": "config",
+    "POST /api/admin/usage/prices/refresh": "config",
     "GET /api/admin/analytics/summary": "counts",
     "GET /api/admin/analytics/timeseries": "counts",
     "GET /api/admin/analytics/users": "counts",
@@ -89,10 +95,24 @@ ADMIN_ROUTES: dict[str, str] = {
     "POST /api/admin/backups/offsite/{action}": "config",
     "GET /api/maps/data-status": "health",
     "POST /api/maps/traffic/test": "config",
+    # Which countries' maps the server keeps (maps-regions): public map
+    # downloads and disk space, nothing of anyone's.
+    "GET /api/maps/regions": "config",
+    "GET /api/maps/regions/catalog": "config",
+    "POST /api/maps/regions/estimate": "config",
+    "PUT /api/maps/regions": "config",
+    "POST /api/maps/regions/add": "config",
+    "POST /api/maps/regions/remove": "config",
+    "POST /api/maps/regions/retry": "config",
     "GET /api/calls/check": "health",
     "GET /api/calls/usage": "counts",
     "GET /api/admin/talk/usage": "counts",
     # --- server settings
+    # Finish setting up: switches, counts and whether services answer.
+    "GET /api/admin/setup": "health",
+    "GET /api/admin/setup/model-suggestions": "config",
+    "GET /api/admin/setup/embedding-options": "config",
+    "PUT /api/admin/setup/promptly-model": "config",
     "GET /api/admin/app-settings": "config",
     "PATCH /api/admin/app-settings": "config",
     "GET /api/admin/app-settings/email-autoconfig": "config",
@@ -145,6 +165,10 @@ ADMIN_ROUTES: dict[str, str] = {
     "POST /api/admin/home/boxes/{box_id}/setup": "config",
     "POST /api/admin/home/boxes/{box_id}/revoke": "config",
     "DELETE /api/admin/home/boxes/{box_id}": "config",
+    # Projects: the one switch. No admin route shows projects, runs,
+    # folders, computers or what a project cost (tests/test_projects_access.py).
+    "GET /api/admin/projects/settings": "config",
+    "PATCH /api/admin/projects/settings": "config",
     "PATCH /api/admin/forms/settings": "config",
     # --- the admin's own knowledge bases (own files only, AP3)
     "GET /api/admin/custom-models": "own",

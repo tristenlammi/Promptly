@@ -28,6 +28,7 @@ retrieval quality.
 from __future__ import annotations
 
 import time
+import uuid
 
 import hashlib
 import io
@@ -35,7 +36,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, Sequence
 
 import openai
 from openai import AsyncOpenAI
@@ -43,7 +44,7 @@ from openai import AsyncOpenAI
 from app.files.models import UserFile
 from app.files.storage import absolute_path, read_text
 from app.models_config.models import ModelProvider
-from app.models_config.provider import _client_for  # type: ignore[attr-defined]
+from app.models_config.provider import _client_for, _safe_float  # type: ignore[attr-defined]
 
 logger = logging.getLogger(__name__)
 
@@ -375,8 +376,16 @@ async def embed_texts(
     texts: list[str],
     dimensions: int | None = None,
     fast: bool = False,
+    bill_to: uuid.UUID | Sequence[uuid.UUID | None] | None = None,
 ) -> list[list[float]]:
     """Embed a batch of strings via the configured provider.
+
+    Every successful call is written to the usage ledger (source
+    ``embedding``) against ``bill_to``, or by default the person the
+    request or job is for (``billing.usage_context``). Counts only: the
+    tokens the provider reports (a guess from the text length if it sends
+    none, marked as a guess), never the text. Embedding tokens are kept
+    out of the chat token limits; their cost counts like any other.
 
     ``fast=True`` for query-time calls a reply is waiting on (memory and
     knowledge retrieval): a short timeout, no retries.
@@ -406,6 +415,12 @@ async def embed_texts(
     cleaned = [t for t in texts if t and t.strip()]
     if not cleaned:
         return []
+    if bill_to is not None and not isinstance(bill_to, uuid.UUID):
+        # Line the owners up with the texts that are actually sent.
+        owners = list(bill_to)
+        bill_to = (
+            [o for t, o in zip(texts, owners) if t and t.strip()] if len(owners) == len(texts) else None
+        )
     key = str(getattr(provider, "id", None) or provider.name)
     state = _breaker.setdefault(key, {"fails": 0, "open_until": 0.0})
     if time.monotonic() < state["open_until"]:
@@ -471,7 +486,50 @@ async def embed_texts(
     state["fails"] = 0
     state["alerted"] = False
     state["last_ok_at"] = time.time()
+    _record_embedding(provider, model_id, resp, cleaned, bill_to)
     return [list(d.embedding) for d in resp.data]
+
+
+def _record_embedding(provider, model_id: str, resp, texts: list[str], bill_to) -> None:
+    """One usage-ledger row for an embedding call, written in the
+    background: retrieval is on the path of a reply someone is waiting for."""
+    try:
+        from app.billing import ledger
+        from app.billing.usage_context import payer
+
+        usage = getattr(resp, "usage", None)
+        tokens = getattr(usage, "prompt_tokens", None) or getattr(usage, "total_tokens", None)
+        guessed = not tokens
+        if guessed:
+            tokens = (sum(len(t) for t in texts) + 3) // 4
+        tokens = int(tokens or 0)
+        cost = _safe_float(getattr(usage, "cost", None))
+        shares: list[tuple[uuid.UUID | None, float]]
+        if isinstance(bill_to, list) and len(bill_to) == len(texts):
+            total = sum(len(t) for t in texts) or 1
+            by_owner: dict[uuid.UUID | None, int] = {}
+            for owner, t in zip(bill_to, texts):
+                by_owner[owner] = by_owner.get(owner, 0) + len(t)
+            shares = [(o, n / total) for o, n in by_owner.items()]
+        else:
+            shares = [(bill_to if isinstance(bill_to, uuid.UUID) else payer(), 1.0)]
+        left = tokens
+        for i, (owner, share) in enumerate(shares):
+            part = left if i == len(shares) - 1 else min(left, round(tokens * share))
+            left -= part
+            ledger.record_call_soon(
+                user_id=owner,
+                source=ledger.EMBEDDING,
+                provider_id=getattr(provider, "id", None),
+                provider_type=getattr(provider, "type", None),
+                model_id=model_id,
+                input_tokens=part,
+                output_tokens=0,
+                reported_cost_usd=None if cost is None else cost * share,
+                tokens_estimated=guessed,
+            )
+    except Exception:  # noqa: BLE001 — metering must never fail an embed
+        logger.exception("Recording embedding usage failed")
 
 
 # One client per provider (rebuilt when the provider changes) — every

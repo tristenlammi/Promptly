@@ -9,7 +9,9 @@ import {
 } from "lucide-react";
 
 import {
+  useCostDisplay,
   useMyUsageByModel,
+  useMyUsageBySource,
   useMyUsageSummary,
   useMyUsageTimeseries,
 } from "@/hooks/useUsage";
@@ -30,8 +32,10 @@ import {
   fillMissingDays,
   formatInt,
 } from "@/components/usage/shared";
+import { CostNotes, ModelCostTable, SourceCostTable } from "@/components/usage/CostTables";
+import { headlineCost } from "@/components/usage/costLabels";
 import { cn } from "@/utils/cn";
-import { USD_TO_AUD, formatAud } from "@/utils/currency";
+import { formatApprox, formatUsd } from "@/utils/currency";
 import type { MyUsageSummary } from "@/api/types";
 
 /**
@@ -51,6 +55,8 @@ export function UsagePanel() {
   const summary = useMyUsageSummary(days);
   const series = useMyUsageTimeseries(days);
   const byModel = useMyUsageByModel(days);
+  const bySource = useMyUsageBySource(days);
+  const display = useCostDisplay();
 
   const filledSeries = useMemo(
     () => fillMissingDays(series.data ?? [], days),
@@ -82,9 +88,11 @@ export function UsagePanel() {
       </header>
 
       <p className="text-xs text-[var(--text-muted)]">
-        Your activity over the last <strong>{days}</strong> days. Costs are
-        shown in <span className="font-mono">AUD</span> (converted from provider
-        USD at ~A${USD_TO_AUD.toFixed(2)}/USD) and are an estimate, not a bill.
+        Everything AI did for you over the last <strong>{days}</strong> days:
+        chat replies and the work behind them (helper agents, memory, search
+        indexing, automations). Costs are in US dollars, the currency
+        providers charge in. Some are the provider's own figure and some are
+        estimates; each one says which.
       </p>
 
       {summary.isError && (
@@ -108,6 +116,14 @@ export function UsagePanel() {
             used={summary.data.monthly_used}
             cap={summary.data.monthly_cap}
           />
+          {summary.data.monthly_cost_cap_usd != null && (
+            <QuotaMeter
+              label="Spending this month"
+              used={summary.data.monthly_cost_usd ?? 0}
+              cap={summary.data.monthly_cost_cap_usd}
+              unit="dollars"
+            />
+          )}
         </div>
       )}
 
@@ -149,10 +165,20 @@ export function UsagePanel() {
           label={`Cost (${days}d)`}
           icon={<CircleDollarSign className="h-4 w-4" />}
           loading={summary.isLoading}
-          value={summary.data ? formatAud(summary.data.cost_usd_window) : "—"}
+          value={
+            summary.data
+              ? headlineCost(summary.data)
+              : "—"
+          }
           hint={
             summary.data
-              ? `${formatAud(summary.data.cost_usd_today)} today`
+              ? [
+                  `${formatUsd(summary.data.cost_usd_today)} today`,
+                  formatApprox(summary.data.cost_usd_window, display),
+                  (summary.data.unknown_cost_calls_window ?? 0) > 0 ? "some costs unknown" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               : undefined
           }
           sparklineSeries={filledSeries}
@@ -160,6 +186,8 @@ export function UsagePanel() {
           sparklineColor="#10b981"
         />
       </div>
+
+      {summary.data && <CostNotes summary={summary.data} display={display} />}
 
       {/* Trend chart. */}
       <Card>
@@ -180,61 +208,41 @@ export function UsagePanel() {
         <ChartSummaryRow series={filledSeries} metric={metric} />
       </Card>
 
-      {/* By model. */}
+      {/* By model. Read from the usage ledger: every call, filed under the
+          model that answered it. */}
       <Card>
-        <CardHeader title="By model" subtitle="Where your spend goes." />
+        <CardHeader
+          title="By model"
+          subtitle="Every call to each model, and what kind of figure its cost is."
+        />
         <div className="max-h-72 overflow-y-auto px-1 pb-2">
           {byModel.isLoading ? (
             <ChartLoading />
           ) : (byModel.data ?? []).length === 0 ? (
-            <EmptyState message="No assistant turns recorded yet." />
+            <EmptyState message="Nothing recorded per model in this window yet." />
           ) : (
-            <table className="w-full text-xs">
-              <thead className="text-left uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
-                <tr>
-                  <th className="px-2 py-1.5 font-semibold">Model</th>
-                  <th className="px-2 py-1.5 font-semibold text-right">Msgs</th>
-                  <th className="px-2 py-1.5 font-semibold text-right">Tokens</th>
-                  <th
-                    className="px-2 py-1.5 font-semibold text-right"
-                    title="Estimated from provider list pricing — rounding, discounts, and caching mean your provider's dashboard is the source of truth."
-                  >
-                    Cost*
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {(byModel.data ?? []).map((row) => (
-                  <tr
-                    key={row.model_id}
-                    className="border-t border-[var(--border)] first:border-t-0"
-                  >
-                    <td
-                      className={cn(
-                        "px-2 py-1.5 text-[11px] text-[var(--text)]",
-                        !modelNames.has(row.model_id) && "font-mono"
-                      )}
-                      title={row.model_id}
-                    >
-                      <span className="block max-w-[24ch] truncate">
-                        {modelNames.get(row.model_id) ?? row.model_id}
-                      </span>
-                    </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums text-[var(--text-muted)]">
-                      {formatInt(row.messages_window)}
-                    </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums text-[var(--text-muted)]">
-                      {formatInt(
-                        row.prompt_tokens_window + row.completion_tokens_window
-                      )}
-                    </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums font-medium text-[var(--text)]">
-                      {formatAud(row.cost_usd_window)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ModelCostTable
+              rows={byModel.data ?? []}
+              display={display}
+              nameOf={(id) => modelNames.get(id)}
+            />
+          )}
+        </div>
+      </Card>
+
+      {/* By feature: what the calls were for. */}
+      <Card>
+        <CardHeader
+          title="What it was for"
+          subtitle="Chat is only part of it: this is everything done on your behalf."
+        />
+        <div className="max-h-72 overflow-y-auto px-1 pb-2">
+          {bySource.isLoading ? (
+            <ChartLoading />
+          ) : (bySource.data ?? []).length === 0 ? (
+            <EmptyState message="Nothing recorded in this window yet." />
+          ) : (
+            <SourceCostTable rows={bySource.data ?? []} display={display} />
           )}
         </div>
       </Card>
@@ -249,11 +257,14 @@ function QuotaMeter({
   label,
   used,
   cap,
+  unit = "tokens",
 }: {
   label: string;
   used: number;
   cap: number | null;
+  unit?: "tokens" | "dollars";
 }) {
+  const show = (n: number) => (unit === "dollars" ? formatUsd(n) : formatInt(n));
   const pct = cap && cap > 0 ? (used / cap) * 100 : null;
   const tone =
     pct === null ? "neutral" : pct >= 100 ? "danger" : pct >= 80 ? "warn" : "ok";
@@ -279,11 +290,13 @@ function QuotaMeter({
         )}
       </div>
       <div className="mt-1.5 text-sm font-semibold text-[var(--text)]">
-        {formatInt(used)}
+        {show(used)}
         <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">
           {cap === null
-            ? "tokens · no limit set"
-            : `/ ${formatInt(cap)} tokens`}
+            ? `${unit} · no limit set`
+            : unit === "dollars"
+              ? `/ ${show(cap)} limit`
+              : `/ ${show(cap)} tokens`}
         </span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/[0.06]">
@@ -311,6 +324,7 @@ function VerdictBanner({ summary }: { summary: MyUsageSummary }) {
 
   const window = summary.blocking_window === "daily" ? "daily" : "monthly";
   const blocked = summary.verdict === "blocked";
+  const what = summary.blocking_unit === "dollars" ? "spending" : "token";
 
   return (
     <div
@@ -325,8 +339,8 @@ function VerdictBanner({ summary }: { summary: MyUsageSummary }) {
       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span>
         {blocked
-          ? `You've reached your ${window} token limit — new messages are paused until it resets.`
-          : `You're approaching your ${window} token limit.`}
+          ? `You've reached your ${window} ${what} limit — new messages are paused until it resets.`
+          : `You're approaching your ${window} ${what} limit.`}
       </span>
     </div>
   );

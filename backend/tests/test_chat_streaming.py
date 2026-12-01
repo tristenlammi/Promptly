@@ -39,7 +39,7 @@ class _FakeRequest:
 
 
 def _stub_stream(chunks: list[str], *, on_call=None):
-    """Build a stand-in for ``model_router.stream_chat_events``.
+    """Build a stand-in for the provider call (``model_router._provider_stream``).
 
     ``on_call`` runs *inside* the generator, i.e. at the moment the real
     thing would be waiting on the provider — the window where the old code
@@ -82,8 +82,10 @@ async def _run_stream(
     from app.chat import router as chat_router
     from app.chat.service import enqueue_stream
 
+    # The provider call is what's stubbed: the router around it (which
+    # records each call in the usage ledger) runs for real.
     monkeypatch.setattr(
-        chat_router.model_router, "stream_chat_events", stub, raising=True
+        chat_router.model_router, "_provider_stream", stub, raising=True
     )
 
     stream_id = uuid.uuid4()
@@ -196,9 +198,9 @@ async def test_no_db_connection_is_held_during_the_model_call(
 async def test_usage_is_recorded_for_the_turn(
     db, user, conversation, monkeypatch
 ):
-    """Token accounting shares the assistant message's transaction, so a
-    reply that lands without usage means the budget view silently disagrees
-    with what the chat shows."""
+    """Every model call of a turn is written to the usage ledger (and the
+    day's rollup) by the model router as it ends, so a reply never lands
+    without its usage."""
     from app.billing.models import UsageDaily
 
     user_msg = await _seed_turn(db, conversation)

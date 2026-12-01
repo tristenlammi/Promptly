@@ -188,6 +188,11 @@ class User(UUIDPKMixin, CreatedAtMixin, Base):
     monthly_token_budget: Mapped[int | None] = mapped_column(
         BigInteger, nullable=True, default=None
     )
+    # Dollar limit for a calendar month in USD micros (NULL = the server
+    # default, which may be none).
+    monthly_cost_budget_micros: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, default=None
+    )
 
     @property
     def has_mfa(self) -> bool:

@@ -32,7 +32,7 @@ def fake_vector(line: str) -> list[float]:
 def sent(monkeypatch):
     seen: list[str] = []
 
-    async def fake(*, provider, model_id, texts, dimensions=None, fast=False):
+    async def fake(*, provider, model_id, texts, dimensions=None, fast=False, bill_to=None):
         seen.extend(texts)
         return [fake_vector(t) for t in texts]
 

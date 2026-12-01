@@ -126,6 +126,10 @@ def _to_response(row: AppSettings) -> AppSettingsResponse:
         max_upload_bytes_large=row.max_upload_bytes_large,
         default_daily_token_budget=row.default_daily_token_budget,
         default_monthly_token_budget=row.default_monthly_token_budget,
+        default_monthly_cost_budget_micros=row.default_monthly_cost_budget_micros,
+        display_currency=row.display_currency,
+        display_currency_rate=float(row.display_currency_rate) if row.display_currency_rate else None,
+        usage_ledger_since=row.usage_ledger_since,
         public_origins=list(row.public_origins or []),
         chat_max_web_searches_per_turn=row.chat_max_web_searches_per_turn,
         vision_relay_provider_id=row.vision_relay_provider_id,
@@ -316,12 +320,31 @@ async def update_app_settings(
         "max_upload_bytes_large",
         "default_daily_token_budget",
         "default_monthly_token_budget",
+        "default_monthly_cost_budget_micros",
     ):
         if field_name in fields:
             new_val = getattr(payload, field_name)
             if getattr(row, field_name) != new_val:
                 diff[field_name] = new_val
             setattr(row, field_name, new_val)
+
+    # ----- Display currency (costs are stored in USD) -----
+    # Code and rate move together: clearing either clears both.
+    if "display_currency" in fields or "display_currency_rate" in fields:
+        code = payload.display_currency if "display_currency" in fields else row.display_currency
+        rate = (
+            payload.display_currency_rate
+            if "display_currency_rate" in fields
+            else (float(row.display_currency_rate) if row.display_currency_rate else None)
+        )
+        code = (code or "").strip().upper() or None
+        if not code or not rate or code == "USD":
+            code, rate = None, None
+        if row.display_currency != code or (float(row.display_currency_rate or 0) or None) != rate:
+            diff["display_currency"] = code
+            diff["display_currency_rate"] = rate
+        row.display_currency = code
+        row.display_currency_rate = rate
 
     # ----- Chat tool limits -----
     # Integer scalar — same tri-state convention as the other ints:

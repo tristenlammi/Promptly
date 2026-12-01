@@ -245,6 +245,10 @@ services:
       # Promptly Home: what the bundled home box (home-connector below)
       # proves itself with. Made by install/update; empty = not bundled.
       - HOME_BOX_SECRET=${HOME_BOX_SECRET:-}
+      # Finish setting up: which optional services this install has, and
+      # this machine's home-network address when the installer knows it.
+      - PROMPTLY_PROFILES=${COMPOSE_PROFILES:-}
+      - SERVER_LAN_IP=${SERVER_LAN_IP:-${LIVEKIT_NODE_IP:-}}
     # Uncomment to let Home Assistant reach the Wyoming bridge. Left
     # commented so enabling voice satellites is a deliberate act rather
     # than a port that quietly appears on your network — see
@@ -887,11 +891,12 @@ services:
 
   maps:
     # P Maps: routing, search and the map itself, all on this server. On for
-    # new installs through COMPOSE_PROFILES in .env. The first start downloads
-    # Australia's map data and builds it (about an hour and 15 GB of disk while
-    # building, about 7 GB after, or 12 GB with offline areas), then rebuilds
-    # every MAPS_REFRESH_DAYS next to the live data (about twice that at the peak). Only
-    # downloads leave the server: searches, routes and locations never do.
+    # new installs through COMPOSE_PROFILES in .env. It downloads nothing until
+    # an admin chooses which countries' maps to keep (first-time setup, or Admin
+    # > App settings > P Maps); the size depends on the country (Australia: about
+    # 11 GB of disk, and 18.5 GB free while it builds). It then rebuilds every MAPS_REFRESH_DAYS next to the live data
+    # (about twice the size at the peak). Only downloads leave the server:
+    # searches, routes and locations never do.
     build:
       context: ./maps
       dockerfile: Dockerfile
@@ -905,6 +910,9 @@ services:
       - MAPS_PBF_URL=${MAPS_PBF_URL:-}
       - MAPS_PHOTON_URL=${MAPS_PHOTON_URL:-}
       - MAPS_BBOX=${MAPS_BBOX:-}
+      - MAPS_REGION_NAME=${MAPS_REGION_NAME:-}
+      - MAPS_SEARCH_LANGUAGES=${MAPS_SEARCH_LANGUAGES:-en}
+      - MAPS_BUILD_THREADS=${MAPS_BUILD_THREADS:-4}
       - MAPS_SEARCH_HEAP=${MAPS_SEARCH_HEAP:-1g}
       - MAPS_ROUTE_THREADS=${MAPS_ROUTE_THREADS:-2}
       # Offline areas for phones (maps-offline): each refresh also cuts the map,
@@ -916,6 +924,7 @@ services:
     expose:
       - "8002"
       - "2322"
+      - "8003"
     restart: unless-stopped
     networks:
       - promptly
@@ -1139,9 +1148,10 @@ services:
   # through the calls Home Assistant's own first-run screens make, which
   # aren't a promised interface: bump the tag on purpose, on a test copy
   # first (scripts/stack.sh up <name> --with home), and bump both variants.
-  # It is a big image (about 3.5 GB on disk) and uses roughly 400-600 MB of
-  # memory. Leave it out by taking the home token out of COMPOSE_PROFILES
-  # (or install with --no-home).
+  # It is a big image (about 7 GB on disk) and uses roughly 400-600 MB of
+  # memory. It is not part of an install unless asked for: ./install.sh
+  # --with-home adds the home token to COMPOSE_PROFILES, and taking the
+  # token out removes it. Updates never add it.
   #
   # Two variants, one per host type, chosen by COMPOSE_PROFILES (the
   # installer and updater write the right one; only one may run):

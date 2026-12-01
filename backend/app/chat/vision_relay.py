@@ -261,6 +261,7 @@ async def _caption_call(
         async with asyncio.timeout(RELAY_TIMEOUT_SECONDS):
             buf: list[str] = []
             async for token in model_router.stream_chat(
+                source="vision",
                 provider=base_provider,
                 model_id=base_model_id,
                 messages=[request_message],

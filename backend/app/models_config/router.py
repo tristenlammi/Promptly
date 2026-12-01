@@ -42,6 +42,7 @@ from app.models_config.schemas import (
     ProviderUpdate,
     TestConnectionResponse,
 )
+from app.billing.pricing import sync_catalog_prices
 from app.models_config.service import encrypt_api_key, provider_to_response
 
 router = APIRouter()
@@ -163,6 +164,8 @@ async def create_provider(
         try:
             catalog = await model_router.list_models(provider)
             provider.models = catalog
+            # Copy the catalog's prices into the price table (cost estimates).
+            await sync_catalog_prices(db, provider, catalog)
             await db.commit()
             await db.refresh(provider)
         except ProviderError:
@@ -247,6 +250,11 @@ async def delete_provider(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="System-wide providers cannot be deleted",
         )
+    # The built-in Promptly model goes back to "no model behind it" rather
+    # than being deleted along with the provider it pointed at.
+    from app.custom_models.builtin import release_provider
+
+    await release_provider(db, provider.id)
     await db.delete(provider)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -284,6 +292,7 @@ async def fetch_provider_models(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
 
     provider.models = catalog
+    await sync_catalog_prices(db, provider, catalog)
     await db.commit()
     await db.refresh(provider)
     return provider_to_response(provider)
@@ -431,7 +440,34 @@ async def list_available_models_for(
         )
     ).scalars().all()
 
+    from app.custom_models import builtin as _builtin
+
+    builtin_cm_id = await _builtin.builtin_id(db)
+
     for cm in custom_rows:
+        if cm.base_provider_id is None or not cm.base_model_id:
+            # No model behind it yet. Listed (when there is anything to
+            # list at all) so the picker can say so instead of the model
+            # silently not being there; the provider is a placeholder.
+            placeholder = next(iter(allowed_provider_map.values()), None)
+            if placeholder is None:
+                continue
+            if user_allow is not None and f"custom:{cm.id}" not in user_allow:
+                continue
+            flat.append(
+                AvailableModel(
+                    provider_id=placeholder.id,
+                    provider_name=placeholder.name,
+                    provider_type=placeholder.type,  # type: ignore[arg-type]
+                    model_id=f"custom:{cm.id}",
+                    display_name=cm.display_name,
+                    is_custom=True,
+                    custom_model_id=cm.id,
+                    needs_setup=True,
+                    is_builtin=cm.id == builtin_cm_id,
+                )
+            )
+            continue
         base_provider = allowed_provider_map.get(cm.base_provider_id)
         if base_provider is None:
             # Admin curated a custom model whose base provider isn't
@@ -491,6 +527,7 @@ async def list_available_models_for(
                 or _detect_reasoning_by_id(base_provider.type, cm.base_model_id),
                 is_custom=True,
                 custom_model_id=cm.id,
+                is_builtin=cm.id == builtin_cm_id,
                 # Members see a custom model by its own name only — what it
                 # runs on is the admin's business.
                 base_display_name=base_label if user.role == "admin" else None,

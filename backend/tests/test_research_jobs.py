@@ -65,7 +65,7 @@ def scripted(monkeypatch):
         yield FinishEvent(reason="stop")
 
     monkeypatch.setattr(engine, "gather_research_evidence", _gather)
-    monkeypatch.setattr(engine.model_router, "stream_chat_events", _synth)
+    monkeypatch.setattr(engine.model_router, "_provider_stream", _synth)
     return gate
 
 

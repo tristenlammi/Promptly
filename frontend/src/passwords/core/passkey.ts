@@ -98,10 +98,28 @@ const FLAG_BE = 0x08; // backup eligible: passkeys here sync
 const FLAG_BS = 0x10; // backed up
 const FLAG_AT = 0x40;
 
-/** A passkey that syncs reports a counter of 0, as the spec expects of multi-device keys. */
-async function authData(rpId: string, opts: { uv: boolean; attested?: Uint8Array }): Promise<Uint8Array> {
+/** 2020-01-01 in Unix seconds. Counting from here keeps the counter well inside 32 bits. */
+const COUNTER_EPOCH = 1_577_836_800;
+
+/** The counter to sign with. A passkey made here reports 0, as the spec expects of keys that
+ *  sync, and sites accept 0 for ever. One brought over from another manager can come with a
+ *  count the site has already seen (Bitwarden's older passkeys count up on every use), and a
+ *  site that has seen a count refuses anything not above it, as a sign the key was copied. So
+ *  that one keeps counting up: seconds since 2020, or one more than the last count if that's
+ *  higher. Time rises on every device without them having to agree, so it holds while the
+ *  vault syncs. */
+export function nextSignCount(passkey: Pick<Passkey, "signCount">, now = new Date()): number {
+  const last = Number(passkey.signCount) || 0;
+  if (last <= 0) return 0;
+  const byTime = Math.floor(now.getTime() / 1000) - COUNTER_EPOCH;
+  return Math.min(Math.max(last + 1, byTime), 0xffffffff);
+}
+
+async function authData(rpId: string, opts: { uv: boolean; attested?: Uint8Array; signCount?: number }): Promise<Uint8Array> {
   const flags = FLAG_UP | (opts.uv ? FLAG_UV : 0) | FLAG_BE | FLAG_BS | (opts.attested ? FLAG_AT : 0);
-  return concat(await sha256(utf8(rpId)), new Uint8Array([flags, 0, 0, 0, 0]), opts.attested ?? new Uint8Array(0));
+  const n = opts.signCount ?? 0;
+  const counter = new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+  return concat(await sha256(utf8(rpId)), new Uint8Array([flags]), counter, opts.attested ?? new Uint8Array(0));
 }
 
 export type ClientData = { type: "webauthn.create" | "webauthn.get"; challenge: string; origin: string; crossOrigin: boolean; topOrigin?: string };
@@ -162,10 +180,12 @@ export type AssertRequest = { passkey: Passkey; challenge: string; origin: strin
 
 export type AssertResult = { credentialId: string; clientDataJSON: string; authenticatorData: string; signature: string; userHandle: string };
 
-export async function getAssertion(req: AssertRequest): Promise<AssertResult> {
+/** `signCount` is the counter it signed with: save it on the passkey, so the next one is higher. */
+export async function getAssertion(req: AssertRequest, now = new Date()): Promise<AssertResult & { signCount: number }> {
   const clientData = clientDataJson({ type: "webauthn.get", challenge: req.challenge, origin: req.origin, crossOrigin: req.crossOrigin, topOrigin: req.topOrigin });
   const clientBytes = utf8(clientData);
-  const auth = await authData(req.passkey.rpId, { uv: req.uv });
+  const signCount = nextSignCount(req.passkey, now);
+  const auth = await authData(req.passkey.rpId, { uv: req.uv, signCount });
   const key = await crypto.subtle.importKey("pkcs8", buf(fromB64u(req.passkey.key)), ALG, false, ["sign"]);
   const signed = concat(auth, await sha256(clientBytes));
   const rs = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, buf(signed)));
@@ -175,6 +195,7 @@ export async function getAssertion(req: AssertRequest): Promise<AssertResult> {
     authenticatorData: b64u(auth),
     signature: b64u(derSignature(rs)),
     userHandle: req.passkey.userHandle,
+    signCount,
   };
 }
 

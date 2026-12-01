@@ -201,6 +201,7 @@ async def embed_memory_row(
             # vector(cfg.dim) column (e.g. qwen3-embedding-8b at 4096) must
             # be shortened here or the CAST below rejects every write.
             dimensions=cfg.dim,
+            bill_to=memory.user_id,
         )
     except Exception as exc:  # noqa: BLE001 — never break the caller
         logger.warning("memory embed failed id=%s: %s", memory.id, exc)
@@ -543,6 +544,7 @@ async def retrieve_relevant_memories(
             # return cfg.dim dimensions instead of their native 4096, which
             # would be rejected by the vector(cfg.dim) column.
             dimensions=cfg.dim,
+            bill_to=user_id,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("memory retrieval embed failed user=%s: %s", user_id, exc)
@@ -854,6 +856,7 @@ async def _nearest_similarity(
             model_id=cfg.model_id,
             texts=[cleaned],
             dimensions=cfg.dim,
+            bill_to=user_id,
         )
     except Exception:  # noqa: BLE001
         return 0.0
@@ -968,9 +971,13 @@ async def resolve_memory_model(
     if fallback_provider is not None and fallback_model_id:
         return fallback_provider, fallback_model_id
     if settings.default_chat_configured:
-        provider = await db.get(ModelProvider, settings.default_chat_provider_id)
-        if provider is not None and provider.enabled:
-            return provider, settings.default_chat_model_id
+        # The default may be a custom model (the built-in Promptly one):
+        # the provider only knows the model behind it.
+        from app.custom_models.resolver import base_pair
+
+        pair = await base_pair(db, settings.default_chat_provider_id, settings.default_chat_model_id)
+        if pair is not None:
+            return pair
     if user_id is not None:
         from app.chat.models import Conversation
 
@@ -1067,6 +1074,7 @@ async def capture_memories(
     chunks: list[str] = []
     try:
         async for token in model_router.stream_chat(
+            source="memory", bill_to=user_id,
             provider=provider,
             model_id=model_id,
             messages=[ChatMessage(role="user", content=payload)],
@@ -1405,6 +1413,7 @@ async def consolidate_memories(db: AsyncSession, *, user_id, limit: int = MAX_ME
     )
     chunks: list[str] = []
     async for token in model_router.stream_chat(
+        source="memory", bill_to=user_id,
         provider=provider,
         model_id=model_id,
         messages=[
@@ -1552,6 +1561,7 @@ async def plan_memory_edits(
     )
     chunks: list[str] = []
     async for token in model_router.stream_chat(
+        source="memory", bill_to=user_id,
         provider=provider,
         model_id=model_id,
         messages=[

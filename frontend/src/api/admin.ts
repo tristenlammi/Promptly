@@ -4,7 +4,10 @@ import type {
   AdminUser,
   AdminUserUsage,
   AnalyticsModelRow,
+  AnalyticsSourceRow,
   AnalyticsSummary,
+  ModelPriceRow,
+  ModelPrices,
   AnalyticsTimeseriesPoint,
   AnalyticsUserRow,
   AppSettings,
@@ -49,6 +52,8 @@ export interface CreateUserPayload {
   storage_cap_bytes?: number | null;
   daily_token_budget?: number | null;
   monthly_token_budget?: number | null;
+  /** Monthly dollar limit in USD micros (null = the server default). */
+  monthly_cost_budget_micros?: number | null;
 }
 
 export interface BackupRun {
@@ -169,6 +174,8 @@ export interface UpdateUserPayload {
   storage_cap_bytes?: number | null;
   daily_token_budget?: number | null;
   monthly_token_budget?: number | null;
+  /** Monthly dollar limit in USD micros (null = the server default). */
+  monthly_cost_budget_micros?: number | null;
 }
 
 export interface ResetPasswordPayload {
@@ -239,6 +246,11 @@ export interface AppSettingsPatch {
   max_upload_bytes_large?: number | null;
   default_daily_token_budget?: number | null;
   default_monthly_token_budget?: number | null;
+  /** Monthly dollar limit (USD micros) for anyone without their own. */
+  default_monthly_cost_budget_micros?: number | null;
+  /** A second currency to show costs in, and how many of it 1 USD buys. */
+  display_currency?: string | null;
+  display_currency_rate?: number | null;
   /**
    * CORS allow-list of fully-qualified origins (scheme://host[:port])
    * the API will accept cross-origin requests from. Set from the
@@ -635,6 +647,39 @@ export const adminApi = {
     );
     return data;
   },
+  async analyticsBySource(days = 30): Promise<AnalyticsSourceRow[]> {
+    const { data } = await apiClient.get<AnalyticsSourceRow[]>(
+      "/admin/analytics/by-source",
+      { params: { days } }
+    );
+    return data;
+  },
+
+  // ---------------- Model prices (cost estimates) ----------------
+  async modelPrices(): Promise<ModelPrices> {
+    const { data } = await apiClient.get<ModelPrices>("/admin/usage/prices");
+    return data;
+  },
+  async setModelPrice(body: {
+    provider_id: string;
+    model_id: string;
+    input_usd_per_mtok: number;
+    output_usd_per_mtok: number;
+    cached_input_usd_per_mtok?: number | null;
+  }): Promise<ModelPriceRow> {
+    const { data } = await apiClient.put<ModelPriceRow>("/admin/usage/prices", body);
+    return data;
+  },
+  async clearModelPrice(providerId: string, modelId: string): Promise<void> {
+    await apiClient.delete(
+      `/admin/usage/prices/${providerId}/${modelId.split("/").map(encodeURIComponent).join("/")}`
+    );
+  },
+  async refreshModelPrices(): Promise<{ providers: number; prices: number; failed: number }> {
+    const { data } = await apiClient.post("/admin/usage/prices/refresh");
+    return data;
+  },
+
   async analyticsUserTimeseries(
     userId: string,
     days = 30

@@ -603,8 +603,16 @@ body {
 .promptly-prose table {
   border-collapse: collapse;
   margin: 0.5rem 0 0.75rem 0;
-  width: 100%;
   font-size: 0.9em;
+  /* A table wider than the message scrolls sideways inside itself (a phone
+     can't reach the columns past the edge otherwise). As a block it is its
+     own scroll box; the rows inside still lay out as a table. */
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .promptly-prose th,
 .promptly-prose td {
@@ -1551,8 +1559,11 @@ html.dark .promptly-doc .suggestion-del { color: #f87171; }
 .mail-tick { animation: mail-tick 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes mail-fade { from { opacity: 0; } to { opacity: 1; } }
 .mail-fade { animation: mail-fade 140ms ease-out; }
+/* An email opening over the full-width list. */
+@keyframes mail-panel { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.mail-panel { animation: mail-panel 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (prefers-reduced-motion: reduce) {
-  .mail-tick, .mail-fade { animation: none; }
+  .mail-tick, .mail-fade, .mail-panel { animation: none; }
 }
 
 /* Calls WP-V4: items/ui pieces (Toggle, primary buttons) used outside an

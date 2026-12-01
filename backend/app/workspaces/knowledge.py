@@ -133,6 +133,15 @@ async def _set_workspace_file_status(
     await db.commit()
 
 
+async def _bill_workspace_owner(db: AsyncSession, workspace_id: uuid.UUID) -> None:
+    """Indexing started by a background sweep has no signed-in user: its
+    embedding use is recorded against the workspace's owner (when a person
+    did trigger it, they are billed: ``billing.usage_context``)."""
+    from app.billing.usage_context import bill_fallback_to
+
+    bill_fallback_to(await db.scalar(select(Workspace.user_id).where(Workspace.id == workspace_id)))
+
+
 async def index_file_for_workspace(
     workspace_id: uuid.UUID,
     file_id: uuid.UUID,
@@ -147,6 +156,7 @@ async def index_file_for_workspace(
     admin sets up an embedding provider, then a re-pin indexes it.
     """
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             file = await db.get(UserFile, file_id)
             if file is None:
@@ -306,6 +316,7 @@ async def index_task_attachment_for_workspace(
     Vision relay (and any failure) simply produce no chunks. Owns its own
     session so it's safe on a ``BackgroundTasks`` runner."""
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             file = await db.get(UserFile, file_id)
             if file is None:
@@ -463,6 +474,7 @@ async def index_note_for_workspace(
     empty — a blank note simply stays ``queued`` rather than failing.
     """
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             item = await db.get(WorkspaceItem, item_id)
             if item is None or item.kind != "note" or item.ref_id is None:
@@ -700,6 +712,7 @@ async def index_sheet_for_workspace(
     (``BackgroundTasks``-safe); no-ops when embeddings aren't configured.
     """
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             item = await db.get(WorkspaceItem, item_id)
             if item is None or item.kind != "sheet" or item.ref_id is None:
@@ -821,6 +834,7 @@ async def index_roster_for_workspace(
     without an embedding provider.
     """
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             item = await db.get(WorkspaceItem, item_id)
             if item is None or item.kind != "roster" or item.ref_id is None:
@@ -1185,6 +1199,7 @@ async def index_discussion_for_workspace(
     future caller forgets to guard.
     """
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             item = await db.get(WorkspaceItem, item_id)
             if item is None or item.kind != "discussion":
@@ -1432,6 +1447,7 @@ async def index_chat_for_workspace(
     self-heals to cleanup if the toggle was flipped off in the meantime.
     """
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             conv = await db.get(Conversation, conversation_id)
             if conv is None or conv.workspace_id != workspace_id:
@@ -1883,6 +1899,7 @@ async def index_board_for_workspace(
     (``BackgroundTasks``-safe). No-ops when embeddings aren't configured;
     an empty board drops its chunks and parks at ``queued``."""
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             item = await db.get(WorkspaceItem, item_id)
             if item is None or item.kind != "board":
@@ -2235,6 +2252,7 @@ async def index_automations_for_workspace(
     from app.tasks.models import Task
 
     async with SessionLocal() as db:
+        await _bill_workspace_owner(db, workspace_id)
         try:
             ws = await db.get(Workspace, workspace_id)
             if ws is None:
@@ -3560,6 +3578,7 @@ async def integrate_into_workspace_memory(
     (right section, merge/supersede, tighten wording). Falls back to a verbatim
     pinned append when no memory model is resolvable or the call fails, so the
     fact is never lost. Returns the file id to (re)index."""
+    from app.billing.usage_context import payer
     from app.models_config.provider import ChatMessage, model_router
 
     snippet = " ".join((text or "").split())
@@ -3593,6 +3612,7 @@ async def integrate_into_workspace_memory(
     try:
         chunks: list[str] = []
         async for token in model_router.stream_chat(
+            source="workspace", bill_to=payer() or ws.user_id,
             provider=provider,
             model_id=mem_model_id,
             messages=[ChatMessage(role="user", content=merged_input)],
@@ -3744,6 +3764,7 @@ async def regenerate_workspace_memory(
     re-indexing the returned file.
     """
     from app.files.generated import GeneratedFileError, persist_generated_file
+    from app.billing.usage_context import payer
     from app.models_config.provider import ChatMessage, model_router
 
     # Resolve the memory model: the workspace's dedicated pick, else its
@@ -3896,6 +3917,7 @@ async def regenerate_workspace_memory(
     try:
         chunks: list[str] = []
         async for token in model_router.stream_chat(
+            source="workspace", bill_to=payer() or ws.user_id,
             provider=provider,
             model_id=mem_model_id,
             messages=[ChatMessage(role="user", content=merged_input)],

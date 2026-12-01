@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { usePasswordPolicy } from "@/hooks/usePasswordPolicy";
 import {
   Loader2,
@@ -52,6 +52,8 @@ export interface UserFormValues {
   storage_cap_bytes?: number | null;
   daily_token_budget?: number | null;
   monthly_token_budget?: number | null;
+  /** Monthly dollar limit in USD micros (null = the server default). */
+  monthly_cost_budget_micros?: number | null;
 }
 
 interface UserFormModalProps {
@@ -116,6 +118,8 @@ export function UserFormModal({
   const [storageCapGb, setStorageCapGb] = useState("");
   const [dailyTokens, setDailyTokens] = useState("");
   const [monthlyTokens, setMonthlyTokens] = useState("");
+  // Typed in dollars; sent as USD micros.
+  const [monthlyDollars, setMonthlyDollars] = useState("");
 
   // Re-initialize whenever the modal is opened.
   useEffect(() => {
@@ -155,6 +159,11 @@ export function UserFormModal({
           ? ""
           : String(user.monthly_token_budget)
       );
+      setMonthlyDollars(
+        user.monthly_cost_budget_micros == null
+          ? ""
+          : String(user.monthly_cost_budget_micros / 1_000_000)
+      );
     } else {
       setStudyLevel("");
       setEmail("");
@@ -171,19 +180,35 @@ export function UserFormModal({
       setStorageCapGb("");
       setDailyTokens("");
       setMonthlyTokens("");
+      setMonthlyDollars("");
     }
   }, [open, mode, user]);
 
+  // The built-in Promptly model: first in the list, and ticked to begin
+  // with for a new person. It can be unticked like any other.
+  const builtinId = useMemo(() => pool.find((m) => m.is_builtin)?.model_id ?? null, [pool]);
+  const ordered = useMemo(() => [...pool].sort((a, b) => Number(!!b.is_builtin) - Number(!!a.is_builtin)), [pool]);
+  const tickedBuiltin = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      tickedBuiltin.current = false;
+      return;
+    }
+    if (mode !== "create" || !builtinId || tickedBuiltin.current) return;
+    tickedBuiltin.current = true;
+    setPicked((prev) => new Set([builtinId, ...prev]));
+  }, [open, mode, builtinId]);
+
   const filteredPool = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return pool;
-    return pool.filter(
+    if (!q) return ordered;
+    return ordered.filter(
       (m) =>
         m.model_id.toLowerCase().includes(q) ||
         m.display_name.toLowerCase().includes(q) ||
         m.provider_name.toLowerCase().includes(q)
     );
-  }, [pool, search]);
+  }, [ordered, search]);
 
   const toggle = (id: string) => {
     // Locked = exactly one model, so a tick replaces the last one.
@@ -255,6 +280,12 @@ export function UserFormModal({
         storage_cap_bytes: storageBytes,
         daily_token_budget: parseQuota(dailyTokens),
         monthly_token_budget: parseQuota(monthlyTokens),
+        monthly_cost_budget_micros: (() => {
+          const t = monthlyDollars.trim();
+          if (t === "") return null;
+          const n = Number(t);
+          return Number.isFinite(n) && n >= 0 ? Math.round(n * 1_000_000) : null;
+        })(),
       });
       if (mode === "create" && result) {
         setCreated({
@@ -391,9 +422,11 @@ export function UserFormModal({
             Leave a field blank to inherit the org-wide default. Enter
             0 to revoke without disabling. Storage is in gigabytes
             (decimals allowed, e.g. 0.5 for 512 MB); token budgets
-            count prompt + completion tokens combined.
+            count prompt + completion tokens combined. The dollar limit
+            counts this month's recorded cost in US dollars (reported and
+            estimated; calls with an unknown cost can't be counted).
           </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <LabeledInput
               label="Storage (GB)"
               type="number"
@@ -419,6 +452,16 @@ export function UserFormModal({
               value={monthlyTokens}
               onChange={setMonthlyTokens}
               min={0}
+              placeholder="org default"
+              autoComplete="off"
+            />
+            <LabeledInput
+              label="Monthly spend (USD)"
+              type="number"
+              value={monthlyDollars}
+              onChange={setMonthlyDollars}
+              min={0}
+              step={0.01}
               placeholder="org default"
               autoComplete="off"
             />
@@ -634,6 +677,7 @@ export function UserFormModal({
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggle(m.model_id)}
+                            data-testid={m.is_builtin ? "user-model-builtin" : "user-model"}
                             className="mt-0.5 h-3.5 w-3.5 accent-[var(--accent)]"
                           />
                           <div className="min-w-0 flex-1">
@@ -641,7 +685,7 @@ export function UserFormModal({
                               {m.display_name}
                             </div>
                             <div className="truncate text-[10px] text-[var(--text-muted)]">
-                              {m.model_id} · {m.provider_name}
+                              {m.is_builtin ? "The built-in assistant" : `${m.model_id} · ${m.provider_name}`}
                               {m.context_window
                                 ? ` · ${m.context_window.toLocaleString()} ctx`
                                 : ""}

@@ -15,13 +15,15 @@
 #                                      data/models read-only if it has them)
 #                           ollama     local embeddings/models (pulls ~270 MB first start)
 #                           maps       a stub map, so the Maps screen opens
-#                           maps-full  the real maps container (~1 h and ~15 GB on first start)
+#                           maps-full  the real maps container (downloads nothing until a map is
+#                                      chosen in Admin > App settings; pass --build-extras too,
+#                                      or the main app's older maps image is used)
 #                           voice      whisper + tts
 #                           convert    Office previews (Gotenberg)
 #                           search     SearXNG
 #                           calls      LiveKit (voice channels), bridged; media ports not published
 #                           home       Promptly Home: the bundled Home Assistant and its connector
-#                                      (the image is about 3.5 GB, pulled once)
+#                                      (about 7 GB on disk, pulled once)
 #                           all        everything above except maps-full
 #         --e2e           add what the e2e suite exercises (media, photos-ml, maps, convert, voice)
 #         --build-extras  build whisper/tts/photos-ml/maps from this worktree

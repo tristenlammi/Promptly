@@ -446,9 +446,10 @@ export async function handlePasskey(
   if (!chosen) return finish(fail("NotAllowedError", "The request wasn't allowed."));
   const item = c.get(chosen.itemId);
   if (item?.body.reprompt && !proved) return { error: "verify" };
-  const result = await getAssertion({ passkey: chosen.passkey, challenge: o.challenge, origin: req.origin, crossOrigin: req.crossOrigin, topOrigin: req.topOrigin, uv });
+  const { signCount, ...result } = await getAssertion({ passkey: chosen.passkey, challenge: o.challenge, origin: req.origin, crossOrigin: req.crossOrigin, topOrigin: req.topOrigin, uv });
   if (item) {
-    const passkeys = (item.body.passkeys ?? []).map((p) => (p.credentialId === chosen.passkey.credentialId ? { ...p, lastUsedAt: new Date().toISOString() } : p));
+    // The counter it signed with is kept, so the next sign-in counts higher (nextSignCount).
+    const passkeys = (item.body.passkeys ?? []).map((p) => (p.credentialId === chosen.passkey.credentialId ? { ...p, signCount, lastUsedAt: new Date().toISOString() } : p));
     c.update(item.id, { ...item.body, passkeys }).then(() => c.sync()).catch(() => undefined);
   }
   return finish({ ok: true, result });

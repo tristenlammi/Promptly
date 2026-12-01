@@ -52,6 +52,11 @@ async def effective_allow_set(
     ``None`` for admins and for any user whose ``allowed_models`` is NULL
     (full access). Groups can only WIDEN a custom list, never narrow full
     access.
+
+    The built-in Promptly model is an ordinary entry (``custom:<uuid>``): an
+    admin ticks or unticks it per person like any other model. It is ticked
+    by default in the admin's "new person" form, and added once to the lists
+    that existed when it was first made (``custom_models.builtin.provision``).
     """
     if user.role == "admin" or user.allowed_models is None:
         return None

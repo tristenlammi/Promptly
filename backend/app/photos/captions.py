@@ -20,6 +20,7 @@ import ipaddress
 import json
 import logging
 import re
+import uuid
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -120,7 +121,9 @@ def parse(reply: str) -> tuple[str, list[str]]:
     return re.sub(r"\s+", " ", (reply or "").strip())[:500], []
 
 
-async def describe(vision: Vision, preview: bytes, db: AsyncSession) -> tuple[str, list[str]]:
+async def describe(
+    vision: Vision, preview: bytes, db: AsyncSession, *, bill_to: uuid.UUID | None = None
+) -> tuple[str, list[str]]:
     """One photo's sentence and tags. Raises on a provider error."""
     from app.custom_models.resolver import is_custom_model_id, resolve_custom_model
     from app.models_config.provider import ChatMessage, ImagePart, TextPart, model_router
@@ -138,6 +141,7 @@ async def describe(vision: Vision, preview: bytes, db: AsyncSession) -> tuple[st
     async def ask(effort: str, max_tokens: int) -> str:
         async with asyncio.timeout(TIMEOUT_SECONDS):
             return "".join([t async for t in model_router.stream_chat(
+                source="photos", bill_to=bill_to,
                 provider=provider, model_id=model_id, messages=[message], system=_SYSTEM, temperature=0.2,
                 max_tokens=max_tokens, reasoning_effort=effort,
             )])

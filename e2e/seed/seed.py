@@ -46,6 +46,12 @@ MODELS = [
     # full tool set — what the context meter checks measure.
     {"id": "e2e-mock-tools", "display_name": "E2E Mock Tools", "context_window": 32000,
      "supports_vision": False, "supports_tools": True},
+    # Two builders for a Projects crew, on different models. The second's
+    # catalog doesn't say whether it uses tools, so Promptly asks it once.
+    {"id": "e2e-mock-builder-a", "display_name": "E2E Mock Builder A", "context_window": 64000,
+     "supports_vision": False, "supports_tools": True},
+    {"id": "e2e-mock-builder-b", "display_name": "E2E Mock Builder B", "context_window": 16000,
+     "supports_vision": False},
 ]
 USERS = {
     "alice": ("e2e-alice@example.com", "e2e_alice"),
@@ -78,6 +84,13 @@ async def setup() -> dict:
         await db.flush()
 
         out: dict = {"provider_id": str(provider.id), "users": {}}
+        # The built-in Promptly model is an ordinary entry on a person's
+        # model list (ticked by default for new people).
+        from app.app_settings.models import SINGLETON_APP_SETTINGS_ID, AppSettings
+
+        app_row = await db.get(AppSettings, SINGLETON_APP_SETTINGS_ID)
+        builtin_id = getattr(app_row, "builtin_model_id", None)
+        promptly = [f"custom:{builtin_id}"] if builtin_id else []
         pw_hash = hash_password(password)
         for key, (email, username) in USERS.items():
             user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
@@ -93,7 +106,7 @@ async def setup() -> dict:
             user.failed_login_attempts = 0
             user.mfa_enrolled_method = None
             user.must_change_password = key == "carol"
-            user.allowed_models = [m["id"] for m in MODELS]
+            user.allowed_models = [m["id"] for m in MODELS] + promptly
             user.can_use_automations = True  # off by default since 0240
             user.settings = {
                 **(user.settings or {}),

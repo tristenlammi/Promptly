@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     Text,
     func,
@@ -118,6 +120,22 @@ class AppSettings(Base):
     default_monthly_token_budget: Mapped[int | None] = mapped_column(
         BigInteger, nullable=True
     )
+    # Dollar limit for a calendar month (USD micros), counted from the
+    # usage ledger; NULL = no dollar limit. ``users.monthly_cost_budget_micros``
+    # overrides it per person.
+    default_monthly_cost_budget_micros: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    # When the per-call usage ledger started on this install (migration
+    # 0487). Days before it hold provider-reported dollars only.
+    usage_ledger_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Costs are kept in USD. To also show them in another currency an admin
+    # sets its code and how many of it one US dollar buys; both NULL = USD
+    # only. Nothing looks a rate up on the internet.
+    display_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    display_currency_rate: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
     # { "<user_uuid>": {"daily": "YYYY-MM-DD", "monthly": "YYYY-MM"} }
     # Tracks which 80% admin-warning emails have already gone out so
     # we don't notify on every chat turn after the threshold trips.
@@ -375,6 +393,14 @@ class AppSettings(Base):
     # 30 days after the upgrade that started counting them.
     versions_quota_from: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+    # ----- The built-in "Promptly" custom model (0486) -----
+    # Made once at start-up (``custom_models/builtin.py``). ``seeded`` stays
+    # true for good, so a model an admin renamed or deleted never comes back.
+    builtin_model_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    builtin_model_seeded: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
 
     # ----- Calls: voice channels (0280) -----

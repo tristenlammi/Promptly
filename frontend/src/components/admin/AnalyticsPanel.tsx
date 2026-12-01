@@ -21,6 +21,7 @@ import {
 
 import {
   useAnalyticsByModel,
+  useAnalyticsBySource,
   useAnalyticsSummary,
   useAnalyticsTimeseries,
   useAnalyticsUsers,
@@ -49,7 +50,10 @@ import {
   tooltipStyle,
 } from "@/components/usage/shared";
 import { cn } from "@/utils/cn";
-import { USD_TO_AUD, formatAud } from "@/utils/currency";
+import { CostCell, CostNotes, ModelCostTable, SourceCostTable } from "@/components/usage/CostTables";
+import { headlineCost } from "@/components/usage/costLabels";
+import { useCostDisplay } from "@/hooks/useUsage";
+import { formatApprox, formatUsd } from "@/utils/currency";
 import type { AnalyticsUserRow } from "@/api/types";
 
 export function AnalyticsPanel() {
@@ -69,6 +73,8 @@ export function AnalyticsPanel() {
   const perUserSeries = useAnalyticsUserTimeseries(chartUserId, days);
   const users = useAnalyticsUsers(days);
   const byModel = useAnalyticsByModel(days);
+  const bySource = useAnalyticsBySource(days);
+  const display = useCostDisplay();
 
   const activeSeries = chartUserId ? perUserSeries : allUsersSeries;
 
@@ -88,9 +94,10 @@ export function AnalyticsPanel() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[var(--text-muted)]">
-          Showing the last <strong>{days}</strong> days. Costs shown in
-          <span className="font-mono"> AUD</span> (converted from provider USD
-          at ~A${USD_TO_AUD.toFixed(2)}/USD).
+          Showing the last <strong>{days}</strong> days, for the whole server.
+          Costs are in US dollars: some reported by the provider, some
+          estimated from the prices on file (Admin &gt; Model prices). Each
+          figure says which.
         </div>
         <RangePicker value={days} onChange={setDays} />
       </div>
@@ -146,10 +153,20 @@ export function AnalyticsPanel() {
           label={`Cost (${days}d)`}
           icon={<CircleDollarSign className="h-4 w-4" />}
           loading={summary.isLoading}
-          value={summary.data ? formatAud(summary.data.cost_usd_window) : "—"}
+          value={
+            summary.data
+              ? headlineCost(summary.data)
+              : "—"
+          }
           hint={
             summary.data
-              ? `${formatAud(summary.data.cost_usd_today)} today`
+              ? [
+                  `${formatUsd(summary.data.cost_usd_today)} today`,
+                  formatApprox(summary.data.cost_usd_window, display),
+                  (summary.data.unknown_cost_calls_window ?? 0) > 0 ? "some costs unknown" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               : undefined
           }
           sparklineSeries={filledSeries}
@@ -224,12 +241,12 @@ export function AnalyticsPanel() {
                   <YAxis
                     tick={{ fontSize: 11, fill: "var(--text-muted)" }}
                     stroke="var(--border)"
-                    tickFormatter={(v: number) => formatAud(v)}
+                    tickFormatter={(v: number) => formatUsd(v)}
                     width={60}
                   />
                   <Tooltip
                     contentStyle={tooltipStyle}
-                    formatter={(value) => [formatAud(Number(value ?? 0)), "Cost"]}
+                    formatter={(value) => [formatUsd(Number(value ?? 0)), "Cost"]}
                   />
                   <Bar dataKey="cost_usd_window" radius={[4, 4, 0, 0]}>
                     {(users.data ?? []).slice(0, 10).map((row, i) => (
@@ -246,57 +263,47 @@ export function AnalyticsPanel() {
         </Card>
 
         <Card>
-          <CardHeader title="By model" subtitle="Spend split per model." />
+          <CardHeader
+            title="By model"
+            subtitle="Every call to each model, server-wide, and what kind of figure its cost is."
+          />
           <div className="max-h-72 overflow-y-auto px-1 pb-2">
             {byModel.isLoading ? (
               <ChartLoading />
             ) : (byModel.data ?? []).length === 0 ? (
-              <EmptyState message="No assistant turns recorded." />
+              <EmptyState message="Nothing recorded per model in this window." />
             ) : (
-              <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="text-left uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
-                  <tr>
-                    <th className="px-2 py-1.5 font-semibold">Model</th>
-                    <th className="px-2 py-1.5 font-semibold text-right">Msgs</th>
-                    <th className="px-2 py-1.5 font-semibold text-right">Tokens</th>
-                    <th className="px-2 py-1.5 font-semibold text-right">Cost</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(byModel.data ?? []).map((row) => (
-                    <tr
-                      key={row.model_id}
-                      className="border-t border-[var(--border)] first:border-t-0"
-                    >
-                      <td
-                        className="px-2 py-1.5 font-mono text-[11px] text-[var(--text)]"
-                        title={row.model_id}
-                      >
-                        <span className="block max-w-[20ch] truncate">
-                          {row.model_id}
-                        </span>
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-[var(--text-muted)]">
-                        {formatInt(row.messages_window)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-[var(--text-muted)]">
-                        {formatInt(
-                          row.prompt_tokens_window + row.completion_tokens_window
-                        )}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums font-medium text-[var(--text)]">
-                        {formatAud(row.cost_usd_window)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              </div>
+              <ModelCostTable rows={byModel.data ?? []} display={display} />
             )}
           </div>
         </Card>
       </div>
+
+      {summary.data && <CostNotes summary={summary.data} display={display} />}
+      {summary.data && (summary.data.unattributed_calls_window ?? 0) > 0 && (
+        <p className="text-[11px] text-[var(--text-muted)]">
+          {summary.data.unattributed_calls_window} background{" "}
+          {summary.data.unattributed_calls_window === 1 ? "call was" : "calls were"} made for no
+          particular person ({formatUsd(summary.data.unattributed_cost_usd_window ?? 0)} of known
+          cost). They are recorded but in nobody's totals above.
+        </p>
+      )}
+
+      <Card>
+        <CardHeader
+          title="What it was for"
+          subtitle="Server-wide totals by feature. Totals only: never who, or what was asked."
+        />
+        <div className="max-h-72 overflow-y-auto px-1 pb-2">
+          {bySource.isLoading ? (
+            <ChartLoading />
+          ) : (bySource.data ?? []).length === 0 ? (
+            <EmptyState message="Nothing recorded in this window." />
+          ) : (
+            <SourceCostTable rows={bySource.data ?? []} display={display} />
+          )}
+        </div>
+      </Card>
 
       <Card>
         <CardHeader
@@ -385,7 +392,7 @@ function UserDrillDialog({
                 <YAxis
                   tick={{ fontSize: 11, fill: "var(--text-muted)" }}
                   stroke="var(--border)"
-                  tickFormatter={(v: number) => formatAud(v)}
+                  tickFormatter={(v: number) => formatUsd(v)}
                   width={60}
                 />
                 <Tooltip
@@ -393,7 +400,7 @@ function UserDrillDialog({
                   labelFormatter={(label) => formatDayLong(label as string)}
                   formatter={(value, name) => {
                     const n = Number(value ?? 0);
-                    if (name === "Cost") return [formatAud(n), "Cost"];
+                    if (name === "Cost") return [formatUsd(n), "Cost"];
                     return [formatInt(n), String(name)];
                   }}
                 />
@@ -556,8 +563,18 @@ function UserTable({
               <td className="px-3 py-2 text-right tabular-nums">
                 {formatInt(r.prompt_tokens_window + r.completion_tokens_window)}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums font-medium">
-                {formatAud(r.cost_usd_window)}
+              <td className="px-3 py-2 text-right">
+                <CostCell
+                  row={{
+                    ...r,
+                    cost_kind:
+                      (r.estimated_cost_usd_window ?? 0) > 0
+                        ? "estimated"
+                        : r.cost_usd_window === 0 && (r.unknown_cost_calls_window ?? 0) > 0
+                          ? "unknown"
+                          : "reported",
+                  }}
+                />
               </td>
               <td className="px-3 py-2 text-[var(--text-muted)]">
                 {r.last_active_at

@@ -216,6 +216,7 @@ async def compact_conversation(
     try:
         chunks: list[str] = []
         async for token in model_router.stream_chat(
+            source="compaction",
             provider=llm_provider,
             model_id=llm_model_id,
             messages=[ChatMessage(role="user", content=transcript)],

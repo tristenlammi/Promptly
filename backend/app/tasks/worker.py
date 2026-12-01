@@ -112,6 +112,16 @@ async def storage_check(ctx) -> None:
     await run_check(trigger="nightly")
 
 
+async def maps_live_watch(ctx) -> None:
+    """Cron: someone sharing their location whose phone went quiet is told
+    (and the push wakes the phone, which starts sending again)."""
+    from app.database import SessionLocal
+    from app.maps.timeline import live_watch
+
+    async with SessionLocal() as db:
+        await live_watch(db)
+
+
 async def disk_check(ctx) -> None:
     """Cron: tell the admins when the uploads disk passes 85 % / 95 %."""
     from app.files.disk_guard import check_and_alert
@@ -247,6 +257,15 @@ build_zip_job.__name__ = BUILD_ZIP
 index_import_job.__name__ = INDEX_IMPORT
 run_import_job.__name__ = RUN_IMPORT
 transcribe_note_audio_job.__name__ = NOTE_AUDIO
+
+
+async def refresh_model_prices(ctx) -> dict[str, int]:
+    """Once a day: re-read each enabled provider's model list and copy its
+    prices into the price table, so cost estimates don't go stale
+    (app/billing/pricing.py). Manual prices are never touched."""
+    from app.billing.pricing import refresh_all_catalog_prices
+
+    return await refresh_all_catalog_prices()
 
 
 async def memory_capture_sweep(ctx) -> dict[str, int]:
@@ -480,6 +499,8 @@ class WorkerSettings:
         cron(memory_capture_sweep, minute=set(range(0, 60, 5)), run_at_startup=False, unique=True, timeout=1800),
         cron(memory_nightly, hour=3, minute=5, run_at_startup=False, unique=True, timeout=3600),
         cron(memory_learning, hour=4, minute=5, run_at_startup=False, unique=True, timeout=3600),
+        # Model prices for cost estimates, from the providers' own lists.
+        cron(refresh_model_prices, hour=5, minute=10, run_at_startup=False, unique=True, timeout=600),
         # 02:00 nightly database dump, then 03:30 storage housekeeping, so
         # anything purged today is still in last night's dump.
         cron(nightly_backup, hour=2, minute=0, run_at_startup=False, unique=True),
@@ -489,6 +510,8 @@ class WorkerSettings:
         # After storage maintenance (03:30), before the morning.
         cron(storage_check, hour=4, minute=15, run_at_startup=False, unique=True),
         cron(disk_check, minute=5, run_at_startup=False, unique=True),
+        # Live location: a phone that stopped sending while it's being shared.
+        cron(maps_live_watch, minute=set(range(2, 60, 5)), run_at_startup=False, unique=True, timeout=120),
         cron(zip_sweep, minute=50, run_at_startup=False, unique=True),
         # Reads only mail it hasn't read yet, so it's cheap to run often.
         cron(tus_sweep, hour=4, minute=45, run_at_startup=False, unique=True),

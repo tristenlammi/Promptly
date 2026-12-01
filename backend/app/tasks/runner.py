@@ -373,6 +373,7 @@ async def _generate(
             temperature=0.4,
             tools=_tools,
             include_usage=True,
+            source="automation",
             reasoning_effort=reasoning_effort,
             max_tokens=_MAX_OUTPUT_TOKENS,
         ):
@@ -708,21 +709,10 @@ async def execute_run(run_id: uuid.UUID) -> None:
             run.prompt_tokens = usage["prompt_tokens"] or None
             run.completion_tokens = usage["completion_tokens"] or None
             run.cost_usd = usage["cost_usd"]
-            # Automations spend the owner's budget like chat does — and the
-            # admin's usage analytics now see it (R-011).
-            if usage["prompt_tokens"] or usage["completion_tokens"]:
-                from app.billing.usage import record_usage
-
-                try:
-                    await record_usage(
-                        db,
-                        user_id=user.id,
-                        prompt_tokens=usage["prompt_tokens"],
-                        completion_tokens=usage["completion_tokens"],
-                        cost_usd=usage["cost_usd"],
-                    )
-                except Exception:  # noqa: BLE001 — metering must not fail the run
-                    logger.exception("recording usage for run %s failed", run_id)
+            # Automations spend the owner's budget like chat does (R-011):
+            # each model call of the run wrote its own usage-ledger row,
+            # billed to the owner set above. The run keeps its own totals
+            # for display only.
             # "warning" = the flow ran to completion but the output admits
             # it came back empty-handed (dead searches, missing data).
             run.status = "warning" if _detect_run_warning(text) else "success"
@@ -738,19 +728,6 @@ async def execute_run(run_id: uuid.UUID) -> None:
                 run.prompt_tokens = e.usage.get("prompt_tokens") or None
                 run.completion_tokens = e.usage.get("completion_tokens") or None
                 run.cost_usd = e.usage.get("cost_usd")
-                if e.usage.get("prompt_tokens") or e.usage.get("completion_tokens"):
-                    from app.billing.usage import record_usage
-
-                    try:
-                        await record_usage(
-                            db,
-                            user_id=task.user_id,
-                            prompt_tokens=e.usage.get("prompt_tokens"),
-                            completion_tokens=e.usage.get("completion_tokens"),
-                            cost_usd=e.usage.get("cost_usd"),
-                        )
-                    except Exception:  # noqa: BLE001
-                        logger.exception("recording usage for failed run %s failed", run_id)
             logger.info("Task run %s failed: %s", run_id, e)
         except Exception as e:  # noqa: BLE001
             run.status = "failed"

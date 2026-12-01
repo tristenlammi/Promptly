@@ -47,6 +47,69 @@ done
 [[ "$CHANNEL" == "release" || "$CHANNEL" == "main" ]] || { red "--channel must be 'release' or 'main'"; exit 1; }
 
 [[ -f .env ]] || { red "No .env found — run ./install.sh first."; exit 1; }
+
+# git and Docker have to work here before anything is touched. The usual
+# reason git doesn't: the folder belongs to one user and the update is run
+# as another ("dubious ownership"), which used to look like local edits.
+preflight() {
+  command -v git >/dev/null 2>&1 || { red "git isn't installed, and the update needs it to fetch the new version."; exit 1; }
+  local err owner me
+  if ! err="$(git rev-parse --git-dir 2>&1 >/dev/null)"; then
+    owner="$(stat -c %U . 2>/dev/null || stat -f %Su . 2>/dev/null || echo another user)"
+    me="$(id -un 2>/dev/null || echo you)"
+    if [[ "$err" == *"dubious ownership"* ]]; then
+      if [[ "$(id -u)" == "0" ]]; then
+        # Root, on purpose, in a folder it was pointed at: trust it for this
+        # run only (nothing is written to anyone's git settings).
+        local n="${GIT_CONFIG_COUNT:-0}"
+        export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=safe.directory" "GIT_CONFIG_VALUE_$n=$ROOT_DIR"
+        if git rev-parse --git-dir >/dev/null 2>&1; then
+          yellow "  Note: this folder belongs to $owner and the update is running as root. Carrying on."
+          yellow "  Files this update adds will belong to root, so keep running updates as root."
+        else
+          red "git refuses to work in this folder: it belongs to $owner, and this is root."
+          red "Run the update as $owner instead:   sudo -u $owner ./update.sh"
+          exit 1
+        fi
+      else
+        red "git refuses to work in this folder: it belongs to $owner, and you are $me."
+        if [[ "$owner" == "root" ]]; then
+          red "Run the update the way it was installed:   sudo ./update.sh"
+        else
+          red "Run the update as $owner:   sudo -u $owner ./update.sh"
+        fi
+        red "(Or, if the folder really is yours:  git config --global --add safe.directory \"$ROOT_DIR\")"
+        exit 1
+      fi
+    elif [[ ! -e .git ]]; then
+      red "This folder isn't a git checkout (was it downloaded as a zip?), so there's"
+      red "nothing to update from. Install with the one-line installer from the README"
+      red "into a new folder, then copy your .env and data over."
+      exit 1
+    else
+      red "git can't read this folder. It said:"
+      printf '%s\n' "$err" | sed 's/^/    /' >&2
+      exit 1
+    fi
+  fi
+  if [[ ! -w .git || ! -w . ]]; then
+    owner="$(stat -c %U . 2>/dev/null || stat -f %Su . 2>/dev/null || echo another user)"
+    red "This folder belongs to $owner and $(id -un 2>/dev/null || echo this user) can't write to it."
+    if [[ "$owner" == "root" ]]; then red "Run:   sudo ./update.sh"; else red "Run the update as $owner:   sudo -u $owner ./update.sh"; fi
+    exit 1
+  fi
+  if ! err="$(docker info 2>&1 >/dev/null)"; then
+    if [[ "$err" == *"ermission denied"* ]]; then
+      red "Docker won't let $(id -un 2>/dev/null || echo this user) use it. Run the update with sudo, or add"
+      red "yourself to the docker group (sudo usermod -aG docker $(id -un 2>/dev/null || echo USER), then log out and in)."
+    else
+      red "Docker isn't running. Start it and try again."
+    fi
+    exit 1
+  fi
+}
+preflight
+
 mkdir -p data/backups
 STATE=data/.last-update
 
@@ -133,40 +196,18 @@ setup_calls() {
   green "  UDP 7882 and TCP 7881 on your router to this machine."
 }
 
-# Promptly Home (smart devices): the first update that has it makes the
-# secret its bundled home box proves itself with, and turns the two
-# containers on (docker-compose.yml, "Promptly Home"): on the host's network
-# on Linux so devices are found, bridged on Docker Desktop. Later updates see
-# the secret and leave both alone, so taking the token out of
-# COMPOSE_PROFILES sticks. Nobody sees devices until an admin turns Promptly
-# Home on in Admin -> Home.
+# Promptly Home (smart devices) is something you add: ./install.sh --with-home
+# An update never turns it on. An install that has "home" or "home-desktop"
+# in COMPOSE_PROFILES keeps it; one that doesn't stays without. All an update
+# does is make the secret Home's bundled box proves itself with, when there
+# isn't one, so adding Home later is that one command.
 setup_home() {
   [[ -f .env ]] || return 0
   grep -qE '^HOME_BOX_SECRET=.' .env && return 0
-  command -v openssl >/dev/null 2>&1 || { yellow "  Home: openssl isn't installed, so it wasn't turned on (see .env.example)"; return 0; }
+  command -v openssl >/dev/null 2>&1 || return 0
   [[ -n "$(tail -c1 .env)" ]] && printf '\n' >> .env
   sed -i.bak '/^HOME_BOX_SECRET=$/d' .env && rm -f .env.bak
   printf 'HOME_BOX_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
-  local variant=home
-  if docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -qi 'docker desktop'; then
-    variant=home-desktop
-  elif ! grep -qE '^HOME_HA_PORT=' .env && command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -qE '[:.]8123[[:space:]]'; then
-    # Something here already has Home Assistant's usual port: take the next free one.
-    local port=8124
-    while ss -ltn 2>/dev/null | grep -qE "[:.]${port}[[:space:]]"; do port=$((port + 1)); done
-    printf 'HOME_HA_PORT=%s\n' "$port" >> .env
-    yellow "  Home: port 8123 is taken on this machine, so its Home Assistant uses ${port}."
-  fi
-  if grep -qE '^COMPOSE_PROFILES=' .env; then
-    if ! grep -qE '^COMPOSE_PROFILES=(.*,)?home(-desktop)?(,|$)' .env; then
-      sed -i.bak -E "s/^COMPOSE_PROFILES=(.*)$/COMPOSE_PROFILES=\1,${variant}/; s/^COMPOSE_PROFILES=,/COMPOSE_PROFILES=/" .env
-      rm -f .env.bak
-    fi
-  else
-    printf 'COMPOSE_PROFILES=%s\n' "$variant" >> .env
-  fi
-  green "  Home: smart devices are bundled in now ($variant; about 3.5 GB to download this once)."
-  green "  Turn Promptly Home on in Admin -> Home, then open Home."
 }
 
 # Shared secrets that later versions need and older .env files lack (or
@@ -199,6 +240,32 @@ ensure_secrets() {
   ensure_secret TUS_HOOK_SECRET
 }
 
+# Building the web app takes close to 5 GB of memory. On a small machine the
+# running app doesn't leave that much, and the build gets killed part-way. So
+# when memory is tight the three heaviest helpers (photo search, speech in,
+# speech out) are stopped for the build, and if that still isn't enough, the
+# rest of the app too; the `up` after the build starts everything again.
+# PROMPTLY_LOW_MEMORY=1 forces the first, =2 the second, =0 neither.
+PAUSED=""
+avail_mb() { [[ -r /proc/meminfo ]] && awk '/^MemAvailable:/ {printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || true; }
+make_room_to_build() {
+  local low="${PROMPTLY_LOW_MEMORY:-}" mb
+  mb="$(avail_mb)"
+  if [[ "$low" == "1" || "$low" == "2" ]] || { [[ "$low" != "0" && -n "$mb" ]] && (( mb < 6000 )); }; then
+    PAUSED="photos-ml tts whisper"
+    yellow "  Memory is tight: photo search and speech are paused while the new version builds."
+    # shellcheck disable=SC2086
+    docker compose stop $PAUSED >/dev/null 2>&1 || true
+    sleep 3
+    mb="$(avail_mb)"
+    if [[ "$low" == "2" ]] || { [[ "$low" != "1" && -n "$mb" ]] && (( mb < 5200 )); }; then
+      PAUSED="all"
+      yellow "  Still tight: Promptly is stopped for a few minutes while the new version builds."
+      docker compose stop >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
 reload_nginx() {
   # Recreated, not reloaded: nginx.conf is a single-file bind mount, and
   # git replaces the file on update — a running container keeps the old
@@ -226,6 +293,7 @@ if $ROLLBACK; then
     -c "DROP DATABASE IF EXISTS promptly WITH (FORCE)" -c "CREATE DATABASE promptly OWNER promptly" >/dev/null
   docker compose exec -T postgres pg_restore --no-owner --exit-on-error -U promptly -d promptly < "$DUMP"
   git checkout --quiet "$PREV_SHA"
+  make_room_to_build
   docker compose build
   docker compose up -d --remove-orphans
   reload_nginx
@@ -240,9 +308,18 @@ fi
 # rest over to it below, and the new script picks up here.
 if [[ -z "${PROMPTLY_UPDATE_RESUME:-}" ]]; then
 bold "1/6  Checking for local changes"
-if ! $ALLOW_DIRTY && ! git diff --quiet HEAD -- 2>/dev/null; then
+DIRTY=0
+git diff --quiet HEAD -- 2>/dev/null || DIRTY=$?
+if [[ $DIRTY -gt 1 ]]; then
+  # Not "there are edits": git itself couldn't look. Say what it said.
+  red "Git couldn't check this folder for local changes. It said:"
+  git status --short 2>&1 | head -20 | sed 's/^/    /' >&2 || true
+  red "Fix that first (a common one: git config --global --add safe.directory \"$ROOT_DIR\"), then run ./update.sh again."
+  exit 1
+fi
+if ! $ALLOW_DIRTY && [[ $DIRTY -eq 1 ]]; then
   red "These tracked files have local edits, which an update would overwrite or fail on:"
-  git diff --name-only HEAD -- 2>/dev/null | sed 's/^/    /' >&2
+  git diff --name-only HEAD -- 2>/dev/null | sed 's/^/    /' >&2 || true
   red "Move your settings into .env or docker-compose.override.yml (both are kept"
   red "across updates), or undo the edits with: git checkout -- <file>"
   red "To update anyway (and keep resolving conflicts yourself): ./update.sh --allow-dirty"
@@ -250,7 +327,11 @@ if ! $ALLOW_DIRTY && ! git diff --quiet HEAD -- 2>/dev/null; then
 fi
 
 bold "2/6  Finding the update"
-git fetch --quiet --tags origin
+git fetch --quiet --tags origin || {
+  red "Couldn't check for a new version (git's message is above). Check the internet"
+  red "connection and try again. Nothing was changed."
+  exit 1
+}
 PREV_SHA="$(git rev-parse HEAD)"
 PREV_REF="$(git describe --tags --always 2>/dev/null || echo "$PREV_SHA")"
 if [[ -n "$VERSION" ]]; then
@@ -294,8 +375,8 @@ else
   git checkout --quiet "$TARGET"
 fi
 # A newer update.sh can have one-time set-up steps this run doesn't know
-# (the first update with Promptly Home ran the old script, so Home's
-# containers were never added). Let the new script do the rest.
+# (a secret or a setting a later version needs). Let the new script do the
+# rest.
 if ! git diff --quiet "$PREV_SHA" HEAD -- update.sh 2>/dev/null; then
   export PROMPTLY_UPDATE_RESUME=1 PROMPTLY_UPDATE_PREV_REF="$PREV_REF" PROMPTLY_UPDATE_TARGET="$TARGET"
   exec bash "$ROOT_DIR/update.sh"
@@ -310,8 +391,35 @@ setup_home
 ensure_secrets
 # Refresh third-party images (nginx, postgres, redis…) and the base images
 # ours build FROM, so security fixes in them actually arrive.
+echo "  Downloading newer parts and rebuilding (a few minutes; longer when a new part is added)"
 docker compose pull --ignore-buildable --quiet || yellow "  Couldn't pull some images; continuing with what's here."
-docker compose build --pull
+make_room_to_build
+if ! docker compose build --pull; then
+  # Nothing has been restarted yet: the old version is still what's running.
+  # Put the folder back on it, so a retry (and a later --rollback) start from
+  # the truth.
+  if [[ "$PAUSED" == "all" ]]; then
+    docker compose start >/dev/null 2>&1 || true
+  elif [[ -n "$PAUSED" ]]; then
+    # shellcheck disable=SC2086
+    docker compose start $PAUSED >/dev/null 2>&1 || true
+  fi
+  prev_sha=""
+  # shellcheck disable=SC1090
+  [[ -f "$STATE" ]] && prev_sha="$(source "$STATE" 2>/dev/null && printf '%s' "${PREV_SHA:-}")"
+  red ""
+  red "The new version couldn't be built (the reason is in the lines above), so nothing"
+  red "was restarted: Promptly is still running $PREV_REF and your data is untouched."
+  if [[ -n "$prev_sha" ]] && git checkout --quiet "$prev_sha" 2>/dev/null; then
+    red "The folder is back on $PREV_REF as well."
+  fi
+  red "  * \"cannot allocate memory\", \"Killed\" or \"heap out of memory\": the machine ran out"
+  red "    of memory while building. Close other programs (or add swap) and try again:"
+  red "        PROMPTLY_LOW_MEMORY=2 ./update.sh     # stops Promptly while it builds"
+  red "  * A download failed: check the internet connection, then ./update.sh"
+  red "  * \"no space left on device\": free some disk (docker image prune -f), then ./update.sh"
+  exit 1
+fi
 # --remove-orphans also clears containers of services that no longer exist
 # (the old code sandbox, Promptly-Sandbox). Its empty network is left behind
 # by compose, so tidy that too; harmless when it isn't there.
@@ -340,6 +448,6 @@ fi
 docker image prune -f >/dev/null 2>&1 || true
 
 echo
-docker compose ps
+docker compose ps --format 'table {{.Name}}\t{{.Status}}'
 echo
 green "Updated to $TARGET. (Undo with ./update.sh --rollback)"

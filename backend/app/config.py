@@ -263,6 +263,8 @@ class Settings(BaseSettings):
     MAPS_DATA_DIR: str = "/maps"
     MAPS_VALHALLA_URL: str = "http://maps:8002"
     MAPS_PHOTON_URL: str = "http://maps:2322"
+    # The maps container's control door: which maps to keep (app/maps/regions.py).
+    MAPS_CONTROL_URL: str = "http://maps:8003"
     # Live traffic: normally set in the admin panel. This is a fallback for
     # servers configured by file. The cap keeps a month inside the free 200,000.
     MAPS_TRAFFIC_KEY: str = ""
@@ -335,6 +337,15 @@ class Settings(BaseSettings):
     LIVEKIT_METRICS_PORT: int = 6789
     LIVEKIT_UDP_PORT: int = 7882
     LIVEKIT_TCP_PORT: int = 7881
+
+    # ---- Finish setting up (app/admin/setup.py) ----
+    # The compose profiles the stack was started with (COMPOSE_PROFILES),
+    # so the checklist knows which optional services this install has even
+    # while one is down. Empty = unknown: only what answers counts.
+    PROMPTLY_PROFILES: str = ""
+    # This machine's address on the home network, shown next to "forward
+    # these ports to this machine". Empty = unknown.
+    SERVER_LAN_IP: str = ""
 
     # ---- Search ----
     SEARXNG_URL: str = "http://searxng:8080"

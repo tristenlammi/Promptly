@@ -205,6 +205,7 @@ async def look_at(db: AsyncSession, user: User, source: str) -> int:
         chunks: list[str] = []
         async with asyncio.timeout(MODEL_CALL_SECONDS):
             async for token in model_router.stream_chat(
+                source="memory", bill_to=user.id,
                 provider=provider,
                 model_id=model_id,
                 messages=[ChatMessage(role="user", content=f"ALREADY KNOWN (don't repeat):\n{already}\n\nITEMS:\n<untrusted_content>\n{listing}\n</untrusted_content>")],

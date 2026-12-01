@@ -157,6 +157,7 @@ async def summarise_conversation_to_markdown(
     try:
         chunks: list[str] = []
         async for token in model_router.stream_chat(
+            source="summary",
             provider=llm_provider,
             model_id=llm_model_id,
             messages=[ChatMessage(role="user", content=transcript)],

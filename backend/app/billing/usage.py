@@ -1,16 +1,16 @@
-"""Token usage rollup + budget enforcement (Phase 3.2).
+"""Budget enforcement off the ``usage_daily`` rollup (Phase 3.2).
 
-Three public surfaces, all keyed off the ``usage_daily`` table:
+Recording lives in ``billing.ledger.record_call`` (one function for every
+AI call; it writes the per-call ledger and this rollup together). What is
+here reads the rollup:
 
-* ``record_usage`` — called once per finished stream, folds the
-  provider-reported token counts into the ``(user, today)`` rollup
-  row using a single PostgreSQL ``INSERT ... ON CONFLICT DO UPDATE``
-  upsert. Race-free across uvicorn workers because the conflict
-  resolution happens inside the database.
 * ``check_budget`` — called before the stream is enqueued. Returns
   the user's current daily/monthly totals + their effective caps and
   a verdict: ``"ok"``, ``"warn"`` (>=80% of monthly), or
-  ``"blocked"`` (>=100% of either window).
+  ``"blocked"`` (>=100% of either window). Token limits work as they
+  always have; a monthly dollar limit (optional, off unless an admin
+  sets one) is checked the same way. For a check that also holds the
+  cost of calls in flight, see ``billing.budget.reserve_call``.
 * ``maybe_alert_admins`` — fires a one-shot warning email to every
   admin when ``check_budget`` first reports ``"warn"`` for a user in
   a given month. The "we already mailed about user X for YYYY-MM"
@@ -30,7 +30,6 @@ from datetime import date, datetime, timezone
 from typing import Literal
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.app_settings.models import SINGLETON_APP_SETTINGS_ID, AppSettings
@@ -64,6 +63,12 @@ class BudgetSnapshot:
     # Which window failed, populated when verdict ∈ {"warn", "blocked"}.
     # ``"daily"``, ``"monthly"``, or ``None``.
     blocking_window: Literal["daily", "monthly"] | None = None
+    # This month's cost so far (USD micros: reported + estimated; calls
+    # with an unknown cost add nothing) and the dollar limit, if any.
+    monthly_cost_micros: int = 0
+    monthly_cost_cap_micros: int | None = None
+    # What ran out (or is running out): the token allowance or the money.
+    blocking_unit: Literal["tokens", "dollars"] | None = None
 
 
 # --------------------------------------------------------------------
@@ -99,6 +104,29 @@ async def _effective_caps(
     if monthly is None and settings_row is not None:
         monthly = settings_row.default_monthly_token_budget
     return daily, monthly
+
+
+async def _effective_cost_cap(db: AsyncSession, user: User) -> int | None:
+    """The monthly dollar limit in USD micros: the person's own, else the
+    server default, else none."""
+    cap = user.monthly_cost_budget_micros
+    if cap is None:
+        settings_row = await _settings(db)
+        if settings_row is not None:
+            cap = settings_row.default_monthly_cost_budget_micros
+    return cap
+
+
+async def _window_cost(db: AsyncSession, user_id: uuid.UUID, today: date) -> int:
+    """This calendar month's cost so far, in USD micros."""
+    row = await db.execute(
+        select(func.coalesce(func.sum(UsageDaily.cost_usd_micros), 0)).where(
+            UsageDaily.user_id == user_id,
+            UsageDaily.day >= _month_start(today),
+            UsageDaily.day <= today,
+        )
+    )
+    return int(row.scalar() or 0)
 
 
 async def _window_totals(
@@ -174,6 +202,17 @@ async def check_budget(db: AsyncSession, user: User) -> BudgetSnapshot:
     ):
         verdict = "warn"
         blocking = "monthly"
+    unit: Literal["tokens", "dollars"] | None = "tokens" if blocking else None
+
+    # The dollar limit, when one is set. Token verdicts above are untouched
+    # by it: it can only add a block (or a warning where there was none).
+    cost_cap = await _effective_cost_cap(db, user)
+    cost_used = await _window_cost(db, user.id, today)
+    if cost_cap is not None and verdict != "blocked":
+        if cost_used >= cost_cap:
+            verdict, blocking, unit = "blocked", "monthly", "dollars"
+        elif verdict == "ok" and cost_used >= int(cost_cap * _WARN_THRESHOLD):
+            verdict, blocking, unit = "warn", "monthly", "dollars"
 
     return BudgetSnapshot(
         daily_used=daily_used,
@@ -182,70 +221,10 @@ async def check_budget(db: AsyncSession, user: User) -> BudgetSnapshot:
         monthly_cap=monthly_cap,
         verdict=verdict,
         blocking_window=blocking,
+        monthly_cost_micros=cost_used,
+        monthly_cost_cap_micros=cost_cap,
+        blocking_unit=unit,
     )
-
-
-# --------------------------------------------------------------------
-# Post-stream: roll usage into the cache table
-# --------------------------------------------------------------------
-async def record_usage(
-    db: AsyncSession,
-    *,
-    user_id: uuid.UUID,
-    prompt_tokens: int | None,
-    completion_tokens: int | None,
-    cost_usd: float | None = None,
-    day: date | None = None,
-    count_message: bool = True,
-) -> None:
-    """Fold one stream's usage into ``usage_daily``.
-
-    ``count_message=False`` for side calls (titles, memory, captions…):
-    their tokens count, but they aren't a message the user sent.
-
-    ``None`` token counts (sloppy provider, OpenAI sometimes drops
-    ``usage`` mid-stream) become 0 — we still bump the message
-    counter so the admin "messages today" column stays honest.
-
-    ``cost_usd`` is converted to integer micros (1 = $0.000001) before
-    rollup so the SUM stays exact. ``None`` becomes 0 for the same
-    reason as the token columns. The caller computes the dollar
-    figure from provider-reported pricing (OpenRouter returns it in
-    the stream metadata; for direct providers we estimate from the
-    model price table).
-
-    Implemented as a single Postgres upsert so two concurrent streams
-    for the same user can't lose updates to a SELECT-then-UPDATE race.
-    """
-    when = day or _today_utc()
-    pt = max(0, int(prompt_tokens or 0))
-    ct = max(0, int(completion_tokens or 0))
-    cost_micros = max(0, int(round((cost_usd or 0.0) * 1_000_000)))
-
-    stmt = (
-        pg_insert(UsageDaily)
-        .values(
-            user_id=user_id,
-            day=when,
-            prompt_tokens=pt,
-            completion_tokens=ct,
-            messages_sent=1 if count_message else 0,
-            cost_usd_micros=cost_micros,
-        )
-        .on_conflict_do_update(
-            index_elements=["user_id", "day"],
-            set_={
-                "prompt_tokens": UsageDaily.prompt_tokens + pt,
-                "completion_tokens": UsageDaily.completion_tokens + ct,
-                "messages_sent": UsageDaily.messages_sent + (1 if count_message else 0),
-                "cost_usd_micros": UsageDaily.cost_usd_micros + cost_micros,
-                "updated_at": func.now(),
-            },
-        )
-    )
-    await db.execute(stmt)
-    # Caller decides when to commit — we usually piggy-back on the
-    # ``await db.commit()`` that persists the assistant message.
 
 
 # --------------------------------------------------------------------
@@ -284,7 +263,13 @@ async def maybe_alert_admins(
     * The send raises — we swallow + log so an SMTP outage can't
       take down the chat.
     """
-    if snapshot.verdict != "warn" or snapshot.monthly_cap is None:
+    # The mail below is about the token allowance; a dollar-limit warning
+    # shows on the Usage screen only.
+    if (
+        snapshot.verdict != "warn"
+        or snapshot.monthly_cap is None
+        or snapshot.blocking_unit == "dollars"
+    ):
         return False
 
     settings_row = await _settings(db)
@@ -372,5 +357,4 @@ __all__ = [
     "BudgetVerdict",
     "check_budget",
     "maybe_alert_admins",
-    "record_usage",
 ]

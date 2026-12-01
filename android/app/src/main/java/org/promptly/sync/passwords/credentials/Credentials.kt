@@ -478,7 +478,8 @@ class CredentialActivity : FragmentActivity() {
                 // uv: the one proof was just given.
                 val a = Passkeys.getAssertion(chosen.passkey, challenge, origin, true, hash)
                 runCatching {
-                    val passkeys = item.body.passkeys.map { if (it.credentialId == chosen.passkey.credentialId) it.copy(lastUsedAt = isoNow()) else it }
+                    // The counter it signed with is kept, so the next sign-in counts higher.
+                    val passkeys = item.body.passkeys.map { if (it.credentialId == chosen.passkey.credentialId) it.copy(signCount = a.signCount, lastUsedAt = isoNow()) else it }
                     client.update(item.id, item.body.withPasskeys(passkeys))
                     client.sync()
                 }

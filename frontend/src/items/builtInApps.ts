@@ -34,3 +34,16 @@ export const BUILT_IN_APPS: NavApp[] = [
   // Promptly Home (shown only once an admin has turned it on: useBuiltInApps)
   { id: "home", name: "Home", icon: "/item-icons/home-192.png", glyph: Lamp, to: "/home", blurb: "Lights & devices" },
 ];
+
+/** Apps that are there only for some people. ``true`` means the server said
+ *  yes; anything else (no, or not answered yet) hides the app. */
+export interface AppGates {
+  porch?: boolean;
+  home?: boolean;
+}
+
+const GATED: (keyof AppGates)[] = ["porch", "home"];
+
+export function visibleBuiltInApps(gates: AppGates): NavApp[] {
+  return BUILT_IN_APPS.filter((a) => !GATED.includes(a.id as keyof AppGates) || gates[a.id as keyof AppGates] === true);
+}

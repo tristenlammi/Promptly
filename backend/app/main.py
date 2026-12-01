@@ -190,6 +190,13 @@ async def lifespan(_: FastAPI):
                 await bg
             except (asyncio.CancelledError, Exception):
                 pass
+        # Usage the loops above were still writing down in the background is not lost.
+        try:
+            from app.billing.ledger import drain as drain_usage
+
+            await asyncio.wait_for(drain_usage(), timeout=10)
+        except (asyncio.TimeoutError, Exception):  # noqa: BLE001 — never block shutdown
+            logger.exception("Usage still being written down at shutdown was not all saved")
         await close_redis()
 
 
@@ -458,6 +465,7 @@ from app.files.links_router import router as links_router  # noqa: E402
 from app.files.router import router as files_router  # noqa: E402
 from app.files.share_router import router as file_share_router  # noqa: E402
 from app.local_models.router import router as local_models_router  # noqa: E402
+from app.billing.prices_router import router as billing_prices_router  # noqa: E402
 from app.billing.router import router as billing_router  # noqa: E402
 from app.research.router import router as research_router  # noqa: E402
 from app.mfa.router import router as mfa_router  # noqa: E402
@@ -474,6 +482,9 @@ from app.voice.router import router as voice_router  # noqa: E402
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(mfa_router, prefix="/api/auth/mfa", tags=["mfa"])
 app.include_router(admin_router, prefix="/api/admin", tags=["admin"])
+from app.admin.setup_router import router as admin_setup_router  # noqa: E402
+
+app.include_router(admin_setup_router, prefix="/api/admin/setup", tags=["admin"])
 from app.backups.router import router as backups_router  # noqa: E402
 
 app.include_router(backups_router, prefix="/api/admin", tags=["admin"])
@@ -624,6 +635,8 @@ app.include_router(
 # Voice — speech-to-text dictation (Phase 1). POST /api/voice/transcribe.
 app.include_router(voice_router, prefix="/api/voice", tags=["voice"])
 app.include_router(billing_router, prefix="/api/usage", tags=["usage"])
+# Model prices behind estimated costs (admin).
+app.include_router(billing_prices_router, prefix="/api/admin/usage", tags=["admin"])
 app.include_router(research_router, prefix="/api", tags=["research"])
 app.include_router(search_router, prefix="/api/search", tags=["search"])
 app.include_router(files_router, prefix="/api/files", tags=["files"])
@@ -712,6 +725,10 @@ app.include_router(maps_router, prefix="/api/maps", tags=["maps"])
 from app.maps.timeline import router as maps_timeline_router  # noqa: E402
 
 app.include_router(maps_timeline_router, prefix="/api/maps", tags=["maps"])
+# Choosing which countries' maps this server keeps (app/maps/regions_router.py).
+from app.maps.regions_router import router as maps_regions_router  # noqa: E402
+
+app.include_router(maps_regions_router, prefix="/api/maps", tags=["maps"])
 # The phone app hands the P Maps page its own GPS (app/maps/phone_location.py).
 from app.maps.phone_location import router as maps_phone_location_router  # noqa: E402
 

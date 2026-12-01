@@ -742,6 +742,8 @@ async def run_turn(
                     max_tokens=4096,
                     tools=None if final else tools,
                     tool_choice=None,
+                    source="item_ai",
+                    bill_to=user.id,
                 ),
                 deadline,
             ):

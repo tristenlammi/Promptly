@@ -15,7 +15,7 @@ import {
 } from "recharts";
 
 import { cn } from "@/utils/cn";
-import { formatAud } from "@/utils/currency";
+import { formatUsd } from "@/utils/currency";
 import type { AnalyticsTimeseriesPoint } from "@/api/types";
 
 // ---------------------------------------------------------------------------
@@ -34,7 +34,7 @@ export type RangeDays = (typeof RANGE_OPTIONS)[number];
 export type Metric = "cost" | "tokens" | "messages";
 
 export const METRIC_LABELS: Record<Metric, string> = {
-  cost: "Cost (AUD)",
+  cost: "Cost (USD)",
   tokens: "Tokens",
   messages: "Messages",
 };
@@ -299,13 +299,13 @@ export function UsageTrendChart({
         <YAxis
           tick={{ fontSize: 11, fill: "var(--text-muted)" }}
           stroke="var(--border)"
-          tickFormatter={(v: number) => formatAud(v)}
+          tickFormatter={(v: number) => formatUsd(v)}
           width={60}
         />
         <Tooltip
           contentStyle={tooltipStyle}
           labelFormatter={(label) => formatDayLong(label as string)}
-          formatter={(value) => [formatAud(Number(value ?? 0)), "Cost"]}
+          formatter={(value) => [formatUsd(Number(value ?? 0)), "Cost"]}
         />
         <Line
           type="monotone"
@@ -378,9 +378,9 @@ export function ChartSummaryRow({
         </>
       ) : (
         <>
-          <SummaryStat label="Total" value={formatAud(stats.cost)} />
-          <SummaryStat label="Peak day" value={formatAud(stats.peak)} />
-          <SummaryStat label="Avg / day" value={formatAud(stats.cost / series.length)} />
+          <SummaryStat label="Total" value={formatUsd(stats.cost)} />
+          <SummaryStat label="Peak day" value={formatUsd(stats.peak)} />
+          <SummaryStat label="Avg / day" value={formatUsd(stats.cost / series.length)} />
         </>
       )}
     </div>
