@@ -21,6 +21,12 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- Calls: the sound of a call ringing you on the web is now four soft, low, bell-like notes with a long pause between rings, starting quietly, in place of the fast high beeps.
+
+### Fixed
+- Calls: a call no longer ends when one person loses signal for a short while. Their place is now held for about a minute and a half (it was about half a minute), the other person sees "Waiting for … to reconnect…", and the call picks up again as soon as signal is back. On Android the app now reconnects the moment the network returns; on the web it keeps trying for two minutes, up from thirty seconds.
+
 ## [0.56.1] - 2026-12-02
 
 ### Changed

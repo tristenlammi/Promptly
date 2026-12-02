@@ -928,6 +928,33 @@ async def test_a_dropped_connection_that_comes_back_keeps_the_call(client, db, l
     assert (await call_row(db, cid)).ended_reason == "completed"
 
 
+async def test_the_reaper_waits_out_a_dropped_connections_grace(client, db, lk, jobs):
+    """No signal for a minute mid-call: the cleanup that runs every few
+    minutes mustn't hang the person up before their grace is over."""
+    from app.calls import dm
+    from app.calls.models import CallParticipant
+
+    assert dm.LEFT_GRACE >= 60
+    w = await world(client, db)
+    cid = (await start(client, w.ann, w.dm))["call"]["id"]
+    await act(client, w.ben, cid, "join")
+    await hook(client, "participant_joined", lk_room(cid), ident(w.ann), sid="PA_1")
+    await db.execute(
+        CallParticipant.__table__.update()
+        .where(CallParticipant.call_id == uuid.UUID(cid), CallParticipant.in_call_since.is_not(None))
+        .values(in_call_since=datetime.now(timezone.utc) - timedelta(minutes=10))
+    )
+    await db.commit()
+    await hook(client, "participant_left", lk_room(cid), ident(w.ann), sid="PA_1")
+    lk.participants[lk_room(cid)] = [(ident(w.ben), "PA_b")]
+    await dm.reap()
+    assert (await call_row(db, cid)).ended_at is None
+    # Back in time: the call carries on.
+    await hook(client, "participant_joined", lk_room(cid), ident(w.ann), sid="PA_2")
+    await run_left(jobs, "back")
+    assert (await call_row(db, cid)).ended_at is None
+
+
 # ---------------------------------------------------------------- Android: session, push answer, view
 
 

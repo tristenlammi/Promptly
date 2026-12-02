@@ -76,11 +76,15 @@ RERING_AFTER = 15  # seconds before the same person can be rung again
 SESSION_TTL = timedelta(hours=12)
 STALE_SID_TTL = 15 * 60
 # A connection that drops has this long to come back before it counts as
-# hanging up (LiveKit's full reconnect, Wi-Fi to mobile data; Calls WP-D5).
-LEFT_GRACE = 15
+# hanging up: a lift, a tunnel, a patch of road with no signal, Wi-Fi to
+# mobile data (Calls WP-D5). LiveKit itself takes some 15 s to notice, so
+# the person has a little over a minute and a half in all; the apps keep
+# trying for two minutes. Hanging up yourself never waits for this.
+LEFT_GRACE = 90
 
 K_ALONE = "call:alone:{}"
 K_STALE = "call:stale:{}:{}"  # LiveKit sids of a replaced device's connection
+K_DROPPED = "call:dropped:{}:{}"  # set while a dropped connection's grace runs
 K_LIVE = "calls:dm:live"  # set of live DM call ids (the reaper)
 
 # What a person in a DM call may publish: everything (no roles in a DM).
@@ -1402,6 +1406,8 @@ async def on_webhook(event) -> None:  # noqa: ANN001 — livekit.api.WebhookEven
             if me.lk_sid in (None, p.sid):
                 # Not at once: a dropped connection may be on its way back
                 # (a full reconnect leaves, then joins with a new sid).
+                # (The reaper leaves them be meanwhile.)
+                await redis.set(K_DROPPED.format(cid, uid), "1", ex=LEFT_GRACE + 10)
                 await _defer("call_left_check", str(cid), str(uid), p.sid or "", seconds=LEFT_GRACE)
 
 
@@ -1509,6 +1515,8 @@ async def reap() -> dict:
             for uid, p in list(parts.items()):
                 if p.in_call_since is None or uid in in_lk:
                     continue
+                if await redis.exists(K_DROPPED.format(cid, uid)):
+                    continue  # dropped a moment ago: its grace decides
                 if (now - p.in_call_since).total_seconds() > LOST_AFTER:
                     if await leave(db, uid, cid, session=p.session, reason="lost", kick=False):
                         stats["left"] += 1

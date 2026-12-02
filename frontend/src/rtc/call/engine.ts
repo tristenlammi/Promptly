@@ -50,7 +50,9 @@ import {
   type CallStoreState,
 } from "./store";
 
-const RECONNECT_GIVE_UP_MS = 30_000;
+// As long as the server holds a dropped person's place (dm.py LEFT_GRACE,
+// plus the time LiveKit takes to notice).
+const RECONNECT_GIVE_UP_MS = 120_000;
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000];
 const REMOVED_GRACE_MS = 2500;
 /** How long "Call ended" stays on screen. */
