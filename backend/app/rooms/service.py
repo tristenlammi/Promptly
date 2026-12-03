@@ -230,7 +230,7 @@ async def store_attachment(db: AsyncSession, room: Room, user: User, upload: Upl
     # It counts towards your storage: no point taking the bytes if it's full.
     await uploads.ensure_storage(db, user, 0)
     att = RoomAttachment(id=uuid.uuid4(), room_id=room.id, uploader_id=user.id, filename=_clean_name(upload.filename))
-    att.mime = (upload.content_type or mimetypes.guess_type(att.filename)[0] or "application/octet-stream")[:127]
+    att.mime = declared_mime(upload.content_type, att.filename)
     path = absolute_path(att_path(att))
     path.parent.mkdir(parents=True, exist_ok=True)
     size = 0
@@ -256,11 +256,41 @@ async def store_attachment(db: AsyncSession, room: Room, user: User, upload: Upl
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    if att.mime.startswith("image/") and att.mime != "image/svg+xml":
+    if maybe_picture(att.mime):
         _thumbnail(att, path)
     db.add(att)
     await db.flush()
     return att
+
+
+_NO_TYPE = ("", "application/octet-stream", "binary/octet-stream", "application/unknown")
+# What a picture really is (Pillow's name for it), when the sender's device
+# didn't say: a phone's file picker and Windows (HEIC) often send no type.
+_PICTURE_MIMES = {
+    "JPEG": "image/jpeg",
+    "MPO": "image/jpeg",
+    "PNG": "image/png",
+    "WEBP": "image/webp",
+    "GIF": "image/gif",
+    "HEIF": "image/heic",
+    "AVIF": "image/avif",
+    "BMP": "image/bmp",
+    "TIFF": "image/tiff",
+}
+
+
+def declared_mime(content_type: str | None, filename: str) -> str:
+    """The type the sender gave; when it gave none (or "some file"), the
+    type its name suggests."""
+    given = (content_type or "").split(";")[0].strip().lower()
+    if given in _NO_TYPE:
+        given = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    return given[:127]
+
+
+def maybe_picture(mime: str) -> bool:
+    """Worth opening as a picture: it says it's one, or doesn't say."""
+    return (mime.startswith("image/") and mime != "image/svg+xml") or mime in _NO_TYPE
 
 
 def _thumbnail(att: RoomAttachment, path) -> None:  # noqa: ANN001
@@ -276,6 +306,9 @@ def _thumbnail(att: RoomAttachment, path) -> None:  # noqa: ANN001
         except Exception:  # noqa: BLE001
             pass
         with Image.open(path) as img:
+            kind = img.format or ""
+            if not att.mime.startswith("image/") and kind not in _PICTURE_MIMES:
+                return
             # A GIF or animated WebP plays in the chat (the thumbnail below
             # is its first frame, for people who've asked for less motion).
             att.animated = bool(getattr(img, "is_animated", False)) and (getattr(img, "n_frames", 1) or 1) > 1
@@ -292,6 +325,9 @@ def _thumbnail(att: RoomAttachment, path) -> None:  # noqa: ANN001
             img.save(buf, format="WEBP", quality=80, method=4)
         absolute_path(att_path(att, thumb=True)).write_bytes(buf.getvalue())
         att.has_thumb = True
+        if not att.mime.startswith("image/") and kind in _PICTURE_MIMES:
+            # It is a picture, whatever it arrived as: show it as one.
+            att.mime = _PICTURE_MIMES[kind]
     except Exception:  # noqa: BLE001
         logger.debug("no thumbnail for %s", att.id, exc_info=True)
 

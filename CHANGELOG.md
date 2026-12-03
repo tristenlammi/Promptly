@@ -25,6 +25,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Calls: the sound of a call ringing you on the web is now four soft, low, bell-like notes with a long pause between rings, starting quietly, in place of the fast high beeps.
 
 ### Fixed
+- Rooms: photos that showed on one device but not another. Three causes: a tab or the app left open for more than half a day kept picture links that had stopped working (it now gets fresh ones by itself); a phone's HEIC photo opened full size as a broken picture in Chrome, Firefox and on Android (it now opens the copy every browser can show, with the original still there to download); and a photo that arrived without a type, as phones' file pickers and Windows often send them, was shown as a file to download instead of a picture. A picture that still can't be drawn says so rather than showing a broken image.
 - Calls: a call no longer ends when one person loses signal for a short while. Their place is now held for about a minute and a half (it was about half a minute), the other person sees "Waiting for … to reconnect…", and the call picks up again as soon as signal is back. On Android the app now reconnects the moment the network returns; on the web it keeps trying for two minutes, up from thirty seconds.
 
 ## [0.56.1] - 2026-12-02
