@@ -8,7 +8,7 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { sendMessage } from "../actions";
-import { loadAround, loadNewer, loadOlder, loadTail, patchRoom, refreshTail } from "../cache";
+import { loadAround, loadNewer, loadOlder, loadTail, patchRoom, refreshLinks, refreshTail } from "../cache";
 import { dayLabel, sameDay } from "../format";
 import { clearRoomNotifications, readingNow } from "../live";
 import { useRoomsStore, type PendingMessage } from "../store";
@@ -117,6 +117,24 @@ export function MessageList({
       clearRoomNotifications(roomId);
     }, 400);
   }, [qc, roomId]);
+
+  // Picture and file links run out half a day after they were loaded: a
+  // tab or the app left open gets fresh ones (now, when you come back to
+  // it, and every ten minutes).
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "visible") void refreshLinks(roomId).catch(() => undefined);
+    };
+    check();
+    const timer = window.setInterval(check, 10 * 60_000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [roomId, w?.version]);
 
   // Opening a room clears its notification from the tray.
   useEffect(() => clearRoomNotifications(roomId), [roomId]);

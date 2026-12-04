@@ -575,6 +575,9 @@ data class CallNote(val title: String, val text: String, val muteLabel: String, 
                 status == Status.CONNECTING -> "Connecting…"
                 held -> "On hold · you're on another call"
                 peerHeld && !group -> "On hold"
+                // Their connection dropped: the server holds their place for a
+                // minute and a half (a moment's allowance while they first join).
+                !group && status == Status.CONNECTED && others == 0 && seconds >= 3 -> "Waiting for $name to reconnect…"
                 else -> buildString {
                     append(elapsed(seconds))
                     if (group) append(if (others == 1) " · 1 other" else " · $others others")

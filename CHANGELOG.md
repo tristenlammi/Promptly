@@ -22,18 +22,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
-
 - P Maps: 3D buildings, as a choice that is off until you turn it on (the Map layers button on the web map; the menu on Drive and the trip options sheet on the phone). Zoomed in close, buildings are drawn as solid blocks from the heights already in your own map, on the light and dark maps alike, with the route and where you are always drawn over them. The blocks are slightly see-through, so the road you are on and the one you are about to turn into still show behind a tall building. On the web the map leans over while a route is showing, with a horizon behind it. The choice is yours alone and follows you between the web and your phone, and it works with offline areas. Nothing new is downloaded and nothing leaves your server. On the phone this needs the next app version.
 
 ### Changed
-
 - P Maps driving: leaving the route at a slip road or a fork is noticed a few seconds sooner. Before, you had to be well clear of the road before a new route was asked for; now moving at speed, pointing clearly away and getting further out is enough. Slow driving, a vague GPS fix, a wide road and a gentle bend don't set it off.
 - P Maps driving: a GPS position you couldn't have reached since the last one (a stray fix hundreds of metres away) is left out, so it can't skip a turn or set off a new route. Coming out of a tunnel or a long gap is still believed.
 - P Maps driving: the lanes on the turn card (phone and Android Auto) are only shown when they tell you something: two or more lanes, at least one to be in, and none lit for a way it doesn't go.
+- Calls: the sound of a call ringing you on the web is now four soft, low, bell-like notes with a long pause between rings, starting quietly, in place of the fast high beeps.
 
 ### Fixed
-
 - P Maps driving: the traffic delay on the arrival bar is no longer cut short ("+1 mi…"). It has a line of its own under the time and distance when there is a delay, and a screen reader now reads it out too.
+- Rooms: photos that showed on one device but not another. Three causes: a tab or the app left open for more than half a day kept picture links that had stopped working (it now gets fresh ones by itself); a phone's HEIC photo opened full size as a broken picture in Chrome, Firefox and on Android (it now opens the copy every browser can show, with the original still there to download); and a photo that arrived without a type, as phones' file pickers and Windows often send them, was shown as a file to download instead of a picture. A picture that still can't be drawn says so rather than showing a broken image.
+- Calls: a call no longer ends when one person loses signal for a short while. Their place is now held for about a minute and a half (it was about half a minute), the other person sees "Waiting for … to reconnect…", and the call picks up again as soon as signal is back. On Android the app now reconnects the moment the network returns; on the web it keeps trying for two minutes, up from thirty seconds.
 
 ## [0.56.1] - 2026-12-02
 

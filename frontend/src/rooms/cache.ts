@@ -188,6 +188,70 @@ export async function refreshTail(roomId: string) {
   for (const m of page.messages) useRoomsStore.getState().upsertMessage(m);
 }
 
+// ---- picture and file links ------------------------------------------
+// A message's pictures and files are reached by links that stop working
+// about half a day after the message was loaded. A tab or the app left
+// open longer than that gets fresh ones here, before (or when) they fail.
+
+/** When a signed link stops working (ms), or null if it carries no date. */
+export function linkExpiry(url: string | null | undefined): number | null {
+  const m = url ? /[?&]exp=(\d+)/.exec(url) : null;
+  return m ? Number(m[1]) * 1000 : null;
+}
+
+function linksOf(m: Message): (string | null | undefined)[] {
+  const preview = (m.meta as { preview?: { image_url?: string } } | null | undefined)?.preview;
+  return [...(m.attachments ?? []).map((a) => a.url), preview?.image_url];
+}
+
+/** Messages loaded in this room whose links run out within ``withinMs``. */
+export function staleLinkSeqs(roomId: string, withinMs: number, now = Date.now()): number[] {
+  const w = useRoomsStore.getState().windows[roomId];
+  if (!w) return [];
+  return w.messages
+    .filter((m) => linksOf(m).some((u) => {
+      const exp = linkExpiry(u);
+      return exp !== null && exp - now < withinMs;
+    }))
+    .map((m) => m.seq);
+}
+
+/** Fresh links for this room's loaded messages whose links have run out
+ *  (or are about to). Changes nothing else about them. */
+export function refreshLinks(roomId: string, withinMs = 30 * 60_000) {
+  return once(`links:${roomId}`, async () => {
+    // A long history comes in pages: a few requests at most per go.
+    for (let i = 0; i < 6; i++) {
+      const stale = staleLinkSeqs(roomId, withinMs);
+      if (!stale.length) return;
+      const page = await roomsApi.messages(roomId, { around: stale[0], limit: 200 });
+      const store = useRoomsStore.getState();
+      let moved = false;
+      for (const fresh of page.messages) {
+        store.patchMessage(roomId, fresh.id, (m) => {
+          moved = true;
+          return { ...m, attachments: fresh.attachments, meta: fresh.meta };
+        });
+      }
+      if (!moved || !page.messages.some((m) => m.seq === stale[0])) return;
+    }
+  });
+}
+
+/** A picture failed to load: if its link has run out, get fresh ones for
+ *  the room it's in. True when that's what it was. */
+export function linkFailed(url: string): boolean {
+  const exp = linkExpiry(url);
+  if (exp === null || exp > Date.now()) return false;
+  for (const [roomId, w] of Object.entries(useRoomsStore.getState().windows)) {
+    if (w.messages.some((m) => linksOf(m).includes(url))) {
+      void refreshLinks(roomId).catch(() => undefined);
+      return true;
+    }
+  }
+  return false;
+}
+
 export function lastLoadedSeq(roomId: string): number {
   const w = useRoomsStore.getState().windows[roomId];
   return w?.messages[w.messages.length - 1]?.seq ?? 0;

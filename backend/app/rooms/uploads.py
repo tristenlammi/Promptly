@@ -25,7 +25,6 @@ go, the storage comes back, and the message says "File removed"
 from __future__ import annotations
 
 import asyncio
-import mimetypes
 import os
 import uuid
 from datetime import datetime, timezone
@@ -153,13 +152,13 @@ async def adopt_big(db: AsyncSession, user: User, room_id: str, filename: str, m
     room = await db.get(Room, rid)
     assert room is not None
     att = RoomAttachment(id=uuid.uuid4(), room_id=room.id, uploader_id=user.id, filename=service._clean_name(filename))
-    att.mime = (mime or mimetypes.guess_type(att.filename)[0] or "application/octet-stream")[:127]
+    att.mime = service.declared_mime(mime, att.filename)
     att.size = size
     dst = absolute_path(service.att_path(att))
     dst.parent.mkdir(parents=True, exist_ok=True)
     await asyncio.to_thread(os.replace, path, dst)
     try:
-        if att.mime.startswith("image/") and att.mime != "image/svg+xml":
+        if service.maybe_picture(att.mime):
             await asyncio.to_thread(service._thumbnail, att, dst)
         db.add(att)
         await db.commit()

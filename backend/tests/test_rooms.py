@@ -252,6 +252,29 @@ async def test_attachments(client, people):
     assert (await client.get(att["url"])).status_code == 404
 
 
+async def test_a_photo_sent_without_a_type_is_still_a_picture(client, people):
+    """A phone's file picker (and Windows, for HEIC) often sends a photo as
+    "some file": it was shown as a download instead of a picture."""
+    ann, bob, _cat, _ = people
+    _sid, room = await make_space(client, ann, bob)
+    # No type at all, and a name that says nothing: what it is decides.
+    r = await client.post(f"/api/rooms/rooms/{room}/attachments", headers=H(ann), files={"file": ("IMG_0001", _png(), "application/octet-stream")})
+    att = r.json()
+    assert r.status_code == 201 and att["mime"] == "image/png" and att["thumb_url"] and att["width"] == 1200
+    got = await client.get(att["url"])
+    assert got.headers["content-type"] == "image/png" and got.headers["content-disposition"].startswith("inline")
+    # No type, but the name says: the name is believed.
+    r = await client.post(f"/api/rooms/rooms/{room}/attachments", headers=H(ann), files={"file": ("beach.png", _png(), "application/octet-stream")})
+    assert r.json()["mime"] == "image/png" and r.json()["thumb_url"]
+    # Something that isn't a picture stays a file.
+    r = await client.post(f"/api/rooms/rooms/{room}/attachments", headers=H(ann), files={"file": ("notes.bin", b"not a picture at all", "application/octet-stream")})
+    assert r.json()["mime"] == "application/octet-stream" and r.json()["thumb_url"] is None
+    # A page dressed up as "some file" still downloads rather than renders.
+    r = await client.post(f"/api/rooms/rooms/{room}/attachments", headers=H(ann), files={"file": ("page.html", b"<script>alert(1)</script>", "application/octet-stream")})
+    h = await client.get(r.json()["url"])
+    assert h.headers["content-type"] == "application/octet-stream" and h.headers["content-disposition"].startswith("attachment")
+
+
 async def test_attachments_never_reach_files(client, db, people):
     from app.files.models import UserFile
 

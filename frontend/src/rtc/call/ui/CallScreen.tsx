@@ -80,15 +80,18 @@ function useCallView() {
   const group = !!s.call?.group || (s.ended?.peerIds.length ?? 0) > 1;
   const answeredAt = s.call?.answered_at ? Date.parse(s.call.answered_at) : null;
   const elapsed = useElapsed(s.status === "connected" || s.status === "reconnecting" ? (answeredAt ?? s.connectedAt) : null);
-  const status = statusWords(s, elapsed, group, peers.length, !group && !!peers[0]?.held);
   // The person to show big in a 1:1 call (or whoever you're calling).
   const other = peers[0] ?? null;
   const otherId = other?.userId ?? s.call?.participants.find((p) => p.user_id !== self?.id)?.user_id ?? s.ended?.peerIds[0] ?? null;
   const otherUser = personOf(users, otherId, other?.name);
+  // Their connection dropped: the server holds their place while they
+  // get back (a moment's allowance for someone who's only just answering).
+  const waitingFor = !group && !!answeredAt && peers.length === 0 && elapsed >= 3 && !!otherId && !!s.call?.in_call.includes(otherId) ? otherUser.username || "them" : null;
+  const status = statusWords(s, elapsed, group, peers.length, !group && !!peers[0]?.held, waitingFor);
   return { s, users, b, meUser, peers, title, ringing, group, status, other, otherUser };
 }
 
-function statusWords(s: CallStoreState, elapsed: number, group: boolean, people: number, onHold = false): string {
+function statusWords(s: CallStoreState, elapsed: number, group: boolean, people: number, onHold = false, waitingFor: string | null = null): string {
   if (s.offline && s.status !== "ended") return "You're offline…";
   if (onHold && s.status === "connected") return `On hold · ${clock(elapsed)}`;
   switch (s.status) {
@@ -102,6 +105,7 @@ function statusWords(s: CallStoreState, elapsed: number, group: boolean, people:
       return endedWords(s.ended?.kind ?? "ended", s.ended?.seconds ?? 0);
     default:
       if (group) return people === 0 ? `Waiting for others · ${clock(elapsed)}` : `${people + 1} people · ${clock(elapsed)}`;
+      if (waitingFor) return `Waiting for ${waitingFor} to reconnect…`;
       return clock(elapsed);
   }
 }

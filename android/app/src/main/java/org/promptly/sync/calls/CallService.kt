@@ -856,6 +856,13 @@ class CallService : Service() {
         if (netWatch == null) {
             val cm = getSystemService(ConnectivityManager::class.java) ?: return
             val cb = object : ConnectivityManager.NetworkCallback() {
+                // Signal's back: get into the call now, not at the next try.
+                override fun onAvailable(network: Network) {
+                    main.post {
+                        if (status == CallNote.Status.RECONNECTING && connectedAt > 0 && room == null && connectJob?.isActive == true) rejoin()
+                    }
+                }
+
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                     val m = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                     val saver = cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED

@@ -5,11 +5,49 @@ import { createPortal } from "react-dom";
 import type { Attachment, RemovedAttachment } from "@/api/rooms";
 import { cn } from "@/utils/cn";
 
+import { linkFailed } from "../cache";
 import { fileSize } from "../format";
 import { AnimatedAttachment, isAnimated } from "./GifViews";
 
 export function isImage(a: Pick<Attachment, "mime">) {
   return a.mime.startsWith("image/");
+}
+
+/** Picture types every browser shows. A phone's HEIC (and TIFF) aren't:
+ *  Chrome, Firefox and Android can't draw them, so the chat shows the copy
+ *  the server made instead, and the original is there to download. */
+const SHOWN_EVERYWHERE = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon"];
+
+/** The picture to show full size: the original when browsers can draw it. */
+export function viewUrl(a: Pick<Attachment, "mime" | "url" | "thumb_url">): string {
+  return SHOWN_EVERYWHERE.includes(a.mime.toLowerCase()) ? a.url : (a.thumb_url ?? a.url);
+}
+
+/** A picture in the chat. If it can't be drawn (a link that ran out gets a
+ *  fresh one by itself; a format this browser can't show doesn't), it
+ *  says so and offers the file, rather than a broken picture. */
+function Picture({ a, src, className }: { a: Attachment; src: string; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (failed === src) {
+    return (
+      <span className="flex h-full min-h-[96px] w-full flex-col items-center justify-center gap-1 p-3 text-center text-xs text-[var(--text-muted)]" data-testid="picture-failed">
+        <FileText className="h-5 w-5" aria-hidden />
+        <span className="max-w-full truncate">{a.filename}</span>
+        <span>Can't show this picture here</span>
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={a.filename}
+      loading="lazy"
+      className={className}
+      onError={() => {
+        if (!linkFailed(src)) setFailed(src);
+      }}
+    />
+  );
 }
 
 export function isVideo(a: Pick<Attachment, "mime">) {
@@ -48,10 +86,9 @@ export function AttachmentList({ attachments, saveable }: { attachments: Attachm
                   : { aspectRatio: "1 / 1" }
               }
             >
-              <img
+              <Picture
+                a={a}
                 src={a.thumb_url ?? a.url}
-                alt={a.filename}
-                loading="lazy"
                 className={cn("h-full w-full transition group-hover:brightness-95", images.length === 1 ? "object-contain" : "object-cover")}
               />
             </button>
@@ -158,7 +195,7 @@ export function Lightbox({
         </div>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center p-2 pb-safe">
-        <img src={a.url} alt={a.filename} className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
+        <img src={viewUrl(a)} alt={a.filename} className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} onError={() => linkFailed(viewUrl(a))} />
         {index > 0 && (
           <button
             type="button"
