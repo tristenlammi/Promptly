@@ -22,6 +22,10 @@ const chip = (page: Page) => page.locator("main button[data-color]").filter({ ha
 
 test("make a label, pick it for a new event, colour, hide by label, and a guest doesn't see it", async ({ alice, bob }) => {
   test.setTimeout(120_000);
+  // A tall window: the month shows every event on a day, however many other
+  // tests (and earlier runs) have left on today, instead of folding this one
+  // into "+3 more".
+  for (const p of [alice, bob]) await p.setViewportSize({ width: 1366, height: 3000 });
   const auth = await bearer(alice);
   await expect(alice.getByRole("heading", { name: "Labels" })).toBeVisible();
   let eventId = "";
