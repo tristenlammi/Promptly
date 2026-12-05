@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-05
+
 ### Added
 - P Maps: 3D buildings, as a choice that is off until you turn it on (the Map layers button on the web map; the menu on Drive and the trip options sheet on the phone). Zoomed in close, buildings are drawn as solid blocks from the heights already in your own map, on the light and dark maps alike, with the route and where you are always drawn over them. The blocks are slightly see-through, so the road you are on and the one you are about to turn into still show behind a tall building. On the web the map leans over while a route is showing, with a horizon behind it. The choice is yours alone and follows you between the web and your phone, and it works with offline areas. Nothing new is downloaded and nothing leaves your server. On the phone this needs the next app version.
 
