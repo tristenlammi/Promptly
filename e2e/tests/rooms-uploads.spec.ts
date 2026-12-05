@@ -63,7 +63,11 @@ test("a file bigger than one request goes up in pieces and arrives", async ({ al
   fs.writeFileSync(big, Buffer.alloc(policy!.direct_max_bytes + 3 * 1024 * 1024, 7));
 
   await bob.goto(`/rooms/r/${dm}`);
+  // The page learns how big a file may be as it opens; a file chosen before
+  // that answer is judged by the smaller built-in limit and turned away.
+  const knowsLimits = alice.waitForResponse((r) => r.url().includes("/api/rooms/uploads/policy") && r.ok());
   await alice.goto(`/rooms/r/${dm}`);
+  await knowsLimits;
   const viaTus = alice.waitForRequest((r) => r.url().includes("/api/files/tus/") && r.method() === "POST");
   await alice.locator('input[type="file"]').first().setInputFiles(big);
   await viaTus;
