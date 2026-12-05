@@ -387,7 +387,8 @@ async def test_3d_buildings_is_off_until_asked_for_and_survives_other_settings(d
     assert (await client.put("/api/maps/look", headers=_hdr(user), json={})).json() == {"buildings_3d": True}
     assert (await client.put("/api/maps/look", headers=_hdr(user), json={"buildings_3d": False})).json() == {"buildings_3d": False}
     kept = (await client.get("/api/maps/timeline/settings", headers=_hdr(user))).json()
-    assert kept == {"timeline_on": True, "retention_days": 30}
+    # (The settings also say how the phone is doing; that is not what this is about.)
+    assert (kept["timeline_on"], kept["retention_days"]) == (True, 30)
 
     # One person's choice is theirs alone.
     other = await _other(db)
