@@ -76,6 +76,8 @@ async def resolve(db: AsyncSession, user: User) -> Teacher:
 #: Above this many tokens an answer counts as long: more time, and a fall back to this
 #: size for a model that refuses to write more.
 LONG_ANSWER = 8000
+# What an empty answer is asked again with, at least (see ask_json).
+EMPTY_RETRY_ROOM = 4000
 
 
 async def raw_call(t: Teacher, call: str, *, system: str, messages: list[dict[str, str]], max_tokens: int, temperature: float = 0.4) -> str:
@@ -160,8 +162,18 @@ async def ask_json(
     told why and asked again, up to ``TRIES`` times."""
     messages = [{"role": "user", "content": prompt}]
     last = ""
+    room = max_tokens
     for attempt in range(TRIES):
-        raw = await raw_call(t, call, system=system, messages=messages, max_tokens=max_tokens, temperature=temperature)
+        raw = await raw_call(t, call, system=system, messages=messages, max_tokens=room, temperature=temperature)
+        if not raw.strip():
+            # Nothing at all: a model that thinks before it writes (and can't be told
+            # not to) spent the whole allowance thinking. Telling it the answer was
+            # unusable changes nothing; the same question with more room does.
+            last = "the answer was empty"
+            logger.info("study: empty %s answer (try %d, room %d)", call, attempt + 1, room)
+            room = min(max(room * 4, EMPTY_RETRY_ROOM), LONG_ANSWER)
+            messages = [{"role": "user", "content": prompt}]
+            continue
         try:
             return check(parse_json(raw))
         except StepInvalid as e:

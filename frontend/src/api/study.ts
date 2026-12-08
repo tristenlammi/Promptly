@@ -541,6 +541,9 @@ export function studyError(err: unknown): { code: string; message: string; statu
       const d = detail as { code?: unknown; message?: unknown };
       if (typeof d.message === "string") return { code: typeof d.code === "string" ? d.code : "error", message: d.message, status };
     }
+    // 502 and up in words that aren't Study's own: whatever stands in front of Promptly
+    // (the proxy, a tunnel) saying Promptly gave no answer, in words meant for an engineer.
+    if (status >= 502) return { code: "server", message: "Promptly didn't answer just then. Nothing is lost: try again in a moment.", status };
     if (typeof detail === "string") return { code: "error", message: detail, status };
     if (status === 0) return { code: "offline", message: "Can't reach Promptly. Check your connection and try again.", status };
     if (status === 422) return { code: "bad", message: "That couldn't be sent. Try again.", status };

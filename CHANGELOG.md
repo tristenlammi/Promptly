@@ -21,6 +21,12 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.57.1] - 2026-12-08
+
+### Fixed
+- Study: a written or end-of-unit answer could fail to be marked every time ("origin web server returned an invalid or incomplete response"). The model was writing nothing because its allowance went on thinking; an empty answer is now asked again with more room, and a model failure reaches the learner in Study's own words instead of the proxy's error page.
+- Study: when Promptly gives no answer while marking (a restart, a dropped connection), the lesson says so in plain words instead of the proxy's own error text, and trying again shows the marking the first try earned instead of skipping past it.
+
 ## [0.57.0] - 2026-12-05
 
 ### Added

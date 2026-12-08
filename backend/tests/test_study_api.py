@@ -457,7 +457,7 @@ async def test_a_model_failure_mid_lesson_is_an_error_not_a_broken_lesson(client
     se = await lesson(client, u, sid)
     model.garbage["step:explain"] = 3
     r = await client.post(f"{API}/sessions/{se}/next", headers=H(u))
-    assert r.status_code == 502 and r.json()["detail"]["code"] == "model_failed"
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "model_failed"
     assert (await nxt(client, u, se))["step"]["kind"] == "explain"  # the next try works
 
 

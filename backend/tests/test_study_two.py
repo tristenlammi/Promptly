@@ -533,6 +533,47 @@ async def test_studys_model_calls_count_as_the_learners_usage(db, user, monkeypa
     assert out == '{"ok": true}' and seen == [user.id]
 
 
+async def test_an_empty_answer_is_asked_again_with_more_room(db, user, monkeypatch):
+    """A model that thinks before it writes can spend a small allowance on thinking and
+    write nothing. The same question goes again with room for both."""
+    from app.models_config import provider as providers
+    from app.study import ai
+
+    rooms = []
+    asked = []
+
+    async def stream_chat(**kw):
+        rooms.append(kw["max_tokens"])
+        asked.append([m.content for m in kw["messages"]])
+        if kw["max_tokens"] < 4000:
+            return
+        yield '{"ok": true}'
+
+    monkeypatch.setattr(providers.model_router, "stream_chat", stream_chat)
+    out = await ai.ask_json(ai.Teacher(None, "m", user), "grade", system="s", prompt="mark this", max_tokens=1200, check=lambda r: r)
+    assert out == {"ok": True}
+    assert rooms == [1200, 4800]
+    # Asked the same thing, not told off for an answer it never wrote.
+    assert asked[1] == ["mark this"]
+
+
+async def test_a_model_that_stays_silent_fails_in_studys_own_words(db, user, monkeypatch):
+    from app.models_config import provider as providers
+    from app.study import ai
+
+    rooms = []
+
+    async def stream_chat(**kw):
+        rooms.append(kw["max_tokens"])
+        return
+        yield ""
+
+    monkeypatch.setattr(providers.model_router, "stream_chat", stream_chat)
+    with pytest.raises(ai.ModelFailed, match="empty"):
+        await ai.ask_json(ai.Teacher(None, "m", user), "grade", system="s", prompt="mark this", max_tokens=1200, check=lambda r: r)
+    assert rooms == [1200, 4800, 8000]
+
+
 async def test_study_is_in_export_my_library(db, model, tmp_path, monkeypatch):
     import io
     import json

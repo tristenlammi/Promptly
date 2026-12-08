@@ -68,11 +68,16 @@ async def _teacher(db: AsyncSession, user: User) -> ai.Teacher:
         raise StudyError("no_model", "No AI model is set up for Study yet. An admin can pick one in Admin → Models.", 409) from None
 
 
+# Not 502: a proxy in front of Promptly (Cloudflare) swaps a 502's body for its
+# own error page, and the learner then reads that instead of these words.
+MODEL_FAILED = 503
+
+
 async def _ask(t: ai.Teacher, task: str, **kw: Any) -> Any:
     try:
         return await ai.ask_json(t, task, **kw)
     except ai.ModelFailed as e:
-        raise StudyError("model_failed", f"The teacher couldn't answer just now. {e} Try again.", 502) from e
+        raise StudyError("model_failed", f"The teacher couldn't answer just now. {e} Try again.", MODEL_FAILED) from e
 
 
 # ------------------------------------------------------------------ loading
@@ -1010,9 +1015,9 @@ async def ask_teacher(db: AsyncSession, user: User, step_id: uuid.UUID, mode: st
     try:
         answer = await ai.raw_call(teacher, "ask", system=system, messages=messages, max_tokens=900)
     except ai.ModelFailed as e:
-        raise StudyError("model_failed", f"The teacher couldn't answer just now. {e} Try again.", 502) from e
+        raise StudyError("model_failed", f"The teacher couldn't answer just now. {e} Try again.", MODEL_FAILED) from e
     if not answer:
-        raise StudyError("model_failed", "The teacher gave an empty answer. Try again.", 502)
+        raise StudyError("model_failed", "The teacher gave an empty answer. Try again.", MODEL_FAILED)
     st, _ = await get_step(db, user, step_id, lock=True)
     shown = asked or {"simpler": "Explain it more simply", "analogy": "Give me an analogy", "example": "Show me an example", "deeper": "Go deeper"}[mode]
     st.asks = list(st.asks) + [{"role": "learner", "text": shown, "mode": mode}, {"role": "teacher", "text": answer[:6000]}]

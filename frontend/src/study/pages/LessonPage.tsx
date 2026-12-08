@@ -193,7 +193,19 @@ export function LessonPage() {
       if (!alive.current) return;
       const err = studyError(e);
       if (err.code === "answered") {
-        await advance();
+        // The first try was marked, and only its reply was lost on the way back:
+        // show that marking instead of walking past it.
+        const marked = await studyApi.session(sessionId).then((se) => se.steps?.find((s) => s.id === step.id && s.status === "answered")).catch(() => undefined);
+        if (!alive.current) return;
+        if (!marked || marked.kind === "explain" || marked.role === "placement") {
+          await advance();
+          return;
+        }
+        setHistory((h) => [...h.filter((s) => s.id !== marked.id), marked]);
+        setStep(marked);
+        setDraft(draftFromAnswer(marked));
+        void qc.invalidateQueries({ queryKey: ["study"] });
+        setPhase("answered");
         return;
       }
       setError(err.message);
