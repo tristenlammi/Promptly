@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-10
+
 ### Added
 - Mail: you choose how long Undo send lasts (5, 10, 20 or 30 seconds) in Mail settings.
 
