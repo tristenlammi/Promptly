@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import email
+import uuid
 from email import policy
 from datetime import datetime, timedelta, timezone
 
@@ -599,3 +600,35 @@ async def test_proton_and_outlook_say_whats_going_on(client, db):  # noqa: F811
     assert proton["known"] is False and "Bridge" in proton["note"] and proton["imap"]["port"] == 1143
     outlook = (await client.get("/api/mail/setup?email=me@outlook.com", headers=H(u))).json()
     assert outlook["known"] is False and "Outlook" in outlook["note"]
+
+
+async def test_an_email_not_gone_yet_shows_with_your_own_undo_time(client, db):  # noqa: F811
+    u, other = await mk_user(db, "owner"), await mk_user(db, "other")
+    account = await mk_account(db, u)
+    assert (await client.put("/api/mail/settings/undo", json={"seconds": 7}, headers=H(u))).status_code == 422
+    assert (await client.put("/api/mail/settings/undo", json={"seconds": 30}, headers=H(u))).json()["undo_seconds"] == 30
+    assert (await client.get("/api/mail/settings", headers=H(other))).json()["undo_seconds"] == 10
+    sent = await client.post("/api/mail/send", json={"account_id": str(account.id), "to": ["a@example.com"], "subject": "Hello there", "text": "x"}, headers=H(u))
+    assert sent.json()["undo_seconds"] == 30
+    shown = (await client.get("/api/mail/overview", headers=H(u))).json()["outgoing"]
+    assert [(o["id"], o["subject"], o["to"], o["status"], o["can_undo"], o["error"]) for o in shown] == [(sent.json()["id"], "Hello there", ["a@example.com"], "waiting", True, "")]
+    assert (await client.get("/api/mail/overview", headers=H(other))).json()["outgoing"] == []
+    # Tried once and it didn't go: still shown, saying so, and past undoing.
+    item = await db.get(MailOutbox, uuid.UUID(sent.json()["id"]))
+    item.attempts, item.error = 1, "Couldn't send this. It'll be tried again."
+    await db.commit()
+    again = (await client.get("/api/mail/overview", headers=H(u))).json()["outgoing"][0]
+    assert again["can_undo"] is False and again["error"] == "Couldn't send this. It'll be tried again."
+
+
+def test_a_failed_send_says_why_without_the_servers_words():
+    class SMTPServerDisconnected(Exception):
+        pass
+
+    class SMTPResponseException(Exception):
+        code = 552
+
+    assert "closed the connection" in worker._why_not_sent(SMTPServerDisconnected("alice@example.com"))
+    assert "too big" in worker._why_not_sent(SMTPResponseException("552 for bob@example.com"))
+    assert "example.com" not in worker._why_not_sent(SMTPServerDisconnected("alice@example.com"))
+    assert worker._why_not_sent(ValueError("x")) == ""

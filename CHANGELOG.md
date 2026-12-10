@@ -21,6 +21,15 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Mail: you choose how long Undo send lasts (5, 10, 20 or 30 seconds) in Mail settings.
+
+### Fixed
+- Mail: an email that hasn't gone yet now shows at the top of Sent, with its countdown and Undo, then "Sending…", or a note that it's being tried again. Before, a new email that was slow or failing to send was nowhere to be seen until it had failed five times.
+- Mail: when a mailbox stops accepting its password, the notice has an Update password button, and the mailbox's sheet puts the password first (with where to get a new Google app password). The way to change it existed but was buried under Manage mailboxes.
+- Tasks & Reminders: ticking a task off in the app now clears its reminder card in the corner (and updates Today) straight away. It used to stay for up to five minutes.
+- Mail: an email that couldn't be sent now says why (password refused, address refused, too big, server unreachable, connection closed) instead of only "Couldn't send this message."
+
 ## [0.57.1] - 2026-12-08
 
 ### Fixed

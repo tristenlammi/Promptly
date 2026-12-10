@@ -168,12 +168,26 @@ export interface FailedSend {
   error: string;
 }
 
+/** An email of yours that hasn't gone yet: held back for undo, going, or being tried again. */
+export interface OutgoingSend {
+  id: string;
+  subject: string;
+  to: string[];
+  status: "waiting" | "sending";
+  send_at: string;
+  /** Set once a try has failed and another is coming. */
+  error: string;
+  can_undo: boolean;
+}
+
 /** Split: the list beside the open email. Full: the list across the whole width. */
 export type MailLayout = "split" | "full";
 
 export interface MailSettings {
   sorting: { provider_id: string; model_id: string } | null;
   layout: MailLayout;
+  /** How long a sent email is held back so it can be undone. */
+  undo_seconds: number;
 }
 
 export interface ThreadQuery {
@@ -195,7 +209,7 @@ const refOf = ({ account_id, key }: ThreadRef): ThreadRef => ({ account_id, key 
 
 export const mailApi = {
   async overview() {
-    return (await apiClient.get<{ accounts: MailAccount[]; folders: MailFolder[]; labels: MailLabel[]; sorting: boolean; needs_reply: number; failed: FailedSend[] }>("/mail/overview")).data;
+    return (await apiClient.get<{ accounts: MailAccount[]; folders: MailFolder[]; labels: MailLabel[]; sorting: boolean; needs_reply: number; failed: FailedSend[]; outgoing?: OutgoingSend[] }>("/mail/overview")).data;
   },
   async threads(query: ThreadQuery) {
     return (await apiClient.get<{ threads: ThreadRow[]; next: string | null }>("/mail/threads", { params: query })).data;
@@ -352,6 +366,9 @@ export const mailApi = {
   },
   async setLayout(layout: MailLayout) {
     return (await apiClient.put<MailSettings>("/mail/settings/layout", { layout })).data;
+  },
+  async setUndo(seconds: number) {
+    return (await apiClient.put<MailSettings>("/mail/settings/undo", { seconds })).data;
   },
   async undoSend(id: string) {
     await apiClient.delete(`/mail/send/${id}`);

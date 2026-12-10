@@ -25,7 +25,7 @@ import { useSelectedModel } from "@/store/modelStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import { mailApi, personName, shortWhen, type ListFile, type Person, type InviteAnswer, type KnownPerson, type MailAccount, type MailInvite, type Conversation, type MailLabel, type Message, type ThreadAction, type ThreadRow } from "./api";
+import { mailApi, personName, shortWhen, type ListFile, type Person, type InviteAnswer, type KnownPerson, type MailAccount, type MailInvite, type Conversation, type MailLabel, type Message, type OutgoingSend, type ThreadAction, type ThreadRow } from "./api";
 import { AccountPicker, AccountSheet, MailboxSheet } from "./AccountSheet";
 import { AliasNotes, replyAlias, sendAsNote, useThreadAliases } from "./Aliases";
 import { asParagraphs, Composer, draftId, type Draft } from "./Composer";
@@ -125,7 +125,7 @@ function shownName(person: Person, people: People): string {
 export function MailApp() {
   const isMobile = useIsMobile();
   const qc = useQueryClient();
-  const { data: overview, isLoading } = useQuery({ queryKey: ["mail-overview"], queryFn: mailApi.overview, refetchInterval: 20_000 });
+  const { data: overview, isLoading } = useQuery({ queryKey: ["mail-overview"], queryFn: mailApi.overview, refetchInterval: (q) => (q.state.data?.outgoing?.length ? 3000 : 20_000) });
   // Split (the list beside the email) or the full-width list: your choice, kept on the
   // server so it's the same on every computer. A phone is always list, then email.
   const { data: mailSettings, isLoading: settingsLoading } = useQuery({ queryKey: ["mail-settings"], queryFn: mailApi.settings, retry: 1 });
@@ -570,8 +570,24 @@ export function MailApp() {
     }, UNDO_MS);
   }, [leave, stay, qc]);
 
+  // What you sent from here and could still take back, so Undo in Sent reopens it too.
+  const heldBack = useRef(new Map<string, Draft>());
+  const takeBack = useCallback(async (id: string) => {
+    try {
+      await mailApi.undoSend(id);
+      const snapshot = heldBack.current.get(id);
+      heldBack.current.delete(id);
+      if (snapshot) write(snapshot);
+      else toast.success("Not sent.");
+    } catch (e) {
+      toast.error(apiErrorMessage(e, "Too late: that's already gone."));
+    }
+    refresh();
+  }, [refresh, write]);
+
   const sent = useCallback((id: string, seconds: number, snapshot: Draft) => {
     closeDraft(draftId(snapshot));
+    heldBack.current.set(id, snapshot);
     refresh();
     let shown = "";
     const timer = window.setTimeout(() => { toast.dismiss(shown); refresh(); }, seconds * 1000);
@@ -582,7 +598,7 @@ export function MailApp() {
         label: "Undo",
         onClick: () => {
           window.clearTimeout(timer);
-          void mailApi.undoSend(id).then(() => { write(snapshot); refresh(); }).catch((e) => toast.error(apiErrorMessage(e, "Too late: that's already gone.")));
+          void mailApi.undoSend(id).then(() => { heldBack.current.delete(id); write(snapshot); refresh(); }).catch((e) => toast.error(apiErrorMessage(e, "Too late: that's already gone.")));
         },
       },
     });
@@ -970,7 +986,7 @@ export function MailApp() {
           ))}
         </div>
       )}
-      {problem && <p className="mx-3 mb-2 rounded-lg bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--text)]"><strong>{problem.email}:</strong> {problem.status_detail}</p>}
+      {problem && <p className="mx-3 mb-2 rounded-lg bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--text)]"><strong>{problem.email}:</strong> {problem.status_detail} <button type="button" onClick={() => setEditing(problem)} className="font-medium text-[var(--accent-text)] underline">Update password</button></p>}
       {(overview?.failed ?? []).map((f) => (
         <div key={f.id} role="alert" className="mx-3 mb-2 rounded-lg bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--text)]">
           <p><strong>{f.subject || "(No subject)"}:</strong> {f.error}</p>
@@ -979,6 +995,9 @@ export function MailApp() {
             <button type="button" onClick={() => void mailApi.dismissSend(f.id).then(refresh)} className="text-[var(--text-muted)]">Dismiss</button>
           </div>
         </div>
+      ))}
+      {!view.label && view.role === "sent" && !search && (overview?.outgoing ?? []).map((o) => (
+        <OnItsWay key={o.id} send={o} canReopen={heldBack.current.has(o.id)} onUndo={() => void takeBack(o.id)} />
       ))}
       {overview?.sorting && !view.label && view.role === "inbox" && !search && (
         <div className="flex gap-1.5 px-3 pb-2">
@@ -1655,6 +1674,30 @@ function InviteCard({ message }: { message: Message }) {
           {eventUrl && <RouterLink to={eventUrl} className="ml-1 text-xs font-medium text-[var(--accent-text)]">Open in Calendar</RouterLink>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** In Sent, an email that hasn't gone yet: counting down while it can still be taken
+ *  back, then going, or saying it's being tried again. */
+function OnItsWay({ send, canReopen, onUndo }: { send: OutgoingSend; canReopen: boolean; onUndo: () => void }) {
+  const left = () => Math.ceil((new Date(send.send_at).getTime() - Date.now()) / 1000);
+  const [seconds, setSeconds] = useState(left);
+  useEffect(() => {
+    setSeconds(left());
+    const tick = window.setInterval(() => setSeconds(left()), 500);
+    return () => window.clearInterval(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [send.send_at]);
+  const held = send.can_undo && seconds > 0;
+  const state = send.error || (held ? `Sending in ${seconds} s` : "Sending…");
+  return (
+    <div role="status" className="mx-3 mb-2 flex items-center gap-3 rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--text)]">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{send.subject || "(No subject)"}</span>
+        <span className="block truncate text-[var(--text-muted)]">To {send.to.join(", ") || "…"} · {state}</span>
+      </span>
+      {held && <button type="button" onClick={onUndo} className="-my-2 h-10 shrink-0 px-1 font-medium text-[var(--accent-text)] md:my-0 md:h-7">{canReopen ? "Undo" : "Don't send"}</button>}
     </div>
   );
 }

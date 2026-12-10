@@ -90,7 +90,7 @@ async def test_no_way_into_someone_elses_mailbox(client, db):
     m = await mk_message(db, account)
     h = H(other)
 
-    assert (await client.get("/api/mail/overview", headers=h)).json() == {"accounts": [], "folders": [], "labels": [], "sorting": False, "needs_reply": 0, "failed": []}
+    assert (await client.get("/api/mail/overview", headers=h)).json() == {"accounts": [], "folders": [], "labels": [], "sorting": False, "needs_reply": 0, "failed": [], "outgoing": []}
     assert (await client.get("/api/mail/threads", headers=h)).json()["threads"] == []
     assert (await client.get(f"/api/mail/threads?account={account.id}", headers=h)).json()["threads"] == []
     assert (await client.get("/api/mail/threads?q=Private", headers=h)).json()["threads"] == []
@@ -590,10 +590,10 @@ async def test_the_layout_is_yours_and_follows_you(client, db):
     u, other = await mk_user(db, "wide"), await mk_user(db, "narrow")
     assert (await client.get("/api/mail/settings", headers=H(u))).json()["layout"] == "split"
     r = await client.put("/api/mail/settings/layout", json={"layout": "full"}, headers=H(u))
-    assert r.status_code == 200 and r.json() == {"sorting": None, "layout": "full"}
+    assert r.status_code == 200 and r.json() == {"sorting": None, "layout": "full", "undo_seconds": 10}
     assert (await client.get("/api/mail/settings", headers=H(u))).json()["layout"] == "full"
     assert (await client.get("/api/mail/settings", headers=H(other))).json()["layout"] == "split"
     assert (await client.put("/api/mail/settings/layout", json={"layout": "tiny"}, headers=H(u))).status_code == 422
     assert (await client.put("/api/mail/settings/layout", json={"layout": "full"})).status_code == 401
     # Turning AI sorting off doesn't touch it.
-    assert (await client.put("/api/mail/settings", json={}, headers=H(u))).json() == {"sorting": None, "layout": "full"}
+    assert (await client.put("/api/mail/settings", json={}, headers=H(u))).json() == {"sorting": None, "layout": "full", "undo_seconds": 10}

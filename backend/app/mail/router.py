@@ -40,6 +40,13 @@ router = APIRouter()
 logger = logging.getLogger("promptly.mail")
 
 UNDO_SEND_S = 10
+# How long an email can be held back for: yours to choose in Mail settings.
+UNDO_CHOICES = (5, 10, 20, 30)
+
+
+def _undo_seconds(settings: dict[str, Any] | None) -> int:
+    chosen = (settings or {}).get("mail_undo_seconds")
+    return chosen if chosen in UNDO_CHOICES else UNDO_SEND_S
 PAGE = 50
 # Names shown on a row of the list. The row says how many more there are.
 LIST_FILES = 6
@@ -222,12 +229,23 @@ async def overview(db: AsyncSession = Depends(get_db), user: User = Depends(get_
             f"WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' AND {_NEEDS_REPLY.replace('account_id', 'm.account_id', 1).replace('thread_key', 'm.thread_key', 1)} AND {_NOT_SNOOZED_M}"
         ), {"accounts": ids}) or 0
     failed = (await db.execute(select(MailOutbox).where(MailOutbox.user_id == user.id, MailOutbox.status == "failed").order_by(MailOutbox.created_at.desc()).limit(10))).scalars().all() if ids else []
+    # Not gone yet: held back for undo, going now, or being tried again. Sent shows these.
+    going = (await db.execute(select(MailOutbox).where(MailOutbox.user_id == user.id, MailOutbox.status.in_(("waiting", "sending"))).order_by(MailOutbox.created_at.desc()).limit(10))).scalars().all() if ids else []
     return {
         "accounts": [_account_out(a) for a in accounts],
         "labels": await _labels_out(db, user, ids),
         "sorting": sorting,
         "needs_reply": waiting_on_you,
         "failed": [{"id": str(item.id), "subject": _subject_of(item), "error": item.error} for item in failed],
+        "outgoing": [
+            {
+                "id": str(item.id), "subject": _subject_of(item), "to": [str(r) for r in (item.recipients or [])][:3], "status": item.status,
+                "send_at": item.send_at.isoformat(), "error": item.error if item.attempts else "",
+                # The same test undo_send makes: held back, and not tried yet.
+                "can_undo": item.status == "waiting" and not item.attempts,
+            }
+            for item in going
+        ],
         "folders": [
             {"id": str(f.id), "account_id": str(f.account_id), "name": f.name, "role": f.role, "unread": unread.get(f.id, 0)}
             for f in folders if f.role not in imap.SKIP_ROLES
@@ -700,7 +718,7 @@ class SortingBody(BaseModel):
 
 def _settings_out(settings: dict[str, Any] | None) -> dict[str, Any]:
     layout = (settings or {}).get("mail_layout")
-    return {"sorting": (settings or {}).get("mail_triage"), "layout": layout if layout in LAYOUTS else "split"}
+    return {"sorting": (settings or {}).get("mail_triage"), "layout": layout if layout in LAYOUTS else "split", "undo_seconds": _undo_seconds(settings)}
 
 
 @router.get("/settings")
@@ -732,6 +750,20 @@ async def set_layout(body: LayoutBody, db: AsyncSession = Depends(get_db), user:
     """How the list is laid out on a computer: beside the open email, or the full width."""
     settings = dict(user.settings or {})
     settings["mail_layout"] = body.layout
+    user.settings = settings
+    await db.commit()
+    return _settings_out(settings)
+
+
+class UndoBody(BaseModel):
+    seconds: Literal[5, 10, 20, 30]
+
+
+@router.put("/settings/undo")
+async def set_undo(body: UndoBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """How long a sent email is held back, so you can change your mind."""
+    settings = dict(user.settings or {})
+    settings["mail_undo_seconds"] = body.seconds
     user.settings = settings
     await db.commit()
     return _settings_out(settings)
@@ -1311,9 +1343,10 @@ async def send(body: SendBody, db: AsyncSession = Depends(get_db), user: User = 
     if reply_to is not None:
         # You've replied: it isn't waiting on you any more.
         await db.execute(update(MailMessage).where(MailMessage.account_id == account.id, MailMessage.thread_key == reply_to.thread_key).values(needs_reply=False))
-    item = apps.queue(db, account, user, message, recipients, datetime.now(timezone.utc) + timedelta(seconds=UNDO_SEND_S))
+    hold = _undo_seconds(user.settings)
+    item = apps.queue(db, account, user, message, recipients, datetime.now(timezone.utc) + timedelta(seconds=hold))
     await db.commit()
-    return {"id": str(item.id), "undo_seconds": UNDO_SEND_S}
+    return {"id": str(item.id), "undo_seconds": hold}
 
 
 @router.delete("/send/{item_id}")

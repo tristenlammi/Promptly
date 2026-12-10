@@ -198,13 +198,20 @@ export function EditMailboxSheet({ account, onClose }: { account: MailAccount; o
   return (
     <Sheet title={account.email} onClose={onClose}>
       {account.status === "error" && account.status_detail && <p className="rounded-lg bg-[var(--danger)]/10 p-2.5 text-xs text-[var(--text)]">{account.status_detail}</p>}
+      {account.status === "error" && (
+        <>
+          {/* First, when the mailbox has stopped letting us in: it's what you came here for. */}
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="New password" aria-label="New password" autoComplete="new-password" className={FIELD} />
+          {/gmail|googlemail/i.test(account.email) && <p className="px-1 text-xs text-[var(--text-muted)]">Google wants an app password here, not your usual one. Changing your security settings at Google removes the old ones: make a new one at myaccount.google.com/apppasswords and paste it in.</p>}
+        </>
+      )}
       <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Your name, as people will see it" aria-label="Your name" className={FIELD} />
       <div className="flex gap-2" role="radiogroup" aria-label="Colour">
         {COLOURS.map((c) => <button key={c} type="button" role="radio" aria-checked={colour === c} aria-label={c} onClick={() => setColour(c)} style={{ backgroundColor: c }} className={`h-7 w-7 rounded-full ${colour === c ? "ring-2 ring-[var(--text)] ring-offset-2 ring-offset-[var(--surface)]" : ""}`} />)}
       </div>
       <textarea value={signature} onChange={(e) => setSignature(e.target.value)} rows={3} maxLength={10_000} placeholder="Signature" aria-label="Signature" className={`${FIELD} promptly-scroll resize-none`} />
       <label className="flex items-center gap-3 px-1 text-sm text-[var(--text)]"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />Notify me about new email here</label>
-      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="New password, if it's changed" aria-label="New password" autoComplete="new-password" className={FIELD} />
+      {account.status !== "error" && <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="New password, if it's changed" aria-label="New password" autoComplete="new-password" className={FIELD} />}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="h-10 rounded-xl px-4 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)]">Cancel</button>
         <button type="button" onClick={() => save.mutate()} disabled={save.isPending} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">{save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Save</button>
@@ -280,6 +287,11 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
       toast.error(apiErrorMessage(e, "Couldn't change the layout."));
     },
   });
+  const hold = useMutation({
+    mutationFn: (seconds: number) => mailApi.setUndo(seconds),
+    onSuccess: (next) => qc.setQueryData<MailSettings>(["mail-settings"], (old) => ({ ...(old ?? next), undo_seconds: next.undo_seconds })),
+    onError: (e) => toast.error(apiErrorMessage(e, "Couldn't change that.")),
+  });
   const on = Boolean(data?.sorting);
   const layout = data?.layout ?? "split";
   return (
@@ -305,6 +317,16 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
           </>
         )}
       </div>
+      <hr className="border-[var(--border)]" />
+      <label className="flex items-center gap-3 px-1 text-sm text-[var(--text)]">
+        <span className="min-w-0 flex-1">
+          Undo send
+          <span className="mt-1 block text-xs text-[var(--text-muted)]">How long an email waits before it goes. Until then you can take it back, from the notice or from Sent.</span>
+        </span>
+        <select value={data?.undo_seconds ?? 10} disabled={!data || hold.isPending} onChange={(e) => hold.mutate(Number(e.target.value))} aria-label="Undo send time" className="h-10 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-sm text-[var(--text)] md:h-8">
+          {[5, 10, 20, 30].map((s) => <option key={s} value={s}>{s} seconds</option>)}
+        </select>
+      </label>
       <hr className="border-[var(--border)]" />
       <label className="flex items-start gap-3 px-1 text-sm text-[var(--text)]">
         <input type="checkbox" checked={on} disabled={change.isPending || (!on && !selected)} onChange={(e) => change.mutate(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />

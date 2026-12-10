@@ -576,6 +576,23 @@ async def _file_in_sent(client, account: MailAccount, allow_private: bool, sent:
         return False
 
 
+def _why_not_sent(e: Exception) -> str:
+    """Why sending failed, in words for the person who wrote it. From the kind of
+    failure and the server's reply number only: its words can name people."""
+    kind, code = type(e).__name__, getattr(e, "code", None)
+    if kind == "SMTPAuthenticationError" or code in (534, 535):
+        return "Your mail server refused the password. Check the account in Mail settings."
+    if kind == "SMTPRecipientsRefused" or code in (550, 551, 553):
+        return "Your mail server refused an address it was for."
+    if code in (552, 554) or kind == "SMTPDataError":
+        return "Your mail server refused the message. It may be too big, or look like spam to it."
+    if kind in ("SMTPConnectError", "SMTPConnectTimeoutError", "SMTPTimeoutError", "TimeoutError", "ConnectionRefusedError", "gaierror", "OSError"):
+        return "Couldn't reach your mail server to send it."
+    if kind == "SMTPServerDisconnected":
+        return "Your mail server closed the connection before taking the message. It may be too big for it, or the sending port or security setting may be wrong."
+    return ""
+
+
 async def _send_due(client, account: MailAccount, allow_private: bool) -> bool:
     """Sends what's due. True if anything went, so Sent can be looked at straight away."""
     now = datetime.now(timezone.utc)
@@ -594,10 +611,12 @@ async def _send_due(client, account: MailAccount, allow_private: bool) -> bool:
                 await _smtp_send(account, raw, list(item.recipients))
             except Exception as e:  # noqa: BLE001 — shown on the message; retried a few times
                 item.attempts += 1
-                item.error = "Couldn't send this. It'll be tried again." if item.attempts < MAX_SEND_ATTEMPTS else "Couldn't send this message."
+                why = _why_not_sent(e)
+                item.error = (f"{why} It'll be tried again." if why else "Couldn't send this. It'll be tried again.") if item.attempts < MAX_SEND_ATTEMPTS else f"Couldn't send this message. {why}".strip()
                 item.status = "failed" if item.attempts >= MAX_SEND_ATTEMPTS else "waiting"
                 item.send_at = now + timedelta(seconds=30 * item.attempts)
-                logger.warning("Sending failed: %s", type(e).__name__)
+                # The reply number and the size say which it was, and neither names anyone.
+                logger.warning("Sending failed: %s (reply %s, %d KB, port %s %s)", type(e).__name__, getattr(e, "code", "-"), len(raw) // 1024, account.smtp_port, account.smtp_security)
                 await db.commit()
                 continue
             # Its copy goes in first, so the conversation never shows it as neither

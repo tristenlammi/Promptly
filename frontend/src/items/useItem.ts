@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -99,6 +100,10 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     setStatusState(s);
   }, []);
   const alive = useRef(true);
+  // Today and the reminder card in the corner are built from these files (tasks, health,
+  // and so on): once a change is saved, they look again rather than wait for their timer.
+  const qc = useQueryClient();
+  const tellToday = useCallback(() => void qc.invalidateQueries({ queryKey: ["today"] }), [qc]);
   const [connected, setConnected] = useState(!doc.offline);
 
   // ---- the device copy: outbox (unsaved changes) + last confirmed state
@@ -187,6 +192,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       retry.current = 0;
       setConnected(true);
       cacheConfirmed();
+      if (ops.length && !pending.current.length) tellToday();
       if (alive.current) setStatus(pending.current.length ? "saving" : "saved");
     } catch (e) {
       if (axios.isAxiosError(e) && e.response?.status === 409 && e.response.data?.data) {
@@ -224,7 +230,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       const wait = retry.current ? Math.min(30_000, 1000 * 2 ** retry.current) : 0;
       timer.current = window.setTimeout(() => void flush(), wait);
     }
-  }, [cacheConfirmed, canEdit, fileId, persistOutbox, recompute, setStatus]);
+  }, [cacheConfirmed, canEdit, fileId, persistOutbox, recompute, setStatus, tellToday]);
 
   const schedule = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
@@ -292,9 +298,10 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       confirmed.current = { data: res.data, revision: res.revision };
       recompute();
       cacheConfirmed();
+      tellToday();
       return { summary: res.summary, result: res.result as R };
     },
-    [cacheConfirmed, fileId, flush, recompute],
+    [cacheConfirmed, fileId, flush, recompute, tellToday],
   );
 
   // Unsaved changes from an earlier visit (the app was closed offline):
