@@ -1327,6 +1327,14 @@ html.dark .promptly-doc mark {
   content-visibility: auto;
   contain-intrinsic-size: auto 160px;
 }
+/* That setting also clips whatever sticks out of the message, so a message
+   being used, or with a menu open, goes without it: the "..." menu, the
+   model menu and the stats pop-up all hang below its edge. */
+.promptly-message:hover,
+.promptly-message:focus-within,
+.promptly-message:has([role="menu"]) {
+  content-visibility: visible;
+}
 
 /* Controls revealed on hover (row ⋯ menus, selection checkboxes) are always
    visible where there's no hover — phones and tablets (R-210). */

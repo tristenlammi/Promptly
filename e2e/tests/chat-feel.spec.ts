@@ -40,6 +40,33 @@ test.describe("chat feel", () => {
     await expect(page.getByText("Edit & resend")).toBeVisible();
   });
 
+  test("a message's menu isn't cut off at the message's edge", async ({ alice: page }) => {
+    await newChat(page);
+    await say(page, "first question");
+    await say(page, "second question");
+
+    const message = userMsgs(page).first();
+    await message.getByRole("button", { name: "More actions" }).click();
+    const menu = message.getByRole("menu");
+    await expect(menu).toBeVisible();
+    // Off the message, as when reaching for the menu from elsewhere.
+    await page.mouse.move(0, 0);
+    // What's really on top at each item: clipped items aren't there to hit.
+    const reachable = await menu.getByRole("menuitem").evaluateAll((items) =>
+      items.map((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 3));
+      }),
+    );
+    expect(reachable.length).toBeGreaterThan(1);
+    expect(reachable).not.toContain(false);
+    const ends = await menu.evaluate((el) => [
+      el.getBoundingClientRect().bottom,
+      el.closest(".promptly-message")!.getBoundingClientRect().bottom,
+    ]);
+    expect(ends[0]).toBeGreaterThan(ends[1]); // it does hang past the edge
+  });
+
   test("a question left without an answer can be sent again", async ({ alice: page }) => {
     await newChat(page);
     await say(page, "will this get answered?");
