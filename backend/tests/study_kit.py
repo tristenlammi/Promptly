@@ -185,6 +185,8 @@ def install(monkeypatch: Any, model: FakeModel | None = None) -> FakeModel:
     monkeypatch.setattr(ai, "resolve", resolve)
     monkeypatch.setattr(ai, "raw_call", model)
     monkeypatch.setattr(service, "start_build", lambda subject_id: None)
+    # Nothing is written ahead by itself either: ``service.prepare_ahead(session_id, user_id)``.
+    monkeypatch.setattr(service, "start_ahead", lambda session_id, user_id: None)
     monkeypatch.setattr(sources, "search", no_web)
     return model
 

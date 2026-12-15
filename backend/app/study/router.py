@@ -125,7 +125,15 @@ def step_view(st: StudyStep) -> dict[str, Any]:
         # A code task whose own answer failed its checks: answered, counted for nothing.
         "void": answered and st.kind != "explain" and not st.grade,
         "created_at": _iso(st.created_at), "answered_at": _iso(st.answered_at),
+        # Being marked, or couldn't be: the answer is kept, and shown as sent.
+        "marking": None,
+        # Marked, and the learner hasn't gone on from the result yet.
+        "unseen": answered and (st.marking or {}).get("state") == "done" and not st.marking.get("seen"),
     }
+    if st.marking and st.marking["state"] != "done" and st.status != "skipped":
+        out["marking"] = {"state": st.marking["state"], "message": st.marking.get("error")}
+        if not answered:
+            out["answer"], out["confidence"] = st.marking.get("answer"), st.marking.get("confidence")
     if st.kind == "teach_student":
         said = sum(1 for t in st.turns if t["role"] == "learner")
         over = said >= st.payload["public"]["max_turns"] or any(t.get("resolved") for t in st.turns)
@@ -555,17 +563,24 @@ async def get_session(session_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/sessions/{session_id:uuid}/next")
 async def next_step(
-    session_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    session_id: uuid.UUID, request: Request, poll: bool = False, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
     """The step to show now. The same step again until it is answered. When
-    the session is over: ``{"done": true}`` with the session's summary."""
+    the session is over: ``{"done": true}`` with the session's summary. With
+    ``poll``, ``{"preparing": true}`` after a while if it is still being
+    written: ask again. (A page from before that existed waits it out.)"""
     await _quotas(request, user, db)
     try:
         se, s = await service.get_session(db, user, session_id)
-        st = await service.next_step(db, user, se, s)
+        st = await service.next_step(db, user, se, s, wait=service.POLL_WAIT if poll else None)
     except service.StudyError as e:
         raise _http(e) from e
     await db.refresh(se)
+    preparing = st is service.PREPARING
+    if preparing:
+        st = None
+    elif st is not None and not st.marking and (st.kind == "explain" or se.kind == "review"):
+        service.start_ahead(se.id, user.id)  # what follows is already settled
     concept = None
     of = s
     if st is not None:
@@ -574,7 +589,7 @@ async def next_step(
         by_id = {str(c.id): c for c in await service.concepts_of(db, st.subject_id)}
         concept = concept_view(by_id[str(st.concept_id)], by_id)
     return {
-        "done": st is None, "step": step_view(st) if st else None, "concept": concept, "session": session_view(se),
+        "done": st is None and not preparing, "preparing": preparing, "step": step_view(st) if st else None, "concept": concept, "session": session_view(se),
         "subject_status": s.status, "subject": {"id": str(of.id), "title": of.title},
     }
 
@@ -596,13 +611,30 @@ async def end_session(session_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/steps/{step_id:uuid}/answer")
 async def answer(
-    step_id: uuid.UUID, body: AnswerIn, request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    step_id: uuid.UUID, body: AnswerIn, request: Request, poll: bool = False, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
+    """Save an answer and mark it. With ``poll``, the step comes back still
+    ``marking`` if that takes a while: ``GET …/marking`` has the rest."""
     await _quotas(request, user, db)
     try:
-        out = await service.answer_step(db, user, step_id, body.answer, body.confidence)
+        out = await service.submit_answer(db, user, step_id, body.answer, body.confidence, wait=service.POLL_WAIT if poll else None)
     except service.StudyError as e:
         raise _http(e) from e
+    return await _answer_view(db, out)
+
+
+@router.get("/steps/{step_id:uuid}/marking")
+async def get_marking(step_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """How an answer was marked, in the shape ``answer`` gives. Waits a while
+    if it still is being; an error if it couldn't be."""
+    try:
+        out = await service.marking_result(db, user, step_id, wait=service.POLL_WAIT)
+    except service.StudyError as e:
+        raise _http(e) from e
+    return await _answer_view(db, out)
+
+
+async def _answer_view(db: AsyncSession, out: dict[str, Any]) -> dict[str, Any]:
     st: StudyStep = out["step"]
     by_id = {str(c.id): c for c in await service.concepts_of(db, st.subject_id)}
     s = await db.get(StudySubject, st.subject_id)

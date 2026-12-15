@@ -5,14 +5,33 @@ writes rows and asks the model for the pieces.
 
 The session's connection is given back (``commit``) before every model
 call, so a slow model never holds one.
+
+Marking and writing the next step don't belong to the request that asked for
+them:
+
+* **Marking.** An answer is saved on its step (``StudyStep.marking``) and
+  marked by a background job (:func:`submit_answer`). The browser asks for the
+  result in short requests, so a slow model, a dropped connection, a proxy's
+  time limit or a restart (:func:`resume_marking`) can't lose it.
+* **The next step.** It is written by a background task too, started early when
+  what comes next is already settled: once an answer is marked, while an
+  explanation is being read, and during a review (:func:`start_ahead`). What
+  was written ahead is only used if the engine, asked again at the time, wants
+  exactly that (:attr:`Wanted.key`).
+
+Both live in this process's memory while they run, which the single uvicorn
+worker guarantees (see OVERVIEW.md); losing them costs a wait, never an answer.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -478,9 +497,41 @@ async def start_lesson(
     return se
 
 
-async def next_step(db: AsyncSession, user: User, se: StudySession, subject: StudySubject) -> StudyStep | None:
+#: What ``next_step`` returns while the step is still being written.
+PREPARING: Any = object()
+#: How long one request from the browser waits before it is told "not yet".
+POLL_WAIT = 20.0
+
+
+@dataclass
+class Wanted:
+    """The step the engine wants next, before the model has written it."""
+
+    subject_id: uuid.UUID
+    concept_id: uuid.UUID
+    kind: str
+    role: str
+    task: str
+    system: str
+    prompt: str
+    check: Callable[[Any], dict[str, Any]]
+    #: The session's plan once this step exists (kept only then).
+    plan: dict[str, Any]
+    #: Laid over the payload's public part, and over the payload itself.
+    public: dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def key(self) -> str:
+        return hashlib.sha256("\x00".join((self.role, self.kind, str(self.concept_id), self.system, self.prompt)).encode()).hexdigest()
+
+
+async def next_step(
+    db: AsyncSession, user: User, se: StudySession, subject: StudySubject, *, wait: float | None = None
+) -> StudyStep | None:
     """The step to show now: the one waiting, or a new one. ``None`` when the
-    session is over (it has then been ended, with its summary)."""
+    session is over (it has then been ended, with its summary). With ``wait``
+    (seconds), :data:`PREPARING` when it isn't written by then: ask again."""
     if se.status != "active":
         return None
     waiting = await _pending(db, se.id)
@@ -488,9 +539,74 @@ async def next_step(db: AsyncSession, user: User, se: StudySession, subject: Stu
         return waiting
     if se.kind == "placement":
         return await _placement_next(db, se, subject)
-    if se.kind == "review":
-        return await _review_next(db, user, se)
+    last = await _last_answered(db, se.id)
+    if last is not None and _is_marking(last):
+        # Graded, but what it means for the course is still being worked out.
+        job = _mark_job(last.id, user.id)
+        await db.commit()
+        done, _ = await asyncio.wait({job}, timeout=wait)
+        if not done:
+            return PREPARING
+        await db.refresh(last)
+        await db.refresh(se)
+        if se.status != "active":
+            return None
+    if last is not None and (last.marking or {}).get("state") == "done" and not last.marking.get("seen"):
+        # Asking for the next step is moving on from this one's result.
+        last.marking = {**last.marking, "seen": True}
 
+    wanted, plan = await _wanted(db, user, se, subject)
+    if wanted is None:
+        se.plan = plan
+        await _end(db, se, subject if se.kind == "lesson" else await db.get(StudySubject, se.subject_id))
+        return None
+    se_id = se.id
+    await db.commit()
+    writing = _write(se_id, user.id, wanted)
+    writing.asked = True
+    done, _ = await asyncio.wait({writing.task}, timeout=wait)
+    if not done:
+        return PREPARING
+    if writing.task.cancelled():  # the lesson ended, or moved on, in another tab
+        await db.refresh(se)
+        return await next_step(db, user, se, subject, wait=wait)
+    if _ahead.get(se_id) is writing:
+        del _ahead[se_id]
+    payload = writing.task.result()
+    if isinstance(payload, StudyError):
+        raise payload
+    # Someone else (a second tab) may have made the step, or ended the lesson, while we waited.
+    se = (
+        await db.execute(select(StudySession).where(StudySession.id == se_id).with_for_update().execution_options(populate_existing=True))
+    ).scalar_one()
+    waiting = await _pending(db, se_id)
+    if waiting is not None or se.status != "active":
+        await db.commit()
+        return waiting if se.status == "active" else None
+    n = (await db.execute(select(func.count(StudyStep.id)).where(StudyStep.session_id == se_id))).scalar_one()
+    st = StudyStep(
+        session_id=se_id, subject_id=wanted.subject_id, concept_id=wanted.concept_id, position=n, kind=wanted.kind, role=wanted.role, payload=payload,
+    )
+    se.plan = wanted.plan
+    db.add(st)
+    await db.commit()
+    await db.refresh(st)
+    return st
+
+
+async def _last_answered(db: AsyncSession, session_id: uuid.UUID) -> StudyStep | None:
+    return (
+        await db.execute(
+            select(StudyStep).where(StudyStep.session_id == session_id, StudyStep.status == "answered").order_by(StudyStep.position.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def _wanted(db: AsyncSession, user: User, se: StudySession, subject: StudySubject) -> tuple[Wanted | None, dict[str, Any]]:
+    """What comes next in a lesson or a review, and the session's plan as it
+    then stands. ``None``: nothing does, the sitting is over. Reads only."""
+    if se.kind == "review":
+        return await _review_wanted(db, user, se), dict(se.plan)
     concepts = await concepts_of(db, subject.id)
     states = [_state(c) for c in concepts]
     by_id = {str(c.id): c for c in concepts}
@@ -504,12 +620,11 @@ async def next_step(db: AsyncSession, user: User, se: StudySession, subject: Stu
         role = "test_out"
         plan["test_out"] = None
     if target is None and answered >= rules.SESSION_STEPS:
-        await _end(db, se, subject)
-        return None
+        return None, plan
     if target is None:
         cap = await _capstone_due(db, subject, concepts, plan)
         if cap is not None:
-            return await _capstone_step(db, user, se, subject, concepts, cap)
+            return await _capstone_wanted(db, subject, cap, plan), plan
     if target is None:
         target = rules.recall_due(plan.get("graded", 0), plan.get("since_recall", 0), states, plan.get("focus"))
         if target is not None:
@@ -523,9 +638,7 @@ async def next_step(db: AsyncSession, user: User, se: StudySession, subject: Stu
             plan["parked"], plan["focus"] = parked, None
             target = rules.pick_concept(states, focus=None, parked=parked)
         if target is None:
-            se.plan = plan
-            await _end(db, se, subject)
-            return None
+            return None, plan
 
     concept = by_id[target.id]
     history = await _concept_history(db, concept.id)
@@ -537,33 +650,135 @@ async def next_step(db: AsyncSession, user: User, se: StudySession, subject: Stu
     else:
         kind, angle = rules.choose_kind(target, hist)
 
-    teacher = await _teacher(db, user)
     srcs = await sources_of(db, subject.id)
     misc = list((await db.execute(select(StudyMisconception).where(StudyMisconception.concept_id == concept.id, StudyMisconception.resolved.is_(False)))).scalars())
-    prompt = _step_prompt(subject, concept, by_id, kind, angle, role, history, misc, srcs)
-    system = ai.system_for(subject.level)
-    valid = {s.n for s in srcs}
-    se_id, concept_id, subject_id = se.id, concept.id, subject.id
-    tool, lang = concept.tool or "", subject.code_lang or ""
-    se.plan = plan
-    await db.commit()
-
-    payload = await _ask(
-        teacher, f"step:{kind}", system=system, prompt=prompt, max_tokens=2600,
+    valid, tool, lang = {s.n for s in srcs}, concept.tool or "", subject.code_lang or ""
+    return Wanted(
+        subject_id=subject.id, concept_id=concept.id, kind=kind, role=role, task=f"step:{kind}", system=ai.system_for(subject.level),
+        prompt=_step_prompt(subject, concept, by_id, kind, angle, role, history, misc, srcs),
         check=lambda r: steps.build(kind, r, valid_sources=valid, tool=tool, lang=lang),
-    )
-    if kind == "explain":
-        payload["public"]["angle"] = angle
-    # Someone else (a second tab) may have made the step while we waited.
-    waiting = await _pending(db, se_id)
-    if waiting is not None:
-        return waiting
-    n = (await db.execute(select(func.count(StudyStep.id)).where(StudyStep.session_id == se_id))).scalar_one()
-    st = StudyStep(session_id=se_id, subject_id=subject_id, concept_id=concept_id, position=n, kind=kind, role=role, payload=payload)
-    db.add(st)
-    await db.commit()
-    await db.refresh(st)
-    return st
+        plan=plan, public={"angle": angle} if kind == "explain" else {},
+    ), plan
+
+
+# ------------------------------------------------- writing steps, and ahead
+
+
+@dataclass
+class _Writing:
+    key: str
+    task: asyncio.Task[Any]
+    at: datetime
+    #: A learner has waited for it, so if it failed they should be told.
+    asked: bool = False
+
+
+#: Session id -> the step being written, or written and not shown yet.
+_ahead: dict[uuid.UUID, _Writing] = {}
+AHEAD_KEPT = timedelta(hours=2)
+
+
+def _write(session_id: uuid.UUID, user_id: uuid.UUID, wanted: Wanted) -> _Writing:
+    """The step ``wanted`` for this session, being written (or already)."""
+    from app.background import spawn
+
+    now = _now()
+    for sid in [k for k, w in _ahead.items() if w.task.done() and now - w.at > AHEAD_KEPT]:
+        del _ahead[sid]
+    key = wanted.key
+    old = _ahead.get(session_id)
+    if old is not None:
+        gone = old.task.done() and old.task.cancelled()
+        failed = old.task.done() and not gone and isinstance(old.task.result(), StudyError)
+        # A failure nobody waited for isn't news: it is simply tried again.
+        if old.key == key and not gone and (not failed or old.asked):
+            return old
+        old.task.cancel()
+    new = _Writing(key=key, task=spawn(_written(user_id, wanted), name=f"study-step-{session_id}"), at=now)
+    _ahead[session_id] = new
+    return new
+
+
+async def _written(user_id: uuid.UUID, wanted: Wanted) -> dict[str, Any] | StudyError:
+    """The payload, or why there isn't one (returned: nobody may be waiting)."""
+    from app.database import SessionLocal
+
+    try:
+        async with SessionLocal() as db:
+            teacher = await _teacher(db, await db.get(User, user_id))
+        payload = await _ask(teacher, wanted.task, system=wanted.system, prompt=wanted.prompt, max_tokens=2600, check=wanted.check)
+    except StudyError as e:
+        return e
+    except Exception:  # noqa: BLE001 — the learner must hear something
+        logger.exception("study: writing a step failed")
+        return StudyError("model_failed", "The teacher couldn't write the next step. Try again.", MODEL_FAILED)
+    payload["public"].update(wanted.public)
+    return {**payload, **wanted.extra}
+
+
+def _drop_ahead(session_id: uuid.UUID) -> None:
+    w = _ahead.pop(session_id, None)
+    if w is not None:
+        w.task.cancel()
+
+
+def start_ahead(session_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Write the next step now, if it is settled (tests replace this)."""
+    from app.background import spawn
+
+    spawn(prepare_ahead(session_id, user_id), name=f"study-ahead-{session_id}")
+
+
+async def prepare_ahead(session_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Start writing what comes after the step on screen, when that doesn't
+    hang on how it is answered: nothing is waiting, or it is an explanation
+    (only ever followed by one thing), or this is a review (a set list)."""
+    from app.database import SessionLocal
+
+    try:
+        async with SessionLocal() as db:
+            user = await db.get(User, user_id)
+            if user is None:
+                return
+            se, subject = await get_session(db, user, session_id)
+            if se.status != "active" or se.kind == "placement":
+                return
+            st = await _pending(db, se.id)
+            if st is not None and se.kind == "lesson":
+                if st.kind != "explain":
+                    return
+                await _as_if_read(db, st, se)
+            wanted, _plan = await _wanted(db, user, se, subject)
+            await db.rollback()  # nothing has happened yet: this was only a look ahead
+        if wanted is not None:
+            _write(session_id, user_id, wanted)
+    except StudyError:
+        return  # gone, or in the trash
+    except Exception:  # noqa: BLE001 — only costs the learner a wait
+        logger.warning("study: couldn't prepare the next step", exc_info=True)
+
+
+def _count_step(st: StudyStep, concept: StudyConcept, plan: dict[str, Any]) -> None:
+    """What every answered step adds to its concept and the plan's counts."""
+    concept.steps_done += 1
+    concept.last_seen_at = _now()
+    if st.role != "recall":
+        per = dict(plan.get("per_concept") or {})
+        per[str(concept.id)] = int(per.get(str(concept.id), 0)) + 1
+        plan["per_concept"] = per
+
+
+async def _as_if_read(db: AsyncSession, st: StudyStep, se: StudySession) -> None:
+    """The rows as "Got it" on this explanation will leave them. The caller rolls back."""
+    concept = await db.get(StudyConcept, st.concept_id)
+    state = rules.apply_evidence(_state(concept), rules.Evidence(kind="explain", outcome="correct"))
+    concept.mastery, concept.state = state.mastery, state.state
+    plan = dict(se.plan)
+    _count_step(st, concept, plan)
+    if not state.done:
+        plan["focus"] = str(concept.id)
+    se.plan, st.status = plan, "answered"
+    await db.flush()
 
 
 def _step_gist(st: StudyStep) -> str:
@@ -648,19 +863,161 @@ def _step_prompt(
 # ------------------------------------------------------------------- answer
 
 
-async def answer_step(db: AsyncSession, user: User, step_id: uuid.UUID, answer: Any, confidence: int | None) -> dict[str, Any]:
-    """Take an answer: grade it, move mastery, change the course if it calls
-    for it. Returns ``{"step": StudyStep, "changes": [...]}``."""
-    st, subject = await get_step(db, user, step_id, lock=True)
-    if st.status != "pending":
-        raise StudyError("answered", "That step has already been answered.", 409)
+def _checked(st: StudyStep, answer: Any) -> dict[str, Any]:
     try:
         clean = steps.check_answer(st.kind, st.payload, answer)
     except steps.AnswerInvalid as e:
         raise StudyError("bad_answer", str(e), 422) from e
     if st.kind == "teach_student" and not any(t["role"] == "learner" for t in st.turns):
         raise StudyError("bad_answer", "Say something to the student first.", 422)
+    return clean
 
+
+def _is_marking(st: StudyStep) -> bool:
+    return (st.marking or {}).get("state") == "marking"
+
+
+def _not_while_marking(st: StudyStep) -> None:
+    if _is_marking(st):
+        raise StudyError("marking", "Your answer is being marked.", 409)
+
+
+async def submit_answer(
+    db: AsyncSession, user: User, step_id: uuid.UUID, answer: Any, confidence: int | None, *, wait: float | None = None
+) -> dict[str, Any]:
+    """Save an answer, then have it marked in the background. Returns what
+    :func:`marking_result` does. Sending it again while it is being marked
+    changes nothing: the first one counts."""
+    st, _ = await get_step(db, user, step_id, lock=True)
+    if st.status != "pending":
+        raise StudyError("answered", "That step has already been answered.", 409)
+    if not _is_marking(st):
+        clean = _checked(st, answer)
+        if st.kind == "explain" or st.role == "placement":
+            return await answer_step(db, user, step_id, answer, confidence)  # nothing to ask the model
+        st.marking = {"state": "marking", "answer": clean, "confidence": confidence, "at": _now().isoformat()}
+    await db.commit()
+    return await marking_result(db, user, step_id, wait=wait)
+
+
+async def marking_result(db: AsyncSession, user: User, step_id: uuid.UUID, *, wait: float | None = None) -> dict[str, Any]:
+    """``{"step", "changes"}`` for a step that was answered, waiting up to
+    ``wait`` seconds if it is still being marked (the step then still says
+    so). Raises what went wrong if it couldn't be marked."""
+    st, _ = await get_step(db, user, step_id)
+    if _is_marking(st):
+        job = _mark_job(step_id, user.id)
+        await db.commit()
+        await asyncio.wait({job}, timeout=wait)
+        await db.refresh(st)
+    m = st.marking or {}
+    if m.get("state") == "failed" and st.status == "pending":
+        raise StudyError(m.get("code") or "model_failed", m.get("error") or "Your answer couldn't be marked. Try again.", int(m.get("status") or MODEL_FAILED))
+    return {"step": st, "changes": list(m.get("changes") or []) if m.get("state") == "done" else []}
+
+
+#: Step id -> its answer being marked.
+_marking_jobs: dict[uuid.UUID, asyncio.Task[Any]] = {}
+
+
+def _mark_job(step_id: uuid.UUID, user_id: uuid.UUID) -> asyncio.Task[Any]:
+    """The job marking this step's saved answer: the one running, or (the
+    server restarted since) a new one."""
+    from app.background import spawn
+
+    job = _marking_jobs.get(step_id)
+    if job is None or job.done():
+        job = spawn(_mark_saved(step_id, user_id), name=f"study-mark-{step_id}")
+        _marking_jobs[step_id] = job
+        job.add_done_callback(lambda t: _marking_jobs.pop(step_id, None) if _marking_jobs.get(step_id) is t else None)
+    return job
+
+
+async def _mark_saved(step_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        user = await db.get(User, user_id)
+        if user is None:
+            return
+        try:
+            st, subject = await get_step(db, user, step_id, lock=True)
+            if not _is_marking(st):
+                return
+            if st.status == "pending":
+                await _mark(db, user, st, subject, st.marking["answer"], st.marking.get("confidence"))
+            else:  # graded, and stopped before the rest: what it did so far stands
+                await _mark_stopped(db, step_id, None)
+        except StudyError as e:
+            await db.rollback()
+            if e.code == "not_found":
+                return  # in the trash: marked when it comes back and is opened
+            await _mark_stopped(db, step_id, e)
+        except Exception:  # noqa: BLE001 — the answer must not be left saying "being marked"
+            logger.exception("study: marking an answer failed")
+            await db.rollback()
+            await _mark_stopped(db, step_id, StudyError("model_failed", "Something went wrong while marking that. Try again.", MODEL_FAILED))
+        st = await db.get(StudyStep, step_id, populate_existing=True)
+        if st is None:
+            return
+        se = await db.get(StudySession, st.session_id, populate_existing=True)
+        session_id, active, answered = se.id, se.status == "active", st.status == "answered"
+        if answered and not active:
+            # The lesson was finished while this was being marked: count it in.
+            se.summary = await _summary(db, se, await db.get(StudySubject, se.subject_id))
+        await db.commit()
+    if answered and active:
+        start_ahead(session_id, user_id)
+
+
+async def _mark_stopped(db: AsyncSession, step_id: uuid.UUID, e: StudyError | None) -> None:
+    """Marking ended early: say so on the step, with the answer kept."""
+    q = select(StudyStep).where(StudyStep.id == step_id).with_for_update().execution_options(populate_existing=True)
+    st = (await db.execute(q)).scalar_one_or_none()
+    if st is not None and _is_marking(st):
+        if st.status == "answered":
+            st.marking = {"state": "done", "changes": st.marking.get("changes") or [], "seen": False}
+        elif e is not None:
+            st.marking = {**st.marking, "state": "failed", "code": e.code, "error": e.message, "status": e.status}
+            se = await db.get(StudySession, st.session_id, populate_existing=True)
+            if se.status != "active":
+                st.status = "skipped"
+    await db.commit()
+
+
+async def resume_marking() -> int:
+    """At startup: carry on marking what was being marked when the server
+    stopped, one at a time. Returns how many."""
+    from app.database import SessionLocal
+
+    async with SessionLocal() as db:
+        rows = (
+            await db.execute(
+                select(StudyStep.id, StudySubject.user_id)
+                .join(StudySubject, StudySubject.id == StudyStep.subject_id)
+                .where(StudyStep.marking["state"].astext == "marking", StudySubject.trashed_at.is_(None))
+                .order_by(StudyStep.created_at)
+            )
+        ).all()
+    for step_id, user_id in rows:
+        await asyncio.wait({_mark_job(step_id, user_id)})
+    return len(rows)
+
+
+async def answer_step(db: AsyncSession, user: User, step_id: uuid.UUID, answer: Any, confidence: int | None) -> dict[str, Any]:
+    """Take an answer and mark it here and now: grade it, move mastery, change
+    the course if it calls for it. Returns ``{"step": StudyStep, "changes": [...]}``."""
+    st, subject = await get_step(db, user, step_id, lock=True)
+    if st.status != "pending":
+        raise StudyError("answered", "That step has already been answered.", 409)
+    return await _mark(db, user, st, subject, _checked(st, answer), confidence)
+
+
+async def _mark(
+    db: AsyncSession, user: User, st: StudyStep, subject: StudySubject, clean: dict[str, Any], confidence: int | None
+) -> dict[str, Any]:
+    """The marking itself. ``st`` is locked, and pending."""
+    step_id = st.id
     if st.kind == "explain" or (st.kind == "write_code" and clean.get("faulty")):
         # A code task whose own answer fails its checks proves nothing about
         # the learner: it counts for nothing and the lesson moves on.
@@ -709,10 +1066,8 @@ async def answer_step(db: AsyncSession, user: User, step_id: uuid.UUID, answer: 
     state = rules.apply_evidence(state, ev)
     concept.mastery, concept.state = state.mastery, state.state
     concept.evidence_count, concept.production_ok = state.evidence_count, state.production_ok
-    concept.steps_done += 1
-    concept.last_seen_at = _now()
     plan = dict(se.plan)
-    per = dict(plan.get("per_concept") or {})
+    _count_step(st, concept, plan)
 
     misc_row: StudyMisconception | None = None
     if grade:
@@ -726,9 +1081,6 @@ async def answer_step(db: AsyncSession, user: User, step_id: uuid.UUID, answer: 
         changes.append({"type": "mastery", "concept_id": str(concept.id), "before": before, "after": concept.mastery})
         plan["graded"] = int(plan.get("graded", 0)) + 1
         plan["since_recall"] = 0 if st.role == "recall" else int(plan.get("since_recall", 0)) + 1
-    if st.role != "recall":
-        per[str(concept.id)] = int(per.get(str(concept.id), 0)) + 1
-        plan["per_concept"] = per
 
     if st.role == "review" and grade:
         rating = rules.review_rating(outcome, hints=st.hints_used, confidence=confidence, dont_know=bool(clean.get("dont_know")))
@@ -759,6 +1111,9 @@ async def answer_step(db: AsyncSession, user: User, step_id: uuid.UUID, answer: 
     await db.flush()
 
     if grade and outcome != "correct" and st.role in ("", "test_out"):
+        # Looking for a gap may ask the model, which saves what is done so far:
+        # still being marked, and this much of it stands whatever happens.
+        st.marking = {"state": "marking", "changes": list(changes)}
         gap = await _maybe_gap(db, user, subject, concept, st, se, misc_row, confidence, outcome)
         if gap is not None:
             changes.append(gap)
@@ -766,6 +1121,8 @@ async def answer_step(db: AsyncSession, user: User, step_id: uuid.UUID, answer: 
     concepts = await concepts_of(db, subject.id)
     if await _maybe_complete(db, subject, concepts):
         changes.append({"type": "subject_complete"})
+    if st.kind != "explain":
+        st.marking = {"state": "done", "changes": changes, "seen": False}
     await db.commit()
     await db.refresh(st)
     return {"step": st, "changes": changes}
@@ -931,6 +1288,7 @@ async def hint(db: AsyncSession, user: User, step_id: uuid.UUID) -> dict[str, An
     st, _ = await get_step(db, user, step_id, lock=True)
     if st.status != "pending":
         raise StudyError("answered", "That step has already been answered.", 409)
+    _not_while_marking(st)
     hints = st.payload["key"].get("hints") or []
     if st.role in ("placement", "test_out") or st.hints_used >= len(hints):
         raise StudyError("no_hints", "There are no more hints for this one.", 409)
@@ -945,6 +1303,7 @@ async def student_turn(db: AsyncSession, user: User, step_id: uuid.UUID, text: s
         raise StudyError("bad_step", "This step has no student to talk to.", 409)
     if st.status != "pending":
         raise StudyError("answered", "That step has already been answered.", 409)
+    _not_while_marking(st)
     pub, key = st.payload["public"], st.payload["key"]
     said = sum(1 for t in st.turns if t["role"] == "learner")
     if said >= pub["max_turns"] or any(t.get("resolved") for t in st.turns):
@@ -970,6 +1329,7 @@ async def student_turn(db: AsyncSession, user: User, step_id: uuid.UUID, text: s
     st, _ = await get_step(db, user, step_id, lock=True)
     if st.status != "pending":
         raise StudyError("answered", "That step has already been answered.", 409)
+    _not_while_marking(st)
     st.turns = turns + [{"role": "student", "text": out["reply"], "resolved": out["resolved"]}]
     await db.commit()
     await db.refresh(st)
@@ -1028,24 +1388,31 @@ async def ask_teacher(db: AsyncSession, user: User, step_id: uuid.UUID, mode: st
 async def _end(db: AsyncSession, se: StudySession, subject: StudySubject) -> None:
     if se.status != "active":
         return
-    done = list((await db.execute(select(StudyStep).where(StudyStep.session_id == se.id).order_by(StudyStep.position))).scalars())
-    for st in done:
-        if st.status == "pending":
+    _drop_ahead(se.id)
+    q = select(StudyStep).where(StudyStep.session_id == se.id, StudyStep.status == "pending")
+    for st in (await db.execute(q.with_for_update().execution_options(populate_existing=True))).scalars():
+        if not _is_marking(st):  # an answer being marked still counts, once it is
             st.status = "skipped"
+    se.status, se.ended_at = "done", _now()
+    await db.flush()
+    se.summary = await _summary(db, se, subject)
+    await db.commit()
+
+
+async def _summary(db: AsyncSession, se: StudySession, subject: StudySubject) -> dict[str, Any]:
+    """What a sitting came to."""
+    done = list((await db.execute(select(StudyStep).where(StudyStep.session_id == se.id).order_by(StudyStep.position))).scalars())
     graded = [s for s in done if s.grade and s.status == "answered"]
     if se.kind == "review":
         ids = {s.concept_id for s in graded}
         rows = list((await db.execute(select(StudyConcept).where(StudyConcept.id.in_(ids)))).scalars()) if ids else []
-        se.status, se.ended_at = "done", _now()
-        se.summary = {
+        return {
             "reviewed": len(graded),
             "remembered": sum(1 for s in graded if s.grade["outcome"] == "correct"),
             "slipped": sum(1 for s in graded if s.grade["outcome"] != "correct"),
             "reopened": [c.title for c in rows if c.state not in ("mastered", "known")],
             "left": max(0, len(se.plan.get("queue") or []) - len(done)),
         }
-        await db.commit()
-        return
     concepts = await concepts_of(db, subject.id)
     by_id = {str(c.id): c for c in concepts}
     mastered = []
@@ -1054,8 +1421,7 @@ async def _end(db: AsyncSession, se: StudySession, subject: StudySubject) -> Non
         if c is not None and c.mastered_at and c.mastered_at >= se.started_at and c.title not in mastered:
             mastered.append(c.title)
     nxt = rules.pick_concept([_state(c) for c in concepts])
-    se.status, se.ended_at = "done", _now()
-    se.summary = {
+    return {
         "steps": sum(1 for s in done if s.status == "answered"),
         "graded": len(graded),
         "correct": sum(1 for s in graded if s.grade["outcome"] == "correct"),
@@ -1069,7 +1435,6 @@ async def _end(db: AsyncSession, se: StudySession, subject: StudySubject) -> Non
             for s in graded if s.role == "capstone"
         ],
     }
-    await db.commit()
 
 
 async def end_session(db: AsyncSession, se: StudySession, subject: StudySubject) -> None:
@@ -1142,8 +1507,7 @@ async def start_review(db: AsyncSession, user: User, subject_id: uuid.UUID | Non
     return se
 
 
-async def _review_next(db: AsyncSession, user: User, se: StudySession) -> StudyStep | None:
-    anchor = await db.get(StudySubject, se.subject_id)
+async def _review_wanted(db: AsyncSession, user: User, se: StudySession) -> Wanted | None:
     seen = {str(x) for x in (await db.execute(select(StudyStep.concept_id).where(StudyStep.session_id == se.id))).scalars()}
     concept: StudyConcept | None = None
     subject: StudySubject | None = None
@@ -1159,7 +1523,6 @@ async def _review_next(db: AsyncSession, user: User, se: StudySession) -> StudyS
         concept, subject = c, s
         break
     if concept is None or subject is None:
-        await _end(db, se, anchor)
         return None
     by_id = {str(c.id): c for c in await concepts_of(db, subject.id)}
     history = list(
@@ -1167,22 +1530,13 @@ async def _review_next(db: AsyncSession, user: User, se: StudySession) -> StudyS
     )[::-1]
     last_review = next((h.kind for h in reversed(history) if h.role == "review"), None)
     kind = rules.review_kind(_state(concept), int((concept.fsrs or {}).get("reps") or 0), last_review)
-    teacher = await _teacher(db, user)
     srcs = await sources_of(db, subject.id)
-    prompt = _step_prompt(subject, concept, by_id, kind, "plain", "review", history, [], srcs)
-    system, valid = ai.system_for(subject.level), {s.n for s in srcs}
-    se_id, concept_id, subject_id = se.id, concept.id, subject.id
-    await db.commit()
-    payload = await _ask(teacher, f"step:{kind}", system=system, prompt=prompt, max_tokens=2600, check=lambda r: steps.build(kind, r, valid_sources=valid))
-    waiting = await _pending(db, se_id)
-    if waiting is not None:
-        return waiting
-    n = (await db.execute(select(func.count(StudyStep.id)).where(StudyStep.session_id == se_id))).scalar_one()
-    st = StudyStep(session_id=se_id, subject_id=subject_id, concept_id=concept_id, position=n, kind=kind, role="review", payload=payload)
-    db.add(st)
-    await db.commit()
-    await db.refresh(st)
-    return st
+    valid = {s.n for s in srcs}
+    return Wanted(
+        subject_id=subject.id, concept_id=concept.id, kind=kind, role="review", task=f"step:{kind}", system=ai.system_for(subject.level),
+        prompt=_step_prompt(subject, concept, by_id, kind, "plain", "review", history, [], srcs),
+        check=lambda r: steps.build(kind, r, valid_sources=valid), plan=dict(se.plan),
+    )
 
 
 # ---------------------------------------------------------------- capstones
@@ -1228,10 +1582,9 @@ async def next_capstone(db: AsyncSession, subject: StudySubject, concepts: list[
     return {"scope": scope, "unit_id": str(unit.id) if unit else None, "title": unit.title if unit else subject.title}
 
 
-async def _capstone_step(
-    db: AsyncSession, user: User, se: StudySession, subject: StudySubject, concepts: list[StudyConcept],
-    cap: tuple[str, StudyUnit | None, list[StudyConcept]],
-) -> StudyStep:
+async def _capstone_wanted(
+    db: AsyncSession, subject: StudySubject, cap: tuple[str, StudyUnit | None, list[StudyConcept]], plan: dict[str, Any],
+) -> Wanted:
     scope, unit, picked = cap
     listing = "\n".join(
         f"{i}. {c.title} — {c.summary}" + (f" (can: {'; '.join(c.objectives)})" if c.objectives else "") for i, c in enumerate(picked, start=1)
@@ -1244,26 +1597,16 @@ async def _capstone_step(
         "(by its number). Cover at least two different ideas; every point must be checkable from a written answer.\n\n"
         f"Reply in exactly this shape:\n{ai.CAPSTONE_SHAPE}"
     )
-    teacher = await _teacher(db, user)
-    srcs = await sources_of(db, subject.id)
-    system, valid = ai.system_for(subject.level), {s.n for s in srcs}
+    valid = {s.n for s in await sources_of(db, subject.id)}
     ids = [str(c.id) for c in picked]
-    title = unit.title if unit else subject.title
-    se_id, subject_id, unit_id = se.id, subject.id, unit.id if unit else None
-    se.plan = {**se.plan, "capstones": list(se.plan.get("capstones") or []) + [str(unit_id) if unit_id else "final"]}
-    await db.commit()
-    payload = await _ask(teacher, "capstone", system=system, prompt=prompt, max_tokens=2600, check=lambda r: steps.build_capstone(r, ids, valid_sources=valid))
-    payload["public"].update(scope=scope, title=title, concepts=[{"id": str(c.id), "title": c.title} for c in picked])
-    payload["unit_id"] = str(unit_id) if unit_id else None
-    waiting = await _pending(db, se_id)
-    if waiting is not None:
-        return waiting
-    n = (await db.execute(select(func.count(StudyStep.id)).where(StudyStep.session_id == se_id))).scalar_one()
-    st = StudyStep(session_id=se_id, subject_id=subject_id, concept_id=uuid.UUID(ids[0]), position=n, kind="capstone", role="capstone", payload=payload)
-    db.add(st)
-    await db.commit()
-    await db.refresh(st)
-    return st
+    unit_id = str(unit.id) if unit else None
+    return Wanted(
+        subject_id=subject.id, concept_id=picked[0].id, kind="capstone", role="capstone", task="capstone", system=ai.system_for(subject.level),
+        prompt=prompt, check=lambda r: steps.build_capstone(r, ids, valid_sources=valid),
+        plan={**plan, "capstones": list(plan.get("capstones") or []) + [unit_id or "final"]},
+        public={"scope": scope, "title": unit.title if unit else subject.title, "concepts": [{"id": str(c.id), "title": c.title} for c in picked]},
+        extra={"unit_id": unit_id},
+    )
 
 
 async def _grade_capstone(db: AsyncSession, user: User, st: StudyStep, subject: StudySubject, clean: dict[str, Any]) -> dict[str, Any]:
@@ -1335,6 +1678,7 @@ async def _finish_capstone(
     completed = await _maybe_complete(db, subject, concepts)
     if completed:
         changes.append({"type": "subject_complete"})
+    st.marking = {"state": "done", "changes": changes, "seen": False}
     step_id, subject_id = st.id, subject.id
     await db.commit()
     if completed:

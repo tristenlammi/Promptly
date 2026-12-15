@@ -21,6 +21,13 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- Study: the next step is written while you read the feedback on the last one, while you read an explanation, and during reviews, so there is less waiting between steps.
+
+### Fixed
+- Study: your answer is saved the moment you send it and marked in the background. A slow model, a dropped connection, a proxy's time limit or a server restart no longer loses it: leave the lesson and the marking is there when you come back.
+- Study: a failed try at writing a test-out or an end-of-unit task no longer skips it for the rest of that lesson.
+
 ## [0.58.1] - 2026-12-15
 
 ### Fixed
