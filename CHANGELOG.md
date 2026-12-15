@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.58.1] - 2026-12-15
+
 ### Fixed
 - Chat: a message's three-dot menu, its model menu and its stats pop-up no longer get cut off at the edge of the message.
 
