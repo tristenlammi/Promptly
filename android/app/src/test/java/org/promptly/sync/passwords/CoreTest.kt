@@ -484,6 +484,14 @@ class CoreTest {
         assertEquals(since2020 + 1, Passkeys.nextSignCount(imported.copy(signCount = since2020), at))
         assertEquals(since2020 + 501, Passkeys.nextSignCount(imported.copy(signCount = since2020 + 500), at))
         assertEquals(0, Passkeys.nextSignCount(imported.copy(signCount = -3), at))
+
+        // What the site was told about backup when it was made doesn't change afterwards.
+        val old = made.passkey.copy(credentialId = "AAECAwQFBgcICQoLDA0ODw", createdAt = "2023-12-01T10:00:00.000Z")
+        assertEquals(false, Passkeys.saidBackedUp(old))
+        assertEquals(true, Passkeys.saidBackedUp(old.copy(createdAt = "2024-06-01T10:00:00.000Z")))
+        assertEquals(true, Passkeys.saidBackedUp(old.copy(backedUp = true)))
+        assertEquals(true, Passkeys.saidBackedUp(made.passkey.copy(createdAt = "2023-12-01T10:00:00.000Z")))
+        assertEquals(false, org.promptly.sync.passwords.core.Passkey.from(old.copy(backedUp = false).toJson())!!.backedUp)
     }
 
     @Test fun privilegedCallerHashIsWhatIsSigned() {

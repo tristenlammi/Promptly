@@ -115,8 +115,38 @@ export function nextSignCount(passkey: Pick<Passkey, "signCount">, now = new Dat
   return Math.min(Math.max(last + 1, byTime), 0xffffffff);
 }
 
-async function authData(rpId: string, opts: { uv: boolean; attested?: Uint8Array; signCount?: number }): Promise<Uint8Array> {
-  const flags = FLAG_UP | (opts.uv ? FLAG_UV : 0) | FLAG_BE | FLAG_BS | (opts.attested ? FLAG_AT : 0);
+/** Bitwarden told sites its passkeys weren't backed up until its pull request 7947 (merged 16
+ *  February 2024, in the release about two weeks later). */
+const BITWARDEN_SAYS_BACKED_UP = Date.parse("2024-03-01T00:00:00Z");
+
+/** Made by another manager that uses 16-byte ids, as Bitwarden does. Ours are 32. */
+export function broughtOver(passkey: Pick<Passkey, "credentialId">): boolean {
+  try {
+    return fromB64u(siteCredentialId(passkey.credentialId)).length === 16;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this passkey says it's backed up. A site keeps what it was told when the passkey was
+ *  made, and the spec has it refuse a sign-in that says otherwise (go-webauthn does: "Backup
+ *  Eligible flag inconsistency"). So one Bitwarden made while it still said no keeps saying no. */
+export function saidBackedUp(passkey: Pick<Passkey, "credentialId" | "createdAt" | "backedUp">): boolean {
+  if (typeof passkey.backedUp === "boolean") return passkey.backedUp;
+  const made = Date.parse(passkey.createdAt);
+  return !(broughtOver(passkey) && made < BITWARDEN_SAYS_BACKED_UP);
+}
+
+/** The same passkey, signing the other way it could have been set up elsewhere: for when a site
+ *  has just refused it and a person says to try again differently. What was said about backup is
+ *  swapped, and a count starts rising if there wasn't one (a site that only knows 0 accepts any
+ *  higher count). Saved on the passkey, so the way that worked is the way it stays. */
+export function otherWay(passkey: Passkey): Passkey {
+  return { ...passkey, backedUp: !saidBackedUp(passkey), signCount: Math.max(1, Number(passkey.signCount) || 0) };
+}
+
+async function authData(rpId: string, opts: { uv: boolean; attested?: Uint8Array; signCount?: number; backedUp?: boolean }): Promise<Uint8Array> {
+  const flags = FLAG_UP | (opts.uv ? FLAG_UV : 0) | (opts.backedUp === false ? 0 : FLAG_BE | FLAG_BS) | (opts.attested ? FLAG_AT : 0);
   const n = opts.signCount ?? 0;
   const counter = new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
   return concat(await sha256(utf8(rpId)), new Uint8Array([flags]), counter, opts.attested ?? new Uint8Array(0));
@@ -185,7 +215,7 @@ export async function getAssertion(req: AssertRequest, now = new Date()): Promis
   const clientData = clientDataJson({ type: "webauthn.get", challenge: req.challenge, origin: req.origin, crossOrigin: req.crossOrigin, topOrigin: req.topOrigin });
   const clientBytes = utf8(clientData);
   const signCount = nextSignCount(req.passkey, now);
-  const auth = await authData(req.passkey.rpId, { uv: req.uv, signCount });
+  const auth = await authData(req.passkey.rpId, { uv: req.uv, signCount, backedUp: saidBackedUp(req.passkey) });
   const key = await crypto.subtle.importKey("pkcs8", buf(fromB64u(req.passkey.key)), ALG, false, ["sign"]);
   const signed = concat(auth, await sha256(clientBytes));
   const rs = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, buf(signed)));

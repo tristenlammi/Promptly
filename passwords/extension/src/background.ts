@@ -749,7 +749,7 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
     // An opaque origin is nobody's, whatever the address says.
     .filter((r) => r.report.origin !== "null" && r.report.origin === originOf(r.url));
   const topUrl = list.find((f) => f.frameId === 0)?.url ?? "";
-  if (!reports.length) return { ok: false, reason: "no-fields" };
+  if (!reports.length) return { ok: false, reason: asked.some(({ report }) => report?.covered) ? "covered" : "no-fields" };
 
   const values = await valuesFor(item.body);
   // Cards and identities aren't tied to a site: they need a confirmation (the popup),

@@ -5,7 +5,7 @@
 import { capture, type Captured, looksFailed, requestVerdict } from "../../../frontend/src/passwords/core/autofill/capture";
 import { analyzePage, type DomAdapter, type FillableElement, type FormInfo, isVisible } from "../../../frontend/src/passwords/core/autofill/classify";
 import { fillField, fillFields, type FillValues } from "../../../frontend/src/passwords/core/autofill/fill";
-import { checkAtClick, fieldIsClear, fieldIsFillable, type GuardState, inViewport, visibilityV2 } from "../../../frontend/src/passwords/core/autofill/guard";
+import { checkAtClick, fieldIsClear, fieldIsFillable, type GuardState, inViewport, showsOnFocus, visibilityV2 } from "../../../frontend/src/passwords/core/autofill/guard";
 import { applyRule, describeForm, selectorFor } from "../../../frontend/src/passwords/core/autofill/rules";
 import type { SiteRule } from "../../../frontend/src/passwords/core/model";
 import { ext, type FrameRect, type FrameRef, type PageReport, type ToContent } from "./rpc";
@@ -110,7 +110,16 @@ function main() {
   const roleOf = (el: EventTarget | null) => forms.flatMap((f) => f.fields).find((f) => f.el === el);
 
   /** The boxes that could get a value right now. Off-screen ones may yet be scrolled to. */
-  const showing = (f: FormInfo["fields"][number]) => fieldIsFillable(f.el).ok && (!inViewport(f.el) || fieldIsClear(f.el, dom.shadowRoot).ok);
+  const showing = (f: FormInfo["fields"][number]) => showsOnFocus(f.el, dom.shadowRoot);
+
+  /** A box that is see-through until it's used, or has its label lying on it, shows itself
+   *  once focused. It still has to pass the full check after that (readyToFill). */
+  async function wake(el: FillableElement) {
+    const ready = () => fieldIsFillable(el).ok && (!inViewport(el) || fieldIsClear(el, dom.shadowRoot).ok);
+    if (ready() || !showsOnFocus(el, dom.shadowRoot)) return;
+    el.focus({ preventScroll: true });
+    for (let i = 0; i < 12 && !ready(); i++) await new Promise((r) => setTimeout(r, 50));
+  }
 
   function analyze() {
     const page = analyzePage(document, dom);
@@ -186,6 +195,8 @@ function main() {
       menuKinds: menuKinds(),
       roles: fields.map((f) => f.role),
       fieldCount: fields.length,
+      // So the panel can say a cookie notice is in the way, rather than that there's nothing here.
+      covered: strict && !fields.length && (best?.fields ?? []).some((f) => fieldIsFillable(f.el, { ownFade: true }).ok && inViewport(f.el) && fieldIsClear(f.el, dom.shadowRoot).reason === "covered"),
       top: window === window.top,
     };
   }
@@ -225,9 +236,21 @@ function main() {
 
   const hasField = (n: Node) => n.nodeType === 1 && ((n as Element).tagName === "INPUT" || !!(n as Element).querySelector?.("input,select,textarea"));
 
+  // Whether a box around some fields was last seen shown. A step shown with
+  // style="display:block", as jQuery's show() does it, adds nothing and changes no class.
+  const shown = new WeakMap<Element, boolean>();
+  function cameOrWent(t: Element): boolean {
+    const s = getComputedStyle(t);
+    const now = s.display !== "none" && s.visibility !== "hidden" && Number(s.opacity) > 0.05;
+    const before = shown.get(t);
+    shown.set(t, now);
+    return before !== now;
+  }
+
   const observer = new MutationObserver((records) => {
     if (pending) return;
     let looked = 0;
+    let styled = 0;
     for (const r of records) {
       if (r.type === "attributes") {
         const t = r.target as Element;
@@ -235,7 +258,9 @@ function main() {
         // A step or a dialog shown by a class or a hidden attribute on the box around its
         // fields, with nothing added. Only a few looks per batch: animations change styles
         // many times a second.
-        if (r.attributeName !== "style" && looked++ < 20 && t.querySelector?.("input,select,textarea")) return schedule();
+        if (r.attributeName !== "style") {
+          if (looked++ < 20 && t.querySelector?.("input,select,textarea")) return schedule();
+        } else if (styled++ < 10 && t.querySelector?.("input,select,textarea") && cameOrWent(t)) return schedule();
         continue;
       }
       for (const n of r.addedNodes) {
@@ -587,7 +612,7 @@ function main() {
     const results = await fillFields(wanted, values, (role) => {
       analyze();
       return (best?.fields.find((f) => f.role === role)?.el as FillableElement | undefined) ?? null;
-    }, readyToFill());
+    }, readyToFill(), wake);
     for (const r of results) if (r.ok) vouched.set(r.el, r.el.value);
     const filled = wanted.filter((f) => results.some((r) => r.el === f.el && r.ok)).map((f) => f.role);
     const left = wanted.filter((f) => results.some((r) => r.el === f.el && r.method === "skipped")).map((f) => f.role);
@@ -892,7 +917,8 @@ function main() {
     if (e.source !== window || e.origin !== location.origin) return;
     const d = e.data as { __pk?: string; id?: number; op?: "get" | "create"; options?: unknown };
     if (d?.__pk === "cancel" && typeof d.id === "number") {
-      pkWaiting.delete(d.id);
+      // The page has given up on it, so its window goes too: left open, it would stand in the way of the next one.
+      if (pkWaiting.delete(d.id)) void send({ t: "pkCancel", id: d.id });
       if (pkOffered.delete(d.id)) void send({ t: "pkOfferGone", id: d.id });
       return;
     }
@@ -923,7 +949,7 @@ function main() {
     }
     pkWaiting.set(d.id, true);
     const { crossOrigin, topOrigin } = ancestry();
-    const r = (await send({ t: "pkRequest", op: d.op, options: d.options, crossOrigin, topOrigin, noClick: !clicked })) as { ok: boolean; r?: Record<string, unknown> } | null;
+    const r = (await send({ t: "pkRequest", id: d.id, op: d.op, options: d.options, crossOrigin, topOrigin, noClick: !clicked })) as { ok: boolean; r?: Record<string, unknown> } | null;
     if (!pkWaiting.get(d.id)) return;
     pkWaiting.delete(d.id);
     reply(r?.r ?? { ok: false, native: true });

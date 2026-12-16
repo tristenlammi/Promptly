@@ -126,8 +126,20 @@ object Passkeys {
         return maxOf(p.signCount.toLong() + 1, byTime).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
-    private fun authData(rpId: String, uv: Boolean, attested: ByteArray? = null, signCount: Int = 0): ByteArray {
-        val flags = FLAG_UP or (if (uv) FLAG_UV else 0) or FLAG_BE or FLAG_BS or (if (attested != null) FLAG_AT else 0)
+    /** Bitwarden told sites its passkeys weren't backed up until about then (passkey.ts). */
+    private val BITWARDEN_SAYS_BACKED_UP = Instant.parse("2024-03-01T00:00:00Z")
+
+    /** Whether this passkey says it's backed up, as passkey.ts's saidBackedUp: what the site was
+     *  told when it was made, since a site may refuse a sign-in that says otherwise. */
+    fun saidBackedUp(p: Passkey): Boolean {
+        p.backedUp?.let { return it }
+        val broughtOver = runCatching { fromB64u(siteCredentialId(p.credentialId)).size == 16 }.getOrDefault(false)
+        val made = runCatching { Instant.parse(p.createdAt) }.getOrNull() ?: return true
+        return !(broughtOver && made.isBefore(BITWARDEN_SAYS_BACKED_UP))
+    }
+
+    private fun authData(rpId: String, uv: Boolean, attested: ByteArray? = null, signCount: Int = 0, backedUp: Boolean = true): ByteArray {
+        val flags = FLAG_UP or (if (uv) FLAG_UV else 0) or (if (backedUp) FLAG_BE or FLAG_BS else 0) or (if (attested != null) FLAG_AT else 0)
         val n = signCount
         val counter = byteArrayOf((n ushr 24).toByte(), (n ushr 16).toByte(), (n ushr 8).toByte(), n.toByte())
         return concat(Primitives.sha256(utf8(rpId)), byteArrayOf(flags.toByte()), counter, attested ?: ByteArray(0))
@@ -177,7 +189,7 @@ object Passkeys {
         val clientBytes = if (clientDataHash != null) utf8("<placeholder>") else utf8(clientDataJson("webauthn.get", challenge, origin))
         val hash = clientDataHash ?: Primitives.sha256(clientBytes)
         val signCount = nextSignCount(p, now)
-        val auth = authData(p.rpId, uv, signCount = signCount)
+        val auth = authData(p.rpId, uv, signCount = signCount, backedUp = saidBackedUp(p))
         val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(fromB64u(p.key)))
         val sig = Signature.getInstance("SHA256withECDSA").run {
             initSign(key)

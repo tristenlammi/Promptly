@@ -187,8 +187,19 @@ async function render() {
   const mode = p.pin === "none" ? "none" : p.pin === "choose" ? "choose" : "enter";
   const triesLeft = Number(p.triesLeft ?? 5);
   if (p.op === "get") {
-    const candidates = p.candidates as { itemId: string; credentialId: string; title: string; userName: string }[];
+    const candidates = p.candidates as { itemId: string; credentialId: string; title: string; userName: string; again?: boolean }[];
     let chosen = candidates[0]?.credentialId;
+    // Asked for the same one again straight after: the site most likely refused it.
+    const again = el("label") as HTMLLabelElement;
+    again.id = "other-way";
+    const other = el("input") as HTMLInputElement;
+    other.type = "checkbox";
+    again.append(other, " The last try was refused: sign in the other way");
+    const showAgain = () => {
+      again.hidden = !candidates.find((c) => c.credentialId === chosen)?.again;
+      if (again.hidden) other.checked = false;
+    };
+    showAgain();
     if (candidates.length > 1) {
       const list = el("div", "", "list");
       candidates.forEach((c, i) => {
@@ -200,6 +211,7 @@ async function render() {
         radio.checked = i === 0;
         radio.addEventListener("change", () => {
           chosen = c.credentialId;
+          showAgain();
           pinInput?.focus();
         });
         label.append(radio, ` ${c.title}: ${c.userName}`);
@@ -210,9 +222,9 @@ async function render() {
       root.append(el("p", `As ${candidates[0].title}: ${candidates[0].userName}`));
     }
     const form = pinForm(mode, triesLeft, (pin) => {
-      if (chosen) void answer({ action: "use", credentialId: chosen, ...pin });
+      if (chosen) void answer({ action: "use", credentialId: chosen, ...(other.checked ? { otherWay: true } : {}), ...pin });
     });
-    root.append(form);
+    root.append(form, again);
     if (candidates.length) root.append(button("Sign in", () => form.requestSubmit(), true));
   } else {
     const user = p.user as { name: string };

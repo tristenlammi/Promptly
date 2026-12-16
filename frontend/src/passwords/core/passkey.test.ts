@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buf, concat, fromB64u } from "./bytes";
-import { getAssertion, makeCredential, nextSignCount } from "./passkey";
+import { getAssertion, makeCredential, nextSignCount, otherWay, saidBackedUp } from "./passkey";
 
 const AT = new Date("2026-11-26T00:00:00Z");
 const SINCE_2020 = Math.floor(AT.getTime() / 1000) - 1_577_836_800;
@@ -75,5 +75,38 @@ describe("sign counter", () => {
 
   it("never goes past 32 bits", () => {
     expect(nextSignCount({ signCount: 0xffffffff }, AT)).toBe(0xffffffff);
+  });
+});
+
+// A site keeps whether a passkey said it was backed up when it was made, and may refuse one that
+// says otherwise later. Bitwarden said no until early 2024, and its passkeys come with an import.
+describe("what a passkey says about being backed up", () => {
+  const GUID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+  const sign = async (p: Awaited<ReturnType<typeof made>>["passkey"]) => {
+    const a = await getAssertion({ passkey: p, challenge: "YzI", origin: "https://example.com", crossOrigin: false, uv: true }, AT);
+    expect(await verifies(p.key, a.authenticatorData, a.clientDataJSON, a.signature)).toBe(true);
+    return { flags: fromB64u(a.authenticatorData)[32], count: a.signCount };
+  };
+
+  it("is yes for one made here, whenever that was", async () => {
+    const m = await made();
+    expect((await sign(m.passkey)).flags).toBe(0x1d);
+    expect((await sign({ ...m.passkey, createdAt: "2023-12-01T00:00:00Z" })).flags).toBe(0x1d);
+  });
+
+  it("is no for one Bitwarden made before it said so, and yes after", async () => {
+    const m = await made();
+    expect((await sign({ ...m.passkey, credentialId: GUID, createdAt: "2023-12-01T00:00:00.000Z" })).flags).toBe(0x05);
+    expect((await sign({ ...m.passkey, credentialId: GUID, createdAt: "2024-06-01T00:00:00.000Z" })).flags).toBe(0x1d);
+    expect(saidBackedUp({ credentialId: GUID, createdAt: "not a date" })).toBe(true);
+  });
+
+  it("can be tried the other way, with a count that starts rising, and stays as it was left", async () => {
+    const m = await made();
+    const p = { ...m.passkey, credentialId: GUID, createdAt: "2024-03-10T00:00:00.000Z" };
+    const other = otherWay(p);
+    expect(await sign(other)).toEqual({ flags: 0x05, count: SINCE_2020 });
+    expect(saidBackedUp({ ...other, createdAt: "2026-01-01T00:00:00Z" })).toBe(false);
+    expect((await sign(otherWay({ ...other, signCount: SINCE_2020 }))).flags).toBe(0x1d);
   });
 });

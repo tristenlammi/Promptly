@@ -370,7 +370,7 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
     }
     if (r.reason === "reprompt") return setReprompt({ pass: () => doFill(itemId, { ...extra, reprompted: true }) });
     if (r.reason.startsWith("confirm")) return setConfirm({ itemId, outcome: r, prior: extra });
-    setMessage(r.reason === "no-fields" ? "No fields to fill on this page. If you can see one, This page below can describe it for a bug report." : r.reason === "locked" ? "Locked." : "Couldn't fill this page.");
+    setMessage(r.reason === "covered" ? "Something on the page, such as a cookie notice, is covering the sign-in box. Close it and try again." : r.reason === "no-fields" ? "No fields to fill on this page. If you can see one, This page below can describe it for a bug report." : r.reason === "locked" ? "Locked." : "Couldn't fill this page.");
   };
 
   const answer = () => {

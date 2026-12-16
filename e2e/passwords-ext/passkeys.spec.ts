@@ -429,6 +429,23 @@ test("nothing of ours for this request goes straight to the native API, with no 
   await page.close();
 });
 
+test("asking again while a window is open replaces it, and that one signs in", async () => {
+  const page = await rig.ctx.newPage();
+  await page.goto(siteA("webauthn.html"));
+  const ask = (challenge: string) => page.evaluate((o) => (window as any).__auth(o), { rpId: RP, challenge, allow: [credential.id] });
+  const first = ask(b64u(crypto.randomBytes(32)));
+  const old = await promptWindow();
+  const gone = old.waitForEvent("close");
+  const opened = promptWindow();
+  const second = ask(b64u(crypto.randomBytes(32)));
+  const prompt = await opened;
+  await gone;
+  expect(await first).toEqual({ error: "NotAllowedError" });
+  await signInWithPin(prompt);
+  expect((await second).id).toBe(credential.id);
+  await page.close();
+});
+
 test("closing the prompt refuses the request", async () => {
   const page = await rig.ctx.newPage();
   await page.goto(siteA("webauthn.html"));

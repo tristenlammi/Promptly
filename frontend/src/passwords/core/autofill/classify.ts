@@ -451,14 +451,18 @@ function groupKey(el: FillableElement): Element {
   if (form) {
     // One form around the whole page (ASP.NET does this): with several submit buttons
     // inside, the box around this field with its own button is the real form.
-    if (form.querySelectorAll("input[type=submit],input[type=image],button:not([type=button])").length > 1) {
+    // Only buttons that show: a form can keep the buttons of its other steps inside it, hidden.
+    const all = [...form.querySelectorAll(SENDS)];
+    const drawn = all.filter((b) => b.getClientRects().length > 0);
+    const sends = drawn.length ? drawn : all;
+    if (sends.length > 1) {
       let n: Element | null = el.parentElement;
       for (let i = 0; i < 8 && n && n !== form; i++) {
-        if (n.querySelector("input[type=submit],input[type=image],button:not([type=button])")) return n;
+        if (sends.some((b) => n!.contains(b))) return n;
         n = n.parentElement;
       }
     }
-    return form;
+    return withItsButton(form);
   }
   let n: Element | null = el;
   for (let i = 0; i < 8 && n; i++) {
@@ -470,6 +474,23 @@ function groupKey(el: FillableElement): Element {
     n = p;
   }
   return n ?? el;
+}
+
+const SENDS = "button:not([type=button]),input[type=submit],input[type=image]";
+
+/** A form whose button sits just outside it: the box around both, as long as that brings in no
+ *  other boxes to fill. */
+function withItsButton(form: Element): Element {
+  if ([...form.querySelectorAll("button,input[type=submit],input[type=image],[role=button]")].some((b) => b.matches(SENDS) || phrase(buttonText(b), W.SUBMIT_WORDS)) || [...form.querySelectorAll("a,div,span")].slice(0, 200).some(linkButton)) return form;
+  const own = countInputs(form);
+  let n: Element | null = form;
+  for (let i = 0; i < 3 && n; i++) {
+    const p: Element | null = parentOf(n);
+    if (!p || p.tagName === "BODY" || p.tagName === "HTML" || countInputs(p) !== own) break;
+    if ([...p.querySelectorAll("button,input[type=submit],[role=button]")].some((b) => phrase(buttonText(b), W.SUBMIT_WORDS))) return p;
+    n = p;
+  }
+  return form;
 }
 
 function countInputs(p: Element): number {
@@ -542,12 +563,24 @@ function pressable(b: Element, dom: DomAdapter): boolean {
   return r.width >= 10 && r.height >= 10 && r.left >= o.left - 4 && r.right <= o.right + 4 && r.top >= o.top - 4 && r.bottom <= o.bottom + 4;
 }
 
+/** A link, or a plain box, dressed as the button that sends a form: it has to look or act like a
+ *  button, hold nothing but its words, and say what a sign-in button says. */
+function linkButton(el: Element): boolean {
+  if (el.tagName !== "A" && el.tagName !== "DIV" && el.tagName !== "SPAN") return false;
+  if (el.childElementCount > 3) return false;
+  const cls = el.getAttribute("class") ?? "";
+  const acts = /(^|[\s_-])(btn|button|submit)([\s_-]|$)/i.test(cls) || el.hasAttribute("onclick") || (el.tagName !== "A" && el.getAttribute("tabindex") === "0");
+  if (!acts || el.querySelector("input,select,textarea,button")) return false;
+  const text = buttonText(el);
+  return !!text && text.length <= 30 && (phrase(text, W.SUBMIT_WORDS) || phrase(text, W.LOGIN_STRONG));
+}
+
 function submitOf(group: Element, fields: FillableElement[], dom: DomAdapter): HTMLElement | null {
   const candidates: HTMLElement[] = [];
   for (const el of walk(group, dom)) {
     if (el.tagName === "BUTTON" || el.getAttribute("role") === "button" || (el.tagName === "INPUT" && ["submit", "button", "image"].includes((el as HTMLInputElement).type))) {
       candidates.push(el as HTMLElement);
-    }
+    } else if (linkButton(el)) candidates.push(el as HTMLElement);
     if (candidates.length > 30) break;
   }
   const ranked = candidates

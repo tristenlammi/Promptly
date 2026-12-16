@@ -5,7 +5,7 @@
 // layer, position games that move the UI under a lure or the cursor. It raises the
 // bar, and isn't a proof: the safest setting is filling from the toolbar popup only.
 
-export type GuardVerdict = { ok: boolean; reason?: string };
+export type GuardVerdict = { ok: boolean; reason?: string; cover?: Element };
 /** Matches the menu frame's own wait (press.ts, D77), so neither refuses what the other allows. */
 export const MIN_DWELL_MS = 300;
 const MIN_OPACITY = 0.99;
@@ -101,6 +101,78 @@ function zOf(el: Element, win: Window): number {
   return z === "auto" ? 0 : Number(z) || 0;
 }
 
+/** What hides a site's own box from a person, from the box up. Gentler than
+ *  ``hiddenByStyle``, which is for our menu, where anything odd is a reason to stop: real
+ *  sign-in pages put their boxes on frosted glass (a backdrop-filter changes what's behind),
+ *  finish an animation on blur(0px), or leave room round a box with a negative inset.
+ *  ``ownFade``: the box itself is allowed to be see-through, as one that shows on focus is. */
+function fieldHiddenByStyle(el: Element, ownFade: boolean): string | null {
+  const win = el.ownerDocument.defaultView;
+  if (!win) return "no-window";
+  let opacity = 1;
+  for (let n: Element | null = el; n; n = parentOf(n)) {
+    const s = win.getComputedStyle(n);
+    if (s.display === "none") return "display";
+    if (s.visibility === "hidden" || s.visibility === "collapse") return "visibility";
+    if (!(ownFade && n === el)) {
+      opacity *= Number(s.opacity);
+      if (s.filter && s.filter !== "none") {
+        if (s.filter.includes("url(")) return "filter";
+        for (const [, name, raw] of s.filter.matchAll(/([a-z-]+)\(([^()]*)/g)) {
+          const v = parseFloat(raw);
+          if (name === "opacity") opacity *= v;
+          else if (name === "blur" ? v > 1 : (name === "brightness" || name === "contrast") && v < 0.3) return "filter";
+        }
+      }
+    }
+    if (s.clipPath && s.clipPath !== "none" && !cutsNothing(s.clipPath)) return "clip-path";
+    if (s.clip && s.clip !== "auto" && s.position !== "static") return "clip";
+    const mask = s.getPropertyValue("mask-image") || s.getPropertyValue("-webkit-mask-image");
+    if (mask && mask !== "none") return "mask";
+    if (s.mixBlendMode && s.mixBlendMode !== "normal") return "blend-mode";
+    if (s.transform && s.transform !== "none" && /matrix\(0|scale\(0/.test(s.transform)) return "transform";
+    const scale = s.getPropertyValue("scale");
+    if (scale && scale !== "none" && scale.split(/\s+/).some((x) => Math.abs(parseFloat(x)) < 0.05)) return "scale";
+    const zoom = parseFloat(s.getPropertyValue("zoom"));
+    if (!Number.isNaN(zoom) && zoom < 0.2) return "zoom";
+    if (s.getPropertyValue("backface-visibility") === "hidden" && /^matrix(3d)?\(\s*-/.test(s.transform)) return "backface";
+    if (s.contentVisibility === "hidden") return "content-visibility";
+  }
+  return opacity < 0.5 ? "opacity" : null;
+}
+
+/** ``inset(0px)`` or a negative one: the whole box still shows. */
+function cutsNothing(clip: string): boolean {
+  const m = /^inset\(([^()]*)\)$/.exec(clip);
+  const sides = m?.[1].split(/\s+round\s+/)[0].trim().split(/\s+/);
+  return !!sides?.length && sides.every((x) => parseFloat(x) <= 0);
+}
+
+/** Whether ``over`` is painted on top of ``el``, for two boxes neither of which holds the
+ *  other. Each goes by the outermost positioned box on its own side of where they meet: the
+ *  higher z-index wins, then whichever comes later. A page's background picture, positioned
+ *  but first in the page, is under the form that follows it. */
+function paintsOver(over: Element, el: Element, win: Window): boolean {
+  const layer = (from: Element) => {
+    let found: { z: number; at: Element } | null = null;
+    for (let n: Element | null = from; n && !(holds(n, over) && holds(n, el)); n = parentOf(n)) {
+      const s = win.getComputedStyle(n);
+      const z = s.zIndex === "auto" ? null : Number(s.zIndex) || 0;
+      if (s.position !== "static" || Number(s.opacity) < 1 || s.transform !== "none") {
+        // An "auto" one holds nothing in: a z-index further in still counts.
+        if (z !== null || !found || found.z === 0) found = { z: z ?? 0, at: n };
+      }
+    }
+    return found;
+  };
+  const a = layer(over);
+  const b = layer(el);
+  if (!a) return false;
+  if (!b) return a.z >= 0;
+  if (a.z !== b.z) return a.z > b.z;
+  return !!(b.at.compareDocumentPosition(a.at) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 /** Other things in the top layer opened over or after us. */
 export function topLayerRivals(host: Element): Element[] {
   const doc = host.ownerDocument;
@@ -167,10 +239,10 @@ export function visibilityV2(supported: boolean, reading: boolean | undefined): 
 /** Before a fill puts a value in a field: only fields a person can see and that the
  *  user chose. Off-screen, hidden and see-through ones are refused, whatever the
  *  classifier said. */
-export function fieldIsFillable(el: Element): GuardVerdict {
+export function fieldIsFillable(el: Element, opts: { ownFade?: boolean } = {}): GuardVerdict {
   const win = el.ownerDocument.defaultView;
   if (!win) return { ok: false, reason: "no-window" };
-  const hidden = hiddenByStyle(el);
+  const hidden = fieldHiddenByStyle(el, !!opts.ownFade);
   if (hidden) return { ok: false, reason: `hidden:${hidden}` };
   const r = el.getBoundingClientRect();
   if (r.width < MIN_FIELD_PX || r.height < MIN_FIELD_PX) return { ok: false, reason: "size" };
@@ -183,6 +255,21 @@ export function fieldIsFillable(el: Element): GuardVerdict {
   return { ok: true };
 }
 
+/** Not showing now, but only for something of the box's own that goes when it's used: it's
+ *  see-through until focused, or its label lies on it until then. Worth focusing, then asking
+ *  ``fieldIsFillable`` and ``fieldIsClear`` again: this is never a yes by itself. */
+export function showsOnFocus(el: Element, shadowOf?: (el: Element) => ShadowRoot | null): boolean {
+  if (!fieldIsFillable(el, { ownFade: true }).ok) return false;
+  if (!inViewport(el)) return true;
+  const clear = fieldIsClear(el, shadowOf);
+  if (clear.ok) return true;
+  const own = clear.cover;
+  if (!own?.parentElement?.contains(el)) return false;
+  const a = own.getBoundingClientRect();
+  const b = el.getBoundingClientRect();
+  return a.left >= b.left - 8 && a.right <= b.right + 8 && a.top >= b.top - 8 && a.bottom <= b.bottom + 8;
+}
+
 export function inViewport(el: Element): boolean {
   const win = el.ownerDocument.defaultView;
   if (!win) return false;
@@ -192,15 +279,31 @@ export function inViewport(el: Element): boolean {
   return x >= 0 && y >= 0 && x <= win.innerWidth && y <= win.innerHeight;
 }
 
-/** Everything at a point, topmost first, going down into shadow roots. */
+const MAX_ROOTS_DEEP = 16;
+
+/** Everything at a point, topmost first, going down through every shadow root. Design
+ *  systems nest them: a page shell, a sign-in card, then a box component, each with a root. */
 function stackAt(doc: Document, x: number, y: number, shadowOf?: (el: Element) => ShadowRoot | null): Element[] {
-  const out: Element[] = [];
-  for (const el of doc.elementsFromPoint(x, y)) {
-    const root = shadowOf?.(el);
-    if (root) for (const inner of root.elementsFromPoint(x, y)) if (inner !== el && !out.includes(inner)) out.push(inner);
-    if (!out.includes(el)) out.push(el);
-  }
-  return out;
+  const out = new Set<Element>();
+  const opened = new Set<ShadowRoot>();
+  const down = (root: Document | ShadowRoot, depth: number) => {
+    for (const el of root.elementsFromPoint(x, y)) {
+      const inner = depth < MAX_ROOTS_DEEP ? shadowOf?.(el) : null;
+      if (inner && !opened.has(inner)) {
+        opened.add(inner);
+        down(inner, depth + 1);
+      }
+      out.add(el);
+    }
+  };
+  down(doc, 0);
+  return [...out];
+}
+
+/** ``contains``, seen from inside shadow roots too: the shell around a component holds its boxes. */
+function holds(outer: Element, el: Element): boolean {
+  for (let n: Element | null = el; n; n = parentOf(n)) if (n === outer) return true;
+  return false;
 }
 
 /** Is this box really what's on screen at its centre? It has to be there at all, which a
@@ -218,23 +321,23 @@ export function fieldIsClear(el: Element, shadowOf?: (el: Element) => ShadowRoot
   const at = stack.indexOf(el);
   if (at < 0) return { ok: false, reason: "clipped" };
   for (const above of stack.slice(0, at)) {
-    if (above.contains(el)) continue;
+    if (holds(above, el)) continue;
     const labels = (el as HTMLInputElement).labels;
     if (labels && [...labels].some((l) => l === above || l.contains(above))) continue;
     const s = win.getComputedStyle(above);
-    if (Number(s.opacity) > 0.1 && (painted(s.backgroundColor) || s.backgroundImage !== "none")) return { ok: false, reason: "covered" };
+    if (Number(s.opacity) > 0.1 && (painted(s.backgroundColor) || s.backgroundImage !== "none")) return { ok: false, reason: "covered", cover: above };
   }
   // A cover that ignores the pointer doesn't show up in that list.
   let looked = 0;
   for (const other of doc.querySelectorAll("body *, html > *")) {
     if (++looked > 4000) break;
-    if (other === el || other.contains(el) || el.contains(other)) continue;
+    if (holds(other, el) || el.contains(other)) continue;
     const s = win.getComputedStyle(other);
     if (s.pointerEvents !== "none" || (s.position !== "fixed" && s.position !== "absolute")) continue;
     if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.1) continue;
     if (!painted(s.backgroundColor) && s.backgroundImage === "none") continue;
     const o = other.getBoundingClientRect();
-    if (x >= o.left && x <= o.right && y >= o.top && y <= o.bottom && (zOf(other, win) >= zOf(el, win) || other.matches(":popover-open"))) return { ok: false, reason: "covered" };
+    if (x >= o.left && x <= o.right && y >= o.top && y <= o.bottom && (other.matches(":popover-open") || paintsOver(other, el, win))) return { ok: false, reason: "covered", cover: other };
   }
   return { ok: true };
 }

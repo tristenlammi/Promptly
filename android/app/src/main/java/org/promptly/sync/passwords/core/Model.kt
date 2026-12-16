@@ -78,6 +78,8 @@ data class Passkey(
     val createdAt: String,
     val lastUsedAt: String?,
     val discoverable: Boolean,
+    /** Whether the site was told it's backed up, when that's known (Passkeys.saidBackedUp). */
+    val backedUp: Boolean? = null,
 ) {
     fun toJson(): JsonObject = JsonObject(buildMap {
         put("credentialId", JsonPrimitive(credentialId))
@@ -92,6 +94,7 @@ data class Passkey(
         put("createdAt", JsonPrimitive(createdAt))
         if (lastUsedAt != null) put("lastUsedAt", JsonPrimitive(lastUsedAt))
         put("discoverable", JsonPrimitive(discoverable))
+        if (backedUp != null) put("backedUp", JsonPrimitive(backedUp))
     })
 
     companion object {
@@ -101,7 +104,7 @@ data class Passkey(
                 o.str("credentialId") ?: return null, o.str("rpId") ?: return null, o.str("rpName"),
                 o.str("userHandle") ?: return null, o.str("userName") ?: "", o.str("userDisplayName"),
                 o.str("key") ?: return null, o.int("signCount") ?: 0, o.str("createdAt") ?: "", o.str("lastUsedAt"),
-                o.bool("discoverable") ?: false,
+                o.bool("discoverable") ?: false, o.bool("backedUp"),
             )
         }
     }

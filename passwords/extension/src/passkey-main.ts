@@ -19,7 +19,8 @@
   const ANSWER_MS = 6 * 60 * 1000;
 
   const b64u = (b: ArrayBuffer | ArrayBufferView): string => {
-    const u = b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    // Not ``instanceof``: a buffer made in a frame isn't one of this window's, and read that way it came out empty.
+    const u = ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : new Uint8Array(b);
     let s = "";
     for (const x of u) s += String.fromCharCode(x);
     return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -30,6 +31,12 @@
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out.buffer;
   };
+
+  // A computer with no fingerprint, face or Windows Hello says it can't hold passkeys, and sites
+  // then hide the button. This one can: the vault is the authenticator.
+  if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === "function") {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+  }
 
   let seq = 0;
   const waiting = new Map<number, (m: Record<string, unknown>) => void>();
@@ -78,10 +85,9 @@
     return new DOMException(String(res.message ?? "The request wasn't allowed."), String(res.name ?? "NotAllowedError"));
   }
 
-  function makeCredential(id: string, response: object, attachment = "platform") {
+  function makeCredential(id: string, response: object, results: Record<string, unknown> = {}, attachment = "platform") {
     const rawId = unb64u(id);
     const cred = Object.create(PublicKeyCredential.prototype);
-    const results = {};
     for (const [k, v] of Object.entries({ id, rawId, type: "public-key", response, authenticatorAttachment: attachment })) {
       Object.defineProperty(cred, k, { value: v, enumerable: true });
     }
@@ -116,7 +122,7 @@
       userHandle: r.userHandle ? unb64u(r.userHandle) : null,
     };
     for (const [k, v] of Object.entries(vals)) Object.defineProperty(obj, k, { value: v, enumerable: true });
-    Object.defineProperty(obj, "toJSON", { value: () => ({ clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature, userHandle: r.userHandle ?? null }) });
+    Object.defineProperty(obj, "toJSON", { value: () => ({ clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature, ...(r.userHandle ? { userHandle: r.userHandle } : {}) }) });
     return obj;
   }
 
@@ -140,7 +146,9 @@
     if (res.native) return native.create(options);
     if (!res.ok) throw failure(res);
     const r = res.result as Record<string, string>;
-    return makeCredential(r.credentialId, attestation(r));
+    // The one extension with an answer here: whether it can sign in without a username.
+    const wants = (pk.extensions as { credProps?: boolean } | undefined)?.credProps === true;
+    return makeCredential(r.credentialId, attestation(r), wants ? { credProps: { rk: req.residentKey !== "discouraged" } } : {});
   } as typeof navigator.credentials.create;
 
   /** The browser's own answer runs as usual, and a person can use one of ours instead from the

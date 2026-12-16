@@ -3,7 +3,7 @@
 export const ext: typeof chrome = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome;
 
 /** `menuKinds`: the kind of the form the open menu's box is in, so the menu offers what fits that box and not everything on the page. */
-export type PageReport = { url: string; origin: string; kinds: string[]; menuKinds?: string[]; roles: string[]; fieldCount: number; top: boolean };
+export type PageReport = { url: string; origin: string; kinds: string[]; menuKinds?: string[]; roles: string[]; fieldCount: number; covered?: boolean; top: boolean };
 
 /** `other`: a login for another service on the same domain, listed apart (match.ts, Auto). */
 export type Candidate = { id: string; title: string; username: string; hasTotp: boolean; kind: string; downgrade: boolean; reprompt: boolean; other?: boolean };
@@ -78,7 +78,7 @@ export type PageRequest =
 
 export type FillOutcome =
   | { ok: true; filled: string[]; left?: string[] }
-  | { ok: false; reason: "locked" | "no-fields" | "no-frame" | "reprompt" }
+  | { ok: false; reason: "locked" | "no-fields" | "covered" | "no-frame" | "reprompt" }
   | { ok: false; reason: "confirm-origin"; origin: string; fills?: string[] }
   | { ok: false; reason: "confirm-downgrade"; origin: string; fills?: string[] }
   | { ok: false; reason: "confirm-lookalike"; origin: string; lookalike: string; fills?: string[] }

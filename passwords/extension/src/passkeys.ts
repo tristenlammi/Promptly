@@ -3,7 +3,7 @@
 // can't cover it, and the private key is used only here.
 import { b64u } from "../../../frontend/src/passwords/core/bytes";
 import { type Item, type Passkey, newBody } from "../../../frontend/src/passwords/core/model";
-import { getAssertion, makeCredential, rpIdAllowed, siteCredentialId, usablePasskeys } from "../../../frontend/src/passwords/core/passkey";
+import { broughtOver, getAssertion, makeCredential, otherWay, rpIdAllowed, siteCredentialId, usablePasskeys } from "../../../frontend/src/passwords/core/passkey";
 import { checkPasskeyPin, clearPinTries, makePinVerifier, type MetaStore, passkeyPinOf, PIN_TRIES, pinProblem, pinTries, savePasskeyPin } from "../../../frontend/src/passwords/core/passkeypin";
 import type { VaultClient } from "../../../frontend/src/passwords/core/vault";
 import { ext } from "./rpc";
@@ -21,12 +21,29 @@ type Req = {
   provedAt?: number;
   /** The frame it's for. Gone if that frame loads something else. */
   frameId?: number;
+  /** The page's own number for it, to call it off by. */
+  pageId?: number;
   /** Answering an offer: that offer has to still be there when it comes to signing. */
   offerKey?: string;
   resolve: (r: Record<string, unknown>) => void;
 };
 
 const pending = new Map<string, Req>();
+
+/** Passkeys just used, by id. A site asking for the same one again straight away has usually
+ *  refused it, so the window then offers to sign the other way (passkey.ts, otherWay). */
+const justUsed = new Map<string, number>();
+const JUST_USED_MS = 5 * 60_000;
+function wasJustUsed(p: Passkey): boolean {
+  return broughtOver(p) && Date.now() - (justUsed.get(p.credentialId) ?? 0) < JUST_USED_MS;
+}
+
+/** Ends a request that's still waiting, and closes its window. */
+function drop(r: Req) {
+  pending.delete(r.id);
+  r.resolve(fail("NotAllowedError", "The request wasn't allowed."));
+  if (r.windowId !== undefined) ext.windows.remove(r.windowId).catch(() => undefined);
+}
 
 /** The last window a page opened with no click behind it, per tab. */
 const lastNoClick = new Map<number, number>();
@@ -153,7 +170,7 @@ function fail(name: string, message: string) {
 }
 
 async function openPrompt(id: string): Promise<number | undefined> {
-  const win = await ext.windows.create({ url: ext.runtime.getURL(`passkey.html?id=${id}`), type: "popup", width: 440, height: 600, focused: true });
+  const win = await ext.windows.create({ url: ext.runtime.getURL(`passkey.html?id=${id}`), type: "popup", width: 440, height: 460, focused: true });
   return win?.id;
 }
 
@@ -267,6 +284,12 @@ export async function handlePasskey(
     return { ok: true };
   }
 
+  if (msg.t === "pkCancel") {
+    if (isPrompt || !sender.tab?.id) return null;
+    for (const r of [...pending.values()]) if (r.tabId === sender.tab.id && r.frameId === sender.frameId && r.pageId !== undefined && r.pageId === msg.id) drop(r);
+    return { ok: true };
+  }
+
   if (msg.t === "pkRequest") {
     // A content script speaks for its frame. The origin comes from the browser's record
     // of the sender, not from anything the message says.
@@ -302,11 +325,15 @@ export async function handlePasskey(
         lastNoClick.set(sender.tab.id!, now);
       }
     }
-    // One at a time from a tab: a page mustn't be able to bury someone in windows.
-    if ([...pending.values()].some((r) => r.tabId === sender.tab!.id)) return fail("NotAllowedError", "Another request from this tab is waiting.");
+    // One at a time from a tab: a page mustn't be able to bury someone in windows. Pressing the
+    // site's button again takes the place of the window that was open, perhaps out of sight behind
+    // this one. A frame can't push aside what the page itself asked.
+    const open = [...pending.values()].filter((r) => r.tabId === sender.tab!.id);
+    if (open.length && (msg.noClick === true || (sender.frameId !== 0 && open.some((r) => r.frameId !== sender.frameId)))) return fail("NotAllowedError", "Another request from this tab is waiting.");
+    open.forEach(drop);
     const id = b64u(crypto.getRandomValues(new Uint8Array(16)));
     return new Promise((resolve) => {
-      const req: Req = { id, tabId: sender.tab!.id, frameId: sender.frameId, op, origin, crossOrigin, topOrigin: crossOrigin ? (msg.topOrigin as string | undefined) : undefined, options: { ...options, _rp: rp }, resolve };
+      const req: Req = { id, tabId: sender.tab!.id, frameId: sender.frameId, pageId: typeof msg.id === "number" ? msg.id : undefined, op, origin, crossOrigin, topOrigin: crossOrigin ? (msg.topOrigin as string | undefined) : undefined, options: { ...options, _rp: rp }, resolve };
       pending.set(id, req);
       openPrompt(id).then((windowId) => {
         req.windowId = windowId;
@@ -348,7 +375,7 @@ export async function handlePasskey(
     if (req.op === "get") {
       const only = req.options._only as string | undefined;
       const usable = usablePasskeys(allPasskeys(c), rp, (req.options.allow as { id: string }[]).map((x) => x.id)).filter((u) => !only || u.passkey.credentialId === only);
-      return { ...base, candidates: usable.map((u) => ({ itemId: u.itemId, credentialId: u.passkey.credentialId, title: u.title, userName: u.passkey.userName })) };
+      return { ...base, candidates: usable.map((u) => ({ itemId: u.itemId, credentialId: u.passkey.credentialId, title: u.title, userName: u.passkey.userName, again: wasJustUsed(u.passkey) })) };
     }
     const exclude = (req.options.exclude as { id: string }[]).map((x) => x.id);
     const alreadySaved = allPasskeys(c).some((p) => p.passkey.rpId === rp && exclude.includes(siteCredentialId(p.passkey.credentialId)));
@@ -444,13 +471,16 @@ export async function handlePasskey(
   const usable = usablePasskeys(allPasskeys(c), o._rp, o.allow.map((x) => x.id));
   const chosen = usable.find((u) => u.passkey.credentialId === msg.credentialId);
   if (!chosen) return finish(fail("NotAllowedError", "The request wasn't allowed."));
+  // Only after a try that didn't work, only for one brought over, and only when asked to.
+  const using = msg.otherWay === true && wasJustUsed(chosen.passkey) ? otherWay(chosen.passkey) : chosen.passkey;
   const item = c.get(chosen.itemId);
   if (item?.body.reprompt && !proved) return { error: "verify" };
-  const { signCount, ...result } = await getAssertion({ passkey: chosen.passkey, challenge: o.challenge, origin: req.origin, crossOrigin: req.crossOrigin, topOrigin: req.topOrigin, uv });
+  const { signCount, ...result } = await getAssertion({ passkey: using, challenge: o.challenge, origin: req.origin, crossOrigin: req.crossOrigin, topOrigin: req.topOrigin, uv });
   if (item) {
     // The counter it signed with is kept, so the next sign-in counts higher (nextSignCount).
-    const passkeys = (item.body.passkeys ?? []).map((p) => (p.credentialId === chosen.passkey.credentialId ? { ...p, signCount, lastUsedAt: new Date().toISOString() } : p));
+    const passkeys = (item.body.passkeys ?? []).map((p) => (p.credentialId === chosen.passkey.credentialId ? { ...p, ...(using.backedUp === undefined ? {} : { backedUp: using.backedUp }), signCount, lastUsedAt: new Date().toISOString() } : p));
     c.update(item.id, { ...item.body, passkeys }).then(() => c.sync()).catch(() => undefined);
   }
+  justUsed.set(chosen.passkey.credentialId, Date.now());
   return finish({ ok: true, result });
 }

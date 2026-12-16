@@ -35,6 +35,9 @@ export type Passkey = {
   createdAt: string;
   lastUsedAt?: string;
   discoverable: boolean;
+  /** Whether the site was told, when it was made, that this passkey is backed up. Only set when
+   *  it's known; otherwise worked out (passkey.ts, saidBackedUp). It must never change. */
+  backedUp?: boolean;
 };
 
 export type ItemKind =
