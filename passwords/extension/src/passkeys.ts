@@ -170,7 +170,7 @@ function fail(name: string, message: string) {
 }
 
 async function openPrompt(id: string): Promise<number | undefined> {
-  const win = await ext.windows.create({ url: ext.runtime.getURL(`passkey.html?id=${id}`), type: "popup", width: 440, height: 460, focused: true });
+  const win = await ext.windows.create({ url: ext.runtime.getURL(`passkey.html?id=${id}`), type: "popup", width: 420, height: 440, focused: true });
   return win?.id;
 }
 

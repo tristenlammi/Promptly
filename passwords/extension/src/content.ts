@@ -509,7 +509,92 @@ function main() {
   // focuses its password box as it arrives. The next look at the page settles it.
   let focusWaiting: Element | null = null;
 
-  function menuFor(target: Element) {
+  /** Where the menu opens by itself: a box for signing in, or for a code. Anywhere else a
+   *  box we know (a name, an address, a card, a new password) only gets the small mark, and
+   *  the menu waits to be asked for: a press on the mark, or the down arrow. */
+  const OPENS_ITSELF = new Set(["signin", "email-first", "password-next", "otp"]);
+
+  // ---- The mark in the box ---------------------------------------------------------------
+  // One small button at the end of the box that has focus. It holds nothing and says nothing
+  // about the vault: it is there for any box we know, locked or not.
+  let mark: HTMLElement | null = null;
+  let markField: Element | null = null;
+
+  function hideMark() {
+    mark?.remove();
+    mark = null;
+    markField = null;
+  }
+
+  function placeMark() {
+    if (!mark || !markField) return;
+    if (!markField.isConnected) return hideMark();
+    const r = markField.getBoundingClientRect();
+    const size = Math.max(14, Math.min(20, r.height - 8));
+    const set = (k: string, v: string) => mark!.style.setProperty(k, v, "important");
+    set("display", "none");
+    if (r.width < 130 || r.height < 20 || !fieldIsFillable(markField).ok) return;
+    // Not on top of the page's own button in the box (show password, clear): step left of it.
+    const y = r.top + r.height / 2;
+    let right = 8;
+    for (let i = 0; i < 3; i++) {
+      const at = document.elementFromPoint(r.right - right - size / 2, y);
+      if (!at || at === markField || focusedBox(at) === markField || at.contains(markField)) break;
+      right += size + 10;
+    }
+    if (right + size > r.width / 2) return;
+    set("left", `${Math.round(r.right - right - size)}px`);
+    set("top", `${Math.round(y - size / 2)}px`);
+    set("width", `${size}px`);
+    set("height", `${size}px`);
+    set("display", "block");
+  }
+
+  function showMark(field: Element) {
+    if (window !== window.top && frameTooSmall()) return;
+    if (markField === field && mark?.isConnected) return placeMark();
+    hideMark();
+    markField = field;
+    mark = document.createElement("div");
+    const shadow = mark.attachShadow({ mode: "closed" });
+    const b = document.createElement("button");
+    b.type = "button";
+    b.tabIndex = -1;
+    b.setAttribute("aria-label", "Promptly Passwords: show what can go in this box");
+    b.setAttribute("style", "all:initial;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:5px;background:#D97757;cursor:pointer;opacity:.9");
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="70%" height="70%" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3"/></svg>';
+    // Focus stays in the box, so the box's own menu and this don't fight over it.
+    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.addEventListener("click", (e) => {
+      if (!e.isTrusted) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (host && menuField === field) return closeMenu();
+      (field as HTMLElement).focus({ preventScroll: true });
+      menuFor(field, true);
+    });
+    shadow.appendChild(b);
+    mark.setAttribute("style", "all:initial;position:fixed;z-index:2147483646;display:none;border:0;padding:0;margin:0;background:transparent");
+    // Before the menu, which has to stay last in the page (its own checks ask that).
+    if (host && host.parentNode === document.documentElement) document.documentElement.insertBefore(mark, host);
+    else document.documentElement.appendChild(mark);
+    placeMark();
+  }
+
+  let marking = false;
+  const moveMark = () => {
+    if (!mark || marking) return;
+    marking = true;
+    requestAnimationFrame(() => {
+      marking = false;
+      placeMark();
+    });
+  };
+  window.addEventListener("scroll", moveMark, { capture: true, passive: true });
+  window.addEventListener("resize", moveMark, { passive: true });
+
+  function menuFor(target: Element, asked = false) {
     // A box we haven't seen classified may be new: look again rather than trust a reading
     // taken while it was still sliding in or hidden. A known box keeps the cheaper rule.
     if (!roleOf(target) ? Date.now() - lastAnalysis > 50 : Date.now() - lastAnalysis > 1500) analyze();
@@ -524,7 +609,18 @@ function main() {
     if (liftedFor === target) return;
     // Only into visible fields a person could have chosen.
     if (!fieldIsFillable(target).ok) return;
+    showMark(target);
+    const kind = forms.find((x) => x.fields.some((y) => y.el === target))?.kind;
+    if (!asked && !(kind && OPENS_ITSELF.has(kind))) return;
     openMenu(target);
+  }
+
+  /** The down arrow in a box we know asks for the menu, as it does for a browser's own list. */
+  function onArrow(e: KeyboardEvent) {
+    if (!e.isTrusted || !inlineMenu || host || liftedFor || e.key !== "ArrowDown" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const target = focusedBox((e.composedPath()[0] ?? e.target) as Element);
+    if (!target || target.tagName !== "INPUT" || (target as HTMLInputElement).type === "number" || !roleOf(target)) return;
+    menuFor(target, true);
   }
 
   function onFocus(e: Event) {
@@ -553,6 +649,7 @@ function main() {
       setTimeout(() => {
         const active = document.activeElement;
         if (active !== host && !roleOf(active)) closeMenu();
+        if (markField && active !== host && focusedBox(active) !== markField) hideMark();
       }, 150);
       return;
     }
@@ -563,7 +660,9 @@ function main() {
   document.addEventListener("pointerdown", onPress, true);
   document.addEventListener("focusout", onBlurOrEscape, true);
   document.addEventListener("keydown", onBlurOrEscape, true);
+  document.addEventListener("keydown", onArrow, true);
   window.addEventListener("pagehide", closeMenu);
+  window.addEventListener("pagehide", hideMark);
 
   // ---- Filling ----------------------------------------------------------------------
 

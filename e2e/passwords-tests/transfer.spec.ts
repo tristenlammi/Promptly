@@ -53,6 +53,7 @@ test("import a browser CSV with preview and dedupe, export encrypted, re-import 
   expect((await dl2).suggestedFilename()).toMatch(/\.csv$/);
 
   // Activity notes the export, with no names.
+  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
   await nav(page, "Activity").click();
   await expect(page.getByText("Vault exported").first()).toBeVisible();
   await ctx.close();

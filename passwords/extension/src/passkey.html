@@ -4,22 +4,38 @@
     <meta charset="UTF-8" />
     <title>Promptly Passwords: passkey</title>
     <style>
-      :root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
-      body { margin: 0; padding: 16px; background: #faf9f7; color: #1a1a19; }
-      h1 { font-size: 18px; margin: 0 0 8px; }
-      #root { display: flex; flex-direction: column; gap: 8px; }
-      button { font: inherit; border: 1px solid rgba(122,105,95,.3); background: #fff; color: inherit; border-radius: 8px; padding: 10px; cursor: pointer; text-align: center; }
-      button.primary { font-weight: 600; background: #d97757; border-color: #d97757; color: #fff; }
-      input { font: inherit; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid rgba(122,105,95,.3); border-radius: 8px; margin-bottom: 8px; }
-      form { display: flex; flex-direction: column; }
+      :root { color-scheme: light dark; font: 14px/1.45 "DM Sans", system-ui, sans-serif; --bg: #faf9f7; --card: #fff; --text: #1a1a19; --muted: #6b6560; --line: rgba(122,105,95,.28); --accent: #d97757; --danger: #b42318; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #1c1917; --card: #27231e; --text: #f2f0ec; --muted: #a8a29e; --line: rgba(168,162,158,.28); --danger: #f97066; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 20px 22px 18px; background: var(--bg); color: var(--text); }
+      #root { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 0 auto; }
+      .brand { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+      .brand span { display: flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 6px; background: var(--accent); color: #fff; }
+      h1 { font-size: 20px; line-height: 1.25; margin: 2px 0 0; }
       p { margin: 0; overflow-wrap: anywhere; }
-      .err { color: #b42318; }
+      .asked { color: var(--muted); }
+      .asked strong { color: var(--text); font-weight: 600; }
+      .who, .list label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
       .list { display: flex; flex-direction: column; gap: 6px; }
-      .list label { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
-      .list input, #other-way input { width: auto; margin: 0; }
-      #other-way { display: flex; gap: 8px; align-items: center; }
+      .list label:has(input:checked) { border-color: var(--accent); }
+      .list input, #other-way input { width: auto; margin: 0; accent-color: var(--accent); }
+      form { display: flex; flex-direction: column; gap: 8px; }
+      input { font: inherit; width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; outline: none; }
+      input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(217,119,87,.25); }
+      #pin, #pin-again { font-size: 20px; letter-spacing: .3em; text-align: center; }
+      #pin::placeholder, #pin-again::placeholder { font-size: 14px; letter-spacing: 0; }
+      button { font: inherit; font-weight: 500; border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 12px; padding: 11px 12px; cursor: pointer; text-align: center; }
+      button:hover:not(:disabled) { border-color: var(--accent); }
+      button:disabled { opacity: .6; cursor: default; }
+      button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      button.primary { font-weight: 600; background: var(--accent); border-color: var(--accent); color: #fff; }
+      button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 6px 8px; font-size: 13px; }
+      button.quiet:hover:not(:disabled) { color: var(--text); border-color: transparent; text-decoration: underline; }
+      .others { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-top: 2px; }
+      .err { color: var(--danger); font-size: 13px; }
+      .err:empty { display: none; }
+      #other-way { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
       [hidden] { display: none !important; }
-      @media (prefers-color-scheme: dark) { body { background: #1c1917; color: #f2f0ec; } button:not(.primary) { background: #27231e; } input { background: #27231e; color: inherit; } }
     </style>
   </head>
   <body>

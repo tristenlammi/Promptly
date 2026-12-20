@@ -292,11 +292,11 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
 }
 
 type Tab = "vault" | "codes" | "generator" | "bookmarks" | "more";
+// Bookmarks, tabs and history are a row under More: they aren't what the panel is opened for.
 const TABS: { id: Tab; label: string; icon: keyof typeof PATHS }[] = [
-  { id: "vault", label: "Vault", icon: "key" },
+  { id: "vault", label: "Logins", icon: "key" },
   { id: "codes", label: "Codes", icon: "shield" },
   { id: "generator", label: "Generator", icon: "wand" },
-  { id: "bookmarks", label: "Browse", icon: "bookmark" },
   { id: "more", label: "More", icon: "menu" },
 ];
 
@@ -460,16 +460,16 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
         {tab === "codes" && <CodesTab query={q} {...rowProps} />}
         {tab === "generator" && <Generator host={pageHost(tabInfo?.url ?? "") ?? undefined} tabId={tabInfo?.id} />}
         {tab === "bookmarks" && <BrowseTab query={q} tab={tabInfo} bookmarks={<BookmarksTab query={q} />} />}
-        {tab === "more" && <MoreTab preview={state.preview} setMessage={setMessage} />}
+        {tab === "more" && <MoreTab preview={state.preview} setMessage={setMessage} onBrowse={() => setTab("bookmarks")} tools={<PageTools tab={tabInfo} matches={matches.filter((m) => !m.other)} setMessage={setMessage} />} />}
       </main>
 
-      <nav aria-label="Sections" className="grid grid-cols-5 border-t border-[var(--border)]">
+      <nav aria-label="Sections" className="grid grid-cols-4 border-t border-[var(--border)]">
         {TABS.map((t) => (
           <button
             key={t.id}
             aria-label={t.label}
-            aria-current={tab === t.id ? "page" : undefined}
-            className={`flex flex-col items-center gap-0.5 py-1.5 text-[10px] font-medium ${tab === t.id ? "text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+            aria-current={tab === t.id || (t.id === "more" && tab === "bookmarks") ? "page" : undefined}
+            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${tab === t.id || (t.id === "more" && tab === "bookmarks") ? "text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
             onClick={() => {
               setTab(t.id);
               setAdding(false);
@@ -498,6 +498,7 @@ function VaultHome({ tab, matches, site, pickedId, doFill, rowProps }: { tab: ch
   const [counts, setCounts] = useState<Counts | null>(null);
   const [favourites, setFavourites] = useState<Row[]>([]);
   const [category, setCategory] = useState<{ id: string; label: string } | null>(null);
+  const [all, setAll] = useState(false);
   const [list, setList] = useState<Row[]>([]);
   useEffect(() => {
     call<Counts>({ t: "counts" }).then(setCounts).catch(() => undefined);
@@ -543,8 +544,13 @@ function VaultHome({ tab, matches, site, pickedId, doFill, rowProps }: { tab: ch
         </div>
       )}
       <div className="flex flex-col">
-        <p className="section">Your vault</p>
-        {CATEGORIES.map((c) => (
+        <button className="row" aria-expanded={all} onClick={() => setAll(!all)}>
+          <span className="text-[var(--text-muted)]"><Icon name="folder" /></span>
+          <span className="min-w-0 flex-1 truncate text-left">Everything in your vault</span>
+          <span className="text-xs text-[var(--text-muted)]">{counts ? CATEGORIES.reduce((n, c) => n + (counts[c.count] ?? 0), 0) : ""}</span>
+          <span className={`text-[var(--text-muted)] ${all ? "rotate-90" : ""}`}><Icon name="chevron" size={14} /></span>
+        </button>
+        {all && CATEGORIES.map((c) => (
           <button key={c.id} className="row" onClick={() => setCategory(c)} aria-label={`Show ${c.label}`}>
             <span className="text-[var(--text-muted)]"><Icon name={c.icon} /></span>
             <span className="min-w-0 flex-1 truncate text-left">{c.label}</span>
@@ -553,7 +559,6 @@ function VaultHome({ tab, matches, site, pickedId, doFill, rowProps }: { tab: ch
           </button>
         ))}
       </div>
-      <PageTools tab={tab} matches={own} setMessage={rowProps.setMessage} />
     </>
   );
 }
@@ -760,7 +765,7 @@ const MORE_LINKS: { route: string; label: string; icon: keyof typeof PATHS }[] =
   { route: "settings", label: "Settings", icon: "menu" },
 ];
 
-function MoreTab({ preview, setMessage }: { preview: boolean; setMessage: (m: string) => void }) {
+function MoreTab({ preview, setMessage, onBrowse, tools }: { preview: boolean; setMessage: (m: string) => void; onBrowse: () => void; tools: React.ReactNode }) {
   const [syncing, setSyncing] = useState(false);
   return (
     <div className="flex flex-col">
@@ -781,6 +786,11 @@ function MoreTab({ preview, setMessage }: { preview: boolean; setMessage: (m: st
         <span className="text-[var(--text-muted)]"><Icon name="sync" /></span>
         <span className="flex-1 text-left">{syncing ? "Syncing…" : "Sync now"}</span>
       </button>
+      <button className="row" onClick={onBrowse}>
+        <span className="text-[var(--text-muted)]"><Icon name="bookmark" /></span>
+        <span className="flex-1 text-left">Browse</span>
+        <span className="text-xs text-[var(--text-muted)]">Bookmarks, tabs and history</span>
+      </button>
       {MORE_LINKS.map((l) => (
         <button key={l.route} className="row" onClick={() => openPage(l.route)}>
           <span className="text-[var(--text-muted)]"><Icon name={l.icon} /></span>
@@ -791,6 +801,7 @@ function MoreTab({ preview, setMessage }: { preview: boolean; setMessage: (m: st
       <div className="mt-2 border-t border-[var(--border)] px-1.5 pt-3">
         <LockSetting />
       </div>
+      <div className="mt-2 border-t border-[var(--border)] px-1.5 pt-2">{tools}</div>
       {preview && <p className="muted mt-2"><span className="badge">Preview</span> Try it on low-value accounts first.</p>}
     </div>
   );
@@ -851,7 +862,7 @@ function PasskeyRows({ tabId, setMessage }: { tabId: number; setMessage: (m: str
         <p data-testid="passkey-no-match" className="rounded-lg bg-[var(--surface-1)] p-2 text-xs">This page asked for a passkey for {asked}, but it listed only certain passkeys and yours for {saved} isn't one of them. That usually means the site doesn't have it on your account. Check the account's security settings there, or use another way to sign in.</p>
       )}
       {!offers.length && !asked && saved && (
-        <p data-testid="passkey-saved" className="rounded-lg bg-[var(--surface-1)] p-2 text-xs">You have a passkey for {saved}. The site asks for it when you press its own button, such as Continue, "Use a passkey" or "Try another way". Our passkey window opens then.</p>
+        <p data-testid="passkey-saved" className="rounded-lg bg-[var(--surface-1)] p-2 text-xs">Passkey saved for {saved}. The site asks for it when you press its own button, such as Continue or "Use a passkey".</p>
       )}
     </>
   );

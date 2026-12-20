@@ -22,8 +22,8 @@ const el = (tag: string, text?: string, cls?: string) => {
  *  so buttons wake up a moment after they appear. */
 const WAKE_MS = 600;
 
-function button(text: string, onClick: () => void, primary = false) {
-  const b = el("button", text, primary ? "primary" : "") as HTMLButtonElement;
+function button(text: string, onClick: () => void, primary: boolean | "quiet" = false) {
+  const b = el("button", text, primary === "quiet" ? "quiet" : primary ? "primary" : "") as HTMLButtonElement;
   b.type = "button";
   b.disabled = true;
   setTimeout(() => {
@@ -82,8 +82,8 @@ function verifyFor(a: Record<string, unknown>, problem: string) {
   });
   root.append(form);
   const err = el("p", problem, "err");
-  root.append(button("Continue", () => form.requestSubmit(), true));
-  root.append(button("Cancel", () => void answer({ action: "cancel" })), err);
+  root.append(button("Continue", () => form.requestSubmit(), true), err);
+  root.append(button("Cancel", () => void answer({ action: "cancel" }), "quiet"));
   input.focus();
 }
 
@@ -164,24 +164,38 @@ function pinForm(mode: "enter" | "choose" | "none", triesLeft: number, go: (pin:
   return form;
 }
 
+/** The two ways out, small and side by side under whatever the window is asking. */
+function others() {
+  const row = el("div", "", "others");
+  row.append(button("Use another device or security key", () => answer({ action: "native" }), "quiet"), button("Cancel", () => answer({ action: "cancel" }), "quiet"));
+  return row;
+}
+
+function brand() {
+  const row = el("div", "", "brand");
+  const mark = el("span");
+  mark.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3"/></svg>';
+  row.append(mark, "Promptly Passwords");
+  return row;
+}
+
 async function render() {
   const p = await call({ t: "pkPrompt" });
   if (p.gone) return window.close();
   root.replaceChildren();
   pinInput = null;
   pinError = null;
-  const who = el("p");
+  const who = el("p", "", "asked");
   who.append("Asked by ");
   who.append(el("strong", new URL(String(p.origin)).host));
-  root.append(el("h1", p.op === "create" ? "Save a passkey?" : "Sign in with a passkey?"), who);
+  root.append(brand(), el("h1", p.op === "create" ? "Save a passkey?" : "Sign in with a passkey?"), who);
   if (notice) {
     const n = el("p", notice, "err");
     n.id = "pk-notice";
     root.append(n);
   }
   if (!p.unlocked) {
-    root.append(el("p", "Unlock your vault first."), unlockForm());
-    root.append(button("Use another device or security key", () => answer({ action: "native" })), button("Cancel", () => answer({ action: "cancel" })));
+    root.append(el("p", "Unlock your vault first."), unlockForm(), others());
     return;
   }
   const mode = p.pin === "none" ? "none" : p.pin === "choose" ? "choose" : "enter";
@@ -219,7 +233,7 @@ async function render() {
       });
       root.append(list);
     } else if (candidates[0]) {
-      root.append(el("p", `As ${candidates[0].title}: ${candidates[0].userName}`));
+      root.append(el("p", `As ${candidates[0].title}: ${candidates[0].userName}`, "who"));
     }
     const form = pinForm(mode, triesLeft, (pin) => {
       if (chosen) void answer({ action: "use", credentialId: chosen, ...(other.checked ? { otherWay: true } : {}), ...pin });
@@ -228,7 +242,7 @@ async function render() {
     if (candidates.length) root.append(button("Sign in", () => form.requestSubmit(), true));
   } else {
     const user = p.user as { name: string };
-    root.append(el("p", `For ${user.name} on ${p.rpId}`));
+    root.append(el("p", `For ${user.name} on ${p.rpId}`, "who"));
     if (p.alreadySaved) {
       root.append(el("p", "You already have a passkey for this account here."));
       root.append(button("Tell the site", () => answer({ action: "create" }), true));
@@ -261,7 +275,13 @@ async function render() {
       );
     }
   }
-  root.append(button("Use another device or security key", () => answer({ action: "native" })), button("Cancel", () => answer({ action: "cancel" })));
+  root.append(others());
+  // The window fits what it's asking: choosing a PIN takes more room than typing one.
+  try {
+    window.resizeTo(window.outerWidth, Math.min(640, document.documentElement.scrollHeight + (window.outerHeight - window.innerHeight)));
+  } catch {
+    /* a window that can't be resized just scrolls */
+  }
   (pinInput as HTMLInputElement | null)?.focus();
 }
 

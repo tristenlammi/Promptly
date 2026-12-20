@@ -35,6 +35,8 @@ const patch = (id: string, change: Record<string, unknown>) => testHook(rig, "pa
 
 async function menuOn(page: Page, press: () => Promise<void>) {
   await press();
+  // A card box only shows the mark: the menu is asked for, with the down arrow.
+  await page.keyboard.press("ArrowDown");
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();

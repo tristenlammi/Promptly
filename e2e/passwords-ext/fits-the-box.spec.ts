@@ -26,6 +26,8 @@ test.afterAll(async () => {
 
 async function menuOn(page: Page, box: string) {
   await page.click(box);
+  // Outside a sign-in box the menu is asked for, with the down arrow.
+  await page.keyboard.press("ArrowDown");
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();

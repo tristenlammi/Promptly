@@ -3,6 +3,7 @@ import { FolderTools, KitGate, MainNotices, VAULT_PREFS } from "./Connections";
 import { type VaultInfo } from "../core/vault";
 import { openPasskeyUnlock, type PasskeyUnlock } from "../core/connections";
 import {
+  ChevronRight,
   Activity,
   Archive,
   AtSign,
@@ -227,6 +228,9 @@ const SECTIONS: { id: string; label: string; icon: ReactNode; filter?: Filter }[
   { id: "other", label: "Keys and documents", icon: <FileKey2 className="h-4 w-4" /> },
 ];
 
+/** Used now and then: these sit under More in the sidebar, so the list reads at a glance. */
+const QUIET = new Set(["aliases", "sends", "bookmarks", "browser-sync", "archive", "activity"]);
+
 const TOOLS: { id: string; label: string; icon: ReactNode }[] = [
   { id: "codes", label: "2FA codes", icon: <ShieldCheck className="h-4 w-4" /> },
   { id: "generator", label: "Generator", icon: <Wand2 className="h-4 w-4" /> },
@@ -259,6 +263,7 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<{ id: number; text: string; kind: string }[]>([]);
   const [drawer, setDrawer] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [offline, setOffline] = useState(false);
   const [rollback, setRollback] = useState(false);
@@ -447,9 +452,20 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
         <NavRow key={t} active={route === `tag/${t}`} icon={<Tag className="h-4 w-4" />} label={t} onClick={() => go(`tag/${t}`)} />
       ))}
       <div className="mt-2 border-t border-[var(--border)] pt-2" />
-      {TOOLS.map((s) => (
+      {TOOLS.filter((s) => !QUIET.has(s.id)).map((s) => (
         <NavRow key={s.id} active={route === s.id} icon={s.icon} label={s.label} badge={s.id === "duplicates" ? dupes.groups.length : undefined} onClick={() => go(s.id)} />
       ))}
+      <button
+        type="button"
+        aria-expanded={moreOpen || QUIET.has(route)}
+        onClick={() => setMoreOpen(!(moreOpen || QUIET.has(route)))}
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--text)] hover:bg-[var(--surface-1)]"
+      >
+        <span className="text-[var(--text-muted)]"><ChevronRight className={`h-4 w-4 transition-transform ${moreOpen || QUIET.has(route) ? "rotate-90" : ""}`} /></span>
+        <span className="min-w-0 flex-1 truncate">More</span>
+      </button>
+      {(moreOpen || QUIET.has(route)) &&
+        TOOLS.filter((s) => QUIET.has(s.id)).map((s) => <NavRow key={s.id} active={route === s.id} icon={s.icon} label={s.label} onClick={() => go(s.id)} />)}
       <div className="mt-auto pt-2">
         <Button className="w-full" onClick={lock}><Lock className="h-4 w-4" /> Lock</Button>
       </div>

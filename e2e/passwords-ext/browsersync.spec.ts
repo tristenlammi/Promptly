@@ -93,6 +93,7 @@ test("two browsers share their open tabs, with internal pages left out, and it s
   // In the panel: Browse, Tabs, the device with "just now", and opening one here.
   const pop = await b.ctx.newPage();
   await pop.goto(`chrome-extension://${b.extId}/popup.html`);
+  await pop.getByRole("button", { name: "More", exact: true }).click();
   await pop.getByRole("button", { name: "Browse", exact: true }).click();
   await pop.getByTestId("browse-tabs").click();
   const device = pop.getByTestId("device-tabs");
@@ -119,6 +120,7 @@ test("two browsers share their open tabs, with internal pages left out, and it s
 test("a tab sent from one browser's panel arrives in the other", async () => {
   const page = await openSite(a, "card.html?bs=sent-from-a");
   const pop = await popupFor(a, page);
+  await pop.getByRole("button", { name: "More", exact: true }).click();
   await pop.getByRole("button", { name: "Browse", exact: true }).click();
   await pop.getByTestId("send-tab").click();
   const targets = pop.getByTestId("send-targets");
@@ -170,6 +172,7 @@ test("history stays off until it's turned on, keeps excluded sites out, and can 
   // The panel finds it by search, and names the browser it came from.
   const pop = await b.ctx.newPage();
   await pop.goto(`chrome-extension://${b.extId}/popup.html`);
+  await pop.getByRole("button", { name: "More", exact: true }).click();
   await pop.getByRole("button", { name: "Browse", exact: true }).click();
   await pop.getByTestId("browse-history").click();
   await pop.getByLabel("Search bookmarks").fill("history-after");
@@ -192,6 +195,7 @@ test("history stays off until it's turned on, keeps excluded sites out, and can 
 test("the reading list goes both ways, with read and unread", async () => {
   const page = await openSite(a, "login.html?bs=reading");
   const pop = await popupFor(a, page);
+  await pop.getByRole("button", { name: "More", exact: true }).click();
   await pop.getByRole("button", { name: "Browse", exact: true }).click();
   await pop.getByTestId("save-for-later").click();
   await expect(pop.getByRole("status")).toContainText("Saved for later");
@@ -199,6 +203,7 @@ test("the reading list goes both ways, with read and unread", async () => {
 
   const popB = await b.ctx.newPage();
   await popB.goto(`chrome-extension://${b.extId}/popup.html`);
+  await popB.getByRole("button", { name: "More", exact: true }).click();
   await popB.getByRole("button", { name: "Browse", exact: true }).click();
   await popB.getByTestId("browse-reading").click();
   const entry = popB.getByTestId("reading-entry");

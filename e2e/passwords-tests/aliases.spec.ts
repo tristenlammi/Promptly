@@ -72,6 +72,7 @@ test("an alias made in the item editor is saved with the login, counted, flagged
   await onboard(page);
 
   // Set up the domain.
+  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
   await nav(page, "Aliases");
   await page.getByLabel("Alias domain").fill(DOMAIN);
   await page.getByRole("button", { name: "Add domain" }).click();
@@ -93,6 +94,7 @@ test("an alias made in the item editor is saved with the login, counted, flagged
   await expect(page.getByRole("article", { name: "Shop" })).toBeVisible();
 
   // Linked to the login, with no mail yet.
+  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
   await nav(page, "Aliases");
   const row = page.getByTestId("alias-row").filter({ hasText: address });
   await expect(row).toContainText("Shop");
@@ -103,6 +105,7 @@ test("an alias made in the item editor is saved with the login, counted, flagged
   arrive(u, address, "Deals <win@cheap-pills.example>");
   // The screen reads them again when it opens.
   await nav(page, "Generator");
+  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
   await nav(page, "Aliases");
   await expect(row).toContainText("2 emails");
   await expect(row.getByTestId("alias-warning")).toContainText("cheap-pills.example");

@@ -154,6 +154,7 @@ test("a Send's contents can't run on the public page", async ({ browser }) => {
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   await onboard(page);
+  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
   await nav(page, "Sends");
   await page.getByRole("button", { name: "New Send" }).click();
   await page.getByLabel("What is it?").fill(P("send-title"));

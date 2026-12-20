@@ -183,6 +183,7 @@ test("cards and addresses never fill from one inline click, or without a confirm
   const page = await rig.ctx.newPage();
   await page.goto(siteA("card.html"));
   await page.click("#num");
+  await page.keyboard.press("ArrowDown");
   await expect.poll(() => !!menuFrame(page)).toBe(true);
   const f = menuFrame(page)!;
   // The card is named in the menu (D137), and a press on it fills nothing: it only puts

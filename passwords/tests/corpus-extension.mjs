@@ -100,7 +100,19 @@ const driver = {
       const focusedAlready = await frame.evaluate((x) => x.getRootNode().activeElement === x || document.activeElement === x, el);
       if (!focusedAlready) await el.click({ timeout: 3000 }).catch(() => undefined);
       // A box focused before the script knew it gets the menu at the next look, a moment later.
-      const open = await frame.waitForFunction(() => window.__ext.menuOpen(), null, { timeout: 700, polling: 50 }).then(() => true, () => false);
+      const isOpen = () => frame.waitForFunction(() => window.__ext.menuOpen(), null, { timeout: 700, polling: 50 }).then(() => true, () => false);
+      const itself = ["signin", "email-first", "password-next", "otp"].includes(a.kind);
+      let open = await isOpen();
+      if (open && !itself) a.problems.push(`the menu opened by itself on a ${a.kind} box`);
+      if (!open && !itself) {
+        // Anywhere else it waits to be asked for: the down arrow, in a text box.
+        const text = await frame.evaluate((x) => x.tagName === "INPUT" && x.type !== "number", el);
+        if (text) {
+          await el.focus().catch(() => undefined);
+          await page.keyboard.press("ArrowDown");
+          open = await isOpen();
+        } else open = true;
+      }
       if (!open) a.problems.push(`no inline menu on ${JSON.stringify(expected[0].selector)}${focusedAlready ? " (the page focused it)" : ""}`);
       await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     }
