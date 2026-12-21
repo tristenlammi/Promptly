@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-21
+
 ### Changed
 - Passwords in the browser: the menu on the page opens by itself only in sign-in and code boxes, and in a password box where you're choosing a new one. Names, emails, addresses and cards get a small Promptly mark at the end of the box; press it, or the down arrow, to see what can go there.
 - Passwords in the browser: the toolbar panel is simpler. It shows this site's logins, your favourites and one row for everything else; bookmarks, tabs and history, and the page tools moved under More.
