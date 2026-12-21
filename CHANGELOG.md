@@ -22,6 +22,12 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Changed
+- Passwords in the browser: the menu on the page opens by itself only in sign-in and code boxes, and in a password box where you're choosing a new one. Names, emails, addresses and cards get a small Promptly mark at the end of the box; press it, or the down arrow, to see what can go there.
+- Passwords in the browser: the toolbar panel is simpler. It shows this site's logins, your favourites and one row for everything else; bookmarks, tabs and history, and the page tools moved under More.
+- Passwords in the browser: the passkey window has a new look, with the account on a card, a larger PIN box and the two ways out as small links, and it sizes itself to what it's asking.
+- Passwords: the vault's sidebar keeps Aliases, Sends, Bookmarks, Tabs and history, Archive and Activity under More.
+- Study: the next step is written while you read the feedback on the last one, while you read an explanation, and during reviews, so there is less waiting between steps.
+
 ### Fixed
 - Passwords: passkeys brought over from Bitwarden that were made before March 2024 could be refused by strict sites. Those sites were told the passkey wasn't backed up, and Promptly said it was, which such a site takes for a different key. They now keep saying what they said when they were made, in the browser extension (0.2.8) and the next Promptly for Android.
 - Passwords in the browser: pressing a site's passkey button again, or a site calling off its first request, no longer fails because an earlier passkey window is still open. The new window takes its place.
