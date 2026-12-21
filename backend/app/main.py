@@ -82,6 +82,11 @@ async def lifespan(_: FastAPI):
     from app.home.automations import close_interrupted
 
     await close_interrupted()
+    # Study answers that were being marked when the server stopped.
+    from app.background import spawn as _spawn
+    from app.study.service import resume_marking
+
+    _spawn(resume_marking(), name="study-resume-marking")
     # Phase 7 (v2) — start the semantic conversation indexer. Continuously
     # embeds messages lacking an up-to-date vector so the search palette
     # can blend keyword + meaning-based recall. No-op when embeddings

@@ -704,6 +704,8 @@ def _study_reply(system: str, messages: list) -> str | None:
     if '"met" lists the positions' in prompt:
         text = prompt.split("<learner_answer>")[1].split("</learner_answer>")[0]
         low = text.lower()
+        if "take your time" in low:
+            time.sleep(28)  # longer than one request of the page waits
         if "GOOD" in text or "pull" in low:
             return json.dumps({"outcome": "correct", "met": [0, 1, 2], "feedback": "Yes. You have the cause the right way round: **the moon pulls, the sea follows**.", "misconception": None})
         if "HALF" in text:

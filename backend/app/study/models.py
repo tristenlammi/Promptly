@@ -189,6 +189,10 @@ class StudyStep(Base):
     asks: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     hints_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     confidence: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # An answer on its way to being marked (0504_study_marking): {"state":
+    # "marking"|"failed", "answer", "confidence", …}, then {"state": "done",
+    # "changes", "seen"}. None for a step that never needed it.
+    marking: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = _now()
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

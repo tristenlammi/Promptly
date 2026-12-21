@@ -281,6 +281,39 @@ test.describe("study", () => {
     });
   });
 
+  test("an answer that is slow to mark is kept when the page goes away", async ({ bob: page, dana }) => {
+    test.setTimeout(240_000);
+    await withTeacher(dana, async () => {
+      await newSubject(page, `Tides slowly ${stamp}`);
+      await expect(page.getByTestId("study-placement-offer")).toBeVisible({ timeout: 90_000 });
+      await page.getByRole("button", { name: /I'm new to this/ }).click();
+      await page.getByTestId("study-continue-course").click();
+      const box = page.getByRole("textbox", { name: "Your answer" });
+      for (let i = 0; i < 12; i++) {
+        await expect(page.getByTestId("study-check")).toBeVisible({ timeout: 30_000 });
+        if (await box.isVisible()) break;
+        if ((await answer(page, "well")) === "explain") continue;
+        await expect(page.getByTestId("study-feedback")).toBeVisible({ timeout: 30_000 });
+        await page.getByTestId("study-continue").click();
+      }
+      const said = "The moon's gravity pulls the sea. Take your time.";
+      await box.fill(said);
+      await page.getByTestId("study-check").click();
+      await expect(page.getByText("Your answer is saved, so you can leave")).toBeVisible({ timeout: 20_000 });
+
+      // Away and back: the same answer, still with the teacher, then its result.
+      await page.reload();
+      await expect(page.getByText("The teacher is reading your answer")).toBeVisible({ timeout: 15_000 });
+      await expect(box).toHaveValue(said);
+      await expect(page.getByTestId("study-feedback")).toHaveAttribute("data-outcome", "correct", { timeout: 40_000 });
+      // Away again before going on: the result is still there to read.
+      await page.reload();
+      await expect(page.getByTestId("study-feedback")).toHaveAttribute("data-outcome", "correct", { timeout: 15_000 });
+      await page.getByTestId("study-continue").click();
+      await expect(page.locator('[data-testid="study-step"][data-status="pending"]').or(page.getByTestId("study-lesson-done"))).toBeVisible({ timeout: 30_000 });
+    });
+  });
+
   test("a finished subject: its tasks, the report, reviews that come due, the reminder and the trash", async ({ alice: page, dana }) => {
     test.setTimeout(420_000);
     const found: string[] = [];

@@ -22,11 +22,6 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Changed
-- Passwords in the browser: the menu on the page opens by itself only in sign-in and code boxes. Names, addresses, cards and new-password boxes get a small Promptly mark at the end of the box; press it, or the down arrow, to see what can go there.
-- Passwords in the browser: the toolbar panel is simpler. It shows this site's logins, your favourites and one row for everything else; bookmarks, tabs and history, and the page tools moved under More.
-- Passwords in the browser: the passkey window has a new look, with the account on a card, a larger PIN box and the two ways out as small links, and it sizes itself to what it's asking.
-- Passwords: the vault's sidebar keeps Aliases, Sends, Bookmarks, Tabs and history, Archive and Activity under More.
-
 ### Fixed
 - Passwords: passkeys brought over from Bitwarden that were made before March 2024 could be refused by strict sites. Those sites were told the passkey wasn't backed up, and Promptly said it was, which such a site takes for a different key. They now keep saying what they said when they were made, in the browser extension (0.2.8) and the next Promptly for Android.
 - Passwords in the browser: pressing a site's passkey button again, or a site calling off its first request, no longer fails because an earlier passkey window is still open. The new window takes its place.
@@ -34,6 +29,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Passwords in the browser: sites no longer hide their passkey button on a computer without fingerprint, face or Windows Hello.
 - Passwords in the browser: sign-in boxes are filled on many more real pages. Boxes deep inside web components (Home Assistant's sign-in is built this way), on frosted panels (Box), under a finished animation (Stripe), see-through until clicked (Netflix), in front of a page's background picture (ClickUp) or with the button outside the form (Zoom, Zoho) were recognised and then refused, or missed. Steps a page shows with a style change alone are noticed too.
 - Passwords in the browser: when a cookie notice covers the sign-in box, the panel says so instead of "No fields to fill on this page".
+- Study: your answer is saved the moment you send it and marked in the background. A slow model, a dropped connection, a proxy's time limit or a server restart no longer loses it: leave the lesson and the marking is there when you come back.
+- Study: a failed try at writing a test-out or an end-of-unit task no longer skips it for the rest of that lesson.
 
 ## [0.58.1] - 2026-12-15
 

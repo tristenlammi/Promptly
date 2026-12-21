@@ -341,6 +341,10 @@ export interface Step<K extends StepKind = StepKind> {
   grade: Grade | null;
   /** Answered but counted for nothing (a code task whose own answer failed its checks). */
   void?: boolean;
+  /** The answer is saved: being marked, or (with why) it couldn't be. */
+  marking?: { state: "marking" | "failed"; message: string | null } | null;
+  /** Marked, and not gone on from yet: the result is still to be read. */
+  unseen?: boolean;
   reveal: RevealByKind[K] | null;
   created_at: string;
   answered_at: string | null;
@@ -358,6 +362,8 @@ export type Change =
 
 export interface NextReply {
   done: boolean;
+  /** Still being written: ask again. */
+  preparing?: boolean;
   step: Step | null;
   concept: Concept | null;
   session: Session;
@@ -442,6 +448,10 @@ export interface NewSubject {
  *  up on work that then finished with nobody listening. */
 const SLOW = { timeout: 240_000 };
 
+/** Marking and the next step: the server answers within about 20 seconds either way
+ *  ("still at it" is an answer), and ``study/waiting.ts`` asks again. */
+const POLL = { timeout: 60_000, params: { poll: 1 } };
+
 export const studyApi = {
   async prefs(): Promise<Prefs> {
     return (await apiClient.get<Prefs>("/study/prefs")).data;
@@ -502,8 +512,9 @@ export const studyApi = {
   async startSession(id: string, body: { concept_id?: string; test_out?: boolean } = {}): Promise<Session> {
     return (await apiClient.post<{ session: Session }>(`/study/subjects/${id}/sessions`, body, SLOW)).data.session;
   },
+  /** One ask for the next step; it may say ``preparing``. Pages use ``nextStep``. */
   async next(sessionId: string): Promise<NextReply> {
-    return (await apiClient.post<NextReply>(`/study/sessions/${sessionId}/next`, undefined, SLOW)).data;
+    return (await apiClient.post<NextReply>(`/study/sessions/${sessionId}/next`, undefined, POLL)).data;
   },
   async session(sessionId: string): Promise<Session> {
     return (await apiClient.get<{ session: Session }>(`/study/sessions/${sessionId}`)).data.session;
@@ -511,10 +522,14 @@ export const studyApi = {
   async end(sessionId: string): Promise<Session> {
     return (await apiClient.post<{ session: Session }>(`/study/sessions/${sessionId}/end`)).data.session;
   },
+  /** Saves the answer; the step may come back still ``marking``. Pages use ``sendAnswer``. */
   async answer(stepId: string, answer: Record<string, unknown>, confidence?: 1 | 2 | 3 | null): Promise<AnswerReply> {
     const body: Record<string, unknown> = { answer };
     if (confidence) body.confidence = confidence;
-    return (await apiClient.post<AnswerReply>(`/study/steps/${stepId}/answer`, body, SLOW)).data;
+    return (await apiClient.post<AnswerReply>(`/study/steps/${stepId}/answer`, body, POLL)).data;
+  },
+  async marking(stepId: string): Promise<AnswerReply> {
+    return (await apiClient.get<AnswerReply>(`/study/steps/${stepId}/marking`, POLL)).data;
   },
   async hint(stepId: string): Promise<{ hint: string; hints_left: number }> {
     return (await apiClient.post<{ hint: string; hints_left: number }>(`/study/steps/${stepId}/hint`, undefined, SLOW)).data;

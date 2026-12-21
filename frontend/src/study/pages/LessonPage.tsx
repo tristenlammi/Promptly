@@ -27,6 +27,7 @@ import { StepBody } from "../steps/Renderers";
 import { feedbackSpeech, speechFor } from "../steps/speech";
 import { Bar, Thinking } from "../ui/bits";
 import { Md } from "../ui/Md";
+import { awaitMarking, nextStep, sendAnswer } from "../waiting";
 import { ReadAloud, readListenPref, useVoiceSupport, writeListenPref } from "../ui/Voice";
 import "../study.css";
 
@@ -76,6 +77,7 @@ export function LessonPage() {
   const [turnError, setTurnError] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [slow, setSlow] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const alive = useRef(true);
@@ -87,6 +89,15 @@ export function LessonPage() {
       alive.current = false;
     };
   }, []);
+  const isAlive = useCallback(() => alive.current, []);
+
+  // An answer that takes a while to mark: say that it is safe to go.
+  useEffect(() => {
+    setSlow(false);
+    if (phase !== "sending") return;
+    const t = window.setTimeout(() => setSlow(true), 12_000);
+    return () => window.clearTimeout(t);
+  }, [phase]);
 
   const placement = session?.kind === "placement";
   const review = session?.kind === "review";
@@ -99,7 +110,7 @@ export function LessonPage() {
   const show = useCallback((s: Step | null, c: Concept | null) => {
     setStep(s);
     setConcept(c);
-    setDraft(s ? (s.status === "answered" ? draftFromAnswer(s) : emptyDraft(s)) : emptyDraft());
+    setDraft(s ? (s.status === "answered" || s.marking ? draftFromAnswer(s) : emptyDraft(s)) : emptyDraft());
     setConfidence(null);
     setResult(null);
     setError(null);
@@ -112,7 +123,7 @@ export function LessonPage() {
       setPhase(first ? "loading" : "advancing");
       setError(null);
       try {
-        const out = await studyApi.next(sessionId);
+        const out = await nextStep(sessionId, isAlive);
         if (!alive.current) return;
         setSession((prev) => ({ ...(prev ?? out.session), ...out.session, steps: prev?.steps }));
         setStepSubject(out.subject ?? null);
@@ -123,6 +134,12 @@ export function LessonPage() {
           return;
         }
         show(out.step, out.concept);
+        if (out.step.marking?.state === "marking") {
+          // Answered before the page was closed: carry on waiting for it.
+          await settleRef.current?.(awaitMarking(out.step.id, isAlive));
+          return;
+        }
+        if (out.step.marking) setError(out.step.marking.message);
         setPhase("step");
       } catch (e) {
         if (!alive.current) return;
@@ -137,41 +154,14 @@ export function LessonPage() {
         }
       }
     },
-    [sessionId, show, qc]
+    [sessionId, show, qc, isAlive]
   );
 
-  const load = useCallback(async () => {
-    setPhase("loading");
-    setLoadError(null);
-    try {
-      const se = await studyApi.session(sessionId);
-      if (!alive.current) return;
-      setSession(se);
-      setHistory((se.steps ?? []).filter((s) => s.status !== "pending"));
-      if (se.status === "done") {
-        setPhase("done");
-        return;
-      }
-      await advance(true);
-    } catch (e) {
-      if (!alive.current) return;
-      setLoadError(studyError(e).message);
-      setPhase("error");
-    }
-  }, [sessionId, advance]);
-
-  useEffect(() => {
-    void load();
-    // Only when the lesson changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
-
-  const send = async (answer: Record<string, unknown>, conf: 1 | 2 | 3 | null) => {
-    if (!step || phase !== "step") return;
+  /** Wait for an answer's result, and show it (or go straight on when there is nothing to read). */
+  const settle = async (marking: Promise<AnswerReply>) => {
     setPhase("sending");
-    setError(null);
     try {
-      const out = await studyApi.answer(step.id, answer, conf);
+      const out = await marking;
       if (!alive.current) return;
       setHistory((h) => [...h.filter((s) => s.id !== out.step.id), out.step]);
       setStep(out.step);
@@ -191,26 +181,53 @@ export function LessonPage() {
       });
     } catch (e) {
       if (!alive.current) return;
-      const err = studyError(e);
-      if (err.code === "answered") {
-        // The first try was marked, and only its reply was lost on the way back:
-        // show that marking instead of walking past it.
-        const marked = await studyApi.session(sessionId).then((se) => se.steps?.find((s) => s.id === step.id && s.status === "answered")).catch(() => undefined);
-        if (!alive.current) return;
-        if (!marked || marked.kind === "explain" || marked.role === "placement") {
-          await advance();
-          return;
-        }
-        setHistory((h) => [...h.filter((s) => s.id !== marked.id), marked]);
-        setStep(marked);
-        setDraft(draftFromAnswer(marked));
-        void qc.invalidateQueries({ queryKey: ["study"] });
-        setPhase("answered");
-        return;
-      }
-      setError(err.message);
+      setError(studyError(e).message);
       setPhase("step");
     }
+  };
+  const settleRef = useRef<typeof settle | null>(null);
+  settleRef.current = settle;
+
+  const load = useCallback(async () => {
+    setPhase("loading");
+    setLoadError(null);
+    try {
+      const se = await studyApi.session(sessionId);
+      if (!alive.current) return;
+      setSession(se);
+      setHistory((se.steps ?? []).filter((s) => s.status !== "pending"));
+      if (se.status === "done") {
+        setPhase("done");
+        return;
+      }
+      const last = (se.steps ?? []).filter((s) => s.status === "answered").at(-1);
+      const waiting = (se.steps ?? []).some((s) => s.status === "pending");
+      if (last && !waiting && (last.unseen || last.marking)) {
+        // Marked while the page was away: its result comes before the next step.
+        const out = await awaitMarking(last.id, isAlive);
+        if (!alive.current) return;
+        show(out.step, out.concept);
+        await settleRef.current?.(Promise.resolve(out));
+        return;
+      }
+      await advance(true);
+    } catch (e) {
+      if (!alive.current) return;
+      setLoadError(studyError(e).message);
+      setPhase("error");
+    }
+  }, [sessionId, advance, show, isAlive]);
+
+  useEffect(() => {
+    void load();
+    // Only when the lesson changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
+
+  const send = async (answer: Record<string, unknown>, conf: 1 | 2 | 3 | null) => {
+    if (!step || phase !== "step") return;
+    setError(null);
+    await settle(sendAnswer(step.id, answer, conf, isAlive));
   };
 
   const check = () => {
@@ -436,7 +453,9 @@ export function LessonPage() {
                 </ul>
               )}
 
-              {phase === "sending" && !isInstant(step.kind) && step.kind !== "explain" && <Thinking label="The teacher is reading your answer" />}
+              {phase === "sending" && (slow || !isInstant(step.kind)) && step.kind !== "explain" && (
+                <Thinking label={slow ? "Still reading. Your answer is saved, so you can leave and come back to it." : "The teacher is reading your answer"} />
+              )}
 
               {answered && step.grade && !quiet && step.kind !== "explain" && (
                 <div ref={feedbackRef} tabIndex={-1} className="flex flex-col gap-3 outline-none">
