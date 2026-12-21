@@ -2,7 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import {
-  AlarmClock, Archive, ArrowLeft, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronDown, ChevronUp, Download, Forward, Inbox, ListFilter, Loader2, Mail, MailOpen, Paperclip, Pen, Plus, Reply, ReplyAll, Search, Send, Settings, Share2, Sparkles, Star, Tag, Trash2, UserPlus, X, type LucideIcon,
+  AlarmClock, Archive, ArrowLeft, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronDown, ChevronUp, Forward, Inbox, ListFilter, Loader2, Mail, MailOpen, Paperclip, Pen, Plus, Reply, ReplyAll, Search, Send, Settings, Share2, Sparkles, Star, Tag, Trash2, UserPlus, X, type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
@@ -29,7 +29,7 @@ import { mailApi, personName, shortWhen, type ListFile, type Person, type Invite
 import { AccountPicker, AccountSheet, MailboxSheet } from "./AccountSheet";
 import { AliasNotes, replyAlias, sendAsNote, useThreadAliases } from "./Aliases";
 import { asParagraphs, Composer, draftId, type Draft } from "./Composer";
-import { AttachmentViewer, SaveToFiles, useSavedAttachments } from "./AttachmentViewer";
+import { AttachmentViewer, DownloadButton, SaveToFiles, useSavedAttachments } from "./AttachmentViewer";
 import { readComposeLink } from "./composeLink";
 import { FileChips, ListFileViewer } from "./FileChips";
 import { addressWith, CHIPS_FULL, CHIPS_SPLIT, layoutInUse, openInAddress, sameEmail } from "./listFiles";
@@ -1525,7 +1525,6 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
   const middle = settled.slice(1, -1);
   const tucked = !showAll && middle.length >= 2 && middle.every((m) => m.seen);
   const shown = tucked ? [settled[0], last, ...data.messages.filter((m) => m.outgoing)] : data.messages;
-  const answer = "inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--border)] px-4 text-sm text-[var(--text)] transition-colors hover:border-[var(--accent)]";
   const action = "inline-flex h-10 shrink-0 items-center gap-1.5 md:h-8 whitespace-nowrap rounded-lg border border-[var(--border)] px-2.5 text-xs text-[var(--text)] transition-colors hover:border-[var(--accent)]";
   // In the wide panel the words keep to a comfortable width, in the middle.
   const column = panel ? "px-[max(1rem,calc((100%-60rem)/2))]" : "px-4";
@@ -1591,29 +1590,25 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
         )}
         <AliasNotes info={aliasInfo} accountId={open.account_id} threadKey={open.key} />
         {data.labels.length > 0 && <div className="flex flex-wrap gap-1.5">{labels.filter((l) => data.labels.includes(l.id)).map((l) => <LabelPill key={l.id} label={l} />)}</div>}
-        {shown.map((m, i) => (
+        {/* Newest first: what just arrived is what you came to read. */}
+        {[...shown].reverse().map((m) => (
           <div key={m.id} className="space-y-3">
-            <MessageCard
-              message={m}
-              people={people}
-              startOpen={m === last || !m.seen || !!m.outgoing}
-              // The newest one's answers are the row underneath it.
-              onReply={m === last || m.outgoing ? undefined : (all) => reply(m, all)}
-              onForward={m === last || m.outgoing ? undefined : () => forward(m)}
-              replyAll={whoTo(m).rest.length > 0}
-            />
-            {tucked && i === 0 && (
+            {tucked && m === settled[0] && (
               <button type="button" onClick={() => setShowAll(true)} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border)] px-3 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
                 <ChevronDown className="h-3.5 w-3.5" />Show {middle.length} earlier messages
               </button>
             )}
+            <MessageCard
+              message={m}
+              people={people}
+              startOpen={m === last || !m.seen || !!m.outgoing}
+              // The newest one's answers are the row above it, under the subject.
+              onReply={m === last || m.outgoing ? undefined : (all) => reply(m, all)}
+              onForward={m === last || m.outgoing ? undefined : () => forward(m)}
+              replyAll={whoTo(m).rest.length > 0}
+            />
           </div>
         ))}
-        <div className="flex flex-wrap gap-2 pb-1 pt-1">
-          <button type="button" onClick={() => reply(last, false)} className={answer}><Reply className="h-4 w-4" />Reply</button>
-          {everyoneElse.length > 0 && <button type="button" onClick={() => reply(last, true)} className={answer}><ReplyAll className="h-4 w-4" />Reply all</button>}
-          <button type="button" onClick={() => forward(last)} className={answer}><Forward className="h-4 w-4" />Forward</button>
-        </div>
       </div>
     </>
   );
@@ -1759,24 +1754,24 @@ function MessageCard({ message, people, startOpen, onReply, onForward, replyAll 
       {dated && <p className="px-3 pb-2 text-xs text-[var(--text-muted)]">Sent {fullDate}</p>}
       {open && (
         <div className="px-3 pb-3">
+          {onReply && (
+            <div className="-ml-1.5 -mt-1 mb-2 flex flex-wrap gap-1">
+              <button type="button" onClick={() => onReply(false)} className={small}><Reply className="h-3.5 w-3.5" />Reply</button>
+              {replyAll && <button type="button" onClick={() => onReply(true)} className={small}><ReplyAll className="h-3.5 w-3.5" />Reply all</button>}
+              {onForward && <button type="button" onClick={onForward} className={small}><Forward className="h-3.5 w-3.5" />Forward</button>}
+            </div>
+          )}
           {message.invite && <InviteCard message={message} />}
-          <MessageBody html={message.html} text={message.text} remoteImages={message.remote_images} clipped={message.html_clipped} />
+          <MessageBody html={message.html} text={message.text} subject={message.subject} remoteImages={message.remote_images} clipped={message.html_clipped} />
           {message.attachments.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {message.attachments.map((a, i) => (
                 <span key={a.part} className="inline-flex max-w-full items-center rounded-lg bg-[var(--hover)] text-xs text-[var(--text)]">
                   <button type="button" onClick={() => setViewing(i)} title={`Open ${a.name}`} className="flex min-w-0 items-center gap-1.5 rounded-l-lg py-1.5 pl-2.5 pr-1 hover:text-[var(--accent-text)]"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{a.name}</span></button>
-                  <button type="button" onClick={() => void mailApi.download(message.id, a.part, a.name).catch(() => toast.error("Couldn't get that attachment."))} aria-label={`Download ${a.name}`} title="Download" className="flex h-8 w-8 shrink-0 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)]"><Download className="h-3.5 w-3.5" /></button>
+                  <DownloadButton messageId={message.id} part={a.part} name={a.name} className="flex h-8 w-8 shrink-0 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)]" doneClassName="!text-[#2E9E5B]" />
                   <SaveToFiles saved={files.saved.has(a.part)} saving={files.saving.has(a.part)} onSave={() => void files.save(a.part)} name={a.name} className="h-8 w-8" />
                 </span>
               ))}
-            </div>
-          )}
-          {onReply && (
-            <div className="-mb-1 -ml-1.5 mt-2 flex flex-wrap gap-1">
-              <button type="button" onClick={() => onReply(false)} className={small}><Reply className="h-3.5 w-3.5" />Reply</button>
-              {replyAll && <button type="button" onClick={() => onReply(true)} className={small}><ReplyAll className="h-3.5 w-3.5" />Reply all</button>}
-              {onForward && <button type="button" onClick={onForward} className={small}><Forward className="h-3.5 w-3.5" />Forward</button>}
             </div>
           )}
         </div>

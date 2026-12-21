@@ -142,8 +142,13 @@ export function AppIcon({ app, style }: { app: Pick<NavApp, "icon" | "glyph">; s
 
 // ---- The chat list ----
 
-/** The scrolling part under the pages: folders, pinned and dated chats. */
-export const CHAT_LIST_CLASS = "promptly-scroll mt-3 flex-1 overflow-y-auto px-2 pb-2";
+/** The part of the sidebar that scrolls: the pages and the chats together,
+ *  as one list. The chats used to scroll alone in whatever was left under
+ *  the pages, which in a short window was a strip two chats tall. */
+export const SIDEBAR_SCROLL_CLASS = "promptly-scroll mt-4 min-h-0 flex-1 overflow-y-auto";
+
+/** Folders, pinned and dated chats, under the pages. */
+export const CHAT_LIST_CLASS = "mt-3 px-2 pb-2";
 
 export function FoldersLabel() {
   return (

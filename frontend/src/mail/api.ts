@@ -385,9 +385,15 @@ export const mailApi = {
     const url = URL.createObjectURL(data);
     const a = document.createElement("a");
     a.href = url;
-    a.download = name;
+    a.download = name || "attachment";
+    a.rel = "noopener";
+    a.style.display = "none";
+    // On the page while it's clicked: some browsers ignore a link that isn't.
+    document.body.appendChild(a);
     a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    document.body.removeChild(a);
+    // Long enough for a big file to be handed over before the copy is let go.
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
   },
 };
 

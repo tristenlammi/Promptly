@@ -554,6 +554,23 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
             "/admin?tab=connectors", "Add one",
         ))
 
+    from app.rooms import settings as rooms_settings
+
+    gifs = rooms_settings._merged(row.rooms_settings)
+    library = {"giphy": "GIPHY", "klipy": "KLIPY"}.get(gifs["gif_provider"], "a GIF library")
+    if gifs["gif_search"] and row.rooms_gif_key_encrypted:
+        add(Row(
+            "gifs", "GIF search in Rooms", "extra", "done",
+            f"People can search {library} for a GIF when they write a message.",
+            "/setup?step=gifs", "Change",
+        ))
+    else:
+        add(Row(
+            "gifs", "GIF search in Rooms", "extra", "todo",
+            "People can send their own GIFs already. To let them search for one, add a free key from GIPHY or KLIPY.",
+            "/setup?step=gifs", "Set up",
+        ))
+
     out.outside = {
         "origins": origins,
         "address": real[0] if real else None,

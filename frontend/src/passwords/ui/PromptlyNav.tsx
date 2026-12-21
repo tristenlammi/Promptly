@@ -32,6 +32,7 @@ import {
   AppVersionLine,
   byPinnedThenRecent,
   CHAT_LIST_CLASS,
+  SIDEBAR_SCROLL_CLASS,
   ChatListNote,
   ChatListSkeleton,
   ChatRowContent,
@@ -492,7 +493,8 @@ function PromptlySidebar({ data, collapsed, onToggle }: { data: SidebarData; col
         </a>
       </div>
 
-      <nav aria-label="Promptly" className="mt-4 flex flex-col gap-0.5 px-2">
+      <div className={SIDEBAR_SCROLL_CLASS}>
+      <nav aria-label="Promptly" className="flex flex-col gap-0.5 px-2">
         {[...pages, ...apps].map((l) => (
           <a key={l.href} href={l.href} aria-current={l.href === HERE ? "page" : undefined} className={navRowClass(l.href === HERE)}>
             <NavRowContent icon={l.icon} label={l.label} count={l.count} />
@@ -501,6 +503,7 @@ function PromptlySidebar({ data, collapsed, onToggle }: { data: SidebarData; col
       </nav>
 
       <ChatList data={data} />
+      </div>
       <UserFooter data={data} />
     </aside>
   );

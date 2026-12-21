@@ -66,6 +66,32 @@ export function useSavedAttachments(messageId: string) {
 /** Any attachment, in a window of its own. What's shown is built here from the bytes,
  *  so nothing a sender attached ever runs: images and media play in their own elements,
  *  PDFs draw on a canvas, and anything else that's text is shown as plain text. */
+/** Download an attachment to this device. It spins while the file is fetched
+ *  from the mailbox, ticks when the browser has it, and says where it went:
+ *  an installed app has no downloads bar to show it. One press, one download. */
+export function DownloadButton({ messageId, part, name, size = "h-3.5 w-3.5", className = "", doneClassName = "" }: { messageId: string; part: number; name: string; size?: string; className?: string; doneClassName?: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const run = async () => {
+    if (state === "busy") return;
+    setState("busy");
+    try {
+      await mailApi.download(messageId, part, name);
+      setState("done");
+      toast.success(`Downloaded ${name}. It's in your Downloads folder.`);
+      window.setTimeout(() => setState((s) => (s === "done" ? "idle" : s)), 2500);
+    } catch {
+      setState("idle");
+      toast.error(`Couldn't download ${name}. Check your connection and try again.`);
+    }
+  };
+  const label = state === "busy" ? `Downloading ${name}` : state === "done" ? `Downloaded ${name}` : `Download ${name}`;
+  return (
+    <button type="button" onClick={() => void run()} aria-busy={state === "busy"} aria-label={label} title={state === "busy" ? "Downloading…" : state === "done" ? "Downloaded" : "Download"} data-state={state} className={`${className} ${state === "done" ? doneClassName : ""}`}>
+      {state === "done" ? <Check className={`mail-tick ${size}`} strokeWidth={3} /> : state === "busy" ? <Loader2 className={`${size} animate-spin`} /> : <Download className={size} />}
+    </button>
+  );
+}
+
 export function AttachmentViewer({ messageId, attachments, start, saved, saving, onSave, onClose }: {
   messageId: string;
   attachments: MailAttachment[];
@@ -138,7 +164,7 @@ export function AttachmentViewer({ messageId, attachments, start, saved, saving,
           <p className="truncate text-sm font-medium">{file.name}</p>
           <p className="text-xs text-white/60">{sizeOf(file.size)}{many ? ` · ${index + 1} of ${attachments.length}` : ""}</p>
         </div>
-        <button type="button" onClick={() => void mailApi.download(messageId, file.part, file.name).catch(() => toast.error("Couldn't get that attachment."))} aria-label={`Download ${file.name}`} title="Download" className={icon}><Download className="h-[18px] w-[18px]" /></button>
+        <DownloadButton key={file.part} messageId={messageId} part={file.part} name={file.name} size="h-[18px] w-[18px]" className={icon} doneClassName="!text-[#5BD08B]" />
         <SaveToFiles saved={saved.has(file.part)} saving={saving.has(file.part)} onSave={() => onSave(file.part)} name={file.name} size="h-[18px] w-[18px]" className={`${icon} ${saved.has(file.part) ? "!text-[#5BD08B]" : ""}`} />
         <button type="button" onClick={onClose} aria-label="Close" title="Close" className={icon}><X className="h-5 w-5" /></button>
       </header>

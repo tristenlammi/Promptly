@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { MapPin, MoreHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PlacePreviewSheet } from "@/components/PlacePreviewSheet";
@@ -6,6 +6,7 @@ import { findAddresses, splitAddresses } from "@/lib/addresses";
 import { useMapsReady } from "@/maps/useMapsReady";
 
 import { mailApi } from "./api";
+import { withoutQuoted, withoutQuotedText } from "./quoted";
 
 const FRAME_STYLE = `body{margin:0;padding:2px;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#2B2622;background:#fff;word-break:break-word}
 img{max-width:100%;height:auto}table{max-width:100%}a{color:#B85C38}blockquote{margin:0 0 0 12px;padding-left:12px;border-left:2px solid #E5DDD5;color:#6B635B}
@@ -14,7 +15,17 @@ img[data-remote-src]{display:none}`;
 /** What an email looks like, in a page of its own. It's a sandbox with no scripts,
  *  and its own rules forbid fetching anything, so a message can't run code or tell
  *  anyone you opened it until you say so. */
-export function MessageBody({ html, text, remoteImages, clipped }: { html: string; text: string; remoteImages: boolean; clipped?: boolean }) {
+/** The "…" under an email whose quoted earlier messages are folded away. */
+function QuotedToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const label = shown ? "Hide quoted text" : "Show quoted text";
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={shown} aria-label={label} title={label} data-testid="mail-quoted-toggle" className="mt-2 inline-flex h-6 items-center rounded-full bg-[var(--hover)] px-2.5 text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+      <MoreHorizontal className="h-4 w-4" aria-hidden />
+    </button>
+  );
+}
+
+export function MessageBody({ html, text, subject, remoteImages, clipped }: { html: string; text: string; subject?: string; remoteImages: boolean; clipped?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
   const [pictures, setPictures] = useState<Record<string, string> | null>(null);
@@ -26,8 +37,15 @@ export function MessageBody({ html, text, remoteImages, clipped }: { html: strin
   const mapsReady = useMapsReady(addresses.length > 0);
   const places = mapsReady ? addresses : [];
 
+  // The copy of the earlier emails under a reply is folded away: in a
+  // conversation they're already on the page. "…" brings it back.
+  const [quoted, setQuoted] = useState(false);
+  const trimmed = useMemo(() => withoutQuoted(html, subject), [html, subject]);
+  const trimmedText = useMemo(() => (html ? null : withoutQuotedText(text, subject)), [html, text, subject]);
+  const shownText = trimmedText !== null && !quoted ? trimmedText : text;
+
   const page = useMemo(() => {
-    let body = html;
+    let body = trimmed !== null && !quoted ? trimmed : html;
     if (pictures) {
       body = body.replace(/data-remote-src=(["'])(.*?)\1/gi, (whole, _q: string, url: string) => {
         const data = pictures[url.replaceAll("&amp;", "&")];
@@ -36,7 +54,7 @@ export function MessageBody({ html, text, remoteImages, clipped }: { html: strin
     }
     const rules = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
     return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><base target="_blank"><style>${FRAME_STYLE}</style></head><body>${body}</body></html>`;
-  }, [html, pictures]);
+  }, [html, trimmed, quoted, pictures]);
 
   const measure = () => {
     const doc = frame.current?.contentDocument;
@@ -54,8 +72,8 @@ export function MessageBody({ html, text, remoteImages, clipped }: { html: strin
         {clipped && <p className="mb-2 text-xs text-[var(--text-muted)]">This email couldn't be shown safely with its formatting, so it's shown as plain text.</p>}
         <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">
           {places.length === 0
-            ? text
-            : splitAddresses(text).map((part, i) =>
+            ? shownText
+            : splitAddresses(shownText).map((part, i) =>
                 part.address ? (
                   <button key={i} type="button" onClick={() => setPlace(part.text.replace(/\s+/g, " ").trim())} title="See it on a map" className="inline rounded text-left text-[var(--accent-text)] underline decoration-dotted underline-offset-2 hover:decoration-solid">
                     {part.text}
@@ -65,6 +83,7 @@ export function MessageBody({ html, text, remoteImages, clipped }: { html: strin
                 ),
               )}
         </div>
+        {trimmedText !== null && <QuotedToggle shown={quoted} onToggle={() => setQuoted((v) => !v)} />}
         <PlacePreviewSheet address={place} onClose={() => setPlace(null)} />
       </div>
     );
@@ -91,6 +110,16 @@ export function MessageBody({ html, text, remoteImages, clipped }: { html: strin
         {/* Scripts stay off, so same-origin only lets us read its height. */}
         <iframe ref={frame} title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={page} onLoad={measure} style={{ height }} className="w-full border-0" />
       </div>
+      {trimmed !== null && (
+        <QuotedToggle
+          shown={quoted}
+          onToggle={() => {
+            // The frame only ever grows to fit, so start small again.
+            setHeight(60);
+            setQuoted((v) => !v);
+          }}
+        />
+      )}
       {places.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2" aria-label="Places in this email">
           {places.map((address) => (

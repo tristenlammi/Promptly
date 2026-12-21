@@ -21,6 +21,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-22
+
+### Added
+- Setup: a GIF search step in the setup wizard and on the "Finish setting up" list. Pick GIPHY or KLIPY, paste its free key, and it's tried and turned on in one go.
+
+### Changed
+- The sidebar scrolls as one list, pages and chats together, so a short window no longer leaves the chats a strip two rows tall.
+- Mail: downloading an attachment shows it working, ticks when it's done and says the file is in your Downloads folder.
+- Mail: in a conversation, the copy of earlier emails under a reply is folded away behind a "…" button, so each email shows only what's new. Forwards stay whole, and what you send still carries the quote for other people's mail apps.
+- Mail: a conversation shows the newest email first, and each email's Reply, Reply all and Forward sit above it.
+- Admin → Rooms: saving a first GIF key also turns GIF search on.
+
 ## [0.59.0] - 2026-12-21
 
 ### Changed

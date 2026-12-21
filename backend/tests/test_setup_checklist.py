@@ -420,3 +420,17 @@ async def test_finding_the_calls_service_never_blocks_the_other_checks(monkeypat
     monkeypatch.setattr(checks, "server_status", server_status)
     assert await setup._calls_state() == "down"
     assert seen["thread"] is not threading.main_thread()
+
+
+async def test_gif_search_row_follows_the_key_and_the_switch(db, user, client, quiet):
+    hdr = _auth(user)
+    row = _rows((await client.get("/api/admin/setup", headers=hdr)).json())["gifs"]
+    assert row["status"] == "todo" and row["group"] == "extra" and row["to"] == "/setup?step=gifs"
+    # A key alone isn't enough: search has to be on as well.
+    r = await client.patch("/api/admin/rooms/settings", headers=hdr, json={"gif_key": "abc123"})
+    assert r.status_code == 200
+    assert _rows((await client.get("/api/admin/setup", headers=hdr)).json())["gifs"]["status"] == "todo"
+    r = await client.patch("/api/admin/rooms/settings", headers=hdr, json={"settings": {"gif_search": True, "gif_provider": "klipy"}})
+    assert r.status_code == 200
+    row = _rows((await client.get("/api/admin/setup", headers=hdr)).json())["gifs"]
+    assert row["status"] == "done" and "KLIPY" in row["detail"] and "abc123" not in str(row)

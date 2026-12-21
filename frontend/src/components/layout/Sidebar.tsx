@@ -28,6 +28,7 @@ import {
   AppVersionLine,
   byPinnedThenRecent,
   CHAT_LIST_CLASS,
+  SIDEBAR_SCROLL_CLASS,
   ChatListNote,
   ChatListSkeleton,
   ChatRowContent,
@@ -251,7 +252,9 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           surfaces (Chat / Files) reduces visual clutter. The
           list itself is driven by the shared ``NAV_ITEMS`` config
           so stage-3's Drive-only PWA can filter by ``section``. */}
-      <nav className="mt-4 flex flex-col gap-0.5 px-2">
+      {/* The pages and the chats scroll together, under the search box. */}
+      <div className={SIDEBAR_SCROLL_CLASS} data-testid="sidebar-scroll">
+      <nav className="flex flex-col gap-0.5 px-2">
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -348,6 +351,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         {!convLoading && personalConversations.length === 0 && folders.length === 0 && (
           <ChatListNote>{NO_CHATS_TEXT}</ChatListNote>
         )}
+      </div>
       </div>
 
       {/* Happening now: the voice channel or call you're in, uploads,

@@ -23,7 +23,7 @@ import { CheckCircle2, Clapperboard, HardDrive, Link2, MessagesSquare, PhoneCall
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import { apiClient } from "@/api/client";
+import { ROOMS_ADMIN_KEY, roomsAdminApi, type RoomsAdmin, type RoomsKind as Kind, type RoomsValue as Value } from "@/api/roomsAdmin";
 import type { GifProvider, GifSearchConfig } from "@/api/rooms";
 import { GifLibraryError, LIBRARY_NAMES, searchGifs } from "@/rooms/gifs";
 import { toast } from "@/store/toastStore";
@@ -31,34 +31,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 import { SettingsCard } from "./SettingsCard";
 
-type Value = boolean | number | string;
-
-interface Kind {
-  kind: "bool" | "int" | "choice";
-  default: Value;
-  min?: number;
-  max?: number;
-  choices?: string[];
-}
-
-interface RoomsAdmin {
-  settings: Record<string, Value>;
-  kinds: Record<string, Kind>;
-  gif_key_set: boolean;
-  facts: { attachment_max_mb: number; attachments_per_message: number; saved_gifs_per_person: number; emoji_max_edge: number };
-}
-
-const KEY = ["admin", "rooms-settings"];
-
-const roomsAdminApi = {
-  async get(): Promise<RoomsAdmin> {
-    return (await apiClient.get<RoomsAdmin>("/admin/rooms/settings")).data;
-  },
-  /** ``gif_key``: omit to leave it, "" to clear it. */
-  async patch(body: { settings?: Record<string, Value>; gif_key?: string }): Promise<RoomsAdmin> {
-    return (await apiClient.patch<RoomsAdmin>("/admin/rooms/settings", body)).data;
-  },
-};
+const KEY = ROOMS_ADMIN_KEY;
 
 // ------------------------------------------------------------------ rows
 
@@ -239,7 +212,10 @@ export function RoomsPanel() {
   const save: Save = (settings) => patch.mutate({ settings });
   return (
     <div className="flex flex-col gap-5">
-      <GifCard data={data} save={save} saveKey={(gif_key) => patch.mutateAsync({ gif_key })} busy={patch.isPending} />
+      <GifCard data={data} save={save} saveKey={(gif_key) =>
+          // A first key with search still off: turn it on too, or saving the key appears to do nothing.
+          patch.mutateAsync(gif_key && data.settings.gif_search !== true ? { gif_key, settings: { gif_search: true } } : { gif_key })
+        } busy={patch.isPending} />
       {CARDS.map((card) => {
         const rows = ROWS.filter((r) => r.card === card.id && data.kinds[r.key]);
         if (rows.length === 0) return null;
@@ -301,7 +277,7 @@ function GifCard({ data, save, saveKey, busy }: { data: RoomsAdmin; save: Save; 
     try {
       await saveKey(value);
       setKey("");
-      toast.success(value ? "Key saved." : "Key removed.");
+      toast.success(!value ? "Key removed." : on ? "Key saved." : "Key saved and GIF search turned on.");
     } catch {
       /* the mutation already said why */
     }

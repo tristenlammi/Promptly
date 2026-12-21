@@ -24,6 +24,7 @@ import type { ProviderType } from "@/api/types";
 import { useAuthStore } from "@/store/authStore";
 import { Button } from "@/components/shared/Button";
 import { EnrollmentWizard } from "@/components/mfa/EnrollmentWizard";
+import { GifStep } from "@/components/setup/GifStep";
 import { MapsStep } from "@/components/setup/MapsStep";
 import { ModelsStep } from "@/components/setup/ModelsStep";
 import { OutsideStep } from "@/components/setup/OutsideStep";
@@ -50,6 +51,7 @@ import { SetupChecklist } from "@/components/setup/SetupChecklist";
  *             (tunnel, router ports for calls), for the services this
  *             install has.
  *   email     outgoing email (SMTP), optional.
+ *   gifs      GIF search in Rooms: the library and its key, optional.
  *   mfa       two-step verification for the new admin account.
  *   summary   what's ready and what was skipped, read from the server.
  *
@@ -65,12 +67,13 @@ type Step =
   | "maps"
   | "outside"
   | "email"
+  | "gifs"
   | "mfa"
   | "summary";
 
-const FULL: Step[] = ["account", "path", "provider", "models", "search", "maps", "outside", "email", "mfa", "summary"];
+const FULL: Step[] = ["account", "path", "provider", "models", "search", "maps", "outside", "email", "gifs", "mfa", "summary"];
 /** Steps the checklist may open by themselves. */
-const SINGLE: Step[] = ["provider", "models", "search", "maps", "outside", "email", "mfa"];
+const SINGLE: Step[] = ["provider", "models", "search", "maps", "outside", "email", "gifs", "mfa"];
 
 const SUBTITLE: Record<Step, string> = {
   account: "Create the first administrator account to get started.",
@@ -81,6 +84,7 @@ const SUBTITLE: Record<Step, string> = {
   maps: "Choose your country's map.",
   outside: "Using Promptly at home and away.",
   email: "Set up outgoing email (optional).",
+  gifs: "GIF search in Rooms (optional).",
   mfa: "One last thing: protect your admin account.",
   summary: "Here's where things stand.",
 };
@@ -252,7 +256,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
   // One step by itself: back to the checklist when it's done.
   const backToList = () => navigate("/admin?tab=setup", { replace: true });
   const next = (s: Step) => (single ? backToList : () => setStep(after(s)));
-  const wide = step === "summary" || step === "outside" || step === "path" || step === "maps";
+  const wide = step === "summary" || step === "outside" || step === "path" || step === "maps" || step === "gifs";
   const back = single ? null : before(step);
 
   return (
@@ -338,6 +342,8 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
         {step === "outside" && <OutsideStep onDone={next("outside")} inApp={!!single} doneLabel={single ? "Done" : "Continue"} />}
 
         {step === "email" && <EmailStep onDone={next("email")} />}
+
+        {step === "gifs" && <GifStep onDone={next("gifs")} doneLabel={single ? "Done" : "Continue"} />}
 
         {step === "mfa" && <MfaStep email={email || user?.email || ""} onFinish={next("mfa")} />}
 
