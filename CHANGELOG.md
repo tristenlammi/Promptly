@@ -29,7 +29,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Study: the next step is written while you read the feedback on the last one, while you read an explanation, and during reviews, so there is less waiting between steps.
 
 ### Fixed
-- Passwords: passkeys brought over from Bitwarden that were made before March 2024 could be refused by strict sites. Those sites were told the passkey wasn't backed up, and Promptly said it was, which such a site takes for a different key. They now keep saying what they said when they were made, in the browser extension (0.2.8) and the next Promptly for Android.
+- Passwords: passkeys brought over from Bitwarden that were made before March 2024 could be refused by strict sites. Those sites were told the passkey wasn't backed up, and Promptly said it was, which such a site takes for a different key. They now keep saying what they said when they were made, in the browser extension (0.2.8) and Promptly for Android 1.19.1.
 - Passwords in the browser: pressing a site's passkey button again, or a site calling off its first request, no longer fails because an earlier passkey window is still open. The new window takes its place.
 - Passwords in the browser: when a site refuses a passkey brought over from another manager and asks again, the passkey window offers to sign in the other way, and remembers it.
 - Passwords in the browser: sites no longer hide their passkey button on a computer without fingerprint, face or Windows Hello.
