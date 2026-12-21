@@ -14,6 +14,10 @@ test.describe.configure({ timeout: 300_000 });
 const P = (tag: string) => `<img src=x onerror="window.__xss=(window.__xss||[]).concat('${tag}')"><svg onload="window.__xss='${tag}'"><script>window.__xss='${tag}'</script>"'\`><a href="javascript:window.__xss='${tag}'">x</a>`;
 
 async function nav(page: Page, name: string) {
+  const bar = page.getByRole("navigation", { name: "Passwords" });
+  // Some screens sit under More in the sidebar.
+  const more = bar.getByRole("button", { name: "More", exact: true });
+  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
   await page.getByRole("navigation", { name: "Passwords" }).getByText(name, { exact: true }).click();
 }
 

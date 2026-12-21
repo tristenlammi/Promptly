@@ -294,7 +294,7 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
 type Tab = "vault" | "codes" | "generator" | "bookmarks" | "more";
 // Bookmarks, tabs and history are a row under More: they aren't what the panel is opened for.
 const TABS: { id: Tab; label: string; icon: keyof typeof PATHS }[] = [
-  { id: "vault", label: "Logins", icon: "key" },
+  { id: "vault", label: "Vault", icon: "key" },
   { id: "codes", label: "Codes", icon: "shield" },
   { id: "generator", label: "Generator", icon: "wand" },
   { id: "more", label: "More", icon: "menu" },
@@ -786,7 +786,7 @@ function MoreTab({ preview, setMessage, onBrowse, tools }: { preview: boolean; s
         <span className="text-[var(--text-muted)]"><Icon name="sync" /></span>
         <span className="flex-1 text-left">{syncing ? "Syncing…" : "Sync now"}</span>
       </button>
-      <button className="row" onClick={onBrowse}>
+      <button className="row" aria-label="Browse" onClick={onBrowse}>
         <span className="text-[var(--text-muted)]"><Icon name="bookmark" /></span>
         <span className="flex-1 text-left">Browse</span>
         <span className="text-xs text-[var(--text-muted)]">Bookmarks, tabs and history</span>

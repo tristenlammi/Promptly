@@ -21,6 +21,8 @@ type Req = {
   provedAt?: number;
   /** The frame it's for. Gone if that frame loads something else. */
   frameId?: number;
+  /** When it was asked. */
+  at?: number;
   /** The page's own number for it, to call it off by. */
   pageId?: number;
   /** Answering an offer: that offer has to still be there when it comes to signing. */
@@ -37,6 +39,9 @@ const JUST_USED_MS = 5 * 60_000;
 function wasJustUsed(p: Passkey): boolean {
   return broughtOver(p) && Date.now() - (justUsed.get(p.credentialId) ?? 0) < JUST_USED_MS;
 }
+
+/** A press this long after the last is someone trying again, not a page asking three times at once. */
+export const REPLACE_AFTER_MS = 1500;
 
 /** Ends a request that's still waiting, and closes its window. */
 function drop(r: Req) {
@@ -327,13 +332,15 @@ export async function handlePasskey(
     }
     // One at a time from a tab: a page mustn't be able to bury someone in windows. Pressing the
     // site's button again takes the place of the window that was open, perhaps out of sight behind
-    // this one. A frame can't push aside what the page itself asked.
+    // this one. Several asked at once are still one window and the rest refused, and a frame
+    // can't push aside what the page itself asked.
     const open = [...pending.values()].filter((r) => r.tabId === sender.tab!.id);
-    if (open.length && (msg.noClick === true || (sender.frameId !== 0 && open.some((r) => r.frameId !== sender.frameId)))) return fail("NotAllowedError", "Another request from this tab is waiting.");
+    const justNow = open.some((r) => Date.now() - (r.at ?? 0) < REPLACE_AFTER_MS);
+    if (open.length && (justNow || msg.noClick === true || (sender.frameId !== 0 && open.some((r) => r.frameId !== sender.frameId)))) return fail("NotAllowedError", "Another request from this tab is waiting.");
     open.forEach(drop);
     const id = b64u(crypto.getRandomValues(new Uint8Array(16)));
     return new Promise((resolve) => {
-      const req: Req = { id, tabId: sender.tab!.id, frameId: sender.frameId, pageId: typeof msg.id === "number" ? msg.id : undefined, op, origin, crossOrigin, topOrigin: crossOrigin ? (msg.topOrigin as string | undefined) : undefined, options: { ...options, _rp: rp }, resolve };
+      const req: Req = { id, tabId: sender.tab!.id, frameId: sender.frameId, pageId: typeof msg.id === "number" ? msg.id : undefined, at: Date.now(), op, origin, crossOrigin, topOrigin: crossOrigin ? (msg.topOrigin as string | undefined) : undefined, options: { ...options, _rp: rp }, resolve };
       pending.set(id, req);
       openPrompt(id).then((windowId) => {
         req.windowId = windowId;

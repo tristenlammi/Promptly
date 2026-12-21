@@ -86,6 +86,12 @@ describe("passkey requests", () => {
     await passkey();
     const first = request(1);
     await opened(1);
+    // Asked again in the same breath: still one window, and that one is refused.
+    expect(await request(2)).toMatchObject({ ok: false, name: "NotAllowedError" });
+    expect(windows.length).toBe(1);
+    // A moment later, it's someone pressing the button again.
+    const real = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => real() + 5000);
     void request(2);
     await opened(2);
     expect(await first).toMatchObject({ ok: false, name: "NotAllowedError" });
@@ -95,6 +101,7 @@ describe("passkey requests", () => {
     expect(await request(3, page(5))).toMatchObject({ ok: false, name: "NotAllowedError" });
     expect(windows.map((w) => w.open)).toEqual([false, true]);
 
+    vi.restoreAllMocks();
     // The page calls it off: the window goes, and nothing is in the way of the next.
     await ask({ t: "pkCancel", id: 99 }, page());
     expect(windows[1].open).toBe(true);

@@ -101,7 +101,8 @@ const driver = {
       if (!focusedAlready) await el.click({ timeout: 3000 }).catch(() => undefined);
       // A box focused before the script knew it gets the menu at the next look, a moment later.
       const isOpen = () => frame.waitForFunction(() => window.__ext.menuOpen(), null, { timeout: 700, polling: 50 }).then(() => true, () => false);
-      const itself = ["signin", "email-first", "password-next", "otp"].includes(a.kind);
+      const choosing = ["signup", "change-password"].includes(a.kind) && /password/.test(expected[0].role);
+      const itself = ["signin", "email-first", "password-next", "otp"].includes(a.kind) || choosing;
       let open = await isOpen();
       if (open && !itself) a.problems.push(`the menu opened by itself on a ${a.kind} box`);
       if (!open && !itself) {

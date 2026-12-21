@@ -98,6 +98,7 @@ test("a vault shared across users: invite, words match, accept, read, remove, pa
 test("Secure Send: opens for someone with no account, key stays out of the request, view limit holds", async ({ browser }) => {
   const [a] = makeUsers(["senda"]);
   const page = await person(browser, a);
+  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("navigation", { name: "Passwords" }).getByText("Sends").click();
   await page.getByRole("button", { name: "New Send" }).click();
   await page.getByLabel("What is it?").fill("Wi-Fi for the sitter");
@@ -135,6 +136,7 @@ test("Secure Send: opens for someone with no account, key stays out of the reque
 test("Secure Send with a password: wrong one refused, right one opens", async ({ browser }) => {
   const [a] = makeUsers(["sendp"]);
   const page = await person(browser, a);
+  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("navigation", { name: "Passwords" }).getByText("Sends").click();
   await page.getByRole("button", { name: "New Send" }).click();
   await page.getByLabel("What to send").fill("With-A-Password-77");

@@ -509,10 +509,12 @@ function main() {
   // focuses its password box as it arrives. The next look at the page settles it.
   let focusWaiting: Element | null = null;
 
-  /** Where the menu opens by itself: a box for signing in, or for a code. Anywhere else a
-   *  box we know (a name, an address, a card, a new password) only gets the small mark, and
-   *  the menu waits to be asked for: a press on the mark, or the down arrow. */
+  /** Where the menu opens by itself: a box for signing in or for a code, and a password box
+   *  where one is being chosen (that's where a new password is offered). Anywhere else a box
+   *  we know (a name, an email, an address, a card) only gets the small mark, and the menu
+   *  waits to be asked for: a press on the mark, or the down arrow. */
   const OPENS_ITSELF = new Set(["signin", "email-first", "password-next", "otp"]);
+  const opensItself = (kind: string | undefined, role: string) => !!kind && (OPENS_ITSELF.has(kind) || ((kind === "signup" || kind === "change-password") && role.includes("password")));
 
   // ---- The mark in the box ---------------------------------------------------------------
   // One small button at the end of the box that has focus. It holds nothing and says nothing
@@ -611,7 +613,7 @@ function main() {
     if (!fieldIsFillable(target).ok) return;
     showMark(target);
     const kind = forms.find((x) => x.fields.some((y) => y.el === target))?.kind;
-    if (!asked && !(kind && OPENS_ITSELF.has(kind))) return;
+    if (!asked && !opensItself(kind, f.role)) return;
     openMenu(target);
   }
 

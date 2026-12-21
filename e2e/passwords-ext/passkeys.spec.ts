@@ -435,6 +435,7 @@ test("asking again while a window is open replaces it, and that one signs in", a
   const ask = (challenge: string) => page.evaluate((o) => (window as any).__auth(o), { rpId: RP, challenge, allow: [credential.id] });
   const first = ask(b64u(crypto.randomBytes(32)));
   const old = await promptWindow();
+  await page.waitForTimeout(2000);
   const gone = old.waitForEvent("close");
   const opened = promptWindow();
   const second = ask(b64u(crypto.randomBytes(32)));
