@@ -1,0 +1,27 @@
+[package]
+name = "pp-provider-codex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pp-protocol.workspace = true
+pp-provider.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+# A stand-in for `codex app-server` that replays a transcript from `tests/fixtures/`, so the
+# session's process handling is tested for real without Codex. Built for
+# `cargo test -p pp-provider-codex`; nothing that merely depends on this crate builds it.
+[[bin]]
+name = "pp-fake-codex"
+path = "src/bin/pp-fake-codex.rs"
+test = false
+doctest = false

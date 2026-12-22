@@ -1,0 +1,160 @@
+import { FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, PanelLeft, PanelRight, Search, SquareTerminal, Users } from "lucide-react";
+import type { ReactNode } from "react";
+import { IconButton, Kbd } from "@/components/ui";
+import { APP_ACTIONS, runAction, useChord } from "@/lib/keys";
+import { isAway } from "@/lib/away";
+import { cn } from "@/lib/cn";
+import { plural } from "@/lib/format";
+import { useFixesReady, useGitStatus, useProject, useProvider, useThread, useThreadSummary } from "@/stores";
+import { useCoordinates, useHasTeam } from "@/features/team/team";
+import { RunningButton } from "@/features/running";
+import { ChatSwitcher } from "@/features/sidebar/ChatSwitcher";
+import { ProjectTile } from "@/features/sidebar/ProjectTile";
+import { UsageChip } from "@/features/usage";
+import { useWantsYou } from "@/features/overview/OverviewPanel";
+import { useCurrentProjectId, useCurrentThreadId, useCurrentWorkspace } from "./context";
+import { PHONE_WIDTH, showRightTab, toggleSidebar, toggleTerminal, useLayout, useWindowWidth, type RightTab } from "./layout";
+import { href } from "./router";
+
+const TABS: { tab: RightTab; label: string; icon: ReactNode; action: string }[] = [
+  { tab: "overview", label: "Overview", icon: <LayoutList />, action: APP_ACTIONS.showOverview },
+  { tab: "changes", label: "Changes", icon: <FileDiff />, action: APP_ACTIONS.showChanges },
+  { tab: "files", label: "Files", icon: <FolderTree />, action: APP_ACTIONS.showFiles },
+  { tab: "git", label: "Git", icon: <GitBranch />, action: APP_ACTIONS.showGit },
+  { tab: "preview", label: "Preview", icon: <Globe />, action: APP_ACTIONS.showPreview },
+  { tab: "team", label: "Team", icon: <Users />, action: APP_ACTIONS.showTeam },
+  { tab: "issues", label: "Issues", icon: <Inbox />, action: APP_ACTIONS.showIssues },
+  { tab: "side", label: "Ask", icon: <MessagesSquare />, action: APP_ACTIONS.showSide },
+];
+
+/** The palette owns its open state and listens to its action; run the action. */
+function openPalette() {
+  runAction(APP_ACTIONS.palette);
+}
+
+/**
+ * The thin bar over the thread: where you are, the branch, and the panel toggles. The desktop shell
+ * uses the system's own title bar, so nothing here is set aside for window buttons.
+ */
+export function TopBar() {
+  const layout = useLayout();
+  const threadId = useCurrentThreadId();
+  const projectId = useCurrentProjectId();
+  const project = useProject(projectId);
+  const detail = useThread(threadId);
+  const summary = useThreadSummary(threadId);
+  const thread = detail ?? summary;
+  const workspace = useCurrentWorkspace();
+  const git = useGitStatus(workspace);
+  // What is checked out now, before what the thread was made on.
+  const branch = git?.git?.branch ?? thread?.workspace.branch ?? null;
+  const paletteChord = useChord(APP_ACTIONS.palette);
+  const hasTeam = useHasTeam(threadId);
+  // Fixes waiting to be merged, as a small count on the Issues button.
+  const fixesReady = useFixesReady(project?.id, !!project?.setup?.issues?.enabled);
+  // What waits for the person anywhere in the project, as a small count on the Overview button.
+  const wantsYou = useWantsYou(project?.id);
+  // Who leads: the model of a thread that coordinates a team, by name, when that is known.
+  const coordinates = useCoordinates(threadId);
+  const provider = useProvider(thread?.provider_id);
+  const leadModel = thread?.model ? provider?.models.find((m) => m.id === thread.model) : provider?.models.find((m) => m.is_default && m.id !== "default");
+  const phone = useWindowWidth() < PHONE_WIDTH;
+  const lead = coordinates ? (leadModel?.name ?? thread?.model ?? null) : null;
+
+  return (
+    <header
+      className="@container flex h-[var(--topbar-height)] shrink-0 items-center gap-1 border-b border-border bg-canvas pl-2 pr-2"
+    >
+      {/* The sidebar has its own button to hide it. */}
+      {layout.sidebarOpen && !phone ? null : <IconButton className="no-drag" label="Show sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />}
+      <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-base">
+        {project ? <ProjectTile project={project} size="sm" /> : null}
+        {project ? (
+          <a href={href({ name: "project", projectId: project.id })} className="no-drag min-w-0 shrink-0 truncate rounded-sm font-medium text-fg hover:text-accent-text focus-ring">
+            {project.name}
+          </a>
+        ) : (
+          <span className="font-medium text-fg">Projects</span>
+        )}
+        {thread ? (
+          <>
+            <span aria-hidden className="text-fg-subtle">
+              ·
+            </span>
+            <ChatSwitcher projectId={thread.project_id} threadId={thread.id} title={thread.title} />
+          </>
+        ) : null}
+        {branch ? (
+          <span className="no-drag hidden min-w-0 shrink items-center gap-1.5 text-fg-muted @xl:flex" title={`On the branch ${branch}`}>
+            <span aria-hidden className="text-fg-subtle">
+              ·
+            </span>
+            <span className="shrink-0">branch</span>
+            <span className="min-w-0 truncate font-mono text-sm">{branch}</span>
+          </span>
+        ) : null}
+      </nav>
+      <UsageChip projectId={project?.id} lead={lead} className="no-drag mr-1 hidden max-w-[40%] @4xl:inline-flex" />
+      <button
+        type="button"
+        onClick={openPalette}
+        className={cn(
+          "no-drag hidden h-7 w-52 items-center gap-2 rounded-lg border border-border bg-hover px-2.5 text-xs text-fg-subtle",
+          "hover:border-border-strong hover:text-fg-muted focus-ring @3xl:flex",
+        )}
+      >
+        <Search className="size-3.5" />
+        <span className="flex-1 truncate whitespace-nowrap text-left">Search or run a command</span>
+        {paletteChord ? <Kbd chord={paletteChord} /> : null}
+      </button>
+      <div className="no-drag ml-1 flex items-center gap-0.5">
+        {TABS.filter((t) => (!phone || t.tab === "overview") && !(isAway() && t.tab === "preview") && !(!hasTeam && t.tab === "team") && !(!project && (t.tab === "issues" || t.tab === "overview"))).map((t) => {
+          const count = t.tab === "issues" ? fixesReady : t.tab === "overview" ? wantsYou : 0;
+          const button = (
+            <IconButton
+              key={t.tab}
+              label={!count ? t.label : t.tab === "overview" ? `${t.label}, ${plural(count, "thing")} for you` : `${t.label}, ${plural(count, "fix", "fixes")} ready`}
+              shortcut={t.action}
+              icon={t.icon}
+              active={layout.rightOpen && layout.rightTab === t.tab}
+              onClick={() => showRightTab(t.tab)}
+            />
+          );
+          if (!count) return button;
+          return (
+            <span key={t.tab} className="relative inline-flex">
+              {button}
+              <span
+                aria-hidden
+                {...(t.tab === "issues" ? { "data-fixes-ready": true } : { "data-wants-you": true })}
+                className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-3 min-w-3 items-center justify-center rounded-full bg-accent px-0.5 text-[9px] font-semibold leading-none tabular-nums text-on-accent"
+              >
+                {count > 9 ? "9+" : count}
+              </span>
+            </span>
+          );
+        })}
+        {phone || isAway() ? null : (
+          <>
+            <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+            <RunningButton projectId={project?.id ?? projectId} threadId={threadId} />
+            <IconButton
+              label={layout.terminalOpen ? "Hide terminal" : "Show terminal"}
+              shortcut={APP_ACTIONS.toggleTerminal}
+              icon={<SquareTerminal />}
+              active={layout.terminalOpen}
+              onClick={toggleTerminal}
+            />
+          </>
+        )}
+        <IconButton
+          label={layout.rightOpen ? "Hide side panel" : "Show side panel"}
+          shortcut={APP_ACTIONS.toggleRightPanel}
+          icon={<PanelRight />}
+          active={layout.rightOpen}
+          onClick={() => showRightTab(layout.rightTab)}
+        />
+      </div>
+    </header>
+  );
+}

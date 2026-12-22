@@ -1,0 +1,14 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   schema/json/v2/ItemStartedNotification.json (ThreadItem webSearch {id, query, action, results};
+#   WebSearchAction {type: search {query, queries} | openPage {url} | findInPage {url, pattern} | other}).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"What's new in Rust?"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"webSearch","id":"ws_1","query":"","action":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"webSearch","id":"ws_1","query":"rust release notes","action":{"type":"search","query":"rust release notes","queries":null},"results":null},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001500}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"webSearch","id":"ws_2","query":"","action":{"type":"openPage","url":"https://blog.rust-lang.org/"}},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001800}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400002000}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"A new edition is out.","phase":"final_answer"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400002200}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

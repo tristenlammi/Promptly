@@ -1,0 +1,76 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui";
+import { usePromptlyStore } from "@/features/promptly";
+import type { PpLend } from "@/lib/shell";
+import { LendModels } from "./LendModels";
+
+const calls = { lend: vi.fn(), lendEnd: vi.fn(), lendAgent: vi.fn(), projects: vi.fn(), removeDevice: vi.fn() };
+const lend: PpLend = {
+  state: "off",
+  username: null,
+  ended: null,
+  agents: [
+    { id: "claude", name: "Claude Code", on: true, ready: true },
+    { id: "antigravity", name: "Antigravity CLI", on: false, ready: false },
+  ],
+};
+const stand = (l?: Partial<PpLend>) =>
+  act(() => usePromptlyStore.setState({ state: { showing: false, status: "ready", server: "home.example.org", signing_in_at: null, unread: 0, lend: l && { ...lend, ...l } } }));
+const show = () =>
+  render(
+    <TooltipProvider>
+      <LendModels />
+    </TooltipProvider>,
+  );
+
+beforeEach(() => {
+  for (const f of Object.values(calls)) f.mockReset().mockResolvedValue(undefined);
+  Object.defineProperty(window, "__PP_SHELL__", { configurable: true, value: { promptly: calls } });
+});
+afterEach(() => {
+  Reflect.deleteProperty(window, "__PP_SHELL__");
+  usePromptlyStore.setState({ state: null });
+});
+
+it("turns on, shows the code to compare, and turns off", async () => {
+  stand({});
+  show();
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Connect" })));
+  expect(calls.lend).toHaveBeenCalledOnce();
+  stand({ state: "asking", code: "ABCD-EFGH" });
+  expect(screen.getByText(/ABCD-EFGH/)).toBeInTheDocument();
+  stand({ state: "on", username: "sam" });
+  expect(screen.getByText(/On, for sam/)).toBeInTheDocument();
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Disconnect" })));
+  expect(calls.lendEnd).toHaveBeenCalledOnce();
+});
+
+it("lends each agent by its own switch, and says what Google's terms say", async () => {
+  stand({});
+  show();
+  expect(screen.getByRole("switch", { name: "Claude Code in Promptly" })).toBeChecked();
+  expect(screen.getByText(/Google's terms/)).toBeInTheDocument();
+  await act(async () => void fireEvent.click(screen.getByRole("switch", { name: "Antigravity CLI in Promptly" })));
+  expect(calls.lendAgent).toHaveBeenCalledWith("antigravity", true);
+});
+
+it("opens the projects to other devices, and takes one away again", async () => {
+  const projects = { on: false, devices: [], asking: null };
+  stand({ projects });
+  show();
+  // Only once the computer is connected.
+  expect(screen.queryByRole("switch", { name: "Open these projects in Promptly" })).toBeNull();
+  stand({ state: "on", projects });
+  await act(async () => void fireEvent.click(screen.getByRole("switch", { name: "Open these projects in Promptly" })));
+  expect(calls.projects).toHaveBeenCalledWith(true);
+  stand({ state: "on", projects: { on: true, asking: null, devices: [{ id: "d1", name: "Pixel 8", allowed: 1, used: 1 }] } });
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Remove Pixel 8" })));
+  expect(calls.removeDevice).toHaveBeenCalledWith("d1");
+});
+
+it("is not there without a server that can be asked", () => {
+  stand();
+  const { container } = show();
+  expect(container).toBeEmptyDOMElement();
+});

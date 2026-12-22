@@ -1,0 +1,37 @@
+import { useEffect } from "react";
+import { create } from "zustand";
+import { getShell, type PpPromptly, type PpPromptlyState } from "@/lib/shell";
+
+/** What the shell last said of the Promptly side. Null in a browser tab, and in a shell without one. */
+export const usePromptlyStore = create<{ state: PpPromptlyState | null }>(() => ({ state: null }));
+
+/** The shell's calls for the Promptly side, when it has them. */
+export function promptly(): PpPromptly | null {
+  return getShell()?.promptly ?? null;
+}
+
+/** Keeps the store with what the shell says. Mounted once, in the strip. */
+export function useFollowPromptly(): PpPromptlyState | null {
+  useEffect(() => {
+    const p = promptly();
+    if (!p) return;
+    let live = true;
+    let told = false;
+    const on = (e: WindowEventMap["pp-shell:promptly"]) => {
+      told = true;
+      usePromptlyStore.setState({ state: e.detail });
+    };
+    window.addEventListener("pp-shell:promptly", on);
+    // What was told meanwhile is newer than this answer.
+    p.state().then(
+      (state) => live && !told && usePromptlyStore.setState({ state }),
+      () => {},
+    );
+    return () => {
+      live = false;
+      window.removeEventListener("pp-shell:promptly", on);
+      usePromptlyStore.setState({ state: null });
+    };
+  }, []);
+  return usePromptlyStore((s) => s.state);
+}

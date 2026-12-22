@@ -1,0 +1,16 @@
+{"note":"Synthetic, from protocol/v1/tool-calls: kinds read (locations with line), search (rawInput pattern, Content result), fetch (rawInput url), think (content that grows), and other (name, rawInput, streamed content)."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"r1","title":"Reading configuration file","name":"read_file","kind":"read","status":"pending","locations":[{"path":"/home/user/project/src/main.py","line":42}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"r1","status":"completed"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"s1c","title":"Search for TODO","kind":"search","status":"in_progress","rawInput":{"pattern":"TODO","path":"/home/user/project/src"}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"s1c","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Found 3 matches"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"f1","title":"Fetch the ACP site","kind":"fetch","status":"in_progress","rawInput":{"url":"https://agentclientprotocol.com"}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"f1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Agent Client Protocol"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Thinking","kind":"think","status":"in_progress","content":[{"type":"content","content":{"type":"text","text":"Step one"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","content":[{"type":"content","content":{"type":"text","text":"Step one, step two"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"o1","title":"Analyzing Python code","name":"lint","kind":"other","status":"pending","rawInput":{"file":"main.py"}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"o1","status":"in_progress","content":[{"type":"content","content":{"type":"text","text":"No syntax errors"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"o1","status":"completed"}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn"}}}

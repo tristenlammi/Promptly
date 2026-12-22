@@ -1,0 +1,17 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# What the probe asks a short-lived app-server: initialize, account/read, model/list.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   schema/json/v2/GetAccountResponse.json (Account oneOf apiKey | chatgpt {email, planType,
+#   workspaceName} | amazonBedrock | gcp; PlanType), schema/json/v2/ModelListParams.json
+#   ({cursor, limit, includeHidden, modelProvider}), schema/json/v2/ModelListResponse.json (Model {id,
+#   model, displayName, description, hidden, isDefault, defaultReasoningEffort,
+#   supportedReasoningEfforts: [{reasoningEffort, description}], inputModalities}, nextCursor).
+{"from":"client","msg":{"method":"initialize","id":"$any","params":{"clientInfo":{"name":"promptly_projects"},"capabilities":{"experimentalApi":true}}}}
+{"from":"server","msg":{"id":"$prev","result":{"userAgent":"codex_cli_rs/0.0.0","codexHome":"/home/user/.codex","platformFamily":"unix","platformOs":"linux"}}}
+{"from":"client","msg":{"method":"initialized"}}
+{"from":"client","msg":{"method":"account/read","id":"$any","params":{"refreshToken":false}}}
+{"from":"server","msg":{"id":"$prev","result":{"account":{"type":"chatgpt","email":"user@example.com","planType":"pro","workspaceName":null},"requiresOpenaiAuth":true,"userId":"user-1"}}}
+{"from":"client","msg":{"method":"model/list","id":"$any","params":{"cursor":null,"limit":100,"includeHidden":false}}}
+{"from":"server","msg":{"id":"$prev","result":{"data":[{"id":"gpt-5.5-codex","model":"gpt-5.5-codex","displayName":"GPT-5.5 Codex","description":"For coding.","hidden":false,"isDefault":true,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"low","description":"Fast"},{"reasoningEffort":"medium","description":"Balanced"},{"reasoningEffort":"high","description":"Deep"},{"reasoningEffort":"xhigh","description":"Deepest"}],"inputModalities":["text","image"]}],"nextCursor":"page2"}}}
+{"from":"client","msg":{"method":"model/list","id":"$any","params":{"cursor":"page2","limit":100,"includeHidden":false}}}
+{"from":"server","msg":{"id":"$prev","result":{"data":[{"id":"gpt-5.5-mini","model":"gpt-5.5-mini","displayName":"GPT-5.5 Mini","description":"Quick.","hidden":false,"isDefault":false,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"minimal","description":"m"},{"reasoningEffort":"low","description":"l"}],"inputModalities":["text"]}],"nextCursor":null}}}

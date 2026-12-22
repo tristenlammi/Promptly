@@ -1,0 +1,41 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The app's own bundled page may call the shell's own commands (window.__PP_SHELL__) and nothing else. Nothing from Tauri's core or any plugin is opened up to it. Named by web view, never by window: the person's Promptly server is shown in the same window and must get none of this.",
+  "local": true,
+  "webviews": [
+    "main"
+  ],
+  "permissions": [
+    "allow-shell-pick-folder",
+    "allow-shell-pick-file",
+    "allow-shell-notify",
+    "allow-shell-open-external",
+    "allow-shell-set-badge",
+    "allow-shell-info",
+    "allow-shell-set-open-at-login",
+    "allow-shell-get-open-at-login",
+    "allow-shell-quit",
+    "allow-shell-browser-open",
+    "allow-shell-browser-drive",
+    "allow-shell-browser-state",
+    "allow-shell-browser-show",
+    "allow-shell-report",
+    "allow-shell-update-state",
+    "allow-shell-update-look",
+    "allow-shell-update-install",
+    "allow-shell-update-auto",
+    "allow-shell-promptly-state",
+    "allow-shell-promptly-show",
+    "allow-shell-promptly-connect",
+    "allow-shell-promptly-disconnect",
+    "allow-shell-promptly-home",
+    "allow-shell-promptly-reload",
+    "allow-shell-promptly-lend",
+    "allow-shell-promptly-lend-end",
+    "allow-shell-promptly-lend-agent",
+    "allow-shell-promptly-projects",
+    "allow-shell-promptly-device",
+    "allow-shell-promptly-device-remove"
+  ]
+}

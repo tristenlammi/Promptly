@@ -1,0 +1,174 @@
+//! Promptly Projects: the desktop app. One process holds the window (the bundled UI, and
+//! behind a switch at the top the web interface of the person's Promptly server: see `promptly`) and the engine (`pp-engine`) of Projects, which the UI
+//! reaches over a loopback WebSocket.
+//!
+//! Start: the single-instance check (a second launch brings the first forward and ends), the
+//! engine on a free port with a fresh token, the tray, then the window with the engine's
+//! address handed to the page before its own scripts run. End: see `lifecycle`.
+
+// No console window in a release build on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod autostart;
+mod browser;
+mod checks;
+mod commands;
+mod data_dir;
+mod engine;
+#[cfg(test)]
+mod frontend;
+mod init_script;
+mod lifecycle;
+mod limiter;
+mod logs;
+mod nav;
+mod notify;
+mod promptly;
+mod state;
+mod tray;
+mod update;
+mod window;
+mod window_state;
+
+use tauri::{Manager, RunEvent};
+
+use crate::state::Shell;
+
+fn main() {
+    // Started by an agent as the go-between to the app's tools: no window, no engine.
+    if let Some(code) = pp_engine::bridge::run_if_asked() {
+        std::process::exit(code);
+    }
+    let data_dir = data_dir::data_dir();
+    // The log first, so everything after it (a failure to start included) is written down:
+    // a release build on Windows has no console.
+    logs::init(data_dir.as_ref().ok().map(|d| d.join("shell")).as_deref());
+    let data_dir = match data_dir {
+        Ok(dir) => dir,
+        Err(why) => fatal(&why),
+    };
+
+    let app = tauri::Builder::default()
+        // First, so a second launch ends here, before it opens the database.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tracing::info!("a second launch: bringing this window forward");
+            window::show_front(app);
+        }))
+        .invoke_handler(tauri::generate_handler![
+            commands::shell_pick_folder,
+            commands::shell_pick_file,
+            commands::shell_notify,
+            commands::shell_open_external,
+            commands::shell_set_badge,
+            commands::shell_info,
+            commands::shell_set_open_at_login,
+            commands::shell_get_open_at_login,
+            commands::shell_quit,
+            commands::shell_browser_open,
+            commands::shell_browser_drive,
+            commands::shell_browser_state,
+            commands::shell_browser_show,
+            commands::shell_report,
+            commands::shell_update_state,
+            commands::shell_update_look,
+            commands::shell_update_install,
+            commands::shell_update_auto,
+            commands::shell_promptly_state,
+            commands::shell_promptly_show,
+            commands::shell_promptly_connect,
+            commands::shell_promptly_disconnect,
+            commands::shell_promptly_home,
+            commands::shell_promptly_reload,
+            commands::shell_promptly_lend,
+            commands::shell_promptly_lend_end,
+            commands::shell_promptly_lend_agent,
+            commands::shell_promptly_projects,
+            commands::shell_promptly_device,
+            commands::shell_promptly_device_remove,
+            promptly::bridge::desktop_info,
+            promptly::bridge::desktop_open_external,
+            promptly::bridge::desktop_notify,
+            promptly::bridge::desktop_badge,
+        ])
+        .setup(move |app| {
+            // From here on this is the only copy running, so the run before is over.
+            tracing::info!(
+                version = %app.package_info().version,
+                debug = cfg!(debug_assertions),
+                "the app started"
+            );
+            if let Some(file) = logs::cut_short(&logs::dir(&data_dir.join("shell"))) {
+                tracing::warn!(
+                    "the run before did not end as it should (it crashed, was killed, or the computer shut down): {}",
+                    file.file_name().unwrap_or_default().to_string_lossy()
+                );
+            }
+            if update::install_waiting(&data_dir.join("shell")) {
+                tracing::info!("{}", logs::END);
+                std::process::exit(0);
+            }
+            let providers = engine::providers();
+            let running = match engine::start(data_dir.clone(), providers.clone()) {
+                Ok(running) => running,
+                Err(e) => fatal(&format!(
+                    "Promptly Projects could not start its engine.\n\n{e:#}"
+                )),
+            };
+            tracing::info!(port = running.port, data_dir = %data_dir.display(), "engine started");
+            let url = running.ws_url();
+            let away = running.away();
+            let dev_url = if cfg!(dev) {
+                app.config().build.dev_url.clone()
+            } else {
+                None
+            };
+            let shell_dir = data_dir.join("shell");
+            let saved = window_state::load(&window_state::file(&shell_dir));
+            app.manage(Shell::new(
+                shell_dir,
+                running,
+                providers,
+                nav::own_origins(dev_url.as_ref()),
+                saved,
+            ));
+            promptly::away::follow(app.handle(), away);
+            tray::build(app.handle())?;
+            window::open(app.handle(), &url)?;
+            tracing::info!("window opened");
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = promptly::open(&handle).await {
+                    tracing::warn!("{e}");
+                }
+                promptly::lend::follow(&handle).await;
+            });
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move { update::follow(&handle).await });
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => fatal(&format!("Promptly Projects could not start.\n\n{e}")),
+    };
+    app.run(|app, event| {
+        if let RunEvent::ExitRequested { api, .. } = &event {
+            lifecycle::exit_requested(app, api);
+        }
+    });
+}
+
+/// Says why the app cannot start, in a plain system dialog, and ends.
+fn fatal(why: &str) -> ! {
+    tracing::error!("{why}");
+    // It could not start, and says so: not a crash.
+    tracing::info!("{}", logs::END);
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Promptly Projects")
+        .set_description(why)
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+    std::process::exit(1);
+}

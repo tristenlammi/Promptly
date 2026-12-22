@@ -1,0 +1,139 @@
+# CI for the app: on Windows and Ubuntu, run the checks, build the bundles, keep them as artifacts.
+#
+# Not active: only files in the repository's own .github/workflows/ run. It is written for a
+# checkout of app/ alone: add the `app/` prefix to the paths before moving it there.
+#
+# Nothing here is signed and nothing publishes: no secrets, no keys
+# (the owner makes releases with scripts/release.ps1). The Windows
+# installer is unsigned (SmartScreen warns about it); signing needs a code-signing certificate
+# the owner must obtain.
+#
+# Not run yet: written without a CI to try it on. The first run may need small fixes.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      # The Tauri command line tool, kept between runs.
+      - id: tauri-cli-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri.exe
+          key: tauri-cli-2-${{ runner.os }}
+      - if: steps.tauri-cli-cache.outputs.cache-hit != 'true'
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # Rust tests, UI typecheck/lint/tests/build, and the end-to-end journey (Edge is on the runner).
+      - name: Checks
+        shell: pwsh
+        run: ./scripts/check.ps1
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./scripts/build-installer.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04 # the oldest runner: an AppImage built here runs on more systems
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file pkg-config libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-1 \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf \
+            git xdg-utils
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - id: tauri-cli-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-2-${{ runner.os }}
+      - if: steps.tauri-cli-cache.outputs.cache-hit != 'true'
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # The end-to-end journey drives Chrome, which the runner has.
+      - name: Checks
+        run: ./scripts/check.sh
+        env:
+          PP_E2E_BROWSER: /usr/bin/google-chrome
+
+      - name: Build the .deb and the AppImage
+        run: ./scripts/build-installer.sh
+
+      # The .deb's Depends line must name every library the program loads, or it fails on a clean
+      # machine. The runner has the development packages, so this cannot prove that: it prints
+      # the libraries (compare them with Depends by eye the first time) and the .desktop entry.
+      - name: Look at the .deb (what it depends on, what it installs, what the program links to)
+        run: |
+          deb=$(ls target/release/bundle/deb/*.deb)
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb"
+          mkdir -p "$RUNNER_TEMP/deb" && dpkg-deb -x "$deb" "$RUNNER_TEMP/deb"
+          ldd "$RUNNER_TEMP/deb/usr/bin/promptly-projects" | tee "$RUNNER_TEMP/ldd.txt"
+          if grep -q "not found" "$RUNNER_TEMP/ldd.txt"; then echo "a library is missing"; exit 1; fi
+          cat "$RUNNER_TEMP"/deb/usr/share/applications/*.desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundles
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error

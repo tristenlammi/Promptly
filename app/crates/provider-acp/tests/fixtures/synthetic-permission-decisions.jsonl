@@ -1,0 +1,18 @@
+{"note":"Synthetic, from protocol/v1/tool-calls (Requesting permission): RequestPermissionRequest with toolCall (ToolCallUpdate) and PermissionOption kinds; one request per decision. The second offers no allow_always, so approve-for-thread falls back to allow_once. Then a second turn."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"call_001","title":"Run npm test","kind":"execute","status":"pending","rawInput":{"command":"npm test"}}}}}
+{"agent":{"jsonrpc":"2.0","id":5,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"call_001"},"options":[{"optionId":"allow-once","name":"Allow once","kind":"allow_once"},{"optionId":"allow-always","name":"Always allow npm test","kind":"allow_always"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"}]}}}
+{"client":"approve","request":"last","decision":{"type":"approve"}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_001","status":"completed","content":[{"type":"content","content":{"type":"text","text":"ok"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"call_002","title":"Edit src/a.rs","kind":"edit","status":"pending","content":[{"type":"diff","path":"/home/user/project/src/a.rs","oldText":"a\n","newText":"b\n"}]}}}}
+{"agent":{"jsonrpc":"2.0","id":6,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"call_002"},"options":[{"optionId":"yes","name":"Yes","kind":"allow_once"},{"optionId":"no","name":"No","kind":"reject_once"}]}}}
+{"client":"approve","request":"last","decision":{"type":"approve_for_thread"}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_002","status":"completed"}}}}
+{"agent":{"jsonrpc":"2.0","id":"perm-7","method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"call_003","title":"Fetch https://example.com","kind":"fetch","rawInput":{"url":"https://example.com"}},"options":[{"optionId":"ok","name":"Allow","kind":"allow_once"},{"optionId":"never","name":"Never","kind":"reject_always"},{"optionId":"nope","name":"Reject","kind":"reject_once"}]}}}
+{"client":"approve","request":"last","decision":{"type":"deny","message":"Use the local docs instead."}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Understood."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Using the local docs."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn"}}}

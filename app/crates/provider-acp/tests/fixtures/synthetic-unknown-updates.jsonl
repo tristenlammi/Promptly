@@ -1,0 +1,16 @@
+{"note":"Synthetic: update kinds this client did not advertise or does not know (plan_update needs the plan capability, subagent_update needs subagents, compaction_update needs session.compaction, a made-up kind), a session_info_update, an update for another session, an unknown notification and an unknown request, unknown fields everywhere. All skipped; the turn completes."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1","shinyNewField":{"x":1}}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"plan_update","planId":"p1","entries":[]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"subagent_update","sessionId":"child_1"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"compaction_update","compactionId":"cmp_001","status":"in_progress"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"teleport","to":"mars"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"teleport","to":"venus"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"session_info_update","title":"Analyzing code","updatedAt":"2026-12-10T10:00:00Z"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"other","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"not ours"}}}}}
+{"agent":{"jsonrpc":"2.0","method":"_vendor/heartbeat","params":{}}}
+{"agent":{"jsonrpc":"2.0","id":99,"method":"_vendor/ask","params":{}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Still here.","annotations":{"audience":["user"]}},"_meta":{"x":1}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"w1","title":"Mystery tool","kind":"wormhole","status":"in_progress"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"w1","status":"exploded"}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn","_meta":{"usage":{}}}}}

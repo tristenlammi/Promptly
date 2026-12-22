@@ -1,0 +1,82 @@
+/* The timeline's own small styles. Colours come from the tokens only. */
+
+/* A soft light passing over text that is in progress ("Thinking", a running command). */
+.pp-shimmer-text {
+  background-image: linear-gradient(
+    90deg,
+    var(--fg-subtle) 0%,
+    var(--fg-subtle) 40%,
+    var(--fg) 50%,
+    var(--fg-subtle) 60%,
+    var(--fg-subtle) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: pp-timeline-shimmer 2.2s linear infinite;
+}
+
+@keyframes pp-timeline-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -150% 0;
+  }
+}
+
+/* A caret at the end of text that is still streaming (after the last block of the markdown). */
+.pp-stream-caret > .pp-prose > :last-child:not(pre, ul, ol, table, div)::after,
+.pp-stream-caret-empty::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: var(--fg-subtle);
+  animation: pp-timeline-blink 1s steps(2, start) infinite;
+}
+
+@keyframes pp-timeline-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-shimmer-text {
+    animation: none;
+    color: var(--fg-subtle);
+    background: none;
+  }
+  .pp-stream-caret > .pp-prose > :last-child::after,
+  .pp-stream-caret-empty::after {
+    animation: none;
+  }
+}
+
+/* The timeline's scroller: the browser's own scroll anchoring would fight the virtualiser. */
+.pp-timeline-scroller {
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+
+/* Find within a thread: the words looked for, and the hit the person is on. */
+::highlight(pp-find) {
+  background-color: color-mix(in oklab, var(--color-warning-text, #d9a400) 35%, transparent);
+  color: inherit;
+}
+
+::highlight(pp-find-current) {
+  background-color: var(--color-warning-text, #d9a400);
+  color: var(--color-canvas, #111);
+}
+
+.pp-find-row {
+  border-radius: 8px;
+  outline: 1px solid color-mix(in oklab, var(--color-warning-text, #d9a400) 60%, transparent);
+  outline-offset: 4px;
+}

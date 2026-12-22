@@ -1,0 +1,11 @@
+{"note":"Synthetic, from protocol/v1/session-setup (Loading sessions): the agent replays the history as session/update (user_message_chunk, agent_message_chunk, a tool call, a plan) before answering session/load with {} plus modes; none of it may become items. Then one live turn."}
+{"client":"begin_load","session":"sess_789xyz"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_789xyz","update":{"sessionUpdate":"user_message_chunk","messageId":"msg_user_8f7a1","content":{"type":"text","text":"What's the capital of France?"}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_789xyz","update":{"sessionUpdate":"agent_message_chunk","messageId":"msg_agent_c42b9","content":{"type":"text","text":"The capital of France is Paris."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_789xyz","update":{"sessionUpdate":"tool_call","toolCallId":"old_call","title":"Read notes","kind":"read","status":"completed"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_789xyz","update":{"sessionUpdate":"plan","entries":[{"content":"Old step","priority":"low","status":"completed"}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_789xyz","update":{"sessionUpdate":"current_mode_update","currentModeId":"code"}}}}
+{"agent":{"jsonrpc":"2.0","id":"load","result":{"modes":{"currentModeId":"code","availableModes":[{"id":"ask","name":"Ask"},{"id":"code","name":"Code"}]}}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_789xyz","update":{"sessionUpdate":"agent_message_chunk","messageId":"msg_new","content":{"type":"text","text":"And Germany's is Berlin."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn"}}}

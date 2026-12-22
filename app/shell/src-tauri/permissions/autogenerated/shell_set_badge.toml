@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-set-badge"
+description = "Enables the shell_set_badge command without any pre-configured scope."
+commands.allow = ["shell_set_badge"]
+
+[[permission]]
+identifier = "deny-shell-set-badge"
+description = "Denies the shell_set_badge command without any pre-configured scope."
+commands.deny = ["shell_set_badge"]

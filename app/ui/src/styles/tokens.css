@@ -1,0 +1,188 @@
+/*
+ * Design tokens. The colours, the type and the radii follow Promptly, the web app
+ * (`frontend/src/index.css`): warm paper and brown surfaces, terracotta, DM Sans. Raw values live here as CSS variables, per theme; `index.css` maps them into
+ * Tailwind (`bg-surface`, `text-fg-muted`, `border-border`, ...). Change a colour here and it
+ * changes everywhere. Never hard-code a colour in a component.
+ *
+ * Theme: <html data-theme="light|dark">, set by the app from Settings.theme ("system" follows
+ * the OS).
+ */
+
+:root {
+  /* Type: DM Sans comes with the app (see index.css), nothing from the network. */
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Ubuntu",
+    "Cantarell", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas,
+    "DejaVu Sans Mono", "Liberation Mono", monospace;
+
+  /* Radius. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  /* Sizes the frame uses. */
+  --topbar-height: 48px;
+
+  /* Motion. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+}
+
+/* ---------- Light ---------- */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces, from back to front. */
+  --canvas: #faf9f7; /* the thread, the main reading area */
+  --sidebar: #ffffff; /* the sidebar and side panels */
+  --surface: #ffffff; /* cards, items on the timeline */
+  --subtle: #f2f0ec; /* insets: code, inputs at rest, table heads */
+  --muted: #ebe8e3; /* stronger insets, tracks, skeletons */
+  --overlay: #ffffff; /* popovers, menus, dialogs */
+  --hover: rgb(0 0 0 / 0.04);
+  --active: rgb(0 0 0 / 0.07);
+  --backdrop: rgb(28 25 23 / 0.4);
+
+  /* Lines. */
+  --border: rgb(122 105 95 / 0.18);
+  --border-strong: rgb(122 105 95 / 0.34);
+  --border-subtle: rgb(122 105 95 / 0.11);
+
+  /* Text. */
+  --fg: #1a1a19;
+  --fg-muted: #5f6672;
+  --fg-subtle: #737882;
+  --fg-disabled: #b0b3b9;
+
+  /* The one accent: a warm terracotta. `accent` is for fills (white text on it), `accent-text`
+     for words and icons in the accent colour, `accent-soft` for tinted backgrounds. */
+  --accent: #d97757;
+  --accent-hover: #c2613e;
+  --accent-text: #a84b2a;
+  --accent-soft: rgb(217 119 87 / 0.12);
+  --accent-border: rgb(217 119 87 / 0.42);
+  --on-accent: #ffffff;
+  --ring: rgb(217 119 87 / 0.8);
+  --selection: rgb(217 119 87 / 0.24);
+
+  /* The projects' marks in the sidebar. White letters read on each, on light and dark alike. */
+  --tile-1: #b9583a;
+  --tile-2: #96690f;
+  --tile-3: #5b7a3d;
+  --tile-4: #36797a;
+  --tile-5: #5a6ca3;
+  --tile-6: #90587f;
+  --logo-chevron: #4a2115;
+
+  /* Meaning. `-text` reads on canvas and surface; `-soft` is a tint; `-border` an outline. */
+  --success: #059669;
+  --success-text: #047857;
+  --success-soft: rgb(5 150 105 / 0.1);
+  --success-border: rgb(5 150 105 / 0.35);
+  --warning: #d97706;
+  --warning-text: #a14a08;
+  --warning-soft: rgb(217 119 6 / 0.12);
+  --warning-border: rgb(217 119 6 / 0.4);
+  --danger: #dc2626;
+  --danger-text: #c81e1e;
+  --danger-soft: rgb(220 38 38 / 0.08);
+  --danger-border: rgb(220 38 38 / 0.35);
+  --info: #2f6fd0;
+  --info-text: #2059b0;
+  --info-soft: rgb(47 111 208 / 0.09);
+  --info-border: rgb(47 111 208 / 0.35);
+
+  /* Diffs: whole lines and the words that changed in them. */
+  --diff-add-bg: rgb(46 160 67 / 0.1);
+  --diff-add-word: rgb(46 160 67 / 0.3);
+  --diff-add-fg: #1a7f37;
+  --diff-add-gutter: rgb(46 160 67 / 0.18);
+  --diff-del-bg: rgb(218 54 51 / 0.08);
+  --diff-del-word: rgb(218 54 51 / 0.26);
+  --diff-del-fg: #c0302a;
+  --diff-del-gutter: rgb(218 54 51 / 0.16);
+  --diff-hunk-bg: rgb(47 111 208 / 0.07);
+  --diff-hunk-fg: #4a6a9a;
+
+  /* Elevation. */
+  --shadow-xs: 0 1px 2px rgb(28 25 23 / 0.04);
+  --shadow-sm: 0 1px 3px rgb(28 25 23 / 0.06);
+  --shadow-md: 0 4px 14px -2px rgb(28 25 23 / 0.1), 0 2px 4px rgb(28 25 23 / 0.04);
+  --shadow-lg: 0 16px 40px -12px rgb(28 25 23 / 0.22), 0 4px 10px rgb(28 25 23 / 0.06);
+
+  --scrollbar: rgb(122 105 95 / 0.28);
+  --scrollbar-hover: rgb(122 105 95 / 0.48);
+}
+
+/* ---------- Dark ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #1c1917;
+  --sidebar: #27231e;
+  --surface: #27231e;
+  --subtle: #2e2a24;
+  --muted: #36312a;
+  --overlay: #2b2721;
+  --hover: rgb(255 255 255 / 0.06);
+  --active: rgb(255 255 255 / 0.1);
+  --backdrop: rgb(0 0 0 / 0.55);
+
+  --border: rgb(168 148 132 / 0.18);
+  --border-strong: rgb(168 148 132 / 0.34);
+  --border-subtle: rgb(168 148 132 / 0.11);
+
+  --fg: #f5f5f4;
+  --fg-muted: #a8a29e;
+  --fg-subtle: #8f8882;
+  --fg-disabled: #5e5750;
+
+  --accent: #d97757;
+  --accent-hover: #e08a6e;
+  --accent-text: #e08a6e;
+  --accent-soft: rgb(217 119 87 / 0.14);
+  --accent-border: rgb(217 119 87 / 0.45);
+  --on-accent: #ffffff;
+  --ring: rgb(217 119 87 / 0.85);
+  --selection: rgb(217 119 87 / 0.32);
+
+  --success: #34d399;
+  --success-text: #34d399;
+  --success-soft: rgb(52 211 153 / 0.12);
+  --success-border: rgb(52 211 153 / 0.35);
+  --warning: #f5b32a;
+  --warning-text: #fbbf24;
+  --warning-soft: rgb(251 191 36 / 0.12);
+  --warning-border: rgb(251 191 36 / 0.35);
+  --danger: #dc2626;
+  --danger-text: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.12);
+  --danger-border: rgb(248 113 113 / 0.4);
+  --info: #4f8fe8;
+  --info-text: #7fb0f5;
+  --info-soft: rgb(79 143 232 / 0.13);
+  --info-border: rgb(79 143 232 / 0.45);
+
+  --diff-add-bg: rgb(46 160 67 / 0.13);
+  --diff-add-word: rgb(46 160 67 / 0.38);
+  --diff-add-fg: #56d364;
+  --diff-add-gutter: rgb(46 160 67 / 0.22);
+  --diff-del-bg: rgb(248 81 73 / 0.12);
+  --diff-del-word: rgb(248 81 73 / 0.36);
+  --diff-del-fg: #f47067;
+  --diff-del-gutter: rgb(248 81 73 / 0.2);
+  --diff-hunk-bg: rgb(79 143 232 / 0.1);
+  --diff-hunk-fg: #8aa8d6;
+
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.03);
+  --shadow-md: 0 6px 16px -4px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-lg: 0 20px 48px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.05);
+
+  --scrollbar: rgb(168 148 132 / 0.3);
+  --scrollbar-hover: rgb(168 148 132 / 0.5);
+}

@@ -1,0 +1,16 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Codex asks the person a question (request_user_input, experimental).
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/common.rs (server request item/tool/requestUserInput), src/protocol/v2/item.rs
+#   (ToolRequestUserInputParams {threadId, turnId, itemId, questions, isBlocking, autoResolutionMs},
+#   ToolRequestUserInputQuestion {id, header, question, isOther, isSecret, options},
+#   ToolRequestUserInputOption {label, description}, ToolRequestUserInputResponse {answers: {id: {answers: [..]}}}).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Set up the database"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"id":"q-7","method":"item/tool/requestUserInput","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_q","isBlocking":true,"autoResolutionMs":null,"questions":[{"id":"db","header":"Database","question":"Which database should I use?","isOther":true,"isSecret":false,"options":[{"label":"SQLite","description":"A file, no server."},{"label":"Postgres","description":"A server."}]},{"id":"name","header":"Name","question":"What should the database be called?","isOther":false,"isSecret":false,"options":null}]}}}
+{"from":"client","msg":{"id":"q-7","result":{"answers":{"db":{"answers":["SQLite"]},"name":{"answers":["app.db"]}}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400002000}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"Using SQLite in app.db.","phase":"final_answer"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400002100}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

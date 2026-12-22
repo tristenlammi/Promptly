@@ -1,0 +1,65 @@
+//! Quitting. Whichever way the app is asked to end (the window's close button when there is no
+//! Promptly server to stay for, Quit in the tray, `__PP_SHELL__.quit()`), the engine and every terminal are stopped first, waiting at
+//! most `engine::STOP_LIMIT`, so no agent program or shell is left running.
+
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+
+use tauri::{AppHandle, ExitRequestApi, Manager};
+
+use crate::state::{lock, Shell};
+use crate::{engine, update, window};
+
+/// The app was asked to end (`RunEvent::ExitRequested`). Holds the exit until the engine has
+/// stopped, then lets it through.
+pub fn exit_requested(app: &AppHandle, api: &ExitRequestApi) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    if shell.stopped.load(Ordering::SeqCst) {
+        return;
+    }
+    api.prevent_exit();
+    quit(app);
+}
+
+/// Begins quitting: hides the window, stops the engine, then exits. Asking again while that
+/// is under way does nothing.
+pub fn quit(app: &AppHandle) {
+    quit_and(app, None);
+}
+
+/// Quits, and with an `installer` (a new version that `update` has checked) starts it last of
+/// all, once nothing of the app is left running.
+pub fn quit_and(app: &AppHandle, installer: Option<PathBuf>) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        app.exit(0);
+        return;
+    };
+    if shell.stopping.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    tracing::info!("quitting: stopping the engine");
+    window::remember(app);
+    window::save(app);
+    crate::browser::close(app);
+    if let Some(main) = window::main(app) {
+        let _ = main.hide();
+    }
+    let running = lock(&shell.engine).take();
+    let feed = shell.promptly.feed.clone();
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let in_time = engine::stop(running, feed).await;
+        tracing::info!(in_time, "engine stopped; exiting");
+        handle
+            .state::<Shell>()
+            .stopped
+            .store(true, Ordering::SeqCst);
+        if let Some(file) = installer {
+            update::run(&file);
+        }
+        tracing::info!("{}", crate::logs::END);
+        handle.exit(0);
+    });
+}

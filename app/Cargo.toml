@@ -1,0 +1,65 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/protocol",
+  "crates/proc",
+  "crates/rpc",
+  "crates/provider",
+  "crates/provider-fake",
+  "crates/provider-claude",
+  "crates/provider-codex",
+  "crates/provider-acp",
+  "crates/providers",
+  "crates/feed",
+  "crates/store",
+  "crates/git",
+  "crates/checkpoints",
+  "crates/terminal",
+  "crates/files",
+  "crates/engine",
+  "crates/engine-bin",
+  "shell/src-tauri",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.90"
+publish = false
+
+# Shared by every crate. A crate that needs something else adds it to its OWN Cargo.toml.
+[workspace.dependencies]
+pp-protocol = { path = "crates/protocol" }
+pp-proc = { path = "crates/proc" }
+pp-rpc = { path = "crates/rpc" }
+pp-provider = { path = "crates/provider" }
+pp-provider-fake = { path = "crates/provider-fake" }
+pp-provider-claude = { path = "crates/provider-claude" }
+pp-provider-codex = { path = "crates/provider-codex" }
+pp-provider-acp = { path = "crates/provider-acp" }
+pp-providers = { path = "crates/providers" }
+pp-feed = { path = "crates/feed" }
+pp-store = { path = "crates/store" }
+pp-git = { path = "crates/git" }
+pp-checkpoints = { path = "crates/checkpoints" }
+pp-terminal = { path = "crates/terminal" }
+pp-files = { path = "crates/files" }
+pp-engine = { path = "crates/engine" }
+
+anyhow = "1"
+async-trait = "0.1"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs", "net"] }
+tracing = "0.1"
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+uuid = { version = "1", features = ["v7"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

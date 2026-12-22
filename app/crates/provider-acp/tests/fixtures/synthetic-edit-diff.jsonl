@@ -1,0 +1,8 @@
+{"note":"Synthetic, from protocol/v1/tool-calls: ToolCall kind edit, then an update with Diff content (path, oldText, newText); a new file (oldText null) reported already completed; kind delete with a location and no diff."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"edit_1","title":"Edit config.json","kind":"edit","status":"pending","locations":[{"path":"/home/user/project/src/config.json"}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"edit_1","status":"completed","content":[{"type":"diff","path":"/home/user/project/src/config.json","oldText":"{\n  \"debug\": false\n}","newText":"{\n  \"debug\": true\n}"}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"edit_2","title":"Write notes.md","kind":"edit","status":"completed","content":[{"type":"diff","path":"/home/user/project/notes.md","oldText":null,"newText":"# Notes\n\nFirst line.\n"}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"del_1","title":"Delete old.log","kind":"delete","status":"completed","locations":[{"path":"/home/user/project/old.log"}]}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn"}}}

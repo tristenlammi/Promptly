@@ -1,0 +1,78 @@
+//! Chooses the page to bundle (see `src/frontend.rs`) and runs Tauri's build step.
+//!
+//! Naming the shell's commands here is what makes Tauri check every call against a
+//! capability: without the list the page could call any command; with it, the main window
+//! gets only what `capabilities/main.json` grants (and Promptly's page what `promptly::bridge` does).
+
+#[path = "src/frontend.rs"]
+mod frontend;
+
+use std::path::Path;
+
+const COMMANDS: &[&str] = &[
+    "shell_pick_folder",
+    "shell_pick_file",
+    "shell_notify",
+    "shell_open_external",
+    "shell_set_badge",
+    "shell_info",
+    "shell_set_open_at_login",
+    "shell_get_open_at_login",
+    "shell_quit",
+    "shell_browser_open",
+    "shell_browser_drive",
+    "shell_browser_state",
+    "shell_browser_show",
+    "shell_report",
+    "shell_update_state",
+    "shell_update_look",
+    "shell_update_install",
+    "shell_update_auto",
+    "shell_promptly_state",
+    "shell_promptly_show",
+    "shell_promptly_connect",
+    "shell_promptly_disconnect",
+    "shell_promptly_home",
+    "shell_promptly_reload",
+    "shell_promptly_lend",
+    "shell_promptly_lend_end",
+    "shell_promptly_lend_agent",
+    "shell_promptly_projects",
+    "shell_promptly_device",
+    "shell_promptly_device_remove",
+    "desktop_info",
+    "desktop_open_external",
+    "desktop_notify",
+    "desktop_badge",
+];
+
+fn main() {
+    let ui_dist = Path::new(frontend::UI_DIST);
+    let choice = frontend::choose(ui_dist);
+    // Build again when the UI is built (or removed). Watching `ui/` while `dist` is missing
+    // sees `dist` appear; once it is there, watching `dist` alone is enough.
+    if ui_dist.exists() {
+        println!("cargo:rerun-if-changed={}", frontend::UI_DIST);
+    } else {
+        println!("cargo:rerun-if-changed=../../ui");
+    }
+    println!("cargo:rerun-if-changed={}", frontend::FALLBACK);
+
+    let existing = std::env::var("TAURI_CONFIG").ok();
+    match frontend::tauri_config(choice, existing.as_deref()) {
+        Ok(Some(config)) => {
+            // For tauri-build, in this process (single-threaded here)...
+            std::env::set_var("TAURI_CONFIG", &config);
+            // ...and for `tauri::generate_context!`, which runs inside the compiler.
+            println!("cargo:rustc-env=TAURI_CONFIG={config}");
+        }
+        Ok(None) => {}
+        Err(e) => panic!("{e}"),
+    }
+
+    let attributes = tauri_build::Attributes::new()
+        .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));
+    if let Err(e) = tauri_build::try_build(attributes) {
+        panic!("tauri build step failed: {e:#}");
+    }
+}

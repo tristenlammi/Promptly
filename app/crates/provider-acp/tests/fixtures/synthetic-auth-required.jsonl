@@ -1,0 +1,3 @@
+{"note":"Synthetic, from protocol/v1/authentication and error.mdx: initialize lists authMethods (agent type, no type field); session/new fails with -32000 (Authentication required). The app never calls authenticate."}
+{"agent":{"jsonrpc":"2.0","id":"init","result":{"protocolVersion":1,"agentCapabilities":{"loadSession":false},"authMethods":[{"id":"agent-login","name":"Agent login","description":"Sign in using the agent's login flow"}]}}}
+{"agent":{"jsonrpc":"2.0","id":"new","error":{"code":-32000,"message":"Authentication required"}}}

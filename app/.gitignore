@@ -1,0 +1,7 @@
+# The app's docs are tracked (the repo root ignores *.md).
+!*.md
+target/
+node_modules/
+dist/
+# The logs of the app as run from here (scripts/run.ps1).
+.logs/

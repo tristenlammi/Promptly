@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-browser-state"
+description = "Enables the shell_browser_state command without any pre-configured scope."
+commands.allow = ["shell_browser_state"]
+
+[[permission]]
+identifier = "deny-shell-browser-state"
+description = "Denies the shell_browser_state command without any pre-configured scope."
+commands.deny = ["shell_browser_state"]

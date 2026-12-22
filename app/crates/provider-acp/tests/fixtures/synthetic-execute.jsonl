@@ -1,0 +1,11 @@
+{"note":"Synthetic, from protocol/v1/tool-calls: ToolCall kind execute status pending with rawInput, ToolCallUpdate in_progress with Content, then a longer Content (an update replaces the whole list), then completed with rawOutput; a second command that fails."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Running the tests."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"call_001","title":"Run tests","kind":"execute","status":"pending","rawInput":{"command":"cargo test"}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_001","status":"in_progress","content":[{"type":"content","content":{"type":"text","text":"running 3 tests\n"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_001","content":[{"type":"content","content":{"type":"text","text":"running 3 tests\ntest result: ok. 3 passed\n"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_001","status":"completed","rawOutput":{"exit_code":0}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"call_002","title":"false","kind":"execute","status":"in_progress","rawInput":{"command":"false"}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_002","status":"failed","rawOutput":{"exitCode":1,"stderr":""}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn"}}}

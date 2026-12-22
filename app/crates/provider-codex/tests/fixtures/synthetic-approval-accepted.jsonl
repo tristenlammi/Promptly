@@ -1,0 +1,27 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# A Supervised session: approvalPolicy "untrusted" (v2/shared.rs AskForApproval, kebab-case with
+# UnlessTrusted renamed "untrusted"). Codex asks before running a command.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/common.rs (server_request_definitions: item/commandExecution/requestApproval),
+#   src/protocol/v2/item.rs (CommandExecutionRequestApprovalParams {kind, threadId, turnId, itemId,
+#   startedAtMs, approvalId, reason, command, cwd, commandActions, proposedExecpolicyAmendment},
+#   CommandExecutionRequestApprovalResponse {decision}, CommandExecutionApprovalDecision camelCase
+#   "acceptForSession"), schema/json/v2/ServerRequestResolvedNotification.json (serverRequest/resolved).
+# Server request ids: RequestId is a string or an integer (src/rpc.rs); an integer is used here.
+{"from":"client","msg":{"method":"initialize","id":"$any","params":{"clientInfo":{"name":"promptly_projects"},"capabilities":{"experimentalApi":true}}}}
+{"from":"server","msg":{"id":"$prev","result":{"userAgent":"codex_cli_rs/0.0.0","codexHome":"/home/user/.codex","platformFamily":"unix","platformOs":"linux"}}}
+{"from":"client","msg":{"method":"initialized"}}
+{"from":"client","msg":{"method":"account/read","id":"$any","params":{"refreshToken":false}}}
+{"from":"server","msg":{"id":"$prev","result":{"account":{"type":"chatgpt","email":"user@example.com","planType":"pro"},"requiresOpenaiAuth":true}}}
+{"from":"client","msg":{"method":"thread/start","id":"$any","params":{"cwd":"$any","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"workspace-write"}}}
+{"from":"server","msg":{"id":"$prev","result":{"thread":{"id":"thr_1","sessionId":"ses_1","preview":"","ephemeral":false,"modelProvider":"openai","createdAt":1765400000,"updatedAt":1765400000,"status":{"type":"idle"},"cwd":"/w","cliVersion":"0.0.0","source":"appServer","projectId":null,"turns":[]},"model":"gpt-5.5-codex","modelProvider":"openai","cwd":"/w","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":{"type":"workspaceWrite"}}}}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Install the deps"}],"approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"}}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"commandExecution","id":"call_9","command":"npm install","cwd":"/w","processId":null,"source":"agent","status":"inProgress","commandActions":[{"type":"unknown","command":"npm install"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"id":0,"method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"thr_1","turnId":"turn_1","itemId":"call_9","startedAtMs":1765400001001,"environmentId":null,"reason":"npm install needs network access","command":"npm install","cwd":"/w","commandActions":[{"type":"unknown","command":"npm install"}],"proposedExecpolicyAmendment":["npm","install"]}}}
+{"from":"client","msg":{"id":0,"result":{"decision":"accept"}}}
+{"from":"server","msg":{"method":"serverRequest/resolved","params":{"threadId":"thr_1","requestId":0}}}
+{"from":"server","msg":{"method":"item/commandExecution/outputDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_9","delta":"added 12 packages\n"}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"call_9","command":"npm install","cwd":"/w","processId":null,"source":"agent","status":"completed","commandActions":[{"type":"unknown","command":"npm install"}],"aggregatedOutput":"added 12 packages\n","exitCode":0,"durationMs":2100},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400003200}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

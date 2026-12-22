@@ -1,0 +1,26 @@
+[package]
+name = "pp-provider-acp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pp-protocol.workspace = true
+pp-provider.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+# A scripted ACP agent the end-to-end tests start as a real child process. It is built for
+# `cargo test -p pp-provider-acp`; nothing that merely depends on this crate builds it.
+[[bin]]
+name = "pp-fake-acp"
+path = "src/bin/pp-fake-acp.rs"
+test = false
+doctest = false

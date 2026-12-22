@@ -1,0 +1,8 @@
+{"note":"Synthetic, from protocol/v1/prompt-turn (Stop reasons): a short message, then stopReason refusal. A second turn ends with max_tokens."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I can't help with that."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"refusal"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"A very long answer that"}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"max_tokens"}}}

@@ -1,0 +1,143 @@
+//! The script that runs in the window before any of the page's own: it tells the page where
+//! the engine is (`window.__PP_ENGINE__`) and gives it the shell's few calls
+//! (`window.__PP_SHELL__`, declared in `app/shell/pp-shell.d.ts`).
+//!
+//! It does nothing on a page that is not on one of the app's own origins, so the engine's
+//! token is never handed to anything else even if a navigation slipped through.
+
+/// The name of the DOM event sent to the page when a notification with a thread is clicked.
+pub const OPEN_THREAD_EVENT: &str = "pp-shell:open-thread";
+
+/// The script, with the engine's address and the app's own origins written in as JSON.
+pub fn script(engine_url: &str, own_origins: &[String]) -> String {
+    let url = serde_json::to_string(engine_url).unwrap_or_else(|_| "\"\"".into());
+    let own = serde_json::to_string(own_origins).unwrap_or_else(|_| "[]".into());
+    TEMPLATE.replace("__OWN__", &own).replace("__URL__", &url)
+}
+
+/// The name of the DOM event that tells the page where the Promptly side stands.
+pub const PROMPTLY_EVENT: &str = "pp-shell:promptly";
+
+/// Script that hands the page the Promptly side's state (already JSON).
+pub fn promptly(state: &str) -> String {
+    format!(
+        "window.dispatchEvent(new CustomEvent({event}, {{ detail: {state} }}));",
+        event = serde_json::to_string(PROMPTLY_EVENT).unwrap_or_default(),
+    )
+}
+
+/// The name of the DOM event that tells the page where new versions of the app stand.
+pub const UPDATE_EVENT: &str = "pp-shell:update";
+
+/// Script that hands the page that state (already JSON).
+pub fn update(state: &str) -> String {
+    format!(
+        "window.dispatchEvent(new CustomEvent({event}, {{ detail: {state} }}));",
+        event = serde_json::to_string(UPDATE_EVENT).unwrap_or_default(),
+    )
+}
+
+/// Script that tells the page a notification about `thread_id` was clicked. The id has been
+/// checked by `checks::thread_id` and is written in as a JSON string either way.
+pub fn open_thread(thread_id: &str) -> String {
+    let id = serde_json::to_string(thread_id).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        "window.dispatchEvent(new CustomEvent({event}, {{ detail: {{ threadId: {id} }} }}));",
+        event = serde_json::to_string(OPEN_THREAD_EVENT).unwrap_or_default(),
+    )
+}
+
+const TEMPLATE: &str = r#"(function () {
+  "use strict";
+  var own = __OWN__;
+  if (own.indexOf(window.location.origin) < 0) return;
+  function call(command, args) {
+    var tauri = window.__TAURI_INTERNALS__;
+    if (!tauri || typeof tauri.invoke !== "function") {
+      return Promise.reject(new Error("The desktop app is not available."));
+    }
+    return tauri.invoke(command, args || {});
+  }
+  var engine = Object.freeze({ url: __URL__ });
+  var shell = Object.freeze({
+    pickFolder: function () { return call("shell_pick_folder"); },
+    pickFile: function () { return call("shell_pick_file"); },
+    notify: function (title, body, threadId) {
+      return call("shell_notify", {
+        title: String(title == null ? "" : title),
+        body: String(body == null ? "" : body),
+        threadId: threadId == null ? null : String(threadId)
+      });
+    },
+    openExternal: function (url) { return call("shell_open_external", { url: String(url) }); },
+    setBadge: function (count) { return call("shell_set_badge", { count: Math.max(0, Math.min(1000000, Math.trunc(Number(count)) || 0)) }); },
+    info: function () { return call("shell_info"); },
+    setOpenAtLogin: function (on) { return call("shell_set_open_at_login", { on: !!on }); },
+    getOpenAtLogin: function () { return call("shell_get_open_at_login"); },
+    quit: function () { return call("shell_quit"); },
+    report: function (what) { return call("shell_report", { what: String(what).slice(0, 4000) }); },
+    update: Object.freeze({
+      state: function () { return call("shell_update_state"); },
+      look: function () { return call("shell_update_look"); },
+      install: function () { return call("shell_update_install"); },
+      setAuto: function (on) { return call("shell_update_auto", { on: !!on }); }
+    }),
+    browser: Object.freeze({
+      open: function (url) { return call("shell_browser_open", { url: String(url) }); },
+      drive: function (op, args) {
+        var a = args || {};
+        return call("shell_browser_drive", {
+          op: String(op),
+          target: a.target == null ? null : String(a.target),
+          text: a.text == null ? null : String(a.text),
+          submit: !!a.submit
+        });
+      },
+      state: function () { return call("shell_browser_state"); },
+      show: function () { return call("shell_browser_show"); }
+    }),
+    promptly: Object.freeze({
+      state: function () { return call("shell_promptly_state"); },
+      show: function (on) { return call("shell_promptly_show", { on: !!on }); },
+      connect: function (address) { return call("shell_promptly_connect", { address: String(address) }); },
+      disconnect: function () { return call("shell_promptly_disconnect"); },
+      home: function () { return call("shell_promptly_home"); },
+      reload: function () { return call("shell_promptly_reload"); },
+      lend: function () { return call("shell_promptly_lend"); },
+      lendEnd: function () { return call("shell_promptly_lend_end"); },
+      lendAgent: function (agent, on) { return call("shell_promptly_lend_agent", { agent: String(agent), on: !!on }); },
+      projects: function (on) { return call("shell_promptly_projects", { on: !!on }); },
+      answerDevice: function (id, yes) { return call("shell_promptly_device", { id: String(id), yes: yes === true }); },
+      removeDevice: function (id) { return call("shell_promptly_device_remove", { id: String(id) }); }
+    })
+  });
+  Object.defineProperty(window, "__PP_ENGINE__", { value: engine, enumerable: true });
+  Object.defineProperty(window, "__PP_SHELL__", { value: shell, enumerable: true });
+})();
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_the_address_and_origins_as_json() {
+        let s = script(
+            "ws://127.0.0.1:4321/ws?token=abc",
+            &["http://tauri.localhost".into()],
+        );
+        assert!(s.contains(r#"var own = ["http://tauri.localhost"];"#));
+        assert!(s.contains(r#"url: "ws://127.0.0.1:4321/ws?token=abc""#));
+        assert!(!s.contains("__URL__") && !s.contains("__OWN__"));
+    }
+
+    #[test]
+    fn quotes_cannot_break_out() {
+        let s = script("\"); alert(1); (\"", &["a\"b".into()]);
+        assert!(s.contains(r#"url: "\"); alert(1); (\"""#));
+        assert!(s.contains(r#"["a\"b"]"#));
+        let e = open_thread("x\"); alert(1); //");
+        assert!(e.contains(r#"threadId: "x\"); alert(1); //""#));
+        assert!(e.contains(r#"new CustomEvent("pp-shell:open-thread""#));
+    }
+}

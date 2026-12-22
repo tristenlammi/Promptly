@@ -1,0 +1,9 @@
+{"note":"Synthetic, from protocol/v1/prompt-turn (Cancellation) and cancellation.mdx: a message streams, a tool call waits for permission, the client cancels (it must answer the pending request with outcome cancelled), the agent sends one late update and answers the prompt with stopReason cancelled."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Let me clean up."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"call_rm","title":"rm -rf build","kind":"execute","status":"pending","rawInput":{"command":"rm -rf build"}}}}}
+{"agent":{"jsonrpc":"2.0","id":3,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"call_rm"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"},{"optionId":"reject","name":"Reject","kind":"reject_once"}]}}}
+{"client":"interrupt"}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" Stopping."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"cancelled"}}}

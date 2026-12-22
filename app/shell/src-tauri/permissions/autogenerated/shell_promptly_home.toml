@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-promptly-home"
+description = "Enables the shell_promptly_home command without any pre-configured scope."
+commands.allow = ["shell_promptly_home"]
+
+[[permission]]
+identifier = "deny-shell-promptly-home"
+description = "Denies the shell_promptly_home command without any pre-configured scope."
+commands.deny = ["shell_promptly_home"]

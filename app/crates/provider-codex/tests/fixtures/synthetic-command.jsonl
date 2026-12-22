@@ -1,0 +1,20 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/item.rs (ThreadItem commandExecution {command, cwd, processId, source, status,
+#   commandActions, aggregatedOutput, exitCode, durationMs}, CommandExecutionStatus, CommandAction,
+#   CommandExecutionOutputDeltaNotification), src/protocol/common.rs (item/commandExecution/outputDelta).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Run the tests"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"commandExecution","id":"call_1","command":"cargo test","cwd":"/w","processId":"p1","source":"agent","status":"inProgress","commandActions":[{"type":"unknown","command":"cargo test"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/commandExecution/outputDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_1","delta":"running 2 tests\n"}}}
+{"from":"server","msg":{"method":"item/commandExecution/outputDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_1","delta":"test result: ok\n"}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"call_1","command":"cargo test","cwd":"/w","processId":"p1","source":"agent","status":"completed","commandActions":[{"type":"unknown","command":"cargo test"}],"aggregatedOutput":"running 2 tests\ntest result: ok\n","exitCode":0,"durationMs":1532},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400002600}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"commandExecution","id":"call_2","command":"cat missing.txt","cwd":"/w","processId":null,"source":"agent","status":"inProgress","commandActions":[{"type":"read","command":"cat missing.txt","name":"missing.txt","path":"/w/missing.txt"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400003000}}}
+{"from":"server","msg":{"method":"item/commandExecution/outputDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_2","delta":"cat: missing.txt: No such file or directory\n"}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"call_2","command":"cat missing.txt","cwd":"/w","processId":null,"source":"agent","status":"failed","commandActions":[{"type":"read","command":"cat missing.txt","name":"missing.txt","path":"/w/missing.txt"}],"aggregatedOutput":null,"exitCode":1,"durationMs":4},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400003010}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400003100}}}
+{"from":"server","msg":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"Tests pass."}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"Tests pass.","phase":"final_answer"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400003200}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

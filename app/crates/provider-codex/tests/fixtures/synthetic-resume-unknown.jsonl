@@ -1,0 +1,23 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# The session is to resume thread "thr_gone", which this Codex no longer has. thread/resume fails
+# (the error code and text are a guess: the repository's README only documents -32600 for invalid
+# requests), so the adapter starts a new thread and shows a notice in the first turn.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/thread.rs + schema/json/v2/ThreadResumeParams.json (threadId, cwd, model,
+#   approvalPolicy, approvalsReviewer, sandbox, ...), src/rpc.rs (JSONRPCError {error: {code, message,
+#   data}, id}).
+{"from":"client","msg":{"method":"initialize","id":"$any","params":{"clientInfo":{"name":"promptly_projects"},"capabilities":{"experimentalApi":true}}}}
+{"from":"server","msg":{"id":"$prev","result":{"userAgent":"codex_cli_rs/0.0.0","codexHome":"/home/user/.codex","platformFamily":"unix","platformOs":"linux"}}}
+{"from":"client","msg":{"method":"initialized"}}
+{"from":"client","msg":{"method":"account/read","id":"$any","params":{"refreshToken":false}}}
+{"from":"server","msg":{"id":"$prev","result":{"account":{"type":"apiKey"},"requiresOpenaiAuth":true}}}
+{"from":"client","msg":{"method":"thread/resume","id":"$any","params":{"threadId":"thr_gone","cwd":"$any","approvalPolicy":"on-request","approvalsReviewer":"user","sandbox":"workspace-write"}}}
+{"from":"server","msg":{"id":"$prev","error":{"code":-32600,"message":"no rollout found for thread id thr_gone"}}}
+{"from":"client","msg":{"method":"thread/start","id":"$any","params":{"cwd":"$any","approvalPolicy":"on-request"}}}
+{"from":"server","msg":{"id":"$prev","result":{"thread":{"id":"thr_2","sessionId":"ses_2","preview":"","ephemeral":false,"modelProvider":"openai","createdAt":1765400000,"updatedAt":1765400000,"status":{"type":"idle"},"cwd":"/w","cliVersion":"0.0.0","source":"appServer","projectId":null,"turns":[]},"model":"gpt-5.5-codex","modelProvider":"openai","cwd":"/w","approvalPolicy":"on-request","approvalsReviewer":"user","sandbox":{"type":"workspaceWrite"}}}}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_2","input":[{"type":"text","text":"Where were we?"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_2","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_2","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"This is a fresh start.","phase":"final_answer"},"threadId":"thr_2","turnId":"turn_1","completedAtMs":1765400001100}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_2","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

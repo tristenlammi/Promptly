@@ -1,0 +1,25 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   schema/json/v2/ThreadTokenUsageUpdatedNotification.json (ThreadTokenUsage {total, last,
+#   modelContextWindow}, TokenUsageBreakdown {inputTokens, cachedInputTokens, cacheWriteInputTokens,
+#   outputTokens, reasoningOutputTokens, totalTokens}),
+#   schema/json/v2/AccountRateLimitsUpdatedNotification.json (RateLimitSnapshot {limitId, limitName,
+#   primary, secondary, credits, planType, ...}, RateLimitWindow {usedPercent, windowDurationMins, resetsAt}).
+# resetsAt is assumed to be seconds since 1970 (not stated in the schema).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"server","msg":{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","limitName":null,"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1765410000},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":1765900000},"credits":null,"planType":"plus","rateLimitReachedType":null}}}}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Count to three"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"1, 2, 3"}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"1, 2, 3","phase":"final_answer"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001200}}}
+{"from":"server","msg":{"method":"thread/tokenUsage/updated","params":{"threadId":"thr_1","turnId":"turn_1","tokenUsage":{"total":{"inputTokens":8000,"cachedInputTokens":3000,"cacheWriteInputTokens":0,"outputTokens":120,"reasoningOutputTokens":40,"totalTokens":8120},"last":{"inputTokens":8000,"cachedInputTokens":3000,"cacheWriteInputTokens":0,"outputTokens":120,"reasoningOutputTokens":40,"totalTokens":8120},"modelContextWindow":272000}}}}
+{"from":"server","msg":{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","limitName":null,"primary":{"usedPercent":14,"windowDurationMins":300,"resetsAt":1765410000},"secondary":null,"credits":{"hasCredits":false,"unlimited":false,"balance":null},"planType":"plus","rateLimitReachedType":null}}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Again"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_2","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_2","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"1, 2, 3","phase":"final_answer"},"threadId":"thr_1","turnId":"turn_2","completedAtMs":1765400005200}}}
+{"from":"server","msg":{"method":"thread/tokenUsage/updated","params":{"threadId":"thr_1","turnId":"turn_2","tokenUsage":{"total":{"inputTokens":16300,"cachedInputTokens":11000,"cacheWriteInputTokens":0,"outputTokens":230,"reasoningOutputTokens":60,"totalTokens":16530},"last":{"inputTokens":8300,"cachedInputTokens":8000,"cacheWriteInputTokens":0,"outputTokens":110,"reasoningOutputTokens":20,"totalTokens":8410},"modelContextWindow":272000}}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_2","items":[],"status":"completed","error":null}}}}

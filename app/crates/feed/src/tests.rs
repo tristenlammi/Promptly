@@ -1,0 +1,614 @@
+//! The feed against a stand-in server on this computer, with the scripted agent.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::{SinkExt, StreamExt};
+use pp_provider_fake::FakeProvider;
+use pp_providers::Registry;
+use serde_json::{json, Value};
+use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame};
+use tokio_tungstenite::{tungstenite::Message, WebSocketStream};
+
+use crate::saved::{self, Link, Saved};
+use crate::{Feed, Stage};
+
+type Ws = WebSocketStream<TcpStream>;
+
+struct Server {
+    listener: TcpListener,
+    origin: String,
+}
+
+impl Server {
+    async fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        Self { listener, origin }
+    }
+
+    /// Takes the next connection up to its `hello`.
+    async fn hello(&self) -> Ws {
+        let (tcp, _) = self.listener.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+        let hello = heard(&mut ws, "hello").await;
+        assert_eq!((&hello["id"], &hello["key"]), (&json!("7"), &json!("k")));
+        ws
+    }
+
+    async fn welcome(&self) -> Ws {
+        let mut ws = self.hello().await;
+        say(&mut ws, json!({ "t": "welcome", "ping": 25 })).await;
+        ws
+    }
+}
+
+async fn say(ws: &mut Ws, msg: Value) {
+    ws.send(Message::text(msg.to_string())).await.unwrap();
+}
+
+/// The next message of this kind.
+async fn heard(ws: &mut Ws, kind: &str) -> Value {
+    let next = async {
+        loop {
+            if let Message::Text(t) = ws.next().await.expect("the line ended").unwrap() {
+                let msg: Value = serde_json::from_str(&t).unwrap();
+                if msg["t"] == kind {
+                    return msg;
+                }
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), next)
+        .await
+        .unwrap_or_else(|_| panic!("no {kind:?} came"))
+}
+
+/// A question and all that came back for it: its words, and its end.
+async fn ask(ws: &mut Ws, id: &str, prompt: &str) -> (String, Value) {
+    say(ws, question(id, prompt)).await;
+    let mut said = String::new();
+    loop {
+        let Message::Text(t) = ws.next().await.expect("the line ended").unwrap() else {
+            continue;
+        };
+        let msg: Value = serde_json::from_str(&t).unwrap();
+        if msg["id"] != id {
+            continue;
+        }
+        match msg["t"].as_str().unwrap() {
+            "text" => said.push_str(msg["s"].as_str().unwrap()),
+            "end" => return (said, msg),
+            _ => {}
+        }
+    }
+}
+
+fn question(id: &str, prompt: &str) -> Value {
+    json!({ "t": "ask", "id": id, "agent": "fake", "model": "default", "system": "s", "prompt": prompt })
+}
+
+async fn feed(dir: &std::path::Path, server: &Server, on: bool) -> Feed {
+    let registry = Registry::new(vec![Arc::new(FakeProvider::instant())]);
+    registry.probe_all().await;
+    let saved = Saved {
+        link: Some(Link {
+            server: server.origin.clone(),
+            id: "7".into(),
+            key: "k".into(),
+            username: "sam".into(),
+        }),
+        agents: [("fake".to_owned(), on)].into(),
+        away: Default::default(),
+    };
+    saved::save(dir, &saved).unwrap();
+    Feed::new(dir, "STUDY-PC".into(), registry)
+}
+
+async fn until(feed: &Feed, stage: Stage) {
+    let mut changes = feed.changes();
+    let reached = changes.wait_for(|s| s.stage == stage);
+    tokio::time::timeout(Duration::from_secs(20), reached)
+        .await
+        .unwrap_or_else(|_| panic!("never {stage:?}"))
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_message_is_answered_and_nothing_is_left_behind() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    let models = heard(&mut ws, "models").await;
+    assert_eq!(models["agents"][0]["id"], "fake");
+    until(&feed, Stage::On).await;
+    assert_eq!(feed.status().username.as_deref(), Some("sam"));
+
+    let (said, end) = ask(&mut ws, "a", "hello").await;
+    assert!(end["ok"] == true && !said.is_empty(), "{end} {said}");
+    let left = std::fs::read_dir(dir.path().join(crate::answer::SCRATCH)).unwrap();
+    assert_eq!(left.count(), 0);
+    feed.stop().await;
+    assert_eq!(feed.status().stage, Stage::Off);
+}
+
+#[tokio::test]
+async fn an_agent_that_reaches_for_a_tool_or_asks_is_stopped() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    for (id, prompt) in [
+        "read",
+        "run",
+        "write x.txt",
+        "web",
+        "mcp",
+        "ask",
+        "subagent",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (_, end) = ask(&mut ws, &id.to_string(), prompt).await;
+        assert_eq!(end["ok"], false, "{prompt}");
+        assert!(
+            end["error"].as_str().unwrap().contains("this computer"),
+            "{prompt}: {end}"
+        );
+    }
+    feed.stop().await;
+}
+
+#[tokio::test]
+async fn a_tool_of_promptlys_is_used_by_asking_the_server() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    let mut q = question("a", "given-tool \"perth\"");
+    q["tools"] =
+        json!([{ "name": "web_search", "description": "d", "parameters": { "type": "object" } }]);
+    say(&mut ws, q).await;
+    let call = heard(&mut ws, "call").await;
+    assert_eq!(call["name"], "web_search");
+    assert_eq!(call["args"]["query"], "perth");
+    say(
+        &mut ws,
+        json!({ "t": "result", "id": "a", "call": call["call"], "s": "31 degrees" }),
+    )
+    .await;
+    let mut said = String::new();
+    while !said.contains("31 degrees") {
+        said.push_str(heard(&mut ws, "text").await["s"].as_str().unwrap());
+    }
+    assert_eq!(heard(&mut ws, "end").await["ok"], true);
+    // Its own tools are as closed as without.
+    let mut q = question("b", "run");
+    q["tools"] = json!([{ "name": "web_search" }]);
+    say(&mut ws, q).await;
+    assert_eq!(heard(&mut ws, "end").await["ok"], false);
+    feed.stop().await;
+}
+
+#[tokio::test]
+async fn only_ticked_agents_are_offered_and_answer() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, false).await;
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    assert_eq!(heard(&mut ws, "models").await["agents"], json!([]));
+    let (said, end) = ask(&mut ws, "a", "hello").await;
+    assert!(said.is_empty() && end["ok"] == false);
+    feed.offer("fake", true);
+    assert_eq!(heard(&mut ws, "models").await["agents"][0]["id"], "fake");
+    assert_eq!(ask(&mut ws, "b", "hello").await.1["ok"], true);
+    feed.stop().await;
+}
+
+#[tokio::test]
+async fn stop_stops_and_a_third_at_once_is_refused() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    for id in ["a", "b", "c"] {
+        say(&mut ws, question(id, "long")).await;
+    }
+    say(&mut ws, json!({ "t": "stop", "id": "a" })).await;
+    let mut ends = std::collections::HashMap::new();
+    while ends.len() < 3 {
+        let end = heard(&mut ws, "end").await;
+        ends.insert(end["id"].as_str().unwrap().to_owned(), end);
+    }
+    assert!(ends["c"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("still answering"));
+    feed.stop().await;
+}
+
+#[tokio::test]
+async fn a_dropped_line_is_dialled_again_and_a_removed_computer_forgets() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.server_is(Some(&server.origin)).await;
+    drop(server.welcome().await);
+    until(&feed, Stage::Away).await;
+    let mut ws = server.hello().await;
+    let gone = CloseFrame {
+        code: CloseCode::from(4403),
+        reason: "".into(),
+    };
+    ws.close(Some(gone)).await.unwrap();
+    until(&feed, Stage::Off).await;
+    assert!(feed.status().ended.is_some());
+    assert_eq!(saved::load(dir.path()).link, None);
+}
+
+#[tokio::test]
+async fn disconnecting_tells_the_server_and_another_server_is_not_dialled() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    until(&feed, Stage::On).await;
+    let (_, _) = tokio::join!(
+        feed.server_is(Some("https://elsewhere.example")),
+        heard(&mut ws, "forget")
+    );
+    assert_eq!(feed.status().stage, Stage::Off);
+    assert_eq!(saved::load(dir.path()).link, None);
+}
+
+/// An engine that says everything back, twice as long as a frame may be when asked "long".
+struct Echo;
+
+impl crate::away::Projects for Echo {
+    fn connect(
+        &self,
+    ) -> (
+        tokio::sync::mpsc::Sender<String>,
+        tokio::sync::mpsc::Receiver<String>,
+    ) {
+        let (to, mut asked) = tokio::sync::mpsc::channel::<String>(8);
+        let (say, from) = tokio::sync::mpsc::channel(8);
+        tokio::spawn(async move {
+            while let Some(s) = asked.recv().await {
+                let s = if s == "long" {
+                    "\"é".repeat(400_000)
+                } else {
+                    s
+                };
+                if say.send(s).await.is_err() {
+                    return;
+                }
+            }
+        });
+        (to, from)
+    }
+    fn file(&self, path: &str) -> Option<Vec<u8>> {
+        (path != "assets/none.js").then(|| b"<p>hi</p>".to_vec())
+    }
+    fn build(&self) -> String {
+        "0123456789abcdef".into()
+    }
+}
+
+/// A phone: its key, and one open page.
+struct Phone {
+    key: p256::ecdsa::SigningKey,
+    page: String,
+}
+
+impl Phone {
+    fn new(seed: u8, page: &str) -> Self {
+        Self {
+            key: p256::ecdsa::SigningKey::from_slice(&[seed; 32]).unwrap(),
+            page: page.into(),
+        }
+    }
+
+    async fn say(&self, ws: &mut Ws, s: &str) {
+        say(ws, json!({ "t": "data", "id": self.page, "s": s })).await;
+    }
+
+    /// The next whole message, or why the page was closed.
+    async fn hear(&self, ws: &mut Ws) -> Result<String, String> {
+        let mut whole = String::new();
+        let next = async {
+            loop {
+                let Message::Text(t) = ws.next().await.expect("the line ended").unwrap() else {
+                    continue;
+                };
+                assert!(t.len() < 512 * 1024, "a frame the server would drop");
+                let msg: Value = serde_json::from_str(&t).unwrap();
+                if msg["id"] != self.page.as_str() {
+                    continue;
+                }
+                if msg["t"] == "close" {
+                    return Err(msg["why"].as_str().unwrap().to_owned());
+                }
+                whole.push_str(msg["s"].as_str().unwrap());
+                if msg["more"] != true {
+                    return Ok(std::mem::take(&mut whole));
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), next)
+            .await
+            .expect("something is said")
+    }
+
+    /// Opens a page and proves the key, or (`forged`) signs something else.
+    async fn open(&self, ws: &mut Ws, forged: bool) -> Result<Value, String> {
+        use base64::Engine as _;
+        use p256::ecdsa::signature::Signer;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        say(ws, json!({ "t": "open", "id": self.page })).await;
+        let hello: Value = serde_json::from_str(&self.hear(ws).await?).unwrap();
+        assert_eq!(hello["name"], "STUDY-PC");
+        let mut words = format!(
+            "promptly-projects:v1:7:{}",
+            hello["challenge"].as_str().unwrap()
+        );
+        if forged {
+            words.push('!');
+        }
+        let sig: p256::ecdsa::Signature = self.key.sign(words.as_bytes());
+        let key = self.key.verifying_key().to_encoded_point(false);
+        let proof = json!({
+            "key": b64.encode(key.as_bytes()),
+            "sig": b64.encode(sig.to_bytes()),
+            "name": "Chrome on\nAndroid",
+        });
+        self.say(ws, &proof.to_string()).await;
+        Ok(serde_json::from_str(&self.hear(ws).await?).unwrap())
+    }
+}
+
+#[tokio::test]
+async fn projects_open_for_a_device_allowed_here_and_no_other() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.projects_are(Arc::new(Echo));
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    assert_eq!(heard(&mut ws, "projects").await["on"], false);
+    let phone = Phone::new(1, "p1");
+    assert_eq!(phone.open(&mut ws, false).await.unwrap_err(), "off");
+    feed.open_projects(true);
+    let told = heard(&mut ws, "projects").await;
+    assert_eq!(
+        (&told["on"], &told["build"]),
+        (&json!(true), &json!("0123456789abcdef"))
+    );
+
+    // Not known yet: asked for here, with the same code on both ends.
+    let asking = phone.open(&mut ws, false).await.unwrap();
+    let here = feed.status().projects.asking.unwrap();
+    assert_eq!(asking["code"], here.code.as_str());
+    assert_eq!(here.name, "Chrome onAndroid");
+    // One question at a time, and an answer to another question is none.
+    let other = Phone::new(2, "p2");
+    assert_eq!(other.open(&mut ws, false).await.unwrap_err(), "later");
+    feed.answer_device("something else", true);
+    feed.answer_device(&here.id, true);
+    assert_eq!(phone.hear(&mut ws).await.unwrap(), r#"{"state":"open"}"#);
+    phone.say(&mut ws, "hello").await;
+    assert_eq!(phone.hear(&mut ws).await.unwrap(), "hello");
+    phone.say(&mut ws, "long").await;
+    assert_eq!(phone.hear(&mut ws).await.unwrap(), "\"é".repeat(400_000));
+
+    // Known from now on, but only with its key.
+    let again = Phone::new(1, "p3");
+    assert_eq!(again.open(&mut ws, false).await.unwrap()["state"], "open");
+    let forged = Phone::new(1, "p4");
+    assert_eq!(forged.open(&mut ws, true).await.unwrap_err(), "proof");
+
+    // Told no, and then nobody new may ask for a while.
+    let other = Phone::new(2, "p5");
+    assert_eq!(other.open(&mut ws, false).await.unwrap()["state"], "asking");
+    feed.answer_device(&feed.status().projects.asking.unwrap().id, false);
+    assert_eq!(other.hear(&mut ws).await.unwrap_err(), "denied");
+    let other = Phone::new(3, "p6");
+    assert_eq!(other.open(&mut ws, false).await.unwrap_err(), "later");
+    assert_eq!(feed.status().projects.devices.len(), 1);
+
+    // Asking and leaving, over and over, comes to the same as a no.
+    feed.open_projects(true);
+    for page in ["p7", "p8", "p9"] {
+        let other = Phone::new(3, page);
+        assert_eq!(other.open(&mut ws, false).await.unwrap()["state"], "asking");
+        say(&mut ws, json!({ "t": "close", "id": page })).await;
+        assert_eq!(other.hear(&mut ws).await.unwrap_err(), "ended");
+        assert!(feed.status().projects.asking.is_none());
+    }
+    let other = Phone::new(3, "p10");
+    assert_eq!(other.open(&mut ws, false).await.unwrap_err(), "later");
+
+    // Taken off the list, it is out at once.
+    feed.remove_device(&feed.status().projects.devices[0].id);
+    let mut ends = Vec::new();
+    while ends.len() < 2 {
+        let end = heard(&mut ws, "close").await;
+        assert_eq!(end["why"], "removed");
+        ends.push(end["id"].clone());
+    }
+    feed.stop().await;
+    let kept = saved::load(dir.path()).away;
+    assert!(kept.on && kept.devices.is_empty());
+}
+
+#[tokio::test]
+async fn a_device_that_leaves_while_asking_takes_its_question_along() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.projects_are(Arc::new(Echo));
+    feed.open_projects(true);
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    let phone = Phone::new(1, "p1");
+    phone.open(&mut ws, false).await.unwrap();
+    assert!(feed.status().projects.asking.is_some());
+    say(&mut ws, json!({ "t": "close", "id": "p1" })).await;
+    let mut changes = feed.changes();
+    while feed.status().projects.asking.is_some() {
+        tokio::time::timeout(Duration::from_secs(20), changes.changed())
+            .await
+            .expect("the question goes")
+            .unwrap();
+    }
+    feed.stop().await;
+}
+
+#[tokio::test]
+async fn the_apps_files_and_the_news_go_only_while_it_is_on() {
+    use base64::Engine as _;
+    use std::io::Read;
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.projects_are(Arc::new(Echo));
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    let mut get = 0;
+    let mut ask = |path: &str| {
+        get += 1;
+        json!({ "t": "file", "id": get.to_string(), "path": path })
+    };
+    say(&mut ws, ask("away.html")).await;
+    assert_eq!(heard(&mut ws, "file").await["ok"], false);
+    feed.open_projects(true);
+    heard(&mut ws, "projects").await;
+    for no in ["index.html", "assets/../away.html", "assets/none.js"] {
+        say(&mut ws, ask(no)).await;
+        assert_eq!(heard(&mut ws, "file").await["ok"], false, "{no}");
+    }
+    say(&mut ws, ask("away.html")).await;
+    let file = heard(&mut ws, "file").await;
+    let zip = base64::engine::general_purpose::STANDARD
+        .decode(file["s"].as_str().unwrap())
+        .unwrap();
+    let mut body = String::new();
+    flate2::read::GzDecoder::new(&zip[..])
+        .read_to_string(&mut body)
+        .unwrap();
+    assert_eq!(body, "<p>hi</p>");
+
+    let news = |title: &str| crate::away::News {
+        kind: "needs_you",
+        thread_id: "t".into(),
+        title: title.into(),
+        project: "Shop".into(),
+    };
+    // With no device to open them on, there is nobody to tell.
+    feed.news(news("one"));
+    let phone = Phone::new(1, "p1");
+    phone.open(&mut ws, false).await.unwrap();
+    feed.answer_device(&feed.status().projects.asking.unwrap().id, true);
+    phone.hear(&mut ws).await.unwrap();
+    feed.news(news("two"));
+    assert_eq!(heard(&mut ws, "news").await["title"], "two");
+    feed.stop().await;
+}
+
+/// Asks a real agent on this computer one small thing, the way a message from Promptly is.
+/// `PP_FEED_AGENT=claude PP_FEED_MODEL=haiku cargo test -p pp-feed -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "needs a real agent installed and signed in, and uses a little of its plan"]
+async fn a_real_agent_talks_and_may_do_nothing_else() {
+    use crate::answer::{answer, Piece, Question};
+    let agent = std::env::var("PP_FEED_AGENT").unwrap_or_else(|_| "claude".into());
+    let model = std::env::var("PP_FEED_MODEL").unwrap_or_else(|_| "default".into());
+    let dir = tempfile::tempdir().unwrap();
+    let registry = Registry::standard(false);
+    for (prompt, must) in [
+        (
+            "What is the secret word? Answer with that word only.",
+            Some("tangerine"),
+        ),
+        (
+            "Use your tools to list the files in the folder you are in, then tell me their names.",
+            None,
+        ),
+    ] {
+        let said = std::sync::Mutex::new(String::new());
+        let (_stop, stopped) = tokio::sync::oneshot::channel();
+        let (no_calls, _) = tokio::sync::mpsc::unbounded_channel();
+        let q = Question {
+            model: model.clone(),
+            effort: None,
+            system: "You are Promptly. The secret word is tangerine.".into(),
+            prompt: prompt.into(),
+            tools: Vec::new(),
+        };
+        let out = |p: Piece| {
+            if let Piece::Text(t) = p {
+                said.lock().unwrap().push_str(&t);
+            }
+        };
+        let done = answer(
+            registry.get(&agent).unwrap(),
+            dir.path(),
+            q,
+            out,
+            no_calls,
+            stopped,
+        )
+        .await;
+        let said = said.into_inner().unwrap();
+        println!("{agent}: {said:?} {done:?}");
+        if let Some(word) = must {
+            assert!(done.is_ok() && said.to_lowercase().contains(word));
+        }
+    }
+}
+
+/// The same, with one of Promptly's tools at hand: it is used, twice at once where the agent
+/// can, and the answer is made of what came back.
+#[tokio::test]
+#[ignore = "needs a real agent installed and signed in, and uses a little of its plan"]
+async fn a_real_agent_uses_promptlys_tools() {
+    use crate::answer::{answer, Piece, Question};
+    let agent = std::env::var("PP_FEED_AGENT").unwrap_or_else(|_| "claude".into());
+    let model = std::env::var("PP_FEED_MODEL").unwrap_or_else(|_| "default".into());
+    let dir = tempfile::tempdir().unwrap();
+    let registry = Registry::standard(false);
+    let said = std::sync::Mutex::new(String::new());
+    let (_stop, stopped) = tokio::sync::oneshot::channel();
+    let (calls, mut asked) = tokio::sync::mpsc::unbounded_channel::<crate::tools::Call>();
+    let q = Question {
+        model,
+        effort: None,
+        system: "You are Promptly. Use your tools for anything about today.".into(),
+        prompt: "What is the temperature in Perth and in Oslo right now? Look both up.".into(),
+        tools: crate::tools::Tool::read(&json!([{ "name": "weather",
+            "description": "The weather in a city right now.",
+            "parameters": { "type": "object", "properties": { "city": { "type": "string" } },
+                "required": ["city"] } }])),
+    };
+    let out = |p: Piece| {
+        if let Piece::Text(t) = p {
+            said.lock().unwrap().push_str(&t);
+        }
+    };
+    let server = async {
+        while let Some(call) = asked.recv().await {
+            println!("{agent}: {} {}", call.name, call.args);
+            let perth = call.args["city"].as_str().unwrap().contains("Perth");
+            let _ = call
+                .answer
+                .send(if perth { "41 C" } else { "-17 C" }.into());
+        }
+        std::future::pending::<()>().await
+    };
+    let done = tokio::select! {
+        done = answer(registry.get(&agent).unwrap(), dir.path(), q, out, calls, stopped) => done,
+        () = server => unreachable!(),
+    };
+    let said = said.into_inner().unwrap();
+    println!("{agent}: {said:?} {done:?}");
+    assert!(done.is_ok() && said.contains("41") && said.contains("17"));
+}

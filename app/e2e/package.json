@@ -1,0 +1,14 @@
+{
+  "name": "pp-e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end tests: the real engine (with its scripted agent) and the built UI, driven in a headless Edge or Chrome over the DevTools protocol.",
+  "engines": {
+    "node": ">=22.4"
+  },
+  "scripts": {
+    "test": "node run.mjs",
+    "test:shell": "node shell.mjs",
+    "test:sides": "node sides.mjs"
+  }
+}

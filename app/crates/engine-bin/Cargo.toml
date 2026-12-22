@@ -1,0 +1,22 @@
+[package]
+name = "pp-engine-bin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "pp-engine"
+path = "src/main.rs"
+
+[dependencies]
+pp-engine.workspace = true
+pp-providers.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["signal", "io-std"] }
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+
+[dev-dependencies]
+tempfile = "3"

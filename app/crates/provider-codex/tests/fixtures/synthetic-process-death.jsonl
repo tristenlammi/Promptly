@@ -1,0 +1,11 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# The program dies in the middle of a turn. Not a protocol message: the stand-in writes to standard
+# error and exits with code 1, so the adapter must fail the turn with the end of what it printed,
+# then close.
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Keep going"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"Working on"}}}
+{"from":"server","exit":1,"stderr":"thread 'main' panicked at core/src/codex.rs:1:1:\nunexpected status 401 Unauthorized"}

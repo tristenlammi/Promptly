@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-browser-open"
+description = "Enables the shell_browser_open command without any pre-configured scope."
+commands.allow = ["shell_browser_open"]
+
+[[permission]]
+identifier = "deny-shell-browser-open"
+description = "Denies the shell_browser_open command without any pre-configured scope."
+commands.deny = ["shell_browser_open"]

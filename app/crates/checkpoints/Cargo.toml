@@ -1,0 +1,21 @@
+[package]
+name = "pp-checkpoints"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pp-protocol.workspace = true
+pp-rpc.workspace = true
+pp-proc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+# The store's folder name (a hash of the workspace's path) and git's id of a link's target.
+sha1 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

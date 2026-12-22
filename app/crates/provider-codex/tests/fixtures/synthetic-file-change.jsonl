@@ -1,0 +1,18 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/item.rs (ThreadItem fileChange {changes, status}, FileUpdateChange {path, kind, diff},
+#   PatchChangeKind {type: add|delete|update, move_path}, PatchApplyStatus, FileChangePatchUpdatedNotification),
+#   src/protocol/item_builders.rs (format_file_change_diff: add/delete carry the content, update the hunks),
+#   codex-rs/apply-patch/src/file_update_tests.rs (the hunk text of the update), src/protocol/v2/turn.rs
+#   (TurnDiffUpdatedNotification).
+# Paths are absolute in Codex's own conversion; "/w" stands for the session's folder, which the
+# tests substitute (see replay_tests.rs and tests/session.rs: "$CWD").
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Uppercase two lines and add notes"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"fileChange","id":"call_p1","changes":[{"path":"$CWD/src/a.txt","kind":{"type":"update","move_path":null},"diff":"@@ -1,4 +1,4 @@\n foo\n-bar\n+BAR\n baz\n-qux\n+QUX\n"}],"status":"inProgress"},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/fileChange/patchUpdated","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_p1","changes":[{"path":"$CWD/notes.md","kind":{"type":"add"},"diff":"# Notes\nhello\n"},{"path":"$CWD/src/a.txt","kind":{"type":"update","move_path":null},"diff":"@@ -1,4 +1,4 @@\n foo\n-bar\n+BAR\n baz\n-qux\n+QUX\n"}]}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"fileChange","id":"call_p1","changes":[{"path":"$CWD/notes.md","kind":{"type":"add"},"diff":"# Notes\nhello\n"},{"path":"$CWD/src/a.txt","kind":{"type":"update","move_path":null},"diff":"@@ -1,4 +1,4 @@\n foo\n-bar\n+BAR\n baz\n-qux\n+QUX\n"}],"status":"completed"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001200}}}
+{"from":"server","msg":{"method":"turn/diff/updated","params":{"threadId":"thr_1","turnId":"turn_1","diff":"diff --git a/src/a.txt b/src/a.txt\n"}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

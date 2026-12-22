@@ -1,0 +1,169 @@
+import type { Effort, Helper, ModelChoice, ProviderInfo, UsagePolicy, UsagePreset } from "@/protocol";
+
+/** What each named set of limits stands for. "Custom" is whatever was set by hand. */
+export const PRESETS: Record<Exclude<UsagePreset, "custom">, Omit<UsagePolicy, "preset">> = {
+  light: { helpers_at_once: 1, model_choice: "cheapest", slow_at_percent: 60 },
+  balanced: { helpers_at_once: 2, model_choice: "cheapest", slow_at_percent: 80 },
+  all_out: { helpers_at_once: 6, model_choice: "strongest", slow_at_percent: 95 },
+};
+
+export const HELPERS_AT_ONCE = { min: 1, max: 50 } as const;
+export const SLOW_AT = { min: 1, max: 100 } as const;
+
+/** Picking a preset sets its numbers; picking "Custom" keeps the numbers as they are. */
+export function withPreset(policy: UsagePolicy, preset: UsagePreset): UsagePolicy {
+  return preset === "custom" ? { ...policy, preset } : { preset, ...PRESETS[preset] };
+}
+
+/** A number changed by hand: the limits are no longer a named set. */
+export function withChange(policy: UsagePolicy, patch: Partial<Omit<UsagePolicy, "preset">>): UsagePolicy {
+  return { ...policy, ...patch, preset: "custom" };
+}
+
+export const MODEL_CHOICES: { value: ModelChoice; label: string }[] = [
+  { value: "cheapest", label: "Cheapest that can do it" },
+  { value: "suited", label: "Best suited" },
+  { value: "strongest", label: "Strongest" },
+];
+
+/** "80% used"; at 100 work is never held back. */
+export function slowAtText(percent: number): string {
+  return percent >= 100 ? "Never" : `${percent}% used`;
+}
+
+export function effortLabel(e: Effort): string {
+  return e === "xhigh" ? "Extra high" : e[0]!.toUpperCase() + e.slice(1);
+}
+
+export const DEFAULT_DESCRIPTION = "General coding work";
+
+/** What a helper may be called: lower-case letters, digits and dashes, ending in neither dash. */
+export const helperNameOk = (name: string) => /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(name);
+
+/**
+ * A helper's name from its model: "claude-sonnet-4-5" → "claude-sonnet", "openai/gpt-5-codex" →
+ * "gpt-5-codex". Without a model, the agent's id. A number is added when the name is taken.
+ */
+export function helperName(model: string | null | undefined, providerId: string, taken: Iterable<string>): string {
+  const slug = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  const last = (model ?? "").split("/").pop() ?? "";
+  // Trailing version numbers and dates say nothing a person would call it by.
+  let base = slug(last).replace(/(-\d+)+$/, "");
+  if (!base) base = slug(last) || slug(providerId) || "helper";
+  base = base.slice(0, 32).replace(/-+$/, "");
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}-${n}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}
+
+/** A line of the team table: one model of one agent, on the team or not. */
+export interface TeamRow {
+  key: string;
+  providerId: string;
+  /** "Claude Code · Claude Sonnet". */
+  label: string;
+  /** Null: the agent's own default model. */
+  model: string | null;
+  /** The thinking levels to offer. Empty: the model has no such setting. */
+  efforts: Effort[];
+  checked: boolean;
+  /** "Best at": what the orchestrator reads to decide what to hand it. */
+  description: string;
+  effort: Effort | null;
+  /** The project's helper this line stands for, when there already is one. */
+  was: Helper | null;
+  /** Why it cannot take work now ("Not installed", "Not signed in"), for a helper kept from before. */
+  trouble: string | null;
+}
+
+/** The models of an agent that can be picked by name ("default" is the agent's own pick). */
+function namedModels(p: ProviderInfo) {
+  return p.models.filter((m) => m.id !== "default");
+}
+
+/**
+ * The team table: every model of every installed agent, ticked where the project already has
+ * a helper on it, then the project's helpers that match no listed model (so none is dropped
+ * without the person seeing it).
+ */
+export function buildRows(providers: ProviderInfo[], team: Helper[]): TeamRow[] {
+  const left = [...team];
+  const take = (providerId: string, model: string | null): Helper | null => {
+    const i = left.findIndex((h) => h.provider_id === providerId && (h.model ?? null) === model);
+    return i < 0 ? null : left.splice(i, 1)[0]!;
+  };
+  const withEffort = (efforts: Effort[], was: Helper | null): Effort[] => (was?.effort && !efforts.includes(was.effort) ? [...efforts, was.effort] : efforts);
+
+  const rows: TeamRow[] = [];
+  for (const p of providers) {
+    if (!p.installed) continue;
+    const models = namedModels(p);
+    const trouble = p.problem ? "Not working" : p.auth.status === "signed_out" ? "Not signed in" : null;
+    if (models.length === 0) {
+      const was = take(p.id, null);
+      rows.push({ key: `${p.id}:`, providerId: p.id, label: `${p.name} · Its default model`, model: null, efforts: withEffort([], was), checked: !!was, description: was?.description ?? "", effort: was?.effort ?? null, was, trouble });
+      continue;
+    }
+    for (const m of models) {
+      const was = take(p.id, m.id);
+      rows.push({
+        key: `${p.id}:${m.id}`,
+        providerId: p.id,
+        label: `${p.name} · ${m.name}`,
+        model: m.id,
+        efforts: withEffort(m.efforts, was),
+        checked: !!was,
+        description: was?.description ?? m.description ?? "",
+        effort: was?.effort ?? null,
+        was,
+        trouble,
+      });
+    }
+  }
+  for (const h of left) {
+    const p = providers.find((x) => x.id === h.provider_id);
+    rows.push({
+      key: `was:${h.name}`,
+      providerId: h.provider_id,
+      label: `${p?.name ?? h.provider_id} · ${h.model ?? "Its default model"}`,
+      model: h.model ?? null,
+      efforts: withEffort([], h),
+      checked: true,
+      description: h.description,
+      effort: h.effort ?? null,
+      was: h,
+      trouble: !p ? "Unknown agent" : !p.installed ? "Not installed" : null,
+    });
+  }
+  return rows;
+}
+
+/**
+ * The project's helpers, from the ticked lines. A helper that was there keeps its name, its
+ * instructions and whether it works in its own copy; a new one is named after its model.
+ * `reserved` are names not to give a new helper (the ones for every project).
+ */
+export function teamFromRows(rows: TeamRow[], reserved: string[] = []): Helper[] {
+  const checked = rows.filter((r) => r.checked);
+  const taken = new Set<string>([...reserved, ...checked.flatMap((r) => (r.was ? [r.was.name] : []))]);
+  return checked.map((r) => {
+    const name = r.was?.name ?? helperName(r.model, r.providerId, taken);
+    taken.add(name);
+    return {
+      name,
+      provider_id: r.providerId,
+      model: r.model,
+      effort: r.effort,
+      description: r.description.trim() || DEFAULT_DESCRIPTION,
+      instructions: r.was?.instructions ?? "",
+      own_copy: r.was?.own_copy ?? true,
+    };
+  });
+}

@@ -1,0 +1,51 @@
+/*
+ * Under a finger: everything a little larger, nothing hidden until hovered, no keyboard hints.
+ * Unlayered, so that it stands over the utilities it adjusts.
+ */
+@media (hover: none) and (pointer: coarse) {
+  :root {
+    --text-2xs: 12px;
+    --text-2xs--line-height: 15px;
+    --text-xs: 13px;
+    --text-xs--line-height: 17px;
+    --text-sm: 14px;
+    --text-sm--line-height: 20px;
+    --text-base: 15px;
+    --text-base--line-height: 23px;
+  }
+  /* Spacing and the height of controls follow this (see index.css). */
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Smaller than this, a phone zooms the page in when the box is tapped. */
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+  .touch-hidden {
+    display: none !important;
+  }
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"] {
+    min-height: 40px;
+  }
+  /* A finger's worth of room around a small button, without moving anything. */
+  .touch-reach::before {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 40px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
+  /* Marks what appears beside a row on hover. */
+  .touch-shown {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}

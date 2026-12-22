@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-set-open-at-login"
+description = "Enables the shell_set_open_at_login command without any pre-configured scope."
+commands.allow = ["shell_set_open_at_login"]
+
+[[permission]]
+identifier = "deny-shell-set-open-at-login"
+description = "Denies the shell_set_open_at_login command without any pre-configured scope."
+commands.deny = ["shell_set_open_at_login"]

@@ -1,0 +1,23 @@
+[package]
+name = "pp-providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pp-protocol.workspace = true
+pp-rpc.workspace = true
+pp-provider.workspace = true
+pp-provider-fake.workspace = true
+pp-provider-claude.workspace = true
+pp-provider-codex.workspace = true
+pp-provider-acp.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+futures.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+serde_json.workspace = true

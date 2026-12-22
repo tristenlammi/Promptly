@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The app's icon: Promptly's terracotta P with a prompt's chevron after it, which tells it
+       from the other Promptly app. Drawn, not set in a font. The same shape as ui/src/components/Logo.tsx. -->
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="#d97757"/>
+  <g fill="none" stroke-width="100" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M258 720 V304 h104 a126 126 0 0 1 0 252 h-104" stroke="#ffffff"/>
+    <path d="M638 386 L768 512 L638 638" stroke="#4a2115"/>
+  </g>
+</svg>

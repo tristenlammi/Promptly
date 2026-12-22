@@ -1,0 +1,8 @@
+{"note":"Synthetic, from protocol/v1/file-system (fs/read_text_file, fs/write_text_file) and terminals (terminal/create): an agent sends them although the client did not advertise fs or terminal; each must be answered -32601 (error.mdx: Unknown methods) and the turn goes on."}
+{"agent":{"jsonrpc":"2.0","id":"new","result":{"sessionId":"s1"}}}
+{"client":"begin_turn"}
+{"agent":{"jsonrpc":"2.0","id":10,"method":"fs/read_text_file","params":{"sessionId":"s1","path":"/home/user/project/src/main.py","line":10,"limit":50}}}
+{"agent":{"jsonrpc":"2.0","id":11,"method":"fs/write_text_file","params":{"sessionId":"s1","path":"/home/user/project/config.json","content":"{}"}}}
+{"agent":{"jsonrpc":"2.0","id":12,"method":"terminal/create","params":{"sessionId":"s1","command":"npm","args":["test"]}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I'll use my own tools."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"prompt","result":{"stopReason":"end_turn"}}}

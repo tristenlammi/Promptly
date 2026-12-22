@@ -1,0 +1,16 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# The person stops a turn while a command runs. turn/interrupt answers {} and the turn ends with
+# status "interrupted"; the command item is never completed by the program (an assumption: the
+# adapter completes it as Cancelled itself).
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/turn.rs (TurnInterruptParams {threadId, turnId}, TurnInterruptResponse {},
+#   TurnStatus "interrupted").
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Watch the logs"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_7","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_7","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"commandExecution","id":"call_t","command":"tail -f app.log","cwd":"/w","processId":"p7","source":"agent","status":"inProgress","commandActions":[{"type":"unknown","command":"tail -f app.log"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null},"threadId":"thr_1","turnId":"turn_7","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/commandExecution/outputDelta","params":{"threadId":"thr_1","turnId":"turn_7","itemId":"call_t","delta":"GET / 200\n"}}}
+{"from":"client","msg":{"method":"turn/interrupt","id":"$any","params":{"threadId":"thr_1","turnId":"turn_7"}}}
+{"from":"server","msg":{"id":"$prev","result":{}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_7","items":[],"status":"interrupted","error":null}}}}

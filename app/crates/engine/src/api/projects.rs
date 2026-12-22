@@ -1,0 +1,317 @@
+//! `projects.*`. A project is a folder the person works in; forgetting one never touches the
+//! folder.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use pp_protocol::api::projects::{
+    Project, ProjectRef, ProjectsAdd, ProjectsAddParams, ProjectsList, ProjectsListResult,
+    ProjectsMain, ProjectsRemove, ProjectsRemoveResult, ProjectsUpdate, ProjectsUpdateParams,
+    WorktreeLeft,
+};
+use pp_protocol::api::threads::{ThreadDeleted, ThreadRemoved, WorkspaceKind};
+use pp_protocol::{ApiError, Empty};
+use pp_rpc::Router;
+
+use super::serve;
+use crate::core::{fill_project, Engine};
+use crate::util::{new_id, now_ms, plain_path};
+
+pub fn register(router: &mut Router, engine: &Arc<Engine>) {
+    serve!(router, engine, ProjectsList, list);
+    serve!(router, engine, ProjectsAdd, add);
+    serve!(router, engine, ProjectsUpdate, update);
+    serve!(router, engine, ProjectsRemove, remove);
+    serve!(router, engine, ProjectsMain, main_thread);
+}
+
+async fn list(engine: &Arc<Engine>, _: Empty) -> Result<ProjectsListResult, ApiError> {
+    Ok(ProjectsListResult {
+        projects: engine.projects().await?,
+    })
+}
+
+async fn canonical(path: &Path) -> Option<PathBuf> {
+    tokio::fs::canonicalize(path).await.ok()
+}
+
+async fn add(engine: &Arc<Engine>, params: ProjectsAddParams) -> Result<Project, ApiError> {
+    let given = PathBuf::from(params.path.trim());
+    if !given.is_absolute() {
+        return Err(ApiError::invalid(
+            "Choose the folder by its full path, starting from the drive or the top folder.",
+        ));
+    }
+    let real = canonical(&given)
+        .await
+        .ok_or_else(|| ApiError::invalid(format!("There is no folder at {}.", given.display())))?;
+    let meta = tokio::fs::metadata(&real)
+        .await
+        .map_err(|_| ApiError::invalid(format!("There is no folder at {}.", given.display())))?;
+    if !meta.is_dir() {
+        return Err(ApiError::invalid(format!(
+            "{} is a file, not a folder.",
+            given.display()
+        )));
+    }
+
+    // The same folder however it was spelled (case, links, a trailing slash).
+    if let Some(found) = find_by_folder(engine, &real).await? {
+        return opened(engine, &found.id).await;
+    }
+
+    let path = plain_path(&real);
+    let name = params
+        .name
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| path.display().to_string());
+    let now = now_ms();
+    let project = Project {
+        id: new_id(),
+        name,
+        path: path.display().to_string(),
+        exists: true,
+        is_git: false,
+        created_at: now,
+        last_opened_at: now,
+        default_provider: None,
+        default_model: None,
+        scripts: Vec::new(),
+        setup_command: None,
+        permission_rules: Default::default(),
+        team: Vec::new(),
+        hooks: Vec::new(),
+        setup: Default::default(),
+    };
+    if let Err(e) = engine.store.insert_project(&project).await {
+        // Added at the same moment by another request.
+        if let Some(found) = engine.store.project_by_path(&project.path).await? {
+            return opened(engine, &found.id).await;
+        }
+        return Err(e.into());
+    }
+    engine.emit_projects().await;
+    Ok(fill_project(project).await)
+}
+
+async fn find_by_folder(engine: &Engine, real: &Path) -> Result<Option<Project>, ApiError> {
+    for p in engine.store.projects().await? {
+        if canonical(Path::new(&p.path)).await.as_deref() == Some(real) {
+            return Ok(Some(p));
+        }
+    }
+    Ok(None)
+}
+
+/// Mark a project as just opened, tell the UI, answer it.
+async fn opened(engine: &Engine, id: &str) -> Result<Project, ApiError> {
+    let now = now_ms();
+    let p = engine
+        .store
+        .update_project(id, move |p| p.last_opened_at = now)
+        .await?
+        .ok_or_else(|| ApiError::not_found("That project doesn't exist any more."))?;
+    engine.emit_projects().await;
+    Ok(fill_project(p).await)
+}
+
+async fn update(engine: &Arc<Engine>, params: ProjectsUpdateParams) -> Result<Project, ApiError> {
+    let name = match params.name {
+        Some(n) if n.trim().is_empty() => {
+            return Err(ApiError::invalid("A project needs a name."));
+        }
+        n => n.map(|n| n.trim().to_owned()),
+    };
+    let rules = params.permission_rules.clone();
+    if let Some(r) = &rules {
+        crate::util::check_rules(r)?;
+    }
+    let hooks = params.hooks.clone();
+    if let Some(fault) = hooks.as_deref().and_then(pp_protocol::hooks_fault) {
+        return Err(ApiError::invalid(fault));
+    }
+    let team = params.team.clone();
+    if let Some(t) = &team {
+        crate::util::check_team(engine, t)?;
+    }
+    let team_was = match &team {
+        Some(_) => engine
+            .store
+            .project(&params.project_id)
+            .await?
+            .map(|p| p.team),
+        None => None,
+    };
+    let setup = params.setup.clone();
+    if let Some(s) = &setup {
+        if let Some(fault) = s.usage.fault() {
+            return Err(ApiError::invalid(fault));
+        }
+        if let Some(fault) = crate::issues::setup_fault(&s.issues) {
+            return Err(ApiError::invalid(fault));
+        }
+        if let Some(memory) = &s.memory {
+            if engine.providers.get(&memory.provider_id).is_none() {
+                return Err(ApiError::invalid(format!(
+                    "There is no agent called \"{}\" in this app.",
+                    memory.provider_id
+                )));
+            }
+        }
+    }
+    if let Some(Some(provider)) = &params.default_provider {
+        if engine.providers.get(provider).is_none() {
+            return Err(ApiError::invalid(format!(
+                "There is no agent called \"{provider}\" in this app."
+            )));
+        }
+    }
+    let p = engine
+        .store
+        .update_project(&params.project_id, move |p| {
+            if let Some(n) = name {
+                p.name = n;
+            }
+            if let Some(v) = params.default_provider {
+                p.default_provider = v;
+            }
+            if let Some(v) = params.default_model {
+                p.default_model = v;
+            }
+            if let Some(v) = params.setup_command {
+                p.setup_command = v.filter(|c| !c.trim().is_empty());
+            }
+            if let Some(v) = params.scripts {
+                p.scripts = v;
+            }
+            if let Some(v) = rules {
+                p.permission_rules = v;
+            }
+            if let Some(v) = team {
+                p.team = v;
+            }
+            if let Some(v) = hooks {
+                p.hooks = v;
+            }
+            if let Some(mut v) = setup {
+                // The Main thread is the engine's to keep.
+                v.main_thread = p.setup.main_thread.clone();
+                v.issues.last_digest_at = p.setup.issues.last_digest_at;
+                v.issues.label = v.issues.label.trim().to_owned();
+                v.issues.logs.retain(|l| !l.trim().is_empty());
+                v.check_command = v.check_command.filter(|c| !c.trim().is_empty());
+                v.run_command = v
+                    .run_command
+                    .map(|c| c.trim().to_owned())
+                    .filter(|c| !c.is_empty());
+                p.setup = v;
+            }
+        })
+        .await?
+        .ok_or_else(|| ApiError::not_found("That project doesn't exist any more."))?;
+    engine.emit_projects().await;
+    if team_was.is_some_and(|was| was != p.team) {
+        crate::team::team_changed(engine, Some(&p.id)).await;
+    }
+    Ok(fill_project(p).await)
+}
+
+/// Forget the project and its threads. Worktree threads' folders are removed only when
+/// asked (`remove_worktrees`), each without force, so one holding uncommitted work stays;
+/// every one that stays is listed. The project's own folder is never touched.
+async fn remove(
+    engine: &Arc<Engine>,
+    params: ProjectRef,
+) -> Result<ProjectsRemoveResult, ApiError> {
+    let project = engine.project(&params.project_id).await?;
+    let threads = engine.store.threads(Some(&params.project_id), true).await?;
+    for t in &threads {
+        engine.stop_actor(&t.id).await;
+    }
+    let remove_worktrees = params.remove_worktrees.unwrap_or(false);
+    let mut left = Vec::new();
+    for t in &threads {
+        if t.workspace.kind != WorkspaceKind::Worktree {
+            continue;
+        }
+        let path = Path::new(&t.workspace.path);
+        if !crate::core::is_dir(path).await {
+            continue;
+        }
+        let mut reason = None;
+        if remove_worktrees {
+            match pp_git::worktree_remove(
+                Path::new(&project.path),
+                path,
+                t.workspace.branch.as_deref(),
+                false,
+            )
+            .await
+            {
+                Ok(()) => {
+                    if let Err(e) = engine.checkpoints.forget(path).await {
+                        tracing::debug!("saved points of {} not forgotten: {e}", path.display());
+                    }
+                    continue;
+                }
+                Err(e) => reason = Some(e.message),
+            }
+        }
+        left.push(WorktreeLeft {
+            thread_id: t.id.clone(),
+            title: t.title.clone(),
+            path: t.workspace.path.clone(),
+            branch: t.workspace.branch.clone(),
+            reason,
+        });
+    }
+    if !engine.store.delete_project(&params.project_id).await? {
+        return Err(ApiError::not_found("That project doesn't exist any more."));
+    }
+    for t in threads {
+        crate::attachments::remove(engine, &t.id).await;
+        engine
+            .events
+            .emit::<ThreadRemoved>(&ThreadDeleted { thread_id: t.id });
+    }
+    engine.emit_projects().await;
+    Ok(ProjectsRemoveResult {
+        worktrees_left: (!left.is_empty()).then_some(left),
+    })
+}
+
+/// The project's Main thread: the one the person talks to the orchestrator in. It works in
+/// the project's own folder, on whatever branch is checked out there.
+async fn main_thread(
+    engine: &Arc<Engine>,
+    params: ProjectRef,
+) -> Result<pp_protocol::api::threads::Thread, ApiError> {
+    // Two askers at the same moment get the same thread, not one each.
+    let _held = engine.main_lock.lock().await;
+    let project = engine.project(&params.project_id).await?;
+    // The project is being opened: read its map now, so the first agent to ask does not
+    // wait for it.
+    {
+        let (engine, folder) = (engine.clone(), PathBuf::from(&project.path));
+        tokio::spawn(async move {
+            engine.map.outline_of(&folder).await;
+        });
+    }
+    if let Some(id) = &project.setup.main_thread {
+        if let Some(thread) = engine.store.thread(id).await? {
+            if !thread.archived {
+                return Ok(thread);
+            }
+        }
+    }
+    let thread = super::threads::create_main(engine, &project).await?;
+    let id = thread.id.clone();
+    engine
+        .store
+        .update_project(&project.id, move |p| p.setup.main_thread = Some(id))
+        .await?;
+    engine.emit_projects().await;
+    Ok(thread)
+}

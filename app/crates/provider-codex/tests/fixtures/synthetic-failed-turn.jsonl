@@ -1,0 +1,16 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# The model's stream breaks: an "error" notification with willRetry true (shown as a notice), then
+# one with willRetry false, then turn/completed with status "failed" and turn.error.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   schema/json/v2/ErrorNotification.json ({error: TurnError, threadId, turnId, willRetry}),
+#   schema/json/v2/TurnCompletedNotification.json (TurnError {message, codexErrorInfo, additionalDetails}),
+#   src/protocol/v2/shared.rs (CodexErrorInfo, camelCase; variants with data are objects).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Explain the code"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"The code"}}}
+{"from":"server","msg":{"method":"error","params":{"threadId":"thr_1","turnId":"turn_1","willRetry":true,"error":{"message":"stream disconnected before completion","codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":null}},"additionalDetails":null}}}}
+{"from":"server","msg":{"method":"error","params":{"threadId":"thr_1","turnId":"turn_1","willRetry":false,"error":{"message":"exceeded retry limit, last status: 503 Service Unavailable","codexErrorInfo":{"responseTooManyFailedAttempts":{"httpStatusCode":503}},"additionalDetails":null}}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"failed","error":{"message":"exceeded retry limit, last status: 503 Service Unavailable","codexErrorInfo":{"responseTooManyFailedAttempts":{"httpStatusCode":503}},"additionalDetails":null}}}}}

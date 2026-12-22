@@ -1,0 +1,140 @@
+/* Code highlighted by shiki with both themes at once: the colours are CSS variables on every
+   token, and the theme attribute picks which set shows. */
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+  background-color: transparent;
+}
+[data-theme="dark"] .shiki,
+[data-theme="dark"] .shiki span {
+  color: var(--shiki-dark);
+}
+/* A themed region inside the other theme (the component gallery). */
+[data-theme="dark"] [data-theme="light"] .shiki,
+[data-theme="dark"] [data-theme="light"] .shiki span {
+  color: var(--shiki-light);
+}
+[data-theme="light"] [data-theme="dark"] .shiki,
+[data-theme="light"] [data-theme="dark"] .shiki span {
+  color: var(--shiki-dark);
+}
+.shiki {
+  background-color: transparent !important;
+}
+
+/* Prose from the Markdown renderer: dense, readable, quiet. */
+.pp-prose {
+  color: var(--fg);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.pp-prose > :first-child {
+  margin-top: 0;
+}
+.pp-prose > :last-child {
+  margin-bottom: 0;
+}
+.pp-prose p,
+.pp-prose ul,
+.pp-prose ol,
+.pp-prose blockquote,
+.pp-prose table,
+.pp-prose .pp-codeblock {
+  margin: 0.6em 0;
+}
+.pp-prose h1,
+.pp-prose h2,
+.pp-prose h3,
+.pp-prose h4 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.1em 0 0.45em;
+}
+.pp-prose h1 {
+  font-size: 1.35em;
+}
+.pp-prose h2 {
+  font-size: 1.2em;
+}
+.pp-prose h3 {
+  font-size: 1.05em;
+}
+.pp-prose h4 {
+  font-size: 1em;
+  color: var(--fg-muted);
+}
+.pp-prose ul,
+.pp-prose ol {
+  padding-left: 1.4em;
+}
+.pp-prose ul {
+  list-style: disc;
+}
+.pp-prose ol {
+  list-style: decimal;
+}
+.pp-prose li {
+  margin: 0.2em 0;
+}
+.pp-prose li > ul,
+.pp-prose li > ol {
+  margin: 0.2em 0;
+}
+.pp-prose li::marker {
+  color: var(--fg-subtle);
+}
+.pp-prose ul.contains-task-list {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.pp-prose a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-border);
+  text-underline-offset: 2px;
+}
+.pp-prose a:hover {
+  text-decoration-color: currentColor;
+}
+.pp-prose strong {
+  font-weight: 600;
+}
+.pp-prose blockquote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: 0.9em;
+  color: var(--fg-muted);
+}
+.pp-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.2em 0;
+}
+.pp-prose :not(pre) > code {
+  font-size: 0.88em;
+  background: var(--subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  padding: 0.08em 0.35em;
+}
+.pp-prose table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.pp-prose th,
+.pp-prose td {
+  border: 1px solid var(--border);
+  padding: 0.3em 0.7em;
+  text-align: left;
+}
+.pp-prose th {
+  background: var(--subtle);
+  font-weight: 600;
+}
+.pp-prose img {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+}

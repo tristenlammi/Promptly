@@ -1,0 +1,52 @@
+import { Settings, TriangleAlert } from "lucide-react";
+import { href } from "@/app/router";
+import { isAway } from "@/lib/away";
+import { cn } from "@/lib/cn";
+import { useProviders } from "@/stores";
+
+/** A dot per installed agent (green: signed in), and a warning when none can be used. */
+function ProviderStatus() {
+  const providers = useProviders();
+  const installed = providers.filter((p) => p.installed);
+  if (providers.length === 0) return null;
+  const usable = installed.filter((p) => p.auth.status !== "signed_out" && !p.problem);
+  const link = href({ name: "settings", section: "providers" });
+
+  if (usable.length === 0) {
+    return (
+      <a
+        href={link}
+        className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-warning-text hover:bg-hover focus-ring"
+        title={installed.length === 0 ? "No agent is installed yet. Open Providers to set one up." : "No agent is signed in. Open Providers to fix that."}
+      >
+        <TriangleAlert className="size-3.5 shrink-0" />
+        <span className="truncate">{installed.length === 0 ? "No agent installed" : "No agent signed in"}</span>
+      </a>
+    );
+  }
+  return (
+    <a href={link} aria-label="Agents" className="flex items-center gap-1.5 rounded-md px-1.5 py-1.5 hover:bg-hover focus-ring">
+      {installed.map((p) => {
+        const state = p.problem ? p.problem : p.auth.status === "signed_out" ? "not signed in" : p.auth.status === "unknown" ? "ready" : "signed in";
+        const tone = p.problem ? "bg-danger" : p.auth.status === "signed_out" ? "bg-warning" : p.auth.status === "unknown" ? "bg-fg-subtle" : "bg-success";
+        return <span key={p.id} role="img" aria-label={`${p.name}: ${state}`} title={`${p.name}: ${state}`} className={cn("size-2 rounded-full", tone)} />;
+      })}
+    </a>
+  );
+}
+
+export function SidebarFooter() {
+  // The settings are the computer's.
+  if (isAway()) return null;
+  return (
+    <div className="flex shrink-0 items-center gap-1 border-t border-border p-2">
+      <a
+        href={href({ name: "settings", section: "general" })}
+        className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-sm text-fg-muted hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4"
+      >
+        <Settings className="shrink-0" /> <span className="truncate">Settings</span>
+      </a>
+      <ProviderStatus />
+    </div>
+  );
+}

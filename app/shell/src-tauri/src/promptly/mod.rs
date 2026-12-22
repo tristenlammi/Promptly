@@ -1,0 +1,649 @@
+//! The Promptly side of the window. Promptly is an application of its own, on the person's
+//! server; this only shows its web interface, as a browser would. It is shown in a second web
+//! view that lies over the app's page, below the strip with the switch. The app's page stays
+//! where it is underneath, so switching loses nothing on either side.
+//!
+//! The server's page is remote and treated as hostile: it is held to its one origin (`pin`),
+//! keeps its cookies in a folder of its own, is given neither the engine's address nor any of
+//! the shell's commands, and may ask for four harmless things only (`bridge`).
+//!
+//! Nothing of this happens until the person has typed their server's address.
+
+pub mod address;
+pub mod away;
+pub mod bridge;
+mod layout;
+pub mod lend;
+pub mod pin;
+pub mod settings;
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::webview::{NewWindowResponse, WebviewBuilder};
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
+use url::Url;
+
+use self::address::CheckError;
+use self::pin::{Nav, Pin};
+use self::settings::Settings;
+use crate::limiter::Limiter;
+use crate::state::{lock, Shell};
+use crate::{init_script, tray, update, window};
+
+/// The web view's label. The app's own page is `window::MAIN`; both are in that one window.
+pub const PANE: &str = "promptly";
+/// How often a server that could not be reached is looked for again.
+const LOOK_AGAIN: Duration = Duration::from_secs(5);
+
+/// Where the Promptly side stands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// No server has been chosen.
+    #[default]
+    None,
+    /// The first page is on its way.
+    Opening,
+    Ready,
+    /// The server does not answer. It is looked for every few seconds.
+    Unreachable,
+}
+
+/// What is true now; the settings are what is remembered.
+#[derive(Default)]
+pub struct Live {
+    pub pin: Option<Pin>,
+    /// The sign-in provider the server names for single sign-on: asked of the server, never
+    /// of a page.
+    provider: Option<Pin>,
+    /// The last address the side was let go to: the page it is on, or the step of a redirect
+    /// it has reached. `Pin::decide` reads it.
+    heading: Option<Url>,
+    status: Status,
+    /// Where "Try again" goes: the page that failed.
+    retry: Option<Url>,
+    signing_in_at: Option<String>,
+    pub unread: u32,
+}
+
+pub struct Promptly {
+    pub settings: Mutex<Settings>,
+    pub live: Mutex<Live>,
+    /// Opening and closing the side happen one at a time.
+    changing: tokio::sync::Mutex<()>,
+    watching: AtomicBool,
+    notifications: Mutex<Limiter>,
+    /// This computer's models, lent to the person's account there (see `lend`).
+    pub feed: pp_feed::Feed,
+}
+
+impl Promptly {
+    pub fn new(shell_dir: &Path, providers: pp_providers::Registry) -> Self {
+        Self {
+            settings: Mutex::new(settings::load(shell_dir)),
+            live: Mutex::default(),
+            changing: tokio::sync::Mutex::default(),
+            watching: AtomicBool::new(false),
+            notifications: Mutex::new(Limiter::new(6, Duration::from_secs(30))),
+            feed: lend::feed(shell_dir, providers),
+        }
+    }
+
+    pub fn may_notify(&self) -> bool {
+        lock(&self.notifications).allow(Instant::now())
+    }
+}
+
+/// What the app's page is told (`promptly.state()` and the `pp-shell:promptly` event).
+#[derive(Debug, Clone, Serialize)]
+pub struct State {
+    /// The Promptly side is the one showing.
+    pub showing: bool,
+    pub status: Status,
+    /// The server, without its scheme when that is https.
+    pub server: Option<String>,
+    /// While the side is on the sign-in provider's site: whose site that is. There is no
+    /// address bar to show it.
+    pub signing_in_at: Option<String>,
+    pub unread: u32,
+    /// This computer's models in the person's account there.
+    pub lend: pp_feed::Status,
+}
+
+pub fn state(app: &AppHandle) -> State {
+    let shell = app.state::<Shell>();
+    let (showing, server) = {
+        let s = lock(&shell.promptly.settings);
+        (s.showing, s.server.clone())
+    };
+    let live = lock(&shell.promptly.live);
+    State {
+        showing,
+        status: live.status,
+        server: server.map(|s| s.strip_prefix("https://").map(str::to_owned).unwrap_or(s)),
+        signing_in_at: live.signing_in_at.clone(),
+        unread: live.unread,
+        lend: shell.promptly.feed.status(),
+    }
+}
+
+/// Tells the app's page where the Promptly side stands.
+pub fn tell(app: &AppHandle) {
+    if let (Some(page), Ok(json)) = (window::page(app), serde_json::to_string(&state(app))) {
+        let _ = page.eval(init_script::promptly(&json));
+    }
+}
+
+/// The folder a server's cookies are kept in: letters, digits, dots and dashes only.
+fn folder_name(origin: &str) -> String {
+    origin
+        .chars()
+        .map(|c| match c {
+            'a'..='z' | '0'..='9' | '.' | '-' => c,
+            _ => '-',
+        })
+        .collect()
+}
+
+fn pane(app: &AppHandle) -> Option<Webview> {
+    app.get_webview(PANE)
+}
+
+fn save(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let s = lock(&shell.promptly.settings).clone();
+    if let Err(e) = settings::save(&shell.shell_dir, &s) {
+        tracing::warn!("could not save the Promptly settings: {e}");
+    }
+}
+
+/// Runs something on the main thread a moment later, never inside the web view's own callback
+/// that asked for it.
+fn later(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let inner = handle.clone();
+        let _ = handle.run_on_main_thread(move || f(&inner));
+    });
+}
+
+// ---- showing one side or the other ------------------------------------------------------------
+
+/// Shows the Promptly side, or the app's own page.
+pub fn show(app: &AppHandle, on: bool) {
+    let changed = {
+        let shell = app.state::<Shell>();
+        let mut s = lock(&shell.promptly.settings);
+        std::mem::replace(&mut s.showing, on) != on
+    };
+    if changed {
+        save(app);
+    }
+    arrange(app);
+    let front = if covers(app) {
+        pane(app)
+    } else {
+        window::page(app)
+    };
+    if let Some(front) = front {
+        let _ = front.set_focus();
+    }
+    tell(app);
+}
+
+/// Is the server's page to be seen now? Otherwise the app's own page says why not.
+fn covers(app: &AppHandle) -> bool {
+    let shell = app.state::<Shell>();
+    let showing = lock(&shell.promptly.settings).showing;
+    showing && lock(&shell.promptly.live).status == Status::Ready
+}
+
+/// Puts the server's page where it belongs in the window, or out of sight. Also called when
+/// the window changes size.
+pub fn arrange(app: &AppHandle) {
+    let Some(main) = window::main(app) else {
+        return;
+    };
+    if let Some(pane) = pane(app) {
+        layout::place(&main, &pane, covers(app));
+    }
+}
+
+fn set_status(app: &AppHandle, status: Status) {
+    let changed = {
+        let shell = app.state::<Shell>();
+        let mut live = lock(&shell.promptly.live);
+        std::mem::replace(&mut live.status, status) != status
+    };
+    if changed {
+        tracing::info!(?status, "Promptly");
+    }
+    arrange(app);
+    tell(app);
+}
+
+// ---- choosing the server ------------------------------------------------------------------------
+
+/// Checks what was typed, asks that server whether it is Promptly, and opens it.
+pub async fn connect(app: &AppHandle, typed: &str) -> Result<(), String> {
+    let origin = address::normalise(typed).map_err(|e| e.to_string())?;
+    check(&origin).await.map_err(|e| e.to_string())?;
+    let shell = app.state::<Shell>();
+    if lock(&shell.promptly.settings).server.as_deref() != Some(&origin) {
+        leave(app).await;
+        lock(&shell.promptly.settings).server = Some(origin);
+        save(app);
+    }
+    open(app).await?;
+    lend::same_server(app).await;
+    update::server_changed(app);
+    Ok(())
+}
+
+/// Leaves the server: its page is closed and its sign-in and stored data are thrown away.
+pub async fn disconnect(app: &AppHandle) {
+    // First, while its address is still known: the server is told.
+    app.state::<Shell>().promptly.feed.disconnect().await;
+    leave(app).await;
+    save(app);
+    set_status(app, Status::None);
+    tray::refresh_badge(app);
+    update::server_changed(app);
+}
+
+async fn leave(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let _one = shell.promptly.changing.lock().await;
+    lock(&shell.promptly.settings).server = None;
+    *lock(&shell.promptly.live) = Live::default();
+    if let Some(pane) = pane(app) {
+        if let Err(e) = pane.clear_all_browsing_data() {
+            tracing::warn!("could not clear the sign-in of the server that was left: {e}");
+        }
+        // The clearing runs in the web view: give it a moment before that goes.
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let _ = pane.close();
+    }
+}
+
+/// Asks a server for one of its small public answers.
+async fn ask(url: &str) -> Result<(u16, Vec<u8>), CheckError> {
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(12))
+        .user_agent(concat!("PromptlyDesktop/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| CheckError::Unreachable)?;
+    let mut answer = http.get(url).send().await.map_err(|e| {
+        // The chain of causes is where a complaint about the certificate is.
+        let why = format!("{e:?}").to_lowercase();
+        if ["certificate", "cert_", "untrusted"]
+            .iter()
+            .any(|w| why.contains(w))
+        {
+            CheckError::NotTrusted
+        } else {
+            CheckError::Unreachable
+        }
+    })?;
+    let status = answer.status().as_u16();
+    let mut body = Vec::new();
+    while let Some(chunk) = answer.chunk().await.map_err(|_| CheckError::NotPromptly)? {
+        body.extend_from_slice(&chunk);
+        if body.len() > address::HEALTH_MAX_BYTES {
+            return Err(CheckError::NotPromptly);
+        }
+    }
+    Ok((status, body))
+}
+
+async fn check(origin: &str) -> Result<(), CheckError> {
+    let (status, body) = ask(&address::health_url(origin)).await?;
+    address::is_promptly_health(status, &body)
+        .then_some(())
+        .ok_or(CheckError::NotPromptly)
+}
+
+/// Asks the server which provider its single sign-on uses, and keeps the answer. A server
+/// that cannot be asked just now leaves the last answer as it was.
+async fn ask_provider(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let Some(origin) = lock(&shell.promptly.settings).server.clone() else {
+        return;
+    };
+    let Ok((status, body)) = ask(&address::sso_status_url(&origin)).await else {
+        return;
+    };
+    let named = address::provider_from_sso_status(status, &body);
+    let mut live = lock(&shell.promptly.live);
+    // The server may have been changed while it was asked.
+    if live.pin.is_some() && live.pin == Pin::new(&origin) {
+        live.provider = named.and_then(|n| live.pin.as_ref()?.provider(&n));
+    }
+}
+
+// ---- the web view -------------------------------------------------------------------------------
+
+/// Opens the chosen server's page, if there is one and it is not open yet. It loads out of
+/// sight when the other side is showing, so that its notifications arrive.
+pub async fn open(app: &AppHandle) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    let _one = shell.promptly.changing.lock().await;
+    let Some(origin) = lock(&shell.promptly.settings).server.clone() else {
+        return Ok(());
+    };
+    if pane(app).is_some() {
+        return Ok(());
+    }
+    let (Some(pin), Ok(home)) = (Pin::new(&origin), origin.parse::<Url>()) else {
+        return Err("That address cannot be used.".into());
+    };
+    *lock(&shell.promptly.live) = Live {
+        pin: Some(pin.clone()),
+        heading: Some(home),
+        status: Status::Opening,
+        ..Default::default()
+    };
+    tell(app);
+    bridge::allow(app, &origin);
+    let profile = shell.shell_dir.join(PANE).join(folder_name(&origin));
+    let handle = app.clone();
+    // Not on the main thread: WebView2 answers there, and would wait for itself.
+    let made = tauri::async_runtime::spawn_blocking(move || add(&handle, pin, profile)).await;
+    match made {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            tracing::error!("the Promptly side could not be opened: {e}");
+            set_status(app, Status::Unreachable);
+            return Err(
+                "Promptly could not be opened in this window. Quit the app and open it again."
+                    .into(),
+            );
+        }
+        Err(_) => return Err("Promptly could not be opened in this window.".into()),
+    }
+    let asks = app.clone();
+    tauri::async_runtime::spawn(async move { ask_provider(&asks).await });
+    Ok(())
+}
+
+fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<()> {
+    let main = window::main(app).ok_or(tauri::Error::WindowNotFound)?;
+    let (nav_app, nav_pin) = (app.clone(), pin.clone());
+    let (new_app, new_pin) = (app.clone(), pin);
+    // It starts empty and is sent to the server once the app listens for failed loads: a
+    // server that refuses at once would otherwise be missed.
+    let blank: Url = "about:blank"
+        .parse()
+        .map_err(|_| tauri::Error::WindowNotFound)?;
+    #[allow(unused_mut)]
+    let mut builder = WebviewBuilder::new(PANE, WebviewUrl::External(blank))
+        .data_directory(profile)
+        .on_navigation(move |url| navigating(&nav_app, &nav_pin, url))
+        // A link that wants a new window never gets one of ours: the server's own pages load
+        // in place, the rest of the web goes to the normal browser.
+        .on_new_window(move |url, _features| {
+            let shell = new_app.state::<Shell>();
+            let from = lock(&shell.promptly.live).heading.clone();
+            // No provider here on purpose: a new-window link is never a sign-in step.
+            match new_pin.decide(&url, from.as_ref(), None) {
+                Nav::Stay if matches!(url.scheme(), "http" | "https") => {
+                    if from.as_ref().is_some_and(|f| new_pin.is_same_origin(f)) {
+                        later(&new_app, move |app| go(app, url));
+                    }
+                }
+                Nav::Outside | Nav::AskSignIn | Nav::SignIn => {
+                    let _ = shell.open_outside(&url);
+                }
+                _ => {}
+            }
+            NewWindowResponse::Deny
+        });
+    #[cfg(windows)]
+    {
+        // WebView2's own defaults, with its check of dangerous sites left on.
+        builder = builder.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI");
+    }
+    // As small as can be until there is something to see.
+    let pane = main.add_child(
+        builder,
+        LogicalPosition::new(0.0, layout::STRIP),
+        LogicalSize::new(1.0, 1.0),
+    )?;
+    layout::place(&main, &pane, false);
+    let handle = app.clone();
+    layout::watch_loads(&pane, app, |app, ok| {
+        later(app, if ok { landed } else { unreachable });
+    });
+    later(&handle, home);
+    Ok(())
+}
+
+fn go(app: &AppHandle, to: Url) {
+    if let Some(pane) = pane(app) {
+        let _ = pane.navigate(to);
+    }
+}
+
+/// The server's start page.
+pub fn home(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let to = lock(&shell.promptly.settings)
+        .server
+        .as_deref()
+        .and_then(|s| s.parse().ok());
+    if let Some(to) = to {
+        go(app, to);
+    }
+}
+
+/// Loads the page again; when the server was out of reach, tries it again.
+pub fn reload(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let (status, retry) = {
+        let live = lock(&shell.promptly.live);
+        (live.status, live.retry.clone())
+    };
+    match (status, retry) {
+        (Status::Unreachable, Some(to)) => go(app, to),
+        (Status::Unreachable, None) => home(app),
+        _ => {
+            if let Some(pane) = pane(app) {
+                let _ = pane.reload();
+            }
+        }
+    }
+}
+
+/// A page arrived.
+fn landed(app: &AppHandle) {
+    let Some(at) = pane(app).and_then(|p| p.url().ok()) else {
+        return;
+    };
+    if !matches!(at.scheme(), "http" | "https") {
+        return;
+    }
+    {
+        let shell = app.state::<Shell>();
+        let mut live = lock(&shell.promptly.live);
+        live.signing_in_at = live
+            .provider
+            .as_ref()
+            .filter(|p| p.is_same_origin(&at))
+            .map(|p| p.host().to_owned());
+        // `heading` is left alone: "finished" for a page that was left behind can arrive
+        // after the next load has begun.
+    }
+    set_status(app, Status::Ready);
+}
+
+/// The server (or the sign-in provider) could not be reached or trusted.
+fn unreachable(app: &AppHandle) {
+    {
+        let shell = app.state::<Shell>();
+        let mut live = lock(&shell.promptly.live);
+        let failed = live.heading.clone();
+        // Back to what failed when that was a page of the server's; home otherwise.
+        live.retry = failed.filter(|u| {
+            live.pin.as_ref().is_some_and(|p| p.is_same_origin(u)) && !u.path().starts_with("/api/")
+        });
+        live.signing_in_at = None;
+    }
+    set_status(app, Status::Unreachable);
+    look_for_it(app);
+}
+
+/// Looks for the server every few seconds while it is out of reach, and goes back by itself
+/// when it answers. One loop at a time.
+fn look_for_it(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    if shell.promptly.watching.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let shell = app.state::<Shell>();
+        loop {
+            tokio::time::sleep(LOOK_AGAIN).await;
+            if lock(&shell.promptly.live).status != Status::Unreachable {
+                break;
+            }
+            let Some(origin) = lock(&shell.promptly.settings).server.clone() else {
+                break;
+            };
+            if check(&origin).await.is_ok() {
+                later(&app, reload);
+                // The load may fail again, and is then looked for again.
+                break;
+            }
+        }
+        shell.promptly.watching.store(false, Ordering::SeqCst);
+    });
+}
+
+/// The side is about to go somewhere. True lets it.
+fn navigating(app: &AppHandle, pin: &Pin, url: &Url) -> bool {
+    let shell = app.state::<Shell>();
+    let (from, provider) = {
+        let live = lock(&shell.promptly.live);
+        (live.heading.clone(), live.provider.clone())
+    };
+    match pin.decide(url, from.as_ref(), provider.as_ref()) {
+        Nav::Stay | Nav::SignIn => {
+            if matches!(url.scheme(), "http" | "https") {
+                lock(&shell.promptly.live).heading = Some(url.clone());
+            }
+            true
+        }
+        Nav::Outside => {
+            let _ = shell.open_outside(url);
+            false
+        }
+        // Straight after "start single sign-on", to a site not known as the provider. Held
+        // here while the server is asked which provider it uses now; gone on with only if it
+        // names this very site.
+        Nav::AskSignIn => {
+            let (app, target) = (app.clone(), url.clone());
+            tauri::async_runtime::spawn(async move {
+                ask_provider(&app).await;
+                later(&app, move |app| {
+                    let shell = app.state::<Shell>();
+                    let named = lock(&shell.promptly.live)
+                        .provider
+                        .as_ref()
+                        .is_some_and(|p| p.is_same_origin(&target));
+                    if named {
+                        // `heading` is still the start address, so this passes as the step
+                        // after it.
+                        go(app, target);
+                    } else {
+                        let _ = shell.open_outside(&target);
+                    }
+                });
+            });
+            false
+        }
+        Nav::Refuse => {
+            tracing::warn!(scheme = url.scheme(), "refused to take Promptly somewhere");
+            false
+        }
+    }
+}
+
+/// A notification from Promptly was clicked: shows that side, at the place it leads to. The
+/// path was checked by `bridge::in_app_path`.
+pub fn open_path(app: &AppHandle, path: Option<String>) {
+    show(app, true);
+    let (Some(path), Some(pane)) = (path, pane(app)) else {
+        return;
+    };
+    let shell = app.state::<Shell>();
+    let mut live = lock(&shell.promptly.live);
+    let there = pane
+        .url()
+        .is_ok_and(|at| live.pin.as_ref().is_some_and(|p| p.is_same_origin(&at)));
+    match live.status {
+        // Never while it is on the sign-in provider's site.
+        Status::Ready if there => {
+            // The page goes there itself if it knows how (no reload); otherwise a plain load.
+            // The path is written in as a JSON string, so it is data there, not script.
+            let Ok(quoted) = serde_json::to_string(&path) else {
+                return;
+            };
+            let _ = pane.eval(format!("(function(p){{try{{if(typeof window.__promptlyDesktopOpen==='function'&&window.__promptlyDesktopOpen(p))return}}catch(e){{}}location.assign(p)}})({quoted})"));
+        }
+        Status::Unreachable => {
+            let home = lock(&shell.promptly.settings).server.clone();
+            live.retry = home.and_then(|h| format!("{h}{path}").parse().ok());
+        }
+        _ => {}
+    }
+}
+
+/// The window's close button. With a Promptly server the app keeps running in the tray, so
+/// that its messages still arrive (said once); without one it quits, and this says false.
+pub fn close_to_tray(app: &AppHandle) -> bool {
+    let shell = app.state::<Shell>();
+    let first = {
+        let mut s = lock(&shell.promptly.settings);
+        if s.server.is_none() {
+            return false;
+        }
+        !std::mem::replace(&mut s.tray_hint_shown, true)
+    };
+    if let Some(main) = window::main(app) {
+        let _ = main.hide();
+    }
+    if first {
+        save(app);
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = crate::notify::show(
+                &app,
+                "Promptly Projects is still running",
+                "It is in the tray, so messages still reach you and agents carry on. To close it completely, right-click its icon there and choose Quit.",
+                crate::notify::Leads::Nowhere,
+            );
+        });
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_servers_folder_is_a_plain_name() {
+        assert_eq!(
+            folder_name("https://home.example.org:8443"),
+            "https---home.example.org-8443"
+        );
+        assert_eq!(folder_name("http://[::1]:80"), "http------1--80");
+    }
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-promptly-connect"
+description = "Enables the shell_promptly_connect command without any pre-configured scope."
+commands.allow = ["shell_promptly_connect"]
+
+[[permission]]
+identifier = "deny-shell-promptly-connect"
+description = "Denies the shell_promptly_connect command without any pre-configured scope."
+commands.deny = ["shell_promptly_connect"]

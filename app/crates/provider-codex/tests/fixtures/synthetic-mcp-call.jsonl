@@ -1,0 +1,16 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/item.rs (ThreadItem mcpToolCall {server, environmentId, tool, status, arguments,
+#   appContext, mcpAppUi, pluginId, readOnlyHint, result, error, durationMs}, McpToolCallStatus),
+#   schema/json/v2/ItemStartedNotification.json (McpToolCallResult {content, structuredContent, _meta},
+#   McpToolCallError {message}), schema/json/v2/McpToolCallProgressNotification.json.
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Search the docs"}]}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"mcpToolCall","id":"mcp_1","server":"docs","environmentId":null,"tool":"search","status":"inProgress","arguments":{"query":"sessions"},"appContext":null,"mcpAppUi":null,"pluginId":null,"readOnlyHint":true,"result":null,"error":null,"durationMs":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/mcpToolCall/progress","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"mcp_1","message":"Searching 3 sources"}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"mcpToolCall","id":"mcp_1","server":"docs","environmentId":null,"tool":"search","status":"completed","arguments":{"query":"sessions"},"appContext":null,"mcpAppUi":null,"pluginId":null,"readOnlyHint":true,"result":{"content":[{"type":"text","text":"Found 2 pages about sessions."}],"structuredContent":null},"error":null,"durationMs":340},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001400}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"mcpToolCall","id":"mcp_2","server":"docs","environmentId":null,"tool":"fetch","status":"inProgress","arguments":{"page":9},"appContext":null,"mcpAppUi":null,"pluginId":null,"readOnlyHint":null,"result":null,"error":null,"durationMs":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001500}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"mcpToolCall","id":"mcp_2","server":"docs","environmentId":null,"tool":"fetch","status":"failed","arguments":{"page":9},"appContext":null,"mcpAppUi":null,"pluginId":null,"readOnlyHint":null,"result":null,"error":{"message":"page 9 does not exist"},"durationMs":12},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001520}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

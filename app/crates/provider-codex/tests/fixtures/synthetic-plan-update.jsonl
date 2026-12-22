@@ -1,0 +1,20 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# A turn in plan mode: turn/start carries collaborationMode {mode: "plan", settings} (experimental,
+# schema/json/v2/TurnStartParams.json CollaborationMode / ModeKind / Settings) and a read-only sandbox.
+# Codex keeps its to-do list with turn/plan/updated and writes the plan as a "plan" item.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/turn.rs (TurnPlanUpdatedNotification {threadId, turnId, explanation, plan},
+#   TurnPlanStep {step, status}, TurnPlanStepStatus camelCase "inProgress"), src/protocol/v2/item.rs
+#   (ThreadItem plan {id, text}, PlanDeltaNotification), src/protocol/common.rs (item/plan/delta).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Plan the refactor"}],"sandboxPolicy":{"type":"readOnly"},"model":"gpt-5.5-codex","collaborationMode":{"mode":"plan","settings":{"model":"gpt-5.5-codex","reasoning_effort":null,"developer_instructions":null}}}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/plan/updated","params":{"threadId":"thr_1","turnId":"turn_1","explanation":null,"plan":[{"step":"Read the module","status":"inProgress"},{"step":"Write the plan","status":"pending"}]}}}
+{"from":"server","msg":{"method":"turn/plan/updated","params":{"threadId":"thr_1","turnId":"turn_1","explanation":"Reading done","plan":[{"step":"Read the module","status":"completed"},{"step":"Write the plan","status":"inProgress"}]}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"plan","id":"plan_1","text":""},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/plan/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"plan_1","delta":"1. Split the module\n"}}}
+{"from":"server","msg":{"method":"item/plan/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"plan_1","delta":"2. Move the tests\n"}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"plan","id":"plan_1","text":"1. Split the module\n2. Move the tests\n"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400002000}}}
+{"from":"server","msg":{"method":"turn/plan/updated","params":{"threadId":"thr_1","turnId":"turn_1","explanation":null,"plan":[{"step":"Read the module","status":"completed"},{"step":"Write the plan","status":"completed"}]}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

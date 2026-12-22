@@ -1,0 +1,19 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/turn.rs (TurnStartParams, UserInput, TurnStartResponse, TurnStartedNotification,
+#   TurnCompletedNotification, TurnStatus), src/protocol/v2/item.rs (ThreadItem userMessage/agentMessage,
+#   ItemStartedNotification, ItemCompletedNotification, AgentMessageDeltaNotification),
+#   schema/json/v2/TurnStartParams.json (CollaborationMode, SandboxPolicy, AskForApproval).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Say hello"}],"cwd":"$any","approvalPolicy":"on-request","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"},"model":"gpt-5.5-codex","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5-codex","reasoning_effort":null,"developer_instructions":null}}}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null,"startedAt":null,"completedAt":null,"durationMs":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"userMessage","id":"u_1","clientId":null,"content":[{"type":"text","text":"Say hello","text_elements":[]}]},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"userMessage","id":"u_1","clientId":null,"content":[{"type":"text","text":"Say hello","text_elements":[]}]},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001100}}}
+{"from":"server","msg":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"Hel"}}}
+{"from":"server","msg":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"lo!"}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"Hello!","phase":"final_answer"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400001500}}}
+{"from":"server","msg":{"method":"turn/diff/updated","params":{"threadId":"thr_1","turnId":"turn_1","diff":""}}}
+{"from":"server","msg":{"method":"some/futureNotification","params":{"threadId":"thr_1","x":1}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null,"durationMs":500}}}}

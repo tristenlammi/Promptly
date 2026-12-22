@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-promptly-state"
+description = "Enables the shell_promptly_state command without any pre-configured scope."
+commands.allow = ["shell_promptly_state"]
+
+[[permission]]
+identifier = "deny-shell-promptly-state"
+description = "Denies the shell_promptly_state command without any pre-configured scope."
+commands.deny = ["shell_promptly_state"]

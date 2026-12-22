@@ -1,0 +1,76 @@
+[package]
+name = "pp-shell"
+description = "Promptly Projects: the desktop shell (Tauri) around the engine and the UI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "promptly-projects"
+path = "src/main.rs"
+
+[features]
+# On by default so a plain `cargo build` / `cargo run` embeds the built UI (or the fallback
+# page) and serves it from the app's own origin. Turn it off (`--no-default-features`) to load
+# the UI's dev server at `devUrl` instead. See ../README.md.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+serde_json = "1"
+
+[dependencies]
+pp-engine.workspace = true
+pp-feed.workspace = true
+pp-proc.workspace = true
+pp-providers.workspace = true
+pp-terminal.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+# "unstable": two web views in one window (Promptly beside Projects) are behind that name.
+tauri = { version = "=2.12.5", features = ["tray-icon", "unstable"] }
+tauri-plugin-single-instance = "=2.5.5"
+# ShellExecute on Windows, not `cmd /c start`: a link never passes through a command line.
+open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }
+url = "2"
+# To ask the person's own Promptly server whether it is one, with the system's certificates.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+
+# New versions of the app: the owner's signature on them. The same check as Tauri's own updater,
+# which cannot be used as it is: it wants whole addresses in the server's file, and that file is
+# the same on everyone's server.
+minisign-verify = "0.3"
+base64 = "0.22"
+semver = { version = "1", features = ["serde"] }
+
+# Notifications are sent from Rust. Not Tauri's notification plugin: it replaces the page's own
+# `window.Notification` with a shim (the older desktop app found that out). On Windows the toast
+# library is used directly (it is what notify-rust wraps there) because a click on the toast has
+# to bring the window forward. Folder and error dialogs: rfd, which Tauri's dialog plugin wraps.
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "=0.8.1"
+# The per-user "open at sign-in" entry.
+winreg = "=0.56.0"
+rfd = "0.15"
+# The browser window's picture of a page is asked of WebView2 itself. The same versions Tauri uses.
+webview2-com = "=0.39.1"
+windows-core = "0.62"
+
+[target.'cfg(not(windows))'.dependencies]
+notify-rust = "=4.19.0"
+# GTK is already loaded by the web view; the XDG portal backend would add a D-Bus dependency.
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The place of the two web views in the window, and failed loads. The versions Tauri uses.
+gtk = "0.18"
+webkit2gtk = "2.0"
+
+[dev-dependencies]
+tempfile = "3"

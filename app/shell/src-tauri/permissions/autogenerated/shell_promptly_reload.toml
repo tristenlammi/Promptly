@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-promptly-reload"
+description = "Enables the shell_promptly_reload command without any pre-configured scope."
+commands.allow = ["shell_promptly_reload"]
+
+[[permission]]
+identifier = "deny-shell-promptly-reload"
+description = "Denies the shell_promptly_reload command without any pre-configured scope."
+commands.deny = ["shell_promptly_reload"]

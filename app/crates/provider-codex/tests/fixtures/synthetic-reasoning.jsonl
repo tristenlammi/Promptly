@@ -1,0 +1,21 @@
+# Synthetic transcript, written by hand: never recorded from a real Codex.
+# Shapes from openai/codex @ 036ccb7cae52076bf9fe145fe8d46e2784d38445, codex-rs/app-server-protocol:
+#   src/protocol/v2/item.rs (ThreadItem reasoning {summary, content}, ReasoningSummaryTextDeltaNotification,
+#   ReasoningSummaryPartAddedNotification, ReasoningTextDeltaNotification), src/protocol/common.rs (method
+#   names item/reasoning/summaryTextDelta, item/reasoning/summaryPartAdded, item/reasoning/textDelta).
+# The turn asks for effort "high" (TurnStartParams.effort, ReasoningEffort::as_str in codex-rs/protocol/src/openai_models.rs).
+{"include":"synthetic-initialize-thread-start.jsonl"}
+{"from":"client","msg":{"method":"turn/start","id":"$any","params":{"threadId":"thr_1","input":[{"type":"text","text":"Why is the sky blue?"}],"effort":"high","model":"gpt-5.5-codex","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5-codex","reasoning_effort":"high","developer_instructions":null}}}}}
+{"from":"server","msg":{"id":"$prev","result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"reasoning","id":"rs_1","summary":[],"content":[]},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400001000}}}
+{"from":"server","msg":{"method":"item/reasoning/summaryPartAdded","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"rs_1","summaryIndex":0}}}
+{"from":"server","msg":{"method":"item/reasoning/summaryTextDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"rs_1","delta":"**Recalling physics**","summaryIndex":0}}}
+{"from":"server","msg":{"method":"item/reasoning/textDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"rs_1","delta":"raw thoughts are not doubled","contentIndex":0}}}
+{"from":"server","msg":{"method":"item/reasoning/summaryPartAdded","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"rs_1","summaryIndex":1}}}
+{"from":"server","msg":{"method":"item/reasoning/summaryTextDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"rs_1","delta":"Rayleigh scattering","summaryIndex":1}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"reasoning","id":"rs_1","summary":["**Recalling physics**","Rayleigh scattering"],"content":[]},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400002000}}}
+{"from":"server","msg":{"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_1","text":"","phase":null},"threadId":"thr_1","turnId":"turn_1","startedAtMs":1765400002100}}}
+{"from":"server","msg":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"Because of Rayleigh scattering."}}}
+{"from":"server","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_1","text":"Because of Rayleigh scattering.","phase":"final_answer"},"threadId":"thr_1","turnId":"turn_1","completedAtMs":1765400002500}}}
+{"from":"server","msg":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

@@ -1,0 +1,37 @@
+[package]
+name = "pp-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pp-protocol.workspace = true
+pp-rpc.workspace = true
+pp-provider.workspace = true
+pp-providers.workspace = true
+pp-store.workspace = true
+pp-git.workspace = true
+pp-checkpoints.workspace = true
+pp-terminal.workspace = true
+pp-files.workspace = true
+pp-proc.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-std"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["fs"] }
+base64 = "0.22"
+regex = "1"
+ignore = "0.4"
+reqwest = { version = "0.13", default-features = false, features = ["stream"] }
+tokio-tungstenite = "0.29"
+
+[dev-dependencies]
+pp-provider-fake.workspace = true
+tempfile = "3"

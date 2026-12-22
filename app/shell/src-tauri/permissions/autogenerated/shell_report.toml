@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-report"
+description = "Enables the shell_report command without any pre-configured scope."
+commands.allow = ["shell_report"]
+
+[[permission]]
+identifier = "deny-shell-report"
+description = "Denies the shell_report command without any pre-configured scope."
+commands.deny = ["shell_report"]

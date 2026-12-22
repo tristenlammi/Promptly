@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-promptly-lend-end"
+description = "Enables the shell_promptly_lend_end command without any pre-configured scope."
+commands.allow = ["shell_promptly_lend_end"]
+
+[[permission]]
+identifier = "deny-shell-promptly-lend-end"
+description = "Denies the shell_promptly_lend_end command without any pre-configured scope."
+commands.deny = ["shell_promptly_lend_end"]

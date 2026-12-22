@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-browser-drive"
+description = "Enables the shell_browser_drive command without any pre-configured scope."
+commands.allow = ["shell_browser_drive"]
+
+[[permission]]
+identifier = "deny-shell-browser-drive"
+description = "Denies the shell_browser_drive command without any pre-configured scope."
+commands.deny = ["shell_browser_drive"]
