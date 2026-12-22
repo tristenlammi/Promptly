@@ -116,6 +116,52 @@ async def _discover(issuer: str) -> dict:
     return doc
 
 
+# How long "the provider didn't answer" is remembered by ``provider_origin``,
+# so the public sign-in probe can't be used to make this server knock on a
+# dead provider over and over.
+_ORIGIN_FAIL_TTL_S = 60.0
+_origin_failed: dict[str, float] = {}
+
+
+def origin_of(url: str) -> str | None:
+    """``scheme://host[:port]`` of a web address, or None for anything odd
+    (no host, a name or password in it, not http/https)."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
+        return None
+    host = parts.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    default = {"http": 80, "https": 443}[parts.scheme]
+    return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
+
+
+async def provider_origin(cfg: OidcConfig) -> str | None:
+    """Where the browser is sent to sign in: the origin of the provider's
+    authorization endpoint. Not a secret (pressing the SSO button shows it to
+    anyone); Promptly for desktop needs it up front, because that is the one
+    other site its window may visit. None when the provider can't be asked
+    just now."""
+    url = _discovery_url(cfg.issuer)
+    now = time.monotonic()
+    failed = _origin_failed.get(url)
+    if failed is not None and now - failed < _ORIGIN_FAIL_TTL_S:
+        return None
+    try:
+        doc = await _discover(cfg.issuer)
+    except OidcError:
+        _origin_failed[url] = now
+        return None
+    _origin_failed.pop(url, None)
+    return origin_of(str(doc.get("authorization_endpoint") or ""))
+
+
 async def _jwks(jwks_uri: str) -> dict:
     now = time.monotonic()
     hit = _jwks_cache.get(jwks_uri)

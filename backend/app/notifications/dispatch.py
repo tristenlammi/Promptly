@@ -28,7 +28,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 from uuid import UUID
@@ -98,6 +98,8 @@ Category = Literal[
     "talk_followup",
     # P Maps: someone is sharing the trip they're driving with you.
     "maps",
+    # Promptly Projects on your computer: an agent needs you, or its work ended.
+    "projects",
     # ``test`` is reserved for the "send me a test push" button on
     # the Notifications panel and bypasses the per-category
     # preference lookup but *not* the master enable toggle.
@@ -128,6 +130,7 @@ CATEGORIES: tuple[str, ...] = (
     # Talk
     "talk_followup",
     "maps",
+    "projects",
     "test",
 )
 
@@ -224,6 +227,9 @@ RULES: dict[str, Rule] = {
 # P Maps: "Sam is sharing a trip with you". It's about right now (it would be
 # over by morning), so quiet hours don't hold it; the switch turns it off.
 RULES["maps"] = Rule(False, app="P Maps", one="shared trip", many="shared trips", url="/maps?panel=people")
+# Projects on your computer. Finished work can wait for the morning, and so can
+# a question: nothing goes on until it is answered.
+RULES["projects"] = Rule(True, app="Projects", one="update", many="updates", url="/projects")
 _missing = set(CATEGORIES) - set(RULES)
 assert not _missing, f"notification categories without a quiet-hours rule: {_missing}"
 
@@ -550,6 +556,20 @@ async def deliver(
     if not subs:
         return outcome
 
+    # Promptly for desktop has no push address: its page collects from a
+    # short list instead (``devices.DESKTOP_PREFIX``).
+    desktop = [s for s in subs if devices.is_desktop(s.endpoint)]
+    subs = [s for s in subs if not devices.is_desktop(s.endpoint)]
+    if desktop:
+        handed, gone = await _to_desktop(desktop, payload)
+        outcome["delivered"] += handed
+        if gone:
+            await db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone)))
+            outcome["removed"] += len(gone)
+        if not subs:
+            await db.commit()
+            return outcome
+
     # pywebpush is sync + blocking. Ship the per-subscription
     # send into a thread so one slow push service doesn't stall
     # the event loop for other work. They run concurrently via
@@ -602,10 +622,40 @@ async def deliver(
             .values(last_used_at=now)
         )
     await db.commit()
-    outcome["delivered"] = len(live_ids)
-    outcome["removed"] = len(dead_ids)
+    outcome["delivered"] += len(live_ids)
+    outcome["removed"] += len(dead_ids)
     outcome["failed"] = len(subs) - len(live_ids) - len(dead_ids)
     return outcome
+
+
+async def _to_desktop(rows: list[PushSubscription], payload: PushPayload) -> tuple[int, list[UUID]]:
+    """Leave ``payload`` where each desktop app's page collects it
+    (``POST /api/notifications/desktop/next``). Returns how many were handed
+    over and the ids of rows whose app hasn't asked in a long time."""
+    import time
+
+    from app.notifications import devices
+    from app.redis_client import redis
+
+    try:
+        item = json.dumps({**json.loads(payload.to_json()), "at": int(time.time())}, ensure_ascii=False)
+    except ValueError:
+        return 0, []
+    cutoff = datetime.now(timezone.utc) - timedelta(days=devices.DESKTOP_GONE_DAYS)
+    handed = 0
+    gone: list[UUID] = []
+    for row in rows:
+        if row.last_used_at is not None and row.last_used_at < cutoff:
+            gone.append(row.id)
+            continue
+        key = devices.desktop_queue(row.id)
+        try:
+            await redis.xadd(key, {"p": item}, maxlen=devices.DESKTOP_KEEP, approximate=False)
+            await redis.expire(key, devices.DESKTOP_KEEP_SECONDS)
+            handed += 1
+        except Exception:  # noqa: BLE001 - Redis away: this one is missed, the inbox has it
+            logger.warning("desktop notification not handed over for %s", row.id, exc_info=True)
+    return handed, gone
 
 
 async def send_test_push(user_id: UUID) -> dict[str, int]:

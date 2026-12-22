@@ -246,7 +246,7 @@ async def provision_env_model_provider() -> None:
 
     provider_type, name, api_key = chosen
     async with SessionLocal() as db:
-        existing = await db.execute(select(ModelProvider).limit(1))
+        existing = await db.execute(select(ModelProvider).where(ModelProvider.type != "computer").limit(1))
         if existing.scalar_one_or_none() is not None:
             # Somebody has already configured providers — leave them alone.
             return

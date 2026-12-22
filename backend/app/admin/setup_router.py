@@ -73,7 +73,7 @@ async def set_promptly_model(
     if cm is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This server no longer has the built-in Promptly model.")
     provider = await db.get(ModelProvider, payload.provider_id)
-    if provider is None or not provider.enabled or is_custom_model_id(payload.model_id):
+    if provider is None or not provider.enabled or provider.type == "computer" or is_custom_model_id(payload.model_id):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pick a model from a connected AI service.")
     if payload.model_id not in {m.get("id") for m in (provider.models or [])}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{provider.name} doesn't have that model.")
@@ -108,7 +108,7 @@ async def embedding_options(
     with the key they already have."""
     from sqlalchemy import select
 
-    from app.models_config.models import ModelProvider
+    from app.models_config.models import ModelProvider, shared_pool
 
-    providers = (await db.execute(select(ModelProvider).where(ModelProvider.enabled.is_(True)).order_by(ModelProvider.name))).scalars().all()
+    providers = (await db.execute(select(ModelProvider).where(ModelProvider.enabled.is_(True), shared_pool()).order_by(ModelProvider.name))).scalars().all()
     return {"options": setup.embedding_options(list(providers))}

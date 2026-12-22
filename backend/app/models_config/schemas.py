@@ -34,6 +34,10 @@ ProviderType = Literal[
     # Wire-compatible with ``openai_compatible``; the dedicated type just
     # pre-fills the base URL in the Add Provider UI.
     "atlascloud",
+    # The models on a person's own computer (``app/computer_models``). Never
+    # created or edited through the provider routes (it is not in
+    # ``SUPPORTED_PROVIDER_TYPES``): the row is made for its one owner.
+    "computer",
 ]
 
 
@@ -167,6 +171,9 @@ class AvailableModel(BaseModel):
     # a chain-of-thought directive in the prompt. Drives the UI's
     # native-vs-guided hint.
     supports_native_reasoning: bool = False
+    # A line shown under the model in the picker. Only the models on a
+    # person's own computer have one: "Claude Code on STUDY-PC".
+    note: str | None = None
     # ----- Custom Models discriminator (Phase RAG-1) -----
     # ``True`` for synthetic rows that wrap a CustomModel row. The
     # frontend ModelSelector groups these under a "Custom Models"

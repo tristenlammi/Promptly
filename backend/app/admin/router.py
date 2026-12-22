@@ -63,7 +63,7 @@ from app.database import get_db
 from app.files.quota import get_quota
 from app.files.system_folders import seed_system_folders
 from app.items.service import install_defaults as install_default_apps
-from app.models_config.models import ModelProvider
+from app.models_config.models import ModelProvider, shared_pool
 
 router = APIRouter()
 logger = logging.getLogger("promptly.admin")
@@ -775,6 +775,7 @@ async def model_pool(
         .where(
             ((ModelProvider.user_id == actor.id) | (ModelProvider.user_id.is_(None)))
             & (ModelProvider.enabled.is_(True))
+            & shared_pool()
         )
         .order_by(ModelProvider.name)
     )
@@ -871,6 +872,7 @@ async def _pool_providers(actor: User, db: AsyncSession):
         select(ModelProvider).where(
             ((ModelProvider.user_id == actor.id) | (ModelProvider.user_id.is_(None)))
             & (ModelProvider.enabled.is_(True))
+            & shared_pool()
         )
     )
     return result.scalars().all()

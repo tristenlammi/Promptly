@@ -335,7 +335,9 @@ async def sso_status(db: AsyncSession = Depends(get_db)) -> SsoStatusResponse:
     cfg = await load_oidc_config(db)
     if cfg is None:
         return SsoStatusResponse(enabled=False)
-    return SsoStatusResponse(enabled=True, button_label=cfg.button_label)
+    from app.auth.oidc import provider_origin
+
+    return SsoStatusResponse(enabled=True, button_label=cfg.button_label, provider_origin=await provider_origin(cfg))
 
 
 @router.get("/oidc/login")
@@ -1324,6 +1326,8 @@ SECURITY_EVENT_TYPES: tuple[str, ...] = (
     "mfa_device_revoked",
     "app_password_created",
     "app_password_revoked",
+    "computer_linked",
+    "computer_unlinked",
     "user_created",
     "role_changed",
     "email_changed",

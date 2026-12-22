@@ -83,4 +83,12 @@ async def is_model_allowed(
     allow = await effective_allow_set(user, db)
     if allow is None:
         return True
+    # The models on a person's own computer are not the admin's to grant.
+    # These ids only ever resolve on the person's OWN provider row
+    # (``computer_models``: ``service.check_send`` and ``core.check``), so
+    # naming one unlocks nothing that is anyone else's.
+    from app import computer_models
+
+    if computer_models.is_model(model_id) and not user.model_locked:
+        return True
     return model_id in allow or base_model_id in allow

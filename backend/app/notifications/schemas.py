@@ -43,6 +43,8 @@ class SubscriptionSummary(BaseModel):
     app: bool = False
     #: A phone's browser, quiet while the app on that phone does it instead.
     covered: bool = False
+    #: Promptly for desktop (the installed Windows app).
+    desktop: bool = False
 
 
 class SubscriptionUpdate(BaseModel):
@@ -80,6 +82,7 @@ class PreferencesSchema(BaseModel):
     # Talk (0370): "Sent to your phone".
     talk_followup: bool = True
     maps: bool = True
+    projects: bool = True
     # Quiet hours (0320) — "HH:MM" in the person's own time zone.
     quiet_enabled: bool = False
     quiet_start: str = "22:00"
@@ -123,6 +126,7 @@ class PreferencesUpdate(BaseModel):
     porch: bool | None = None
     talk_followup: bool | None = None
     maps: bool | None = None
+    projects: bool | None = None
     quiet_enabled: bool | None = None
     quiet_start: str | None = Field(default=None, pattern=_CLOCK)
     quiet_end: str | None = Field(default=None, pattern=_CLOCK)

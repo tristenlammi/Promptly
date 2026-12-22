@@ -160,6 +160,16 @@ class RunAgentsTool(Tool):
                 raise ToolError("Can't run sub-agents: this chat's assistant is unavailable.")
             agent_provider_id, agent_model_id = resolved.base_provider.id, resolved.base_model_id
 
+        # The models on a person's own computer answer only the person: the
+        # helpers run on the server's model instead.
+        from app.computer_models.service import helper_model
+        from app.models_config.models import ModelProvider
+
+        chat_provider = await ctx.db.get(ModelProvider, agent_provider_id)
+        if chat_provider is not None:
+            agent_provider, agent_model_id = await helper_model(ctx.db, ctx.user, chat_provider, agent_model_id)
+            agent_provider_id = agent_provider.id
+
         provider = await pick_search_provider(ctx.db, ctx.user)
         if provider is None:
             raise ToolError(

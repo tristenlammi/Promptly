@@ -43,7 +43,9 @@ CostKind = Literal["reported", "estimated", "free", "unknown"]
 
 # Provider types that run on the owner's own hardware: no bill per call.
 # An admin who points one at a paid host sets a manual price, which wins.
-FREE_PROVIDER_TYPES: frozenset[str] = frozenset({"ollama", "local"})
+# "computer" is the agents on a person's own PC, on that person's own
+# subscriptions: nothing is billed to this server.
+FREE_PROVIDER_TYPES: frozenset[str] = frozenset({"ollama", "local", "computer"})
 
 ANY_MODEL = "*"
 _MTOK = 1_000_000

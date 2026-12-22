@@ -51,6 +51,9 @@ EVENT_MFA_DEVICE_REVOKED = "mfa_device_revoked"
 EVENT_APP_PASSWORD_CREATED = "app_password_created"
 EVENT_APP_PASSWORD_REVOKED = "app_password_revoked"
 EVENT_APP_PASSWORD_FAILED = "app_password_failed"
+# Models on your computer (app/computer_models): a PC allowed to answer.
+EVENT_COMPUTER_LINKED = "computer_linked"
+EVENT_COMPUTER_UNLINKED = "computer_unlinked"
 EVENT_APP_SETTINGS_CHANGED = "app_settings_changed"
 # Admin account actions (R-145) — the most sensitive changes an admin can
 # make, which the trail used to miss. ``detail`` carries ``by_admin`` and a

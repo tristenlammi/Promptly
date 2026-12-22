@@ -968,7 +968,9 @@ async def resolve_memory_model(
         provider = await db.get(ModelProvider, settings.memory_provider_id)
         if provider is not None and provider.enabled:
             return provider, settings.memory_model_id
-    if fallback_provider is not None and fallback_model_id:
+    # A chat answered by the person's own computer has no model to lend here
+    # (those answer chat messages only): the server's default does it instead.
+    if fallback_provider is not None and fallback_model_id and fallback_provider.type != "computer":
         return fallback_provider, fallback_model_id
     if settings.default_chat_configured:
         # The default may be a custom model (the built-in Promptly one):

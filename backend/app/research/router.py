@@ -82,7 +82,10 @@ async def _resolve_research_model(
         )
     if not owner_ok or not rp.enabled:
         raise HTTPException(status_code=400, detail="Unknown provider.")
-    return rp, fallback_model_id
+    # A person's own computer answers only what they send themselves.
+    from app.computer_models.service import helper_model
+
+    return await helper_model(db, user, rp, fallback_model_id)
 
 
 async def _start_job(

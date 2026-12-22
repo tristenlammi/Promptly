@@ -64,6 +64,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextlib
 import json
 import logging
 import uuid
@@ -1262,6 +1263,7 @@ class ModelRouter:
         count_message: bool = False,
         project_id: uuid.UUID | None = None,
         reservation_id: uuid.UUID | None = None,
+        person_turn: uuid.UUID | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """Stream a chat completion as structured events, and record it.
 
@@ -1277,6 +1279,8 @@ class ModelRouter:
         * ``count_message`` — True on the first call of a chat turn.
         * ``project_id`` / ``reservation_id`` — for Projects and for calls
           made under a budget hold (``billing.budget``).
+        * ``person_turn`` — the person who sent the message this answers
+          (see :meth:`_provider_stream`). Only the chat reply passes it.
 
         The provider is always asked for usage. ``include_usage`` only says
         whether the caller wants to see it: when True, ONE ``UsageEvent`` is
@@ -1338,6 +1342,7 @@ class ModelRouter:
             include_usage=True,
             reasoning_effort=reasoning_effort,
             route_by=route_by,
+            person_turn=person_turn,
         )
         try:
             async for ev in inner:
@@ -1386,6 +1391,7 @@ class ModelRouter:
         include_usage: bool = False,
         reasoning_effort: str | None = None,
         route_by: str | None = None,
+        person_turn: uuid.UUID | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """The provider call itself: one streamed chat completion.
 
@@ -1412,7 +1418,31 @@ class ModelRouter:
         ``[{"type": "function", "function": {"name", "description",
         "parameters": <jsonschema>}}, ...]``. Pass ``None`` when no tools
         are enabled and the provider treats it as a plain text turn.
+
+        ``person_turn`` is the person who started this turn themselves, by
+        sending a message. **Only the chat reply passes it.** It matters to
+        one kind of provider: the models on a person's own computer
+        (``app/computer_models``) answer nothing else, so every background
+        caller, which has no person to name, is refused there.
         """
+        if provider.type == "computer":
+            from app.computer_models import core as computer_core
+
+            async with contextlib.aclosing(
+                computer_core.stream(
+                    provider=provider,
+                    model_id=model_id,
+                    messages=messages,
+                    system=system,
+                    reasoning_effort=reasoning_effort,
+                    person_turn=person_turn,
+                    tools=tools,
+                )
+            ) as answer:
+                async for ev in answer:
+                    if include_usage or not isinstance(ev, UsageEvent):
+                        yield ev
+            return
         client = _client_for(provider)
 
         # Effort is applied only via the provider's native reasoning knob

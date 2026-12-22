@@ -645,6 +645,11 @@ async def update_app_settings(
             # too as defence-in-depth in case someone refactors.
             detail=safe_dict(diff, redact=("smtp_password", "oidc_client_secret")),
         )
+    # Nothing here may point at a model on one person's own computer.
+    from app.computer_models.service import refuse_shared
+
+    with db.no_autoflush:
+        await refuse_shared(db, *(getattr(row, c.name) for c in row.__table__.columns if c.name.endswith("provider_id")))
     await db.commit()
     await db.refresh(row)
     if cors_changed:

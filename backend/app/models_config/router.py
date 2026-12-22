@@ -24,7 +24,7 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.custom_models.embedding import is_embedding_model_id
 from app.database import get_db
-from app.models_config.models import ModelProvider
+from app.models_config.models import PERSONAL_TYPE, ModelProvider, shared_pool
 from app.models_config.provider import (
     KEYLESS_PROVIDER_TYPES,
     SUPPORTED_PROVIDER_TYPES,
@@ -87,7 +87,8 @@ async def _get_owned_provider(
     """Fetch a provider the admin may manage (any provider, single-tenant).
     Missing → 404."""
     provider = await db.get(ModelProvider, provider_id)
-    if provider is None or user.role != "admin":
+    # The models on a person's own computer are not a provider anyone manages here.
+    if provider is None or user.role != "admin" or provider.type == PERSONAL_TYPE:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Provider not found")
     return provider
 
@@ -105,7 +106,7 @@ async def list_providers(
     provider_filter = true() if user.role == "admin" else false()
     result = await db.execute(
         select(ModelProvider)
-        .where(provider_filter)
+        .where(provider_filter & shared_pool())
         .order_by(ModelProvider.created_at.desc())
     )
     return [provider_to_response(p) for p in result.scalars().all()]
@@ -324,8 +325,9 @@ async def list_available_models_for(
     """
     # Single-tenant self-host: the admin curates one shared model pool; every
     # user sees all enabled providers' models (further narrowed per user by
-    # ``allowed_models`` + group grants below).
-    provider_filter = true()
+    # ``allowed_models`` + group grants below). Someone's own computer is
+    # never in that pool; this person's own is added at the end.
+    provider_filter = shared_pool()
 
     result = await db.execute(
         select(ModelProvider)
@@ -407,6 +409,26 @@ async def list_available_models_for(
                     )
                     or _detect_reasoning_by_id(provider.type, model_id),
                 )
+            )
+
+    # This person's own computer, while it is connected (``app/computer_models``).
+    from app.computer_models import service as computer_service
+
+    if computer_service.may_have(user) and (own := computer_service.offered(user.id)):
+        row = await computer_service.my_row(db, user.id)
+        if row is not None and row.enabled:
+            flat.extend(
+                AvailableModel(
+                    provider_id=row.id,
+                    provider_name=row.name,
+                    provider_type=PERSONAL_TYPE,
+                    model_id=m["id"],
+                    display_name=m["display_name"],
+                    context_window=m["context_window"],
+                    supports_native_reasoning=m["supports_native_reasoning"],
+                    note=m["note"],
+                )
+                for m in own
             )
 
     # ------------------------------------------------------------------

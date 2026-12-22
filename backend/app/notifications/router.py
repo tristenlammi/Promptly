@@ -186,6 +186,7 @@ def _summary(row: PushSubscription, quiet: frozenset | set = frozenset()) -> Sub
     out.endpoint_hash = devices.endpoint_hash(row.endpoint)
     out.app = devices.is_native(row.user_agent)
     out.covered = row.id in quiet
+    out.desktop = devices.is_desktop(row.endpoint)
     return out
 
 
@@ -493,6 +494,129 @@ async def delete_subscription(
     await db.delete(row)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------
+# Promptly for desktop: the installed app's window collects its own
+# ---------------------------------------------------------------------
+
+
+class DesktopDevice(BaseModel):
+    #: An id the app's page made up and keeps (32 hex characters).
+    device: str = Field(min_length=32, max_length=32)
+
+
+class DesktopNext(DesktopDevice):
+    #: Where the page had got to (the ``cursor`` of its last answer). Left
+    #: out on a first ask: only what is sent from now on.
+    after: str | None = Field(default=None, pattern=r"^\d{1,20}-\d{1,20}$")
+
+
+async def _desktop_row(db: AsyncSession, user: User, device: str) -> PushSubscription | None:
+    from app.notifications import devices
+
+    endpoint = devices.desktop_endpoint(device)
+    if endpoint is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That isn't a desktop app's id.")
+    return (
+        await db.execute(
+            select(PushSubscription).where(PushSubscription.user_id == user.id, PushSubscription.endpoint == endpoint)
+        )
+    ).scalar_one_or_none()
+
+
+@router.post("/desktop", response_model=SubscriptionSummary, status_code=status.HTTP_201_CREATED)
+async def register_desktop(
+    payload: DesktopDevice,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> SubscriptionSummary:
+    """Turn on, in Promptly for desktop. An ordinary device row with no
+    push address (``devices.DESKTOP_PREFIX``). It starts **on**: there is no
+    browser permission question in the app, so pressing Turn on is the yes.
+    Doing it again leaves the row, and its switch, as they were."""
+    from app.notifications import devices
+
+    row = await _desktop_row(db, user, payload.device)
+    if row is None:
+        row = PushSubscription(
+            user_id=user.id,
+            endpoint=devices.desktop_endpoint(payload.device),
+            p256dh="-",
+            auth="-",
+            user_agent="PromptlyDesktop (Windows)",
+            label="Promptly for Windows",
+            enabled=True,
+            last_used_at=datetime.now(timezone.utc),
+        )
+        db.add(row)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            row = await _desktop_row(db, user, payload.device)
+            if row is None:
+                raise
+    await db.refresh(row)
+    return await _one(db, user, row)
+
+
+#: How long ``/desktop/next`` waits for something to show before answering
+#: with nothing (the page asks again straight away). Under nginx's 60 s.
+DESKTOP_WAIT_SECONDS = 25
+
+
+@router.post("/desktop/next")
+async def desktop_next(
+    payload: DesktopNext,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """What to show on this desktop app, as it arrives: waits up to
+    ``DESKTOP_WAIT_SECONDS`` and answers ``{"items": [...], "cursor": "..."}``
+    (each item the same JSON a push carries, plus ``at``, when it was sent).
+    The page sends ``cursor`` back as ``after`` next time. Reading takes
+    nothing away, so a wait left behind by a page that was reloaded can't
+    swallow what the new page is waiting for. 404: this app isn't set up for
+    notifications (never turned on, or removed from the device list), so the
+    page stops asking."""
+    import json
+
+    from app.notifications import devices
+    from app.redis_client import redis
+
+    row = await _desktop_row(db, user, payload.device)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    now = datetime.now(timezone.utc)
+    # "Still here", at most once a day (``devices.DESKTOP_GONE_DAYS``).
+    if row.last_used_at is None or (now - row.last_used_at).total_seconds() > 86400:
+        row.last_used_at = now
+        await db.commit()
+    key = devices.desktop_queue(row.id)
+    # Waiting must not hold a database connection (see the streaming endpoints).
+    await db.close()
+
+    items: list[dict] = []
+    cursor = payload.after
+    try:
+        if cursor is None:
+            # A first ask: from the newest thing there is, so only news.
+            last = await redis.xrevrange(key, count=1)
+            cursor = last[0][0] if last else "0-0"
+        got = await redis.xread({key: cursor}, count=devices.DESKTOP_KEEP, block=DESKTOP_WAIT_SECONDS * 1000)
+        for _stream, entries in got or []:
+            for entry_id, fields in entries:
+                cursor = entry_id
+                try:
+                    item = json.loads(fields.get("p", ""))
+                except ValueError:
+                    continue
+                if isinstance(item, dict):
+                    items.append(item)
+    except Exception:  # noqa: BLE001 - Redis away: nothing now, the page asks again
+        logger.warning("desktop notifications: couldn't read the list", exc_info=True)
+    return {"items": items, "cursor": cursor}
 
 
 # ---------------------------------------------------------------------

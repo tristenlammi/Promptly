@@ -62,12 +62,17 @@ class SetupStatusResponse(BaseModel):
 class SsoStatusResponse(BaseModel):
     """Public probe so the login screen knows whether to show an SSO button.
 
-    Exposes only whether OIDC is enabled and the button label — never any
-    client id/secret or issuer detail.
+    Exposes whether OIDC is enabled, the button label, and the origin the
+    button sends the browser to (``provider_origin``: scheme, host, port).
+    That origin is what anyone sees by pressing the button, so it gives
+    nothing away; Promptly for desktop reads it here because it is the one
+    other site its window is allowed to visit. Never the client id/secret,
+    the issuer's path or anything else.
     """
 
     enabled: bool
     button_label: str | None = None
+    provider_origin: str | None = None
 
 
 class ChangePasswordRequest(BaseModel):

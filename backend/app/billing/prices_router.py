@@ -22,7 +22,7 @@ from app.auth.models import User
 from app.billing import pricing
 from app.billing.models import ModelPrice, UsageLedger
 from app.database import get_db
-from app.models_config.models import ModelProvider
+from app.models_config.models import PERSONAL_TYPE, ModelProvider, shared_pool
 
 router = APIRouter()
 
@@ -98,7 +98,7 @@ async def list_prices(
     days, every model with a manual price, and each provider's switched-on
     models. (A provider's whole catalog can be hundreds of models; the
     rest are priced the same way when they are first used.)"""
-    providers = list((await db.execute(select(ModelProvider))).scalars())
+    providers = list((await db.execute(select(ModelProvider).where(shared_pool()))).scalars())
     by_id = {p.id: p for p in providers}
     book = await pricing.load_price_book(db, fresh=True)
 
@@ -186,7 +186,7 @@ async def set_manual_price(
     cost they were recorded with. ``model_id`` ``*`` prices every model of
     the provider; a price of 0 marks the model as free."""
     provider = await db.get(ModelProvider, payload.provider_id)
-    if provider is None:
+    if provider is None or provider.type == PERSONAL_TYPE:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Provider not found")
     now = datetime.now(timezone.utc)
     values = dict(

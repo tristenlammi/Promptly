@@ -89,3 +89,36 @@ def covered(rows) -> set:  # noqa: ANN001 — PushSubscription rows
     The app's switch counts for the phone: off there, and neither is sent."""
     native = {endpoint_hash(r.endpoint) for r in rows if is_native(r.user_agent)}
     return {r.id for r in rows if r.covered_by and r.covered_by in native and not is_native(r.user_agent)}
+
+
+# Promptly for desktop (the installed Windows app). Its window can't use web
+# push (the web view refuses the permission), so it has no push service
+# address. Its row's ``endpoint`` is this prefix plus an id the app's page made
+# up; nothing is ever POSTed to it. ``dispatch.deliver`` puts what would have
+# been pushed on a short list in Redis instead (a stream: reading it takes
+# nothing away), and the app's page (open, or in the tray) collects it with
+# ``POST /api/notifications/desktop/next`` and shows it. Everything else is the same row: the same switch, preferences,
+# quiet hours and blocks.
+DESKTOP_PREFIX = "promptly-desktop:"
+_DESKTOP_ID = re.compile(r"[0-9a-f]{32}")
+#: How long something waits for the app's page to collect it. Older than
+#: this it is not news any more (the inbox still has it).
+DESKTOP_KEEP_SECONDS = 120
+#: At most this many wait at once.
+DESKTOP_KEEP = 20
+#: A desktop row nobody has collected from for this long is an app that was
+#: uninstalled or pointed at another server: dropped at the next send.
+DESKTOP_GONE_DAYS = 60
+
+
+def desktop_endpoint(device: str) -> str | None:
+    """The row address for a desktop app's id, or None if it isn't one."""
+    return DESKTOP_PREFIX + device if isinstance(device, str) and _DESKTOP_ID.fullmatch(device) else None
+
+
+def is_desktop(endpoint: str | None) -> bool:
+    return bool(endpoint) and endpoint.startswith(DESKTOP_PREFIX)
+
+
+def desktop_queue(sub_id) -> str:  # noqa: ANN001
+    return f"notify:desktop:{sub_id}"

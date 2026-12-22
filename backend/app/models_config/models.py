@@ -47,3 +47,15 @@ class ModelProvider(UUIDPKMixin, CreatedAtMixin, Base):
 
     def __repr__(self) -> str:
         return f"<ModelProvider id={self.id} name={self.name!r} type={self.type}>"
+
+
+# The models on a person's own computer (``app/computer_models``) are a row
+# here too, of this type, owned by that one person. It is NOT part of the
+# shared pool: every query that lists "the providers" for admins, defaults or
+# setup leaves these rows out with :func:`shared_pool`.
+PERSONAL_TYPE = "computer"
+
+
+def shared_pool():
+    """SQL filter: providers in the admin-managed pool (not someone's own computer)."""
+    return ModelProvider.type != PERSONAL_TYPE

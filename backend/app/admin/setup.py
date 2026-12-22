@@ -240,7 +240,7 @@ def _local_only(origins: list[str]) -> list[str]:
 async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str | None = None) -> Checklist:  # noqa: ANN001
     from app.backups.models import BackupRun
     from app.backups.offsite import status as offsite_status
-    from app.models_config.models import ModelProvider
+    from app.models_config.models import ModelProvider, shared_pool
     from app.models_config.router import list_available_models_for
     from app.photos import ml
     from app.rtc import config as rtc_config
@@ -252,7 +252,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
         row = AppSettings(id=SINGLETON_APP_SETTINGS_ID)
 
     # ---- What the database says (one after another: one session) ----
-    providers = (await db.execute(select(ModelProvider).where(ModelProvider.enabled.is_(True)))).scalars().all()
+    providers = (await db.execute(select(ModelProvider).where(ModelProvider.enabled.is_(True), shared_pool()))).scalars().all()
     models = await list_available_models_for(admin, db) if providers else []
     chat_models = [m for m in models if _chat_candidate(m.model_id, bool(m.supports_image_output))]
     people = int((await db.execute(select(func.count()).select_from(User).where(User.disabled.is_(False)))).scalar_one())

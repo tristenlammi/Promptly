@@ -179,6 +179,7 @@ from app.models_config.provider import (
 )
 from app.rate_limit import enforce_user_message_rate
 from app.models_config.provider import _model_tool_support
+from app.computer_models import service as computer_service
 from app.chat.context_usage import build_context_usage, history_chars
 from app.chat.base_prompt import PROMPTLY_BASE_PROMPT, VOICE_SYSTEM_PROMPT
 from app.search.service import (
@@ -1781,6 +1782,8 @@ async def send_message(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown provider"
         )
+    # A person's own computer is theirs alone, and only for chat messages.
+    computer_service.check_send(provider, user)
     # Single-tenant self-host: the shared provider pool is usable by any user;
     # only a disabled provider is refused.
     if not provider.enabled:
@@ -2072,6 +2075,8 @@ async def edit_and_resend_message(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown provider"
         )
+    # A person's own computer is theirs alone, and only for chat messages.
+    computer_service.check_send(provider, user)
     owner_ok = provider.user_id is None or provider.user_id == user.id
     if not owner_ok:
         owner = await db.get(User, provider.user_id)
@@ -2409,6 +2414,8 @@ async def regenerate_assistant_message(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown provider"
         )
+    # A person's own computer is theirs alone, and only for chat messages.
+    computer_service.check_send(provider, user)
     owner_ok = provider.user_id is None or provider.user_id == user.id
     if not owner_ok:
         owner = await db.get(User, provider.user_id)
@@ -2580,6 +2587,8 @@ async def continue_assistant_message(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown provider"
         )
+    # A person's own computer is theirs alone, and only for chat messages.
+    computer_service.check_send(provider, user)
     owner_ok = provider.user_id is None or provider.user_id == user.id
     if not owner_ok:
         owner = await db.get(User, provider.user_id)
@@ -2698,6 +2707,8 @@ async def enhance_prompt_endpoint(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown provider"
         )
+    # A person's own computer is theirs alone, and only for chat messages.
+    computer_service.check_send(provider, user, chat=False)
     owner_ok = provider.user_id is None or provider.user_id == user.id
     if not owner_ok:
         owner = await db.get(User, provider.user_id)
@@ -2780,6 +2791,8 @@ async def edit_artifact_endpoint(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown provider"
         )
+    # A person's own computer is theirs alone, and only for chat messages.
+    computer_service.check_send(provider, user, chat=False)
     owner_ok = provider.user_id is None or provider.user_id == user.id
     if not owner_ok:
         owner = await db.get(User, provider.user_id)
@@ -2861,7 +2874,14 @@ async def _conversation_llm(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="This conversation's provider is unavailable.",
         )
-    return provider, conv.model_id
+    # Side jobs never go to a person's own computer: the server's default
+    # model does them, or they are refused in plain words.
+    if provider.type != computer_service.TYPE:
+        return provider, conv.model_id
+    owner = await db.get(User, conv.user_id)
+    provider, model_id = await computer_service.helper_model(db, owner, provider, conv.model_id)
+    computer_service.check_send(provider, owner, chat=False)
+    return provider, model_id
 
 
 @router.post(
@@ -4723,6 +4743,20 @@ async def _stream_generator(
                     provider = _voice_provider
                     ctx["model_id"] = _voice_defaults.voice_model_id
 
+        # The models on a person's own computer answer that person's message
+        # and nothing else. A row that is not theirs is refused here (and again
+        # where the turn is run), and the small jobs around the turn (title,
+        # memory, search query, mentions) use ``helper_provider``.
+        try:
+            computer_service.check_send(provider, user)
+        except HTTPException as refused:
+            yield _sse({"error": str(refused.detail)})
+            yield _sse({"done": True})
+            return
+        helper_provider, helper_model_id = await computer_service.helper_model(
+            db, user, provider, ctx["model_id"]
+        )
+
         # Build message history from DB. Phase 2.6 — follow the lineage
         # from the triggering user message back to the root rather than
         # taking every row in ``created_at`` order. Now that regenerate /
@@ -5841,8 +5875,8 @@ async def _stream_generator(
             )
             forced_query = await distill_query(
                 last_user,
-                llm_provider=provider,
-                llm_model_id=ctx["model_id"],
+                llm_provider=helper_provider,
+                llm_model_id=helper_model_id,
             )
             if forced_query.strip():
                 forced_call_id = f"forced_search_{uuid.uuid4().hex[:8]}"
@@ -6099,8 +6133,8 @@ async def _stream_generator(
                     mentions_found,
                     caller=user,
                     exclude_conversation_id=conv.id,
-                    llm_provider=provider,
-                    llm_model_id=ctx["model_id"],
+                    llm_provider=helper_provider,
+                    llm_model_id=helper_model_id,
                     db=db,
                 )
                 ref_block = build_reference_system_block(refs)
@@ -6593,6 +6627,7 @@ async def _stream_generator(
                     # there's a window during deploy where pre-update
                     # contexts could still be consumed) parse cleanly.
                     reasoning_effort=ctx.get("reasoning_effort"),
+                    person_turn=user.id,
                 ):
                     # Note: we used to bail on ``request.is_disconnected``
                     # here, which meant closing the tab dropped the reply
@@ -6866,6 +6901,13 @@ async def _stream_generator(
             ):
                 yield chunk
             return
+        finally:
+            # An answer on the person's own computer may still be waiting
+            # for a tool of this turn (Stop, an error, the last hop).
+            if provider.type == "computer":
+                from app.computer_models.core import let_go
+
+                await let_go(user.id, running_history)
 
         stream_end = time.monotonic()
         ttft_ms = (
@@ -7005,6 +7047,7 @@ async def _stream_generator(
                     source="chat_retry",
                     bill_to=user.id,
                     reasoning_effort=ctx.get("reasoning_effort"),
+                    person_turn=user.id,
                 ):
                     if isinstance(ev, TextDelta):
                         if first_token_at is None:
@@ -7334,8 +7377,8 @@ async def _stream_generator(
                         # repeating it — capture only from the user's own words.
                         assistant_text="" if turn_state.get("untrusted") else full,
                         source_conversation_id=conv.id,
-                        provider=provider,
-                        model_id=ctx["model_id"],
+                        provider=helper_provider,
+                        model_id=helper_model_id,
                         workspace_id=conv.workspace_id,
                     )
                 # Removals are shown with an Undo of their own.
@@ -7407,8 +7450,8 @@ async def _stream_generator(
                     new_title = await generate_conversation_title(
                         user_message=first_user_message,
                         assistant_message=full,
-                        llm_provider=provider,
-                        llm_model_id=ctx["model_id"],
+                        llm_provider=helper_provider,
+                        llm_model_id=helper_model_id,
                     )
             except Exception:  # pragma: no cover
                 logger.exception("Titler crashed; keeping provisional title")
@@ -7432,8 +7475,8 @@ async def _stream_generator(
                     new_title = await generate_conversation_title(
                         user_message=transcript or first_user_message,
                         assistant_message=full,
-                        llm_provider=provider,
-                        llm_model_id=ctx["model_id"],
+                        llm_provider=helper_provider,
+                        llm_model_id=helper_model_id,
                         # A failed refine keeps the title it has.
                         fallback=False,
                     )

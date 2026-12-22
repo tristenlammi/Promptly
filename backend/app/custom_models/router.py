@@ -122,7 +122,7 @@ async def _validate_base_model(
     no longer exists).
     """
     provider = await db.get(ModelProvider, base_provider_id)
-    if provider is None or not provider.enabled:
+    if provider is None or not provider.enabled or provider.type == "computer":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="base_provider_id does not refer to an enabled provider",
