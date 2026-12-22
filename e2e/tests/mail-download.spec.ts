@@ -32,9 +32,10 @@ test("a download spins, ticks and says it's in Downloads; a failed one says so",
   await page.goto("/mail");
   await page.getByRole("button", { name: /Payslip/ }).first().click();
   const button = page.locator("article").getByRole("button", { name: /^Download(ing|ed)? payslip\.txt$/ });
-  const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  const downloading = page.waitForEvent("download");
+  await button.click();
   await expect(button).toHaveAttribute("data-state", "busy");
-  expect(download.suggestedFilename()).toBe("payslip.txt");
+  expect((await downloading).suggestedFilename()).toBe("payslip.txt");
   await expect(button).toHaveAttribute("data-state", "done");
   await expect(page.getByText("Downloaded payslip.txt. It's in your Downloads folder.")).toBeVisible();
 
@@ -58,6 +59,9 @@ test("in a short window the pages and chats scroll together", async ({ alice: pa
   expect(box.tall).toBe(true);
   // The whole space between the search box and the footer scrolls, not a strip.
   expect(box.height).toBeGreaterThan(200);
+  // Scrolled down, the pages go up out of sight with everything else.
+  const today = scroll.getByRole("link", { name: "Today" });
+  await expect(today).toBeInViewport();
   await scroll.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await expect(page.getByRole("button", { name: "New folder" }).first()).toBeInViewport();
+  await expect(today).not.toBeInViewport();
 });

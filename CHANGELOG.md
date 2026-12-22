@@ -21,6 +21,15 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-22
+
+### Added
+- Mail: replies are written in the conversation, in a light box beside the newest email, instead of a floating window. "Open in its own window" on the box pops it out. Open another email and a half-written reply waits along the bottom, attachments included; come back and it's in the conversation again. "Where replies open" in Mail settings brings the floating window back for good. Phones are unchanged.
+- Mail: "Newest email in a conversation" in Mail settings: at the top (as now) or at the bottom. The reply box goes with it, and with the newest at the bottom a conversation opens there.
+
+### Changed
+- Mail: conversations are laid out flat, one email after another with a line between, instead of in boxes. Each open email shows the sender's address and has its own Reply, Reply all and Forward beside the time, and your own emails show your Promptly picture.
+
 ## [0.60.0] - 2026-12-22
 
 ### Added

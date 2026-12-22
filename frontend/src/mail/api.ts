@@ -188,6 +188,10 @@ export interface MailSettings {
   layout: MailLayout;
   /** How long a sent email is held back so it can be undone. */
   undo_seconds: number;
+  /** Where a reply is written: in the conversation, next to the newest email, or in a window of its own. */
+  reply_in?: "window" | "inline";
+  /** Which end of a conversation the newest email is at. */
+  newest?: "top" | "bottom";
 }
 
 export interface ThreadQuery {
@@ -366,6 +370,12 @@ export const mailApi = {
   },
   async setLayout(layout: MailLayout) {
     return (await apiClient.put<MailSettings>("/mail/settings/layout", { layout })).data;
+  },
+  async setReplyIn(reply_in: "window" | "inline") {
+    return (await apiClient.put<MailSettings>("/mail/settings/reply", { reply_in })).data;
+  },
+  async setNewest(newest: "top" | "bottom") {
+    return (await apiClient.put<MailSettings>("/mail/settings/newest", { newest })).data;
   },
   async setUndo(seconds: number) {
     return (await apiClient.put<MailSettings>("/mail/settings/undo", { seconds })).data;

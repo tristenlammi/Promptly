@@ -66,11 +66,10 @@ test("newest first, quoted text folded away, answers above the email", async ({ 
   await cards.nth(1).getByTestId("mail-quoted-toggle").click();
   await expect(body).toContainText("Opening question about the drain pipe.");
 
-  // Its Reply is above what it says. The newest one's is the row under the subject.
+  // Its Reply is above what it says, beside its time.
   const reply = await cards.nth(1).getByRole("button", { name: "Reply", exact: true }).boundingBox();
   const frame = await cards.nth(1).locator('iframe[title="Email"]').boundingBox();
   expect(reply!.y).toBeLessThan(frame!.y);
-  await expect(cards.nth(0).getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
 
   // The oldest has nothing quoted, so no "…".
   await cards.nth(2).getByRole("button", { name: /Me/ }).first().click();

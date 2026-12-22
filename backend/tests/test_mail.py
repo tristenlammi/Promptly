@@ -590,10 +590,10 @@ async def test_the_layout_is_yours_and_follows_you(client, db):
     u, other = await mk_user(db, "wide"), await mk_user(db, "narrow")
     assert (await client.get("/api/mail/settings", headers=H(u))).json()["layout"] == "split"
     r = await client.put("/api/mail/settings/layout", json={"layout": "full"}, headers=H(u))
-    assert r.status_code == 200 and r.json() == {"sorting": None, "layout": "full", "undo_seconds": 10}
+    assert r.status_code == 200 and r.json() == {"sorting": None, "layout": "full", "undo_seconds": 10, "reply_in": "inline", "newest": "top"}
     assert (await client.get("/api/mail/settings", headers=H(u))).json()["layout"] == "full"
     assert (await client.get("/api/mail/settings", headers=H(other))).json()["layout"] == "split"
     assert (await client.put("/api/mail/settings/layout", json={"layout": "tiny"}, headers=H(u))).status_code == 422
     assert (await client.put("/api/mail/settings/layout", json={"layout": "full"})).status_code == 401
     # Turning AI sorting off doesn't touch it.
-    assert (await client.put("/api/mail/settings", json={}, headers=H(u))).json() == {"sorting": None, "layout": "full", "undo_seconds": 10}
+    assert (await client.put("/api/mail/settings", json={}, headers=H(u))).json() == {"sorting": None, "layout": "full", "undo_seconds": 10, "reply_in": "inline", "newest": "top"}

@@ -608,6 +608,14 @@ async def test_an_email_not_gone_yet_shows_with_your_own_undo_time(client, db): 
     assert (await client.put("/api/mail/settings/undo", json={"seconds": 7}, headers=H(u))).status_code == 422
     assert (await client.put("/api/mail/settings/undo", json={"seconds": 30}, headers=H(u))).json()["undo_seconds"] == 30
     assert (await client.get("/api/mail/settings", headers=H(other))).json()["undo_seconds"] == 10
+    # Where replies are written is yours alone too.
+    assert (await client.put("/api/mail/settings/reply", json={"reply_in": "sideways"}, headers=H(u))).status_code == 422
+    assert (await client.put("/api/mail/settings/reply", json={"reply_in": "window"}, headers=H(u))).json()["reply_in"] == "window"
+    # And so is which end of a conversation the newest email is at.
+    assert (await client.put("/api/mail/settings/newest", json={"newest": "middle"}, headers=H(u))).status_code == 422
+    assert (await client.put("/api/mail/settings/newest", json={"newest": "bottom"}, headers=H(u))).json()["newest"] == "bottom"
+    theirs = (await client.get("/api/mail/settings", headers=H(other))).json()
+    assert (theirs["reply_in"], theirs["newest"]) == ("inline", "top")
     sent = await client.post("/api/mail/send", json={"account_id": str(account.id), "to": ["a@example.com"], "subject": "Hello there", "text": "x"}, headers=H(u))
     assert sent.json()["undo_seconds"] == 30
     shown = (await client.get("/api/mail/overview", headers=H(u))).json()["outgoing"]

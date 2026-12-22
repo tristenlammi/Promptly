@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@
 import {
   AlarmClock, Archive, ArrowLeft, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronDown, ChevronUp, Forward, Inbox, ListFilter, Loader2, Mail, MailOpen, Paperclip, Pen, Plus, Reply, ReplyAll, Search, Send, Settings, Share2, Sparkles, Star, Tag, Trash2, UserPlus, X, type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
 import { ShareWaysSheet } from "@/components/share/ShareWaysSheet";
@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/shared/Skeleton";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { useAuthStore } from "@/store/authStore";
 import { PromptlyMenuButton } from "@/components/layout/PromptlyNavDrawer";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Sheet as SharedSheet } from "@/items/ui";
@@ -28,7 +29,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { mailApi, personName, shortWhen, type ListFile, type Person, type InviteAnswer, type KnownPerson, type MailAccount, type MailInvite, type Conversation, type MailLabel, type Message, type OutgoingSend, type ThreadAction, type ThreadRow } from "./api";
 import { AccountPicker, AccountSheet, MailboxSheet } from "./AccountSheet";
 import { AliasNotes, replyAlias, sendAsNote, useThreadAliases } from "./Aliases";
-import { asParagraphs, Composer, draftId, type Draft } from "./Composer";
+import { asParagraphs, Composer, draftId, loadDraft, type Draft } from "./Composer";
 import { AttachmentViewer, DownloadButton, SaveToFiles, useSavedAttachments } from "./AttachmentViewer";
 import { readComposeLink } from "./composeLink";
 import { FileChips, ListFileViewer } from "./FileChips";
@@ -112,9 +113,11 @@ type People = Record<string, KnownPerson>;
 const idOf = (row: Open) => `${row.account_id}/${row.key}`;
 const conversations = (n: number) => `${n} conversation${n === 1 ? "" : "s"}`;
 
-/** The contact's own picture when you know them, otherwise their initial. */
-function Avatar({ person, people, size = 36 }: { person: Person; people: People; size?: number }) {
+/** The contact's own picture when you know them, otherwise their initial. Yours is your Promptly picture. */
+function Avatar({ person, people, own = false, size = 36 }: { person: Person; people: People; own?: boolean; size?: number }) {
   const known = people[person.addr.toLowerCase()];
+  const user = useAuthStore((s) => s.user);
+  if (own && user?.avatar_url) return <UserAvatar name={personName(person)} avatarUrl={user.avatar_url} color="#D97757" size={size} className="shrink-0" />;
   return <UserAvatar name={known?.name || personName(person)} avatarUrl={known?.photo ?? undefined} color="#D97757" size={size} className="shrink-0" />;
 }
 
@@ -206,6 +209,42 @@ export function MailApp() {
     setDrafts((v) => v.filter((x) => x.id !== id));
     setActiveDraft((a) => (a === id ? null : a));
   }, []);
+  // A reply is written in the conversation it answers, next to the newest email, unless you
+  // chose its own window in Mail settings. Phones keep the sheet over the email.
+  const inlineReplies = !isMobile && mailSettings?.reply_in !== "window";
+  // The ones you've taken out of their conversation, into a window.
+  const [popped, setPopped] = useState<ReadonlySet<string>>(new Set());
+  const openKey = open?.key;
+  const inPlace = (d: { id: string; draft: Draft }) => inlineReplies && !!openKey && !popped.has(d.id) && d.draft.thread_key === openKey && Boolean(d.draft.reply_to || d.draft.forward_of);
+  // The draft the dock has open. One written in the conversation isn't the dock's.
+  const dockActive = drafts.some((d) => d.id === activeDraft && !inPlace(d)) ? activeDraft : null;
+  // A draft changes place when you open another email, or come back to the one it answers.
+  // The box it was in saves its words as it goes: carry them over. Nothing written, and
+  // you've left the conversation: there's nothing to keep along the bottom.
+  const placed = useRef(new Map<string, boolean>());
+  // Attachments aren't saved with the words, so the box hands them over as it goes.
+  const carried = useRef(new Map<string, Partial<Draft>>());
+  useEffect(() => {
+    const next = new Map(drafts.map((d) => [d.id, inPlace(d)]));
+    const moved = drafts.filter((d) => placed.current.has(d.id) && placed.current.get(d.id) !== next.get(d.id));
+    placed.current = next;
+    for (const d of moved) {
+      const kept = carried.current.get(d.id) ?? {};
+      carried.current.delete(d.id);
+      const saved = loadDraft(d.draft);
+      const written = popped.has(d.id) || Object.keys(saved).length > 0 || (kept.files?.length ?? 0) + (kept.fromFiles?.length ?? 0) > 0;
+      const leftBehind = !next.get(d.id);
+      if (leftBehind && !written) { closeDraft(d.id); continue; }
+      if (written) {
+        draftCount.current += 1;
+        const n = draftCount.current;
+        setDrafts((v) => v.map((x) => (x.id === d.id ? { ...x, n, draft: { ...x.draft, ...saved, ...kept } } : x)));
+      }
+      if (leftBehind) setActiveDraft((a) => (popped.has(d.id) ? d.id : a === d.id ? null : a));
+    }
+    // Sent, closed or thrown away: the next reply to that email starts in its conversation.
+    if ([...popped].some((id) => !next.has(id))) setPopped((v) => new Set([...v].filter((id) => next.has(id))));
+  }, [drafts, openKey, inlineReplies, popped, closeDraft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Arrived from a notification, Today, Ctrl+K or a task, maybe with a draft from Chat.
   // Where the effect below has sent the address and it hasn't arrived yet. Those arrivals
@@ -677,7 +716,7 @@ export function MailApp() {
         return;
       }
       // Esc puts away what you're writing first. It's kept, along the bottom.
-      if (e.key === "Escape" && activeDraft) {
+      if (e.key === "Escape" && dockActive) {
         setActiveDraft(null);
         return;
       }
@@ -710,7 +749,7 @@ export function MailApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, rows, accounts, newMessage, write, activeDraft, moveAway, sendAway, picked, pickedRows, view.role, view.label, step]);
+  }, [open, rows, accounts, newMessage, write, dockActive, moveAway, sendAway, picked, pickedRows, view.role, view.label, step]);
 
   if (isLoading || (settingsLoading && !isMobile)) return <div className="flex h-full items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-[var(--text-muted)]" /></div>;
 
@@ -1075,6 +1114,11 @@ export function MailApp() {
       onAct={(action) => void act(open, action)}
       onMove={(action, label) => moveAway(open, action, label)}
       onWrite={write}
+      inlineReplies={inlineReplies}
+      newestLast={mailSettings?.newest === "bottom"}
+      writing={drafts.filter(inPlace).map((d) => (
+        <Composer key={`${d.id}:${d.n}`} inline draft={d.draft} accounts={accounts} onClose={() => closeDraft(d.id)} onMinimise={() => undefined} onExpand={() => undefined} onPopOut={() => setPopped((v) => new Set(v).add(d.id))} onCarry={(kept) => carried.current.set(d.id, kept)} onSent={sent} />
+      ))}
       markRead={() => { void qc.invalidateQueries({ queryKey: ["mail-overview"] }); void qc.invalidateQueries({ queryKey: ["mail-threads"] }); }}
     />
   ) : (
@@ -1089,19 +1133,21 @@ export function MailApp() {
 
   // What you're writing. On a computer it's docked along the bottom, above the Ask bar,
   // so the mail behind it stays in reach. On a phone the open one covers the screen.
-  const minimisedDrafts = drafts.filter((d) => d.id !== activeDraft);
-  const dock = drafts.length > 0 && (
+  const docked = drafts.filter((d) => !inPlace(d));
+  const minimisedDrafts = docked.filter((d) => d.id !== dockActive);
+  const dock = docked.length > 0 && (
     <div className={isMobile ? "contents" : "pointer-events-none absolute bottom-0 right-4 top-[6%] z-30 flex max-w-[calc(100%-2rem)] flex-row-reverse items-end gap-3"}>
-      {drafts.map((d) => (
+      {docked.map((d) => (
         <Composer
           key={`${d.id}:${d.n}`}
           draft={d.draft}
           accounts={accounts}
-          minimised={d.id !== activeDraft}
+          minimised={d.id !== dockActive}
           slot={minimisedDrafts.indexOf(d)}
           onClose={() => closeDraft(d.id)}
           onMinimise={() => setActiveDraft((a) => (a === d.id ? null : a))}
           onExpand={() => setActiveDraft(d.id)}
+          onCarry={(kept) => carried.current.set(d.id, kept)}
           onSent={sent}
         />
       ))}
@@ -1365,7 +1411,7 @@ function ThreadItem({ row, selected, picked, colour, people, labels, onOpen, onM
   );
 }
 
-function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPrefilled, onAddEvent, onRemind, onLabel, onSnooze, onUnsnooze, onBack, onAct, onMove, onWrite, markRead }: {
+function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPrefilled, onAddEvent, onRemind, onLabel, onSnooze, onUnsnooze, onBack, onAct, onMove, onWrite, inlineReplies = false, newestLast = false, writing = [], markRead }: {
   open: Open;
   showBack: boolean;
   /** Opened over the full-width list: a way back to it, and on to the next one. */
@@ -1383,6 +1429,12 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
   onAct: (a: ThreadAction) => void;
   onMove: (a: "archive" | "trash", label: string) => void;
   onWrite: (d: Draft) => void;
+  /** Replies are written here, next to the newest email, not in the dock. */
+  inlineReplies?: boolean;
+  /** The newest email is at the bottom, and the reply box under it. Otherwise both are at the top. */
+  newestLast?: boolean;
+  /** The replies and forwards being written in this conversation. */
+  writing?: ReactElement[];
   markRead: () => void;
 }) {
   const { data, isLoading, isError } = useQuery({
@@ -1430,6 +1482,18 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Newest at the bottom: start there, or at the first one you haven't read.
+  const scroller = useRef<HTMLDivElement>(null);
+  const placedAt = useRef(false);
+  useEffect(() => {
+    if (!data || placedAt.current) return;
+    placedAt.current = true;
+    if (!newestLast || data.messages.length < 2) return;
+    const from = data.messages.find((m) => !m.seen && !m.outgoing) ?? data.messages.findLast((m) => !m.outgoing);
+    const box = scroller.current;
+    const at = from && box?.querySelector(`[data-message="${CSS.escape(from.id)}"]`);
+    if (box && at) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+  }, [data, newestLast]);
   const [showAll, setShowAll] = useState(false);
   const [offerClosed, setOfferClosed] = useState(false);
   const [shareWays, setShareWays] = useState(false);
@@ -1525,6 +1589,22 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
   const middle = settled.slice(1, -1);
   const tucked = !showAll && middle.length >= 2 && middle.every((m) => m.seen);
   const shown = tucked ? [settled[0], last, ...data.messages.filter((m) => m.outgoing)] : data.messages;
+  const earlier = (
+    <button type="button" onClick={() => setShowAll(true)} className="flex min-h-10 w-full items-center gap-3 px-1 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
+      <span className="flex w-9 shrink-0 justify-center"><ChevronDown className="h-3.5 w-3.5" /></span>Show {middle.length} earlier messages
+    </button>
+  );
+  const myAddress = isMine(last.from.addr) ? last.from : [...last.to, ...last.cc].find((p) => isMine(p.addr)) ?? { name: "", addr: mine[0] ?? "" };
+  // The reply box, or a line to start one from: beside your picture, next to the newest email.
+  const answering = inlineReplies && (writing.length > 0 ? writing : [
+    <button key="start" type="button" data-testid="mail-reply-here" onClick={() => reply(last, false)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-sm text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text)]">
+      <Reply className="h-4 w-4 shrink-0" /><span className="min-w-0 truncate">Reply to {personName(isMine(last.from.addr) && last.to[0] ? last.to[0] : last.from)}</span>
+    </button>,
+  ]).map((box, i) => (
+    <div key={(box as ReactElement).key ?? i} className="flex items-start gap-3 px-1">
+      <span className="mt-1 shrink-0"><Avatar person={myAddress} people={people} own /></span>{box}
+    </div>
+  ));
   const action = "inline-flex h-10 shrink-0 items-center gap-1.5 md:h-8 whitespace-nowrap rounded-lg border border-[var(--border)] px-2.5 text-xs text-[var(--text)] transition-colors hover:border-[var(--accent)]";
   // In the wide panel the words keep to a comfortable width, in the middle.
   const column = panel ? "px-[max(1rem,calc((100%-60rem)/2))]" : "px-4";
@@ -1565,7 +1645,7 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
           onOther={() => void share()}
         />
       </div>
-      <div className={`promptly-scroll min-h-0 flex-1 space-y-3 overflow-y-auto py-4 ${column}`}>
+      <div ref={scroller} className={`promptly-scroll min-h-0 flex-1 space-y-3 overflow-y-auto py-4 ${column}`}>
         {showBack && <h2 className="line-clamp-3 text-lg font-semibold leading-snug text-[var(--text)]">{data.subject || "(No subject)"}</h2>}
         {data.suggest && !offerClosed && (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)]">
@@ -1590,25 +1670,25 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
         )}
         <AliasNotes info={aliasInfo} accountId={open.account_id} threadKey={open.key} />
         {data.labels.length > 0 && <div className="flex flex-wrap gap-1.5">{labels.filter((l) => data.labels.includes(l.id)).map((l) => <LabelPill key={l.id} label={l} />)}</div>}
-        {/* Newest first: what just arrived is what you came to read. */}
-        {[...shown].reverse().map((m) => (
-          <div key={m.id} className="space-y-3">
-            {tucked && m === settled[0] && (
-              <button type="button" onClick={() => setShowAll(true)} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border)] px-3 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
-                <ChevronDown className="h-3.5 w-3.5" />Show {middle.length} earlier messages
-              </button>
-            )}
-            <MessageCard
-              message={m}
-              people={people}
-              startOpen={m === last || !m.seen || !!m.outgoing}
-              // The newest one's answers are the row above it, under the subject.
-              onReply={m === last || m.outgoing ? undefined : (all) => reply(m, all)}
-              onForward={m === last || m.outgoing ? undefined : () => forward(m)}
-              replyAll={whoTo(m).rest.length > 0}
-            />
-          </div>
-        ))}
+        {!newestLast && answering}
+        <div className="divide-y divide-[var(--border)]">
+          {(newestLast ? shown : [...shown].reverse()).map((m) => (
+            <div key={m.id} data-message={m.id}>
+              {tucked && !newestLast && m === settled[0] && <div className="border-b border-[var(--border)]">{earlier}</div>}
+              <MessageCard
+                message={m}
+                people={people}
+                own={isMine(m.from.addr)}
+                startOpen={m === last || !m.seen || !!m.outgoing}
+                onReply={m.outgoing ? undefined : (all) => reply(m, all)}
+                onForward={m.outgoing ? undefined : () => forward(m)}
+                replyAll={whoTo(m).rest.length > 0}
+              />
+              {tucked && newestLast && m === settled[0] && <div className="border-t border-[var(--border)]">{earlier}</div>}
+            </div>
+          ))}
+        </div>
+        {newestLast && answering}
       </div>
     </>
   );
@@ -1722,45 +1802,48 @@ function NotSent({ outboxId, error }: { outboxId: string; error: string }) {
   );
 }
 
-function MessageCard({ message, people, startOpen, onReply, onForward, replyAll }: { message: Message; people: People; startOpen: boolean; onReply?: (all: boolean) => void; onForward?: () => void; replyAll?: boolean }) {
+/** One email in a conversation: a line when it's closed, the whole of it when it's open.
+ *  Flat on the page, its words lined up under the name. */
+function MessageCard({ message, people, own, startOpen, onReply, onForward, replyAll }: { message: Message; people: People; own: boolean; startOpen: boolean; onReply?: (all: boolean) => void; onForward?: () => void; replyAll?: boolean }) {
   const [open, setOpen] = useState(startOpen);
   const [dated, setDated] = useState(false);
   const fullDate = new Date(message.at).toLocaleString([], { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
-  const small = "inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] md:h-8";
+  const small = "flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] md:h-8 md:w-8";
   const [viewing, setViewing] = useState<number | null>(null);
   const files = useSavedAttachments(message.id);
   const outgoing = message.outgoing;
   const failed = outgoing?.status === "failed";
+  const name = shownName(message.from, people);
   return (
-    <article className={`rounded-2xl border bg-[var(--surface)] ${failed ? "border-[var(--danger)]/50" : "border-[var(--border)]"}`}>
-      <div className="flex items-stretch">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 rounded-l-2xl py-3 pl-3 text-left">
-          <Avatar person={message.from} people={people} />
+    <article className={failed ? "rounded-lg bg-[var(--danger)]/5" : ""}>
+      <div className="flex items-center">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-3 text-left">
+          <Avatar person={message.from} people={people} own={own} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium text-[var(--text)]">{shownName(message.from, people)}</span>
-            <span className="block truncate text-xs text-[var(--text-muted)]">{open ? `to ${message.to.map(personName).join(", ") || "you"}` : message.text.slice(0, 120)}</span>
+            <span className="block truncate text-sm font-semibold text-[var(--text)]">{name}{open && name !== message.from.addr && <span className="ml-1.5 hidden text-xs font-normal text-[var(--text-muted)] md:inline">&lt;{message.from.addr}&gt;</span>}</span>
+            <span className="block truncate text-xs text-[var(--text-muted)]">{open ? `to ${message.to.map(personName).join(", ") || "you"}` : message.text.slice(0, 160)}</span>
           </span>
         </button>
         {/* The short time is enough at a glance. Tap it for the whole date. */}
         {outgoing ? (
-          <span role="status" className={`inline-flex shrink-0 items-center gap-1 pl-2 pr-3 text-xs ${failed ? "font-medium text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>
+          <span role="status" className={`inline-flex shrink-0 items-center gap-1 pl-2 pr-1 text-xs ${failed ? "font-medium text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>
             {!failed && <Loader2 className="h-3 w-3 animate-spin" />}{failed ? "Not sent" : "Sending…"}
           </span>
         ) : (
-          <button type="button" onClick={() => setDated((v) => !v)} aria-expanded={dated} aria-label={`Sent ${fullDate}`} title={fullDate} className="flex min-w-10 shrink-0 items-center justify-end rounded-r-2xl pl-2 pr-3 text-xs text-[var(--text-muted)] hover:text-[var(--text)]">{shortWhen(message.at)}</button>
+          <button type="button" onClick={() => setDated((v) => !v)} aria-expanded={dated} aria-label={`Sent ${fullDate}`} title={fullDate} className="flex h-10 min-w-10 shrink-0 items-center justify-end px-2 text-xs text-[var(--text-muted)] hover:text-[var(--text)]">{shortWhen(message.at)}</button>
+        )}
+        {open && onReply && (
+          <>
+            <button type="button" onClick={() => onReply(false)} aria-label="Reply" title="Reply to this email" className={small}><Reply className="h-4 w-4" /></button>
+            {replyAll && <button type="button" onClick={() => onReply(true)} aria-label="Reply all" title="Reply to everyone on this email" className={small}><ReplyAll className="h-4 w-4" /></button>}
+            {onForward && <button type="button" onClick={onForward} aria-label="Forward" title="Forward this email" className={small}><Forward className="h-4 w-4" /></button>}
+          </>
         )}
       </div>
       {failed && outgoing && <NotSent outboxId={outgoing.id} error={outgoing.error} />}
-      {dated && <p className="px-3 pb-2 text-xs text-[var(--text-muted)]">Sent {fullDate}</p>}
+      {dated && <p className="px-1 pb-2 text-xs text-[var(--text-muted)] md:pl-[3.25rem]">Sent {fullDate}</p>}
       {open && (
-        <div className="px-3 pb-3">
-          {onReply && (
-            <div className="-ml-1.5 -mt-1 mb-2 flex flex-wrap gap-1">
-              <button type="button" onClick={() => onReply(false)} className={small}><Reply className="h-3.5 w-3.5" />Reply</button>
-              {replyAll && <button type="button" onClick={() => onReply(true)} className={small}><ReplyAll className="h-3.5 w-3.5" />Reply all</button>}
-              {onForward && <button type="button" onClick={onForward} className={small}><Forward className="h-3.5 w-3.5" />Forward</button>}
-            </div>
-          )}
+        <div className="px-1 pb-5 md:pl-[3.25rem]">
           {message.invite && <InviteCard message={message} />}
           <MessageBody html={message.html} text={message.text} subject={message.subject} remoteImages={message.remote_images} clipped={message.html_clipped} />
           {message.attachments.length > 0 && (

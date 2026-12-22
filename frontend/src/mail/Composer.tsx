@@ -1,8 +1,8 @@
 import Link from "@tiptap/extension-link";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Bold, FolderOpen, Italic, Link as LinkIcon, List, ListOrdered, Loader2, Minus, Paperclip, Send, Sparkles, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Bold, FolderOpen, Italic, Link as LinkIcon, List, ListOrdered, Loader2, Minus, Paperclip, PictureInPicture2, Reply, Forward, Send, Sparkles, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { filesApi } from "@/api/files";
 import { MyFilesPicker } from "@/components/admin/MyFilesPicker";
@@ -33,6 +33,8 @@ export interface Draft {
   // A reply to mail sent to one of your aliases goes out from that alias.
   from_alias?: string;
   from_alias_note?: string;
+  /** The address you'd picked to send from, when the draft moves between the conversation and the dock. */
+  from_choice?: string;
 }
 
 /** Which draft this is: one per email you're answering, and one new message. */
@@ -54,7 +56,7 @@ function sizeWords(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function loadDraft(d: Draft): Partial<Draft> {
+export function loadDraft(d: Draft): Partial<Draft> {
   try {
     return JSON.parse(localStorage.getItem(draftKey(d)) ?? "{}") as Partial<Draft>;
   } catch {
@@ -84,7 +86,7 @@ export function asParagraphs(text: string): string {
 }
 
 /** An address box that suggests people you've emailed before. */
-function PeopleInput({ label, value, onChange, autoFocus }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+function PeopleInput({ label, icon, value, onChange, autoFocus }: { label: string; icon?: ReactNode; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   const [found, setFound] = useState<Person[]>([]);
   const [focused, setFocused] = useState(false);
   const typing = value.split(/[,;\s]+/).pop() ?? "";
@@ -103,7 +105,7 @@ function PeopleInput({ label, value, onChange, autoFocus }: { label: string; val
   return (
     <div className="relative">
       <label className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <span className="w-8 shrink-0">{label}</span>
+        <span className={icon ? "shrink-0" : "w-8 shrink-0"}>{icon ?? label}</span>
         <input autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 150)} onKeyDown={(e) => { if (e.key === "Escape" && found.length > 0) { e.stopPropagation(); setFound([]); } }} aria-label={label} autoComplete="off" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-[var(--text)] outline-none" />
       </label>
       {found.length > 0 && (
@@ -167,15 +169,21 @@ function Toolbar({ editor }: { editor: Editor }) {
 }
 
 /** One draft in the dock: open to write in, or minimised to a bar you can come back to. */
-export function Composer({ draft, accounts, minimised = false, slot = 0, onClose, onMinimise, onExpand, onSent }: {
+export function Composer({ draft, accounts, minimised = false, inline = false, slot = 0, onClose, onMinimise, onExpand, onPopOut, onCarry, onSent }: {
   draft: Draft;
   accounts: { id: string; email: string; signature: string }[];
   minimised?: boolean;
+  /** Written in the conversation, next to the newest email, instead of in the dock. */
+  inline?: boolean;
   /** Where it sits among the minimised ones, on a phone. */
   slot?: number;
   onClose: () => void;
   onMinimise: () => void;
   onExpand: () => void;
+  /** Out of the conversation, into a window of its own. */
+  onPopOut?: () => void;
+  /** Told what storage doesn't keep, as this box goes away: it may be about to move. */
+  onCarry?: (kept: Partial<Draft>) => void;
   onSent: (sendId: string, seconds: number, snapshot: Draft) => void;
 }) {
   const isMobile = useIsMobile();
@@ -189,7 +197,7 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
   const [subject, setSubject] = useState(saved.subject ?? draft.subject);
   const [files, setFiles] = useState<OutgoingFile[]>(draft.files ?? []);
   const [fromFiles, setFromFiles] = useState(draft.fromFiles ?? []);
-  const [fromAlias, setFromAlias] = useState(draft.from_alias ?? "");
+  const [fromAlias, setFromAlias] = useState(draft.from_choice ?? draft.from_alias ?? "");
   const [choosing, setChoosing] = useState(false);
   const [sending, setSending] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -218,6 +226,22 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
     const t = window.setInterval(keep, 3000);
     return () => window.clearInterval(t);
   });
+  // Leaving the conversation takes the box away with it: keep the words first.
+  // Not after Send or Discard, which mean there's nothing to keep.
+  const finished = useRef(false);
+  const keepNow = useRef(keep);
+  keepNow.current = () => {
+    onCarry?.({ files, fromFiles, from_choice: fromAlias });
+    keep();
+  };
+  useEffect(() => () => {
+    if (finished.current) return;
+    try { keepNow.current(); } catch { /* the editor has already gone */ }
+  }, []);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (inline) box.current?.scrollIntoView({ block: "nearest" });
+  }, [inline]);
 
   // Back from the dock: carry on where the cursor was.
   const wasMinimised = useRef(minimised);
@@ -274,6 +298,7 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
         reply_to_message: draft.reply_to, forward_of: draft.forward_of, files, file_ids: fromFiles.map((f) => f.id), from_alias: fromAlias || undefined,
       });
       saveDraft(draft, null);
+      finished.current = true;
       onSent(sent.id, sent.undo_seconds, { ...draft, account_id: account, to, cc, bcc, subject, html, files, fromFiles });
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't send that. Check the addresses."));
@@ -287,25 +312,34 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
   const putAway = () => {
     if (blank()) {
       saveDraft(draft, null);
+      finished.current = true;
       onClose();
     } else {
       keep();
-      onMinimise();
+      // In the conversation there's nowhere to put it: Esc just leaves the box.
+      if (inline) (document.activeElement as HTMLElement | null)?.blur();
+      else onMinimise();
     }
   };
   const headButton = "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] md:h-8 md:w-8";
-  const shape = minimised
+  const shape = inline
+    ? "relative flex min-w-0 flex-1 flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-md"
+    : minimised
     ? (isMobile
       ? "absolute left-3 z-20 flex max-w-[65%] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] shadow-lg"
       : "pointer-events-auto flex w-64 shrink-0 items-center rounded-t-xl border border-b-0 border-[var(--border)] bg-[var(--surface)] shadow-lg")
     : (isMobile
       ? "absolute inset-x-0 bottom-0 z-30 flex max-h-[92%] flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
       : "pointer-events-auto relative flex max-h-full w-[560px] min-w-0 shrink flex-col rounded-t-2xl border border-b-0 border-[var(--border)] bg-[var(--surface)] shadow-2xl");
+  const discard = <button type="button" onClick={() => { saveDraft(draft, null); finished.current = true; onClose(); }} aria-label="Discard" title="Discard" className={headButton}><Trash2 className="h-4 w-4" /></button>;
+  const sendButton = <button type="button" onClick={() => void send()} disabled={sending} title="Send (Ctrl+Enter)" className={`inline-flex h-10 shrink-0 items-center gap-2 bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 md:h-9 ${inline ? "mr-2 rounded-full px-5" : "rounded-xl"}`}><Send className="h-4 w-4" />Send</button>;
   return (
     <div
+      ref={box}
       role="group"
       aria-label={title}
       data-mail-composer
+      data-inline={inline || undefined}
       style={minimised && isMobile ? { bottom: `calc(7.5rem + ${slot * 3.25}rem)` } : undefined}
       onKeyDown={(e) => {
         if (minimised) return;
@@ -337,11 +371,11 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
           </button>
           <button type="button" onClick={() => { keep(); onClose(); }} aria-label={`Close ${subject.trim() || title} and keep it`} title="Close. It'll be here when you come back" className="mr-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] md:h-8 md:w-8 md:rounded-lg"><X className="h-4 w-4" /></button>
         </>
-      ) : (
+      ) : !inline && (
         <div className="flex shrink-0 items-center justify-between pl-4 pr-2 pt-2">
           <h2 className="min-w-0 truncate text-sm font-semibold text-[var(--text)]">{title}</h2>
           <div className="flex shrink-0 items-center gap-0.5">
-            <button type="button" onClick={() => { saveDraft(draft, null); onClose(); }} aria-label="Discard" title="Discard" className={headButton}><Trash2 className="h-4 w-4" /></button>
+            {discard}
             <button type="button" onClick={() => { keep(); onMinimise(); }} aria-label="Minimise" title="Minimise (Esc)" className={headButton}><Minus className="h-4 w-4" /></button>
             <button type="button" onClick={() => { keep(); onClose(); }} aria-label="Close and keep" title="Close. It'll be here when you come back" className={headButton}><X className="h-4 w-4" /></button>
           </div>
@@ -352,7 +386,7 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
       {over && (
         <div aria-hidden className="pointer-events-none absolute inset-1 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] text-sm font-medium text-[var(--text)]">Drop to attach</div>
       )}
-      <div className="promptly-scroll min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto px-4">
+      <div className={inline ? "px-4 pt-1.5" : "promptly-scroll min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto px-4"}>
         {draft.from_alias && (
           <div>
             <FromAliasRow alias={draft.from_alias} accountEmail={accounts.find((a) => a.id === account)?.email ?? ""} value={fromAlias} onChange={setFromAlias} />
@@ -369,12 +403,13 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
           </label>
         )}
         <div className="flex items-start">
-          <div className="min-w-0 flex-1"><PeopleInput label="To" value={to} onChange={setTo} autoFocus={!to} /></div>
+          <div className="min-w-0 flex-1"><PeopleInput label="To" icon={inline ? (draft.forward_of ? <Forward className="h-4 w-4" /> : <Reply className="h-4 w-4" />) : undefined} value={to} onChange={setTo} autoFocus={!to} /></div>
           {!showCc && <button type="button" onClick={() => setShowCc(true)} className="py-2 pl-2 text-xs text-[var(--text-muted)] hover:text-[var(--text)]">Cc Bcc</button>}
+          {inline && onPopOut && <button type="button" onClick={onPopOut} aria-label="Open in its own window" title="Open in its own window (to change the subject, or read other mail)" className={`-mr-2 ml-1 ${headButton}`}><PictureInPicture2 className="h-4 w-4" /></button>}
         </div>
         {showCc && <PeopleInput label="Cc" value={cc} onChange={setCc} />}
         {showCc && <PeopleInput label="Bcc" value={bcc} onChange={setBcc} />}
-        <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" aria-label="Subject" className="w-full bg-transparent py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />
+        {!inline && <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" aria-label="Subject" className="w-full bg-transparent py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />}
         <div>
           {asking && (
             <form className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--accent)]/10 p-2" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }} onSubmit={(e) => { e.preventDefault(); void write(); }}>
@@ -408,14 +443,15 @@ export function Composer({ draft, accounts, minimised = false, slot = 0, onClose
           )}
         </div>
       </div>
-      <div className="flex items-center gap-0.5 border-t border-[var(--border)] px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:pb-2">
+      <div className={`flex items-center gap-0.5 ${inline ? "px-3 pb-3 pt-1" : "border-t border-[var(--border)] px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:pb-2"}`}>
+        {inline && sendButton}
         {editor && <Toolbar editor={editor} />}
         <input ref={picker} type="file" multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
         <button type="button" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach files" className="flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]"><Paperclip className="h-4 w-4" /></button>
         <button type="button" onClick={() => setChoosing(true)} aria-label="Attach from Files" title="Attach from Files" className="flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]"><FolderOpen className="h-4 w-4" /></button>
         <button type="button" onClick={() => setAsking((v) => !v)} aria-label="Draft with AI" title={model ? `Draft with ${model.model_id}` : "Draft with AI"} className="flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg text-[var(--accent-text)] hover:bg-[var(--hover)]"><Sparkles className="h-4 w-4" /></button>
         <span className="flex-1" />
-        <button type="button" onClick={() => void send()} disabled={sending} title="Send (Ctrl+Enter)" className="inline-flex h-10 shrink-0 items-center md:h-9 gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"><Send className="h-4 w-4" />Send</button>
+        {inline ? discard : sendButton}
       </div>
       </div>
       <MyFilesPicker open={choosing} onClose={() => setChoosing(false)} onConfirm={(ids) => void addFromFiles(ids)} title="Attach from Files" description="They go with this email when you send it." verb="Attach" excludeIds={new Set(fromFiles.map((f) => f.id))} />

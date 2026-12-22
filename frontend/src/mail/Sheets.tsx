@@ -292,6 +292,16 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
     onSuccess: (next) => qc.setQueryData<MailSettings>(["mail-settings"], (old) => ({ ...(old ?? next), undo_seconds: next.undo_seconds })),
     onError: (e) => toast.error(apiErrorMessage(e, "Couldn't change that.")),
   });
+  const place = useMutation({
+    mutationFn: (reply_in: "window" | "inline") => mailApi.setReplyIn(reply_in),
+    onSuccess: (next) => qc.setQueryData<MailSettings>(["mail-settings"], (old) => ({ ...(old ?? next), reply_in: next.reply_in })),
+    onError: (e) => toast.error(apiErrorMessage(e, "Couldn't change that.")),
+  });
+  const order = useMutation({
+    mutationFn: (newest: "top" | "bottom") => mailApi.setNewest(newest),
+    onSuccess: (next) => qc.setQueryData<MailSettings>(["mail-settings"], (old) => ({ ...(old ?? next), newest: next.newest })),
+    onError: (e) => toast.error(apiErrorMessage(e, "Couldn't change that.")),
+  });
   const on = Boolean(data?.sorting);
   const layout = data?.layout ?? "split";
   return (
@@ -317,6 +327,28 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
           </>
         )}
       </div>
+      <hr className="border-[var(--border)]" />
+      <label className="flex items-center gap-3 px-1 text-sm text-[var(--text)]">
+        <span className="min-w-0 flex-1">
+          Newest email in a conversation
+          <span className="mt-1 block text-xs text-[var(--text-muted)]">{phone ? "Which end of a conversation the latest email is at." : "Which end of a conversation the latest email is at. The reply box goes with it."}</span>
+        </span>
+        <select value={data?.newest ?? "top"} disabled={!data || order.isPending} onChange={(e) => order.mutate(e.target.value as "top" | "bottom")} aria-label="Newest email in a conversation" className="h-10 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-sm text-[var(--text)] md:h-8">
+          <option value="top">At the top</option>
+          <option value="bottom">At the bottom</option>
+        </select>
+      </label>
+      <hr className="border-[var(--border)]" />
+      <label className="flex items-center gap-3 px-1 text-sm text-[var(--text)]">
+        <span className="min-w-0 flex-1">
+          Where replies open
+          <span className="mt-1 block text-xs text-[var(--text-muted)]">{phone ? "On a phone a reply always opens over the email. This is for bigger screens." : "In the conversation puts the reply box next to the newest email. Its own window floats at the bottom, so you can read other mail while you write."}</span>
+        </span>
+        <select value={data?.reply_in ?? "inline"} disabled={!data || place.isPending} onChange={(e) => place.mutate(e.target.value as "window" | "inline")} aria-label="Where replies open" className="h-10 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-sm text-[var(--text)] md:h-8">
+          <option value="inline">In the conversation</option>
+          <option value="window">Its own window</option>
+        </select>
+      </label>
       <hr className="border-[var(--border)]" />
       <label className="flex items-center gap-3 px-1 text-sm text-[var(--text)]">
         <span className="min-w-0 flex-1">

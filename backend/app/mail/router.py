@@ -718,7 +718,7 @@ class SortingBody(BaseModel):
 
 def _settings_out(settings: dict[str, Any] | None) -> dict[str, Any]:
     layout = (settings or {}).get("mail_layout")
-    return {"sorting": (settings or {}).get("mail_triage"), "layout": layout if layout in LAYOUTS else "split", "undo_seconds": _undo_seconds(settings)}
+    return {"sorting": (settings or {}).get("mail_triage"), "layout": layout if layout in LAYOUTS else "split", "undo_seconds": _undo_seconds(settings), "reply_in": "window" if (settings or {}).get("mail_reply_in") == "window" else "inline", "newest": "bottom" if (settings or {}).get("mail_newest") == "bottom" else "top"}
 
 
 @router.get("/settings")
@@ -764,6 +764,34 @@ async def set_undo(body: UndoBody, db: AsyncSession = Depends(get_db), user: Use
     """How long a sent email is held back, so you can change your mind."""
     settings = dict(user.settings or {})
     settings["mail_undo_seconds"] = body.seconds
+    user.settings = settings
+    await db.commit()
+    return _settings_out(settings)
+
+
+class ReplyInBody(BaseModel):
+    reply_in: Literal["window", "inline"]
+
+
+@router.put("/settings/reply")
+async def set_reply_in(body: ReplyInBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Where a reply is written: in the conversation, or in a window of its own."""
+    settings = dict(user.settings or {})
+    settings["mail_reply_in"] = body.reply_in
+    user.settings = settings
+    await db.commit()
+    return _settings_out(settings)
+
+
+class NewestBody(BaseModel):
+    newest: Literal["top", "bottom"]
+
+
+@router.put("/settings/newest")
+async def set_newest(body: NewestBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Which end of a conversation the newest email is at. The reply box goes with it."""
+    settings = dict(user.settings or {})
+    settings["mail_newest"] = body.newest
     user.settings = settings
     await db.commit()
     return _settings_out(settings)

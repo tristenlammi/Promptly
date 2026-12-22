@@ -27,7 +27,7 @@ function QuotedToggle({ shown, onToggle }: { shown: boolean; onToggle: () => voi
 
 export function MessageBody({ html, text, subject, remoteImages, clipped }: { html: string; text: string; subject?: string; remoteImages: boolean; clipped?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(120);
+  const [height, setHeight] = useState(60);
   const [pictures, setPictures] = useState<Record<string, string> | null>(null);
   const [loading, setLoading] = useState(false);
   // Street addresses in the email open a small map first. Found in the
