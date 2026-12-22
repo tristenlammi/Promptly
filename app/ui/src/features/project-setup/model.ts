@@ -145,6 +145,29 @@ export function buildRows(providers: ProviderInfo[], team: Helper[]): TeamRow[] 
   return rows;
 }
 
+/** What the two suggested helpers are for, where the agent says nothing about the model itself. */
+const FOR_MOST = "Most coding tasks";
+const FOR_HARD = "Hard problems, design and careful review";
+
+/**
+ * A team to start with, for a project that has none: an orchestrator without helpers does
+ * all the work itself. Two models of the orchestrator's own agent are ticked, an everyday one
+ * and a strong one, or its default when it has no such pair. Another agent is only ever the
+ * person's own choice: it would be given their code on another company's plan.
+ */
+export function suggestTeam(rows: TeamRow[], providers: ProviderInfo[], leader: string): TeamRow[] {
+  const mine = rows.filter((r) => r.providerId === leader && !r.trouble);
+  const named = (test: RegExp) => mine.find((r) => r.model && test.test(`${r.model} ${r.label.split(" · ").pop()}`));
+  const standard = providers.find((p) => p.id === leader)?.models.find((m) => m.is_default)?.id;
+  const most = named(/sonnet|flash|mini\b/i);
+  const hard = named(/opus/i) ?? mine.find((r) => r.model === standard);
+  const picks = new Map<string, string>();
+  if (most) picks.set(most.key, FOR_MOST);
+  if (hard && !picks.has(hard.key)) picks.set(hard.key, FOR_HARD);
+  if (picks.size === 0 && mine[0]) picks.set(mine[0].key, DEFAULT_DESCRIPTION);
+  return rows.map((r) => (picks.has(r.key) ? { ...r, checked: true, description: r.description || picks.get(r.key)! } : r));
+}
+
 /**
  * The project's helpers, from the ticked lines. A helper that was there keeps its name, its
  * instructions and whether it works in its own copy; a new one is named after its model.

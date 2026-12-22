@@ -17,7 +17,7 @@ const NONE = "__none__";
 
 const ACCESS_LINES: Record<Access, string> = {
   supervised: "Supervised: the agent asks before it runs a command or changes a file.",
-  auto_edit: "Auto-edit: the agent changes files freely and asks before it runs commands.",
+  auto_edit: "Auto-edit: the agent changes files, looks around and runs the project's check freely, and asks before other commands.",
   full_access: "Full access: the agent runs commands and changes files without asking. It can do anything you can do on this computer.",
 };
 

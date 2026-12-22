@@ -110,7 +110,7 @@ async fn an_approval_round_trip() {
         .event("thread.item", |d| d["item"]["kind"]["type"] == "approval")
         .await;
     assert_eq!(asked["item"]["status"], "in_progress");
-    assert_eq!(asked["item"]["kind"]["request"]["command"], "ls");
+    assert_eq!(asked["item"]["kind"]["request"]["command"], "make");
 
     let e = c
         .call(
@@ -495,6 +495,7 @@ async fn the_startup_sweep_puts_leftovers_to_rest() {
                 team: Vec::new(),
                 hooks: Vec::new(),
                 setup: Default::default(),
+                icon: None,
             })
             .await
             .unwrap();

@@ -8,7 +8,7 @@ import { loadUsage, useProjectsStore, useProvidersStore } from "@/stores";
 import { setupMockEngine } from "@/test/mockEngine";
 import { UsageChip } from "./UsageChip";
 import { UsageMeters } from "./UsageMeters";
-import { maxUsed } from "./usage";
+import { limitName, maxUsed, usageParts } from "./usage";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
 const HOUR = 3_600_000;
@@ -46,8 +46,8 @@ async function claudeSays(fiveHours: number, week: number) {
   const said: RateLimits = {
     provider_id: "claude",
     windows: [
-      { label: "5 hours", used_percent: fiveHours, resets_at: Date.now() + 3 * HOUR },
-      { label: "week", used_percent: week, resets_at: null },
+      { label: "5 hours", used_percent: fiveHours, resets_at: Date.now() + 3 * HOUR, models: [] },
+      { label: "week", used_percent: week, resets_at: null, models: [] },
     ],
   };
   told = said;
@@ -57,8 +57,8 @@ async function claudeSays(fiveHours: number, week: number) {
 describe("usage", () => {
   it("takes the fullest window", () => {
     expect(maxUsed(undefined)).toBeNull();
-    expect(maxUsed({ provider_id: "x", windows: [{ label: "day", status: "allowed", resets_at: null }] })).toBeNull();
-    expect(maxUsed({ provider_id: "x", windows: [{ label: "5 hours", used_percent: 20, resets_at: null }, { label: "week", used_percent: 71, resets_at: null }] })).toBe(71);
+    expect(maxUsed({ provider_id: "x", windows: [{ label: "day", status: "allowed", resets_at: null, models: [] }] })).toBeNull();
+    expect(maxUsed({ provider_id: "x", windows: [{ label: "5 hours", used_percent: 20, resets_at: null, models: [] }, { label: "week", used_percent: 71, resets_at: null, models: [] }] })).toBe(71);
   });
 
   it("asks the engine once and keeps the turns it counted", async () => {
@@ -67,6 +67,53 @@ describe("usage", () => {
     expect(s.usageStatus).toBe("ready");
     const fromEngine = await env.engine.call("providers.usage", {});
     expect(s.turnsLastDay).toEqual(Object.fromEntries(fromEngine.turns_last_day.map((t) => [t.provider_id, t.turns])));
+  });
+});
+
+/** Claude with its two weekly counters: one of every model, and Fable's own. */
+async function claudeSaysBoth() {
+  await claudeSays(12, 27);
+  const all = told!.windows;
+  const said: RateLimits = { provider_id: "claude", windows: [...all, { label: "week (Fable)", used_percent: 85, resets_at: Date.now() + 90 * HOUR, minutes: 10080, group: "Fable", models: ["Fable"] }] };
+  told = said;
+  act(() => useProvidersStore.setState((s) => ({ limits: { ...s.limits, claude: said } })));
+}
+
+describe("a model with a limit of its own", () => {
+  it("has its own figure in the top bar and its own row in the meters", async () => {
+    await claudeSaysBoth();
+    const user = userEvent.setup();
+    render(<UsageChip projectId="p-acme-web" />);
+    await waitFor(() => expect(useProjectsStore.getState().status).toBe("ready"));
+    const chip = screen.getByRole("button", { name: "Claude 27% used, Fable 85% used" });
+    expect(within(chip).getByText("Claude 27% used")).not.toHaveAttribute("data-held");
+    expect(within(chip).getByText("Fable 85% used")).toHaveAttribute("data-held", "true");
+    await user.click(chip);
+    expect(await screen.findByRole("meter", { name: "Claude Code, week (Fable)" })).toHaveAttribute("aria-valuenow", "85");
+    expect(limitName("week (Fable)")).toBe("weekly Fable");
+    expect(limitName("5 hours")).toBe("5-hour");
+  });
+
+  it("names an agent's own kind of model when each kind has its limits", () => {
+    const antigravity = { ...useProvidersStore.getState().providers[0]!, id: "antigravity", name: "Antigravity CLI" };
+    const limits = (gemini: number, other: number): RateLimits => ({
+      provider_id: "antigravity",
+      windows: [
+        { label: "week (Gemini)", used_percent: gemini, resets_at: null, group: "Gemini", models: ["Gemini Neon"] },
+        { label: "week (Claude and GPT)", used_percent: other, resets_at: null, group: "Claude and GPT", models: ["Claude Opus 5.5"] },
+      ],
+    });
+    expect(usageParts(antigravity, limits(4, 0))).toEqual([{ id: "antigravity", name: "Gemini", used: 4 }]);
+    expect(usageParts(antigravity, limits(4, 9))).toEqual([{ id: "antigravity", name: "Antigravity", used: 9 }]);
+  });
+
+  it("is only named in a conversation on that model", async () => {
+    await claudeSaysBoth();
+    const { thread } = await env.engine.call("threads.get", { thread_id: "t-pagination" });
+    const { rerender } = render(<StatusLine thread={{ ...thread, model: "sonnet" }} />, { wrapper: TooltipProvider });
+    expect(screen.getByRole("button", { name: /^Claude subscription/ })).not.toHaveTextContent("Fable");
+    rerender(<StatusLine thread={{ ...thread, model: "claude-fable-5-2" }} />);
+    expect(screen.getByRole("button", { name: /^Claude subscription/ })).toHaveTextContent("week (Fable) 85% used");
   });
 });
 
@@ -98,12 +145,11 @@ describe("the usage meters", () => {
     const line = (n: number) => `Not reported by the agent${n} ${n === 1 ? "turn" : "turns"} in the last daycounted by the app`;
     // The meters look again when shown, so the engine's own count is what stays.
     await waitFor(() => {
-      const codex = within(list).getByText("Codex").closest("li")!;
-      expect(codex).toHaveTextContent(line(counted("codex")));
+      expect(within(list).getByText("OpenCode").closest("li")).toHaveTextContent(line(counted("opencode")));
+      // One that is not signed in and did nothing has no row, nor has one that is not installed.
+      expect(within(list).queryByText("Codex")).toBeNull();
     });
-    expect(within(list).getByText("OpenCode").closest("li")).toHaveTextContent(line(counted("opencode")));
-    // An agent that is not installed has no row.
-    expect(within(list).queryByText("Gemini CLI")).toBeNull();
+    expect(within(list).queryByText("GitHub Copilot CLI")).toBeNull();
     expect(within(list).getAllByRole("meter")).toHaveLength(2);
   });
 });

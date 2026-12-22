@@ -108,6 +108,16 @@ pub fn register(router: &mut Router, ctx: &Ctx, registry: Registry) {
         let weak = Arc::downgrade(&state);
         tokio::spawn(async move {
             loop {
+                pp_provider_acp::learned().await;
+                let Some(state) = weak.upgrade() else { break };
+                // The look it came out of may still be going: that one is over first.
+                state.look().await;
+                state.look().await;
+            }
+        });
+        let weak = Arc::downgrade(&state);
+        tokio::spawn(async move {
+            loop {
                 tokio::time::sleep(REFRESH_EVERY).await;
                 let Some(state) = weak.upgrade() else { break };
                 if state.asked_recently() {

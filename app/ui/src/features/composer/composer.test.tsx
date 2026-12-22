@@ -114,9 +114,9 @@ describe("sending", () => {
   });
 
   it("refuses when the provider is not installed", async () => {
-    env.engine.data.threads.get(IDLE)!.thread.provider_id = "gemini";
+    env.engine.data.threads.get(IDLE)!.thread.provider_id = "copilot";
     await renderComposer(IDLE);
-    expect(screen.getByText(/Gemini CLI is not installed on this computer/)).toBeInTheDocument();
+    expect(screen.getByText(/GitHub Copilot CLI is not installed on this computer/)).toBeInTheDocument();
   });
 
   it("keeps the message and says why when the engine refuses", async () => {
@@ -302,7 +302,7 @@ describe("pickers", () => {
     expect(within(list).getByText(/A thread keeps its agent/)).toBeInTheDocument();
     const gpt = within(list).getByRole("option", { name: /GPT-5 Codex/ });
     expect(gpt).not.toHaveAttribute("aria-disabled");
-    expect(within(list).getByRole("option", { name: /New thread with Gemini CLI/ })).toHaveAttribute("aria-disabled", "true");
+    expect(within(list).getByRole("option", { name: /New thread with GitHub Copilot CLI/ })).toHaveAttribute("aria-disabled", "true");
     await user.click(within(list).getByRole("option", { name: /Claude Opus/ }));
     await waitFor(() => expect(callsOf("threads.update")).toHaveLength(1));
     expect(callsOf("threads.update")[0]!.params).toEqual({ thread_id: IDLE, model: "claude-opus-4-5", effort: "high" });

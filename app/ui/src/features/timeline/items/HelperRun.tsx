@@ -25,6 +25,8 @@ export function isDelegation(item: Item): boolean {
 
 interface Asked {
   helper: string | null;
+  /** The task in a few words. */
+  title: string | null;
   task: string;
   run: string | null;
 }
@@ -32,7 +34,7 @@ interface Asked {
 export function askedOf(input: unknown): Asked {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-  return { helper: text(o.helper), task: text(o.task) ?? "", run: text(o.run) };
+  return { helper: text(o.helper), title: text(o.title), task: text(o.task) ?? "", run: text(o.run) };
 }
 
 /** A task as the engine keeps it on the helper's thread: cut, with "…" when cut. */
@@ -133,8 +135,8 @@ export function HelperRun({ item }: { item: Item }) {
         label={`Helper ${name}`}
         title={
           <>
-            <span className="font-medium text-fg">{name}</span>
-            <span className="ml-2 text-fg-subtle">{asked.task}</span>
+            <span className="font-medium text-fg">{asked.title ?? name}</span>
+            <span className="ml-2 text-fg-subtle">{asked.title ? name : asked.task}</span>
           </>
         }
         meta={

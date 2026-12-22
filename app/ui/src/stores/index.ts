@@ -3,6 +3,7 @@ export * from "./appInfo";
 export * from "./connection";
 export * from "./git";
 export * from "./issues";
+export * from "./jobs";
 export * from "./organising";
 export * from "./projects";
 export * from "./providers";

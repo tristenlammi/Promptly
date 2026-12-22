@@ -10,6 +10,24 @@ export function isOpenRequest(item: Item): boolean {
   return false;
 }
 
+/** The same of several threads at once, the one that has waited longest first. */
+export function useOpenRequestsOf(threadIds: readonly string[]): Item[] {
+  return useThreadDetailStore(
+    useShallow((s) => {
+      const out: Item[] = [];
+      for (const threadId of threadIds) {
+        const d = s.details[threadId]?.data;
+        if (!d) continue;
+        for (const id of d.itemIds) {
+          const it = d.items[id];
+          if (it && isOpenRequest(it)) out.push(it);
+        }
+      }
+      return out.sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
+    }),
+  );
+}
+
 /** The approvals and questions of a thread that are waiting for the person, in order. */
 export function useOpenRequests(threadId: string): Item[] {
   return useThreadDetailStore(

@@ -51,6 +51,17 @@ import type { IssuesChangedEvent } from "./generated/IssuesChangedEvent";
 import type { IssuesListResult } from "./generated/IssuesListResult";
 import type { IssuesRef } from "./generated/IssuesRef";
 import type { IssuesReporterResult } from "./generated/IssuesReporterResult";
+import type { Job } from "./generated/Job";
+import type { JobLimitParams } from "./generated/JobLimitParams";
+import type { JobLimitResult } from "./generated/JobLimitResult";
+import type { JobMergeResult } from "./generated/JobMergeResult";
+import type { JobRef } from "./generated/JobRef";
+import type { JobRun } from "./generated/JobRun";
+import type { JobRunRef } from "./generated/JobRunRef";
+import type { JobSaveParams } from "./generated/JobSaveParams";
+import type { JobsChangedEvent } from "./generated/JobsChangedEvent";
+import type { JobsListResult } from "./generated/JobsListResult";
+import type { JobsRef } from "./generated/JobsRef";
 import type { MapForgetParams } from "./generated/MapForgetParams";
 import type { MapRef } from "./generated/MapRef";
 import type { MapRefreshResult } from "./generated/MapRefreshResult";
@@ -71,6 +82,7 @@ import type { PreviewOpenParams } from "./generated/PreviewOpenParams";
 import type { PreviewOpenResult } from "./generated/PreviewOpenResult";
 import type { Project } from "./generated/Project";
 import type { ProjectBrief } from "./generated/ProjectBrief";
+import type { ProjectIcon } from "./generated/ProjectIcon";
 import type { ProjectRef } from "./generated/ProjectRef";
 import type { ProjectsAddParams } from "./generated/ProjectsAddParams";
 import type { ProjectsListResult } from "./generated/ProjectsListResult";
@@ -147,6 +159,7 @@ export interface Methods {
   "projects.update": { params: ProjectsUpdateParams; result: Project };
   "projects.remove": { params: ProjectRef; result: ProjectsRemoveResult };
   "projects.main": { params: ProjectRef; result: Thread };
+  "projects.icon": { params: ProjectRef; result: ProjectIcon };
   "threads.list": { params: ThreadsListParams; result: ThreadsListResult };
   "threads.create": { params: ThreadsCreateParams; result: Thread };
   "threads.get": { params: ThreadRef; result: ThreadsGetResult };
@@ -227,6 +240,13 @@ export interface Methods {
   "issues.dismiss": { params: IssueRef; result: Issue };
   "issues.merge": { params: IssueRef; result: IssueMergeResult };
   "issues.reporter": { params: Empty; result: IssuesReporterResult };
+  "jobs.list": { params: JobsRef; result: JobsListResult };
+  "jobs.limit": { params: JobLimitParams; result: JobLimitResult };
+  "jobs.save": { params: JobSaveParams; result: Job };
+  "jobs.remove": { params: JobRef; result: JobsListResult };
+  "jobs.run": { params: JobRef; result: JobsListResult };
+  "jobs.dismiss": { params: JobRunRef; result: JobRun };
+  "jobs.merge": { params: JobRunRef; result: JobMergeResult };
   "running.start": { params: RunningStartParams; result: RunningStartResult };
   "running.list": { params: Empty; result: RunningListResult };
   "running.stop": { params: RunningStopParams; result: Empty };
@@ -251,6 +271,7 @@ export interface Events {
   "terminal.output": TerminalOutputEvent;
   "terminal.exited": TerminalExitedEvent;
   "issues.changed": IssuesChangedEvent;
+  "jobs.changed": JobsChangedEvent;
 }
 
 export type MethodName = keyof Methods;
@@ -270,6 +291,7 @@ export const METHOD_NAMES = [
   "projects.update",
   "projects.remove",
   "projects.main",
+  "projects.icon",
   "threads.list",
   "threads.create",
   "threads.get",
@@ -350,6 +372,13 @@ export const METHOD_NAMES = [
   "issues.dismiss",
   "issues.merge",
   "issues.reporter",
+  "jobs.list",
+  "jobs.limit",
+  "jobs.save",
+  "jobs.remove",
+  "jobs.run",
+  "jobs.dismiss",
+  "jobs.merge",
   "running.start",
   "running.list",
   "running.stop",
@@ -373,4 +402,5 @@ export const EVENT_NAMES = [
   "terminal.output",
   "terminal.exited",
   "issues.changed",
+  "jobs.changed",
 ] as const satisfies readonly EventName[];

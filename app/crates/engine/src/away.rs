@@ -91,6 +91,11 @@ const PASSES: &[&str] = &[
     "issues.fix",
     "issues.dismiss",
     "issues.merge",
+    "projects.icon",
+    "jobs.list",
+    "jobs.run",
+    "jobs.dismiss",
+    "jobs.merge",
     "running.list",
     "running.stop",
 ];
@@ -357,6 +362,10 @@ mod tests {
         "files.write",
         "git.init",
         "issues.reporter",
+        // What an agent does with nobody there is set up at the computer itself.
+        "jobs.remove",
+        "jobs.limit",
+        "jobs.save",
         "mcp.add",
         "mcp.remove",
         "memory.write",

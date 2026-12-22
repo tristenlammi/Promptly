@@ -1,16 +1,18 @@
 import { Bell } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Button, Kbd } from "@/components/ui";
 import { useChord } from "@/lib/keys";
 import { useShallow } from "zustand/react/shallow";
 import type { Item } from "@/protocol";
 import { useThreadDetail, useThreadDetailStore, useThreadsStore } from "@/stores";
 import { APPROVAL_ACTIONS } from "./actions";
-import { useOpenRequests } from "./openRequests";
-import { sendDecision, useCardMounted, useSending } from "./send";
+import { useOpenRequestsOf } from "./openRequests";
+import { sendDecision, useCardMounted, useSending, useSettled } from "./send";
 import { useRequestShortcuts } from "./shortcuts";
 import { forTeamExplanation, forThreadExplanation, requestSummary } from "./summary";
 import { useInTeam } from "@/features/team/team";
 import { variantsReadyToChoose } from "@/features/team/variantPictures";
+import { helperTask } from "@/features/sidebar/model";
 
 function showCard(requestId: string) {
   const el = document.querySelector<HTMLElement>(`[data-request-id="${CSS.escape(requestId)}"]`);
@@ -54,9 +56,11 @@ function useReadyVariants(threadId: string): string | null {
  * A slim bar for above the composer: "Waiting for you: approve `npm test`?" with the same
  * answers, so a request scrolled out of view can still be answered. Renders nothing when
  * nothing waits. Mount it once per open thread, with the thread's id.
+ *
+ * One request at a time, the one that has waited longest, and it stays until it is answered:
+ * another that arrives is counted beside it and moves no button.
  */
 export function NeedsYouBar({ threadId }: { threadId: string }) {
-  const open = useOpenRequests(threadId);
   // Helpers work on while the thread's agent is free, so what they ask is shown here too:
   // their own cards may be far up the thread by then.
   const runs = useThreadsStore(
@@ -67,11 +71,16 @@ export function NeedsYouBar({ threadId }: { threadId: string }) {
     ),
   );
   const planId = useProposedPlan(threadId);
-  const first = open[0];
   const variantsId = useReadyVariants(threadId);
-  if (!first && !runs.length && !planId && !variantsId) return null;
+  const open = useOpenRequestsOf(useMemo(() => [threadId, ...runs], [threadId, runs]));
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const shown = open.find((i) => i.id === heldId) ?? open[0];
+  if ((shown?.id ?? null) !== heldId) setHeldId(shown?.id ?? null);
   return (
     <>
+      {runs.map((id) => (
+        <LoadRun key={id} runId={id} />
+      ))}
       {variantsId ? (
         <div role="status" className="sticky bottom-0 z-10 flex items-center gap-3 rounded-lg border border-warning-border bg-warning-soft px-3 py-1.5 text-sm shadow-sm">
           <Bell className="size-3.5 shrink-0 text-warning-text" />
@@ -90,25 +99,23 @@ export function NeedsYouBar({ threadId }: { threadId: string }) {
           </Button>
         </div>
       ) : null}
-      {first ? <Bar item={first} more={open.length - 1} /> : null}
-      {runs.map((id) => (
-        <HelperBar key={id} runId={id} />
-      ))}
+      {shown ? <Bar key={shown.id} item={shown} more={open.length - 1} ofHelper={shown.thread_id !== threadId} /> : null}
     </>
   );
 }
 
-/** What one helper is waiting for. */
-function HelperBar({ runId }: { runId: string }) {
+/** Has a helper's thread loaded, so that what it waits for is known. */
+function LoadRun({ runId }: { runId: string }) {
   useThreadDetail(runId);
-  const open = useOpenRequests(runId);
-  const name = useThreadsStore((s) => s.byId[runId]?.helper?.name);
-  const first = open[0];
-  if (!first) return null;
-  return <Bar item={first} more={open.length - 1} who={name} />;
+  return null;
 }
 
-function Bar({ item, more, who }: { item: Item; more: number; who?: string }) {
+function Bar({ item, more, ofHelper }: { item: Item; more: number; ofHelper: boolean }) {
+  // Helpers are told apart by their work: several can run on one model and share its name.
+  const who = useThreadsStore((s) => {
+    const t = ofHelper ? s.byId[item.thread_id] : undefined;
+    return t?.helper ? `${helperTask(t)} (${t.helper.name})` : null;
+  });
   const k = item.kind;
   const requestId = k.type === "approval" || k.type === "question" ? k.request_id : "";
   const { busy, error } = useSending(requestId);
@@ -117,8 +124,10 @@ function Bar({ item, more, who }: { item: Item; more: number; who?: string }) {
   const isPlan = approvalReq?.type === "plan";
   const inTeam = useInTeam(item.thread_id);
   const always = inTeam ? "approve_for_team" : "approve_for_thread";
-  const decide = (type: "approve" | "approve_for_thread" | "approve_for_team" | "deny") =>
-    void sendDecision(item, requestId, type === "deny" ? { type: "deny", message: null } : { type });
+  const settled = useSettled(() => performance.now());
+  const decide = (type: "approve" | "approve_for_thread" | "approve_for_team" | "deny") => {
+    if (settled()) void sendDecision(item, requestId, type === "deny" ? { type: "deny", message: null } : { type });
+  };
   const approveChord = useChord(APPROVAL_ACTIONS.approve);
   const denyChord = useChord(APPROVAL_ACTIONS.deny);
 
@@ -143,7 +152,9 @@ function Bar({ item, more, who }: { item: Item; more: number; who?: string }) {
     >
       <Bell className="size-3.5 shrink-0 text-warning-text" />
       <div className="flex min-w-0 flex-1 basis-60 items-baseline gap-1">
-        <span className="shrink-0 font-medium text-warning-text">{who ? `${who} is waiting for you:` : "Waiting for you:"}</span>
+        <span className="max-w-[60%] shrink-0 truncate font-medium text-warning-text" title={who ?? undefined}>
+          {who ? `${who}:` : "Waiting for you:"}
+        </span>
         {approvalReq && approvalReq.type !== "plan" ? (
           <span className="min-w-0 truncate" title={requestSummary(approvalReq)}>
             {text} <span className="font-mono text-xs">{requestSummary(approvalReq)}</span>?

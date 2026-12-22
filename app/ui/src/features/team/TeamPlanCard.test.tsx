@@ -244,7 +244,7 @@ describe("the bar at the top of a helper's thread", () => {
     const user = userEvent.setup();
     render(<HelperThreadBar threadId={TEAM_HELPER_THREAD_IDS.working} />);
     const bar = await screen.findByRole("note", { name: "Helper thread" });
-    expect(bar).toHaveTextContent("Helper researcher · working for Main");
+    expect(bar).toHaveTextContent("Helper researcher · Collect last week's meeting notes · working for Main");
     await user.click(within(bar).getByRole("link", { name: "Back to Main" }));
     expect(window.location.hash).toBe(`#/t/${TEAM_MAIN_THREAD_ID}`);
   });

@@ -57,7 +57,7 @@ describe("the project overview", () => {
     const gone = thread({ archived: true });
     const sideDone = thread({ side_of: "m" });
     const sideAsking = thread({ side_of: "m", status: "needs_you" });
-    const ready = thread({ helper: { of: "m", name: "writer", task: "t", merged_at: null }, workspace: copy, preview: "Done." });
+    const ready = thread({ title: "writer: Due dates", helper: { of: "m", name: "writer", task: "t", merged_at: null }, workspace: copy, preview: "Done." });
     const ofArchived = thread({ helper: { of: gone.id, name: "writer", task: "t", merged_at: null }, workspace: copy, preview: "Done." });
     const groups = overview([older, main, other, gone, sideDone, sideAsking, ready, ofArchived], "p1");
     expect(groups.idle.map((e) => e.thread.title)).toEqual(["Main", "Older"]);
@@ -66,7 +66,8 @@ describe("the project overview", () => {
     expect(groups.ready[0]!.parent?.id).toBe("m");
     expect(groups.ready[0]!.ownCopy).toBe(true);
     expect(wantsYou(groups)).toBe(2);
-    expect(entryTitle(groups.ready[0]!)).toBe("writer");
+    // By its work: two helpers can share a name.
+    expect(entryTitle(groups.ready[0]!)).toBe("Due dates");
     expect(entryTitle(groups.needs_you[0]!)).toBe("Side question");
   });
 });

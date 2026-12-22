@@ -1,11 +1,11 @@
-import { FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, PanelLeft, PanelRight, Search, SquareTerminal, Users } from "lucide-react";
+import { CalendarClock, FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, PanelLeft, PanelRight, Search, SquareTerminal, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton, Kbd } from "@/components/ui";
 import { APP_ACTIONS, runAction, useChord } from "@/lib/keys";
 import { isAway } from "@/lib/away";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
-import { useFixesReady, useGitStatus, useProject, useProvider, useThread, useThreadSummary } from "@/stores";
+import { useFixesReady, useGitStatus, useJobsReady, useProject, useProvider, useThread, useThreadSummary } from "@/stores";
 import { useCoordinates, useHasTeam } from "@/features/team/team";
 import { RunningButton } from "@/features/running";
 import { ChatSwitcher } from "@/features/sidebar/ChatSwitcher";
@@ -24,6 +24,7 @@ const TABS: { tab: RightTab; label: string; icon: ReactNode; action: string }[] 
   { tab: "preview", label: "Preview", icon: <Globe />, action: APP_ACTIONS.showPreview },
   { tab: "team", label: "Team", icon: <Users />, action: APP_ACTIONS.showTeam },
   { tab: "issues", label: "Issues", icon: <Inbox />, action: APP_ACTIONS.showIssues },
+  { tab: "jobs", label: "Jobs", icon: <CalendarClock />, action: APP_ACTIONS.showJobs },
   { tab: "side", label: "Ask", icon: <MessagesSquare />, action: APP_ACTIONS.showSide },
 ];
 
@@ -52,6 +53,8 @@ export function TopBar() {
   const hasTeam = useHasTeam(threadId);
   // Fixes waiting to be merged, as a small count on the Issues button.
   const fixesReady = useFixesReady(project?.id, !!project?.setup?.issues?.enabled);
+  // The same for the work of repeat jobs.
+  const jobsReady = useJobsReady(project?.id);
   // What waits for the person anywhere in the project, as a small count on the Overview button.
   const wantsYou = useWantsYou(project?.id);
   // Who leads: the model of a thread that coordinates a team, by name, when that is known.
@@ -108,12 +111,12 @@ export function TopBar() {
         {paletteChord ? <Kbd chord={paletteChord} /> : null}
       </button>
       <div className="no-drag ml-1 flex items-center gap-0.5">
-        {TABS.filter((t) => (!phone || t.tab === "overview") && !(isAway() && t.tab === "preview") && !(!hasTeam && t.tab === "team") && !(!project && (t.tab === "issues" || t.tab === "overview"))).map((t) => {
-          const count = t.tab === "issues" ? fixesReady : t.tab === "overview" ? wantsYou : 0;
+        {TABS.filter((t) => (!phone || t.tab === "overview") && !(isAway() && t.tab === "preview") && !(!hasTeam && t.tab === "team") && !(!project && (t.tab === "issues" || t.tab === "jobs" || t.tab === "overview"))).map((t) => {
+          const count = t.tab === "issues" ? fixesReady : t.tab === "jobs" ? jobsReady : t.tab === "overview" ? wantsYou : 0;
           const button = (
             <IconButton
               key={t.tab}
-              label={!count ? t.label : t.tab === "overview" ? `${t.label}, ${plural(count, "thing")} for you` : `${t.label}, ${plural(count, "fix", "fixes")} ready`}
+              label={!count ? t.label : t.tab === "overview" ? `${t.label}, ${plural(count, "thing")} for you` : t.tab === "jobs" ? `${t.label}, ${count} ready` : `${t.label}, ${plural(count, "fix", "fixes")} ready`}
               shortcut={t.action}
               icon={t.icon}
               active={layout.rightOpen && layout.rightTab === t.tab}
@@ -126,7 +129,7 @@ export function TopBar() {
               {button}
               <span
                 aria-hidden
-                {...(t.tab === "issues" ? { "data-fixes-ready": true } : { "data-wants-you": true })}
+                {...(t.tab === "issues" ? { "data-fixes-ready": true } : t.tab === "jobs" ? { "data-jobs-ready": true } : { "data-wants-you": true })}
                 className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-3 min-w-3 items-center justify-center rounded-full bg-accent px-0.5 text-[9px] font-semibold leading-none tabular-nums text-on-accent"
               >
                 {count > 9 ? "9+" : count}

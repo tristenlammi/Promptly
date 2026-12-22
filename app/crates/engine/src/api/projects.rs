@@ -5,16 +5,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pp_protocol::api::projects::{
-    Project, ProjectRef, ProjectsAdd, ProjectsAddParams, ProjectsList, ProjectsListResult,
-    ProjectsMain, ProjectsRemove, ProjectsRemoveResult, ProjectsUpdate, ProjectsUpdateParams,
-    WorktreeLeft,
+    Project, ProjectIcon, ProjectRef, ProjectSetup, ProjectsAdd, ProjectsAddParams, ProjectsIcon,
+    ProjectsList, ProjectsListResult, ProjectsMain, ProjectsRemove, ProjectsRemoveResult,
+    ProjectsUpdate, ProjectsUpdateParams, WorktreeLeft,
 };
 use pp_protocol::api::threads::{ThreadDeleted, ThreadRemoved, WorkspaceKind};
 use pp_protocol::{ApiError, Empty};
 use pp_rpc::Router;
 
 use super::serve;
-use crate::core::{fill_project, Engine};
+use crate::core::Engine;
 use crate::util::{new_id, now_ms, plain_path};
 
 pub fn register(router: &mut Router, engine: &Arc<Engine>) {
@@ -23,12 +23,19 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     serve!(router, engine, ProjectsUpdate, update);
     serve!(router, engine, ProjectsRemove, remove);
     serve!(router, engine, ProjectsMain, main_thread);
+    serve!(router, engine, ProjectsIcon, icon);
 }
 
 async fn list(engine: &Arc<Engine>, _: Empty) -> Result<ProjectsListResult, ApiError> {
     Ok(ProjectsListResult {
         projects: engine.projects().await?,
     })
+}
+
+async fn icon(engine: &Arc<Engine>, p: ProjectRef) -> Result<ProjectIcon, ApiError> {
+    let picture = crate::icons::picture(engine, &p.project_id).await;
+    let (version, data) = picture.unzip();
+    Ok(ProjectIcon { version, data })
 }
 
 async fn canonical(path: &Path) -> Option<PathBuf> {
@@ -83,7 +90,12 @@ async fn add(engine: &Arc<Engine>, params: ProjectsAddParams) -> Result<Project,
         permission_rules: Default::default(),
         team: Vec::new(),
         hooks: Vec::new(),
-        setup: Default::default(),
+        setup: ProjectSetup {
+            check_command: guess_check(&path).await,
+            run_command: guess_run(&path).await,
+            ..Default::default()
+        },
+        icon: None,
     };
     if let Err(e) = engine.store.insert_project(&project).await {
         // Added at the same moment by another request.
@@ -92,8 +104,134 @@ async fn add(engine: &Arc<Engine>, params: ProjectsAddParams) -> Result<Project,
         }
         return Err(e.into());
     }
+    crate::icons::look(engine, &project.id, &project.path, true).await;
     engine.emit_projects().await;
-    Ok(fill_project(project).await)
+    Ok(engine.fill_project(project).await)
+}
+
+/// The command that runs a project's tests, when its files say so plainly. It fills in the
+/// setup the person is shown next; nothing goes by it before they have saved that.
+async fn guess_check(folder: &Path) -> Option<String> {
+    let has = |name: &str| folder.join(name).is_file();
+    if let Ok(text) = tokio::fs::read_to_string(folder.join("package.json")).await {
+        let package: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        let test = package["scripts"]["test"].as_str().unwrap_or("").trim();
+        // What `npm init` writes, and one that never ends.
+        if !test.is_empty() && !test.contains("no test specified") && !test.contains("--watch") {
+            let run = if has("pnpm-lock.yaml") {
+                "pnpm test"
+            } else if has("yarn.lock") {
+                "yarn test"
+            } else if has("bun.lock") || has("bun.lockb") {
+                "bun run test"
+            } else {
+                "npm test"
+            };
+            return Some(run.into());
+        }
+    }
+    if has("Cargo.toml") {
+        return Some("cargo test".into());
+    }
+    if has("go.mod") {
+        return Some("go test ./...".into());
+    }
+    let pytest = has("pytest.ini")
+        || tokio::fs::read_to_string(folder.join("pyproject.toml"))
+            .await
+            .is_ok_and(|t| t.contains("[tool.pytest"));
+    pytest.then(|| "pytest".into())
+}
+
+/// The command that starts the app being built, as its package.json has it, for the person to
+/// see on the setup page. Nothing for one that opens a window of its own instead of a page.
+async fn guess_run(folder: &Path) -> Option<String> {
+    let has = |name: &str| folder.join(name).is_file();
+    let text = tokio::fs::read_to_string(folder.join("package.json"))
+        .await
+        .ok()?;
+    let package: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let (name, script) = ["dev", "start"].into_iter().find_map(|name| {
+        let script = package["scripts"][name].as_str()?.trim();
+        (!script.is_empty()).then_some((name, script))
+    })?;
+    if ["electron", "tauri", "expo", "react-native"]
+        .iter()
+        .any(|w| script.contains(w))
+    {
+        return None;
+    }
+    let (with, dashes) = if has("pnpm-lock.yaml") {
+        ("pnpm", "")
+    } else if has("yarn.lock") {
+        ("yarn", "")
+    } else if has("bun.lock") || has("bun.lockb") {
+        ("bun", "")
+    } else {
+        ("npm", "-- ")
+    };
+    // The port is in the PORT variable; these read it only from their options.
+    let own_option = script
+        .split_whitespace()
+        .next()
+        .is_some_and(|w| ["vite", "astro", "ng"].contains(&w));
+    let port = if own_option {
+        format!(" {dashes}--port {{port}}")
+    } else {
+        String::new()
+    };
+    Some(format!("{with} run {name}{port}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn the_start_command_is_read_from_the_projects_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let put = |name: &str, text: &str| std::fs::write(tmp.path().join(name), text).unwrap();
+        let guess = || super::guess_run(tmp.path());
+        assert_eq!(guess().await, None);
+        put("package.json", r#"{"scripts": {"test": "node --test"}}"#);
+        assert_eq!(guess().await, None);
+        put(
+            "package.json",
+            r#"{"scripts": {"start": "node src/server.js"}}"#,
+        );
+        assert_eq!(guess().await.as_deref(), Some("npm run start"));
+        put(
+            "package.json",
+            r#"{"scripts": {"start": "node a.js", "dev": "vite --host"}}"#,
+        );
+        assert_eq!(
+            guess().await.as_deref(),
+            Some("npm run dev -- --port {port}")
+        );
+        put("pnpm-lock.yaml", "");
+        assert_eq!(guess().await.as_deref(), Some("pnpm run dev --port {port}"));
+        put("package.json", r#"{"scripts": {"start": "electron ."}}"#);
+        assert_eq!(guess().await, None);
+    }
+
+    #[tokio::test]
+    async fn the_test_command_is_read_from_the_projects_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let put = |name: &str, text: &str| std::fs::write(tmp.path().join(name), text).unwrap();
+        let guess = || super::guess_check(tmp.path());
+        assert_eq!(guess().await, None);
+        put("pyproject.toml", "[tool.pytest.ini_options]");
+        assert_eq!(guess().await.as_deref(), Some("pytest"));
+        put("Cargo.toml", "");
+        assert_eq!(guess().await.as_deref(), Some("cargo test"));
+        put(
+            "package.json",
+            r#"{"scripts": {"test": "echo \"Error: no test specified\" && exit 1"}}"#,
+        );
+        assert_eq!(guess().await.as_deref(), Some("cargo test"));
+        put("package.json", r#"{"scripts": {"test": "node --test"}}"#);
+        assert_eq!(guess().await.as_deref(), Some("npm test"));
+        put("pnpm-lock.yaml", "");
+        assert_eq!(guess().await.as_deref(), Some("pnpm test"));
+    }
 }
 
 async fn find_by_folder(engine: &Engine, real: &Path) -> Result<Option<Project>, ApiError> {
@@ -114,7 +252,7 @@ async fn opened(engine: &Engine, id: &str) -> Result<Project, ApiError> {
         .await?
         .ok_or_else(|| ApiError::not_found("That project doesn't exist any more."))?;
     engine.emit_projects().await;
-    Ok(fill_project(p).await)
+    Ok(engine.fill_project(p).await)
 }
 
 async fn update(engine: &Arc<Engine>, params: ProjectsUpdateParams) -> Result<Project, ApiError> {
@@ -215,7 +353,7 @@ async fn update(engine: &Arc<Engine>, params: ProjectsUpdateParams) -> Result<Pr
     if team_was.is_some_and(|was| was != p.team) {
         crate::team::team_changed(engine, Some(&p.id)).await;
     }
-    Ok(fill_project(p).await)
+    Ok(engine.fill_project(p).await)
 }
 
 /// Forget the project and its threads. Worktree threads' folders are removed only when
@@ -284,7 +422,7 @@ async fn remove(
 
 /// The project's Main thread: the one the person talks to the orchestrator in. It works in
 /// the project's own folder, on whatever branch is checked out there.
-async fn main_thread(
+pub(super) async fn main_thread(
     engine: &Arc<Engine>,
     params: ProjectRef,
 ) -> Result<pp_protocol::api::threads::Thread, ApiError> {

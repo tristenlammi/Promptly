@@ -177,6 +177,8 @@ async fn plan_answer(engine: &Arc<Engine>, p: TeamPlanAnswerParams) -> Result<Em
 
 /// How much of each subscription is used, as far as the app knows.
 async fn usage(engine: &Arc<Engine>, _: Empty) -> Result<ProvidersUsageResult, ApiError> {
+    // Somebody looks: what has changed since follows as an event.
+    crate::limits::ask_all(engine, crate::limits::LOOKED_AT);
     let mut limits: Vec<KnownLimits> = engine
         .limits
         .lock()

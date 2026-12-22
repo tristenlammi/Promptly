@@ -63,14 +63,14 @@ describe("the team page", () => {
 
     await user.type(within(form).getByLabelText("Helper name"), "reader");
     await user.click(within(form).getByRole("combobox", { name: "Agent" }));
-    await user.click(await screen.findByRole("option", { name: /Gemini/ }));
+    await user.click(await screen.findByRole("option", { name: /Copilot/ }));
     await user.type(within(form).getByLabelText("What it is good for"), "Reads code quickly.");
     await user.type(within(form).getByLabelText("Standing instructions"), "Never edit files.");
     await user.click(add);
 
     await waitFor(() => expect(callsOf("settings.update")).toHaveLength(1));
     expect(callsOf("settings.update")[0]!.params).toMatchObject({
-      patch: { team: [{ name: "reader", provider_id: "gemini", model: null, description: "Reads code quickly.", instructions: "Never edit files." }] },
+      patch: { team: [{ name: "reader", provider_id: "copilot", model: null, description: "Reads code quickly.", instructions: "Never edit files." }] },
     });
     const list = await screen.findByRole("list", { name: "Helpers" });
     expect(within(list).getByRole("listitem")).toHaveTextContent("reader");

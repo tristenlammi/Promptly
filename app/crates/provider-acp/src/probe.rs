@@ -9,9 +9,12 @@
 //!
 //! What is safe: `--version`, `initialize` (the specification makes it the free handshake)
 //! and, only when the agent advertises `auth.status`, `auth/status` (the specification says
-//! it is read-only and the agent must not change any state for it). `session/new` is never
-//! sent here: it creates a conversation the agent may keep on disk (OpenCode lists them),
-//! so signed-in state stays `Unknown` for an agent without `auth.status`.
+//! it is read-only and the agent must not change any state for it). `session/new` is not
+//! sent at every look: it creates a conversation the agent may keep on disk (OpenCode lists
+//! them), so signed-in state stays `Unknown` for an agent without `auth.status`. Only when
+//! the one time it is asked for its models it answers that it wants a sign-in is it known to
+//! be signed out, and it is asked again at
+//! each look until that is put right.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -23,7 +26,7 @@ use serde_json::json;
 
 use crate::agents::AcpAgent;
 use crate::conn::{connect, initialize};
-use crate::jsonrpc::{Incoming, RpcError};
+use crate::jsonrpc::{CallError, Incoming, RpcError};
 use crate::wire::{AuthStatusResponse, InitializeResponse};
 use crate::AgentCache;
 
@@ -116,7 +119,8 @@ pub(crate) async fn probe(agent: &AcpAgent, cache: &Arc<Mutex<AgentCache>>) -> P
     let signed_out = info.auth.status == AuthStatus::SignedOut;
     let ask = {
         let mut c = cache.lock().unwrap_or_else(PoisonError::into_inner);
-        let ask = c.models.is_empty() && !c.asked && info.problem.is_none() && !signed_out;
+        let ask =
+            (c.models.is_empty() || c.refused) && !c.asked && info.problem.is_none() && !signed_out;
         if ask {
             c.asked = true;
         }
@@ -129,28 +133,51 @@ pub(crate) async fn probe(agent: &AcpAgent, cache: &Arc<Mutex<AgentCache>>) -> P
             (agent.clone(), path.clone(), cache.clone(), caps.images);
         tokio::spawn(async move {
             let learned = tokio::time::timeout(MODELS_LIMIT, models(&agent, &path, images)).await;
-            if let Ok(Some(models)) = learned {
-                if !models.is_empty() {
-                    let mut c = cache.lock().unwrap_or_else(PoisonError::into_inner);
-                    c.models = models;
-                    c.save(agent.id);
+            let mut c = cache.lock().unwrap_or_else(PoisonError::into_inner);
+            let was = c.refused;
+            match learned {
+                Ok(Learned::Models(models)) => {
+                    c.refused = false;
+                    if !models.is_empty() {
+                        c.models = models;
+                    }
                 }
+                Ok(Learned::SignInWanted) => {
+                    c.refused = true;
+                    // Asked again at the next look: the person may have put it right.
+                    c.asked = false;
+                }
+                Ok(Learned::Nothing) | Err(_) => return,
+            }
+            c.save(agent.id);
+            if !(was && c.refused) {
+                crate::LEARNED.notify_one();
             }
         });
+    }
+    if cached.refused && info.auth.status == AuthStatus::Unknown {
+        info.auth.status = AuthStatus::SignedOut;
     }
     info.capabilities = caps;
     info
 }
 
+/// What opening a conversation showed.
+enum Learned {
+    Models(Vec<pp_protocol::api::providers::ModelInfo>),
+    SignInWanted,
+    Nothing,
+}
+
 /// Open one empty conversation to read which models the agent offers, and close it.
-async fn models(
-    agent: &AcpAgent,
-    path: &Path,
-    images: bool,
-) -> Option<Vec<pp_protocol::api::providers::ModelInfo>> {
+async fn models(agent: &AcpAgent, path: &Path, images: bool) -> Learned {
     let cwd = std::env::temp_dir().join("promptly-model-check");
-    tokio::fs::create_dir_all(&cwd).await.ok()?;
-    let conn = connect(agent, path, &cwd).ok()?;
+    if tokio::fs::create_dir_all(&cwd).await.is_err() {
+        return Learned::Nothing;
+    }
+    let Ok(conn) = connect(agent, path, &cwd) else {
+        return Learned::Nothing;
+    };
     let child = conn.child;
     let rpc = conn.rpc;
     let mut incoming = conn.incoming;
@@ -172,16 +199,26 @@ async fn models(
         pump_rpc.close();
     });
     let result = async {
-        let init = initialize(&rpc, agent, INITIALIZE_LIMIT).await.ok()?;
-        let answer = rpc
+        let Ok(init) = initialize(&rpc, agent, INITIALIZE_LIMIT).await else {
+            return Learned::Nothing;
+        };
+        let answer = match rpc
             .call(
                 "session/new",
                 json!({"cwd": cwd.to_string_lossy(), "mcpServers": []}),
                 Some(MODELS_LIMIT),
             )
             .await
-            .ok()?;
-        let setup: crate::wire::SessionSetup = serde_json::from_value(answer).ok()?;
+        {
+            Ok(answer) => answer,
+            Err(CallError::Rpc(e)) if e.code == crate::wire::codes::AUTH_REQUIRED => {
+                return Learned::SignInWanted
+            }
+            Err(_) => return Learned::Nothing,
+        };
+        let Ok(setup) = serde_json::from_value::<crate::wire::SessionSetup>(answer) else {
+            return Learned::Nothing;
+        };
         let mut options = crate::settings::SessionOptions::default();
         options.apply_setup(&setup);
         if let (Some(id), true) = (
@@ -196,7 +233,7 @@ async fn models(
                 )
                 .await;
         }
-        Some(options.models(images))
+        Learned::Models(options.models(images))
     }
     .await;
     let _ = child.shutdown(Duration::from_millis(500)).await;

@@ -434,6 +434,27 @@ pub async fn commands_in(program: &Path, cwd: &Path) -> Option<Vec<SlashCommand>
 
 /// Start the program with no prompt, send `initialize`, read the answer, stop it.
 async fn initialize_only(program: &Path, cwd: &Path) -> Option<InitInfo> {
+    let initialize = json!({"subtype": "initialize", "hooks": null});
+    let answer = control(program, cwd, vec![initialize]).await?;
+    Some(parse_initialize(&answer))
+}
+
+/// How much of the plan is used, by Claude Code's own account (its `/usage`): every counter,
+/// also those of one model that a turn on another does not tell. No request to a model;
+/// measured at 0.8 s.
+pub async fn usage(program: &Path) -> Option<pp_protocol::api::providers::RateLimits> {
+    let nowhere = std::env::temp_dir();
+    let requests = vec![
+        json!({"subtype": "initialize", "hooks": null}),
+        json!({"subtype": "get_usage", "skip_behaviors": true}),
+    ];
+    let answer = control(program, &nowhere, requests).await?;
+    crate::translate::limits_of_usage(&answer)
+}
+
+/// Start the program without a prompt, make these control requests one after another, and
+/// stop it. The answer to the last.
+async fn control(program: &Path, cwd: &Path, requests: Vec<Value>) -> Option<Value> {
     let args = [
         "-p",
         "--output-format",
@@ -447,22 +468,27 @@ async fn initialize_only(program: &Path, cwd: &Path) -> Option<InitInfo> {
     let opts = crate::env::without_parent_session(SpawnOptions::new(program).args(args).cwd(cwd));
     let child = Child::spawn(opts).ok()?;
     let mut lines = child.take_json_lines()?;
-    let request = json!({"type": "control_request", "request_id": "pp-probe",
-                         "request": {"subtype": "initialize", "hooks": null}});
     let answer = async {
-        child.writer().send_json(&request).await.ok()?;
-        loop {
-            let v = lines.next_value("claude").await.ok()??;
-            if v.get("type").and_then(Value::as_str) == Some("control_response")
-                && v.pointer("/response/request_id").and_then(Value::as_str) == Some("pp-probe")
-            {
-                return v.pointer("/response/response").cloned();
-            }
+        let mut last = None;
+        for (n, request) in requests.into_iter().enumerate() {
+            let id = format!("pp-probe-{n}");
+            let request = json!({"type": "control_request", "request_id": id, "request": request});
+            child.writer().send_json(&request).await.ok()?;
+            last = loop {
+                let v = lines.next_value("claude").await.ok()??;
+                if v.get("type").and_then(Value::as_str) == Some("control_response")
+                    && v.pointer("/response/request_id").and_then(Value::as_str)
+                        == Some(id.as_str())
+                {
+                    break v.pointer("/response/response").cloned();
+                }
+            };
         }
+        last
     };
     let response = tokio::time::timeout(INIT_WAIT, answer).await.ok().flatten();
     let _ = child.shutdown(Duration::from_secs(2)).await;
-    response.map(|r| parse_initialize(&r))
+    response
 }
 
 #[cfg(test)]

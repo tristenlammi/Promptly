@@ -60,6 +60,14 @@ const LOOKING: &[&str] = &[
     "stat",
     "file",
     "tree",
+    "find",
+    "diff",
+    "cmp",
+    "cut",
+    "tr",
+    "nl",
+    "od",
+    "du",
     "get-content",
     "get-childitem",
     "get-location",
@@ -100,6 +108,12 @@ const INTERPRETERS: &[&str] = &[
 const RUNNERS: &[&str] = &["npm", "pnpm", "yarn", "bun"];
 /// Never allowed in advance.
 const NEVER: &[&str] = &[
+    // Programs of their own, that can run commands and write anywhere. What `sed` is mostly
+    // used for is read apart, in `sed_does`.
+    "sed",
+    "awk",
+    "gawk",
+    "mawk",
     "rm",
     "rmdir",
     "del",
@@ -395,8 +409,92 @@ impl Place {
     }
 }
 
-/// A command line cut into its commands, for naming what it holds: never for deciding that it
-/// may run, which is [`covers`].
+/// The names of the commands in a line, for what an "always" to it allows: never for deciding
+/// that it may run, which is [`covers`]. Read as strictly as that where it can be. Where it
+/// cannot (a loop, a block) it is cut up as well as may be, without the text that is only
+/// given to a command: what stands in a file being written is not what was said yes to.
+fn named(line: &str) -> Vec<String> {
+    let read = read(line, Shell::Posix).or_else(|_| read(line, Shell::PowerShell));
+    let commands: Vec<Vec<String>> = match read {
+        Ok(all) => all
+            .into_iter()
+            .map(|c| c.words.into_iter().map(|w| w.text).collect())
+            .collect(),
+        Err(_) => commands_of(&without_texts(line))
+            .iter()
+            .map(|c| split_words(c))
+            .collect(),
+    };
+    commands
+        .iter()
+        .filter_map(|words| {
+            let texts: Vec<&str> = words.iter().map(String::as_str).collect();
+            head(&words[time_limit(&texts)..])
+        })
+        .collect()
+}
+
+/// How many words at the start of a command only say how long it may take: `timeout 60`. What
+/// follows is judged as if it stood alone. Not with options, nor before what only the shell
+/// itself does (`timeout 5 cd ..` goes nowhere).
+fn time_limit(words: &[&str]) -> usize {
+    let [first, limit, next, ..] = words else {
+        return 0;
+    };
+    let digits = limit.trim_end_matches(['s', 'm', 'h']);
+    let plain = limit.len() - digits.len() <= 1
+        && !digits.is_empty()
+        && digits.chars().all(|c| c.is_ascii_digit());
+    let own = ["cd", "chdir", "pushd", "popd", "set-location", "sl"];
+    if *first == "timeout" && plain && !own.contains(&next.to_lowercase().as_str()) {
+        2
+    } else {
+        0
+    }
+}
+
+/// A command with the texts in it left out: here-documents (`<<EOF`) and PowerShell's
+/// here-strings (`@'`), each from the line after its start. One that is never closed takes the
+/// rest with it.
+fn without_texts(command: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut ends: std::collections::VecDeque<String> = Default::default();
+    for line in command.lines() {
+        if let Some(end) = ends.front() {
+            // `EOF`, `EOF)"`, `'@ | Set-Content x`: closed, also when more follows.
+            let t = line.trim_start();
+            if t.strip_prefix(end.as_str())
+                .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+            {
+                ends.pop_front();
+            }
+            continue;
+        }
+        let t = line.trim_end();
+        let here = [("@'", "'@"), ("@\"", "\"@")]
+            .into_iter()
+            .find_map(|(open, close)| t.strip_suffix(open).map(|before| (before, close)));
+        if let Some((before, close)) = here {
+            out.push(before);
+            ends.push_back(close.to_owned());
+            continue;
+        }
+        out.push(line);
+        for (i, _) in line.match_indices("<<") {
+            let word = line[i + 2..].trim_start_matches(['<', '-', ' ', '\t', '\'', '"', '\\']);
+            let end: String = word
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if !end.is_empty() {
+                ends.push_back(end);
+            }
+        }
+    }
+    out.join("\n")
+}
+
+/// A command line cut into its commands (see [`named`]).
 fn commands_of(line: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut now = String::new();
@@ -420,6 +518,12 @@ fn commands_of(line: &str) -> Vec<String> {
                 '\'' | '"' => {
                     quote = Some(c);
                     now.push(c);
+                }
+                // A comment: a quote mark in it opens nothing.
+                '#' if now.is_empty() || now.ends_with(char::is_whitespace) => {
+                    while chars.get(i + 1).is_some_and(|c| *c != '\n') {
+                        i += 1;
+                    }
                 }
                 '\n' | ';' => out.push(std::mem::take(&mut now)),
                 '&' | '|' => {
@@ -445,12 +549,18 @@ fn commands_of(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether a command line writes its output to a file (`> out.txt`), for naming: an "always"
-/// for it then gives the changing of files too.
+/// Whether a command line writes its output to a file (`> out.txt`) or changes one with `sed
+/// -i`, for naming: an "always" for it then gives the changing of files too.
 fn writes_a_file(line: &str) -> bool {
     read(line, Shell::Posix)
         .or_else(|_| read(line, Shell::PowerShell))
-        .is_ok_and(|all| all.iter().any(|c| c.writes.iter().any(|w| !nowhere(w))))
+        .is_ok_and(|all| {
+            all.iter().any(|c| {
+                c.writes.iter().any(|w| !nowhere(w))
+                    || (c.words.first().is_some_and(|w| w.text == "sed")
+                        && sed_does(&c.words).is_some_and(|(changes, _)| changes))
+            })
+        })
 }
 
 /// `> /dev/null`: output that is thrown away.
@@ -610,6 +720,8 @@ fn only_looks(head: &str, words: &[Word], place: &Place, from: Option<&Path>) ->
         // Both can be made to run what a name holds between `[` and `]`.
         "printf" | "test" => args.iter().any(|w| w.text == "-v"),
         "rg" => long(&["--pre", "--hostname-bin"]),
+        // Runs a program for what it finds, deletes it, or writes a list of it.
+        "find" => long(&["-exec", "-ok", "-delete", "-fprint", "-fls", "-files0"]),
         h if h.starts_with("git ") => long(&["--ou", "--ext"]),
         _ => false,
     };
@@ -641,6 +753,98 @@ fn only_looks(head: &str, words: &[Word], place: &Place, from: Option<&Path>) ->
     })
 }
 
+/// What a `sed` does whose script only prints, drops and replaces text: whether it changes its
+/// files (`-i`), and which they are. `None` for any other, which may run a command (`s///e`,
+/// `e`) or write to a file of its choosing (`w`).
+fn sed_does(words: &[Word]) -> Option<(bool, Vec<&Word>)> {
+    let mut changes = false;
+    let mut script: Option<&Word> = None;
+    let mut files = Vec::new();
+    for w in words.iter().skip(1) {
+        if let Some(options) = w.text.strip_prefix('-') {
+            // With `-i` last: what follows it in the same word would name a second file.
+            let plain = options.strip_suffix('i').unwrap_or(options);
+            if options.is_empty() || !plain.chars().all(|c| matches!(c, 'n' | 'E' | 'r' | 's')) {
+                return None;
+            }
+            changes |= plain.len() < options.len();
+        } else if script.is_none() {
+            script = Some(w);
+        } else {
+            files.push(w);
+        }
+    }
+    // `$` is the last line to sed, where the shell leaves it alone.
+    if !script.is_some_and(|w| !w.variable && plain_sed(&w.text)) {
+        return None;
+    }
+    (!changes || !files.is_empty()).then_some((changes, files))
+}
+
+/// Whether a `sed` script holds only `p`, `d`, `q`, `=` and `s`, the last without its flags
+/// that run or write something.
+fn plain_sed(script: &str) -> bool {
+    /// The part up to the next `end` that is not escaped, taken off.
+    fn upto(text: &str, end: char) -> Option<&str> {
+        let mut chars = text.char_indices();
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                c if c == end => {
+                    // `[/]`: some take that `/` for the end, others do not.
+                    let part = &text[..i];
+                    let open = part.rfind('[').is_some_and(|o| !part[o..].contains(']'));
+                    return (!open).then(|| &text[i + c.len_utf8()..]);
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+    fn address(text: &str) -> Option<&str> {
+        if let Some(rest) = text.strip_prefix('/') {
+            return upto(rest, '/');
+        }
+        Some(
+            text.strip_prefix('$')
+                .unwrap_or_else(|| text.trim_start_matches(|c: char| c.is_ascii_digit())),
+        )
+    }
+    fn one(text: &str) -> Option<&str> {
+        let mut rest = address(text)?;
+        if let Some(second) = rest.strip_prefix(',') {
+            rest = address(second.strip_prefix('+').unwrap_or(second))?;
+        }
+        let mut chars = rest.chars();
+        let rest = match chars.next()? {
+            'p' | 'd' | 'q' | '=' => chars.as_str(),
+            's' => {
+                let mark = chars
+                    .next()
+                    .filter(|c| c.is_ascii_punctuation() && *c != '\\')?;
+                let rest = upto(upto(chars.as_str(), mark)?, mark)?;
+                rest.trim_start_matches(|c: char| c.is_ascii_digit() || "gIip".contains(c))
+            }
+            _ => return None,
+        };
+        let rest = rest.trim_start();
+        (rest.is_empty() || rest.starts_with(';')).then_some(rest)
+    }
+    if script.trim().is_empty() || script.contains(['\n', '\r']) {
+        return false;
+    }
+    let mut rest = script.trim();
+    while !rest.is_empty() {
+        let Some(after) = one(rest) else {
+            return false;
+        };
+        rest = after.trim_start_matches([';', ' ']);
+    }
+    true
+}
+
 /// Whether the grants cover the commands of a line, read one way.
 fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&str>) -> bool {
     let has = |key: &str| grants.iter().any(|g| g == key);
@@ -652,6 +856,10 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
     if all.is_empty() {
         return false;
     }
+    let own = |path: Option<PathBuf>| path.is_some_and(|p| Place::within(&p, &place.folder));
+    // Once a line has gone out of the agent's own folder it may only look: a yes to `git
+    // commit` in a helper's copy is not one to it in the person's folder.
+    let mut strayed = !own(from.clone());
     all.iter().all(|command| {
         let settings = command
             .words
@@ -659,6 +867,8 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
             .take_while(|w| setting(&w.text).is_some())
             .count();
         let words = &command.words[settings..];
+        let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        let words = &words[time_limit(&texts)..];
         if command.words[..settings]
             .iter()
             .any(|w| setting(&w.text).is_none_or(|name| !HARMLESS_SETTINGS.contains(&name)))
@@ -670,7 +880,8 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
         let Some(name) = head(&texts) else {
             return false;
         };
-        if never(&name) {
+        let sed = (name == "sed").then(|| sed_does(words)).flatten();
+        if never(&name) && sed.is_none() {
             return false;
         }
         // Before git's subcommand only `-C` and the like: `-c` can name a program to run.
@@ -679,7 +890,12 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
             while let Some(t) = before.next() {
                 match t.as_str() {
                     "-C" => {
-                        before.next();
+                        let to = before.next().map(String::as_str).unwrap_or("");
+                        if !LOOKING.contains(&name.as_str())
+                            && !own(Place::resolve(to, from.as_deref()))
+                        {
+                            return false;
+                        }
                     }
                     "--no-pager" | "-P" | "--no-optional-locks" => {}
                     t if t.starts_with('-') => return false,
@@ -687,10 +903,23 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
                 }
             }
         }
-        let allowed = if LOOKING.contains(&name.as_str()) {
+        let allowed = if let Some((changes, files)) = &sed {
+            if *changes {
+                has(EDITS)
+                    && files.iter().all(|w| {
+                        !w.variable && !w.pattern && place.may_change(&w.text, from.as_deref())
+                    })
+            } else {
+                has(LOOK) && files.iter().all(|w| place.may_read(w, from.as_deref()))
+            }
+        } else if LOOKING.contains(&name.as_str()) {
             has(LOOK) && only_looks(&name, words, place, from.as_deref())
         } else {
             has(&format!("cmd:{name}"))
+                && !strayed
+                // What is fed to a program may be a program (`psql`, `make -f -`); to a
+                // commit it is its message.
+                && (!command.fed || name == "git commit")
                 && !texts.iter().any(|t| {
                     let option = t.split('=').next().unwrap_or(t);
                     RUNS_ANOTHER.contains(&option)
@@ -709,7 +938,19 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
                         && place.may_change(&w.text, from.as_deref()))
             });
         if name == "cd" {
-            from = None;
+            // Without a place, or with `-`, it goes where the line does not say.
+            let [_, to] = words else {
+                return false;
+            };
+            if to.text == "-" {
+                return false;
+            }
+            let to = Place::resolve(&to.text, from.as_deref());
+            strayed |= !own(to.clone());
+            // Into the folder it is in already: still there, whether or not it worked.
+            from = from
+                .take()
+                .filter(|f| to.is_some_and(|t| Place::within(&t, f) && Place::within(f, &t)));
         }
         ok
     })
@@ -733,13 +974,14 @@ pub fn from_request(request: &ApprovalRequest) -> Vec<String> {
             // Every command in the line that can be named is allowed for next time, also
             // when the line as a whole holds something that cannot (that part, and any line
             // with such a part, goes on asking: `covers` is strict).
-            let mut out: Vec<String> = commands_of(command)
-                .iter()
-                .filter_map(|c| head(&split_words(c)))
+            let names = named(command);
+            let sed = names.iter().any(|n| n == "sed");
+            let mut out: Vec<String> = names
+                .into_iter()
                 .filter(|h| !never(h))
                 .map(|h| format!("cmd:{h}"))
                 .collect();
-            if !out.is_empty() {
+            if !out.is_empty() || sed {
                 out.push(LOOK.into());
                 if writes_a_file(command) {
                     out.push(EDITS.into());
@@ -935,6 +1177,128 @@ mod tests {
         assert!(grants("git --version").is_empty());
     }
 
+    /// What an "always" to writing a file gives: the writing, and nothing of what stands in
+    /// the file. A README that says `npm run deploy` once let every agent deploy unasked.
+    #[test]
+    fn what_stands_in_a_file_being_written_is_not_allowed() {
+        let text = "# It's how to\nnpm run deploy\ndocker compose up\nimport x; const y\n";
+        assert_eq!(
+            grants(&format!(
+                "cat > README.md <<'EOF'\n{text}EOF\nnpm test 2>&1 | tail -30"
+            )),
+            ["cmd:npm test", "edits", "look"]
+        );
+        // Also where the line as a whole cannot be read.
+        for line in [
+            format!("for i in 1 2; do cat > $i <<EOF\n{text}EOF\ndone; git add ."),
+            format!("$x = 1; @'\n{text}'@ | Set-Content README.md\ngit add ."),
+            format!("git add . # it's\ngit log $(cat <<'EOF'\n{text}EOF\n)"),
+            format!("git add . && (cat <<'EOF'\n{text}"),
+        ] {
+            let got = grants(&line);
+            assert!(got.contains(&"cmd:git add".to_owned()), "{line}: {got:?}");
+            for bad in ["npm", "docker", "import", "const", "It"] {
+                assert!(!got.iter().any(|g| g.contains(bad)), "{line}: {got:?}");
+            }
+        }
+        // And what it gives is enough for the next file like it.
+        let have = vec![EDITS.to_owned(), LOOK.into(), "cmd:npm test".into()];
+        let write = |to: &str| cmd(&format!("cat > {to} <<'EOF'\n{text}EOF\nnpm test"));
+        assert!(covers(&have, &write("src/b.js")));
+        assert!(!covers(&have, &write("../b.js")));
+        assert!(!covers(&have, &write(".git/hooks/pre-commit")));
+        assert!(!covers(&have, &cmd("cat <<'EOF' | sh\nls\nEOF")));
+        let more = add(&have, &["cmd:psql".into(), "cmd:git commit".into()]);
+        assert!(!covers(&more, &cmd("psql <<'EOF'\ndrop table x\nEOF")));
+        assert!(covers(
+            &more,
+            &cmd("git commit -m \"$(cat <<'EOF'\nIt's done; rm x\nEOF\n)\"")
+        ));
+    }
+
+    #[test]
+    fn plain_uses_of_sed_are_looking_and_changing() {
+        let look = vec![LOOK.to_owned()];
+        let both = vec![LOOK.to_owned(), EDITS.into()];
+        for line in [
+            "sed -n '1,40p' src/a.rs",
+            "sed -n '10,$p;3p' src/a.rs | head",
+            "sed 's/a;b/c/g; /x/d' src/a.rs",
+        ] {
+            assert!(covers(&look, &cmd(line)), "{line}");
+        }
+        for line in [
+            "sed -i 's|^  next = Math.max.*|  next = data.next ?? 1;|' src/a.js",
+            "sed -Ei 's/(a)/\\1/2g' src/a.js src/b.js",
+        ] {
+            assert!(!covers(&look, &cmd(line)), "{line}");
+            assert!(covers(&both, &cmd(line)), "{line}");
+        }
+        let named = add(&both, &["cmd:sed".into(), "cmd:awk".into()]);
+        for line in [
+            "sed 's/.*/make evil/e' a",
+            "sed '1e make evil' a",
+            "sed -n 'w ../x' a",
+            "sed 's/a/b/w ../x' a",
+            "sed 's/[/]/e/e' a",
+            "sed -f x.sed a",
+            "sed -i.bak 's/a/b/' a",
+            "sed -i 's/a/b/' ../a",
+            "sed -i 's/a/b/' .git/config",
+            "sed -i 's/a/b/' *",
+            "sed -n '1p' ../a",
+            "sed -n '1p' .env",
+            "awk 'BEGIN{system(\"make evil\")}'",
+        ] {
+            assert!(!covers(&named, &cmd(line)), "{line}");
+        }
+        assert_eq!(grants("sed -i 's/a/b/' x"), ["edits", "look"]);
+        assert_eq!(grants("sed -n 1p x"), ["look"]);
+    }
+
+    #[test]
+    fn a_yes_for_a_copy_is_not_one_for_the_persons_folder() {
+        let have = vec![LOOK.to_owned(), EDITS.into(), "cmd:git commit".into()];
+        let (tmp, place) = place();
+        let ok = |line: &str| super::covers(&have, &cmd(line), &place);
+        let copy = tmp.path().join("copy").display().to_string();
+        let project = tmp.path().join("project").display().to_string();
+        assert!(ok(&format!("cd \"{copy}\" && git commit -m x")));
+        assert!(ok(&format!(
+            "cd \"{copy}\" && cat > src/a.js <<'EOF'\nx\nEOF"
+        )));
+        assert!(ok(&format!("git -C \"{copy}\" commit -m x")));
+        assert!(ok("cd src && git commit -m x"));
+        assert!(ok(&format!("cd \"{project}\" && git log")));
+        for line in [
+            format!("cd \"{project}\" && git commit -m x"),
+            format!("git -C \"{project}\" commit -m x"),
+            format!("cd \"{project}\" && echo x > a"),
+            "cd - && git commit -m x".into(),
+            "cd && cat notes.txt".into(),
+        ] {
+            assert!(!ok(&line), "{line}");
+        }
+    }
+
+    #[test]
+    fn finding_files_is_looking() {
+        let have = vec![LOOK.to_owned(), "cmd:find".into()];
+        assert!(covers(
+            &have,
+            &cmd("find . -type f -name '*.js' -not -path './node_modules/*' | sort")
+        ));
+        for line in [
+            "find . -name x -delete",
+            "find . -exec make evil ';'",
+            "find . -okdir make evil ';'",
+            "find . -fprintf ../x a",
+            "find / -name x",
+        ] {
+            assert!(!covers(&have, &cmd(line)), "{line}");
+        }
+    }
+
     #[test]
     fn some_commands_always_ask() {
         // What may be allowed of a line is; the rest keeps asking.
@@ -1004,6 +1368,30 @@ mod tests {
         assert_eq!(words("cmd:git commit"), "git commit");
         assert_eq!(words("edits"), "changing files");
         assert_eq!(words("tool:team/merge"), "team · merge");
+    }
+
+    #[test]
+    fn a_time_limit_changes_nothing_about_a_command() {
+        let have = vec![LOOK.to_owned(), "cmd:npm test".into()];
+        for line in [
+            "timeout 100 npm test 2>&1 | tail -5",
+            "timeout 2m npm test",
+            "timeout 5 git status",
+        ] {
+            assert!(covers(&have, &cmd(line)), "{line}");
+        }
+        for line in [
+            "timeout 100 make evil",
+            "timeout -k 5 100 npm test",
+            "timeout npm test",
+            "timeout 5 timeout 5 make",
+            "timeout 100",
+            "timeout $N npm test",
+            "timeout 5 cd ../project && npm test",
+        ] {
+            assert!(!covers(&have, &cmd(line)), "{line}");
+        }
+        assert_eq!(grants("timeout 60 npm test"), ["cmd:npm test", "look"]);
     }
 
     #[test]

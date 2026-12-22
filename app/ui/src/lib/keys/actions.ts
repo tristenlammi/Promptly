@@ -18,6 +18,7 @@ export const APP_ACTIONS = {
   showSide: "panel.side",
   showTeam: "panel.team",
   showIssues: "panel.issues",
+  showJobs: "panel.jobs",
   showOverview: "panel.overview",
 } as const;
 
@@ -36,4 +37,5 @@ registerActions([
   { id: APP_ACTIONS.showTeam, title: "Show the team", defaultChord: "mod+shift+6", group: "View" },
   { id: APP_ACTIONS.showIssues, title: "Show issues", defaultChord: "mod+shift+7", group: "View" },
   { id: APP_ACTIONS.showOverview, title: "Show the project overview", defaultChord: "mod+shift+8", group: "View" },
+  { id: APP_ACTIONS.showJobs, title: "Show repeat jobs", defaultChord: "mod+shift+9", group: "View" },
 ]);

@@ -4,7 +4,7 @@ import { Button, Checkbox, Input, Kbd } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { Answer, Item, Question } from "@/protocol";
 import { useOpenRequests, isOpenRequest } from "./openRequests";
-import { markCardMounted, sendAnswers, useSending } from "./send";
+import { markCardMounted, sendAnswers, useSending, useSettled } from "./send";
 
 type QuestionKind = Extract<Item["kind"], { type: "question" }>;
 
@@ -65,6 +65,7 @@ function OpenQuestion({ item }: { item: Item }) {
   const root = useRef<HTMLElement>(null);
   const otherFields = useRef<Record<string, HTMLInputElement | null>>({});
   const open = useOpenRequests(item.thread_id);
+  const settled = useSettled(() => (Math.abs(Date.now() - item.created_at) < 5_000 ? performance.now() : 0));
   const sole = open.length === 1 && open[0]?.id === item.id;
 
   const complete = useMemo(() => k.questions.every((q) => valuesOf(q, picks[q.id] ?? EMPTY).length > 0), [k.questions, picks]);
@@ -80,7 +81,7 @@ function OpenQuestion({ item }: { item: Item }) {
     update(q, (p) => (q.multi_select ? { ...p, other: on } : { labels: [], other: on, text: p.text }));
 
   const submit = () => {
-    if (!complete || busy) return;
+    if (!complete || busy || !settled()) return;
     const answers: Answer[] = k.questions.map((q) => ({ question_id: q.id, values: valuesOf(q, picks[q.id] ?? EMPTY) }));
     void sendAnswers(item, k.request_id, answers);
   };
@@ -132,6 +133,7 @@ function OpenQuestion({ item }: { item: Item }) {
       ref={root}
       tabIndex={-1}
       data-request-id={k.request_id}
+      data-open-request
       aria-label="The agent has a question"
       className="rounded-lg border border-border border-l-[3px] border-l-info bg-surface shadow-sm outline-none"
     >

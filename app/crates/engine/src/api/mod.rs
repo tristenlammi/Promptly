@@ -6,6 +6,7 @@ mod app;
 mod brief;
 mod checkpoints;
 mod issues;
+mod jobs;
 mod map;
 mod mcp;
 mod memory;
@@ -46,5 +47,21 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     map::register(router, engine);
     brief::register(router, engine);
     issues::register(router, engine);
+    jobs::register(router, engine);
     running::register(router, engine);
+}
+
+/// A project's Main thread, made when there is none yet.
+pub(crate) async fn main_of(
+    engine: &std::sync::Arc<crate::core::Engine>,
+    project_id: &str,
+) -> Result<pp_protocol::api::threads::Thread, pp_protocol::ApiError> {
+    projects::main_thread(
+        engine,
+        pp_protocol::api::projects::ProjectRef {
+            project_id: project_id.to_owned(),
+            remove_worktrees: None,
+        },
+    )
+    .await
 }

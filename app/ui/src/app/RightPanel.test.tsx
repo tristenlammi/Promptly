@@ -42,7 +42,7 @@ const tabs = () => within(screen.getByRole("tablist", { name: "Side panel" })).g
 describe("the Ask tab", () => {
   it("is what the side chat is called, in the panel, the palette and the shortcuts", async () => {
     const user = await open();
-    expect(tabs()).toEqual(["Overview", "Changes", "Files", "Git", "Preview", "Issues", "Ask"]);
+    expect(tabs()).toEqual(["Overview", "Changes", "Files", "Git", "Preview", "Issues", "Jobs", "Ask"]);
     expect(screen.queryByRole("tab", { name: "Side chat" })).not.toBeInTheDocument();
     await waitFor(() => expect(getCommands().find((c) => c.id === "view.side")?.title).toBe("Show Ask"));
     expect(getCommands().some((c) => /side chat/i.test(c.title))).toBe(false);
@@ -58,7 +58,7 @@ describe("the Ask tab", () => {
   it("is there beside an orchestrator too", async () => {
     await updateSettings({ team: [{ name: "reader", provider_id: "codex", model: null, effort: null, description: "Reads code.", instructions: "", own_copy: false }] });
     const user = await open();
-    await waitFor(() => expect(tabs()).toEqual(["Overview", "Changes", "Files", "Git", "Preview", "Team", "Issues", "Ask"]));
+    await waitFor(() => expect(tabs()).toEqual(["Overview", "Changes", "Files", "Git", "Preview", "Team", "Issues", "Jobs", "Ask"]));
     await waitFor(() => expect(getCommands().some((c) => c.id === "thread.sideChat")).toBe(true));
     await user.click(screen.getByRole("tab", { name: "Ask" }));
     expect(await screen.findByRole("button", { name: "Ask a question" })).toBeInTheDocument();

@@ -4,6 +4,7 @@ import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import type { Thread } from "@/protocol";
 import { useProviders, useThreadsStore } from "@/stores";
+import { helperTask } from "@/features/sidebar/model";
 
 /** The helper runs of a thread that are working (or waiting for a yes) now, oldest first. */
 export function workingRuns(byId: Record<string, Thread>, threadId: string): Thread[] {
@@ -22,7 +23,7 @@ async function stop(run: Thread) {
 
 /**
  * The helpers working for this thread right now, above the message box: who, on which agent
- * and model, what they were asked, and a way to stop each. Their work itself is in the thread.
+ * and what they are on, and a way to stop each. Their work itself is in the thread.
  */
 export function HelpersStrip({ threadId }: { threadId: string }) {
   // One string, so the strip redraws only when the list or a status changes.
@@ -52,15 +53,13 @@ export function HelpersStrip({ threadId }: { threadId: string }) {
           return (
             <li key={r.id} className="flex min-w-0 items-center gap-2">
               {r.status === "needs_you" ? <Badge tone="warning">Needs you</Badge> : <Spinner size="xs" label="Working" />}
-              <span className="shrink-0 font-medium text-fg">{r.helper?.name}</span>
-              <span className="shrink-0 text-fg-subtle">
-                {provider?.name ?? r.provider_id}
-                {r.model ? ` · ${r.model}` : ""}
+              <span className="min-w-0 truncate font-medium text-fg" title={r.helper?.task}>
+                {helperTask(r)}
               </span>
-              <span className="min-w-0 flex-1 truncate text-fg-muted" title={r.helper?.task}>
-                {r.helper?.task}
+              <span className="mr-auto shrink-0 text-fg-subtle">
+                {r.helper?.name} · {provider?.name ?? r.provider_id}
               </span>
-              <IconButton size="xs" label={`Stop ${r.helper?.name ?? "the helper"}`} icon={<CircleStop />} onClick={() => void stop(r)} />
+              <IconButton size="xs" label={`Stop ${r.helper?.name ?? "the helper"}: ${helperTask(r)}`} icon={<CircleStop />} onClick={() => void stop(r)} />
             </li>
           );
         })}

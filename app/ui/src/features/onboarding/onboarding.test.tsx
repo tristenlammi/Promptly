@@ -45,10 +45,10 @@ const NOT_INSTALLED = agent({
   install_hint: { text: "Install Codex with npm.", command: "npm i -g codex", url: null },
 });
 const SIGNED_OUT = agent({
-  id: "gemini",
-  name: "Gemini CLI",
+  id: "copilot",
+  name: "GitHub Copilot CLI",
   auth: { status: "signed_out", account: null, plan: null },
-  sign_in_hint: { text: "Sign in once.", command: "gemini login", url: null },
+  sign_in_hint: { text: "Sign in once.", command: "copilot login", url: null },
 });
 
 function setProviders(list: ProviderInfo[]) {
@@ -81,7 +81,7 @@ describe("Welcome: your agents", () => {
     expect(screen.getByText("Not installed")).toBeInTheDocument();
     expect(screen.getByText("Needs sign-in")).toBeInTheDocument();
     expect(screen.getByText("npm i -g codex")).toBeInTheDocument();
-    expect(screen.getByText("gemini login")).toBeInTheDocument();
+    expect(screen.getByText("copilot login")).toBeInTheDocument();
   });
 
   it("says so when no agent was found at all", () => {
@@ -115,7 +115,7 @@ describe("Welcome: your agents", () => {
       const user = userEvent.setup();
       render(ui());
       await user.click(await screen.findByRole("button", { name: "Run in terminal" }));
-      expect(run).toHaveBeenCalledWith(expect.objectContaining({ command: "gemini login" }));
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ command: "copilot login" }));
       const spy = vi.spyOn(env.engine, "call");
       await user.click(screen.getByRole("button", { name: "Check again" }));
       expect(spy).toHaveBeenCalledWith("providers.refresh", {}, expect.anything());

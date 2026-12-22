@@ -11,6 +11,7 @@
 
 mod codec;
 mod issues;
+mod jobs;
 mod projects;
 mod settings;
 mod sweep;
@@ -40,6 +41,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0010_grants.sql"),
     include_str!("../migrations/0011_setup.sql"),
     include_str!("../migrations/0012_issues.sql"),
+    include_str!("../migrations/0013_jobs.sql"),
 ];
 
 /// The database file's name inside the data folder.

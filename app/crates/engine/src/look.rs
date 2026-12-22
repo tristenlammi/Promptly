@@ -239,12 +239,12 @@ pub fn local_address(url: &str) -> Result<String, String> {
     Ok(url.to_owned())
 }
 
-/// A browser on this computer that can be run without a window.
-pub fn find_browser() -> Option<PathBuf> {
+/// The browsers on this computer that can be run without a window, the first choice first.
+fn find_browsers() -> Vec<PathBuf> {
     if let Ok(given) = std::env::var("PP_BROWSER") {
         let given = PathBuf::from(given);
         if given.is_file() {
-            return Some(given);
+            return vec![given];
         }
     }
     let mut places: Vec<PathBuf> = Vec::new();
@@ -278,7 +278,8 @@ pub fn find_browser() -> Option<PathBuf> {
             }
         }
     }
-    places.into_iter().find(|p| p.is_file())
+    places.retain(|p| p.is_file());
+    places
 }
 
 /// The debugging connection to the browser.
@@ -457,13 +458,14 @@ pub async fn look(
             sizes.len() * themes.len()
         ));
     }
-    let browser = find_browser().ok_or(
-        "No browser that can take pictures was found on this computer (Microsoft Edge, Google Chrome or Chromium).",
-    )?;
+    let browsers = find_browsers();
+    if browsers.is_empty() {
+        return Err("No browser that can take pictures was found on this computer (Microsoft Edge, Google Chrome or Chromium).".into());
+    }
     let profile = scratch.join(format!("look-{}", crate::util::new_id()));
     let done = tokio::time::timeout(
         LOOK_LIMIT,
-        look_with(&browser, &profile, &url, sizes, themes, whole, steps),
+        look_with(&browsers, &profile, &url, sizes, themes, whole, steps),
     )
     .await;
     // The profile held nothing of the person's, and is not kept. The browser lets go of
@@ -481,15 +483,8 @@ pub async fn look(
     }
 }
 
-async fn look_with(
-    browser: &Path,
-    profile: &Path,
-    url: &str,
-    sizes: &[Size],
-    themes: &[Theme],
-    whole: bool,
-    steps: &[Step],
-) -> Result<Vec<Picture>, String> {
+/// Start a browser without a window; answers it and the address it is reached at.
+async fn start_browser(browser: &Path, profile: &Path) -> Result<(pp_proc::Tree, String), String> {
     tokio::fs::create_dir_all(profile)
         .await
         .map_err(|e| format!("The browser could not be given a place to work: {e}"))?;
@@ -512,7 +507,6 @@ async fn look_with(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    // Ended, with everything it started, when this is dropped: however the look ends.
     let mut tree = pp_proc::Tree::spawn(&mut cmd)
         .map_err(|e| format!("The browser could not be started: {e}"))?;
     let stderr = tree
@@ -532,7 +526,31 @@ async fn look_with(
     .await
     .ok()
     .flatten()
-    .ok_or("The browser did not start in time.")?;
+    .ok_or("The browser did not start.")?;
+    Ok((tree, address))
+}
+
+async fn look_with(
+    browsers: &[PathBuf],
+    profile: &Path,
+    url: &str,
+    sizes: &[Size],
+    themes: &[Theme],
+    whole: bool,
+    steps: &[Step],
+) -> Result<Vec<Picture>, String> {
+    // One that is installed may still end at once (Edge has been seen to, with an older version
+    // of it still open). Then another does as well.
+    let mut started = Err("No browser was found.".to_owned());
+    for (n, browser) in browsers.iter().enumerate() {
+        started = start_browser(browser, &profile.join(n.to_string())).await;
+        match &started {
+            Ok(_) => break,
+            Err(why) => tracing::warn!("{} was not used: {why}", browser.display()),
+        }
+    }
+    // Ended, with everything it started, when this is dropped: however the look ends.
+    let (mut tree, address) = started?;
     let (socket, _) = tokio_tungstenite::connect_async(&address)
         .await
         .map_err(|e| format!("The browser could not be reached: {e}"))?;

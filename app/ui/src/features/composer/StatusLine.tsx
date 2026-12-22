@@ -2,7 +2,7 @@ import { GitBranch, Laptop } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Button, Popover, toast, Tooltip } from "@/components/ui";
 import { UsagePopoverContent } from "@/features/usage/UsagePopoverContent";
-import { shortName } from "@/features/usage/usage";
+import { shortName, windowsFor } from "@/features/usage/usage";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { cn } from "@/lib/cn";
@@ -19,7 +19,7 @@ export function StatusLine({ thread }: { thread: Thread }) {
     <div className="flex min-h-5 min-w-0 items-center gap-3 px-1 pt-1.5 text-2xs text-fg-subtle">
       <WorkspaceLabel thread={thread} />
       <span className="flex-1" />
-      <RateLimitsLabel providerId={thread.provider_id} projectId={thread.project_id} />
+      <RateLimitsLabel providerId={thread.provider_id} model={thread.model} projectId={thread.project_id} />
       <ContextMeter thread={thread} />
     </div>
   );
@@ -59,17 +59,19 @@ function windowTone(w: RateWindow): string {
 }
 
 /**
- * How much of the agent's subscription is used, said in full: "Claude week 30% used". Opens to
+ * How much of the agent's subscription is used, of what the conversation's model counts
+ * against, said in full: "Claude week 30% used". Opens to
  * every subscription as a meter.
  */
-function RateLimitsLabel({ providerId, projectId }: { providerId: string; projectId: string | null }) {
+function RateLimitsLabel({ providerId, model, projectId }: { providerId: string; model: string | null | undefined; projectId: string | null }) {
   const [open, setOpen] = useState(false);
   const limits = useRateLimits(providerId);
   const provider = useProvider(providerId);
-  if (!limits?.windows.length) return null;
+  const windows = windowsFor(limits, provider, model);
+  if (!windows.length) return null;
   const name = provider ? shortName(provider) : "Subscription";
   const said = (w: RateWindow) => (w.used_percent != null ? `${Math.round(w.used_percent)}% used` : (w.status ?? "no figure given"));
-  const tip = `${name} subscription: ${limits.windows
+  const tip = `${name} subscription: ${windows
     .map((w) => {
       const reset = resetText(w.resets_at);
       return `${w.label} ${said(w)}${reset ? `, ${reset}` : ""}`;
@@ -81,11 +83,11 @@ function RateLimitsLabel({ providerId, projectId }: { providerId: string; projec
       onOpenChange={setOpen}
       side="top"
       align="end"
-      className="w-96 max-w-[calc(100vw-16px)] p-3"
+      className="w-[27rem] max-w-[calc(100vw-16px)] p-3"
       trigger={
         <button type="button" aria-label={tip} title={tip} className="flex min-w-0 shrink items-center gap-1 truncate rounded-xs tabular-nums hover:text-fg focus-ring">
           <span>{name}</span>
-          {limits.windows.map((w, i) => (
+          {windows.map((w, i) => (
             <Fragment key={w.label}>
               {i > 0 ? <span aria-hidden>·</span> : null}
               <span className={windowTone(w)}>

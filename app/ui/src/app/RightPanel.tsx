@@ -1,9 +1,10 @@
-import { FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, Users, X } from "lucide-react";
+import { CalendarClock, FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, Users, X } from "lucide-react";
 import { IconButton, TabPanel, Tabs } from "@/components/ui";
 import { ChangesPanel } from "@/features/changes";
 import { FilesPanel } from "@/features/files";
 import { GitPanel } from "@/features/git";
 import { IssuesPanel } from "@/features/issues";
+import { JobsPanel } from "@/features/jobs";
 import { OverviewPanel } from "@/features/overview/OverviewPanel";
 import { PreviewPanel } from "@/features/preview";
 import { SideChatPanel } from "@/features/sidechat";
@@ -14,16 +15,16 @@ import { useProject } from "@/stores";
 import { useCurrentProjectId, useCurrentThreadId, useCurrentWorkspace } from "./context";
 import { setLayout, useLayout, type RightTab } from "./layout";
 
-/** The right panel: Overview, Changes, Files, Git, Preview, Team, Issues, Ask. Only the open tab is mounted. */
+/** The right panel: Overview, Changes, Files, Git, Preview, Team, Issues, Jobs, Ask. Only the open tab is mounted. */
 export function RightPanel() {
   const layout = useLayout();
   const threadId = useCurrentThreadId();
   // The team's tab is there for a thread that has a team (or helpers that worked for it).
   const hasTeam = useHasTeam(threadId);
-  // The issues' tab is there whenever a project is in view.
+  // The issues' and the jobs' tabs are there whenever a project is in view.
   const projectId = useCurrentProjectId();
   const hasProject = !!useProject(projectId);
-  const rightTab = (!hasTeam && layout.rightTab === "team") || (!hasProject && (layout.rightTab === "issues" || layout.rightTab === "overview")) || (isAway() && layout.rightTab === "preview") ? "changes" : layout.rightTab;
+  const rightTab = (!hasTeam && layout.rightTab === "team") || (!hasProject && (layout.rightTab === "issues" || layout.rightTab === "jobs" || layout.rightTab === "overview")) || (isAway() && layout.rightTab === "preview") ? "changes" : layout.rightTab;
   const workspace = useCurrentWorkspace();
   return (
     <aside aria-label="Side panel" className="flex h-full min-h-0 flex-col bg-canvas">
@@ -41,6 +42,7 @@ export function RightPanel() {
           ...(isAway() ? [] : [{ value: "preview" as const, label: "Preview", icon: <Globe /> }]),
           ...(hasTeam ? [{ value: "team" as const, label: "Team", icon: <Users /> }] : []),
           ...(hasProject ? [{ value: "issues" as const, label: "Issues", icon: <Inbox /> }] : []),
+          ...(hasProject ? [{ value: "jobs" as const, label: "Jobs", icon: <CalendarClock /> }] : []),
           // "Ask" is the side chat (its id stays `side`, so a saved layout still opens it). It is
           // there beside an orchestrator too: a question asked here does not steer the work.
           { value: "side", label: "Ask", icon: <MessagesSquare /> },
@@ -72,6 +74,11 @@ export function RightPanel() {
         {hasProject ? (
           <TabPanel value="issues">
             <IssuesPanel projectId={projectId} />
+          </TabPanel>
+        ) : null}
+        {hasProject ? (
+          <TabPanel value="jobs">
+            <JobsPanel projectId={projectId} />
           </TabPanel>
         ) : null}
         <TabPanel value="side">

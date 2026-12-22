@@ -15,6 +15,7 @@ import { sendDecision, useSending } from "@/features/approvals/send";
 import { forTeamExplanation, requestSummary } from "@/features/approvals/summary";
 import { ItemRow } from "@/features/timeline/items/ItemRow";
 import { usageText } from "@/features/timeline/model/describe";
+import { helperTask } from "@/features/sidebar/model";
 import { useTeam } from "./team";
 import { sumUsage, useHelperRunIds } from "./usage";
 
@@ -145,9 +146,9 @@ function RunCard({ run }: { run: Thread }) {
         ) : (
           <Badge tone={state === "needs_you" ? "warning" : state === "failed" ? "danger" : state === "done" ? "success" : "neutral"}>{STATE_WORDS[state]}</Badge>
         )}
-        <span className="shrink-0 text-sm font-medium text-fg">{run.helper?.name}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-fg">{helperTask(run)}</span>
         <span className="min-w-0 truncate text-xs text-fg-subtle">
-          {provider?.name ?? run.provider_id}
+          {run.helper?.name} · {provider?.name ?? run.provider_id}
           {run.model ? ` · ${run.model}` : ""}
         </span>
         <span className="ml-auto shrink-0 text-xs text-fg-subtle" title={live ? "How long it has been working" : "When it last worked"}>
@@ -155,9 +156,11 @@ function RunCard({ run }: { run: Thread }) {
         </span>
         {live ? <IconButton size="xs" label={`Stop ${run.helper?.name ?? "the helper"}`} icon={<CircleStop />} onClick={() => void stop(run.id)} /> : null}
       </div>
-      <p className="mt-1 line-clamp-3 text-xs whitespace-pre-wrap text-fg-muted" title={run.helper?.task}>
-        {run.helper?.task}
-      </p>
+      {run.helper && run.helper.task !== helperTask(run) ? (
+        <p className="mt-1 line-clamp-3 text-xs whitespace-pre-wrap text-fg-muted" title={run.helper.task}>
+          {run.helper.task}
+        </p>
+      ) : null}
       {open[0] ? (
         <div className="mt-1.5">
           <Ask item={open[0]} more={open.length - 1} />

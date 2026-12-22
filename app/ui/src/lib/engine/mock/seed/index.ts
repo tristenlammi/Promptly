@@ -153,6 +153,8 @@ export function createState(seed: boolean): MockState {
     terminals: new Map(),
     attachments: new Map(),
     issues: [],
+    jobs: [],
+    jobRuns: [],
     issuesChecked: new Map(),
     dataDir: `${HOME}/.local/share/promptly`,
     homeDir: HOME,

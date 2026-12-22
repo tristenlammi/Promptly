@@ -89,6 +89,14 @@ impl Provider for ClaudeProvider {
         }
     }
 
+    async fn usage(&self) -> Option<pp_protocol::api::providers::RateLimits> {
+        // An API key is billed by use: the plan's limits say nothing of it.
+        if probe::api_key_in_env() {
+            return None;
+        }
+        probe::usage(&find()?).await
+    }
+
     async fn commands(&self, cwd: &std::path::Path) -> Option<Vec<SlashCommand>> {
         probe::commands_in(&find()?, cwd).await
     }

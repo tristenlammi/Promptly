@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import {
+  CalendarClock,
   Component,
   FileDiff,
   Folder,
@@ -43,6 +44,7 @@ const STATIC_COMMANDS: Command[] = [
   { id: "view.preview", title: "Show preview", group: "View", shortcut: APP_ACTIONS.showPreview, icon: <Globe />, run: () => showRightTab("preview", { toggle: false }) },
   { id: "view.team", title: "Show the team", group: "View", keywords: ["helpers", "orchestrator", "workers", "agents"], shortcut: APP_ACTIONS.showTeam, icon: <Users />, run: () => showRightTab("team", { toggle: false }) },
   { id: "view.issues", title: "Show issues", group: "View", keywords: ["faults", "bugs", "fixes", "reports", "github"], shortcut: APP_ACTIONS.showIssues, icon: <Inbox />, run: () => showRightTab("issues", { toggle: false }) },
+  { id: "view.jobs", title: "Show repeat jobs", group: "View", keywords: ["nightly", "schedule", "audit", "security", "every night", "recurring"], shortcut: APP_ACTIONS.showJobs, icon: <CalendarClock />, run: () => showRightTab("jobs", { toggle: false }) },
   { id: "view.overview", title: "Show the project overview", group: "View", keywords: ["status", "waiting", "needs me", "ready", "review", "everything"], shortcut: APP_ACTIONS.showOverview, icon: <LayoutList />, run: () => showRightTab("overview", { toggle: false }) },
   { id: "view.side", title: "Show Ask", group: "View", keywords: ["side chat", "question"], shortcut: APP_ACTIONS.showSide, icon: <MessagesSquare />, run: () => showRightTab("side", { toggle: false }) },
   { id: "app.settings", title: "Open settings", group: "General", shortcut: APP_ACTIONS.settings, icon: <Settings />, run: () => navigate({ name: "settings", section: "general" }) },

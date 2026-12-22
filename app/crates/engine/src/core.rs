@@ -99,11 +99,19 @@ pub struct Engine {
     pub main_lock: tokio::sync::Mutex<()>,
     /// What is remembered of each project's reported faults between looks.
     pub issues: crate::issues::Issues,
+    /// The jobs that are being done by themselves now.
+    pub jobs: crate::jobs::Jobs,
+    /// The icon found in each project's files.
+    pub icons: crate::icons::Icons,
     /// The map of each project's code.
     pub map: crate::map::ProjectMap,
     /// What each agent last said of the person's limits, and when. Kept in a file too, so
     /// that work is held back after a restart before any agent has spoken again.
-    pub limits: Mutex<Limits>,
+    pub limits: Mutex<crate::limits::Limits>,
+    /// Held while that file is written.
+    pub limits_file: tokio::sync::Mutex<()>,
+    /// When each agent was last asked how much is used.
+    pub limits_asked: Mutex<HashMap<String, std::time::Instant>>,
     /// What each agent said can be typed after `/` in each folder, and when it said so.
     pub commands: Mutex<HashMap<(String, String), (std::time::Instant, Vec<SlashCommand>)>>,
     /// The doors onto dev servers that the Preview panel frames.
@@ -118,42 +126,7 @@ pub struct Engine {
     saved_point_warned: AtomicBool,
 }
 
-/// Where what the agents said of the person's limits is kept between runs of the app.
-const LIMITS_FILE: &str = "limits.json";
-
-type Limits = HashMap<String, (pp_protocol::api::providers::RateLimits, i64)>;
-
-/// What was known of the limits when the app last ran. Nothing when it cannot be read.
-fn limits_kept(data_dir: &std::path::Path) -> Limits {
-    std::fs::read(data_dir.join(LIMITS_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Limits>(&bytes).ok())
-        .unwrap_or_default()
-}
-
 impl Engine {
-    /// An agent said how much of the person's plan is used: remembered, and kept.
-    pub async fn limits_said(&self, limits: &pp_protocol::api::providers::RateLimits) {
-        let all = {
-            let mut known = self.limits.lock().unwrap_or_else(|p| p.into_inner());
-            known.insert(limits.provider_id.clone(), (limits.clone(), now_ms()));
-            serde_json::to_vec(&*known)
-        };
-        let Ok(bytes) = all else { return };
-        // Written beside and moved over, so a stop mid-write leaves the old file whole.
-        let (file, part) = (
-            self.data_dir.join(LIMITS_FILE),
-            self.data_dir.join(format!("{LIMITS_FILE}.part")),
-        );
-        let kept = async {
-            tokio::fs::write(&part, bytes).await?;
-            tokio::fs::rename(&part, &file).await
-        };
-        if let Err(e) = kept.await {
-            tracing::warn!("what the agents said of the limits was not kept: {e}");
-        }
-    }
-
     pub fn new(
         store: Store,
         events: Events,
@@ -161,7 +134,7 @@ impl Engine {
         data_dir: PathBuf,
         tuning: Tuning,
     ) -> Arc<Self> {
-        let limits = Mutex::new(limits_kept(&data_dir));
+        let limits = Mutex::new(crate::limits::kept(&data_dir));
         Arc::new(Self {
             checkpoints: Checkpoints::open(&data_dir),
             sessions: LiveSessions::new(tuning.max_live_sessions),
@@ -174,8 +147,12 @@ impl Engine {
             tuning,
             actors: Mutex::new(HashMap::new()),
             limits,
+            limits_file: Default::default(),
+            limits_asked: Default::default(),
             map: Default::default(),
             issues: Default::default(),
+            jobs: Default::default(),
+            icons: Default::default(),
             team_locks: Default::default(),
             merging: Default::default(),
             main_lock: tokio::sync::Mutex::new(()),
@@ -415,15 +392,22 @@ impl Engine {
             .project(project_id)
             .await?
             .ok_or_else(|| ApiError::not_found("That project doesn't exist any more."))?;
-        Ok(fill_project(p).await)
+        Ok(self.fill_project(p).await)
     }
 
     pub async fn projects(&self) -> Result<Vec<Project>, ApiError> {
         let mut out = Vec::new();
         for p in self.store.projects().await? {
-            out.push(fill_project(p).await);
+            out.push(self.fill_project(p).await);
         }
         Ok(out)
+    }
+
+    /// What is not kept of a project but read off its folder.
+    pub async fn fill_project(&self, p: Project) -> Project {
+        let mut p = fill_project(p).await;
+        p.icon = self.icons.version(&p.id);
+        p
     }
 
     /// Send the whole list (`projects.changed`).
@@ -470,7 +454,7 @@ pub fn queued_message(q: QueuedTurn) -> QueuedMessage {
 
 /// A project as the UI sees it: whether its folder is there and is a git repository, looked
 /// at now.
-pub async fn fill_project(mut p: Project) -> Project {
+async fn fill_project(mut p: Project) -> Project {
     let path = PathBuf::from(&p.path);
     p.exists = is_dir(&path).await;
     p.is_git = p.exists && pp_git::is_repo(&path).await;

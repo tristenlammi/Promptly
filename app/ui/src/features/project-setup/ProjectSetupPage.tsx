@@ -1,4 +1,4 @@
-import { Minus, Plus, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Minus, Plus, X } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { navigate } from "@/app/router";
 import { Button, Checkbox, ErrorState, Field, IconButton, Input, SegmentedControl, Select, Spinner, Switch, type SelectOption } from "@/components/ui";
@@ -22,6 +22,7 @@ import {
   MODEL_CHOICES,
   SLOW_AT,
   slowAtText,
+  suggestTeam,
   teamFromRows,
   withChange,
   withPreset,
@@ -56,6 +57,21 @@ const NOTIFY_OPTIONS: { value: NotifyLevel; label: string; description: string }
   { value: "needs_you", label: "Only what needs me", description: "When something waits for you or has failed" },
   { value: "off", label: "Nothing", description: "No notifications from this project" },
 ];
+
+/** The lines of the team table that are always shown: the ticked ones, and each agent's first few others. */
+function linesListed(rows: TeamRow[]): Set<string> {
+  const keys = new Set<string>();
+  const others = new Map<string, number>();
+  for (const r of rows) {
+    const n = others.get(r.providerId) ?? 0;
+    if (r.checked) keys.add(r.key);
+    else if (n < MODELS_SHOWN) {
+      keys.add(r.key);
+      others.set(r.providerId, n + 1);
+    }
+  }
+  return keys;
+}
 
 function effortsOf(p: ProviderInfo | undefined, model: string): Effort[] {
   const m = model === DEFAULT ? p?.models.find((x) => x.is_default) : p?.models.find((x) => x.id === model);
@@ -113,21 +129,27 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
   const [effort, setEffort] = useState<string>(setup.orchestrator_effort ?? DEFAULT);
   const [memoryProvider, setMemoryProvider] = useState(setup.memory?.provider_id ?? OFF);
   const [memoryModel, setMemoryModel] = useState(setup.memory?.model ?? DEFAULT);
-  const [rows, setRows] = useState<TeamRow[]>(() => buildRows(providers, project.team));
+  // A project that has not been set up yet: the page asks for as little as it can.
+  const fresh = !setup.done;
+  const [more, setMore] = useState(!fresh);
+  const suggest = fresh && project.team.length === 0 && (settings.team ?? NO_TEAM).length === 0;
+  const tableOf = (leader: string) => {
+    const all = buildRows(providers, project.team);
+    return suggest ? suggestTeam(all, providers, leader) : all;
+  };
+  const [rows, setRows] = useState<TeamRow[]>(() => tableOf(providerId));
   // The lines always listed: those on the team when the page opened, and each agent's first few others.
-  const [listed] = useState<Set<string>>(() => {
-    const keys = new Set<string>();
-    const others = new Map<string, number>();
-    for (const r of buildRows(providers, project.team)) {
-      const n = others.get(r.providerId) ?? 0;
-      if (r.checked) keys.add(r.key);
-      else if (n < MODELS_SHOWN) {
-        keys.add(r.key);
-        others.set(r.providerId, n + 1);
-      }
-    }
-    return keys;
-  });
+  const [listed, setListed] = useState<Set<string>>(() => linesListed(rows));
+  // Until the person changes the team it follows what is known: an agent's models are learned
+  // a little after the page opens, and another orchestrator suggests another team.
+  const [teamTouched, setTeamTouched] = useState(false);
+  useEffect(() => {
+    if (teamTouched) return;
+    const next = tableOf(providerId);
+    setRows(next);
+    setListed(linesListed(next));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providers, providerId, teamTouched]);
   // The agents whose every model is listed.
   const [allModels, setAllModels] = useState<Record<string, boolean>>({});
   const [usage, setUsage] = useState<UsagePolicy>(setup.usage);
@@ -195,7 +217,10 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
     else g.more++;
   }
 
-  const setRow = (key: string, patch: Partial<TeamRow>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const setRow = (key: string, patch: Partial<TeamRow>) => {
+    setTeamTouched(true);
+    setRows((list) => list.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  };
 
   const save = async () => {
     if (busy) return;
@@ -246,6 +271,62 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
     }
   };
 
+  const memoryCard = (
+    <Card title="Project memory" hint="Keeps one shared map of the code, so the team does not re-read the project for every task.">
+      <div className="grid grid-cols-1 gap-2">
+        <Field label="Agent">
+          <Select
+            aria-label="Memory agent"
+            className={inset}
+            value={memoryProvider}
+            onChange={(v) => {
+              setMemoryProvider(v);
+              setMemoryModel(DEFAULT);
+            }}
+            options={[
+              { value: OFF, label: "Off" },
+              ...installed.map((p) => ({ value: p.id, label: p.name })),
+              // One set before and no longer installed stays visible instead of vanishing.
+              ...(memoryAgent && !memoryAgent.installed ? [{ value: memoryAgent.id, label: `${memoryAgent.name} (not installed)` }] : []),
+            ]}
+          />
+        </Field>
+        <Field label="Model">
+          <Select aria-label="Memory model" className={inset} value={memoryModelValue} onChange={setMemoryModel} options={modelOptionsOf(memoryModels)} disabled={!memoryAgent} />
+        </Field>
+      </div>
+      {!memoryAgent ? <p className="mt-2 text-sm text-fg-subtle">Off: no written notes, only what the app reads from the code itself. A small, cheap model is enough for this.</p> : null}
+      {project.setup?.done ? <MapCard projectId={project.id} className="mt-3 border-t border-border pt-3" /> : null}
+    </Card>
+  );
+
+  // Shown at once when the app filled it in: the person sees what may be run.
+  const foundRun = fresh && !!setup.run_command;
+  const runCard = (
+    <Card title="How to run this app" aside="Optional">
+      <Field
+        label="Start command"
+        htmlFor="setup-run"
+        hint={foundRun ? "Found in the project's files. Agents may start the app with this, without asking you, to see their work. Each copy of the project gets a free port, written where {port} stands and into the PORT variable." : "How the app you are building is started, such as npm run dev -- --port {port}. Agents ask the app to start it when they want to see their work; each copy of the project gets a free port, written where {port} stands and into the PORT variable. Left empty, a folder with an index.html has its files served as they are."}
+      >
+        <Input id="setup-run" className={cn("font-mono", inset)} placeholder="npm run dev -- --port {port}" spellCheck={false} autoComplete="off" value={run} onChange={(e) => setRun(e.target.value)} />
+      </Field>
+    </Card>
+  );
+
+  const checkCard = (
+    <Card title="Check before merge" aside="Optional">
+      <Field label="Command" htmlFor="setup-check" hint={
+          <>
+            {fresh && setup.check_command ? "Found in the project's files. " : null}
+            Says whether work is sound, such as npm test. The app runs it on a helper's work before it is merged, and agents may run it without asking you.
+          </>
+        }>
+        <Input id="setup-check" className={cn("font-mono", inset)} placeholder="npm test" spellCheck={false} autoComplete="off" value={check} onChange={(e) => setCheck(e.target.value)} />
+      </Field>
+    </Card>
+  );
+
   return (
     <div className="h-full overflow-y-auto bg-canvas">
       <form
@@ -276,7 +357,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        <div className={cn("grid grid-cols-1 gap-2.5", !fresh && "md:grid-cols-2")}>
           <Card title="Orchestrator" hint="The one you talk to. It plans, hands out the work and checks it, and does only quick things itself.">
             <div className="grid grid-cols-2 gap-2">
               <Field label="Agent" className="col-span-2">
@@ -324,32 +405,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
             ) : null}
           </Card>
 
-          <Card title="Project memory" hint="Keeps one shared map of the code, so the team does not re-read the project for every task.">
-            <div className="grid grid-cols-1 gap-2">
-              <Field label="Agent">
-                <Select
-                  aria-label="Memory agent"
-                  className={inset}
-                  value={memoryProvider}
-                  onChange={(v) => {
-                    setMemoryProvider(v);
-                    setMemoryModel(DEFAULT);
-                  }}
-                  options={[
-                    { value: OFF, label: "Off" },
-                    ...installed.map((p) => ({ value: p.id, label: p.name })),
-                    // One set before and no longer installed stays visible instead of vanishing.
-                    ...(memoryAgent && !memoryAgent.installed ? [{ value: memoryAgent.id, label: `${memoryAgent.name} (not installed)` }] : []),
-                  ]}
-                />
-              </Field>
-              <Field label="Model">
-                <Select aria-label="Memory model" className={inset} value={memoryModelValue} onChange={setMemoryModel} options={modelOptionsOf(memoryModels)} disabled={!memoryAgent} />
-              </Field>
-            </div>
-            {!memoryAgent ? <p className="mt-2 text-sm text-fg-subtle">Off: no written notes, only what the app reads from the code itself. A small, cheap model is enough for this.</p> : null}
-            {project.setup?.done ? <MapCard projectId={project.id} className="mt-3 border-t border-border pt-3" /> : null}
-          </Card>
+          {fresh ? null : memoryCard}
         </div>
 
         <Card title="Team" aside="Models the orchestrator may hand work to">
@@ -443,14 +499,14 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
                     </tr>
                   );
                 })}
-                {notInstalled.map((p) => (
-                  <tr key={`missing:${p.id}`} aria-disabled className="border-t border-border">
+                {notInstalled.length ? (
+                  <tr aria-disabled className="border-t border-border">
                     <td className={teamCell} />
                     <td colSpan={3} className={cn(teamCell, "text-fg-subtle")}>
-                      {p.name} — not installed
+                      Not installed: {notInstalled.map((p) => p.name).join(", ")}
                     </td>
                   </tr>
-                ))}
+                ) : null}
                 {rows.length === 0 && everywhere.length === 0 && notInstalled.length === 0 ? (
                   <tr className="border-t border-border">
                     <td colSpan={4} className={cn(teamCell, "text-fg-subtle")}>
@@ -466,156 +522,170 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
           </p>
         </Card>
 
-        <Card title="How hard to push your subscriptions">
-          <SegmentedControl tone="accent" aria-label="Limits" value={usage.preset} onChange={(p) => setUsage((u) => withPreset(u, p))} segments={PRESET_SEGMENTS} />
-          <p className="mb-1 mt-2 text-sm text-fg-muted">A preset fills in the numbers below. Change any of them and it becomes Custom.</p>
-          <SettingRow label="Helpers at once" hint="Up to 50. Each one is a running program on this computer.">
-            <Stepper label="Helpers at once" value={usage.helpers_at_once} min={HELPERS_AT_ONCE.min} max={HELPERS_AT_ONCE.max} onChange={(n) => setUsage((u) => withChange(u, { helpers_at_once: n }))} />
-          </SettingRow>
-          <SettingRow label="Model choice" hint="How readily the orchestrator reaches for the expensive ones">
-            <Select
-              aria-label="Model choice"
-              className={cn("w-48", inset)}
-              value={usage.model_choice}
-              onChange={(v) => setUsage((u) => withChange(u, { model_choice: v }))}
-              options={MODEL_CHOICES}
-            />
-          </SettingRow>
-          <SettingRow label="Slow down when a subscription is" hint="Moves work to other models, then pauses and tells you" last>
-            <Stepper
-              label="Hold work back at, percent"
-              shown={{ label: "Hold work back at", text: slowAtText(usage.slow_at_percent) }}
-              value={usage.slow_at_percent}
-              min={SLOW_AT.min}
-              max={SLOW_AT.max}
-              onChange={(n) => setUsage((u) => withChange(u, { slow_at_percent: n }))}
-            />
-          </SettingRow>
-        </Card>
+        {fresh ? (
+          <>
+            {checkCard}
+            {foundRun ? runCard : null}
+            <button
+              type="button"
+              aria-expanded={more}
+              onClick={() => setMore((m) => !m)}
+              className="flex items-start gap-2 rounded-lg px-3.5 py-2.5 text-left hover:bg-hover focus-ring"
+            >
+              {more ? <ChevronDown aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-subtle" /> : <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-subtle" />}
+              <span className="min-w-0">
+                <span className="block text-base text-fg">More settings</span>
+                <span className="block text-sm text-fg-muted">
+                  Limits, memory, how the app is run, reference files, skills, notifications and more. All of it works as it is, and you can change it at any time.
+                </span>
+              </span>
+            </button>
+          </>
+        ) : null}
 
-        <Card title="Check before merge" aside="Optional">
-          <Field label="Command" htmlFor="setup-check" hint="A command that says whether work is sound, such as npm test. Run on a helper's work before it is merged.">
-            <Input id="setup-check" className={cn("font-mono", inset)} placeholder="npm test" spellCheck={false} autoComplete="off" value={check} onChange={(e) => setCheck(e.target.value)} />
-          </Field>
-        </Card>
-
-        <Card title="How to run this app" aside="Optional">
-          <Field
-            label="Start command"
-            htmlFor="setup-run"
-            hint="How the app you are building is started, such as npm run dev -- --port {port}. Agents ask the app to start it when they want to see their work; each copy of the project gets a free port, written where {port} stands and into the PORT variable. Left empty, a folder with an index.html has its files served as they are."
-          >
-            <Input id="setup-run" className={cn("font-mono", inset)} placeholder="npm run dev -- --port {port}" spellCheck={false} autoComplete="off" value={run} onChange={(e) => setRun(e.target.value)} />
-          </Field>
-        </Card>
-
-        <Card title="How you want things done" aside="Given to every helper with each task" hint="Lasting wishes about how the work is done. The orchestrator adds to these when you tell it something in the chat.">
-          <Preferences projectId={project.id} />
-        </Card>
-
-        <Card title="Reference files" aside="Optional" hint="A shelf of files and folders the whole team can read: specs, designs, notes. They stay where they are.">
-          <Shelf projectId={project.id} />
-        </Card>
-
-        <Card title="Playbooks" aside="Optional" hint="Ways of working for jobs that come up again, followed by any helper on any agent.">
-          <Playbooks projectId={project.id} />
-        </Card>
-
-        <Card title="Skills" aside="Found on this computer" hint="Ready-made instructions you already keep for an agent. The app gives them to every helper, whichever agent it runs on.">
-          <Skills projectId={project.id} />
-        </Card>
-
-        <Card title="Connectors" aside="Optional" hint="Tools from outside the project, for every helper whichever agent it runs on.">
-          <Connectors projectId={project.id} />
-        </Card>
-
-        <Card title="Notifications">
-          <SettingRow label="Tell me about this project" hint="While the window is in the background. Notifications as a whole are turned on or off in the settings." last>
-            <Select aria-label="Notifications for this project" className={cn("w-56", inset)} value={notify} onChange={setNotify} options={NOTIFY_OPTIONS} />
-          </SettingRow>
-        </Card>
-
-        <Card title="Issues and fixes" aside="Optional" hint="Faults reported against the project, from GitHub issues and its log files. A fix is made in its own worktree and waits for you to merge it.">
-          <SettingRow label="Collect reported faults and propose fixes" last={!issues.enabled}>
-            <Switch aria-label="Collect reported faults and propose fixes" checked={issues.enabled} onChange={(enabled) => setIssue({ enabled })} />
-          </SettingRow>
-          {issues.enabled ? (
-            <>
-              <div className="border-t border-border py-2">
-                <SegmentedControl tone="accent" aria-label="How fixes start" value={issues.mode} onChange={(mode) => setIssue({ mode })} segments={MODE_SEGMENTS} />
-                <p className="mt-2 text-sm text-fg-muted">{modeExplanation(issues.mode, issues.daily_cap)}</p>
-              </div>
-              <SettingRow label="Read this project's GitHub issues" hint="Through your own GitHub CLI. Reports the app makes itself carry the label below.">
-                <Switch aria-label="Read this project's GitHub issues" checked={issues.github} onChange={(github) => setIssue({ github })} />
+        {more ? (
+          <>
+            {fresh ? memoryCard : null}
+            <Card title="How hard to push your subscriptions">
+              <SegmentedControl tone="accent" aria-label="Limits" value={usage.preset} onChange={(p) => setUsage((u) => withPreset(u, p))} segments={PRESET_SEGMENTS} />
+              <p className="mb-1 mt-2 text-sm text-fg-muted">A preset fills in the numbers below. Change any of them and it becomes Custom.</p>
+              <SettingRow label="Helpers at once" hint="Up to 50. Each one is a running program on this computer.">
+                <Stepper label="Helpers at once" value={usage.helpers_at_once} min={HELPERS_AT_ONCE.min} max={HELPERS_AT_ONCE.max} onChange={(n) => setUsage((u) => withChange(u, { helpers_at_once: n }))} />
               </SettingRow>
-              <SettingRow label="Label for the app's own reports">
-                <Input
-                  aria-label="Label for the app's own reports"
-                  className={cn("w-48 font-mono", inset)}
-                  placeholder={DEFAULT_ISSUES.label}
-                  spellCheck={false}
-                  autoComplete="off"
-                  value={issues.label}
-                  onChange={(e) => setIssue({ label: e.target.value })}
-                />
-              </SettingRow>
-              <div className="border-t border-border py-2">
-                <div className="text-base text-fg">Log files to watch</div>
-                <div className="text-sm text-fg-muted">Paths in the project's folder, or full paths. New errors in them become issues.</div>
-                {issues.logs.length ? (
-                  <ul aria-label="Log files to watch" className="mt-2 flex flex-col gap-1.5">
-                    {issues.logs.map((path, i) => (
-                      <li key={i} className="flex items-center gap-1.5">
-                        <Input
-                          aria-label={`Log file ${i + 1}`}
-                          className={cn("min-w-0 flex-1 font-mono", inset)}
-                          placeholder="logs/app.log"
-                          spellCheck={false}
-                          autoComplete="off"
-                          value={path}
-                          onChange={(e) => setIssue({ logs: issues.logs.map((l, n) => (n === i ? e.target.value : l)) })}
-                        />
-                        <IconButton size="sm" label={`Remove log file ${i + 1}`} icon={<X />} onClick={() => setIssue({ logs: issues.logs.filter((_, n) => n !== i) })} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <Button size="sm" className="mt-2" icon={<Plus />} onClick={() => setIssue({ logs: [...issues.logs, ""] })}>
-                  Add a log file
-                </Button>
-              </div>
-              <SettingRow label="Fixed by" hint="The helper that makes the fixes">
+              <SettingRow label="Model choice" hint="How readily the orchestrator reaches for the expensive ones">
                 <Select
-                  aria-label="Fixed by"
+                  aria-label="Model choice"
                   className={cn("w-48", inset)}
-                  value={issues.fixer ?? FIRST_HELPER}
-                  onChange={(v) => setIssue({ fixer: v === FIRST_HELPER ? null : v })}
-                  options={fixerOptions}
+                  value={usage.model_choice}
+                  onChange={(v) => setUsage((u) => withChange(u, { model_choice: v }))}
+                  options={MODEL_CHOICES}
                 />
               </SettingRow>
-              <SettingRow label="Fixes a day" hint="The most fixes started in a day, up to 50">
-                <Stepper label="Fixes a day" value={issues.daily_cap} min={FIXES_A_DAY.min} max={FIXES_A_DAY.max} onChange={(n) => setIssue({ daily_cap: n })} />
-              </SettingRow>
-              <SettingRow label="Tell me about ready fixes every" hint="The orchestrator says so in the Main chat, no more often than this">
+              <SettingRow label="Slow down when a subscription is" hint="Moves work to other models, then pauses and tells you" last>
                 <Stepper
-                  label="Tell me about ready fixes every, hours"
-                  shown={{ label: "Tell me about ready fixes every", text: plural(issues.digest_hours, "hour") }}
-                  value={issues.digest_hours}
-                  min={DIGEST_HOURS.min}
-                  max={DIGEST_HOURS.max}
-                  onChange={(n) => setIssue({ digest_hours: n })}
+                  label="Hold work back at, percent"
+                  shown={{ label: "Hold work back at", text: slowAtText(usage.slow_at_percent) }}
+                  value={usage.slow_at_percent}
+                  min={SLOW_AT.min}
+                  max={SLOW_AT.max}
+                  onChange={(n) => setUsage((u) => withChange(u, { slow_at_percent: n }))}
                 />
               </SettingRow>
-              <SettingRow label="Close the GitHub issue when its fix is merged" last>
-                <Switch aria-label="Close the GitHub issue when its fix is merged" checked={issues.close_on_merge} onChange={(close_on_merge) => setIssue({ close_on_merge })} />
-              </SettingRow>
-            </>
-          ) : null}
-        </Card>
+            </Card>
 
-        <Card title="Your subscriptions right now" aside="The orchestrator sees this before it hands out work">
-          <UsageMeters holdPercent={usage.slow_at_percent} className="-mb-2 border-t border-border" />
-        </Card>
+            {fresh ? null : checkCard}
+
+            {foundRun ? null : runCard}
+
+            <Card title="How you want things done" aside="Given to every helper with each task" hint="Lasting wishes about how the work is done. The orchestrator adds to these when you tell it something in the chat.">
+              <Preferences projectId={project.id} />
+            </Card>
+
+            <Card title="Reference files" aside="Optional" hint="A shelf of files and folders the whole team can read: specs, designs, notes. They stay where they are.">
+              <Shelf projectId={project.id} />
+            </Card>
+
+            <Card title="Playbooks" aside="Optional" hint="Ways of working for jobs that come up again, followed by any helper on any agent.">
+              <Playbooks projectId={project.id} />
+            </Card>
+
+            <Card title="Skills" aside="Found on this computer" hint="Ready-made instructions you already keep for an agent. The app gives them to every helper, whichever agent it runs on.">
+              <Skills projectId={project.id} />
+            </Card>
+
+            <Card title="Connectors" aside="Optional" hint="Tools from outside the project, for every helper whichever agent it runs on.">
+              <Connectors projectId={project.id} />
+            </Card>
+
+            <Card title="Notifications">
+              <SettingRow label="Tell me about this project" hint="While the window is in the background. Notifications as a whole are turned on or off in the settings." last>
+                <Select aria-label="Notifications for this project" className={cn("w-56", inset)} value={notify} onChange={setNotify} options={NOTIFY_OPTIONS} />
+              </SettingRow>
+            </Card>
+
+            <Card title="Issues and fixes" aside="Optional" hint="Faults reported against the project, from GitHub issues and its log files. A fix is made in its own worktree and waits for you to merge it.">
+              <SettingRow label="Collect reported faults and propose fixes" last={!issues.enabled}>
+                <Switch aria-label="Collect reported faults and propose fixes" checked={issues.enabled} onChange={(enabled) => setIssue({ enabled })} />
+              </SettingRow>
+              {issues.enabled ? (
+                <>
+                  <div className="border-t border-border py-2">
+                    <SegmentedControl tone="accent" aria-label="How fixes start" value={issues.mode} onChange={(mode) => setIssue({ mode })} segments={MODE_SEGMENTS} />
+                    <p className="mt-2 text-sm text-fg-muted">{modeExplanation(issues.mode, issues.daily_cap)}</p>
+                  </div>
+                  <SettingRow label="Read this project's GitHub issues" hint="Through your own GitHub CLI. Reports the app makes itself carry the label below.">
+                    <Switch aria-label="Read this project's GitHub issues" checked={issues.github} onChange={(github) => setIssue({ github })} />
+                  </SettingRow>
+                  <SettingRow label="Label for the app's own reports">
+                    <Input
+                      aria-label="Label for the app's own reports"
+                      className={cn("w-48 font-mono", inset)}
+                      placeholder={DEFAULT_ISSUES.label}
+                      spellCheck={false}
+                      autoComplete="off"
+                      value={issues.label}
+                      onChange={(e) => setIssue({ label: e.target.value })}
+                    />
+                  </SettingRow>
+                  <div className="border-t border-border py-2">
+                    <div className="text-base text-fg">Log files to watch</div>
+                    <div className="text-sm text-fg-muted">Paths in the project's folder, or full paths. New errors in them become issues.</div>
+                    {issues.logs.length ? (
+                      <ul aria-label="Log files to watch" className="mt-2 flex flex-col gap-1.5">
+                        {issues.logs.map((path, i) => (
+                          <li key={i} className="flex items-center gap-1.5">
+                            <Input
+                              aria-label={`Log file ${i + 1}`}
+                              className={cn("min-w-0 flex-1 font-mono", inset)}
+                              placeholder="logs/app.log"
+                              spellCheck={false}
+                              autoComplete="off"
+                              value={path}
+                              onChange={(e) => setIssue({ logs: issues.logs.map((l, n) => (n === i ? e.target.value : l)) })}
+                            />
+                            <IconButton size="sm" label={`Remove log file ${i + 1}`} icon={<X />} onClick={() => setIssue({ logs: issues.logs.filter((_, n) => n !== i) })} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <Button size="sm" className="mt-2" icon={<Plus />} onClick={() => setIssue({ logs: [...issues.logs, ""] })}>
+                      Add a log file
+                    </Button>
+                  </div>
+                  <SettingRow label="Fixed by" hint="The helper that makes the fixes">
+                    <Select
+                      aria-label="Fixed by"
+                      className={cn("w-48", inset)}
+                      value={issues.fixer ?? FIRST_HELPER}
+                      onChange={(v) => setIssue({ fixer: v === FIRST_HELPER ? null : v })}
+                      options={fixerOptions}
+                    />
+                  </SettingRow>
+                  <SettingRow label="Fixes a day" hint="The most fixes started in a day, up to 50">
+                    <Stepper label="Fixes a day" value={issues.daily_cap} min={FIXES_A_DAY.min} max={FIXES_A_DAY.max} onChange={(n) => setIssue({ daily_cap: n })} />
+                  </SettingRow>
+                  <SettingRow label="Tell me about ready fixes every" hint="The orchestrator says so in the Main chat, no more often than this">
+                    <Stepper
+                      label="Tell me about ready fixes every, hours"
+                      shown={{ label: "Tell me about ready fixes every", text: plural(issues.digest_hours, "hour") }}
+                      value={issues.digest_hours}
+                      min={DIGEST_HOURS.min}
+                      max={DIGEST_HOURS.max}
+                      onChange={(n) => setIssue({ digest_hours: n })}
+                    />
+                  </SettingRow>
+                  <SettingRow label="Close the GitHub issue when its fix is merged" last>
+                    <Switch aria-label="Close the GitHub issue when its fix is merged" checked={issues.close_on_merge} onChange={(close_on_merge) => setIssue({ close_on_merge })} />
+                  </SettingRow>
+                </>
+              ) : null}
+            </Card>
+
+            <Card title="Your subscriptions right now" aside="The orchestrator sees this before it hands out work">
+              <UsageMeters holdPercent={usage.slow_at_percent} className="-mb-2 border-t border-border" />
+            </Card>
+          </>
+        ) : null}
 
         <footer className="flex flex-col gap-2 pb-6 pt-1.5">
           {error ? (

@@ -2619,6 +2619,168 @@ async fn a_helpers_work_is_checked_before_it_is_merged() {
     running.stop().await;
 }
 
+/// Whether a command waits for the person's yes. It is refused when it does.
+async fn asks(c: &common::Client, thread: &str, command: &str) -> bool {
+    let r = c.send(thread, &format!("run `{command}`")).await;
+    let turn = r["turn_id"].as_str().unwrap().to_owned();
+    for _ in 0..1000 {
+        let got = c.get(thread).await;
+        let item = got["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["turn_id"] == turn.as_str() && i["kind"]["type"] == "approval")
+            .cloned();
+        if let Some(item) = item {
+            let waits = item["kind"]["decision"].is_null();
+            if waits {
+                let req = item["kind"]["request_id"].as_str().unwrap();
+                approve(c, thread, req, json!({"type": "deny", "message": null})).await;
+            }
+            c.turn_ended(&turn).await;
+            return waits;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("`{command}` was never asked about");
+}
+
+/// The run of a helper, once it has ended.
+async fn ended_run(c: &common::Client, name: &str) -> Value {
+    for _ in 0..1000 {
+        let all = c.ok("threads.list", json!({})).await;
+        let found = all["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| {
+                t["helper"]["name"] == name && t["status"] == "idle" && !t["preview"].is_null()
+            })
+            .cloned();
+        if let Some(t) = found {
+            return t;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("no run of {name} ended");
+}
+
+/// With "auto-edit" the plain work of changing code is not asked about: looking, the check
+/// the person set, and a commit in a helper's own copy. The person's folder is another matter.
+#[tokio::test]
+async fn everyday_work_goes_on_unasked_and_the_persons_folder_is_still_theirs() {
+    let dirs = Dirs::new();
+    common::make_repo(&dirs.project());
+    let (running, c, thread) = setup(&dirs, json!({"access": "auto_edit"})).await;
+    c.ok(
+        "settings.update",
+        json!({"patch": {"orchestrate": false, "team": [{"name": "writer", "provider_id": "fake", "description": "Writes files.", "own_copy": true}]}}),
+    )
+    .await;
+    let project = c.get(&thread).await["thread"]["project_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(!asks(&c, &thread, "git status && cat README.md").await);
+    // The check is the person's word only once they have saved the setup.
+    c.ok(
+        "projects.update",
+        json!({"project_id": project, "setup": {"check_command": "npm test"}}),
+    )
+    .await;
+    assert!(asks(&c, &thread, "npm test").await);
+    c.ok(
+        "projects.update",
+        json!({"project_id": project, "setup": {"check_command": "npm test", "done": true}}),
+    )
+    .await;
+    assert!(!asks(&c, &thread, "npm test 2>&1 | tail -20").await);
+    for other in ["git commit -m x", "npm install x", "npm test && git push"] {
+        assert!(asks(&c, &thread, other).await, "{other}");
+    }
+
+    let door = team_door(&dirs, &thread);
+    let (failed, said) = team_tool(
+        &door,
+        "delegate",
+        json!({"helper": "writer", "title": "The notes", "task": "say hello"}),
+    )
+    .await;
+    assert!(!failed, "{said}");
+    let run = c.ok("threads.list", json!({})).await["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| !t["helper"].is_null())
+        .unwrap()
+        .clone();
+    // The person knows the runs apart by what each is on.
+    assert_eq!(run["title"], "writer: The notes");
+    let run = run["id"].as_str().unwrap();
+    assert!(!asks(&c, run, "git add -A && git commit -m x").await);
+    let mine = dirs.project().display().to_string();
+    assert!(asks(&c, run, &format!("cd '{mine}' && git commit -m x")).await);
+
+    // One that is to ask about everything does.
+    c.ok(
+        "threads.update",
+        json!({"thread_id": thread, "access": "supervised"}),
+    )
+    .await;
+    assert!(asks(&c, &thread, "npm test").await);
+    assert!(asks(&c, run, "git status").await);
+    running.stop().await;
+}
+
+/// A reviewer once saw the first two thousand characters of a long task, and passed work it
+/// could not judge.
+#[tokio::test]
+async fn a_reviewer_is_given_the_whole_task_and_what_was_asked_after_it() {
+    let dirs = Dirs::new();
+    common::make_repo(&dirs.project());
+    let (running, c, thread) = setup(&dirs, json!({"access": "full_access"})).await;
+    c.ok(
+        "settings.update",
+        json!({"patch": {"team": [{"name": "writer", "provider_id": "fake", "description": "Writes files.", "own_copy": true}]}}),
+    )
+    .await;
+    c.turn(&thread, "hello").await;
+    let door = team_door(&dirs, &thread);
+    // It leaves a file behind: a copy with nothing in it is taken away again.
+    let task = format!("write notes.txt {}. THE LAST POINT", "word ".repeat(3000));
+    let (failed, said) = team_tool(
+        &door,
+        "delegate",
+        json!({"helper": "writer", "title": "Notes", "task": task}),
+    )
+    .await;
+    assert!(!failed, "{said}");
+    let run = ended_run(&c, "writer").await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    c.turn(&run, "ALSO THIS").await;
+    let (failed, said) = team_tool(&door, "review", json!({"run": run})).await;
+    assert!(!failed, "{said}");
+    // It is told in its first message; whether it has finished does not matter here.
+    let all = c.ok("threads.list", json!({})).await;
+    let review = all["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["helper"]["name"] == "reviewer")
+        .unwrap();
+    assert_eq!(review["title"], "reviewer: Review of Notes");
+    let got = c.get(review["id"].as_str().unwrap()).await;
+    let told = got["items"][0]["kind"]["parts"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("THE LAST POINT") && told.contains("ALSO THIS"));
+    // The task, and not all else the writer was told with it.
+    assert_eq!(told.matches("You are \"").count(), 1);
+    running.stop().await;
+}
+
 /// The door of the project's map for a thread's agent.
 fn map_door(dirs: &Dirs, thread: &str) -> (reqwest::Client, String, String) {
     let file = dirs
@@ -3970,7 +4132,7 @@ async fn a_coordinator_hands_a_conflict_back_and_a_merged_run_is_marked() {
     let (failed, said) = team_tool(
         &team,
         "delegate",
-        json!({"helper": "writer", "task": "write notes.txt"}),
+        json!({"helper": "writer", "title": "The notes", "task": "write notes.txt"}),
     )
     .await;
     assert!(!failed, "{said}");

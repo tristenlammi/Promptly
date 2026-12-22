@@ -28,7 +28,7 @@ pub const MAX_TASK_CHARS: usize = 100_000;
 pub struct Helper {
     /// Lower-case letters, digits and `-`: what the leader calls it by.
     pub name: String,
-    /// The agent that runs it ("claude", "gemini", "codex").
+    /// The agent that runs it ("claude", "antigravity", "codex").
     pub provider_id: String,
     /// That agent's model. None: the agent's own default.
     pub model: Option<String>,

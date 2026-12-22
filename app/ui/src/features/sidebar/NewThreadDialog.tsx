@@ -75,7 +75,7 @@ const EFFORT_LABELS: Record<Effort, string> = {
 
 const ACCESS_OPTIONS: SelectOption<Access>[] = [
   { value: "supervised", label: "Ask before changes", description: "Every edit, and every command that changes something, waits for a yes" },
-  { value: "auto_edit", label: "Edit freely", description: "Edits files by itself, asks before commands that change something" },
+  { value: "auto_edit", label: "Edit freely", description: "Edits files and runs the project's check by itself, asks before other commands" },
   { value: "full_access", label: "Full access", description: "Never asks" },
 ];
 

@@ -5,7 +5,7 @@ import { Workspace } from "../workspace";
 import { fail, type HandlerContext, type HandlerGroup } from "./common";
 import { threadHandlers } from "./threads";
 
-type ProjectMethods = "projects.list" | "projects.add" | "projects.update" | "projects.remove" | "projects.main";
+type ProjectMethods = "projects.list" | "projects.add" | "projects.update" | "projects.remove" | "projects.main" | "projects.icon";
 
 export function projectHandlers(ctx: HandlerContext): HandlerGroup<ProjectMethods> {
   const list = () => ({ projects: [...ctx.state.projects].sort((a, b) => b.last_opened_at - a.last_opened_at) });
@@ -86,6 +86,8 @@ export function projectHandlers(ctx: HandlerContext): HandlerGroup<ProjectMethod
       changed();
       return project;
     },
+    // The mock's projects have no files a picture could be in.
+    "projects.icon": () => ({ version: null, data: null }),
     "projects.main": (p) => {
       const project = find(p.project_id);
       const known = project.setup.main_thread ? ctx.state.threads.get(project.setup.main_thread) : undefined;

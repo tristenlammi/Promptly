@@ -22,6 +22,7 @@ pub fn project(id: &str, path: &str, opened: i64) -> Project {
         team: Vec::new(),
         hooks: Vec::new(),
         setup: Default::default(),
+        icon: None,
     }
 }
 

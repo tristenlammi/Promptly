@@ -26,7 +26,8 @@ use tokio::sync::{oneshot, Mutex};
 use crate::settings::{self, Launch};
 use crate::text::workspace_path;
 use crate::translate::{
-    answer_reply, decision_reply, is_unknown_conversation, write_changes, Pending, Translator,
+    answer_reply, decision_reply, is_unknown_conversation, refusal, write_changes, Pending,
+    Translator,
 };
 
 /// How long the program may take to start and answer `initialize`.
@@ -561,6 +562,79 @@ async fn read_lines(
     }
 }
 
+impl ClaudeSession {
+    /// Answer a permission or plan request. `by_app`: the app says no, not the person.
+    async fn decide(
+        &self,
+        request_id: &str,
+        decision: ApprovalDecision,
+        by_app: bool,
+    ) -> Result<(), ProviderError> {
+        let inner = &self.inner;
+        let proc = inner.writer()?;
+        let pending = {
+            let mut tr = inner.tr.lock().await;
+            match tr.pending(request_id) {
+                None => {
+                    return Err(ProviderError::Failed(
+                        "Nothing is waiting for that approval any more.".into(),
+                    ))
+                }
+                Some(Pending::Question { .. }) => {
+                    return Err(ProviderError::Failed(
+                        "That request is a question, not something to approve.".into(),
+                    ))
+                }
+                Some(_) => {}
+            }
+            let pending = tr.take_pending(request_id);
+            if let Some(t) = pending.as_ref().and_then(|p| p.tool_use_id()) {
+                match &decision {
+                    ApprovalDecision::Deny { .. } => tr.note_denied(t),
+                    _ => tr.note_approved(t, inner.started.elapsed().as_millis() as u64),
+                }
+            }
+            pending
+        };
+        let Some(pending) = pending else {
+            return Ok(());
+        };
+        let reply = match &decision {
+            ApprovalDecision::Deny { message: Some(why) } if by_app => refusal(request_id, why),
+            _ => decision_reply(request_id, &pending, &decision),
+        };
+        proc.writer.send_json(&reply).await?;
+
+        // Approving a plan makes Claude Code leave plan mode for `default`; put it where the
+        // thread's access setting says.
+        if matches!(pending, Pending::Plan { .. })
+            && !matches!(decision, ApprovalDecision::Deny { .. })
+        {
+            let access = inner.lock_slot().access;
+            let mode = settings::permission_mode(Mode::Build, access);
+            if mode != "default" {
+                match inner
+                    .control(
+                        &proc,
+                        json!({"subtype": "set_permission_mode", "mode": mode}),
+                        CONTROL_WAIT,
+                    )
+                    .await
+                {
+                    Ok(_) => {
+                        inner.tr.lock().await.set_permission_mode(mode);
+                        inner.lock_slot().launch.permission_mode = mode;
+                    }
+                    Err(e) => {
+                        tracing::warn!(thread = %inner.thread_id, "claude: after the plan: {e}")
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 #[async_trait::async_trait]
 impl AgentSession for ClaudeSession {
     fn denial_note_needs_a_message(&self) -> bool {
@@ -644,65 +718,13 @@ impl AgentSession for ClaudeSession {
         request_id: &str,
         decision: ApprovalDecision,
     ) -> Result<(), ProviderError> {
-        let inner = &self.inner;
-        let proc = inner.writer()?;
-        let pending = {
-            let mut tr = inner.tr.lock().await;
-            match tr.pending(request_id) {
-                None => {
-                    return Err(ProviderError::Failed(
-                        "Nothing is waiting for that approval any more.".into(),
-                    ))
-                }
-                Some(Pending::Question { .. }) => {
-                    return Err(ProviderError::Failed(
-                        "That request is a question, not something to approve.".into(),
-                    ))
-                }
-                Some(_) => {}
-            }
-            let pending = tr.take_pending(request_id);
-            if let Some(t) = pending.as_ref().and_then(|p| p.tool_use_id()) {
-                match &decision {
-                    ApprovalDecision::Deny { .. } => tr.note_denied(t),
-                    _ => tr.note_approved(t, inner.started.elapsed().as_millis() as u64),
-                }
-            }
-            pending
-        };
-        let Some(pending) = pending else {
-            return Ok(());
-        };
-        let reply = decision_reply(request_id, &pending, &decision);
-        proc.writer.send_json(&reply).await?;
+        self.decide(request_id, decision, false).await
+    }
 
-        // Approving a plan makes Claude Code leave plan mode for `default`; put it where the
-        // thread's access setting says.
-        if matches!(pending, Pending::Plan { .. })
-            && !matches!(decision, ApprovalDecision::Deny { .. })
-        {
-            let access = inner.lock_slot().access;
-            let mode = settings::permission_mode(Mode::Build, access);
-            if mode != "default" {
-                match inner
-                    .control(
-                        &proc,
-                        json!({"subtype": "set_permission_mode", "mode": mode}),
-                        CONTROL_WAIT,
-                    )
-                    .await
-                {
-                    Ok(_) => {
-                        inner.tr.lock().await.set_permission_mode(mode);
-                        inner.lock_slot().launch.permission_mode = mode;
-                    }
-                    Err(e) => {
-                        tracing::warn!(thread = %inner.thread_id, "claude: after the plan: {e}")
-                    }
-                }
-            }
-        }
-        Ok(())
+    async fn refuse(&self, request_id: &str, why: &str) -> Result<(), ProviderError> {
+        let message = Some(why.to_owned());
+        self.decide(request_id, ApprovalDecision::Deny { message }, true)
+            .await
     }
 
     async fn answer(&self, request_id: &str, answers: Vec<Answer>) -> Result<(), ProviderError> {

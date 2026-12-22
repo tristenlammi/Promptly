@@ -16,7 +16,7 @@ const claude = provider("claude");
 const codex = provider("codex");
 const demo = provider("fake");
 const signedOut = provider("opencode", { auth: { status: "signed_out", account: null, plan: null } });
-const missing = provider("gemini", { installed: false });
+const missing = provider("copilot", { installed: false });
 const thread = (provider_id: string, created_at: number) => ({ provider_id, created_at });
 
 describe("defaultProviderId", () => {
@@ -33,7 +33,7 @@ describe("defaultProviderId", () => {
   it("skips a choice that cannot be used (not installed, signed out) and falls to the latest thread's agent", () => {
     const providers = [claude, codex, signedOut, missing];
     const threads = [thread("claude", 10), thread("codex", 30), thread("claude", 20)];
-    expect(defaultProviderId({ providers, projectDefault: "gemini", settingsDefault: "opencode", threads })).toBe("codex");
+    expect(defaultProviderId({ providers, projectDefault: "copilot", settingsDefault: "opencode", threads })).toBe("codex");
   });
 
   it("is none when nothing is chosen and no earlier thread tells: the person picks, even with one real agent", () => {

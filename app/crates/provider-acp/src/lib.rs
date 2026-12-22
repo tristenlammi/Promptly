@@ -1,5 +1,5 @@
 //! Any agent that speaks the Agent Client Protocol (ACP) over its standard input and output:
-//! Gemini CLI, OpenCode, GitHub Copilot CLI and others. One client, one small description
+//! Antigravity CLI, OpenCode, GitHub Copilot CLI and others. One client, one small description
 //! per agent ([`AcpAgent`]).
 //!
 //! Written from the ACP specification, protocol version 1 (schema 1.37.0, repository
@@ -49,6 +49,7 @@ mod session;
 pub mod settings;
 pub mod tool;
 pub mod translate;
+mod usage;
 pub mod wire;
 
 use std::sync::{Arc, Mutex};
@@ -78,9 +79,21 @@ pub(crate) struct AgentCache {
     /// What was kept on disk has been read.
     #[serde(skip)]
     pub loaded: bool,
-    /// The agent was asked for its models in this run of the app.
+    /// The agent is being asked for its models, or gave them in this run of the app.
     #[serde(skip)]
     pub asked: bool,
+    /// It would not open a conversation with the sign-in it has. Kept, so that the next start
+    /// of the app does not show it as ready first.
+    #[serde(default)]
+    pub refused: bool,
+}
+
+static LEARNED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Waits until an agent told something of itself after the look at it was over (its models,
+/// or that it wants another sign-in): then it is worth looking again.
+pub async fn learned() {
+    LEARNED.notified().await;
 }
 
 impl AgentCache {
@@ -109,6 +122,7 @@ impl AgentCache {
         if self.plan_mode.is_none() {
             self.plan_mode = kept.plan_mode;
         }
+        self.refused = kept.refused;
     }
 
     pub(crate) fn save(&self, agent_id: &str) {
@@ -161,6 +175,11 @@ impl Provider for AcpProvider {
 
     async fn probe(&self) -> ProviderInfo {
         probe::probe(&self.agent, &self.cache).await
+    }
+
+    async fn usage(&self) -> Option<pp_protocol::api::providers::RateLimits> {
+        self.agent.usage_args?;
+        usage::usage(&self.agent, &find_program(self.agent.program)?).await
     }
 
     async fn start_session(

@@ -6,6 +6,7 @@ import { installKeyListener } from "@/lib/keys";
 import type { ApprovalRequest, Item } from "@/protocol";
 import { loadThreadDetail, useItem, useThreadDetailStore } from "@/stores";
 import { setupMockEngine } from "@/test/mockEngine";
+import { SETTLE_MS } from "./send";
 import { NeedsYouBar, PlanCard, QuestionCard, ApprovalCard, useOpenRequests } from ".";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
@@ -20,6 +21,9 @@ afterEach(() => {
   env.stop();
   vi.restoreAllMocks();
 });
+
+/** Waits until a request that has just come up takes an answer. */
+const settle = () => act(() => new Promise((r) => setTimeout(r, SETTLE_MS + 30)));
 
 async function load(threadId: string) {
   await loadThreadDetail(threadId);
@@ -436,13 +440,41 @@ describe("useOpenRequests and NeedsYouBar", () => {
     const bar = screen.getByRole("status");
     expect(within(bar).getByText(/Waiting for you:/)).toBeInTheDocument();
     expect(within(bar).getByText(/npx wcag-contrast/)).toBeInTheDocument();
-    await userEvent.click(within(bar).getByRole("button", { name: /^Approve(?! for)/ }));
+    const approve = within(bar).getByRole("button", { name: /^Approve(?! for)/ });
+    // A click already on its way when the bar came up was meant for something else.
+    await userEvent.click(approve);
+    await userEvent.keyboard("{Alt>}y{/Alt}");
+    expect(find("t-dark-mode", "req-dark-cmd").status).toBe("in_progress");
+    await settle();
+    await userEvent.click(approve);
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  });
+
+  it("shows one request, and keeps to it when another comes in", async () => {
+    await load("t-showcase");
+    render(<NeedsYouBar threadId="t-showcase" />);
+    const bar = () => screen.getAllByRole("status").find((s) => within(s).queryByText(/waiting for you:/i))!;
+    const text = bar().textContent;
+    expect(text).toContain("+4 more");
+    const button = within(bar()).getByRole("button", { name: /^Approve(?! for)/ });
+    // One that has waited longer, of a thread that is only read now.
+    act(() =>
+      useThreadDetailStore.setState((s) => {
+        const d = s.details["t-showcase"]!;
+        const like = d.data!.items[find("t-showcase", "req-open-cmd").id]!;
+        const older = { ...like, id: "older", created_at: 1, kind: { ...like.kind, request_id: "req-older" } } as Item;
+        const data = { ...d.data!, items: { ...d.data!.items, older }, itemIds: ["older", ...d.data!.itemIds] };
+        return { details: { ...s.details, "t-showcase": { ...d, data } } };
+      }),
+    );
+    expect(bar().textContent).toBe(text!.replace("+4 more", "+5 more"));
+    expect(within(bar()).getByRole("button", { name: /^Approve(?! for)/ })).toBe(button);
   });
 
   it("the bar takes the shortcuts when its card is not on screen", async () => {
     await load("t-dark-mode");
     render(<NeedsYouBar threadId="t-dark-mode" />);
+    await settle();
     await userEvent.keyboard("{Alt>}y{/Alt}");
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   });

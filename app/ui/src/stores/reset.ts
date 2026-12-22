@@ -2,6 +2,7 @@ import { useAppInfoStore } from "./appInfo";
 import { useConnectionStore } from "./connection";
 import { useGitStore } from "./git";
 import { useIssuesStore } from "./issues";
+import { useJobsStore } from "./jobs";
 import { useProjectsStore } from "./projects";
 import { useProvidersStore } from "./providers";
 import { useRunningStore } from "./running";
@@ -20,6 +21,7 @@ export function resetStores(): void {
   useThreadDetailStore.setState({ details: {} });
   useGitStore.setState({ byWorkspace: {} });
   useIssuesStore.setState({ byProject: {} });
+  useJobsStore.setState({ byProject: {} });
   useAppInfoStore.setState({ info: null, loading: false });
   useRunningStore.setState({ servers: [], status: "idle", askedAt: 0 });
 }

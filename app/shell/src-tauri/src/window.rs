@@ -88,7 +88,7 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
             crate::promptly::arrange(&events_app);
         }
         // Closing the window quits the app, unless there is a Promptly server whose messages
-        // it stays for (see `promptly::close_to_tray`).
+        // or a repeat job it stays for (see `promptly::close_to_tray`).
         WindowEvent::CloseRequested { api, .. } => {
             remember(&events_app);
             save(&events_app);

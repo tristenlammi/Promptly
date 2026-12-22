@@ -31,7 +31,7 @@
     "copyright": "Copyright (c) Promptly",
     "category": "DeveloperTool",
     "shortDescription": "Build software with the AI coding agents on this computer.",
-    "longDescription": "A desktop app for building software with AI coding agents (Claude Code, Codex, Gemini CLI and others) that runs entirely on this computer.",
+    "longDescription": "A desktop app for building software with AI coding agents (Claude Code, Codex, Antigravity CLI and others) that runs entirely on this computer.",
     "license": "MIT",
     "createUpdaterArtifacts": false,
     "windows": {

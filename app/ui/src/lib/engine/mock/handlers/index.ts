@@ -5,6 +5,7 @@ import type { HandlerContext, Handlers } from "./common";
 import { fileHandlers } from "./files";
 import { gitHandlers } from "./git";
 import { issueHandlers } from "./issues";
+import { jobHandlers } from "./jobs";
 import { projectHandlers } from "./projects";
 import { providerHandlers } from "./providers";
 import { runningHandlers } from "./running";
@@ -25,6 +26,7 @@ export function createHandlers(ctx: HandlerContext): Handlers {
     ...mapHandlers(ctx),
     ...briefHandlers(ctx),
     ...issueHandlers(ctx),
+    ...jobHandlers(ctx),
     ...projectHandlers(ctx),
     ...threadHandlers(ctx),
     ...turnHandlers(ctx),

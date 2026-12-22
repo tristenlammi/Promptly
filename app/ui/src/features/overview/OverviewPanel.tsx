@@ -6,7 +6,7 @@ import { showRightTab } from "@/app/layout";
 import { cn } from "@/lib/cn";
 import { plural, shortAgo } from "@/lib/format";
 import type { Thread } from "@/protocol";
-import { useFixesReady, useProject, useProviders, useThreadsStore } from "@/stores";
+import { useFixesReady, useJobRuns, useJobsReady, useProject, useProviders, useThreadsStore } from "@/stores";
 import { DONE_SHOWN, GROUPS, entryTitle, overview, wantsYou, type Entry, type Group } from "./model";
 
 const TONE: Record<Group, "warning" | "accent" | "danger" | "neutral" | "success"> = {
@@ -35,16 +35,23 @@ function useProjectThreads(projectId: string | null): Thread[] {
   );
 }
 
+/** The chats of a project's repeat jobs. */
+function useJobThreads(projectId: string | null): ReadonlySet<string> {
+  const runs = useJobRuns(projectId);
+  return useMemo(() => new Set(runs.flatMap((r) => [r.run, r.reviewer]).filter((id) => id != null)), [runs]);
+}
+
 /** What waits for the person in a project: for a count on the Overview button. */
 export function useWantsYou(projectId: string | null | undefined): number {
   const threads = useProjectThreads(projectId ?? null);
-  return useMemo(() => (projectId ? wantsYou(overview(threads, projectId)) : 0), [threads, projectId]);
+  const jobs = useJobThreads(projectId ?? null);
+  return useMemo(() => (projectId ? wantsYou(overview(threads, projectId, jobs)) : 0), [threads, projectId, jobs]);
 }
 
 function Row({ entry, agent }: { entry: Entry; agent: string }) {
   const t = entry.thread;
   // A helper's task and a side question are opened where they are shown in full.
-  const what = t.helper ? t.helper.task : t.preview;
+  const what = t.helper ? (t.helper.task === entryTitle(entry) ? null : t.helper.task) : t.preview;
   const where = entry.parent && (t.helper || t.side_of) ? `for ${entry.parent.title || "a thread"}` : null;
   return (
     <li>
@@ -60,6 +67,7 @@ function Row({ entry, agent }: { entry: Entry; agent: string }) {
           {entry.group === "working" ? <Spinner size="xs" label="Working" /> : null}
           <span className="min-w-0 truncate text-sm font-medium text-fg">{entryTitle(entry)}</span>
           <span className="min-w-0 shrink truncate text-xs text-fg-subtle">
+            {t.helper ? `${t.helper.name} · ` : ""}
             {agent}
             {where ? ` · ${where}` : ""}
           </span>
@@ -85,15 +93,17 @@ export function OverviewPanel({ projectId }: { projectId: string | null }) {
   const threads = useProjectThreads(projectId);
   const providers = useProviders();
   const fixes = useFixesReady(project?.id, !!project?.setup?.issues?.enabled);
+  const jobThreads = useJobThreads(projectId);
+  const jobs = useJobsReady(project?.id);
   const [allDone, setAllDone] = useState(false);
-  const groups = useMemo(() => (projectId ? overview(threads, projectId) : null), [threads, projectId]);
+  const groups = useMemo(() => (projectId ? overview(threads, projectId, jobThreads) : null), [threads, projectId, jobThreads]);
   if (!project || !groups) return <EmptyState icon={<LayoutList />} title="No project open" description="Open a project to see where everything in it stands." />;
 
   const agentOf = (t: Thread) => {
     const p = providers.find((x) => x.id === t.provider_id);
     return `${p?.name ?? t.provider_id}${t.model ? ` · ${t.model}` : ""}`;
   };
-  const wants = wantsYou(groups) + fixes;
+  const wants = wantsYou(groups) + fixes + jobs;
   const working = groups.working.length;
   const shown = GROUPS.filter((g) => groups[g.group].length > 0);
 
@@ -112,6 +122,17 @@ export function OverviewPanel({ projectId }: { projectId: string | null }) {
           <Badge tone="accent">{fixes}</Badge>
           {fixes === 1 ? "A fix is ready for you to look at" : "Fixes are ready for you to look at"}
           <span className="ml-auto text-xs text-fg-subtle">Issues</span>
+        </button>
+      ) : null}
+      {jobs ? (
+        <button
+          type="button"
+          onClick={() => showRightTab("jobs", { toggle: false })}
+          className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm text-fg hover:bg-surface-hover focus-ring"
+        >
+          <Badge tone="accent">{jobs}</Badge>
+          {jobs === 1 ? "A repeat job's work is ready for you to look at" : "Repeat jobs' work is ready for you to look at"}
+          <span className="ml-auto text-xs text-fg-subtle">Jobs</span>
         </button>
       ) : null}
       {shown.length === 0 ? <p className="text-xs text-fg-subtle">Nothing here yet. Open the project's main chat and say what you want built.</p> : null}

@@ -121,7 +121,8 @@ pub fn after_restart(engine: &Arc<Engine>, cut_off: Vec<String>) {
         crate::variants::after_restart(&engine).await;
         // An issue's fix is started again by the app itself: the coordinator is not asked
         // to pick it up as well, or the same fault would be fixed twice.
-        let issue_runs = crate::issues::after_restart(&engine, resume).await;
+        let mut issue_runs = crate::issues::after_restart(&engine, resume).await;
+        issue_runs.extend(crate::jobs::after_restart(&engine, resume).await);
         // The helpers that were cut off, by the thread they worked for.
         let mut by_parent: BTreeMap<String, Vec<Thread>> = BTreeMap::new();
         for id in &cut_off {
@@ -145,6 +146,10 @@ pub fn after_restart(engine: &Arc<Engine>, cut_off: Vec<String>) {
         }
         tokio::time::sleep(SETTLE).await;
         for id in waiting {
+            let told = engine.store.told(&id).await.unwrap_or_default();
+            if told.iter().all(|n| n.starts_with(crate::jobs::NOTE)) {
+                continue;
+            }
             let Ok(Some(thread)) = engine.store.thread(&id).await else {
                 continue;
             };

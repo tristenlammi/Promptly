@@ -5,6 +5,8 @@ import type {
   EventName,
   Issue,
   Item,
+  Job,
+  JobRun,
   Project,
   QueuedMessage,
   ProviderInfo,
@@ -61,6 +63,9 @@ export interface MockState {
   attachments: Map<string, Map<string, string>>;
   /** Faults reported against the projects, of every project, the newest first. */
   issues: Issue[];
+  /** Repeat jobs, and every time one was done. */
+  jobs: Job[];
+  jobRuns: JobRun[];
   /** When a project's sources were last read, by project. */
   issuesChecked: Map<string, number>;
   dataDir: string;

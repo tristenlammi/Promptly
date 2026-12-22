@@ -1,5 +1,5 @@
 import * as RT from "@radix-ui/react-tabs";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export interface TabDef<V extends string = string> {
@@ -35,10 +35,15 @@ export function Tabs<V extends string = string>({
   listClassName,
   ...aria
 }: TabsProps<V>) {
+  const list = useRef<HTMLDivElement>(null);
+  // With more tabs than fit, the one that is opened comes into view.
+  useEffect(() => {
+    list.current?.querySelector('[role="tab"][data-state="active"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [value]);
   return (
     <RT.Root value={value} onValueChange={(v) => onChange(v as V)} className={cn("flex min-h-0 flex-col", className)}>
       <div className={cn("flex h-9 shrink-0 items-center gap-1 border-b border-border px-2", listClassName)}>
-        <RT.List aria-label={aria["aria-label"]} className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+        <RT.List ref={list} aria-label={aria["aria-label"]} className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           {tabs.map((t) => (
             <RT.Trigger
               key={t.value}

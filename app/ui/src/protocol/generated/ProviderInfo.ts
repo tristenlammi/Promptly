@@ -6,7 +6,7 @@ import type { ModelInfo } from "./ModelInfo";
 
 export type ProviderInfo = { 
 /**
- * Stable id: "claude", "codex", "gemini", "opencode", "copilot", "fake".
+ * Stable id: "claude", "codex", "antigravity", "opencode", "copilot", "fake".
  */
 id: string, name: string, installed: boolean, version?: string | null, 
 /**

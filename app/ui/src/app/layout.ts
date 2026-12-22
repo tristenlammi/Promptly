@@ -4,8 +4,8 @@ import { isAway } from "@/lib/away";
 import { updateUiSettings, useSettingsStore } from "@/stores/settings";
 
 /** The tabs of the right panel. `side` is the one labelled "Ask". */
-export type RightTab = "changes" | "files" | "git" | "preview" | "side" | "team" | "issues" | "overview";
-export const RIGHT_TABS: RightTab[] = ["changes", "files", "git", "preview", "side", "team", "issues", "overview"];
+export type RightTab = "changes" | "files" | "git" | "preview" | "side" | "team" | "issues" | "jobs" | "overview";
+export const RIGHT_TABS: RightTab[] = ["changes", "files", "git", "preview", "side", "team", "issues", "jobs", "overview"];
 
 /** What the frame remembers in `Settings.ui.layout`. Sizes in pixels. */
 export interface LayoutPrefs {

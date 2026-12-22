@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { call, isEngineError } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
@@ -58,6 +58,24 @@ export function useSending(requestId: string): { busy: boolean; error: string | 
   const busy = useSendStore((s) => !!s.pending[requestId]);
   const error = useSendStore((s) => s.errors[requestId] ?? null);
   return { busy, error };
+}
+
+/** How long a request just come up takes no answer: a click may have been on its way to what stood there. */
+export const SETTLE_MS = 400;
+
+/**
+ * Whether a request has been on the screen long enough to be answered. One that comes up
+ * under the pointer, or in the place of the one just answered, is not what a click or key
+ * already under way was meant for. `since` says when it came up (0: long ago).
+ */
+export function useSettled(since: () => number): () => boolean {
+  const at = useRef<number | null>(null);
+  useEffect(() => {
+    at.current ??= since();
+    // Only when it came up counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return useCallback(() => at.current !== null && performance.now() - at.current >= SETTLE_MS, []);
 }
 
 /** Request ids whose card is on screen, so the bar knows when it must take the shortcuts. */

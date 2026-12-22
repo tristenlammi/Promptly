@@ -114,6 +114,41 @@ async fn dismiss(engine: &Arc<Engine>, p: IssueRef) -> Result<Issue, ApiError> {
     Ok(issue)
 }
 
+/// Merge what the helper's run `run` did in a copy of its own into the project's folder.
+/// Answers what came of it; a merge that does not go through leaves the folder as it was.
+pub(super) async fn bring_in(
+    engine: &Arc<Engine>,
+    project: &pp_protocol::api::projects::Project,
+    run: &str,
+) -> Result<String, ApiError> {
+    let Some(main) = &project.setup.main_thread else {
+        return Err(ApiError::invalid("The project's Main chat is gone."));
+    };
+    // Work that changed nothing has had its copy tidied away already: there is nothing
+    // to bring in, and that is no fault.
+    let folder = engine.thread(main).await?.workspace.path;
+    let in_place = engine
+        .store
+        .thread(run)
+        .await?
+        .is_none_or(|t| t.workspace.path == folder);
+    let said = if in_place {
+        "It changed nothing that is not in the project already.".to_owned()
+    } else {
+        crate::team::merge_run(engine, main, &json!({"run": run}))
+            .await
+            .map_err(ApiError::invalid)?
+    };
+    if said.starts_with("[conflicts]") {
+        // Nothing is left half done in the person's folder.
+        let _ = crate::team::merge_run(engine, main, &json!({"run": run, "abort": true})).await;
+        return Err(ApiError::conflict(
+            "This work no longer fits the project as it is now: it changes the same lines as newer work. Nothing was merged. Have it done again, or open its chat and ask the helper to bring its branch up to date.",
+        ));
+    }
+    Ok(said)
+}
+
 /// Bring a proposed fix into the project's folder: the same merge the coordinator has, with
 /// the project's check run first. Only ever on the person's own say.
 async fn merge(engine: &Arc<Engine>, p: IssueRef) -> Result<IssueMergeResult, ApiError> {
@@ -124,31 +159,10 @@ async fn merge(engine: &Arc<Engine>, p: IssueRef) -> Result<IssueMergeResult, Ap
         ));
     }
     let project = engine.project(&issue.project_id).await?;
-    let (Some(main), Some(run)) = (&project.setup.main_thread, &issue.run) else {
+    let Some(run) = &issue.run else {
         return Err(ApiError::invalid("The fix's chat is gone."));
     };
-    // A fix that changed nothing has had its copy tidied away already: there is nothing
-    // to bring in, and that is no fault.
-    let folder = engine.thread(main).await?.workspace.path;
-    let in_place = engine
-        .store
-        .thread(run)
-        .await?
-        .is_none_or(|t| t.workspace.path == folder);
-    let said = if in_place {
-        "The fix changed nothing that is not in the project already.".to_owned()
-    } else {
-        crate::team::merge_run(engine, main, &json!({"run": run}))
-            .await
-            .map_err(ApiError::invalid)?
-    };
-    if said.starts_with("[conflicts]") {
-        // Nothing is left half done in the person's folder.
-        let _ = crate::team::merge_run(engine, main, &json!({"run": run, "abort": true})).await;
-        return Err(ApiError::conflict(
-            "The fix no longer fits the project as it is now: it changes the same lines as newer work. Nothing was merged. Have it fixed again, or open its chat and ask the helper to bring its branch up to date.",
-        ));
-    }
+    let said = bring_in(engine, &project, run).await?;
     issue.state = IssueState::Merged;
     engine.store.put_issue(&issue).await?;
     let mut said = said;

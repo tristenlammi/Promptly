@@ -127,7 +127,7 @@ function Limits({ providerId }: { providerId: string }) {
       <ul className="flex flex-col gap-1">
         {limits.windows.map((w) => (
           <li key={w.label} className="flex items-center gap-2 text-xs text-fg-muted">
-            <span className="w-20 shrink-0">{w.label}</span>
+            <span className="w-40 shrink-0 truncate">{w.label}</span>
             {w.used_percent != null ? (
               <>
                 <span

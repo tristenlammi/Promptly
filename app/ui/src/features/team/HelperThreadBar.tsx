@@ -1,6 +1,7 @@
 import { GitBranch } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { href, navigate } from "@/app/router";
+import { helperTask } from "@/features/sidebar/model";
 import { cn } from "@/lib/cn";
 import type { Thread } from "@/protocol";
 import { useThread, useThreadSummary } from "@/stores";
@@ -31,7 +32,7 @@ export function HelperThreadBar({ threadId }: { threadId: string | null | undefi
     <div role="note" aria-label="Helper thread" className="flex shrink-0 items-center gap-2 border-b border-border bg-sidebar px-4 py-1.5 text-sm text-fg-muted">
       <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", dotClass(thread))} />
       <p className="min-w-0 truncate">
-        Helper <span className="font-medium text-fg">{thread.helper.name}</span> · working for {parentTitle}
+        Helper <span className="font-medium text-fg">{thread.helper.name}</span> · {helperTask(thread)} · working for {parentTitle}
       </p>
       {branch ? (
         <Badge mono icon={<GitBranch />} className="min-w-0 shrink">

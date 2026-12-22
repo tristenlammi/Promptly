@@ -1,7 +1,7 @@
 //! The agents this computer has: which are installed, whether the person is signed in, and
 //! which models each offers.
 //!
-//! A provider is somebody else's agent program (Claude Code, Codex, Gemini CLI, ...) that the
+//! A provider is somebody else's agent program (Claude Code, Codex, Antigravity CLI, ...) that the
 //! engine starts as a child process. The person signs in to that program themselves, the way
 //! its maker intends; the engine never sees, stores or forwards a credential.
 
@@ -14,7 +14,7 @@ use crate::{events, methods};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, optional_fields = nullable)]
 pub struct ProviderInfo {
-    /// Stable id: "claude", "codex", "gemini", "opencode", "copilot", "fake".
+    /// Stable id: "claude", "codex", "antigravity", "opencode", "copilot", "fake".
     pub id: String,
     pub name: String,
     pub installed: bool,
@@ -170,10 +170,10 @@ pub struct RateLimits {
     pub windows: Vec<RateWindow>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, optional_fields = nullable)]
 pub struct RateWindow {
-    /// "5 hours", "week".
+    /// "5 hours", "week", "week (Fable)".
     pub label: String,
     /// How much of the window is used, from 0 to 100 (a percentage, not a fraction).
     /// `None` when the provider gives only a status and a reset time.
@@ -183,6 +183,41 @@ pub struct RateWindow {
     pub status: Option<String>,
     #[ts(type = "number | null")]
     pub resets_at: Option<i64>,
+    /// How long the window is, in minutes.
+    #[serde(default)]
+    pub minutes: Option<u32>,
+    /// The models that count against it, by what they are called together ("Fable",
+    /// "Gemini"). `None`: every model does.
+    #[serde(default)]
+    pub group: Option<String>,
+    /// The names those models are known by: a model whose id or name holds one of them
+    /// counts. Empty when every model does.
+    #[serde(default)]
+    pub models: Vec<String>,
+}
+
+impl RateWindow {
+    /// Whether work on a model counts against this window. `model`: its id and its name.
+    pub fn counts(&self, model: &str) -> bool {
+        let model = model.to_lowercase();
+        self.models.is_empty()
+            || self
+                .models
+                .iter()
+                .any(|m| model.contains(&m.to_lowercase()))
+    }
+}
+
+impl RateLimits {
+    /// The windows work on a model counts against; every one when none is known to fit it.
+    pub fn windows_of(&self, model: &str) -> Vec<&RateWindow> {
+        let fit: Vec<_> = self.windows.iter().filter(|w| w.counts(model)).collect();
+        if fit.is_empty() {
+            self.windows.iter().collect()
+        } else {
+            fit
+        }
+    }
 }
 
 /// What the app knows of how much of each subscription is used.

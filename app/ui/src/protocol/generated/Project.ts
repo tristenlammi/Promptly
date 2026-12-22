@@ -44,4 +44,9 @@ hooks: Array<Hook>,
 /**
  * How the project's team is run: its orchestrator's thread, its memory, its limits.
  */
-setup: ProjectSetup, };
+setup: ProjectSetup, 
+/**
+ * Which picture the project's own icon is, when its files hold one: changes when the
+ * icon does. The picture itself is `projects.icon`.
+ */
+icon?: string | null, };

@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use pp_protocol::api::providers::ProvidersLimits;
 use pp_protocol::api::threads::{
     Thread, ThreadItem, ThreadItemDelta, ThreadItemDeltaEvent, ThreadItemEvent, ThreadStatus,
     ThreadTurn, ThreadTurnEvent,
@@ -1079,6 +1078,11 @@ impl Actor {
                 // they finish. Otherwise nobody waits for them any more.
                 let leads = match engine.store.thread(&parent).await {
                     Ok(Some(thread)) => {
+                        crate::limits::ask_soon(
+                            &engine,
+                            &thread.provider_id,
+                            crate::limits::AFTER_WORK,
+                        );
                         // The app a helper had started is of no use once it has answered.
                         if thread.helper.is_some() {
                             engine.runs.stop(&thread.id);
@@ -1174,6 +1178,18 @@ impl Actor {
         response: Response,
         remember: bool,
     ) -> Result<(), ApiError> {
+        self.respond_as(request_id, response, remember, false).await
+    }
+
+    /// `by_app`: a no that is the app's own, not the person's. The agent is told why and
+    /// goes on; no message follows it.
+    async fn respond_as(
+        &mut self,
+        request_id: &str,
+        response: Response,
+        remember: bool,
+        by_app: bool,
+    ) -> Result<(), ApiError> {
         let not_open = || ApiError::conflict("That question isn't waiting for an answer any more.");
         let open = self
             .turn
@@ -1215,6 +1231,13 @@ impl Actor {
             .map(|l| l.session.clone())
             .ok_or_else(not_open)?;
         let call = match &response {
+            Response::Decision(ApprovalDecision::Deny { message: Some(why) }) if by_app => {
+                timeout(
+                    self.engine.tuning.provider_call,
+                    session.refuse(request_id, why),
+                )
+                .await
+            }
             Response::Decision(d) => {
                 let told = match d {
                     ApprovalDecision::ApproveForTeam => ApprovalDecision::Approve,
@@ -1251,7 +1274,7 @@ impl Actor {
         }) = &response
         {
             let note = note.trim();
-            if !note.is_empty() && session.denial_note_needs_a_message() {
+            if !by_app && !note.is_empty() && session.denial_note_needs_a_message() {
                 let parts = vec![pp_protocol::timeline::InputPart::Text {
                     text: note.to_owned(),
                 }];
@@ -1386,11 +1409,22 @@ impl Actor {
                 // What the person allowed the whole team is not asked again: it is
                 // answered here, and shown as answered.
                 let thread = self.engine.thread(&self.thread_id).await.ok();
-                let mut covered = self.team_allows(&request).await;
+                // An agent that works while nobody is there gets a yes or a no at once.
+                let alone = match &thread {
+                    Some(thread) => {
+                        let place = self.place().await;
+                        crate::jobs::answer(&self.engine, thread, &request, place.as_ref()).await
+                    }
+                    None => None,
+                };
+                let mut covered = match alone {
+                    Some(yes) => yes,
+                    None => self.team_allows(&request).await,
+                };
                 // An agent that takes no permission rules asks about the app's own tools
                 // too: those are answered for the person, as the rules would have.
-                let mut refused = false;
-                if let Some(thread) = &thread {
+                let mut refused = alone == Some(false);
+                if let (Some(thread), None) = (&thread, alone) {
                     covered = covered
                         || crate::team::own_tool_allowed(&self.engine, thread, &request).await;
                     // Full access means never asking. An agent whose turn began before
@@ -1420,9 +1454,16 @@ impl Actor {
                     .await;
                 if refused {
                     let no = Response::Decision(ApprovalDecision::Deny {
-                        message: Some(crate::team::LEAD_EDIT_REFUSED.to_owned()),
+                        message: Some(
+                            if alone.is_some() {
+                                crate::jobs::NOBODY
+                            } else {
+                                crate::team::LEAD_EDIT_REFUSED
+                            }
+                            .to_owned(),
+                        ),
                     });
-                    if let Err(e) = self.respond(&request_id, no, false).await {
+                    if let Err(e) = self.respond_as(&request_id, no, false, true).await {
                         tracing::warn!(
                             "thread {}: a coordinator's own edit could not be refused: {}",
                             self.thread_id,
@@ -1447,13 +1488,32 @@ impl Actor {
                 parent_id,
                 questions,
             } => {
+                let alone = self.engine.jobs.is_at_work(&self.thread_id);
+                let answers = questions
+                    .iter()
+                    .map(|q| Answer {
+                        question_id: q.id.clone(),
+                        values: vec![crate::jobs::NOBODY.to_owned()],
+                    })
+                    .collect();
                 let kind = ItemKind::Question {
                     request_id: request_id.clone(),
                     questions,
                     answers: None,
                 };
-                self.request_opened(request_id, parent_id, kind, false)
+                self.request_opened(request_id.clone(), parent_id, kind, alone)
                     .await;
+                if alone {
+                    let no = Response::Answers(answers);
+                    if let Err(e) = self.respond(&request_id, no, false).await {
+                        tracing::warn!(
+                            "thread {}: a question nobody is there for stays open: {}",
+                            self.thread_id,
+                            e.message
+                        );
+                        self.set_thread(|t| t.status = ThreadStatus::NeedsYou).await;
+                    }
+                }
             }
             AgentEvent::RequestWithdrawn { request_id } => {
                 self.request_withdrawn(&request_id).await;
@@ -1484,8 +1544,7 @@ impl Actor {
                 self.set_thread(move |t| t.usage = Some(usage)).await;
             }
             AgentEvent::RateLimits(limits) => {
-                self.engine.limits_said(&limits).await;
-                self.engine.events.emit::<ProvidersLimits>(&limits);
+                crate::limits::said(&self.engine, &limits, false).await;
             }
             // The end of what the agent had begun by itself just before the running turn's
             // message reached it: the turn goes on.
@@ -1706,6 +1765,11 @@ impl Actor {
             let only_looks = helper.name == "reviewer"
                 || helper.name == crate::map::WRITER
                 || helper.name == crate::issues::CHECKER;
+            // Nor does it get to work without asking because the person lets the thread they
+            // watch do so: this one works while nobody does.
+            if !only_looks && self.engine.jobs.is_at_work(&thread.id) {
+                return pp_protocol::Access::AutoEdit;
+            }
             if !only_looks {
                 if let Ok(Some(parent)) = self.engine.store.thread(&helper.of).await {
                     return parent.access;
@@ -1738,6 +1802,18 @@ impl Actor {
             grants.extend(crate::issues::fix_grants(&self.engine, &thread).await);
             grants.extend(crate::variants::make_grants(&self.engine, &thread).await);
             grants.extend(crate::team::review_grants(&self.engine, &thread).await);
+            let access = self.access_meant(&thread).await;
+            let app = self.engine.runs.url_of(&thread.id);
+            if access != pp_protocol::Access::Supervised
+                && crate::agent_preview::on_its_app(
+                    request,
+                    app.as_deref(),
+                    self.engine.agent_preview.page_of(&thread.id).as_deref(),
+                )
+            {
+                return true;
+            }
+            grants.extend(crate::team::everyday_grants(&self.engine, &thread, access).await);
         }
         crate::grants::covers(&grants, request, &place)
     }

@@ -1,6 +1,6 @@
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRegisterCommands } from "@/lib/commands";
 import { registerActions, useShortcut } from "@/lib/keys";
 import { cn } from "@/lib/cn";
@@ -66,6 +66,10 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
   const gestureUntil = useRef(0);
   const pointerDown = useRef(false);
   const countRef = useRef(rootCount);
+  // While the pointer is over a request that waits for an answer, its card stays where it is:
+  // other helpers go on writing, and the buttons would move from under the click.
+  const [heldCard, setHeldCard] = useState<HTMLElement | null>(null);
+  const goesToEnd = following && !heldCard;
 
   useEffect(() => {
     countRef.current = rootCount;
@@ -80,7 +84,7 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
     paddingStart: 24,
     paddingEnd: 16,
     anchorTo: "end",
-    followOnAppend: following,
+    followOnAppend: goesToEnd,
     scrollEndThreshold: BOTTOM_SLACK,
     observeElementRect: observeRectOrWindow,
   });
@@ -88,7 +92,7 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
   // While following, every change of size (text streaming in, a row measured, a new row) ends
   // with the end in view. Runs before paint, so nothing visibly jumps.
   useLayoutEffect(() => {
-    if (!following) return;
+    if (!goesToEnd) return;
     const el = scrollRef.current;
     if (el && distanceFromBottom(el) > 0.5) el.scrollTop = el.scrollHeight;
   });
@@ -96,10 +100,23 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
   // Text streaming into one row renders only that row, not this list, and the virtualiser
   // hears of the new height only at its next resize callback. A mutation observer runs right
   // after React writes the DOM and before paint, so the end stays in view on every delta.
-  const followingRef = useRef(following);
+  const followingRef = useRef(goesToEnd);
   useLayoutEffect(() => {
-    followingRef.current = following;
-  }, [following]);
+    followingRef.current = goesToEnd;
+  }, [goesToEnd]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !heldCard) return;
+    let top = heldCard.getBoundingClientRect().top;
+    let frame = requestAnimationFrame(function hold() {
+      if (!heldCard.isConnected || !heldCard.matches("[data-open-request]")) return setHeldCard(null);
+      const now = heldCard.getBoundingClientRect().top;
+      if (performance.now() < gestureUntil.current) top = now;
+      else if (Math.abs(now - top) > 0.5) el.scrollTop += now - top;
+      frame = requestAnimationFrame(hold);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [heldCard]);
   useEffect(() => {
     const el = scrollRef.current;
     const content = el?.firstElementChild;
@@ -278,6 +295,10 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
           if (e.deltaY < 0) dispatch({ type: "person-up", itemCount: countRef.current });
         }}
         onTouchMove={markGesture}
+        onPointerOver={(e) => {
+          if (e.pointerType === "mouse") setHeldCard((e.target as Element).closest<HTMLElement>("[data-open-request]"));
+        }}
+        onPointerLeave={() => setHeldCard(null)}
         onKeyDown={(e) => {
           markGesture();
           if (UP_KEYS.has(e.key) && e.target === e.currentTarget) dispatch({ type: "person-up", itemCount: countRef.current });

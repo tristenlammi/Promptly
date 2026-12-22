@@ -2,7 +2,7 @@
 
 export type RateWindow = { 
 /**
- * "5 hours", "week".
+ * "5 hours", "week", "week (Fable)".
  */
 label: string, 
 /**
@@ -13,4 +13,18 @@ used_percent?: number | null,
 /**
  * What the provider calls the state of this window ("allowed", "warning", "rejected"), if it says.
  */
-status?: string | null, resets_at: number | null, };
+status?: string | null, resets_at: number | null, 
+/**
+ * How long the window is, in minutes.
+ */
+minutes?: number | null, 
+/**
+ * The models that count against it, by what they are called together ("Fable",
+ * "Gemini"). `None`: every model does.
+ */
+group?: string | null, 
+/**
+ * The names those models are known by: a model whose id or name holds one of them
+ * counts. Empty when every model does.
+ */
+models: Array<string>, };

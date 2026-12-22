@@ -273,6 +273,29 @@ pub async fn uncommitted(dir: &Path) -> Result<usize, ApiError> {
         .count())
 }
 
+/// What is not committed in `dir`, as text to compare with another time. Empty: nothing.
+pub async fn uncommitted_state(dir: &Path) -> Result<String, ApiError> {
+    let mut out = String::new();
+    for args in [vec!["status", "--porcelain"], vec!["diff", "HEAD"]] {
+        let said = git(dir, Kind::Read, args)
+            .await?
+            .check("Git couldn't say what has changed")?;
+        out.push_str(&String::from_utf8_lossy(&said.stdout));
+    }
+    Ok(out)
+}
+
+/// Throw away everything in `dir` that is not committed, new files too (ignored ones stay).
+/// Only for a copy that the app made itself.
+pub async fn discard_all(dir: &Path) -> Result<(), ApiError> {
+    for args in [vec!["reset", "--hard", "-q"], vec!["clean", "-fdq"]] {
+        git(dir, Kind::Write, args)
+            .await?
+            .check("Git couldn't undo the changes")?;
+    }
+    Ok(())
+}
+
 /// Commit everything that is changed in `dir` (new files too) on the branch it has checked
 /// out. Answers how many files went into the commit; 0 when there was nothing to commit.
 pub async fn commit_all(dir: &Path, message: &str) -> Result<usize, ApiError> {
@@ -294,6 +317,13 @@ pub async fn commit_all(dir: &Path, message: &str) -> Result<usize, ApiError> {
     git(dir, Kind::Write, ["add", "-A"])
         .await?
         .check("Git couldn't stage the changes")?;
+    // A file written again with other line endings looks changed until it is staged.
+    if git(dir, Kind::Read, ["diff", "--cached", "--quiet"])
+        .await?
+        .success()
+    {
+        return Ok(0);
+    }
     let out = git(dir, Kind::Long, ["commit", "-m", message]).await?;
     if !out.success() {
         return Err(ApiError::conflict(format!(

@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { isTouch } from "@/lib/touch";
 import { plural, shortAgo } from "@/lib/format";
 import type { Project, Thread } from "@/protocol";
-import { useFixesReady } from "@/stores";
+import { useFixesReady, useJobsReady } from "@/stores";
 import { useSidebar } from "./context";
 import { projectMenu, threadMenu } from "./menus";
 import { helperTask, standingLine, type Standing, type StandingTone } from "./model";
@@ -268,6 +268,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
   const items = projectMenu(project, a, main);
   // Fixes that wait to be merged, counted only where issues are on.
   const fixes = useFixesReady(project.id, !!project.setup?.issues?.enabled);
+  const jobs = useJobsReady(project.id);
   // Main, when it is known here; else the project, which sets it up or goes on to it.
   const route = main ? ({ name: "thread", threadId: main.id } as const) : ({ name: "project", projectId: project.id } as const);
   const line = standingLine(project, standing);
@@ -330,7 +331,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                 {shortAgo(standing.updated_at, a.now)}
               </time>
             ) : null}
-            {waiting.length > 0 || fixes > 0 ? (
+            {waiting.length > 0 || fixes > 0 || jobs > 0 ? (
               <span className="flex items-center gap-1">
                 {fixes > 0 ? (
                   <button
@@ -343,6 +344,19 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                     className={cn("relative rounded-full px-1.5 text-2xs font-medium tabular-nums text-accent-text hover:bg-accent-soft", focusRing)}
                   >
                     {plural(fixes, "fix", "fixes")}
+                  </button>
+                ) : null}
+                {jobs > 0 ? (
+                  <button
+                    type="button"
+                    title={`${jobs === 1 ? "A repeat job's work is" : `The work of ${jobs} repeat jobs is`} ready to merge. Show the jobs.`}
+                    onClick={() => {
+                      navigate(route);
+                      showRightTab("jobs", { toggle: false });
+                    }}
+                    className={cn("relative rounded-full px-1.5 text-2xs font-medium tabular-nums text-accent-text hover:bg-accent-soft", focusRing)}
+                  >
+                    {plural(jobs, "job")}
                   </button>
                 ) : null}
                 {waiting[0] ? (

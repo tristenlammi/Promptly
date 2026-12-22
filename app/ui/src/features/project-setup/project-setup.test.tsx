@@ -10,7 +10,7 @@ import { useProjectsStore, useProvidersStore, useSettingsStore } from "@/stores"
 import { updateSettings } from "@/stores/settings";
 import { defaultIssuesSetup } from "@/lib/engine/mock/projectSetup";
 import { setupMockEngine } from "@/test/mockEngine";
-import { buildRows, helperName, helperNameOk, PRESETS, slowAtText, teamFromRows, withChange, withPreset } from "./model";
+import { buildRows, helperName, helperNameOk, PRESETS, slowAtText, suggestTeam, teamFromRows, withChange, withPreset } from "./model";
 import { ProjectSetupPage } from "./ProjectSetupPage";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
@@ -75,16 +75,37 @@ describe("helper names", () => {
     expect(helperName("claude-sonnet-4-5", "claude", [])).toBe("claude-sonnet");
     expect(helperName("anthropic/claude-sonnet-4-5", "opencode", ["claude-sonnet"])).toBe("claude-sonnet-2");
     expect(helperName("gpt-5-codex", "codex", [])).toBe("gpt-5-codex");
-    expect(helperName(null, "gemini", [])).toBe("gemini");
+    expect(helperName(null, "copilot", [])).toBe("copilot");
     expect(helperName("4.5", "x", [])).toBe("4");
     for (const id of ["Claude_Opus 4.5!", "--", "a".repeat(80), "o3"]) expect(helperNameOk(helperName(id, "agent", []))).toBe(true);
   });
 
   it("keeps a helper that matches no listed model, as it was", () => {
-    const old: Helper = { name: "old", provider_id: "gemini", model: "gemini-x", effort: null, description: "Reads a lot.", instructions: "Be brief.", own_copy: false };
+    const old: Helper = { name: "old", provider_id: "copilot", model: "gemini-x", effort: null, description: "Reads a lot.", instructions: "Be brief.", own_copy: false };
     const rows = buildRows(useProvidersStore.getState().providers, [old]);
     expect(rows.filter((r) => r.checked).map((r) => r.was?.name)).toEqual(["old"]);
     expect(teamFromRows(rows)).toEqual([old]);
+  });
+});
+
+describe("the team to start with", () => {
+  const providers = () => useProvidersStore.getState().providers;
+  const picked = (leader: string) =>
+    suggestTeam(buildRows(providers(), []), providers(), leader)
+      .filter((r) => r.checked)
+      .map((r) => r.key);
+
+  it("is an everyday and a strong model of the orchestrator's own agent, and nobody else's", () => {
+    expect(picked("claude")).toEqual(["claude:claude-opus-4-5", "claude:claude-sonnet-4-5"]);
+    // One that is not signed in can take no work.
+    expect(picked("codex")).toEqual([]);
+    expect(picked("nobody")).toEqual([]);
+    const other = providers().find((p) => p.id === "opencode")!;
+    expect(picked("opencode").every((k) => k.startsWith("opencode:"))).toBe(true);
+    expect(picked("opencode").length).toBeGreaterThan(0);
+    const plain = { ...other, models: other.models.map((m, i) => ({ ...m, id: `m${i}`, name: `M${i}`, is_default: false, description: null })) };
+    const [one] = suggestTeam(buildRows([plain], []), [plain], "opencode").filter((r) => r.checked);
+    expect(one).toMatchObject({ model: "m0", description: "General coding work" });
   });
 });
 
@@ -130,6 +151,10 @@ describe("the project setup page", () => {
     const { user } = open(project.id);
     expect(await screen.findByRole("heading", { name: "New project" })).toBeInTheDocument();
     expect(screen.getByText(/code\/fresh$/)).toBeInTheDocument();
+    // The first time, only what is needed to begin: the rest is there when asked for.
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Orchestrator", "Team", "Check before merge"]);
+    await user.click(screen.getByRole("button", { name: /^More settings/ }));
+    expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(10);
 
     const limits = screen.getByRole("radiogroup", { name: "Limits" });
     const preset = (name: string) => within(limits).getByRole("radio", { name });
@@ -166,12 +191,15 @@ describe("the project setup page", () => {
     await screen.findByRole("heading", { name: "New project" });
 
     const team = screen.getByRole("table", { name: "Team" });
-    await user.click(within(team).getByRole("checkbox", { name: "Claude Code · Claude Sonnet on the team" }));
-    await user.click(within(team).getByRole("checkbox", { name: "Claude Code · Claude Haiku on the team" }));
+    const box = (name: string) => within(team).getByRole("checkbox", { name: `Claude Code · Claude ${name} on the team` });
+    expect(box("Sonnet")).toBeChecked();
+    await user.click(box("Opus"));
+    await user.click(box("Haiku"));
     const best = within(team).getByRole("textbox", { name: "Claude Code · Claude Haiku is best at" });
     await user.clear(best);
-    expect(within(team).getByText("Gemini CLI — not installed")).toBeInTheDocument();
+    expect(within(team).getByText(/^Not installed: .*GitHub Copilot CLI/)).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: /^More settings/ }));
     await user.click(within(screen.getByRole("radiogroup", { name: "Limits" })).getByRole("radio", { name: "All out" }));
     await user.type(screen.getByRole("textbox", { name: "Command" }), " npm test ");
     await user.type(screen.getByRole("textbox", { name: "Start command" }), " npm run dev ");
@@ -205,7 +233,7 @@ describe("the project setup page", () => {
   });
 
   it("keeps helpers from before, shows the ones for every project, and says Save the second time", async () => {
-    const old: Helper = { name: "old", provider_id: "gemini", model: "gemini-x", effort: null, description: "Reads a lot.", instructions: "Be brief.", own_copy: false };
+    const old: Helper = { name: "old", provider_id: "copilot", model: "gemini-x", effort: null, description: "Reads a lot.", instructions: "Be brief.", own_copy: false };
     const mine: Helper = { name: "quick", provider_id: "claude", model: "claude-haiku-4-5", effort: "low", description: "Small fixes.", instructions: "Run the tests.", own_copy: false };
     await env.engine.call("projects.update", { project_id: "p-acme-web", team: [old, mine] });
     await updateSettings({ team: [{ name: "reader", provider_id: "codex", model: null, effort: null, description: "Reads code.", instructions: "", own_copy: false }] });
@@ -213,7 +241,7 @@ describe("the project setup page", () => {
 
     const { user } = open("p-acme-web");
     const team = await screen.findByRole("table", { name: "Team" });
-    expect(within(team).getByRole("checkbox", { name: "Gemini CLI · gemini-x on the team" })).toBeChecked();
+    expect(within(team).getByRole("checkbox", { name: "GitHub Copilot CLI · gemini-x on the team" })).toBeChecked();
     expect(within(team).getByRole("checkbox", { name: "Claude Code · Claude Haiku on the team" })).toBeChecked();
     const everywhere = within(team).getByText("Every project").closest("tr")!;
     expect(within(everywhere).getByText("reader")).toBeInTheDocument();
@@ -305,7 +333,7 @@ describe("the project setup page", () => {
     expect(option).toHaveTextContent("Can't lead a team yet");
     expect(screen.getByRole("option", { name: /Claude Code/ })).not.toHaveAttribute("aria-disabled", "true");
     // One that is not installed is not offered at all.
-    expect(screen.queryByRole("option", { name: /Gemini/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /Copilot/ })).toBeNull();
   });
 
   it("says so, and saves nothing, when the project's agent can't lead", async () => {

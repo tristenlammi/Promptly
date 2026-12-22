@@ -285,10 +285,10 @@ describe("Providers", () => {
     expect(within(codex).getByText("codex login")).toBeInTheDocument();
     expect(within(codex).getByRole("button", { name: /Copy command/ })).toBeInTheDocument();
 
-    const gemini = screen.getByRole("region", { name: "Gemini CLI" });
-    expect(within(gemini).getByText("Not installed")).toBeInTheDocument();
-    expect(within(gemini).getByText("npm install -g @google/gemini-cli")).toBeInTheDocument();
-    expect(within(gemini).getByRole("button", { name: "Documentation" })).toBeInTheDocument();
+    const copilot = screen.getByRole("region", { name: "GitHub Copilot CLI" });
+    expect(within(copilot).getByText("Not installed")).toBeInTheDocument();
+    expect(within(copilot).getByText("npm install -g @github/copilot")).toBeInTheDocument();
+    expect(within(copilot).getByRole("button", { name: "Documentation" })).toBeInTheDocument();
     expect(screen.getByText(/never sees or stores a password, key or token/)).toBeInTheDocument();
   });
 
@@ -312,7 +312,7 @@ describe("Providers", () => {
     render(page("providers"));
     await screen.findByRole("region", { name: "Claude Code" });
     useProvidersStore.setState({
-      limits: { claude: { provider_id: "claude", windows: [{ label: "5 hours", used_percent: 42, status: null, resets_at: Date.now() + 3_600_000 }] } },
+      limits: { claude: { provider_id: "claude", windows: [{ label: "5 hours", used_percent: 42, status: null, resets_at: Date.now() + 3_600_000, models: [] }] } },
     });
     expect(await screen.findByText("42% used")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "5 hours used" })).toHaveAttribute("aria-valuenow", "42");
@@ -323,11 +323,11 @@ describe("Providers", () => {
     render(page("providers"));
     await screen.findByRole("region", { name: "Claude Code" });
     const spy = vi.spyOn(env.engine, "call");
-    // The engine now finds Gemini installed.
-    env.engine.data.providers = env.engine.data.providers.map((p) => (p.id === "gemini" ? { ...p, installed: true, install_hint: null } : p));
+    // The engine now finds Copilot installed.
+    env.engine.data.providers = env.engine.data.providers.map((p) => (p.id === "copilot" ? { ...p, installed: true, install_hint: null } : p));
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(spy).toHaveBeenCalledWith("providers.refresh", {}, expect.anything());
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Gemini CLI" })).queryByText("Not installed")).not.toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "GitHub Copilot CLI" })).queryByText("Not installed")).not.toBeInTheDocument());
   });
 
   it("Run in terminal calls terminal.run with the project's workspace", async () => {
@@ -400,7 +400,7 @@ describe("Appearance", () => {
 
 describe("Keyboard", () => {
   beforeEach(() => {
-    registerActions([{ id: "test.alpha", title: "Alpha thing", defaultChord: "mod+shift+9", group: "Testing" }]);
+    registerActions([{ id: "test.alpha", title: "Alpha thing", defaultChord: "mod+shift+0", group: "Testing" }]);
   });
 
   const press = (init: KeyboardEventInit) => fireEvent.keyDown(document.body, init);
@@ -469,7 +469,7 @@ describe("Keyboard", () => {
     await user.click(screen.getByRole("button", { name: "Remove shortcut for Alpha thing" }));
     await waitFor(() => expect(env.engine.data.settings.keybindings).toEqual({ "test.alpha": "" }));
     await user.click(screen.getByRole("button", { name: "Change shortcut for Alpha thing" }));
-    press({ key: "9", code: "Digit9", ctrlKey: true, shiftKey: true });
+    press({ key: "0", code: "Digit0", ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(env.engine.data.settings.keybindings).toEqual({}));
   });
 });

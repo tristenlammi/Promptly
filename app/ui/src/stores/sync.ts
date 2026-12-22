@@ -3,6 +3,7 @@ import type { EngineClient } from "@/lib/engine/types";
 import { useConnectionStore } from "./connection";
 import { putGitStatus, reloadGitStatuses } from "./git";
 import { issuesChanged, reloadIssues } from "./issues";
+import { jobsChanged, reloadJobs } from "./jobs";
 import { loadProjects, useProjectsStore } from "./projects";
 import { forDisplay, loadProviders, useProvidersStore } from "./providers";
 import { loadSettings, useSettingsStore, withUnsentUi } from "./settings";
@@ -70,6 +71,7 @@ export function startSync(engine: EngineClient): () => void {
     engine.on("projects.changed", ({ projects }) => useProjectsStore.setState({ projects, status: "ready", error: null })),
     engine.on("git.changed", (g) => putGitStatus(g)),
     engine.on("issues.changed", (d) => issuesChanged(d.project_id)),
+    engine.on("jobs.changed", (d) => jobsChanged(d.project_id)),
   );
 
   // Key bindings follow the settings.
@@ -117,6 +119,7 @@ export async function resyncAll(): Promise<void> {
       reloadThreadDetails(),
       reloadGitStatuses(),
       reloadIssues(),
+      reloadJobs(),
     ]);
   } finally {
     useConnectionStore.setState({ resyncing: false });

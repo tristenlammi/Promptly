@@ -985,17 +985,25 @@ pub(crate) async fn test_grants(engine: &Engine, project_id: &str) -> Vec<String
     .map(|g| (*g).to_owned())
     .collect();
     if let Ok(project) = engine.project(project_id).await {
-        if let Some(command) = project.setup.check_command {
-            grants.extend(crate::grants::from_request(
-                &pp_protocol::timeline::ApprovalRequest::Command {
-                    command,
-                    cwd: None,
-                    reason: None,
-                },
-            ));
-        }
+        grants.extend(check_grants(&project));
     }
     grants
+}
+
+/// Running the check the person set for a project.
+pub(crate) fn check_grants(project: &Project) -> Vec<String> {
+    let Some(command) = project.setup.check_command.clone() else {
+        return Vec::new();
+    };
+    crate::grants::from_request(&pp_protocol::timeline::ApprovalRequest::Command {
+        command,
+        cwd: None,
+        reason: None,
+    })
+    .into_iter()
+    // What it runs, not the writing of files that it may also hold.
+    .filter(|g| g != crate::grants::EDITS)
+    .collect()
 }
 
 /// What the panel shows beside the list.

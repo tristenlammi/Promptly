@@ -26,7 +26,7 @@ use pp_protocol::api::team::{merged, Helper, ThreadHelper, MAX_TASK_CHARS};
 use pp_protocol::api::threads::{
     Thread, ThreadStatus, ThreadUpdated, ThreadWorkspace, WorkspaceKind,
 };
-use pp_protocol::common::Effort;
+use pp_protocol::common::{Access, Effort};
 use pp_protocol::timeline::{InputPart, ItemKind, TurnStatus};
 use pp_protocol::timeline::{PlanStep, MAX_PLAN_STEPS};
 use serde_json::{json, Value};
@@ -118,6 +118,14 @@ pub fn may_lead(thread: &Thread) -> bool {
     thread.helper.is_none() && thread.side_of.is_none()
 }
 
+/// How to give commands so that the person is not stopped for a yes to each: the app reads a
+/// command before it runs, and asks about what it cannot read.
+const PLAIN_COMMANDS: &str = "The person is stopped and asked about any command the app cannot read beforehand; plain ones that only look at the project, and the project's check, mostly go through at once. So keep to plain ones, joined with && or a pipe: name each file instead of looping over them, use no $(...) and no shell variables. Change files only with the file tools you have for it. A program given on the command line (node -e, python -c, perl) stops the person every time, however small.";
+
+/// What stands before and after the task in a helper's first message.
+const TASK_START: &str = "\nThe task:\n";
+const TASK_END: &str = "\n\nDo only this task.";
+
 /// What a helper is told with its first task. `copy` is the branch of its own copy of the
 /// project, when it has one.
 /// A message that hands its task straight to a helper: `@name` first, then the task, and
@@ -155,16 +163,19 @@ fn brief(helper: &Helper, task: &str, copy: Option<&str>) -> String {
         ),
         None => out.push_str("You work in the same folder as it does.\n"),
     }
+    out.push_str(PLAIN_COMMANDS);
+    out.push('\n');
     let instructions = helper.instructions.trim();
     if !instructions.is_empty() {
         out.push_str("\nYour standing instructions:\n");
         out.push_str(instructions);
         out.push('\n');
     }
-    out.push_str("\nThe task:\n");
+    out.push_str(TASK_START);
     out.push_str(task.trim());
+    out.push_str(TASK_END);
     out.push_str(
-        "\n\nDo only this task. When you are done, reply with your result: the leading agent sees only your last message, \
+        " When you are done, reply with your result: the leading agent sees only your last message, \
          so put everything it needs there (what you found or changed, and anything you could not do).",
     );
     out
@@ -231,10 +242,11 @@ fn all_tools(team: &[Helper], led: bool, hands_off: bool) -> Value {
              what to do, which files, what to answer with. {how} The person sees each helper's work and is asked before it does anything that needs a yes.\n\nThe team:\n{roster}"),
          "inputSchema": {"type": "object", "properties": {
             "helper": {"type": "string", "description": "The helper's name, from the team."},
+            "title": {"type": "string", "description": "The task in two to five words, such as \"Task list page\" or \"Due dates and saving\". The person tells the helpers at work apart by it, so say what is being made; for a step of a plan, use the step's title."},
             "task": {"type": "string", "description": "Everything the helper needs to do the job."},
             "run": {"type": "string", "description": "Optional. The run id an earlier delegate call returned: the task then goes to that same helper as a follow-up, and it remembers its earlier work. Leave out to start fresh."},
             "effort": {"type": "string", "enum": ["minimal", "low", "medium", "high", "xhigh", "max"], "description": "Optional. How hard the helper should think about this task; lower is cheaper and quicker. Never more than the helper's own limit. Leave out for the helper's own setting."}
-         }, "required": ["task"]}},
+         }, "required": ["title", "task"]}},
         {"name": "plan", "description": "Show the person your plan for a job before any of it starts. Each step is one task for one helper. The call returns at once: end your turn after it. The person may change the steps, the helpers and the order, then starts it, asks for another plan, or drops it; you are given their answer in a new message. Hand out nothing of the plan before that.",
          "inputSchema": {"type": "object", "properties": {
             "steps": {"type": "array", "description": "The steps in the order you would start them.", "items": {"type": "object", "properties": {
@@ -400,6 +412,8 @@ async fn run_thread(
     policy: &UsagePolicy,
     // A helper that is not of the team, and the folder it works in (a reviewer).
     given: Option<(Helper, ThreadWorkspace)>,
+    // The task in a few words, for the person: two runs of one helper are told apart by it.
+    label: Option<&str>,
 ) -> Result<(Thread, String), String> {
     if let Some(run) = run {
         let thread = engine
@@ -419,7 +433,7 @@ async fn run_thread(
                     .into(),
             );
         }
-        hold(engine, &thread.provider_id, policy)?;
+        hold(engine, &thread.provider_id, thread.model.as_deref(), policy)?;
         // What it does now has not been brought in yet.
         let thread = mark_merged(engine, thread, None).await;
         return Ok((thread, task.trim().to_owned()));
@@ -460,9 +474,12 @@ async fn run_thread(
             info.name
         ));
     }
-    hold(engine, &helper.provider_id, policy)?;
+    hold(engine, &helper.provider_id, helper.model.as_deref(), policy)?;
     let id = new_id();
-    let title = format!("{name}: {}", clip(task, 60));
+    let label = label
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty());
+    let title = format!("{name}: {}", clip(label.as_deref().unwrap_or(task), 60));
     let workspace = match given.as_ref() {
         // One that only looks works where it is put; one that changes things gets a copy.
         Some((_, folder)) if !helper.own_copy => folder.clone(),
@@ -578,9 +595,56 @@ pub async fn delegate_as(
         effort,
         &policy,
         None,
+        text_arg(args, "title").as_deref(),
     )
     .await?;
     start_run(engine, parent, thread, message, wait, background, held).await
+}
+
+/// What a helper's run is on, in a few words: its title without the helper's name.
+fn work_of(run: &Thread) -> &str {
+    let name = run.helper.as_ref().map_or("", |h| h.name.as_str());
+    run.title
+        .strip_prefix(name)
+        .and_then(|t| t.strip_prefix(": "))
+        .unwrap_or(&run.title)
+}
+
+/// Everything a run was asked to do, whole: its task, and what it was told after it. The run
+/// itself keeps only the start of its task, for the lists; its messages have all of it.
+async fn asked_of(engine: &Engine, run: &Thread) -> String {
+    let short = || run.helper.as_ref().map_or("", |h| h.task.as_str());
+    let said: Vec<String> = engine
+        .store
+        .items(&run.id)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|i| i.parent_id.is_none())
+        .filter_map(|i| match i.kind {
+            ItemKind::UserMessage { parts, .. } => Some(crate::util::text_of(&parts)),
+            _ => None,
+        })
+        .collect();
+    let Some((first, later)) = said.split_first() else {
+        return short().to_owned();
+    };
+    let mut out = task_in(first).unwrap_or_else(short).to_owned();
+    for (i, more) in later.iter().enumerate() {
+        out.push_str(&format!(
+            "\n\nWhat it was told after that ({}):\n{}",
+            i + 1,
+            more.trim()
+        ));
+    }
+    out
+}
+
+/// The task in a helper's first message, as [`brief`] wrote it.
+fn task_in(message: &str) -> Option<&str> {
+    let from = message.find(TASK_START)? + TASK_START.len();
+    let to = message.rfind(TASK_END)?;
+    message.get(from..to).map(str::trim)
 }
 
 /// Give a run its message and answer as [`delegate_as`] does. `held` is the team's lock, kept
@@ -643,6 +707,7 @@ fn report_back(engine: Arc<Engine>, parent: Thread, thread: Thread, turn_id: Str
             .as_ref()
             .map(|h| h.name.clone())
             .unwrap_or_default();
+        let on = work_of(&thread);
         let result = loop {
             match await_run(&engine, &parent, &thread, &turn_id, WATCH).await {
                 Ok(text) if text.starts_with(STILL_WORKING) => continue,
@@ -651,11 +716,11 @@ fn report_back(engine: Arc<Engine>, parent: Thread, thread: Thread, turn_id: Str
         };
         let note = match result {
             Ok(answer) => format!(
-                "[This message is from the app, not from the person. Your helper \"{name}\" has finished the task you handed it.\nIts answer:\n{answer}\n\n\
+                "[This message is from the app, not from the person. Your helper \"{name}\" has finished the task you handed it ({on}).\nIts answer:\n{answer}\n\n\
                  Decide what is next: check the work if it matters, bring it in if it is in a copy of its own, hand out what follows, and tell the person where things stand. If other helpers are still working, you will hear from each of them the same way.]"
             ),
             Err(why) => format!(
-                "[This message is from the app, not from the person. Your helper \"{name}\" did not finish the task you handed it (run \"{}\"). {why}\n\n\
+                "[This message is from the app, not from the person. Your helper \"{name}\" did not finish the task you handed it ({on}; run \"{}\"). {why}\n\n\
                  Decide what is next (hand it out again, to this or another helper, or ask the person), and tell the person.]",
                 thread.id
             ),
@@ -706,8 +771,9 @@ pub async fn status_of(engine: &Engine, parent_id: &str) -> Result<String, Strin
             },
         };
         lines.push(format!(
-            "- {} (run \"{}\"): {state}. Task: {}",
+            "- {}, on {} (run \"{}\"): {state}. Task: {}",
             helper.name,
+            work_of(&run),
             run.id,
             clip(&helper.task, 200)
         ));
@@ -1139,7 +1205,8 @@ pub(crate) async fn await_run(
         // forget to commit (seen with real ones, even when told to): what a finished helper
         // left changed in its copy is committed for it. The copy and its branch are the
         // app's own, made to carry this work.
-        if turn.status == TurnStatus::Completed {
+        // A repeat job sees to that itself (`crate::jobs`).
+        if turn.status == TurnStatus::Completed && !engine.jobs.is_at_work(&thread.id) {
             let copy = std::path::Path::new(&thread.workspace.path);
             let message = format!(
                 "{name}: {}",
@@ -1257,31 +1324,20 @@ pub(crate) async fn working(engine: &Engine, parent: &Thread) -> usize {
         .unwrap_or(0)
 }
 
-/// How far the most used window of an agent's subscription is used, when the agent said.
-fn used(engine: &Engine, provider_id: &str) -> Option<f64> {
-    let limits = engine.limits.lock().unwrap_or_else(|p| p.into_inner());
-    let (known, _) = limits.get(provider_id)?;
-    let now = now_ms();
-    known
-        .windows
-        .iter()
-        // A window that has reset since is not what it was.
-        .filter(|w| w.resets_at.is_none_or(|at| at > now))
-        .filter_map(|w| w.used_percent)
-        .fold(None, |most: Option<f64>, p| {
-            Some(most.map_or(p, |m| m.max(p)))
-        })
-}
-
 /// No new work for an agent whose subscription is used as far as the person's limit.
-fn hold(engine: &Engine, provider_id: &str, policy: &UsagePolicy) -> Result<(), String> {
+fn hold(
+    engine: &Engine,
+    provider_id: &str,
+    model: Option<&str>,
+    policy: &UsagePolicy,
+) -> Result<(), String> {
     if policy.slow_at_percent >= 100 {
         return Ok(());
     }
-    match used(engine, provider_id) {
+    match crate::limits::used(engine, provider_id, model) {
         Some(p) if p >= f64::from(policy.slow_at_percent) => Err(format!(
             "Not started: the subscription of \"{provider_id}\" is {p:.0}% used, and the person holds work back from {}% in this project. \
-             Give the task to a helper on another agent. If there is none, tell the person: they can wait for the limit to reset or raise the hold in the project's settings.",
+             Give the task to a helper on another agent, or on a model that does not count against the limit that is used up. If there is none, tell the person: they can wait for the limit to reset or raise the hold in the project's settings.",
             policy.slow_at_percent
         )),
         _ => Ok(()),
@@ -1317,6 +1373,12 @@ async fn standing(engine: &Engine, thread_id: &str) -> String {
     };
     if known.is_empty() {
         out.push_str(" no agent has said how much is used yet (an agent says after its first turn, and some never do).");
+    }
+    if known
+        .iter()
+        .any(|l| l.windows.iter().any(|w| w.group.is_some()))
+    {
+        out.push_str(" (a limit with a name behind it counts only the models of that name)");
     }
     for l in known {
         let windows: Vec<String> = l
@@ -1575,6 +1637,7 @@ pub async fn refresh_map(engine: &Arc<Engine>, parent: &Thread) -> Result<bool, 
             ..UsagePolicy::default()
         },
         Some((writer, parent.workspace.clone())),
+        Some("the project's map"),
     )
     .await?;
     // Nobody waits for it and nobody is told: the notes it writes are its whole result.
@@ -1656,10 +1719,42 @@ pub(crate) async fn start_job(
             ..UsagePolicy::default()
         },
         Some((helper, parent.workspace.clone())),
+        None,
     )
     .await?;
     let turn = send_job(engine, &thread, message).await?;
     Ok((thread, turn))
+}
+
+/// Make a job's run ready without starting it: its thread, in a copy of its own when
+/// `helper.own_copy`, else in `folder` (`parent`'s when there is none). Answers the thread and
+/// the message [`send_job`] is to start it with.
+pub(crate) async fn ready_job(
+    engine: &Arc<Engine>,
+    parent: &Thread,
+    helper: Helper,
+    folder: Option<ThreadWorkspace>,
+    job: &str,
+    label: &str,
+) -> Result<(Thread, String), String> {
+    let name = helper.name.clone();
+    let folder = folder.unwrap_or_else(|| parent.workspace.clone());
+    let policy = UsagePolicy {
+        slow_at_percent: 100,
+        ..UsagePolicy::default()
+    };
+    run_thread(
+        engine,
+        parent,
+        Some(&name),
+        None,
+        job,
+        None,
+        &policy,
+        Some((helper, folder)),
+        Some(label),
+    )
+    .await
 }
 
 /// Give a job's run more to do. Answers the new turn.
@@ -1686,6 +1781,39 @@ pub(crate) async fn send_job(
     }
 }
 
+/// What an agent may do without asking when the person lets it edit files: the plain work of
+/// changing code, so that a yes is only asked for what is worth one. It may look at the
+/// project, write files with a command as it may with its own tools, and run the check the
+/// person set for the project (the app runs it before a merge anyway). A helper in a copy of
+/// its own also commits there: nothing of that reaches the person's folder before a merge.
+/// Empty for an agent that is to ask about everything.
+pub async fn everyday_grants(engine: &Engine, thread: &Thread, access: Access) -> Vec<String> {
+    if access == Access::Supervised {
+        return Vec::new();
+    }
+    let mut grants = vec![crate::grants::LOOK.to_owned()];
+    if !hands_off(engine, thread).await {
+        grants.push(crate::grants::EDITS.into());
+    }
+    if let Ok(project) = engine.project(&thread.project_id).await {
+        // Before the setup is saved the command is the app's own guess, not the person's word.
+        if project.setup.done {
+            grants.extend(crate::issues::check_grants(&project));
+        }
+    }
+    // A copy the app made for this helper alone, not the folder of the thread it works for.
+    let leader = match &thread.helper {
+        Some(h) => engine.store.thread(&h.of).await.ok().flatten(),
+        None => None,
+    };
+    let own = leader.is_some_and(|l| l.workspace.path != thread.workspace.path);
+    if own && thread.workspace.kind == WorkspaceKind::Worktree {
+        grants.push("cmd:git add".into());
+        grants.push("cmd:git commit".into());
+    }
+    grants
+}
+
 /// What a reviewer may do without asking: look, and run the project's tests. It reads in a
 /// helper's copy and is told to change nothing; a change to a file still asks. Without this
 /// every review stops to ask the person whether it may read the difference.
@@ -1704,6 +1832,9 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
         .await
         .map_err(|e| e.message.clone())?;
     let run = text_arg(args, "run").ok_or("Say whose work to review: \"run\" is missing.")?;
+    // Held from before the copy is looked up: one with nothing left in it may be being taken
+    // away right now ([`tidy_copies`]), and the reviewer would be sent to a folder that is gone.
+    let held = engine.team_lock(&parent.id).await;
     let thread = engine
         .store
         .thread(&run)
@@ -1712,10 +1843,10 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
         .flatten()
         .filter(|t| t.helper.as_ref().is_some_and(|h| h.of == parent.id))
         .ok_or_else(|| format!("There is no run \"{run}\" of a helper of yours."))?;
-    let (name, task) = thread
+    let name = thread
         .helper
         .as_ref()
-        .map(|h| (h.name.clone(), h.task.clone()))
+        .map(|h| h.name.clone())
         .unwrap_or_default();
     if matches!(
         thread.status,
@@ -1752,6 +1883,8 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
         .await
         .map(|t| t.len().saturating_sub(1))
         .unwrap_or(0);
+    let task = asked_of(engine, &thread).await;
+    let label = format!("Review of {}", work_of(&thread));
     let job = format!(
         "Review the work of the helper \"{name}\" (its run is \"{}\") before it is merged. You are in its copy of the project, on the branch \"{branch}\".\n\
          What it was asked to do:\n{task}\n\n\
@@ -1761,7 +1894,6 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
         thread.id
     );
     let (policy, _) = policy_of(engine, &parent).await;
-    let held = engine.team_lock(&parent.id).await;
     let (review, message) = run_thread(
         engine,
         &parent,
@@ -1775,6 +1907,7 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
             ..policy
         },
         Some((reviewer, thread.workspace.clone())),
+        Some(&label),
     )
     .await?;
     start_run(
@@ -1907,6 +2040,7 @@ pub const LEAD_EDIT_REFUSED: &str = "You coordinate this project's team and do n
 const LEAD_INSTRUCTIONS: &str = "You are the coordinator of a team, and the one the person talks to. You do not do the work yourself: you cannot edit or write files. \
 You plan, split the job into tasks, hand each task to the helper best suited to it with the delegate tool, check what comes back, and tell the person where things stand. \
 You may read files and run commands to understand the project and to check a helper's work (tests, builds, git diff). \
+The person is stopped and asked about any command the app cannot read before it runs, while plain ones that only look, and the project's check, mostly run at once: so write plain ones, joined with && or a pipe, name the files, use no loops, no $(...) and no shell variables. Never change files with a program given on the command line (node -e, python -c, perl): it stops the person every time, however small. To try the app out, use the project's run tool and then its look or preview tools, which do not stop the person, rather than a server, curl or a script of your own. \
 Helpers work in the background: a delegate call returns at once, so never wait or poll for a helper; end your turn, and you are given each helper's answer in a new message when it finishes. \
 The person can talk to you at any time while helpers work: answer them, and use the status and stop tools when they ask how things are going or change their mind. \
 A helper starts knowing nothing of this conversation: write each task so it stands on its own (what to do, which files, what done looks like, what to answer with). \
@@ -2102,7 +2236,7 @@ mod tests {
     fn helper() -> Helper {
         Helper {
             name: "reader".into(),
-            provider_id: "gemini".into(),
+            provider_id: "antigravity".into(),
             model: None,
             effort: None,
             description: "Reads a lot of code quickly.".into(),
@@ -2115,7 +2249,9 @@ mod tests {
     fn the_tool_names_the_team_and_a_helper_is_told_who_it_is() {
         let t = tools(&[helper()], false, false);
         let d = t[0]["description"].as_str().unwrap();
-        assert!(d.contains("- reader (gemini, its default model): Reads a lot of code quickly."));
+        assert!(
+            d.contains("- reader (antigravity, its default model): Reads a lot of code quickly.")
+        );
         assert!(tools(&[], false, false)[0]["description"]
             .as_str()
             .unwrap()
@@ -2129,6 +2265,11 @@ mod tests {
         plain.instructions = " ".into();
         assert!(!brief(&plain, "x", None).contains("standing instructions"));
         assert!(b.contains("same folder"));
+        // A task is found again whole, also one that has the app's own words in it.
+        let task = "Do it.\n\nThe task:\nx\n\nDo only this task. Not that.";
+        let whole = brief(&helper(), task, None) + "\n\nThe project's map";
+        assert_eq!(task_in(&whole), Some(task));
+        assert_eq!(task_in("hello"), None);
         let own = brief(&plain, "x", Some("reader-count"));
         assert!(own.contains("\"reader-count\"") && own.contains("commit your work"));
     }

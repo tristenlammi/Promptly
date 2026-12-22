@@ -36,11 +36,11 @@ use crate::text::{capped, Growing, ITEM_TEXT_LIMIT};
 use pp_provider::{AgentEvent, AgentItem, TurnOutcome};
 
 pub use requests::{
-    answer_reply, decision_reply, error_reply, questions_of, reply, session_rules, Pending,
-    DEFAULT_DENIAL, DEFAULT_PLAN_DENIAL,
+    answer_reply, decision_reply, error_reply, questions_of, refusal, reply, session_rules,
+    Pending, DEFAULT_DENIAL, DEFAULT_PLAN_DENIAL,
 };
 pub use tools::{planned_changes, result_text, write_changes};
-pub use usage::{rate_limits_of, usage_of};
+pub use usage::{limits_of_usage, rate_limits_of, usage_of};
 
 /// What one line produced: events for the sink, and lines to write back to the program (the
 /// answer to a control request that cannot wait for the person).

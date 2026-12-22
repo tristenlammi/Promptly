@@ -605,13 +605,15 @@ pub fn open_path(app: &AppHandle, path: Option<String>) {
     }
 }
 
-/// The window's close button. With a Promptly server the app keeps running in the tray, so
-/// that its messages still arrive (said once); without one it quits, and this says false.
+/// The window's close button. With a Promptly server or a repeat job that is switched on the
+/// app keeps running in the tray, so that messages still arrive and the job is done (said
+/// once); without either it quits, and this says false.
 pub fn close_to_tray(app: &AppHandle) -> bool {
     let shell = app.state::<Shell>();
+    let jobs = lock(&shell.engine).as_ref().is_some_and(|e| e.has_jobs());
     let first = {
         let mut s = lock(&shell.promptly.settings);
-        if s.server.is_none() {
+        if s.server.is_none() && !jobs {
             return false;
         }
         !std::mem::replace(&mut s.tray_hint_shown, true)
@@ -626,7 +628,7 @@ pub fn close_to_tray(app: &AppHandle) -> bool {
             let _ = crate::notify::show(
                 &app,
                 "Promptly Projects is still running",
-                "It is in the tray, so messages still reach you and agents carry on. To close it completely, right-click its icon there and choose Quit.",
+                "It is in the tray, so messages still reach you, agents carry on and repeat jobs are done. To close it completely, right-click its icon there and choose Quit.",
                 crate::notify::Leads::Nowhere,
             );
         });

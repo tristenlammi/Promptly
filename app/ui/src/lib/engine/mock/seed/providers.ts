@@ -21,7 +21,7 @@ const fullCapabilities: Capabilities = {
 };
 
 /**
- * Five agents: Claude (signed in with a subscription), Codex (signed out), Gemini (not
+ * Five agents: Claude (signed in with a subscription), Codex (signed out), Copilot (not
  * installed), OpenCode (signed in with an API key) and the scripted demo agent (`fake`, as
  * the engine has it with `--fake`).
  */
@@ -92,8 +92,8 @@ export function seedProviders(): ProviderInfo[] {
       problem: null,
     },
     {
-      id: "gemini",
-      name: "Gemini CLI",
+      id: "copilot",
+      name: "GitHub Copilot CLI",
       installed: false,
       version: null,
       path: null,
@@ -101,9 +101,9 @@ export function seedProviders(): ProviderInfo[] {
       models: [],
       capabilities: { ...fullCapabilities, plan_mode: false, sub_agents: false, slash_commands: [] },
       install_hint: {
-        text: "Gemini CLI is not installed. Install it with npm, then sign in.",
-        command: "npm install -g @google/gemini-cli",
-        url: "https://github.com/google-gemini/gemini-cli",
+        text: "GitHub Copilot CLI is not installed. Install it with npm, then sign in.",
+        command: "npm install -g @github/copilot",
+        url: "https://github.com/github/copilot-cli",
       },
       sign_in_hint: null,
       problem: null,

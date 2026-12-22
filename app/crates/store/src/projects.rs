@@ -38,6 +38,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Raw> {
             team: Vec::new(),
             hooks: Vec::new(),
             setup: Default::default(),
+            icon: None,
         },
         row.get(8)?,
         row.get(9)?,

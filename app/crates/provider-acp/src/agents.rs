@@ -10,7 +10,7 @@ use pp_protocol::{Access, Mode};
 /// after the first four has a default there.
 #[derive(Debug, Clone)]
 pub struct AcpAgent {
-    /// "gemini", "opencode", "copilot".
+    /// "antigravity", "opencode", "copilot".
     pub id: &'static str,
     pub name: &'static str,
     /// The program to look for on the PATH (or a path to it).
@@ -36,6 +36,9 @@ pub struct AcpAgent {
     pub client_fs: bool,
     /// The file in a project's folder it reads its standing instructions from.
     pub instructions_file: &'static str,
+    /// The arguments that make it print how much of the person's plan is used, as JSON in
+    /// the form [`crate::usage`] reads, for an agent that can.
+    pub usage_args: Option<&'static [&'static str]>,
 }
 
 impl AcpAgent {
@@ -60,6 +63,7 @@ impl AcpAgent {
             modes: ModeTable::WELL_KNOWN,
             client_fs: false,
             instructions_file: "AGENTS.md",
+            usage_args: None,
         }
     }
 
@@ -170,11 +174,10 @@ impl ModeTable {
 /// Command lines were checked on 2026-12-10 against each project's own documentation and
 /// the ACP registry (`agentclientprotocol/registry`):
 ///
-/// * Gemini CLI: `gemini --acp` (geminicli.com/docs/cli/acp-mode; registry `--acp`).
-/// * Antigravity CLI: `agy acp`. Google's successor to Gemini CLI for personal accounts
-///   (Gemini CLI stopped taking Google sign-in for individuals on 2026-06-18 and now needs
-///   an API key or a cloud project). Run for real on 2026-12-13 against 1.5.30: a plain
-///   turn, a file read as a helper of another agent's thread, and its list of modes.
+/// * Antigravity CLI: `agy acp`. Google's successor to Gemini CLI, which stopped taking
+///   Google sign-in for individuals on 2026-06-18 and is therefore not offered. Run for real
+///   on 2026-12-13 against 1.5.30: a plain turn, a file read as a helper of another agent's
+///   thread, and its list of modes.
 /// * OpenCode: `opencode acp` (opencode.ai/docs/acp; registry `acp`).
 /// * GitHub Copilot CLI: `copilot --acp --stdio` (docs.github.com ACP server reference;
 ///   stdio is the default, `--stdio` only makes it explicit).
@@ -185,18 +188,6 @@ impl ModeTable {
 /// command line could not be confirmed from Cursor's own docs.
 pub fn known_agents() -> Vec<AcpAgent> {
     vec![
-        AcpAgent {
-            install_text: Some("Gemini CLI isn't installed. Install it with npm, then sign in once in a terminal."),
-            install_command: Some("npm install -g @google/gemini-cli"),
-            sign_in_command: Some("gemini"),
-            sign_in_text: Some(
-                "Run `gemini` in a terminal and set it up with a Gemini API key or a Google Cloud project (it no longer takes a personal Google sign-in; for that, use Antigravity CLI), then try again.",
-            ),
-            docs_url: Some("https://geminicli.com/docs/cli/acp-mode/"),
-            instructions_file: "GEMINI.md",
-            // Gemini's approval modes: default, autoEdit, yolo, plan (its acpUtils.ts).
-            ..AcpAgent::new("gemini", "Gemini CLI", "gemini", &["--acp"])
-        },
         AcpAgent {
             install_text: Some("OpenCode isn't installed. Install it, then sign in to a model provider in a terminal."),
             install_command: Some("npm install -g opencode-ai"),
@@ -244,6 +235,7 @@ pub fn known_agents() -> Vec<AcpAgent> {
                 "Run `agy` in a terminal and sign in with your Google account, then try again.",
             ),
             docs_url: Some("https://antigravity.google"),
+            usage_args: Some(&["usage", "--output-format", "json"]),
             // Its own modes, as the program (1.5.30) lists them in a session: default,
             // accept-edits, auto, plan. It has no mode that never asks: "auto" approves edits
             // and safe commands and still asks before what cannot be undone, which is the
@@ -285,7 +277,7 @@ mod tests {
             // The app ids the registry and the UI use.
             assert!(a.id.chars().all(|c| c.is_ascii_lowercase()), "{}", a.id);
         }
-        for want in ["gemini", "opencode", "copilot"] {
+        for want in ["antigravity", "opencode", "copilot"] {
             assert!(ids.contains(want), "{want} is missing");
         }
     }
@@ -295,7 +287,12 @@ mod tests {
         // On Windows npm-installed agents are .cmd files; the process helper refuses
         // arguments it cannot quote, so the known ones must be plain.
         for a in known_agents() {
-            for arg in a.args.iter().chain(a.version_args) {
+            for arg in a
+                .args
+                .iter()
+                .chain(a.version_args)
+                .chain(a.usage_args.unwrap_or_default())
+            {
                 assert!(!arg.contains(['"', '%', '\n', '\r']), "{}: {arg:?}", a.id);
             }
         }
@@ -303,7 +300,7 @@ mod tests {
 
     #[test]
     fn hints_name_the_command() {
-        let a = &known_agents()[1];
+        let a = &known_agents()[0];
         let h = a.sign_in_hint(None);
         assert_eq!(h.command.as_deref(), Some("opencode auth login"));
         assert!(h.text.contains("opencode auth login"));

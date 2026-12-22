@@ -3,12 +3,12 @@ import { Popover } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { useProviders, useUsage } from "@/stores";
 import { UsagePopoverContent, useHoldPercent } from "./UsagePopoverContent";
-import { maxUsed, shortName } from "./usage";
+import { usageParts } from "./usage";
 
 /**
  * A line for the top bar: "Opus leads · Claude 62% used · Codex 88% used". Who leads when that
- * is known (`lead`), then each agent's fullest window with a small bar before it, in the
- * warning colour once it reaches the point where the project holds work back. Nothing when
+ * is known (`lead`), then each agent's fullest window with a small bar before it, and one more for
+ * models with a limit of their own ("Fable 43% used"), in the warning colour once it reaches the point where the project holds work back. Nothing when
  * there is neither. It opens to every window as a meter.
  */
 export function UsageChip({ projectId, holdPercent, lead, className }: { projectId?: string | null; holdPercent?: number; /** The orchestrator's model, by name. */ lead?: string | null; className?: string }) {
@@ -19,8 +19,7 @@ export function UsageChip({ projectId, holdPercent, lead, className }: { project
 
   const parts = providers
     .filter((p) => p.installed)
-    .map((p) => ({ id: p.id, name: shortName(p), used: maxUsed(limits[p.id]) }))
-    .filter((p): p is { id: string; name: string; used: number } => p.used != null);
+    .flatMap((p) => usageParts(p, limits[p.id]));
   if (parts.length === 0 && !lead) return null;
 
   const text = (p: { name: string; used: number }) => `${p.name} ${Math.round(p.used)}% used`;
@@ -31,7 +30,7 @@ export function UsageChip({ projectId, holdPercent, lead, className }: { project
       open={open}
       onOpenChange={setOpen}
       align="end"
-      className="w-96 max-w-[calc(100vw-16px)] p-3"
+      className="w-[27rem] max-w-[calc(100vw-16px)] p-3"
       trigger={
         <button
           type="button"

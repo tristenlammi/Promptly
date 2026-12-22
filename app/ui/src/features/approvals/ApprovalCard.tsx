@@ -8,7 +8,7 @@ import { useThreadDetailStore } from "@/stores";
 import { APPROVAL_ACTIONS } from "./actions";
 import { isOpenRequest } from "./openRequests";
 import { RequestBody } from "./RequestBody";
-import { markCardMounted, sendDecision, useSending } from "./send";
+import { markCardMounted, sendDecision, useSending, useSettled } from "./send";
 import { useRequestShortcuts } from "./shortcuts";
 import { DEFAULT_PLAN_NOTE, decisionText, forTeamExplanation, forThreadExplanation, requestSummary, requestTitle } from "./summary";
 import { useInTeam } from "@/features/team/team";
@@ -65,7 +65,11 @@ function OpenApproval({ item }: { item: Item }) {
   const prev = usePreviousItem(item);
   const planShownAbove = isPlan && prev?.kind.type === "plan" && prev.kind.markdown.trim() === r.markdown.trim();
 
-  const decide = (d: ApprovalDecision) => void sendDecision(item, k.request_id, d);
+  // One that has only just been asked may have come up under the pointer.
+  const settled = useSettled(() => (Math.abs(Date.now() - item.created_at) < 5_000 ? performance.now() : 0));
+  const decide = (d: ApprovalDecision) => {
+    if (settled()) void sendDecision(item, k.request_id, d);
+  };
   const approve = () => decide({ type: "approve" });
   // In a thread with a team an "always" is for the whole team, and the app keeps it.
   const inTeam = useInTeam(item.thread_id);
@@ -102,6 +106,7 @@ function OpenApproval({ item }: { item: Item }) {
       ref={root}
       tabIndex={-1}
       data-request-id={k.request_id}
+      data-open-request
       aria-label={requestTitle(r)}
       className="rounded-lg border border-border border-l-[3px] border-l-warning bg-surface shadow-sm outline-none"
     >

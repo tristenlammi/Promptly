@@ -26,8 +26,8 @@ describe("a delegation in the timeline", () => {
   });
 
   it("reads what was asked, whatever shape the input has", () => {
-    expect(askedOf({ helper: " reader ", task: " Count. ", run: "" })).toEqual({ helper: "reader", task: "Count.", run: null });
-    expect(askedOf(null)).toEqual({ helper: null, task: "", run: null });
+    expect(askedOf({ helper: " reader ", title: " The count ", task: " Count. ", run: "" })).toEqual({ helper: "reader", title: "The count", task: "Count.", run: null });
+    expect(askedOf(null)).toEqual({ helper: null, title: null, task: "", run: null });
   });
 
   it("finds the helper's thread: by helper and task, the nearest in time; or the run named", () => {

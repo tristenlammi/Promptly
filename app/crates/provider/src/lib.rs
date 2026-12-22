@@ -1,6 +1,6 @@
 //! What an agent provider is, to the engine.
 //!
-//! A **provider** is somebody else's coding agent (Claude Code, Codex, Gemini CLI, ...) that
+//! A **provider** is somebody else's coding agent (Claude Code, Codex, Antigravity CLI, ...) that
 //! is already installed on this computer and that the person has signed in to themselves. An
 //! adapter crate (`pp-provider-claude`, ...) starts that program as a child process, speaks
 //! its own protocol to it, and translates both ways into the two traits here.
@@ -55,11 +55,18 @@ pub type EventSink = mpsc::UnboundedSender<AgentEvent>;
 
 #[async_trait::async_trait]
 pub trait Provider: Send + Sync {
-    /// "claude", "codex", "gemini", ... The same as [`ProviderInfo::id`].
+    /// "claude", "codex", "antigravity", ... The same as [`ProviderInfo::id`].
     fn id(&self) -> &str;
 
     /// Is the program here, is the person signed in, which models does it offer.
     async fn probe(&self) -> ProviderInfo;
+
+    /// How much of the person's plan is used, asked of the agent's own program, for one that
+    /// can say so without a turn and at no cost. `None` (the default) when it cannot, or did
+    /// not answer.
+    async fn usage(&self) -> Option<pp_protocol::api::providers::RateLimits> {
+        None
+    }
 
     /// The commands and skills that can be typed after `/` when the agent works in `cwd`
     /// (a project has skills of its own). As quick and safe as `probe`. `None` (the default)
@@ -175,6 +182,15 @@ pub trait AgentSession: Send + Sync {
         request_id: &str,
         decision: ApprovalDecision,
     ) -> Result<(), ProviderError>;
+
+    /// The app itself says no to an [`AgentEvent::ApprovalRequested`], for the reason given:
+    /// the agent goes on at once. An adapter whose `denial_note_needs_a_message` is true has
+    /// to say so its own way: no message from the person follows.
+    async fn refuse(&self, request_id: &str, why: &str) -> Result<(), ProviderError> {
+        let message = Some(why.to_owned());
+        self.approve(request_id, ApprovalDecision::Deny { message })
+            .await
+    }
 
     /// Answer an [`AgentEvent::QuestionAsked`].
     async fn answer(&self, request_id: &str, answers: Vec<Answer>) -> Result<(), ProviderError>;

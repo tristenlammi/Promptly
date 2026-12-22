@@ -26,11 +26,12 @@ export function UsageMeters({
   useEffect(() => {
     void loadUsage();
   }, []);
-  const installed = providers.filter((p) => p.installed);
+  // One that is not signed in has no subscription to show, unless it did something lately.
+  const installed = providers.filter((p) => p.installed && (p.auth.status !== "signed_out" || limits[p.id]?.windows.length || turnsLastDay[p.id]));
 
-  if (installed.length === 0) return <p className={cn("text-xs text-fg-subtle", className)}>No agent is installed on this computer yet.</p>;
+  if (installed.length === 0) return <p className={cn("text-xs text-fg-subtle", className)}>No agent is installed and signed in on this computer yet.</p>;
 
-  const cols = compact ? "grid-cols-[6.5rem_minmax(0,1fr)_6.5rem]" : "grid-cols-[150px_minmax(0,1fr)_110px]";
+  const cols = compact ? "grid-cols-[11.5rem_minmax(0,1fr)_6.5rem]" : "grid-cols-[190px_minmax(0,1fr)_110px]";
   const row = cn("grid items-center gap-x-3 border-t border-border first:border-t-0", cols, compact ? "py-1.5" : "py-2");
 
   return (
@@ -80,7 +81,7 @@ function WindowRow({ name, window: w, holdPercent, className }: { name: string; 
         data-held={held || undefined}
         className="h-1.5 min-w-0 overflow-hidden rounded-full bg-subtle"
       >
-        {pct != null ? <div className={cn("h-full rounded-full", held ? "bg-warning" : "bg-accent")} style={{ width: `${Math.max(2, pct)}%` }} /> : null}
+        {pct != null ? <div className={cn("h-full rounded-full", held ? "bg-warning" : "bg-accent")} style={{ width: `${pct && Math.max(2, pct)}%` }} /> : null}
       </div>
       <span className={cn("text-right text-sm tabular-nums", held ? "text-warning-text" : "text-fg-muted")}>{text}</span>
     </li>

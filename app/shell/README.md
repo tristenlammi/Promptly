@@ -19,8 +19,8 @@ One process holds both halves:
 
 Around it: one copy at a time (a second launch brings the first forward and ends); a tray icon
 with Open and Quit and the unread count in its tooltip; notifications sent from Rust.
-**Closing the window quits the app**, unless a Promptly server is connected (below): then it
-stays in the tray, so that Promptly's messages still arrive, and says so the first time.
+**Closing the window quits the app**, unless a Promptly server is connected (below) or a repeat job is switched on: then it
+stays in the tray, so that Promptly's messages still arrive and the job is done, and says so the first time.
 
 **The switch at the top** shows Projects or Promptly. Promptly is a separate application on the
 person's own server; the app only shows its web interface, in a second web view laid over the

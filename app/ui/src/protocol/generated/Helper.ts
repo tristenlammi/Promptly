@@ -10,7 +10,7 @@ export type Helper = {
  */
 name: string, 
 /**
- * The agent that runs it ("claude", "gemini", "codex").
+ * The agent that runs it ("claude", "antigravity", "codex").
  */
 provider_id: string, 
 /**

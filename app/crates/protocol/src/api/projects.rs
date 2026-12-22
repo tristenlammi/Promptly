@@ -43,6 +43,18 @@ pub struct Project {
     /// How the project's team is run: its orchestrator's thread, its memory, its limits.
     #[serde(default)]
     pub setup: ProjectSetup,
+    /// Which picture the project's own icon is, when its files hold one: changes when the
+    /// icon does. The picture itself is `projects.icon`.
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct ProjectIcon {
+    pub version: Option<String>,
+    /// A `data:` address of the picture. `None`: the project has none (any more).
+    pub data: Option<String>,
 }
 
 /// How a project's team is run. The orchestrator itself is the project's default agent and
@@ -328,6 +340,8 @@ methods! {
     /// The project's Main thread, where the person talks to the orchestrator. Made the first
     /// time it is asked for.
     ProjectsMain = "projects.main": ProjectRef => Thread;
+    /// The picture that is the project's own icon.
+    ProjectsIcon = "projects.icon": ProjectRef => ProjectIcon;
 }
 
 events! {

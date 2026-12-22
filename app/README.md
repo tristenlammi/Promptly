@@ -2,7 +2,7 @@
 
 A desktop app for building software with AI coding agents. It runs entirely on this computer
 (Windows and Linux) and uses whichever agents the person has installed and signed in to:
-Claude Code, Codex, Gemini CLI and others. No server, no account with us.
+Claude Code, Codex, Antigravity CLI and others. No server, no account with us.
 
 Working name. Everything for this app lives under `app/`; nothing outside it is part of it.
 
@@ -14,7 +14,7 @@ Working name. Everything for this app lives under `app/`; nothing outside it is 
  │        │  WebSocket on 127.0.0.1, token             │
  │  engine (Rust): database, threads, turns, the API   │
  │        │  child processes, their own protocols      │
- │  providers: claude · codex · gemini · opencode ...  │
+ │  providers: claude · codex · antigravity · opencode ...  │
  └─────────────────────────────────────────────────────┘
 ```
 
@@ -51,7 +51,7 @@ implements (`Provider`, `AgentSession`, `AgentEvent`) and the rules it holds to.
 | `crates/provider-fake` | A scripted agent: tests, UI development, demos. |
 | `crates/provider-claude` | Claude Code. |
 | `crates/provider-codex` | Codex. |
-| `crates/provider-acp` | Any Agent Client Protocol agent: Gemini CLI, OpenCode, Copilot. |
+| `crates/provider-acp` | Any Agent Client Protocol agent: Antigravity CLI, OpenCode, Copilot. |
 | `crates/providers` | The registry and `providers.*`. |
 | `crates/feed` | The line to the person's own Promptly account: this computer's models in its chats (with Promptly's tools, none of this computer's), and these projects on their other devices. |
 | `crates/store` | SQLite: schema in `migrations/`. |

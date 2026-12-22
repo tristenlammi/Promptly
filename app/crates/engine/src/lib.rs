@@ -25,7 +25,10 @@ mod busy;
 mod copies;
 mod core;
 mod grants;
+mod icons;
 mod issues;
+mod jobs;
+mod limits;
 mod look;
 mod map;
 mod merge_patch;
@@ -105,6 +108,17 @@ impl Running {
     /// The engine does this by itself now and then; tests ask for it.
     pub async fn tidy_worktrees(&self, now: i64) -> usize {
         worktree_tidy::sweep(&self.engine, now).await
+    }
+
+    /// Whether any repeat job is switched on, so that the app has a reason to stay.
+    pub fn has_jobs(&self) -> bool {
+        self.engine.jobs.any_on()
+    }
+
+    /// Start the repeat jobs that are due, as if it were `now` (milliseconds). The engine
+    /// looks by itself all the time; tests ask for it.
+    pub async fn start_due_jobs(&self, now: i64) {
+        jobs::start_due(&self.engine, now).await;
     }
 
     /// How many agent sessions are open now.
@@ -216,6 +230,9 @@ pub async fn start_tuned(config: EngineConfig, tuning: Tuning) -> anyhow::Result
     awake::watch(&engine);
     worktree_tidy::watch(&engine);
     issues::watch(&engine);
+    limits::watch(&engine);
+    jobs::watch(&engine);
+    icons::watch(&engine);
     resume::after_restart(&engine, cut_off);
     tracing::info!("engine listening on 127.0.0.1:{port}");
     Ok(Running {

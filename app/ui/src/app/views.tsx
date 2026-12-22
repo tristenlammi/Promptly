@@ -1,4 +1,5 @@
 import { HelperThreadBar } from "@/features/team/HelperThreadBar";
+import { HelpersStrip } from "@/features/team/HelpersStrip";
 import { FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EmptyState, ErrorState, Spinner } from "@/components/ui";
@@ -39,8 +40,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
       </div>
       <div className="shrink-0">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 empty:hidden">
-          <NeedsYouBar threadId={threadId} />
           <ProviderSetupCallout />
+          <HelpersStrip threadId={threadId} />
+          {/* Last, so that nothing between it and the message box comes and goes under its buttons. */}
+          <NeedsYouBar threadId={threadId} />
         </div>
         <Composer threadId={threadId} />
       </div>

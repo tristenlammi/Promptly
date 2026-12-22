@@ -1,6 +1,6 @@
 //! The real programs, when they are installed and signed in. Ignored by default: they need
 //! the person's own agent and spend a little of their plan. Run one with
-//! `cargo test -p pp-provider-acp --test real_agents -- --ignored gemini`.
+//! `cargo test -p pp-provider-acp --test real_agents -- --ignored antigravity`.
 //!
 //! Only `antigravity` has been run (2026-12-13, Antigravity CLI 1.5.30: it passed). None of
 //! the others was installed and signed in where this adapter was written.
@@ -88,12 +88,6 @@ async fn try_agent(id: &str) {
     session.close().await;
     let after = provider.probe().await;
     eprintln!("models after a session: {:#?}", after.models);
-}
-
-#[tokio::test]
-#[ignore = "needs Gemini CLI installed and signed in"]
-async fn gemini() {
-    try_agent("gemini").await;
 }
 
 #[tokio::test]

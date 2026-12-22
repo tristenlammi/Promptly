@@ -191,8 +191,9 @@ export class Agent {
       this.ctx.emit("providers.limits", {
         provider_id: "claude",
         windows: [
-          { label: "5 hours", used_percent: this.limitUse, resets_at: now() + 3 * HOUR },
-          { label: "week", used_percent: Math.round(this.limitUse / 3), resets_at: now() + 4 * 24 * HOUR },
+          { label: "5 hours", used_percent: this.limitUse, resets_at: now() + 3 * HOUR, minutes: 300, models: [] },
+          { label: "week", used_percent: Math.round(this.limitUse / 3), resets_at: now() + 4 * 24 * HOUR, minutes: 10080, models: [] },
+          { label: "week (Fable)", used_percent: Math.round(this.limitUse / 2), resets_at: now() + 4 * 24 * HOUR, minutes: 10080, group: "Fable", models: ["Fable"] },
         ],
       });
     }

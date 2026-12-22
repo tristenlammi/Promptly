@@ -110,6 +110,11 @@ pub fn rate_limits(params: &Value) -> Option<RateLimits> {
             used_percent: used,
             status: used.filter(|u| *u >= 100.0).map(|_| "rejected".to_owned()),
             resets_at: w.get("resetsAt").and_then(Value::as_i64).map(to_millis),
+            minutes: w
+                .get("windowDurationMins")
+                .and_then(Value::as_u64)
+                .and_then(|m| u32::try_from(m).ok()),
+            ..RateWindow::default()
         });
     }
     if windows.is_empty() {

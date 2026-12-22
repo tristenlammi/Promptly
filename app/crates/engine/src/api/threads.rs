@@ -88,7 +88,7 @@ async fn pick_provider(
     Err(ApiError::new(
         codes::PROVIDER_UNAVAILABLE,
         "No coding agent is installed on this computer. Install one (Claude Code, Codex, \
-         Gemini CLI, ...) and sign in to it, then try again.",
+         Antigravity CLI, ...) and sign in to it, then try again.",
     ))
 }
 

@@ -160,6 +160,15 @@ pub const DEFAULT_PLAN_DENIAL: &str =
 /// message (`AgentSession::denial_note_needs_a_message`); this only says to wait for it.
 pub const DENIAL_BEFORE_A_NOTE: &str = "The person declined this action. They are sending you a message next that says what to do instead. Stop here: do not retry this action, do not try it another way, and do nothing else until you have read their message.";
 
+/// The app's own no to a request, and why. Nothing follows it: the agent goes on.
+pub fn refusal(request_id: &str, why: &str) -> Value {
+    let message = format!("The app refused this by itself; the person did not see it. {why}");
+    reply(
+        request_id,
+        json!({ "behavior": "deny", "message": message }),
+    )
+}
+
 /// The answer to a permission or plan request, for the person's decision.
 pub fn decision_reply(request_id: &str, pending: &Pending, decision: &ApprovalDecision) -> Value {
     let input = pending.input().clone();
@@ -342,6 +351,14 @@ mod tests {
             &ApprovalDecision::Deny { message: None },
         );
         assert_eq!(r["response"]["response"]["message"], DEFAULT_DENIAL);
+    }
+
+    #[test]
+    fn the_apps_own_no_does_not_tell_the_agent_to_wait() {
+        let r = refusal("r", "Go on another way.");
+        assert_eq!(r["response"]["response"]["behavior"], "deny");
+        let said = r["response"]["response"]["message"].as_str().unwrap();
+        assert!(said.ends_with("Go on another way.") && !said.contains("message next"));
     }
 
     #[test]

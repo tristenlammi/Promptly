@@ -23,7 +23,6 @@ import {
 import { COMPOSER_ACTIONS, COMPOSER_SETTINGS } from "./actions";
 import { attachFile } from "./attachments";
 import { ContextRow } from "./ContextRow";
-import { HelpersStrip } from "@/features/team/HelpersStrip";
 import { handover, useTeam } from "@/features/team/team";
 import { GoalStrip, hasOpenGoal } from "./GoalStrip";
 import { addMention, clearDraft, getDraft, setDraft, setDraftText, useComposerStore } from "./draftStore";
@@ -330,7 +329,6 @@ function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
         </Callout>
       ) : null}
       {thread && !side ? <GoalStrip thread={thread} running={running} /> : null}
-      {thread && !side ? <HelpersStrip threadId={thread.id} /> : null}
       <div
         className={cn(
           "relative rounded-xl border border-border bg-surface px-2 pb-1.5 pt-2 shadow-sm transition-colors",

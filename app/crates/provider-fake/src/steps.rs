@@ -958,12 +958,16 @@ impl Runner {
                         used_percent: Some(42.0),
                         status: Some("allowed".into()),
                         resets_at: Some(now + 3 * 60 * 60 * 1000),
+                        minutes: Some(5 * 60),
+                        ..RateWindow::default()
                     },
                     RateWindow {
                         label: "week".into(),
                         used_percent: Some(17.5),
                         status: Some("allowed".into()),
                         resets_at: Some(now + 4 * 24 * 60 * 60 * 1000),
+                        minutes: Some(7 * 24 * 60),
+                        ..RateWindow::default()
                     },
                 ],
             }));

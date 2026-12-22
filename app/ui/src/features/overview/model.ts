@@ -1,3 +1,4 @@
+import { helperTask } from "@/features/sidebar/model";
 import type { Thread } from "@/protocol";
 
 /** Where a conversation or a helper's task stands, in the order the person should look. */
@@ -45,11 +46,14 @@ export function groupOf(t: Thread, parent: Thread | null): Group {
   return t.unread ? "unread" : "idle";
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * Everything in a project, grouped by what it needs. A side question shows only while it
- * waits or works: its answer is read where it was asked. Archived threads are left out.
+ * waits or works: its answer is read where it was asked. Archived threads are left out, and so
+ * is a repeat job's (`jobThreads`) once it has stopped: what came of it is seen to under Jobs.
  */
-export function overview(threads: Iterable<Thread>, projectId: string): Record<Group, Entry[]> {
+export function overview(threads: Iterable<Thread>, projectId: string, jobThreads: ReadonlySet<string> = NONE): Record<Group, Entry[]> {
   const all = [...threads];
   const byId = new Map(all.map((t) => [t.id, t]));
   const out: Record<Group, Entry[]> = { needs_you: [], ready: [], failed: [], working: [], unread: [], idle: [], done: [] };
@@ -59,6 +63,7 @@ export function overview(threads: Iterable<Thread>, projectId: string): Record<G
     if (parent?.archived) continue;
     const group = groupOf(t, parent);
     if (t.side_of && group !== "needs_you" && group !== "working") continue;
+    if (jobThreads.has(t.id) && group !== "needs_you" && group !== "working") continue;
     out[group].push({ thread: t, group, parent, ownCopy: inOwnCopy(t, parent) });
   }
   for (const g of Object.keys(out) as Group[]) out[g].sort((a, b) => b.thread.updated_at - a.thread.updated_at);
@@ -72,7 +77,7 @@ export function wantsYou(groups: Record<Group, Entry[]>): number {
 
 /** What an entry is called in the list. */
 export function entryTitle(e: Entry): string {
-  if (e.thread.helper) return e.thread.helper.name;
+  if (e.thread.helper) return helperTask(e.thread);
   if (e.thread.side_of) return "Side question";
   return e.thread.title || "Untitled";
 }

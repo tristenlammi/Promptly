@@ -25,6 +25,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use pp_protocol::api::app::{PreviewCommand, PreviewCommandEvent, PreviewCommanded};
+use pp_protocol::timeline::ApprovalRequest;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
@@ -58,6 +59,8 @@ pub struct AgentPreview {
     secrets: Mutex<HashMap<String, String>>,
     /// By request: where the window's answer goes.
     waiting: Mutex<HashMap<String, oneshot::Sender<Result<String, String>>>>,
+    /// By thread: the address its preview last said it was at.
+    pages: Mutex<HashMap<String, String>>,
 }
 
 impl AgentPreview {
@@ -212,7 +215,20 @@ impl AgentPreview {
         }
     }
 
+    /// The address the thread's preview was at when its agent last used it.
+    pub fn page_of(&self, thread_id: &str) -> Option<String> {
+        self.pages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(thread_id)
+            .cloned()
+    }
+
     pub fn forget(&self, thread_id: &str) {
+        self.pages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(thread_id);
         self.secrets
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -320,6 +336,45 @@ fn picture_of(text: &str) -> Option<(&str, &str)> {
     ok.then_some((mime, data))
 }
 
+/// Whether a request is only about the app being built, which needs no yes: to open the app
+/// the thread's agent had started at `app`, to click or type there while the preview is at it
+/// (`page`, the address it last said it was at), or to read or picture what the preview
+/// shows. The look tool does as much without asking.
+pub fn on_its_app(request: &ApprovalRequest, app: Option<&str>, page: Option<&str>) -> bool {
+    let ApprovalRequest::Tool {
+        name,
+        server: Some(server),
+        input,
+        ..
+    } = request
+    else {
+        return false;
+    };
+    if server != SERVER_NAME {
+        return false;
+    }
+    let its = |url: Option<&str>| {
+        // Not localhost:5000 for an app at localhost:500, nor localhost:500@elsewhere.
+        url.zip(app)
+            .and_then(|(url, app)| url.strip_prefix(app))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+    };
+    match name.as_str() {
+        "preview_snapshot" | "preview_screenshot" | "preview_console" => true,
+        "preview_open" => its(input.get("url").and_then(Value::as_str)),
+        "preview_click" | "preview_type" => its(page),
+        _ => false,
+    }
+}
+
+/// The address in what the preview says of a page: a line of its own, before what is on it.
+fn address_in(answer: &str) -> Option<&str> {
+    answer
+        .lines()
+        .find_map(|l| l.strip_prefix("Page: "))
+        .map(str::trim)
+}
+
 pub fn routes(engine: Arc<Engine>) -> axum::Router {
     axum::Router::new()
         .route("/agent/preview/{thread_id}", axum::routing::post(serve))
@@ -394,6 +449,14 @@ async fn serve_for(
                 }
                 Err(e) => Err(e),
             };
+            if let (false, Ok(Some(at))) = (browser, done.as_ref().map(|t| address_in(t))) {
+                engine
+                    .agent_preview
+                    .pages
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(thread_id.clone(), at.to_owned());
+            }
             let (text, failed) = match done {
                 Ok(t) => (t, false),
                 Err(t) => (t, true),
@@ -430,6 +493,50 @@ async fn serve_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn its_own_app_in_the_preview_needs_no_yes() {
+        let ask = |server: &str, name: &str, url: &str, page: Option<&str>| {
+            let request: ApprovalRequest = serde_json::from_value(
+                json!({"type": "tool", "server": server, "name": name, "input": {"url": url}, "reason": null}),
+            )
+            .unwrap();
+            on_its_app(&request, Some("http://localhost:500"), page)
+        };
+        let own = [
+            "http://localhost:500",
+            "http://localhost:500/",
+            "http://localhost:500/a?b",
+        ];
+        let others = [
+            "http://localhost:5000/",
+            "http://localhost:500@example.com/",
+            "http://localhost:80/",
+            "https://example.com/",
+        ];
+        for (urls, yes) in [(&own[..], true), (&others[..], false)] {
+            for url in urls {
+                assert_eq!(ask("preview", "preview_open", url, None), yes, "{url}");
+                assert_eq!(ask("preview", "preview_click", "", Some(url)), yes, "{url}");
+                assert_eq!(ask("preview", "preview_type", "", Some(url)), yes, "{url}");
+            }
+        }
+        assert!(ask("preview", "preview_snapshot", "", None));
+        // Where the preview is is not known; and the web browser is another thing.
+        assert!(!ask("preview", "preview_click", "", None));
+        assert!(!ask("browser", "browser_click", "", Some(own[0])));
+        assert!(!ask("browser", "preview_snapshot", "", None));
+        // No app was started for it.
+        let click: ApprovalRequest = serde_json::from_value(
+            json!({"type": "tool", "server": "preview", "name": "preview_click", "input": {}, "reason": null}),
+        )
+        .unwrap();
+        assert!(!on_its_app(&click, None, Some(own[0])));
+
+        let said = "Clicked button \"Add\".\n\nPage: http://localhost:500/a\nTitle: Tasks\n\nText on the page:\nPage: http://x/";
+        assert_eq!(address_in(said), Some("http://localhost:500/a"));
+        assert_eq!(address_in("The page has written nothing."), None);
+    }
 
     #[test]
     fn a_tool_call_becomes_a_command_and_says_what_it_lacks() {
