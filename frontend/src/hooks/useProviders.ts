@@ -5,6 +5,7 @@ import {
   type CreateProviderPayload,
   type UpdateProviderPayload,
 } from "@/api/models";
+import type { AvailableModel } from "@/api/types";
 import { useModelStore } from "@/store/modelStore";
 
 export const PROVIDERS_KEY = ["providers"] as const;
@@ -18,9 +19,26 @@ export function useProviders(enabled = true) {
   });
 }
 
+/** Models on the person's own computer answer their chat messages and
+ *  nothing else, so everything but the chat works with the rest. */
+export const isPersonal = (m: AvailableModel) => m.provider_type === "computer";
+const shared = (list: AvailableModel[]) => list.filter((m) => !isPersonal(m));
+
+/** The models any part of Promptly may be given: for defaults, tasks,
+ *  documents and the like. */
 export function useAvailableModels() {
+  return useModelQuery(shared);
+}
+
+/** What the person can chat with: also the models on their own computer. */
+export function useChatModels() {
+  return useModelQuery();
+}
+
+function useModelQuery(select?: (list: AvailableModel[]) => AvailableModel[]) {
   const setAvailable = useModelStore((s) => s.setAvailable);
   return useQuery({
+    select,
     queryKey: AVAILABLE_MODELS_KEY,
     queryFn: async () => {
       const list = await modelsApi.available();

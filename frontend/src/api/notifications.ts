@@ -16,6 +16,8 @@ export interface SubscriptionSummary {
   app?: boolean;
   /** A phone's browser, quiet while the app on that phone does it instead. */
   covered?: boolean;
+  /** Promptly for desktop (the installed Windows app). */
+  desktop?: boolean;
 }
 
 export interface NotificationPreferences {
@@ -45,6 +47,8 @@ export interface NotificationPreferences {
   talk_followup?: boolean;
   /** P Maps: someone is sharing the trip they're driving with you. */
   maps?: boolean;
+  /** Projects on your own computer: an agent needs you, finished, or failed. */
+  projects?: boolean;
   /** Quiet hours, "HH:MM" in your own time zone (one setting for all of Promptly). */
   quiet_enabled: boolean;
   quiet_start: string;
@@ -88,7 +92,9 @@ export type NotificationSwitch =
   // Talk
   | "talk_followup"
   // P Maps
-  | "maps";
+  | "maps"
+  // Projects on the person's own computer
+  | "projects";
 
 export interface NotificationRow {
   id: string;
@@ -175,6 +181,24 @@ export const notificationsApi = {
       { covered_by }
     );
     return data;
+  },
+  /** Promptly for desktop: turn notifications on for this install (its row
+   *  starts on; doing it again changes nothing). */
+  async desktopRegister(device: string): Promise<SubscriptionSummary> {
+    const { data } = await apiClient.post<SubscriptionSummary>("/notifications/desktop", { device });
+    return data;
+  },
+  /** Promptly for desktop: what to show next. Waits (up to ~25 s) until
+   *  there is something. ``after`` is the ``cursor`` of the last answer
+   *  (none on a first ask: only what's sent from now on). 404 when this
+   *  install isn't set up. */
+  async desktopNext(device: string, after: string | null, signal?: AbortSignal): Promise<{ items: Array<Record<string, unknown>>; cursor: string | null }> {
+    const { data } = await apiClient.post<{ items?: Array<Record<string, unknown>>; cursor?: string }>(
+      "/notifications/desktop/next",
+      after ? { device, after } : { device },
+      { timeout: 45_000, signal }
+    );
+    return { items: Array.isArray(data?.items) ? data.items : [], cursor: typeof data?.cursor === "string" ? data.cursor : null };
   },
   async deleteSubscription(id: string): Promise<void> {
     await apiClient.delete(`/notifications/subscriptions/${id}`);

@@ -785,7 +785,10 @@ export type ProviderType =
   | "deepseek"
   // First-class Atlas Cloud. OpenAI-compatible aggregator — the tile in
   // AddProviderModal pre-fills its `api.atlascloud.ai/v1` base URL.
-  | "atlascloud";
+  | "atlascloud"
+  // The agents on the person's own computer, lent by the Promptly Projects
+  // app there. Only ever that person's, and for their own chat messages.
+  | "computer";
 
 /**
  * Compact summary of the model's upstream endpoint data policies.
@@ -865,6 +868,9 @@ export interface AvailableModel {
   is_builtin?: boolean;
   /** Only set when ``is_custom`` is true. Raw ``CustomModel.id`` uuid. */
   custom_model_id?: string | null;
+  /** Where a model on the person's own computer runs ("Claude Code on
+   *  STUDY-PC"): its subtitle in the picker. */
+  note?: string | null;
   /** Only set when ``is_custom`` is true. Used as the subtitle in the
    *  model picker so users can see "GPT-4o" under the custom name. */
   base_display_name?: string | null;

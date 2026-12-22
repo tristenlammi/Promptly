@@ -49,6 +49,10 @@ function label(e: SecurityEvent): string {
       return "App password created";
     case "app_password_revoked":
       return "App password removed";
+    case "computer_linked":
+      return "A computer was allowed to answer your chats";
+    case "computer_unlinked":
+      return "A computer that answers your chats was removed";
     case "user_created":
       return "Account created";
     case "role_changed":

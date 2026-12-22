@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Eye } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-import { useAvailableModels } from "@/hooks/useProviders";
+import { useChatModels } from "@/hooks/useProviders";
 import { useAuthStore } from "@/store/authStore";
 import { useModelStore, useSelectedModel } from "@/store/modelStore";
 import { cn } from "@/utils/cn";
@@ -19,7 +19,7 @@ interface ModelSelectorProps {
 }
 
 export function ModelSelector({ compact = false, upward = false }: ModelSelectorProps) {
-  const { isLoading } = useAvailableModels();
+  const { isLoading } = useChatModels();
   const available = useModelStore((s) => s.available);
   const selected = useSelectedModel();
   const setSelection = useModelStore((s) => s.setSelection);
@@ -155,7 +155,7 @@ export function ModelSelector({ compact = false, upward = false }: ModelSelector
   // nothing to most people, so it's only in the tooltip. A custom model
   // never shows its provider.
   const label = selected ? selected.display_name : "Select a model";
-  const fullLabel = selected && !selected.is_custom ? `${selected.display_name} · ${selected.provider_name}` : label;
+  const fullLabel = selected && !selected.is_custom ? `${selected.display_name} · ${selected.note ?? selected.provider_name}` : label;
 
   if (locked) {
     if (compact) return null;
@@ -244,6 +244,8 @@ export function ModelSelector({ compact = false, upward = false }: ModelSelector
                     : "Not ready: an admin needs to choose its model"
                   : m.is_custom
                   ? `Internal model${m.context_window ? ` · ${(m.context_window / 1000).toFixed(0)}k ctx` : ""}`
+                  : m.note
+                  ? m.note
                   : `${m.model_id}${m.context_window ? ` · ${(m.context_window / 1000).toFixed(0)}k ctx` : ""}`;
                 return (
                   <button

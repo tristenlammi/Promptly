@@ -517,6 +517,14 @@ export function NotificationsPanel() {
                 onChange={(v) => toggle("maps", v)}
                 dimmed={!prefs.enabled}
               />
+              <CategoryRow
+                title="Projects on your computer"
+                subtitle="An agent there waits for your answer, finished or failed while you are away from it. Only when you opened its projects to this account."
+                checked={prefs.projects ?? true}
+                busy={prefsBusy === "projects"}
+                onChange={(v) => toggle("projects", v)}
+                dimmed={!prefs.enabled}
+              />
               {porchOn && (
               <CategoryRow
                 title="Porch"
@@ -787,7 +795,7 @@ function DeviceRow({
 
   const label = summary.label ?? inferLabel(summary);
   const subtitle = [
-    summary.app ? "Promptly app" : summary.user_agent ? truncate(summary.user_agent, 48) : null,
+    summary.app ? "Promptly app" : summary.desktop ? "Promptly for desktop" : summary.user_agent ? truncate(summary.user_agent, 48) : null,
     summary.last_used_at
       ? `Last used ${new Date(summary.last_used_at).toLocaleDateString()}`
       : "Never used",

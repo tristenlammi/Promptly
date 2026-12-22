@@ -124,6 +124,8 @@ Promptly/
 │       ├── feedback/ saved_prompts/ local_models/
 │       └── net/safe_fetch.py           # SSRF guard for all outbound HTTP
 │
+├── app/                       # Promptly Projects: a separate desktop app (Tauri + Rust + React), own README
+│
 ├── frontend/                  # React + TS + Vite SPA (PWA)
 │   ├── src/
 │   │   ├── App.tsx main.tsx sw.ts index.css
@@ -139,6 +141,8 @@ Promptly/
 ├── data/                      # (gitignored) all runtime state: postgres, redis, ollama, uploads…
 └── docs/                      # (gitignored, local-only) design docs & roadmaps
 ```
+
+**Promptly Projects** (`app/`, start with `app/README.md`) is a desktop app of its own, not part of the server. The two meet in `backend/app/computer_models/` (the app dials **out** to `/api/computer-models/ws`): it can lend the agents on a person's computer to that person's own chats (a `ModelProvider` row of type `computer`, never in the shared pool), and open its projects at `/projects` (`frontend/src/projects/`) on devices allowed at the computer. Its Windows installer is `frontend/public/downloads/PromptlyProjects-Setup.exe`, and the app updates itself from there.
 
 Backend feature modules follow a consistent shape: `router.py` (endpoints), `models.py` (ORM), `schemas.py` (Pydantic DTOs), `service.py` (logic). `db_models.py` is a pure aggregator that imports every ORM class so Alembic sees complete metadata.
 

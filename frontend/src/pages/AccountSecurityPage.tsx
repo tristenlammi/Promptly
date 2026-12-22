@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { BlockedPeoplePanel } from "@/components/account/BlockedPeoplePanel";
+import { ComputersPanel } from "@/components/account/ComputersPanel";
 import { ChangePasswordPanel } from "@/components/account/ChangePasswordPanel";
 import { ChatPreferencesPanel } from "@/components/account/ChatPreferencesPanel";
 import { FeatureVisibilityPanel } from "@/components/account/FeatureVisibilityPanel";
@@ -90,7 +91,7 @@ export function AccountSecurityPage() {
     { id: "prompts", label: "Saved prompts", icon: Bookmark, node: <SavedPromptsPanel /> },
     { id: "notifications", label: "Notifications", icon: Bell, node: <NotificationsPanel /> },
     { id: "blocked", label: "Blocked people", icon: UserX, node: <BlockedPeoplePanel /> },
-    { id: "devices", label: "Devices", icon: Smartphone, node: <><DevicesPanel /><PasswordDevices /></> },
+    { id: "devices", label: "Devices", icon: Smartphone, node: <><ComputersPanel /><DevicesPanel /><PasswordDevices /></> },
     {
       id: "security",
       label: "Security & MFA",

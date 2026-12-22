@@ -8,6 +8,7 @@ import { TopNav } from "@/components/layout/TopNav";
 import { IosHomeScreenSteps } from "@/components/layout/WelcomeDialog";
 import { OpenInBrowserGuide } from "@/components/pwa/OpenInBrowserGuide";
 import { isStandaloneDisplay, useInstallPrompt } from "@/lib/installPrompt";
+import { ProjectsDownloadCard } from "@/projects/ProjectsDownloadCard";
 import { toast } from "@/store/toastStore";
 
 import { porchApi } from "@/api/porch";
@@ -473,6 +474,8 @@ export function InstallAppsPage() {
               </div>
             )}
           </section>
+
+          {isWindows() && <ProjectsDownloadCard />}
 
           <details className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)]" data-testid="install-more">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-[var(--text)] [&::-webkit-details-marker]:hidden">

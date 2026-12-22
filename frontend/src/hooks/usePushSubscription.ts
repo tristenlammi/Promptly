@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { notificationsApi } from "@/api/notifications";
+import { desktopDeviceId, desktopInfo } from "@/lib/desktop";
+import { startDesktopNotifications, stopDesktopNotifications } from "@/lib/desktopNotifications";
 
 /** State of the browser's push-subscription machinery on this device.
  *
@@ -92,6 +94,23 @@ async function ownRow(sub: PushSubscription | null) {
   }
 }
 
+/** Promptly for desktop: this install's row in the device list. The app has
+ * no push service, so its row's address is just its own id (see
+ * ``lib/desktopNotifications.ts``). */
+const DESKTOP_PREFIX = "promptly-desktop:";
+
+async function desktopRow() {
+  try {
+    const [hash, rows] = await Promise.all([
+      endpointHash(DESKTOP_PREFIX + desktopDeviceId()),
+      notificationsApi.listSubscriptions(),
+    ]);
+    return rows.find((r) => r.desktop && r.endpoint_hash === hash) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function encodeKey(buf: ArrayBuffer | null | undefined): string {
   if (!buf) return "";
   return btoa(String.fromCharCode(...new Uint8Array(buf)))
@@ -114,6 +133,23 @@ export function usePushSubscription(): UsePushSubscriptionResult {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = async () => {
+    // Inside Promptly for desktop there's no browser permission and no push
+    // service: "subscribed" means this install has a row in the device list.
+    if (await desktopInfo()) {
+      setLoading(true);
+      const row = await desktopRow();
+      setState({
+        supported: true,
+        serverConfigured: true,
+        permission: "granted",
+        subscribed: row !== null,
+        subscription: null,
+        deviceId: row?.id ?? null,
+        deviceEnabled: row ? row.enabled : null,
+      });
+      setLoading(false);
+      return;
+    }
     if (!isSupported()) {
       setState((s) => ({ ...s, supported: false, permission: "unsupported" }));
       setLoading(false);
@@ -156,6 +192,17 @@ export function usePushSubscription(): UsePushSubscriptionResult {
 
   const subscribe = async (): Promise<"on" | "off" | null> => {
     setError(null);
+    if (await desktopInfo()) {
+      try {
+        const row = await notificationsApi.desktopRegister(desktopDeviceId());
+        startDesktopNotifications();
+        await refresh();
+        return row.enabled === false ? "off" : "on";
+      } catch (e) {
+        setError((e as Error)?.message ?? "Couldn't turn on notifications.");
+        return null;
+      }
+    }
     if (!isSupported()) {
       setError("This browser doesn't support push notifications.");
       return null;
@@ -205,8 +252,8 @@ export function usePushSubscription(): UsePushSubscriptionResult {
   const setDeviceEnabled = async (enabled: boolean) => {
     setError(null);
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const row = await ownRow(await reg.pushManager.getSubscription());
+      const desk = await desktopInfo();
+      const row = desk ? await desktopRow() : await ownRow(await (await navigator.serviceWorker.ready).pushManager.getSubscription());
       if (!row) {
         setError("This device isn't set up for notifications yet.");
         return;
@@ -221,6 +268,13 @@ export function usePushSubscription(): UsePushSubscriptionResult {
   const unsubscribe = async () => {
     setError(null);
     try {
+      if (await desktopInfo()) {
+        const row = await desktopRow();
+        if (row) await notificationsApi.deleteSubscription(row.id);
+        stopDesktopNotifications();
+        await refresh();
+        return;
+      }
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
       if (sub) {

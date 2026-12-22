@@ -10,7 +10,9 @@ import { useModelStore } from "@/store/modelStore";
  */
 export function useEditorModel(): { providerId: string | null; modelId: string | null } {
   return useModelStore((s) => {
-    if (s.selectedProviderId && s.selectedModelId) {
+    // A model on the person's own computer only chats: the next best then.
+    const personal = s.available.some((m) => m.provider_type === "computer" && m.provider_id === s.selectedProviderId);
+    if (s.selectedProviderId && s.selectedModelId && !personal) {
       return { providerId: s.selectedProviderId, modelId: s.selectedModelId };
     }
     if (s.defaultProviderId && s.defaultModelId) {
@@ -19,7 +21,7 @@ export function useEditorModel(): { providerId: string | null; modelId: string |
     if (s.adminDefaultProviderId && s.adminDefaultModelId) {
       return { providerId: s.adminDefaultProviderId, modelId: s.adminDefaultModelId };
     }
-    const first = s.available.find((m) => !m.supports_image_output);
+    const first = s.available.find((m) => !m.supports_image_output && m.provider_type !== "computer");
     return { providerId: first?.provider_id ?? null, modelId: first?.model_id ?? null };
   }, shallowEqual);
 }

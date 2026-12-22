@@ -91,6 +91,8 @@ import { useFolderUiStore } from "@/store/folderUiStore";
 import { useNavApps } from "@/items/navApps";
 import { Dock, DockRail } from "./dock/Dock";
 import { useOpenApp } from "./useOpenApp";
+import { useOpenComputers } from "@/projects/computers";
+import { ProjectsMark, SidebarSides } from "@/projects/SidesSwitch";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useCanUseAutomations } from "@/hooks/useCanUseAutomations";
 import { confirm } from "@/components/shared/ConfirmDialog";
@@ -111,6 +113,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   // Opt-in surfaces ship hidden and appear only once enabled here.
   const enabledNav = useAuthStore((s) => s.user?.settings?.enabled_nav);
   const canAutomate = useCanUseAutomations();
+  const projectsOpen = useOpenComputers().computers.length > 0;
   const isMobile = useIsMobile();
   // Apps the user pinned to their sidebar (from Apps → Edit).
   const { apps: navApps, iconStyle } = useNavApps();
@@ -197,6 +200,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           <NewChatButton compact />
         </div>
         <nav className="flex flex-col items-center gap-1">
+          {projectsOpen && <SideIcon to="/projects" icon={<ProjectsMark className="h-4 w-4" />} label="Projects on your computer" />}
           {visibleNavItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -235,6 +239,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   return (
     <aside className={SIDEBAR_CLASS}>
       <SidebarHeader onToggle={onToggle} />
+      <SidebarSides />
 
       {/* New chat — split button: main click starts a normal chat,
           chevron opens a popover with two temporary chat options

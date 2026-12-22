@@ -26,7 +26,9 @@ import { useModelStore } from "@/store/modelStore";
 import { applyTheme } from "@/store/themeStore";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
 import { voiceHarnessEnabled } from "@/pages/dev/flags";
+import { useDesktopApp } from "@/hooks/useDesktopApp";
 import { VoiceRoot } from "@/rtc/ui/VoiceRoot";
+import { ProjectsHost } from "@/projects/ProjectsHost";
 import { CallRoot } from "@/rtc/call/ui/CallRoot";
 import { openInNewTab, useKeepVoiceForPasswords, voiceIsLive } from "@/rtc/voice/keepVoice";
 import { useUIStore } from "@/store/uiStore";
@@ -624,6 +626,11 @@ export default function App() {
     if (userId) void import("@/lib/androidPush").then((m) => m.syncNativePushCover());
   }, [userId]);
 
+  // Inside Promptly for desktop (nothing happens in a browser): collect this
+  // install's notifications, keep the taskbar's unread number, and go where
+  // a clicked toast points.
+  useDesktopApp(userId);
+
   // No time zone saved yet: this browser's. The chat's "current time" and
   // the days in Photos for pictures without a zone of their own use it;
   // Account → Personal context can change it.
@@ -918,6 +925,9 @@ export default function App() {
       </Route>
       {/* Passwords is its own page with a stricter CSP, never part of this bundle. */}
       <Route path="/passwords/*" element={<LeaveForPasswords />} />
+      {/* The projects on the person's own computer: ProjectsHost lies over
+          everything here, and stays when they go back to Promptly. */}
+      <Route path="/projects" element={null} />
       <Route path="/maps" element={<MapsGate />}>
         <Route index element={<MapsApp embedded />} />
         <Route path="*" element={<MapsApp embedded />} />
@@ -1046,6 +1056,7 @@ export default function App() {
   return (
     <>
       {authedApp}
+      <ProjectsHost />
       {/* Calls: voice prompts and sheets, on every page. */}
       <VoiceRoot />
       {/* Calls: DM calls ringing and the call screen, on every page. */}

@@ -60,7 +60,7 @@ import {
   useWorkspace,
   useAppendWorkspaceMemory,
 } from "@/hooks/useWorkspaces";
-import { useAvailableModels } from "@/hooks/useProviders";
+import { useChatModels } from "@/hooks/useProviders";
 import { useStreamingChat } from "@/hooks/useStreamingChat";
 import { useResearch } from "@/hooks/useResearch";
 import { useResearchStore, isResearchActive } from "@/store/researchStore";
@@ -185,7 +185,7 @@ export function ChatPage({
   // embedded workspace chat — which hides the top bar + selector — still
   // populates ``available``; otherwise the selected model can't resolve and
   // sending is blocked with a "configure a model" dead end.
-  const availableModels = useAvailableModels();
+  const availableModels = useChatModels();
   // Loading and a failed fetch used to read as "no provider connected"
   // — on every cold load, and for good when offline (R-284).
   const modelStatus: ModelStatus = selectedModel

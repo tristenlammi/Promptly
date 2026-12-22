@@ -15,7 +15,7 @@ import {
   useMyUsageSummary,
   useMyUsageTimeseries,
 } from "@/hooks/useUsage";
-import { useAvailableModels } from "@/hooks/useProviders";
+import { useChatModels } from "@/hooks/useProviders";
 import {
   Card,
   CardHeader,
@@ -66,7 +66,7 @@ export function UsagePanel() {
   // Raw model ids ("deepseek/deepseek-v4-flash") are for machines — show
   // the picker's display names, falling back to the id for models that
   // are no longer offered.
-  const { data: availableModels } = useAvailableModels();
+  const { data: availableModels } = useChatModels();
   const modelNames = useMemo(() => {
     const map = new Map<string, string>();
     for (const m of availableModels ?? []) {

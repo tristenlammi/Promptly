@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Sparkles, X } from "lucide-react";
 
 import { useAvailableModels } from "@/hooks/useProviders";
-import { useModelStore } from "@/store/modelStore";
 import type { AvailableModel } from "@/api/types";
 import { cn } from "@/utils/cn";
 
@@ -36,6 +35,8 @@ interface WorkspaceModelFieldProps {
  * "No default" is a first-class choice: clearing it means new chats in
  * the workspace fall back to the user's current model, matching the
  * behaviour before a default was ever set. */
+const NONE: AvailableModel[] = [];
+
 export function WorkspaceModelField({
   modelId,
   providerId,
@@ -45,8 +46,7 @@ export function WorkspaceModelField({
   labelHint = "(new chats in this workspace start with this)",
   clearLabel = "No default — use my current model",
 }: WorkspaceModelFieldProps) {
-  useAvailableModels(); // ensure the catalogue is loaded into the store
-  const available = useModelStore((s) => s.available);
+  const { data: available = NONE } = useAvailableModels();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
 
