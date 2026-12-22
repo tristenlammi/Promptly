@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-23
+
 ### Added
 - Promptly Projects for Windows installs from your own server: open Install apps on a Windows computer and choose "Install Promptly Projects". Once it is connected to your Promptly, the app also gets its new versions from there. It downloads them quietly and puts them in place the next time it starts, never while agents are working, and only if they are signed by the app's maker.
 - Repeat jobs in the Promptly Projects app: a nightly security audit, or any task of your own, done by itself in a copy of the project and kept for you to merge. You choose the days and the time, or have it start shortly before your subscription's weekly limit resets, and which subscription and model it uses.
