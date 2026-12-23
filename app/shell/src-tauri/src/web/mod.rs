@@ -618,6 +618,9 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         }
         "split" => {
             let id = which.ok_or(NONE)?;
+            if !with(app, |i| i.book.fits(id)) {
+                return Err("Only tabs of the same group go side by side.".into());
+            }
             let done = with(app, |i| i.book.split(id, a.at.unwrap_or(usize::MAX)));
             if !done {
                 return Err("Three pages side by side is the most.".into());

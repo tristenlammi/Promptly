@@ -54,7 +54,11 @@ fn main() {
     let driven = cfg!(debug_assertions) && std::env::var_os("PP_SHELL_DEBUG_PORT").is_some();
     if !driven {
         // First, so a second launch ends here, before it opens the database.
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // A new build being tried takes the place of the one that runs.
+            if cfg!(debug_assertions) && args.iter().any(|a| a == "--replace") {
+                return lifecycle::quit(app);
+            }
             tracing::info!("a second launch: bringing this window forward");
             window::show_front(app);
         }));

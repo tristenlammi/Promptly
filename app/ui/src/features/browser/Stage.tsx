@@ -72,9 +72,9 @@ export function Stage({ state, round }: { state: PpWebState; round: number }) {
             />
           ))
         : null}
-      {drag.target.kind === "full" ? (
+      {drag.target.kind === "full" || drag.target.kind === "apart" ? (
         <p className="full" role="status">
-          <Columns3 className="i" /> Three pages side by side is the most
+          <Columns3 className="i" /> {drag.target.kind === "full" ? "Three pages side by side is the most" : "Only tabs of the same group go side by side"}
         </p>
       ) : null}
     </div>

@@ -323,6 +323,8 @@ impl Book {
 
     /// Puts a tab in a group: a new one when none is named. Says which.
     pub fn group(&mut self, id: u32, group: Option<u32>) -> Option<u32> {
+        // A split goes into a group as a whole.
+        let beside = self.split_of(id).map(|s| s.tabs.clone());
         let at = self.at(id)?;
         let into = match group.filter(|g| self.groups.iter().any(|x| x.id == *g)) {
             Some(g) => g,
@@ -348,6 +350,10 @@ impl Book {
         t.group = Some(into);
         let to = last.map_or(at, |l| if l > at { l } else { l + 1 });
         self.tabs.insert(to, t);
+        if let Some(mut ids) = beside {
+            ids.retain(|t| self.get(*t).is_some_and(|t| !t.pinned));
+            self.together(&ids, id, Some(into));
+        }
         self.tidy_groups();
         Some(into)
     }
@@ -381,6 +387,33 @@ impl Book {
             }
         }
         self.tabs = out;
+        self.tidy_splits();
+    }
+
+    /// Pages side by side are of one group, or all of none: one that went to another group is
+    /// no longer in the split.
+    fn tidy_splits(&mut self) {
+        for s in &mut self.splits {
+            let of = |id: u32| self.tabs.iter().find(|t| t.id == id).map(|t| t.group);
+            let lead = self
+                .active
+                .filter(|a| s.tabs.contains(a))
+                .or(s.tabs.first().copied());
+            let Some(group) = lead.and_then(of) else {
+                continue;
+            };
+            if s.tabs.iter().any(|t| of(*t).is_some_and(|g| g != group)) {
+                let stay = s.tabs.iter().copied().filter(|t| of(*t) == Some(group));
+                *s = Split::even(stay.collect());
+            }
+        }
+        self.splits.retain(|s| s.tabs.len() > 1);
+    }
+
+    /// May this tab be shown beside the one in front? Not when they are of different groups.
+    pub fn fits(&self, id: u32) -> bool {
+        let of = |id: u32| self.get(id).map(|t| t.group);
+        self.active.is_some_and(|a| of(a) == of(id))
     }
 
     /// Shows a tab beside the one in front, as the `at`th page from the left. One that is in
@@ -390,7 +423,7 @@ impl Book {
             return false;
         };
         let now = self.shown();
-        if now == [id] {
+        if now == [id] || !self.fits(id) {
             return false;
         }
         let moving = now.contains(&id);
@@ -461,9 +494,13 @@ impl Book {
             .filter(|t| self.get(*t).is_some_and(|t| !t.pinned))
             .collect();
         let Some(first) = ids.first().copied() else { return };
+        // On its way to another group the first one is of a different group than the rest.
+        let splits = std::mem::take(&mut self.splits);
         self.place(first, before, group);
         let group = self.get(first).and_then(|t| t.group);
         self.together(&ids, first, group);
+        self.splits = splits;
+        self.tidy_splits();
     }
 
     /// Every page of the split is a tab of its own again.
@@ -667,18 +704,35 @@ mod tests {
     }
 
     #[test]
-    fn a_split_lies_in_the_group_of_the_page_it_was_made_on() {
-        let mut b = book(5);
+    fn a_split_is_of_one_group() {
+        let mut b = book(6);
         let g = b.group(2, None).unwrap();
+        b.group(4, Some(g));
+        // One that is in the group and one that is not do not go together, from either side.
+        assert!(!b.split(2, 1));
         b.select(2);
-        assert!(b.split(5, 0));
-        assert_eq!(order(&b), [1, 5, 2, 3, 4]);
-        assert_eq!(b.get(5).unwrap().group, Some(g));
-        // With a pinned page: the pin stays where it is.
-        b.pin(4, true);
-        b.select(4);
-        assert!(b.split(3, 1));
-        assert_eq!(order(&b), [4, 1, 5, 2, 3]);
+        assert!(!b.split(5, 0));
+        assert!(b.split(4, 0));
+        assert_eq!((b.shown(), order(&b)), (vec![4, 2], vec![1, 4, 2, 3, 5, 6]));
+        // Moved as one it stays whole, out of the group and into another.
+        b.place_split(4, None, None);
+        assert_eq!((b.splits.len(), b.get(2).unwrap().group), (1, None));
+        assert!(b.groups.is_empty());
+        let h = b.group(5, None).unwrap();
+        b.group(2, Some(h));
+        assert_eq!((b.splits.len(), b.get(4).unwrap().group), (1, Some(h)));
+        // One page of it that goes elsewhere leaves it.
+        b.place(4, None, None);
+        assert!(b.splits.is_empty());
+        // Pinned tabs are of no group.
+        b.pin(6, true);
+        b.select(5);
+        assert!(!b.fits(6));
+        b.select(1);
+        assert!(b.split(6, 1));
+        // What an older version saved is put right.
+        b.splits = vec![Split::even(vec![2, 1])];
+        assert!(b.mend().splits.is_empty());
     }
 
     #[test]

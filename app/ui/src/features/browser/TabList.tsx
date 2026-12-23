@@ -113,14 +113,14 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
       : []),
     { label: tab.pinned ? "Unpin" : "Pin", icon: tab.pinned ? <PinOff /> : <Pin />, disabled: !tab.url, onSelect: () => void web("pin", { id: tab.id, on: !tab.pinned }) },
     ...(tab.pinned ? [{ label: "Back to where it was pinned", icon: <House />, onSelect: () => void web("home", { id: tab.id }) }] : []),
-    ...(split ? [] : [{ label: "Show beside this page", icon: <Columns2 />, disabled: seen || now.length > 2, onSelect: () => void web("split", { id: tab.id, at: now.length }) }]),
+    ...(split ? [] : [{ label: "Show beside this page", icon: <Columns2 />, disabled: seen || now.length > 2 || tab.group !== state.tabs.find((t) => t.id === state.active)?.group, onSelect: () => void web("split", { id: tab.id, at: now.length }) }]),
     {
       label: "Group",
       icon: <FolderPlus />,
       items: [
         { label: "New group", icon: <Plus />, onSelect: () => void web("group", { id: tab.id }) },
         ...state.groups.filter((g) => g.id !== tab.group).map((g) => ({ label: name(g), icon: <i className="swatch" style={{ background: `var(--tile-${g.colour})` }} />, onSelect: () => void web("group", { id: tab.id, group: g.id }) })),
-        ...(tab.group !== null ? [{ label: "Take out of the group", icon: <Ungroup />, onSelect: () => void web("place", { id: tab.id, group: null }) }] : []),
+        ...(tab.group !== null ? [{ label: "Take out of the group", icon: <Ungroup />, onSelect: () => void web("place", { id: tab.id, group: null, on: split }) }] : []),
       ],
     },
     {},

@@ -9,6 +9,8 @@ export type Target =
   /** Beside the pages that are shown, as the `at`th from the left. */
   | { kind: "page"; at: number }
   | { kind: "full" }
+  /** Over the page, but of another group than the tab in front. */
+  | { kind: "apart" }
   | { kind: "pin"; before: number | null }
   /** On the bookmarks: where exactly is in `markdrag.ts`. */
   | { kind: "mark" }
@@ -51,6 +53,7 @@ function aim(id: number, whole: boolean, x: number, y: number): Target {
     if (state.panel || whole) return { kind: "none" };
     const others = stage.panes.filter((p) => p.id !== id);
     if (!others.length) return { kind: "none" };
+    if (page?.group !== state.tabs.find((t) => t.id === state.active)?.group) return { kind: "apart" };
     if (others.length > 2) return { kind: "full" };
     return { kind: "page", at: slot(x, others.map((p) => p.area)) };
   }
