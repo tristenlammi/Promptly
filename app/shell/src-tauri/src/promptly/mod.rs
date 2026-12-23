@@ -139,6 +139,35 @@ pub fn tell(app: &AppHandle) {
 }
 
 /// The folder a server's cookies are kept in: letters, digits, dots and dashes only.
+/// The chosen server's address and the folder its sign-in is kept in, for the browser's tabs
+/// that show one of its apps.
+pub fn at_home(app: &AppHandle) -> Option<(Url, std::path::PathBuf)> {
+    let shell = app.state::<Shell>();
+    let origin = lock(&shell.promptly.settings).server.clone()?;
+    let folder = shell.shell_dir.join(PANE).join(folder_name(&origin));
+    Some((origin.parse().ok()?, folder))
+}
+
+/// The engine's arguments for the server's own pages. All of them share one profile, and so
+/// have to agree on these.
+#[cfg(windows)]
+pub fn engine_args() -> String {
+    // WebView2's own defaults, with its check of dangerous sites left on.
+    #[allow(unused_mut)]
+    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI");
+    // To set the test account up. Debug builds only.
+    #[cfg(debug_assertions)]
+    if let Some(port) = std::env::var("PP_PANE_DEBUG_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+    {
+        args.push_str(&format!(
+            " --remote-debugging-port={port} --remote-allow-origins=http://127.0.0.1:{port}"
+        ));
+    }
+    args
+}
+
 fn folder_name(origin: &str) -> String {
     origin
         .chars()
@@ -413,20 +442,7 @@ fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<
         });
     #[cfg(windows)]
     {
-        // WebView2's own defaults, with its check of dangerous sites left on.
-        #[allow(unused_mut)]
-        let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI");
-        // To set the test account up. Debug builds only.
-        #[cfg(debug_assertions)]
-        if let Some(port) = std::env::var("PP_PANE_DEBUG_PORT")
-            .ok()
-            .and_then(|p| p.parse::<u16>().ok())
-        {
-            args.push_str(&format!(
-                " --remote-debugging-port={port} --remote-allow-origins=http://127.0.0.1:{port}"
-            ));
-        }
-        builder = builder.additional_browser_args(&args);
+        builder = builder.additional_browser_args(&engine_args());
     }
     // As small as can be until there is something to see.
     let pane = main.add_child(

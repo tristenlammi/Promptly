@@ -52,15 +52,56 @@ fn may_visit(app: &AppHandle, url: &Url) -> bool {
         || browser::may_visit(url, &app.state::<Shell>().own_origins)
 }
 
+/// Tells Promptly's page that this window was opened as the app it shows, and not as Promptly:
+/// it then leaves its own menus away. What is written is what Promptly itself remembers of a
+/// launch (`frontend/src/lib/appLaunch.ts`), and says nothing but how to look.
+fn as_its_own_app(origin: &str) -> String {
+    format!(
+        r#"if (window === top && location.origin === {origin:?}) try {{
+  const [, one, two, three] = location.pathname.split("/");
+  const own = ["rooms", "mail", "calendar", "notes", "files", "photos", "porch", "maps", "study"];
+  const key = own.includes(one) ? one : one !== "app" || !two ? "promptly" : two !== "open" ? "app:" + two : three ? "open:" + three : "promptly";
+  sessionStorage.setItem("promptly:launched-app", JSON.stringify({{ key, via: "android" }}));
+}} catch {{}}"#
+    )
+}
+
+/// Is it a page of the person's own Promptly server?
+pub fn is_promptly(app: &AppHandle, url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && crate::promptly::at_home(app).is_some_and(|(home, _)| home.origin() == url.origin())
+}
+
 /// Makes a tab's web view, out of sight.
 pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     let main = window::main(app).ok_or(tauri::Error::WindowNotFound)?;
     let (nav, new) = (app.clone(), app.clone());
-    let mut builder = profile(
-        app,
-        WebviewBuilder::new(label(id), WebviewUrl::External(url)),
-    )
-    .on_navigation(move |to| may_visit(&nav, to))
+    // One of the person's own Promptly apps: it is opened with the sign-in of the Promptly side,
+    // in that one's profile. It is a page like any other all the same; what the Promptly side
+    // may ask of this computer goes by the web view's name, and this one has another.
+    let home = is_promptly(app, &url)
+        .then(|| crate::promptly::at_home(app))
+        .flatten();
+    let own = home.is_some();
+    let origin = url.origin().ascii_serialization();
+    let plain = WebviewBuilder::new(label(id), WebviewUrl::External(url));
+    let mut builder = match home {
+        Some((_, folder)) => plain
+            .data_directory(folder)
+            .additional_browser_args(&crate::promptly::engine_args()),
+        None => profile(app, plain),
+    }
+    .on_navigation(move |to| {
+        // A link to one of the apps opens there too, whatever page it is on.
+        if !own && is_promptly(&nav, to) {
+            let (app, to) = (nav.clone(), to.clone());
+            tauri::async_runtime::spawn(async move {
+                let _ = open_tab(&app, Some(to), true).await;
+            });
+            return false;
+        }
+        may_visit(&nav, to)
+    })
     .on_new_window(move |url, features| new_window(&new, url, features))
     .on_document_title_changed(move |v, title| {
         change(v.app_handle(), id, |t| {
@@ -80,6 +121,9 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
         downloaded(v.app_handle(), event);
         true
     });
+    if own {
+        builder = builder.initialization_script(as_its_own_app(&origin));
+    }
     if scroll > 0.0 {
         // Back to where it was read to, once the page is long enough for that.
         builder = builder.initialization_script(format!(
@@ -92,7 +136,7 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
         LogicalSize::new(1.0, 1.0),
     )?;
     let _ = view.hide();
-    watch(app, &view, id);
+    watch(app, &view, id, own);
     Ok(())
 }
 
@@ -298,7 +342,7 @@ pub fn mute(view: &Webview, on: bool) {
 
 /// Follows what Tauri does not pass on: the address without a load, back and forward, the
 /// site's icon, the browser's shortcuts, and a page that closes itself.
-fn watch(app: &AppHandle, view: &Webview, id: u32) {
+fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::*;
     use windows_core::{Interface, BOOL, PWSTR};
@@ -398,6 +442,7 @@ fn watch(app: &AppHandle, view: &Webview, id: u32) {
                     &mut token,
                 )?;
                 // A pinned tab stays on its site: what leads elsewhere opens in a tab of its own.
+                // So does one of the Promptly apps, whose profile is not for the rest of the web.
                 let at = app.clone();
                 core.add_NavigationStarting(
                     &NavigationStartingEventHandler::create(Box::new(move |_, args| {
@@ -405,8 +450,10 @@ fn watch(app: &AppHandle, view: &Webview, id: u32) {
                         let pin = with(&at, |i| {
                             i.book
                                 .get(id)
-                                .filter(|t| t.pinned)
-                                .and_then(|t| Some((t.home.clone()?, t.url.clone())))
+                                .and_then(|t| match &t.home {
+                                    Some(home) if t.pinned => Some((home.clone(), t.url.clone())),
+                                    _ => own.then(|| (t.url.clone(), t.url.clone())),
+                                })
                         });
                         let Some((home, now)) = pin else {
                             return Ok(());

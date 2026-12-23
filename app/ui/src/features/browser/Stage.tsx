@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Columns2, Columns3, GripHorizontal, Maximize2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Columns2, Columns3, GripHorizontal, Maximize2, Rows2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ContextMenu, type MenuEntry } from "@/components/ui";
 import type { PpWebState, PpWebTab } from "@/lib/shell";
@@ -42,7 +42,7 @@ export function Stage({ state, round }: { state: PpWebState; round: number }) {
               <div key={tab.id} className={cn("pane", split && tab.id === state.active && "on", held && "held")} style={at(cols[i]!, box)}>
                 {held ? (
                   <div className="landing">
-                    <Fav url={tab.url} size={40} />
+                    <Fav url={tab.url} app={tab.app} size={40} />
                     <b>{tab.title || "New tab"}</b>
                   </div>
                 ) : !tab.url ? (
@@ -51,7 +51,7 @@ export function Stage({ state, round }: { state: PpWebState; round: number }) {
                   <img src={picture} alt="" draggable={false} className="picture" />
                 ) : aimed !== null ? (
                   <div className="landing plain">
-                    <Fav url={tab.url} size={40} />
+                    <Fav url={tab.url} app={tab.app} size={40} />
                   </div>
                 ) : null}
                 <Corners round={split ? 8 : round} />
@@ -99,7 +99,8 @@ function Grip({ tab, state, at, of }: { tab: PpWebTab; state: PpWebState; at: nu
     { label: "Move right", icon: <ArrowRight />, disabled: at === of - 1, onSelect: () => void web("split", { id: tab.id, at: at + 2 }) },
     { label: "Same width for all", icon: <Columns2 />, onSelect: () => void web("sizes", { sizes: Array<number>(of).fill(1) }) },
     {},
-    { label: "Show on its own", icon: <Maximize2 />, onSelect: () => void web("unsplit", { id: tab.id }).then(() => web("select", { id: tab.id })) },
+    { label: "Take out of the split", icon: <Maximize2 />, onSelect: () => void web("unsplit", { id: tab.id }).then(() => web("select", { id: tab.id })) },
+    { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: tab.id, on: true }) },
     { label: "Close tab", icon: <X />, onSelect: () => void web("close", { id: tab.id }) },
   ];
   // Pressed on it is dragged, clicked it opens the same menu as a right-click does.

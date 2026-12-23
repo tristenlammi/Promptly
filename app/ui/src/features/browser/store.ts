@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { getShell, shellError, type PpBookmark, type PpWebArgs, type PpWebState, type PpWebTab } from "@/lib/shell";
 import { toast } from "@/components/ui";
+import { named } from "./apps";
 
 export type Layout = "row" | "rows" | "side";
 
@@ -12,10 +13,12 @@ export interface Look {
   marks: boolean;
   /** The tabs are icons only. */
   rail: boolean;
+  /** The Promptly apps in the Promptly folder of the bookmarks. */
+  apps: string[];
 }
 
 const KEY = "pp.browser.look";
-const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false };
+const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"] };
 
 function readLook(): Look {
   try {
@@ -25,6 +28,7 @@ function readLook(): Look {
       side: had.side === "left" ? "left" : "right",
       marks: had.marks !== false,
       rail: had.rail === true,
+      apps: Array.isArray(had.apps) ? had.apps.filter((a) => typeof a === "string") : PLAIN.apps,
     };
   } catch {
     return PLAIN;
@@ -95,15 +99,17 @@ export function shown(s: Pick<PpWebState, "tabs" | "splits" | "active">): { tabs
   return { tabs, sizes: split && split.sizes.length === tabs.length ? split.sizes : tabs.map(() => 1 / Math.max(1, tabs.length)) };
 }
 
+const told = (s: PpWebState): PpWebState => ({ ...s, tabs: s.tabs.map((t) => named(t, s.server)) });
+
 /** Keeps the store with what the shell says. Mounted once. */
 export function useFollowWeb(): PpWebState | null {
   useEffect(() => {
     if (!getShell()?.web) return;
-    const on = (e: WindowEventMap["pp-shell:web"]) => useWebStore.setState({ state: e.detail });
+    const on = (e: WindowEventMap["pp-shell:web"]) => useWebStore.setState({ state: told(e.detail) });
     const icon = (e: WindowEventMap["pp-shell:web-icon"]) => useWebStore.setState((s) => ({ icons: { ...s.icons, [e.detail.host]: e.detail.icon } }));
     window.addEventListener("pp-shell:web", on);
     window.addEventListener("pp-shell:web-icon", icon);
-    void web("state").then((s) => s && useWebStore.setState((had) => (had.state ? had : { state: s as PpWebState })));
+    void web("state").then((s) => s && useWebStore.setState((had) => (had.state ? had : { state: told(s as PpWebState) })));
     return () => {
       window.removeEventListener("pp-shell:web", on);
       window.removeEventListener("pp-shell:web-icon", icon);

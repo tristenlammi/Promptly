@@ -5,7 +5,7 @@ import { useDrag } from "./drag";
 import { Fav } from "./Fav";
 import { useBrowserKeys } from "./keys";
 import { LayoutPicker } from "./LayoutPicker";
-import { Marks, Shelf } from "./Marks";
+import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
 import { Stage } from "./Stage";
 import { loadMarks, useWebStore, web } from "./store";
 import { TabList } from "./TabList";
@@ -96,7 +96,9 @@ export function BrowserSide({ state }: { state: PpWebState }) {
           <div className="passwords" data-passwords onPointerDown={(e) => e.stopPropagation()} />
         </div>
       ) : null}
+      <Folders />
       <InHand state={state} />
+      <MarkInHand />
       {choosing ? <LayoutPicker /> : null}
     </main>
   );
@@ -104,13 +106,16 @@ export function BrowserSide({ state }: { state: PpWebState }) {
 
 /** The tab that is being dragged, under the pointer. */
 function InHand({ state }: { state: PpWebState }) {
-  const { id, x, y, settling } = useDrag();
+  const { id, whole, x, y, settling } = useDrag();
   const tab = state.tabs.find((t) => t.id === id);
   if (!tab || settling) return null;
+  const all = whole ? (state.splits.find((s) => s.tabs.includes(tab.id))?.tabs ?? []).map((t) => state.tabs.find((x) => x.id === t)).filter((t) => t !== undefined) : [tab];
   return (
     <div className="hand" aria-hidden style={{ transform: `translate(${x + 10}px, ${y + 8}px)` }}>
-      <Fav url={tab.url} />
-      <span className="n">{tab.title || "New tab"}</span>
+      {all.map((t) => (
+        <Fav key={t.id} url={t.url} app={t.app} />
+      ))}
+      <span className="n">{all.length > 1 ? `${all.length} pages` : tab.title || "New tab"}</span>
     </div>
   );
 }

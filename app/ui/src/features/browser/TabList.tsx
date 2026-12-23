@@ -1,10 +1,12 @@
-import { ChevronDown, Columns2, Copy, FolderPlus, House, KeyRound, Moon, PanelLeft, PanelRight, Pin, PinOff, Plus, Undo2, Ungroup, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Columns2, Columns3, Copy, FolderPlus, House, KeyRound, Moon, PanelLeft, PanelRight, Pin, PinOff, Plus, Rows2, Search, Undo2, Ungroup, Volume2, VolumeX, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ContextMenu, Spinner, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { PpWebGroup, PpWebState, PpWebTab } from "@/lib/shell";
 import { grab, useDrag } from "./drag";
 import { Fav } from "./Fav";
+import { askAddress } from "./keys";
+import { Shelf } from "./Marks";
 import { setLook, shown, useWebStore, web } from "./store";
 
 const COLOURS = ["Clay", "Ochre", "Moss", "Teal", "Blue", "Plum"];
@@ -23,18 +25,12 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
   const done = new Set<number>();
   const line = (t: PpWebTab): ReactNode => {
     if (done.has(t.id)) return null;
+    // A pinned page keeps its tile, and stands in the line of its split as well.
     const split = state.splits.find((s) => s.tabs.includes(t.id));
-    const cells = split?.tabs.map((id) => rest.find((x) => x.id === id && x.group === t.group)).filter((x) => x !== undefined) ?? [t];
+    const cells = split?.tabs.map((id) => state.tabs.find((x) => x.id === id)).filter((x) => x !== undefined) ?? [t];
     cells.forEach((c) => done.add(c.id));
-    return cells.length > 1 && !rail ? (
-      <div key={`s${cells[0]!.id}`} className={cn("pair", cells.some((c) => c.id === state.active) && "on")}>
-        {cells.map((c) => (
-          <Row key={c.id} tab={c} state={state} cell />
-        ))}
-      </div>
-    ) : (
-      cells.map((c) => <Row key={c.id} tab={c} state={state} />)
-    );
+    if (cells.length < 2) return <Row key={t.id} tab={t} state={state} />;
+    return <SplitRow key={`s${cells.map((c) => c.id).join("-")}`} tabs={cells} state={state} />;
   };
   for (const t of rest) {
     if (done.has(t.id)) continue;
@@ -57,10 +53,16 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
     own.forEach((x) => done.add(x.id));
   }
 
+  // One that is made of pinned tabs only has no line yet.
+  for (const s of state.splits) {
+    const first = s.tabs.every((id) => !done.has(id)) && pins.find((t) => t.id === s.tabs[0]);
+    if (first) lines.unshift(line(first));
+  }
+
   const target = drag.id === null ? null : drag.target;
   return (
     <aside aria-label="Tabs" className={cn("tabs", rail && "rail", drag.id !== null && "dragging")}>
-      {rail ? null : head}
+      {rail && head ? <Narrow /> : head}
       {pins.length || target ? (
         <div className={cn("pins", target?.kind === "pin" && "aim", !pins.length && "empty")} data-pins>
           {pins.map((t) => (
@@ -102,11 +104,16 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
   const seen = now.some((t) => t.id === tab.id);
   const name = (g: PpWebGroup) => g.name || state.tabs.find((t) => t.group === g.id)?.title || "Group";
   return [
+    ...(split
+      ? [
+          { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: tab.id, on: true }) },
+          { label: `Take out ${tab.title ? `"${tab.title.length > 22 ? `${tab.title.slice(0, 21)}…` : tab.title}"` : "this page"}`, icon: <Columns2 />, onSelect: () => void web("unsplit", { id: tab.id }) },
+          {},
+        ]
+      : []),
     { label: tab.pinned ? "Unpin" : "Pin", icon: tab.pinned ? <PinOff /> : <Pin />, disabled: !tab.url, onSelect: () => void web("pin", { id: tab.id, on: !tab.pinned }) },
     ...(tab.pinned ? [{ label: "Back to where it was pinned", icon: <House />, onSelect: () => void web("home", { id: tab.id }) }] : []),
-    split
-      ? { label: "Take out of the split", icon: <Columns2 />, onSelect: () => void web("unsplit", { id: tab.id }) }
-      : { label: "Show beside this page", icon: <Columns2 />, disabled: seen || now.length > 2, onSelect: () => void web("split", { id: tab.id, at: now.length }) },
+    ...(split ? [] : [{ label: "Show beside this page", icon: <Columns2 />, disabled: seen || now.length > 2, onSelect: () => void web("split", { id: tab.id, at: now.length }) }]),
     {
       label: "Group",
       icon: <FolderPlus />,
@@ -126,6 +133,43 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
   ];
 }
 
+/** What is left of the address and the bookmarks when there are only icons at the side. */
+function Narrow() {
+  const marks = useWebStore((s) => s.look.marks);
+  return (
+    <>
+      <button type="button" className="ib find" title="Search or type an address (Ctrl+L)" aria-label="Search or type an address" onClick={askAddress}>
+        <Search className="i" />
+      </button>
+      {marks ? <Shelf /> : null}
+    </>
+  );
+}
+
+/** Pages side by side are one line of the list. Its handle moves all of them, each name only that page. */
+function SplitRow({ tabs, state }: { tabs: PpWebTab[]; state: PpWebState }) {
+  const first = tabs[0]!;
+  const held = useDrag((s) => s.whole && s.id === first.id);
+  const menu: MenuEntry[] = [
+    { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: first.id, on: true }) },
+    { label: "Same width for all", icon: <Columns2 />, disabled: !tabs.some((t) => t.id === state.active), onSelect: () => void web("sizes", { sizes: tabs.map(() => 1) }) },
+    {},
+    { label: `Close all ${tabs.length}`, icon: <X />, onSelect: () => void tabs.reduce((p, t) => p.then(() => web("close", { id: t.id })), Promise.resolve<unknown>(null)) },
+  ];
+  return (
+    <div className={cn("pair", tabs.some((t) => t.id === state.active) && "on", held && "held")} role="group" aria-label={`${tabs.length} pages side by side`}>
+      <ContextMenu items={menu}>
+        <button type="button" className="hold-all" title="Side by side. Drag to move them together, right-click to unsplit" aria-label="Pages side by side" onPointerDown={(e) => grab(e, first.id, true)} onClick={() => void web("select", { id: tabs.find((t) => t.id === state.active)?.id ?? first.id })}>
+          {tabs.length > 2 ? <Columns3 className="i" /> : <Columns2 className="i" />}
+        </button>
+      </ContextMenu>
+      {tabs.map((t) => (
+        <Row key={t.id} tab={t} state={state} cell />
+      ))}
+    </div>
+  );
+}
+
 function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; cell?: boolean }) {
   const menu = useTabMenu(tab, state);
   const held = useDrag((s) => s.id === tab.id);
@@ -135,7 +179,7 @@ function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; c
     <ContextMenu items={menu}>
       <div data-tab={tab.id} data-in={tab.group ?? undefined} className={cn("t", on && "on", cell && "cell", held && "held", tab.asleep && "asleep")} onAuxClick={(e) => e.button === 1 && void web("close", { id: tab.id })} onPointerDown={(e) => grab(e, tab.id)}>
         <button type="button" title={tab.asleep ? `${name}\nAsleep, to save memory` : name} aria-current={on ? "page" : undefined} onClick={() => void web("select", { id: tab.id })}>
-          {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} />}
+          {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} app={tab.app} />}
           <span className="n">{name}</span>
         </button>
         <Sound tab={tab} />
@@ -174,7 +218,7 @@ function PinTile({ tab, state }: { tab: PpWebTab; state: PpWebState }) {
         onClick={() => void web("select", { id: tab.id })}
         onDoubleClick={() => void web("home", { id: tab.id })}
       >
-        {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} size={18} />}
+        {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} app={tab.app} size={18} />}
         {tab.sound && !tab.muted ? <Volume2 className="i mini" /> : null}
       </button>
     </ContextMenu>

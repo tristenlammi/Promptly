@@ -175,3 +175,40 @@ pub async fn bookmark(app: &AppHandle) -> Result<serde_json::Value, String> {
     )
     .await
 }
+
+/// Moves, adds, renames and removes bookmarks. Places are counted as the browser does: before
+/// anything is moved.
+const EDIT: &str = r#"(async (a) => {
+  const B = chrome.bookmarks;
+  const at = { parentId: a.parent, ...(a.at == null ? {} : { index: a.at }) };
+  switch (a.do) {
+    case "move": await B.move(a.id, at); return a.id;
+    case "add": return (await B.create({ ...at, title: a.title, url: a.url })).id;
+    case "folder": {
+      const made = await B.create({ ...at, title: a.title });
+      for (const id of a.ids ?? []) await B.move(id, { parentId: made.id });
+      return made.id;
+    }
+    case "set": await B.update(a.id, { title: a.title, ...(a.url ? { url: a.url } : {}) }); return a.id;
+    case "remove": {
+      const [b] = await B.get(a.id);
+      if (b.url) await B.remove(a.id); else await B.removeTree(a.id);
+      return a.id;
+    }
+  }
+  throw new Error("That cannot be done with a bookmark.");
+})"#;
+
+pub async fn edit_marks(
+    app: &AppHandle,
+    what: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    // Only what a page can be: never a script that would run in the page in front.
+    if let Some(url) = what["url"].as_str() {
+        let web = Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
+        if !web {
+            return Err("Only a web address can be a bookmark.".into());
+        }
+    }
+    in_extension(app, &format!("{EDIT}({what})")).await
+}

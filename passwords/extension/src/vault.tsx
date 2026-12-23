@@ -15,7 +15,7 @@ import { JoinDevice } from "../../../frontend/src/passwords/ui/Unlock";
 import { VaultApp } from "../../../frontend/src/passwords/ui/VaultApp";
 import { nativeHello } from "./native";
 import { BrowserSyncSettings } from "./syncsettings";
-import { ext, type StateOut } from "./rpc";
+import { APP_BUILD, ext, type StateOut } from "./rpc";
 
 declare const __ENGINE__: string;
 declare const __TEST_BUILD__: boolean;
@@ -130,11 +130,11 @@ function Access({ onDone }: { onDone: () => void }) {
   };
   // In the desktop app this is the browser's own password manager: there is nothing to ask.
   useEffect(() => {
-    if (__APP_BUILD__) void call({ t: "setAccess", onClickOnly: false }).then(onDone);
+    if (APP_BUILD) void call({ t: "setAccess", onClickOnly: false }).then(onDone);
     // Once, when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (__APP_BUILD__) return null;
+  if (APP_BUILD) return null;
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
       <h1 className="text-xl font-semibold">How should filling work?</h1>

@@ -49,12 +49,17 @@ fn main() {
         Err(why) => fatal(&why),
     };
 
-    let app = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // A debug build being driven by a test has its own data, and may run beside the person's.
+    let driven = cfg!(debug_assertions) && std::env::var_os("PP_SHELL_DEBUG_PORT").is_some();
+    if !driven {
         // First, so a second launch ends here, before it opens the database.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tracing::info!("a second launch: bringing this window forward");
             window::show_front(app);
-        }))
+        }));
+    }
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             commands::shell_pick_folder,
             commands::shell_pick_file,

@@ -51,13 +51,10 @@
   & .mid { flex: 1; display: flex; justify-content: center; min-width: 0; padding: 0 10px; align-self: stretch; align-items: center; }
   & .mid .addr { max-width: 720px; }
 
-  & .marks { display: flex; align-items: center; gap: 1px; height: 32px; padding: 0 8px 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; background: var(--sidebar); }
-  & .marks button, & .marks .m { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px; border-radius: 7px; color: var(--fg-muted); font-size: 12.5px; white-space: nowrap; max-width: 190px; flex: none; }
-  & .marks button:hover, & .marks button[data-state=open] { background: var(--hover); color: var(--fg); }
+  & .marks { display: flex; align-items: center; gap: 1px; height: 34px; padding: 1px 8px 5px; min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; background: var(--sidebar); }
+  & .marks .m { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px; border-radius: 7px; color: var(--fg-muted); font-size: 12.5px; white-space: nowrap; }
   & .marks svg.i { width: 14px; height: 14px; }
   & .marks .hint { color: var(--fg-subtle); font-size: 12.5px; padding: 0 6px; }
-  & .fav { color: #fff; font-weight: 700; text-align: center; flex: none; user-select: none; }
-  & .fav-img { flex: none; object-fit: contain; }
 
   & .body { display: flex; flex: 1; min-height: 0; min-width: 0; }
   &.right .body { flex-direction: row-reverse; }
@@ -90,11 +87,21 @@
   & .t .snd svg.i { width: 14px; height: 14px; }
   & .t span.snd { margin-right: 5px; }
   & .held { opacity: .35; }
-  & .pair { display: flex; gap: 3px; height: 34px; padding: 2px; border-radius: 9px; background: var(--subtle); margin: 1px 0; }
-  & .pair .t { flex: 1; height: 30px; border-radius: 7px; }
-  & .pair .t > button:first-child { padding-left: 7px; gap: 6px; }
+  & .pair { display: flex; align-items: center; height: 38px; padding: 2px; border-radius: 10px; background: var(--subtle); box-shadow: inset 0 0 0 1px var(--border); margin: 2px 0; }
+  & .pair.on { background: var(--active); box-shadow: inset 0 0 0 1px var(--border-strong); }
+  & .pair .hold-all { width: 22px; height: 32px; display: grid; place-items: center; flex: none; color: var(--fg-subtle); border-radius: 7px; cursor: grab; }
+  & .pair .hold-all:hover { background: var(--hover); color: var(--fg); }
+  & .pair .hold-all svg.i { width: 14px; height: 14px; }
+  & .pair .t { flex: 1; height: 32px; border-radius: 7px; }
+  & .pair .t + .t::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 1px; background: var(--border-strong); }
+  & .pair .t.on { background: var(--surface); box-shadow: var(--shadow-sm); }
+  & .pair .t.on::before, & .pair .t.on + .t::before { display: none; }
+  & .pair .t > button:first-child { padding: 0 5px 0 7px; gap: 6px; }
   & .pair .t .x { display: none; }
-  & .pair .t:hover .x { display: grid; margin-right: 2px; width: 20px; height: 20px; }
+  & .pair .t:hover .x { display: grid; position: absolute; right: 2px; margin: 0; width: 22px; height: 22px; background: var(--overlay); }
+  & .rail .pair { flex-direction: column; height: auto; gap: 2px; }
+  & .rail .pair .t { width: 100%; flex: none; }
+  & .rail .pair .t + .t::before, & .rail .pair .hold-all { display: none; }
   & .grp { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px; margin-top: 6px; color: var(--fg-muted); font-size: 12.5px; font-weight: 600; width: 100%; border-radius: 8px; text-align: left; }
   & button.grp:hover { background: var(--hover); }
   & .grp i { width: 9px; height: 9px; border-radius: 3px; background: var(--group); flex: none; }
@@ -115,11 +122,13 @@
   & .rail .n, & .rail .x, & .rail .snd, & .rail .grp svg.i, & .rail .grp span, & .rail .grp em, & .rail .new span { display: none; }
   & .rail .pins { grid-template-columns: 1fr; }
   & .rail .in { margin: 0; padding: 0; border: 0; }
+  & .rail .find { width: 100%; margin-bottom: 4px; flex: none; }
+  & .rail .shelf .mark { justify-content: center; padding: 0; }
+  & .rail .shelf .more { display: none; }
   & .rail .foot { flex-direction: column; align-items: center; }
   & .sidehead { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; flex: none; }
   &.side .tabs .addr { flex: none; margin-bottom: 10px; height: 36px; }
   & .shelf { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); flex: none; max-height: 34%; overflow-y: auto; scrollbar-width: none; }
-  & .shelf .more { width: 13px; height: 13px; margin: 0 9px 0 auto; }
 
   /* ---- pages ---- */
   & .sheet { flex: 1; min-height: 0; position: relative; }
@@ -128,7 +137,44 @@
   &.side.right .main { padding-right: 0; }
 }
 
+[data-theme="dark"] .pair .t.on { background: var(--muted); }
 [data-theme="dark"] :is(.strip, .win) .switch > .on { background: var(--active); }
+
+/* A site's icon, or its letter. Also in what floats over the window. */
+.fav { color: #fff; font-weight: 700; text-align: center; flex: none; user-select: none; }
+.fav-img { flex: none; object-fit: contain; }
+
+/* ---- bookmarks, on the bar, in the side list and in a folder ---- */
+.mark {
+  display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px; border-radius: 7px; flex: none;
+  color: var(--fg-muted); font-size: 12.5px; white-space: nowrap; max-width: 190px; position: relative; text-align: left;
+  & svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  & .n { overflow: hidden; text-overflow: ellipsis; }
+  & .more { width: 13px !important; height: 13px !important; margin-left: auto; }
+  & input { width: 118px; min-width: 0; background: none; border: 0; outline: none; color: var(--fg); }
+  &:hover, &.open { background: var(--hover); color: var(--fg); }
+  &.tall { display: flex; width: 100%; max-width: none; height: 32px; gap: 10px; font-size: 13.5px; border-radius: 8px; }
+  &.tall svg.i { width: 16px; height: 16px; }
+  &.tall input { flex: 1; }
+  &.off { opacity: .5; }
+  &.held { opacity: 0; }
+  &.take { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  /* Another page on top of this one: together they become a folder. */
+  &.join { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  &.join::before { content: ""; position: absolute; left: 9px; top: -3px; width: 14px; height: 7px; border-radius: 3px 3px 0 0; background: var(--accent); animation: lid 180ms var(--ease-out); }
+}
+form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-border), 0 0 0 3px var(--accent-soft); }
+/* Only while something is held: once it is let go everything is where it belongs already. */
+.sorting .mark { transition: transform 190ms cubic-bezier(.2, .8, .2, 1), background 120ms, box-shadow 120ms; }
+.sorting .mark:not(.take, .join):hover { background: none; }
+.folder {
+  position: fixed; z-index: 62; width: 236px; max-height: min(520px, calc(100vh - 60px)); display: flex; flex-direction: column; padding: 5px; border-radius: 12px;
+  background: var(--overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); animation: unfold 170ms cubic-bezier(.2, .9, .25, 1.1); color: var(--fg); font-size: 13.5px;
+  & .list { overflow-y: auto; min-height: 32px; scrollbar-width: thin; }
+  & .none { padding: 8px 10px; color: var(--fg-subtle); font-size: 13px; }
+  & .none p { margin-bottom: 8px; }
+  & .foot-row { margin-top: 5px; color: var(--fg-subtle); flex: none; }
+}
 
 /* ---- the strip ---- */
 .strip { display: flex; align-items: center; gap: 6px; flex: none; padding-left: 8px; background: var(--sidebar); position: relative; z-index: 41; min-width: 0; }
@@ -179,7 +225,10 @@
 .br .grip:hover, .br .grip.on { color: var(--accent-text); }
 .br .grip svg.i { width: 14px; height: 14px; }
 .br .full { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 9px 14px; border-radius: 11px; background: var(--overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); z-index: 5; }
-.hand { position: fixed; left: 0; top: 0; z-index: 70; display: flex; align-items: center; gap: 9px; max-width: 220px; height: 34px; padding: 0 12px 0 9px; border-radius: 9px; background: var(--overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); pointer-events: none; }
+.hand { color: var(--fg); position: fixed; left: 0; top: 0; z-index: 70; display: flex; align-items: center; gap: 9px; max-width: 220px; height: 34px; padding: 0 12px 0 9px; border-radius: 9px; background: var(--overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); pointer-events: none; }
+.hand svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.hand .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13.5px; }
+.hand.small .n { opacity: .6; }
 .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
 
 .br .behind { position: fixed; inset: 0; z-index: 45; }
@@ -220,9 +269,11 @@
 .win .art > div { max-width: 700px; margin: 0 auto; padding: 32px 30px; }
 .win .art h2 { font-size: 39px; line-height: 1.14; font-weight: 500; margin: 0 0 14px; } .win .art p { margin: 0 0 17px; }
 
+@keyframes unfold { from { opacity: 0; transform: scale(.94); } }
+@keyframes lid { from { transform: scaleX(.2); opacity: 0; } }
 @keyframes landin { from { opacity: 0; transform: scale(.94); } }
 @keyframes dropin { from { opacity: 0; } }
 @keyframes fadein { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .br *, .picker, .strip * { transition: none !important; animation: none !important; }
+  .br *, .picker, .strip *, .folder, .folder *, .mark { transition: none !important; animation: none !important; }
 }

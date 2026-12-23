@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { deliberateGate } from "../../../frontend/src/passwords/core/autofill/deliberate";
 import { nativeHello, nativeHelloStatus, toB64u } from "./native";
 import { BrowseTab } from "./popup-sync";
-import { ext, type Candidate, type FillOutcome, pageHost, type StateOut } from "./rpc";
+import { APP_BUILD, ext, type Candidate, type FillOutcome, pageHost, type StateOut } from "./rpc";
 
 declare const __TEST_BUILD__: boolean;
 declare const __ENGINE__: string;
@@ -90,7 +90,7 @@ async function copySecret(text: string) {
 /** The page in front. In the desktop app every tab is a window of its own to the extension, so
  *  the app says which address is in front (`?front=`). */
 async function frontTabs(): Promise<chrome.tabs.Tab[]> {
-  const front = __APP_BUILD__ ? new URLSearchParams(location.search).get("front") : null;
+  const front = APP_BUILD ? new URLSearchParams(location.search).get("front") : null;
   if (front === null) return ext.tabs.query({ active: true, currentWindow: true });
   return (await ext.tabs.query({})).filter((t) => t.url === front);
 }

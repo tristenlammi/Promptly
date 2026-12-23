@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { slot, type Area } from "./geometry";
+import { aimMarks, commit, linger, useMarkDrag, type Held } from "./markdrag";
 import { shown, useWebStore, web } from "./store";
 
 /** Where the tab in hand would go. */
@@ -9,10 +10,14 @@ export type Target =
   | { kind: "page"; at: number }
   | { kind: "full" }
   | { kind: "pin"; before: number | null }
+  /** On the bookmarks: where exactly is in `markdrag.ts`. */
+  | { kind: "mark" }
   | { kind: "list"; before: number | null; group: number | null; y: number };
 
 interface Drag {
   id: number | null;
+  /** With the pages it is split with. */
+  whole: boolean;
   x: number;
   y: number;
   target: Target;
@@ -22,20 +27,28 @@ interface Drag {
   settling: boolean;
 }
 
-export const useDrag = create<Drag>(() => ({ id: null, x: 0, y: 0, target: { kind: "none" }, pictures: {}, settling: false }));
+export const useDrag = create<Drag>(() => ({ id: null, whole: false, x: 0, y: 0, target: { kind: "none" }, pictures: {}, settling: false }));
 
-const NONE: Partial<Drag> = { id: null, target: { kind: "none" }, pictures: {}, settling: false };
+const NONE: Partial<Drag> = { id: null, whole: false, target: { kind: "none" }, pictures: {}, settling: false };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Where the pages lie, as long as no tab is in hand. Set by the stage. */
 export const stage: { area: Area; panes: { id: number; area: Area }[] } = { area: [0, 0, 0, 0], panes: [] };
 
-function aim(id: number, x: number, y: number): Target {
+function aim(id: number, whole: boolean, x: number, y: number): Target {
   const state = useWebStore.getState().state;
   if (!state) return { kind: "none" };
+  const page = state.tabs.find((t) => t.id === id);
+  if (page?.url && !whole) {
+    const held: Held = { id: null, title: page.title, url: page.url, width: 0, height: 32, from: null };
+    const to = aimMarks(x, y, held, useMarkDrag.getState().aim);
+    linger(to);
+    useMarkDrag.setState(to ? { held, aim: to, x, y } : { held: null, aim: null });
+    if (to) return { kind: "mark" };
+  }
   const [l, t, r, b] = stage.area;
   if (x > l && x < r && y > t && y < b) {
-    if (state.panel) return { kind: "none" };
+    if (state.panel || whole) return { kind: "none" };
     const others = stage.panes.filter((p) => p.id !== id);
     if (!others.length) return { kind: "none" };
     if (others.length > 2) return { kind: "full" };
@@ -44,7 +57,7 @@ function aim(id: number, x: number, y: number): Target {
   const list = document.querySelector(".br .tabs")?.getBoundingClientRect();
   if (!list || x < list.left || x > list.right || y < list.top || y > list.bottom) return { kind: "none" };
   const pins = document.querySelector(".br [data-pins]")?.getBoundingClientRect();
-  if (pins && y < pins.bottom + 4) {
+  if (pins && y < pins.bottom + 4 && !whole) {
     const near = [...document.querySelectorAll<HTMLElement>(".br [data-pin]")].find((e) => {
       const p = e.getBoundingClientRect();
       return y < p.bottom && x < p.left + p.width / 2;
@@ -73,7 +86,7 @@ function aim(id: number, x: number, y: number): Target {
   return { kind: "list", before: next ? Number(next.dataset.tab) : null, group: into, y: (head?.getBoundingClientRect().bottom ?? line) - list.top };
 }
 
-async function drop(id: number, to: Target) {
+async function drop(id: number, to: Target, whole: boolean) {
   const state = useWebStore.getState().state;
   const tab = state?.tabs.find((t) => t.id === id);
   if (!state || !tab) return;
@@ -88,9 +101,14 @@ async function drop(id: number, to: Target) {
   } else if (to.kind === "pin") {
     if (!tab.pinned) await web("pin", { id, on: true });
     if (to.before !== id) await web("place", { id, before: to.before });
+  } else if (to.kind === "mark") {
+    const { held, aim: at } = useMarkDrag.getState();
+    if (held && at) await commit(held, at);
+  } else if (to.kind === "list" && whole) {
+    await web("place", { id, before: to.before, group: to.group, on: true });
   } else if (to.kind === "list") {
     if (tab.pinned) await web("pin", { id, on: false });
-    if (split && shown(state).tabs.some((t) => t.id === id)) await web("unsplit", { id });
+    if (split) await web("unsplit", { id });
     await web("place", { id, before: to.before, group: to.group });
   }
 }
@@ -100,7 +118,7 @@ async function drop(id: number, to: Target) {
  * press is a press. Everything is read from the pointer, not from the system's drag and drop:
  * that one cannot be drawn, and stops at the edge of the app's page.
  */
-export function grab(e: React.PointerEvent, id: number) {
+export function grab(e: React.PointerEvent, id: number, whole = false) {
   if (e.button !== 0) return;
   const from = { x: e.clientX, y: e.clientY };
   let held = false;
@@ -110,13 +128,13 @@ export function grab(e: React.PointerEvent, id: number) {
       if (Math.hypot(m.clientX - from.x, m.clientY - from.y) < 6) return;
       held = true;
       root?.setPointerCapture(m.pointerId);
-      useDrag.setState({ ...NONE, id });
+      useDrag.setState({ ...NONE, id, whole });
       for (const p of stage.panes)
         void web("picture", { id: p.id }).then((shot) => {
           if (typeof shot === "string" && useDrag.getState().id === id) useDrag.setState((s) => ({ pictures: { ...s.pictures, [p.id]: shot } }));
         });
     }
-    useDrag.setState({ x: m.clientX, y: m.clientY, target: aim(id, m.clientX, m.clientY) });
+    useDrag.setState({ x: m.clientX, y: m.clientY, target: aim(id, whole, m.clientX, m.clientY) });
   };
   const end = async (how: "drop" | "leave") => {
     window.removeEventListener("pointermove", move);
@@ -127,8 +145,10 @@ export function grab(e: React.PointerEvent, id: number) {
     // The click that comes after is not one.
     window.addEventListener("click", stop, { capture: true, once: true });
     setTimeout(() => window.removeEventListener("click", stop, true), 60);
-    if (how === "drop") await drop(id, useDrag.getState().target);
+    if (how === "drop") await drop(id, useDrag.getState().target, whole);
+    linger(null);
     useDrag.setState(NONE);
+    useMarkDrag.setState({ held: null, aim: null });
   };
   const stop = (c: Event) => c.stopPropagation();
   const up = () => void end("drop");

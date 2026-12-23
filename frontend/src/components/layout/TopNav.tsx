@@ -4,6 +4,7 @@ import { Menu } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useUIStore } from "@/store/uiStore";
 import { VoicePill } from "@/rtc/ui/VoicePill";
+import { isFilesAlone } from "@/lib/appLaunch";
 import { cn } from "@/utils/cn";
 
 import { useDockCount } from "./dock/store";
@@ -55,7 +56,7 @@ export function TopNav({
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {/* Hamburger is mobile-only. We deliberately render nothing at
             all on desktop so the existing layout is byte-identical. */}
-        {isMobile && (
+        {isMobile && !isFilesAlone(window.location.pathname) && (
           <button
             type="button"
             onClick={openMobileNav}

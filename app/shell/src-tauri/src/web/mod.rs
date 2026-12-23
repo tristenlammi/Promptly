@@ -120,6 +120,8 @@ struct State<'a> {
     downloads: &'a [Download],
     maximised: bool,
     full: bool,
+    /// The person's Promptly server, such as `https://home.example`.
+    server: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -140,6 +142,7 @@ fn now() -> u64 {
 }
 
 pub fn state(app: &AppHandle) -> Value {
+    let server = crate::promptly::at_home(app).map(|(u, _)| u.origin().ascii_serialization());
     let maximised = window::main(app).is_some_and(|w| w.is_maximized().unwrap_or(false));
     with(app, |i| {
         serde_json::to_value(State {
@@ -162,6 +165,7 @@ pub fn state(app: &AppHandle) -> Value {
             downloads: &i.downloads,
             maximised,
             full: i.full.is_some(),
+            server,
         })
         .unwrap_or_default()
     })
@@ -379,7 +383,14 @@ pub struct Args {
     own: Option<Vec<Area>>,
     height: Option<f64>,
     back: bool,
+    /// What to do with the bookmarks (`passwords::edit_marks`).
+    mark: Value,
 }
+
+/// The Promptly apps with an address of their own; the rest are Item Store apps.
+const OWN_PLACE: &[&str] = &[
+    "rooms", "mail", "calendar", "notes", "files", "photos", "porch", "maps", "study",
+];
 
 pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
     const NONE: &str = "There is no such tab.";
@@ -428,6 +439,30 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             let url = a.text.as_deref().and_then(address);
             open_tab(app, url, !a.back).await?;
         }
+        // One of the Promptly apps: the tab that has it, or a new one.
+        "app" => {
+            let name = a.text.filter(|n| n.chars().all(|c| c.is_ascii_lowercase()));
+            let (Some((home, _)), Some(name)) = (crate::promptly::at_home(app), name) else {
+                return Err("Choose your Promptly server first, on the Promptly side.".into());
+            };
+            // Some have a place of their own on the server, the others are opened by name.
+            let path = match OWN_PLACE.contains(&name.as_str()) {
+                true => format!("/{name}/"),
+                false => format!("/app/open/{name}"),
+            };
+            let url = home.join(&path).map_err(|_| NONE)?;
+            let had = with(app, |i| {
+                let same = |t: &&Tab| t.app.as_deref() == Some(&name);
+                i.book.tabs.iter().find(same).map(|t| t.id)
+            });
+            match had.filter(|_| !a.back) {
+                Some(id) => select(app, id, true).await?,
+                None => {
+                    let id = open_tab(app, Some(url), !a.back).await?;
+                    change(app, id, |t| t.app = Some(name));
+                }
+            }
+        }
         "select" => select(app, which.ok_or(NONE)?, true).await?,
         "close" => close_tab(app, which.ok_or(NONE)?).await?,
         "close-others" => {
@@ -463,7 +498,24 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             if away {
                 open_tab(app, Some(url), true).await?;
             } else {
-                change(app, id, |t| t.url = url.to_string());
+                // The Promptly apps and the rest of the web are in profiles of their own, and a
+                // web view cannot change its profile.
+                let was = with(app, |i| Url::parse(&i.book.get(id)?.url).ok());
+                let moves = was.is_some_and(|w| {
+                    view::is_promptly(app, &w) != view::is_promptly(app, &url)
+                });
+                let view = view.filter(|_| !moves);
+                if moves {
+                    drop_view(app, id);
+                }
+                change(app, id, |t| {
+                    t.url = url.to_string();
+                    if moves {
+                        t.app = None;
+                        t.life = Life::Resting;
+                        (t.back, t.forward, t.scroll) = (false, false, 0.0);
+                    }
+                });
                 match view {
                     Some(v) => {
                         let _ = v.navigate(url);
@@ -524,7 +576,11 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         }
         "place" => {
             let id = which.ok_or(NONE)?;
-            edit(&mut |b| b.place(id, a.before, a.group));
+            // `on`: with the pages it is split with.
+            edit(&mut |b| match a.on {
+                Some(true) => b.place_split(id, a.before, a.group),
+                _ => b.place(id, a.before, a.group),
+            });
         }
         "group" => {
             let id = which.ok_or(NONE)?;
@@ -570,7 +626,10 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         }
         "unsplit" => {
             let id = which.ok_or(NONE)?;
-            edit(&mut |b| b.unsplit(id));
+            edit(&mut |b| match a.on {
+                Some(true) => b.take_apart(id),
+                _ => b.unsplit(id),
+            });
         }
         "sizes" => edit(&mut |b| b.resize(&a.sizes)),
         "picture" => {
@@ -615,6 +674,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         "panel" => passwords::toggle(app, a.text.as_deref()),
         "bookmarks" => return passwords::bookmarks(app).await,
         "bookmark" => return passwords::bookmark(app).await,
+        "mark" => return passwords::edit_marks(app, &a.mark).await,
         _ => return Err("The browser does not know how to do that.".into()),
     }
     Ok(state(app))

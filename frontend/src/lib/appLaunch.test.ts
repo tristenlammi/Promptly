@@ -3,7 +3,7 @@
 // display mode are stubbed per case.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { appKeyFor, launchFromUrl } from "./appLaunch";
+import { appKeyFor, isFilesAlone, launchFromUrl } from "./appLaunch";
 
 describe("appKeyFor", () => {
   it.each([
@@ -144,5 +144,19 @@ describe("which window this is", () => {
     vi.resetModules();
     const mod = await import("./appLaunch");
     expect(mod.showsPromptlyNav("rooms")).toBe(true);
+  });
+});
+
+describe("Files opened as an app by the desktop app's browser", () => {
+  const launchedAs = (key: string) =>
+    vi.stubGlobal("sessionStorage", { getItem: () => JSON.stringify({ key, via: "android" }), setItem: () => {} });
+
+  it("stands alone only on its own pages, and only when launched as Files", () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    launchedAs("files");
+    expect(isFilesAlone("/files/recent")).toBe(true);
+    expect(isFilesAlone("/chat")).toBe(false);
+    launchedAs("promptly");
+    expect(isFilesAlone("/files")).toBe(false);
   });
 });

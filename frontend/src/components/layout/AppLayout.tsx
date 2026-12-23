@@ -11,7 +11,7 @@ import { UploadProgressPanel } from "@/components/files/UploadProgressPanel";
 import { UploadQueueWatcher } from "@/components/files/UploadQueueWatcher";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { mailApi } from "@/mail/api";
-import { appKeyFor } from "@/lib/appLaunch";
+import { appKeyFor, isFilesAlone } from "@/lib/appLaunch";
 import { useComposerStore } from "@/store/composerStore";
 import { authApi } from "@/api/auth";
 import { useAuthStore } from "@/store/authStore";
@@ -79,6 +79,10 @@ export function AppLayout({ children }: { children?: ReactNode } = {}) {
     void authApi.updatePreferences({ sidebar_collapsed: next }).catch(() => patchSettings({ sidebar_collapsed: !next }));
   };
   const navigate = useNavigate();
+  // Files opened as an app of its own (from the desktop app's browser): only
+  // Files, without Promptly's sidebar. Rooms, Mail and the rest are not
+  // wrapped in this layout at all then.
+  const bare = isFilesAlone(location.pathname);
 
   const mobileNavOpen = useUIStore((s) => s.mobileNavOpen);
   const closeMobileNav = useUIStore((s) => s.closeMobileNav);
@@ -216,11 +220,13 @@ export function AppLayout({ children }: { children?: ReactNode } = {}) {
           either way, so it never remounts on a breakpoint change. */}
       <div
         ref={drawerRef}
+        hidden={bare}
         role={isMobile ? "dialog" : undefined}
         aria-label={isMobile ? "Navigation menu" : undefined}
         aria-modal={isMobile ? true : undefined}
         aria-hidden={isMobile ? !mobileNavOpen : undefined}
         className={cn(
+          bare && "!hidden",
           isMobile
             ? cn(
                 "fixed inset-y-0 left-0 z-50 shadow-xl transition-transform duration-200 ease-out",

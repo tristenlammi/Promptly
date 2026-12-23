@@ -6,9 +6,12 @@ declare global {
 
 export const ext: typeof chrome = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome;
 
+/** The build inside the desktop app's browser. Tests run the source without a build. */
+export const APP_BUILD: boolean = typeof __APP_BUILD__ !== "undefined" && __APP_BUILD__;
+
 // In the desktop app a tab the extension opens itself would be a bare window. Opened by a page of
 // ours, it becomes one of the app's tabs.
-if (__APP_BUILD__ && typeof window !== "undefined" && location.protocol === "chrome-extension:") {
+if (APP_BUILD && typeof window !== "undefined" && location.protocol === "chrome-extension:") {
   ext.tabs.create = (async (p: chrome.tabs.CreateProperties) => void window.open(p.url)) as unknown as typeof ext.tabs.create;
   // The panel is hidden, not ended: closed for real, its web view would be gone. The app sees the title.
   if (location.pathname === "/popup.html") window.close = () => void (document.title = "promptly:close");

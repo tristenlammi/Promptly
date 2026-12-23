@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { star, useWebStore, web } from "./store";
+import { setLook, star, useWebStore, web } from "./store";
 
 /** Does what a shortcut of the browser's says. In a page the shell sees it (`web/view.rs`). */
 function act(what: string) {
@@ -19,7 +19,16 @@ function act(what: string) {
   else if (what === "bookmark") void star();
   else if (what === "next") step(1);
   else if (what === "previous") step(-1);
-  else if (what === "address") useWebStore.setState((s) => ({ asked: s.asked + 1 }));
+  else if (what === "address") askAddress();
+}
+
+/** Puts the cursor in the address box. With only icons at the side there is none, so the names come back first. */
+export function askAddress() {
+  const ask = () => useWebStore.setState((s) => ({ asked: s.asked + 1 }));
+  const { look } = useWebStore.getState();
+  if (look.layout !== "side" || !look.rail) return ask();
+  setLook({ rail: false });
+  setTimeout(ask, 60);
 }
 
 export function useBrowserKeys() {

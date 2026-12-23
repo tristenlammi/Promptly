@@ -29,6 +29,8 @@ pub struct Tab {
     /// Where a pinned tab was pinned: it stays on that site.
     pub home: Option<String>,
     pub group: Option<u32>,
+    /// Which of the person's Promptly apps it was opened as, such as `tasks`.
+    pub app: Option<String>,
     #[serde(skip_deserializing)]
     pub icon: Option<String>,
     #[serde(skip_deserializing)]
@@ -408,9 +410,65 @@ impl Book {
         }
         tabs.insert(at.min(tabs.len()), id);
         self.splits.retain(|s| !s.tabs.contains(&active));
+        self.gather(&tabs, active);
         self.splits.push(Split::even(tabs));
         self.active = Some(id);
         true
+    }
+
+    /// Puts the tabs of a split next to each other, in its order, where `anchor` is: in the list
+    /// they are one line. A pinned one keeps its place among the pins.
+    fn gather(&mut self, tabs: &[u32], anchor: u32) {
+        let loose = |b: &Self, id: u32| b.get(id).is_some_and(|t| !t.pinned);
+        let ids: Vec<u32> = tabs.iter().copied().filter(|t| loose(self, *t)).collect();
+        let anchor = if loose(self, anchor) { Some(anchor) } else { ids.first().copied() };
+        let Some(anchor) = anchor else { return };
+        let group = self.get(anchor).and_then(|t| t.group);
+        self.together(&ids, anchor, group);
+    }
+
+    /// `ids` one after the other, right where `anchor` (one of them) is.
+    fn together(&mut self, ids: &[u32], anchor: u32, group: Option<u32>) {
+        let mut taken: Vec<Tab> = ids
+            .iter()
+            .filter_map(|id| self.tabs.iter().find(|t| t.id == *id).cloned())
+            .collect();
+        let to = self
+            .tabs
+            .iter()
+            .take_while(|t| t.id != anchor)
+            .filter(|t| !ids.contains(&t.id))
+            .count();
+        self.tabs.retain(|t| !ids.contains(&t.id));
+        for t in &mut taken {
+            t.group = group;
+        }
+        self.tabs.splice(to..to, taken);
+        self.tidy_groups();
+    }
+
+    /// Moves a whole split in the list.
+    pub fn place_split(&mut self, id: u32, before: Option<u32>, group: Option<u32>) {
+        let Some(split) = self.split_of(id).cloned() else {
+            return self.place(id, before, group);
+        };
+        if before.is_some_and(|b| split.tabs.contains(&b)) {
+            return;
+        }
+        let ids: Vec<u32> = split
+            .tabs
+            .into_iter()
+            .filter(|t| self.get(*t).is_some_and(|t| !t.pinned))
+            .collect();
+        let Some(first) = ids.first().copied() else { return };
+        self.place(first, before, group);
+        let group = self.get(first).and_then(|t| t.group);
+        self.together(&ids, first, group);
+    }
+
+    /// Every page of the split is a tab of its own again.
+    pub fn take_apart(&mut self, id: u32) {
+        self.splits.retain(|s| !s.tabs.contains(&id));
     }
 
     /// Takes a tab out of its split. The others share its room.
@@ -609,6 +667,21 @@ mod tests {
     }
 
     #[test]
+    fn a_split_lies_in_the_group_of_the_page_it_was_made_on() {
+        let mut b = book(5);
+        let g = b.group(2, None).unwrap();
+        b.select(2);
+        assert!(b.split(5, 0));
+        assert_eq!(order(&b), [1, 5, 2, 3, 4]);
+        assert_eq!(b.get(5).unwrap().group, Some(g));
+        // With a pinned page: the pin stays where it is.
+        b.pin(4, true);
+        b.select(4);
+        assert!(b.split(3, 1));
+        assert_eq!(order(&b), [4, 1, 5, 2, 3]);
+    }
+
+    #[test]
     fn up_to_three_pages_side_by_side() {
         let mut b = book(5);
         assert!(b.split(2, 1));
@@ -619,6 +692,12 @@ mod tests {
         // Moving one that is there already.
         assert!(b.split(3, 3));
         assert_eq!(b.shown(), [1, 2, 3]);
+        // They are one line of the list, and move as one.
+        assert_eq!(order(&b), [1, 2, 3, 4, 5]);
+        b.place_split(2, None, None);
+        assert_eq!(order(&b), [4, 5, 1, 2, 3]);
+        b.place_split(3, Some(5), None);
+        assert_eq!(order(&b), [4, 1, 2, 3, 5]);
         // Another tab in front shows alone; coming back shows all three.
         b.select(4);
         assert_eq!(b.shown(), [4]);
@@ -628,6 +707,9 @@ mod tests {
         assert_eq!(b.split_of(1).unwrap().sizes, [0.5, 0.25, 0.25]);
         b.resize(&[1.0, 0.0, 0.0]);
         assert_eq!(b.split_of(1).unwrap().sizes, [0.5, 0.25, 0.25]);
+        let mut whole = b.clone();
+        whole.take_apart(2);
+        assert_eq!((whole.splits.len(), whole.shown()), (0, vec![2]));
         b.unsplit(3);
         assert_eq!(b.split_of(1).unwrap().sizes, [2.0 / 3.0, 1.0 / 3.0]);
         b.close(2);

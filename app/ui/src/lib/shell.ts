@@ -125,6 +125,8 @@ export interface PpWebTab {
   id: number;
   url: string;
   title: string;
+  /** Which of the person's Promptly apps it was opened as. */
+  app?: string | null;
   /** Stays on its own site and is always loaded. */
   pinned: boolean;
   group: number | null;
@@ -170,6 +172,8 @@ export interface PpWebState {
   maximised: boolean;
   /** A page has the whole screen. */
   full: boolean;
+  /** The person's Promptly server, such as `https://home.example`. */
+  server: string | null;
 }
 
 /** In the window's own pixels. */
@@ -197,7 +201,16 @@ export interface PpWebArgs {
   own?: [number, number, number, number][] | null;
   height?: number;
   back?: boolean;
+  mark?: PpMarkEdit;
 }
+
+/** `at` counts before anything is moved, as the browser itself does. */
+export type PpMarkEdit =
+  | { do: "move"; id: string; parent: string; at?: number }
+  | { do: "add"; parent: string; at?: number; title: string; url: string }
+  | { do: "folder"; parent: string; at?: number; title: string; ids?: string[] }
+  | { do: "set"; id: string; title: string; url?: string }
+  | { do: "remove"; id: string };
 
 export interface PpBookmark {
   id: string;
