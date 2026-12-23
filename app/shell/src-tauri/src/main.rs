@@ -27,6 +27,7 @@ mod promptly;
 mod state;
 mod tray;
 mod update;
+mod web;
 mod window;
 mod window_state;
 
@@ -69,6 +70,7 @@ fn main() {
             commands::shell_browser_state,
             commands::shell_browser_show,
             commands::shell_report,
+            commands::shell_web,
             commands::shell_update_state,
             commands::shell_update_look,
             commands::shell_update_install,

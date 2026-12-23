@@ -87,6 +87,14 @@ async function copySecret(text: string) {
   await call({ t: "clipWatch", text });
 }
 
+/** The page in front. In the desktop app every tab is a window of its own to the extension, so
+ *  the app says which address is in front (`?front=`). */
+async function frontTabs(): Promise<chrome.tabs.Tab[]> {
+  const front = __APP_BUILD__ ? new URLSearchParams(location.search).get("front") : null;
+  if (front === null) return ext.tabs.query({ active: true, currentWindow: true });
+  return (await ext.tabs.query({})).filter((t) => t.url === front);
+}
+
 function Popup() {
   const [state, setState] = useState<StateOut | null>(null);
   const reload = useCallback(() => call<StateOut>({ t: "state" }).then(setState), []);
@@ -108,7 +116,7 @@ function SetupView({ connected }: { connected: boolean }) {
   useEffect(() => {
     // A test build can be opened in a tab of its own and aimed at another tab.
     const aimed = __TEST_BUILD__ ? Number(new URLSearchParams(location.search).get("tab")) : 0;
-    (aimed ? ext.tabs.get(aimed).then((t) => [t]) : ext.tabs.query({ active: true, currentWindow: true }))
+    (aimed ? ext.tabs.get(aimed).then((t) => [t]) : frontTabs())
       .then(([t]) => {
         const u = new URL(t?.url ?? "");
         if ((u.protocol === "https:" || u.protocol === "http:") && (u.pathname.startsWith("/passwords") || u.searchParams.get("next")?.startsWith("/passwords"))) setServer(u.origin);
@@ -319,7 +327,7 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
     (async () => {
       // A test build can be opened in a tab of its own and aimed at another tab.
       const aimed = __TEST_BUILD__ ? Number(new URLSearchParams(location.search).get("tab")) : 0;
-      const t = aimed ? await ext.tabs.get(aimed) : (await ext.tabs.query({ active: true, currentWindow: true }))[0];
+      const t = aimed ? await ext.tabs.get(aimed) : (await frontTabs())[0];
       if (__ENGINE__ === "firefox") {
         // Asked before anything clickable is drawn for this tab.
         carefulness = "unknown";

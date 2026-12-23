@@ -175,6 +175,7 @@ fn later(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
 
 /// Shows the Promptly side, or the app's own page.
 pub fn show(app: &AppHandle, on: bool) {
+    crate::web::hide(app);
     let changed = {
         let shell = app.state::<Shell>();
         let mut s = lock(&shell.promptly.settings);
@@ -407,7 +408,19 @@ fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<
     #[cfg(windows)]
     {
         // WebView2's own defaults, with its check of dangerous sites left on.
-        builder = builder.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI");
+        #[allow(unused_mut)]
+        let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI");
+        // To set the test account up. Debug builds only.
+        #[cfg(debug_assertions)]
+        if let Some(port) = std::env::var("PP_PANE_DEBUG_PORT")
+            .ok()
+            .and_then(|p| p.parse::<u16>().ok())
+        {
+            args.push_str(&format!(
+                " --remote-debugging-port={port} --remote-allow-origins=http://127.0.0.1:{port}"
+            ));
+        }
+        builder = builder.additional_browser_args(&args);
     }
     // As small as can be until there is something to see.
     let pane = main.add_child(

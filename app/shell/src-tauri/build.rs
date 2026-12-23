@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "shell_browser_state",
     "shell_browser_show",
     "shell_report",
+    "shell_web",
     "shell_update_state",
     "shell_update_look",
     "shell_update_install",

@@ -27,6 +27,8 @@ pub struct Shell {
     pub picking: AtomicBool,
     /// The app's browser window (see `browser`).
     pub browser: crate::browser::Browser,
+    /// The browser side of the window (see `web`).
+    pub web: crate::web::Web,
     /// The Promptly side of the window (see `promptly`).
     pub promptly: crate::promptly::Promptly,
     /// New versions of the app (see `update`).
@@ -58,6 +60,7 @@ impl Shell {
             stopped: AtomicBool::new(false),
             picking: AtomicBool::new(false),
             browser: Default::default(),
+            web: Default::default(),
             opens: Mutex::new(Limiter::new(8, Duration::from_secs(10))),
             notifications: Mutex::new(Limiter::new(6, Duration::from_secs(30))),
             reports: Mutex::new(Limiter::new(30, Duration::from_secs(60))),

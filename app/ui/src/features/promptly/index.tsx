@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { BrowserSide } from "@/features/browser";
+import { useFollowWeb } from "@/features/browser/store";
 import { DeviceAsk } from "./DeviceAsk";
 import { PromptlyPage } from "./PromptlyPage";
 import { SideSwitch } from "./SideSwitch";
@@ -13,18 +15,24 @@ export { promptly, usePromptlyStore } from "./store";
  */
 export function Sides({ children }: { children: ReactNode }) {
   const state = useFollowPromptly();
+  const web = useFollowWeb();
   const asking = state?.lend?.projects?.asking;
   // The strip comes and goes around the children, which must not start over with it.
   return (
     <div className="flex h-full flex-col">
-      {state ? <SideSwitch state={state} /> : null}
+      {state ? <SideSwitch state={state} browsing={!!web?.showing} /> : null}
       <div className="relative min-h-0 flex-1">
-        <div className="h-full" inert={state?.showing ? true : undefined}>
+        <div className="h-full" inert={state?.showing || web?.showing ? true : undefined}>
           {children}
         </div>
         {state?.showing ? (
           <div className="absolute inset-0 z-40">
             <PromptlyPage state={state} />
+          </div>
+        ) : null}
+        {web?.showing ? (
+          <div className="absolute inset-0 z-40">
+            <BrowserSide state={web} />
           </div>
         ) : null}
       </div>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-web"
+description = "Enables the shell_web command without any pre-configured scope."
+commands.allow = ["shell_web"]
+
+[[permission]]
+identifier = "deny-shell-web"
+description = "Denies the shell_web command without any pre-configured scope."
+commands.deny = ["shell_web"]

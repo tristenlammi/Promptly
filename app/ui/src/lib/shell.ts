@@ -120,7 +120,38 @@ export interface PpUpdate {
   setAuto(on: boolean): Promise<void>;
 }
 
+/** THROWAWAY TEST: one tab of the browser side. */
+export interface PpWebTab {
+  id: number;
+  url: string;
+  title: string;
+  icon: string | null;
+  loading: boolean;
+  back: boolean;
+  forward: boolean;
+}
+
+export interface PpWebState {
+  showing: boolean;
+  /** The Passwords panel is open beside the page. */
+  panel: boolean;
+  tabs: PpWebTab[];
+  active: number | null;
+  /** The Passwords extension is loaded. */
+  extension: boolean;
+  note: string | null;
+}
+
+export interface PpBookmark {
+  id: string;
+  title: string;
+  url?: string;
+  children?: PpBookmark[];
+}
+
 export interface PpShell {
+  /** The browser side (see `web.rs`). */
+  web?(op: string, args?: { id?: number; text?: string; insets?: { top: number; right: number; bottom: number; left: number } }): Promise<unknown>;
   /** The system's folder dialog. The chosen folder's absolute path, or `null` when cancelled.
    *  Rejects if a folder dialog is already open. */
   pickFolder(): Promise<string | null>;
@@ -164,6 +195,8 @@ declare global {
   interface WindowEventMap {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;
     "pp-shell:update": CustomEvent<PpUpdateState>;
+    "pp-shell:web": CustomEvent<PpWebState>;
+    "pp-shell:web-key": CustomEvent<string>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;
   }
 }

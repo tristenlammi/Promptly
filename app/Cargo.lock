@@ -3763,6 +3763,7 @@ dependencies = [
  "url",
  "webkit2gtk",
  "webview2-com",
+ "windows",
  "windows-core",
  "winreg 0.56.0",
 ]

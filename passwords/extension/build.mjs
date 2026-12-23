@@ -17,6 +17,9 @@ const esbuild = await import(pathToFileURL(require.resolve("esbuild")).href);
 
 const target = process.argv[2] ?? "all";
 const TEST = process.argv.includes("--test");
+/** For the desktop app's own browser: everything is granted from the start, since the app's web
+ *  view has no prompt to grant it with. Never published. */
+const APP = process.argv.includes("--app");
 const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
 /** Where a signed Firefox release looks for updates: the list sign-firefox.mjs keeps, on main. */
 const FIREFOX_UPDATE_URL = "https://raw.githubusercontent.com/tristenlammi/Promptly/main/passwords/extension/updates.json";
@@ -47,6 +50,12 @@ function manifest(engine) {
   if (TEST && engine === "chrome") {
     base.permissions = [...base.permissions, "clipboardRead", "bookmarks", "tabs", "history", "notifications", "readingList"];
     delete base.optional_permissions;
+  }
+  if (APP) {
+    base.host_permissions = ["https://*/*", "http://*/*"];
+    base.permissions = [...base.permissions, "clipboardRead", "bookmarks", "tabs", "history", "notifications"];
+    delete base.optional_permissions;
+    delete base.optional_host_permissions;
   }
   if (engine === "chrome") {
     return {
@@ -92,7 +101,7 @@ module.exports = { ...(base.default ?? base), content: [${JSON.stringify(path.jo
 }
 
 async function buildEngine(engine) {
-  const dist = path.join(here, "dist", TEST ? `${engine}-test` : engine);
+  const dist = path.join(here, "dist", TEST ? `${engine}-test` : APP ? `${engine}-app` : engine);
   fs.rmSync(dist, { recursive: true, force: true });
   fs.mkdirSync(path.join(dist, "icons"), { recursive: true });
 
@@ -101,7 +110,7 @@ async function buildEngine(engine) {
     target: "es2022",
     logLevel: "warning",
     nodePaths: [path.join(frontend, "node_modules")],
-    define: { __ENGINE__: JSON.stringify(engine), __TEST_BUILD__: JSON.stringify(TEST) },
+    define: { __ENGINE__: JSON.stringify(engine), __TEST_BUILD__: JSON.stringify(TEST), __APP_BUILD__: JSON.stringify(APP) },
     legalComments: "none",
     // --minify on a test build: to time a popup the same size as a release's.
     minify: !TEST || process.argv.includes("--minify"),

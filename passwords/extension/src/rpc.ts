@@ -1,6 +1,18 @@
 // Messages between the extension's parts. Secrets only ever travel from the background
 // to a content script at fill time, and to trusted extension pages when asked.
+declare global {
+  const __APP_BUILD__: boolean;
+}
+
 export const ext: typeof chrome = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome;
+
+// In the desktop app a tab the extension opens itself would be a bare window. Opened by a page of
+// ours, it becomes one of the app's tabs.
+if (__APP_BUILD__ && typeof window !== "undefined" && location.protocol === "chrome-extension:") {
+  ext.tabs.create = (async (p: chrome.tabs.CreateProperties) => void window.open(p.url)) as unknown as typeof ext.tabs.create;
+  // The panel is hidden, not ended: closed for real, its web view would be gone. The app sees the title.
+  if (location.pathname === "/popup.html") window.close = () => void (document.title = "promptly:close");
+}
 
 /** `menuKinds`: the kind of the form the open menu's box is in, so the menu offers what fits that box and not everything on the page. */
 export type PageReport = { url: string; origin: string; kinds: string[]; menuKinds?: string[]; roles: string[]; fieldCount: number; covered?: boolean; top: boolean };

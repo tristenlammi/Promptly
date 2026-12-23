@@ -1,5 +1,6 @@
-import { House, RotateCw } from "lucide-react";
+import { Globe, House, RotateCw } from "lucide-react";
 import { badgeCount } from "@/app/desktop";
+import { web } from "@/features/browser/store";
 import { Logo, PromptlyLogo } from "@/components/Logo";
 import { Button, SegmentedControl } from "@/components/ui";
 import { plural } from "@/lib/format";
@@ -7,7 +8,7 @@ import type { PpPromptlyState } from "@/lib/shell";
 import { useThreadsStore } from "@/stores/threads";
 import { promptly } from "./store";
 
-type Side = "promptly" | "projects";
+type Side = "promptly" | "projects" | "browser";
 
 /**
  * The strip at the very top of the desktop app: the switch between Promptly and Projects. It is
@@ -15,9 +16,9 @@ type Side = "promptly" | "projects";
  * (`STRIP` in `promptly/layout.rs`). Nothing here may open downwards (a menu, a tooltip): that
  * page would cover it.
  */
-export function SideSwitch({ state }: { state: PpPromptlyState }) {
+export function SideSwitch({ state, browsing = false }: { state: PpPromptlyState; browsing?: boolean }) {
   const waiting = useThreadsStore((s) => badgeCount(Object.values(s.byId)));
-  const side: Side = state.showing ? "promptly" : "projects";
+  const side: Side = browsing ? "browser" : state.showing ? "promptly" : "projects";
   const ready = state.showing && state.status === "ready";
   const asking = state.showing ? state.lend?.projects?.asking : null;
   return (
@@ -35,16 +36,17 @@ export function SideSwitch({ state }: { state: PpPromptlyState }) {
         ) : null}
       </div>
       <SegmentedControl<Side>
-        aria-label="Promptly or Projects"
+        aria-label="Promptly, Projects or Browser"
         value={side}
-        onChange={(to) => void promptly()?.show(to === "promptly")}
+        onChange={(to) => void (to === "browser" ? web("show") : promptly()?.show(to === "promptly"))}
         segments={[
           {
             value: "promptly",
             label: <Name text="Promptly" count={state.showing ? 0 : state.unread} what="unread" />,
             icon: <PromptlyLogo />,
           },
-          { value: "projects", label: <Name text="Projects" count={state.showing ? waiting : 0} what="waiting for you" />, icon: <Logo /> },
+          { value: "projects", label: <Name text="Projects" count={state.showing || browsing ? waiting : 0} what="waiting for you" />, icon: <Logo /> },
+          { value: "browser", label: "Browser", icon: <Globe /> },
         ]}
       />
       <div className="flex justify-end gap-0.5">

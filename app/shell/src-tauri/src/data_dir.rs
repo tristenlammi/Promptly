@@ -28,7 +28,7 @@ fn pick(var: impl Fn(&str) -> Option<PathBuf>) -> Result<PathBuf, String> {
     } else {
         var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local").join("share")))
     };
-    base.map(|b| b.join("PromptlyProjects"))
+    base.map(|b| b.join("PromptlyBrowserTest"))
         .ok_or_else(|| "There is no folder for the app's data on this computer.".to_owned())
 }
 
@@ -56,7 +56,7 @@ mod tests {
         })
         .unwrap();
         assert!(got.starts_with(&base));
-        assert!(got.ends_with("PromptlyProjects"));
+        assert!(got.ends_with("PromptlyBrowserTest"));
         assert!(pick(|_| None).is_err());
     }
 

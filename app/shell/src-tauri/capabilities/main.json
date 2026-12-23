@@ -21,6 +21,7 @@
     "allow-shell-browser-state",
     "allow-shell-browser-show",
     "allow-shell-report",
+    "allow-shell-web",
     "allow-shell-update-state",
     "allow-shell-update-look",
     "allow-shell-update-install",

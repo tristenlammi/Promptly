@@ -33,7 +33,7 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
 
     #[allow(unused_mut)]
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-        .title("Promptly Projects")
+        .title("Promptly (browser test)")
         .inner_size(
             window_state::DEFAULT_WIDTH as f64,
             window_state::DEFAULT_HEIGHT as f64,
@@ -86,6 +86,7 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
             remember(&events_app);
             crate::promptly::arrange(&events_app);
+            crate::web::arrange(&events_app);
         }
         // Closing the window quits the app, unless there is a Promptly server whose messages
         // or a repeat job it stays for (see `promptly::close_to_tray`).

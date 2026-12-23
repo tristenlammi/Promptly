@@ -76,6 +76,10 @@ const TEMPLATE: &str = r#"(function () {
     getOpenAtLogin: function () { return call("shell_get_open_at_login"); },
     quit: function () { return call("shell_quit"); },
     report: function (what) { return call("shell_report", { what: String(what).slice(0, 4000) }); },
+    web: function (op, args) {
+      var a = args || {};
+      return call("shell_web", { op: String(op), id: a.id == null ? null : a.id, text: a.text == null ? null : String(a.text), insets: a.insets || null });
+    },
     update: Object.freeze({
       state: function () { return call("shell_update_state"); },
       look: function () { return call("shell_update_look"); },

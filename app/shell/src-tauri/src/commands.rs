@@ -257,6 +257,18 @@ pub fn shell_report(app: AppHandle, what: String) {
     }
 }
 
+/// The browser side: one call for all of it while this is a test (see `web::run`).
+#[tauri::command]
+pub async fn shell_web(
+    app: AppHandle,
+    op: String,
+    id: Option<u32>,
+    text: Option<String>,
+    insets: Option<crate::web::Insets>,
+) -> Result<serde_json::Value, String> {
+    crate::web::run(&app, &op, id, text, insets).await
+}
+
 /// Where new versions of the app stand.
 #[tauri::command]
 pub fn shell_update_state(app: AppHandle) -> update::State {

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Promptly Projects",
-  "identifier": "org.promptly.projects",
-  "mainBinaryName": "promptly-projects",
+  "productName": "Promptly Browser Test",
+  "identifier": "org.promptly.browsertest",
+  "mainBinaryName": "promptly-browser-test",
   "build": {
     "frontendDist": "../../ui/dist",
     "devUrl": "http://localhost:5173",
