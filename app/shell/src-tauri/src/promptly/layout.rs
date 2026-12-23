@@ -6,6 +6,18 @@ use tauri::{AppHandle, Webview, Window};
 /// The strip with the switch, in the page's pixels (`SideSwitch.tsx` draws it as high).
 pub const STRIP: f64 = 40.0;
 
+/// Its height now, in tenths: it is as high as the browser side's top row, so that the switch
+/// stays where it is when the side is changed.
+static HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(400);
+
+pub fn set_strip(height: f64) {
+    HEIGHT.store((height * 10.0) as u32, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn strip() -> f64 {
+    f64::from(HEIGHT.load(std::sync::atomic::Ordering::Relaxed)) / 10.0
+}
+
 /// Lays the server's page over the app's, or puts it out of sight.
 #[cfg(not(target_os = "linux"))]
 pub fn place(window: &Window, pane: &Webview, shown: bool) {
@@ -17,7 +29,7 @@ pub fn place(window: &Window, pane: &Webview, shown: bool) {
     let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
         return;
     };
-    let strip = (STRIP * scale).round() as u32;
+    let strip = (strip() * scale).round() as u32;
     let _ = pane.set_bounds(Rect {
         position: PhysicalPosition::new(0, strip as i32).into(),
         size: PhysicalSize::new(size.width.max(1), size.height.saturating_sub(strip).max(1)).into(),
@@ -41,7 +53,7 @@ pub fn place(_window: &Window, pane: &Webview, shown: bool) {
                 continue;
             }
             holder.set_child_packing(&other, !shown, true, 0, gtk::PackType::Start);
-            other.set_size_request(-1, if shown { STRIP as i32 } else { -1 });
+            other.set_size_request(-1, if shown { strip() as i32 } else { -1 });
         }
         holder.set_child_packing(&view, true, true, 0, gtk::PackType::Start);
         view.set_visible(shown);

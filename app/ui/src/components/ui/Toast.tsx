@@ -66,6 +66,7 @@ function ToastView({ t }: { t: ToastEntry }) {
   return (
     <div
       role={t.kind === "error" ? "alert" : "status"}
+      data-toast
       className={cn(
         "pointer-events-auto flex w-[340px] max-w-[calc(100vw-24px)] items-start gap-2.5 rounded-lg border border-border",
         "bg-overlay px-3 py-2.5 shadow-lg animate-slide-up [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",

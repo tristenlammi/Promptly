@@ -262,11 +262,9 @@ pub fn shell_report(app: AppHandle, what: String) {
 pub async fn shell_web(
     app: AppHandle,
     op: String,
-    id: Option<u32>,
-    text: Option<String>,
-    insets: Option<crate::web::Insets>,
+    args: Option<crate::web::Args>,
 ) -> Result<serde_json::Value, String> {
-    crate::web::run(&app, &op, id, text, insets).await
+    crate::web::run(&app, &op, args.unwrap_or_default()).await
 }
 
 /// Where new versions of the app stand.

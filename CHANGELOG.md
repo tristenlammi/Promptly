@@ -21,6 +21,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+
+- Desktop app: a Browser side beside Promptly and Projects. Three layouts, tabs on either side, pinned tabs that stay on their site, groups, up to three pages side by side by dragging a tab onto the page, and tabs that sleep to save memory.
+
 ## [0.62.0] - 2026-12-23
 
 ### Added

@@ -1,62 +1,105 @@
 import { Globe, House, RotateCw } from "lucide-react";
+import { useEffect } from "react";
 import { badgeCount } from "@/app/desktop";
-import { web } from "@/features/browser/store";
+import { BrowserTools } from "@/features/browser";
+import { useWebStore, web } from "@/features/browser/store";
+import { handle, WindowButtons } from "@/features/browser/TopBar";
 import { Logo, PromptlyLogo } from "@/components/Logo";
-import { Button, SegmentedControl } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
-import type { PpPromptlyState } from "@/lib/shell";
+import type { PpPromptlyState, PpWebState } from "@/lib/shell";
 import { useThreadsStore } from "@/stores/threads";
 import { promptly } from "./store";
+import "@/features/browser/browser.css";
 
 type Side = "promptly" | "projects" | "browser";
 
 /**
- * The strip at the very top of the desktop app: the switch between Promptly and Projects. It is
- * exactly 40 pixels high, because the shell lays the Promptly server's page right below it
- * (`STRIP` in `promptly/layout.rs`). Nothing here may open downwards (a menu, a tooltip): that
- * page would cover it.
+ * The top row of the desktop app, which is also the window's title bar: the switch between
+ * Promptly, Projects and the Browser. Over Promptly the shell lays the server's page right below
+ * it, and so has to know how high it is (`promptly/layout.rs`); nothing here may open downwards
+ * there. In the browser's one-row layout the address and its buttons stand here too, and the
+ * switch keeps its place on every side.
  */
-export function SideSwitch({ state, browsing = false }: { state: PpPromptlyState; browsing?: boolean }) {
+export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser: PpWebState | null }) {
   const waiting = useThreadsStore((s) => badgeCount(Object.values(s.byId)));
+  const layout = useWebStore((s) => s.look.layout);
+  const browsing = !!browser?.showing;
   const side: Side = browsing ? "browser" : state.showing ? "promptly" : "projects";
   const ready = state.showing && state.status === "ready";
   const asking = state.showing ? state.lend?.projects?.asking : null;
+  const row = !!browser && layout === "row";
+  const height = row ? 46 : 40;
+  useEffect(() => void web("strip", { height }), [height]);
+
+  const to = (value: Side) => void (value === "browser" ? web("show") : promptly()?.show(value === "promptly"));
+  const sides: { value: Side; label: React.ReactNode; icon: React.ReactNode }[] = [
+    { value: "promptly", label: <Name text="Promptly" count={side === "promptly" ? 0 : state.unread} what="unread" />, icon: <PromptlyLogo className="size-4" /> },
+    { value: "projects", label: <Name text="Projects" count={side === "projects" ? 0 : waiting} what="waiting for you" />, icon: <Logo className="size-4" /> },
+  ];
+  if (browser) sides.push({ value: "browser", label: "Browser", icon: <Globe className="i" /> });
+  const pick = (
+    <div role="radiogroup" aria-label="Which side of the app" className="switch">
+      {sides.map((s) => (
+        <button key={s.value} type="button" role="radio" aria-checked={side === s.value} className={cn(side === s.value && "on")} onClick={() => to(s.value)}>
+          {s.icon}
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+  const says = (
+    <div className="min-w-0 truncate px-2 text-xs text-fg-subtle" role="status">
+      {asking ? (
+        <span className="flex items-center gap-2 text-fg">
+          <span className="min-w-0 truncate">{asking.name} asks to open your projects</span>
+          <Button size="sm" variant="primary" onClick={() => void promptly()?.show(false)}>
+            See
+          </Button>
+        </span>
+      ) : ready && state.signing_in_at ? (
+        `Signing in at ${state.signing_in_at}`
+      ) : null}
+    </div>
+  );
+  const tools = ready ? (
+    <>
+      <Button variant="ghost" size="sm" title="Go to Promptly's start page" aria-label="Go to Promptly's start page" icon={<House />} onClick={() => void promptly()?.home()} />
+      <Button variant="ghost" size="sm" title="Load the page again" aria-label="Load the page again" icon={<RotateCw />} onClick={() => void promptly()?.reload()} />
+    </>
+  ) : null;
+  const ctl = browser ? <WindowButtons maximised={browser.maximised} /> : null;
   return (
-    <header className="grid h-[40px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-sidebar px-2">
-      <div className="min-w-0 truncate pl-1 text-xs text-fg-subtle" role="status">
-        {asking ? (
-          <span className="flex items-center gap-2 text-fg">
-            <span className="min-w-0 truncate">{asking.name} asks to open your projects</span>
-            <Button size="sm" variant="primary" onClick={() => void promptly()?.show(false)}>
-              See
-            </Button>
+    <header className={cn("strip", row && "row", !browsing && "line")} style={{ height }} data-handle {...handle}>
+      {row ? (
+        <>
+          {pick}
+          <span className="gap" data-handle />
+          {browsing && browser ? (
+            <BrowserTools state={browser} />
+          ) : (
+            <>
+              <span className="half" data-handle>
+                {says}
+              </span>
+              {tools}
+            </>
+          )}
+          {ctl}
+        </>
+      ) : (
+        <>
+          <span className="half" data-handle>
+            {says}
           </span>
-        ) : ready && state.signing_in_at ? (
-          `Signing in at ${state.signing_in_at}`
-        ) : null}
-      </div>
-      <SegmentedControl<Side>
-        aria-label="Promptly, Projects or Browser"
-        value={side}
-        onChange={(to) => void (to === "browser" ? web("show") : promptly()?.show(to === "promptly"))}
-        segments={[
-          {
-            value: "promptly",
-            label: <Name text="Promptly" count={state.showing ? 0 : state.unread} what="unread" />,
-            icon: <PromptlyLogo />,
-          },
-          { value: "projects", label: <Name text="Projects" count={state.showing || browsing ? waiting : 0} what="waiting for you" />, icon: <Logo /> },
-          { value: "browser", label: "Browser", icon: <Globe /> },
-        ]}
-      />
-      <div className="flex justify-end gap-0.5">
-        {ready ? (
-          <>
-            <Button variant="ghost" size="sm" title="Go to Promptly's start page" aria-label="Go to Promptly's start page" icon={<House />} onClick={() => void promptly()?.home()} />
-            <Button variant="ghost" size="sm" title="Load the page again" aria-label="Load the page again" icon={<RotateCw />} onClick={() => void promptly()?.reload()} />
-          </>
-        ) : null}
-      </div>
+          {pick}
+          <span className="half end" data-handle>
+            {tools}
+            {ctl}
+          </span>
+        </>
+      )}
     </header>
   );
 }

@@ -120,26 +120,83 @@ export interface PpUpdate {
   setAuto(on: boolean): Promise<void>;
 }
 
-/** THROWAWAY TEST: one tab of the browser side. */
+/** One tab of the browser side (`web/tabs.rs`). */
 export interface PpWebTab {
   id: number;
   url: string;
   title: string;
-  icon: string | null;
+  /** Stays on its own site and is always loaded. */
+  pinned: boolean;
+  group: number | null;
   loading: boolean;
   back: boolean;
   forward: boolean;
+  /** It is playing something. */
+  sound: boolean;
+  muted: boolean;
+  /** Out of memory: its page is loaded when it is looked at. */
+  asleep: boolean;
+}
+
+export interface PpWebGroup {
+  id: number;
+  name: string;
+  /** One of the app's tile colours, 1 to 6. */
+  colour: number;
+  open: boolean;
+}
+
+export interface PpDownload {
+  id: number;
+  name: string;
+  /** `null` while it is coming in. */
+  done: boolean | null;
 }
 
 export interface PpWebState {
   showing: boolean;
-  /** The Passwords panel is open beside the page. */
-  panel: boolean;
+  /** Passwords is open: what it has for this site, or the whole vault. */
+  panel: "site" | "vault" | null;
   tabs: PpWebTab[];
+  groups: PpWebGroup[];
+  /** Pages side by side, from left to right, and each one's share of the width. */
+  splits: { tabs: number[]; sizes: number[] }[];
   active: number | null;
-  /** The Passwords extension is loaded. */
+  /** How many closed tabs can be brought back. */
+  closed: number;
+  /** Passwords is loaded. */
   extension: boolean;
-  note: string | null;
+  downloads: PpDownload[];
+  maximised: boolean;
+  /** A page has the whole screen. */
+  full: boolean;
+}
+
+/** In the window's own pixels. */
+export interface PpPane {
+  /** A tab's number, or 0 for Passwords. */
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** What goes with a question to the browser side. Which of it depends on the question. */
+export interface PpWebArgs {
+  id?: number;
+  text?: string;
+  on?: boolean;
+  before?: number | null;
+  group?: number | null;
+  at?: number;
+  colour?: number;
+  sizes?: number[];
+  panes?: PpPane[];
+  /** Left, top, right and bottom of each part the app's page keeps. `null`: all of it. */
+  own?: [number, number, number, number][] | null;
+  height?: number;
+  back?: boolean;
 }
 
 export interface PpBookmark {
@@ -150,8 +207,8 @@ export interface PpBookmark {
 }
 
 export interface PpShell {
-  /** The browser side (see `web.rs`). */
-  web?(op: string, args?: { id?: number; text?: string; insets?: { top: number; right: number; bottom: number; left: number } }): Promise<unknown>;
+  /** The browser side (see `web/mod.rs`). */
+  web?(op: string, args?: PpWebArgs): Promise<unknown>;
   /** The system's folder dialog. The chosen folder's absolute path, or `null` when cancelled.
    *  Rejects if a folder dialog is already open. */
   pickFolder(): Promise<string | null>;
@@ -197,6 +254,7 @@ declare global {
     "pp-shell:update": CustomEvent<PpUpdateState>;
     "pp-shell:web": CustomEvent<PpWebState>;
     "pp-shell:web-key": CustomEvent<string>;
+    "pp-shell:web-icon": CustomEvent<{ host: string; icon: string }>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;
   }
 }

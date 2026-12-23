@@ -42,7 +42,8 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
             window_state::MIN_WIDTH as f64,
             window_state::MIN_HEIGHT as f64,
         )
-        .decorations(true)
+        .decorations(false)
+        .shadow(true)
         .visible(false)
         .data_directory(shell.webview_dir())
         .initialization_script(init_script::script(engine_url, &shell.own_origins))
@@ -76,6 +77,10 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
     }
     let window = builder.build()?;
 
+    // Without the system's frame the top edge is a strip the framework lays over the page. It
+    // does so by itself only in a window with one web view, and otherwise when asked again.
+    #[cfg(windows)]
+    let _ = window.set_resizable(true);
     restore(&window, *lock(&shell.window));
     let _ = window.show();
     let _ = window.set_focus();
@@ -86,13 +91,14 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
             remember(&events_app);
             crate::promptly::arrange(&events_app);
-            crate::web::arrange(&events_app);
+            crate::web::resized(&events_app);
         }
         // Closing the window quits the app, unless there is a Promptly server whose messages
         // or a repeat job it stays for (see `promptly::close_to_tray`).
         WindowEvent::CloseRequested { api, .. } => {
             remember(&events_app);
             save(&events_app);
+            crate::web::flush(&events_app);
             if crate::promptly::close_to_tray(&events_app) {
                 api.prevent_close();
                 return;

@@ -1,20 +1,98 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { getShell, shellError, type PpWebState } from "@/lib/shell";
+import { getShell, shellError, type PpBookmark, type PpWebArgs, type PpWebState, type PpWebTab } from "@/lib/shell";
 import { toast } from "@/components/ui";
 
-/** THROWAWAY TEST: the browser side of the desktop app. What the shell last said of it. */
-export const useWebStore = create<{ state: PpWebState | null }>(() => ({ state: null }));
+export type Layout = "row" | "rows" | "side";
 
-export async function web(op: string, args?: Parameters<NonNullable<ReturnType<typeof getShell>>["web"] & {}>[1]) {
+/** How this computer's browser looks. Kept here, not on the account: a laptop may differ. */
+export interface Look {
+  layout: Layout;
+  side: "left" | "right";
+  marks: boolean;
+  /** The tabs are icons only. */
+  rail: boolean;
+}
+
+const KEY = "pp.browser.look";
+const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false };
+
+function readLook(): Look {
+  try {
+    const had = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Look>;
+    return {
+      layout: had.layout === "rows" || had.layout === "side" ? had.layout : "row",
+      side: had.side === "left" ? "left" : "right",
+      marks: had.marks !== false,
+      rail: had.rail === true,
+    };
+  } catch {
+    return PLAIN;
+  }
+}
+
+interface Store {
+  state: PpWebState | null;
+  look: Look;
+  /** Each site's icon, by host. */
+  icons: Record<string, string>;
+  marks: PpBookmark[];
+  /** The screen to choose a layout is open. */
+  choosing: boolean;
+  /** Counts up when the address box is asked for. */
+  asked: number;
+}
+
+export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0 }));
+
+export function setLook(look: Partial<Look>) {
+  useWebStore.setState((s) => {
+    const next = { ...s.look, ...look };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next));
+    } catch {
+      // It holds until the app is closed.
+    }
+    return { look: next };
+  });
+}
+
+/** Asks the shell. What it refuses is said in a toast. */
+export async function web(op: string, args?: PpWebArgs): Promise<unknown> {
   try {
     return await getShell()?.web?.(op, args);
   } catch (e) {
     // Asked again every few seconds.
-    if (op === "bookmarks") return undefined;
-    toast.error(shellError(e));
+    if (op !== "bookmarks") toast.error(shellError(e));
     return undefined;
   }
+}
+
+export const hostOf = (url: string | undefined): string => {
+  try {
+    return url ? new URL(url).hostname : "";
+  } catch {
+    return "";
+  }
+};
+
+export async function loadMarks() {
+  const roots = await web("bookmarks");
+  if (Array.isArray(roots)) useWebStore.setState({ marks: roots as PpBookmark[] });
+}
+
+export async function star() {
+  await web("bookmark");
+  await loadMarks();
+}
+
+export const flat = (list: PpBookmark[]): PpBookmark[] => list.flatMap((b) => [b, ...flat(b.children ?? [])]);
+
+/** The tabs whose pages are to be seen, from left to right, and their shares. */
+export function shown(s: Pick<PpWebState, "tabs" | "splits" | "active">): { tabs: PpWebTab[]; sizes: number[] } {
+  const split = s.splits.find((x) => s.active !== null && x.tabs.includes(s.active));
+  const tabs = (split?.tabs ?? [s.active]).map((id) => s.tabs.find((t) => t.id === id)).filter((t) => t !== undefined);
+  return { tabs, sizes: split && split.sizes.length === tabs.length ? split.sizes : tabs.map(() => 1 / Math.max(1, tabs.length)) };
 }
 
 /** Keeps the store with what the shell says. Mounted once. */
@@ -22,9 +100,14 @@ export function useFollowWeb(): PpWebState | null {
   useEffect(() => {
     if (!getShell()?.web) return;
     const on = (e: WindowEventMap["pp-shell:web"]) => useWebStore.setState({ state: e.detail });
+    const icon = (e: WindowEventMap["pp-shell:web-icon"]) => useWebStore.setState((s) => ({ icons: { ...s.icons, [e.detail.host]: e.detail.icon } }));
     window.addEventListener("pp-shell:web", on);
+    window.addEventListener("pp-shell:web-icon", icon);
     void web("state").then((s) => s && useWebStore.setState((had) => (had.state ? had : { state: s as PpWebState })));
-    return () => window.removeEventListener("pp-shell:web", on);
+    return () => {
+      window.removeEventListener("pp-shell:web", on);
+      window.removeEventListener("pp-shell:web-icon", icon);
+    };
   }, []);
   return useWebStore((s) => s.state);
 }

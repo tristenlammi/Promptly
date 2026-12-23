@@ -1,0 +1,554 @@
+//! The web views of the tabs: how one is made, what it may do, and what is followed in it.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use base64::Engine as _;
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, WebviewWindowBuilder,
+};
+use url::Url;
+
+use super::tabs::{self, Life};
+use super::{arrange, change, close_tab, dir, key, label, open_tab, select, tell, with, Download};
+use crate::state::{lock, Shell};
+use crate::{browser, window};
+
+/// Pages every tab gets the same browser arguments as: one profile has one browser process.
+const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
+
+/// What every web view of the browser has in common. They must agree on it: they share one
+/// profile, and so one browser process.
+pub fn profile(
+    app: &AppHandle,
+    builder: WebviewBuilder<tauri::Wry>,
+) -> WebviewBuilder<tauri::Wry> {
+    builder
+        .data_directory(dir(app).join("profile"))
+        .browser_extensions_enabled(true)
+        .general_autofill_enabled(false)
+        .additional_browser_args(&args())
+}
+
+fn args() -> String {
+    #[allow(unused_mut)]
+    let mut args = String::from(ARGS);
+    #[cfg(debug_assertions)]
+    if let Some(port) = std::env::var("PP_WEB_DEBUG_PORT")
+        .ok()
+        .and_then(|p| p.trim().parse::<u16>().ok())
+    {
+        args.push_str(&format!(
+            " --remote-debugging-port={port} --remote-allow-origins=http://127.0.0.1:{port}"
+        ));
+    }
+    args
+}
+
+fn may_visit(app: &AppHandle, url: &Url) -> bool {
+    url.scheme() == "chrome-extension"
+        || url.scheme() == "blob"
+        || browser::may_visit(url, &app.state::<Shell>().own_origins)
+}
+
+/// Makes a tab's web view, out of sight.
+pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
+    let main = window::main(app).ok_or(tauri::Error::WindowNotFound)?;
+    let (nav, new) = (app.clone(), app.clone());
+    let mut builder = profile(
+        app,
+        WebviewBuilder::new(label(id), WebviewUrl::External(url)),
+    )
+    .on_navigation(move |to| may_visit(&nav, to))
+    .on_new_window(move |url, features| new_window(&new, url, features))
+    .on_document_title_changed(move |v, title| {
+        change(v.app_handle(), id, |t| {
+            t.title = crate::checks::clamp_text(&title, 200)
+        });
+    })
+    .on_page_load(move |v, p| {
+        let started = matches!(p.event(), PageLoadEvent::Started);
+        change(v.app_handle(), id, |t| {
+            t.loading = started;
+            if started {
+                t.calling = false;
+            }
+        });
+    })
+    .on_download(|v, event| {
+        downloaded(v.app_handle(), event);
+        true
+    });
+    if scroll > 0.0 {
+        // Back to where it was read to, once the page is long enough for that.
+        builder = builder.initialization_script(format!(
+            "if (window === top && performance.getEntriesByType('navigation')[0]?.type === 'navigate' && !window.__ppScrolled) {{ Object.defineProperty(window, '__ppScrolled', {{ value: true }}); addEventListener('load', () => {{ if (!scrollY && !location.hash) scrollTo(0, {scroll}); }}, {{ once: true }}); }}"
+        ));
+    }
+    let view = main.add_child(
+        builder,
+        LogicalPosition::new(0.0, 0.0),
+        LogicalSize::new(1.0, 1.0),
+    )?;
+    let _ = view.hide();
+    watch(app, &view, id);
+    Ok(())
+}
+
+fn downloaded(app: &AppHandle, event: DownloadEvent<'_>) {
+    let name = |p: &std::path::Path| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "A file".into())
+    };
+    with(app, |i| match event {
+        DownloadEvent::Requested { url, destination } => {
+            i.next_download += 1;
+            i.downloads.insert(
+                0,
+                Download {
+                    id: i.next_download,
+                    name: name(destination),
+                    path: destination.clone(),
+                    url: url.to_string(),
+                    done: None,
+                },
+            );
+            i.downloads.truncate(50);
+        }
+        DownloadEvent::Finished { url, path, success } => {
+            let url = url.to_string();
+            if let Some(d) = i
+                .downloads
+                .iter_mut()
+                .find(|d| d.url == url && d.done.is_none())
+            {
+                d.done = Some(success);
+                if let Some(path) = path {
+                    d.name = name(&path);
+                    d.path = path;
+                }
+            }
+        }
+        _ => {}
+    });
+    tell(app);
+}
+
+/// A page wants a window. A small one (a sign-in, a payment) is a window of its own that still
+/// knows the page it came from; anything else is a new tab.
+pub fn new_window(
+    app: &AppHandle,
+    url: Url,
+    features: tauri::webview::NewWindowFeatures,
+) -> NewWindowResponse<tauri::Wry> {
+    if !may_visit(app, &url) {
+        return NewWindowResponse::Deny;
+    }
+    // The extension's own prompt asks for a small window too, but its size does not come through.
+    let prompt = url.scheme() == "chrome-extension" && url.path() == "/passkey.html";
+    if features.size().is_none() && !prompt {
+        let (app, front) = (app.clone(), !in_the_back());
+        tauri::async_runtime::spawn(async move {
+            let _ = open_tab(&app, Some(url), front).await;
+        });
+        return NewWindowResponse::Deny;
+    }
+    let name = format!(
+        "web-popup-{}",
+        with(app, |i| {
+            i.popups += 1;
+            i.popups
+        })
+    );
+    let blank = match "about:blank".parse() {
+        Ok(b) => b,
+        Err(_) => return NewWindowResponse::Deny,
+    };
+    let mut builder = WebviewWindowBuilder::new(app, &name, WebviewUrl::External(blank))
+        .window_features(features);
+    if prompt {
+        builder = builder.inner_size(420.0, 440.0).center().focused(true);
+    }
+    let made = builder
+        .browser_extensions_enabled(true)
+        .general_autofill_enabled(false)
+        .title(url.host_str().unwrap_or("Promptly").to_owned())
+        .on_document_title_changed(|w, title| {
+            let host = w.url().ok().and_then(|u| u.host_str().map(str::to_owned));
+            let _ = w.set_title(&format!(
+                "{}: {}",
+                host.filter(|_| w.url().is_ok_and(|u| u.scheme() != "chrome-extension"))
+                    .unwrap_or_else(|| "Promptly".into()),
+                crate::checks::clamp_text(&title, 80)
+            ));
+        })
+        .build();
+    match made {
+        Ok(window) => NewWindowResponse::Create { window },
+        Err(e) => {
+            tracing::warn!("a pop-up could not be opened: {e}");
+            NewWindowResponse::Deny
+        }
+    }
+}
+
+/// Was the link opened with Ctrl or the middle button? Then the tab opens behind this one.
+fn in_the_back() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_LBUTTON, VK_MBUTTON, VK_SHIFT,
+    };
+    // SAFETY: reads the state of keys. The lowest bit: pressed since it was last asked.
+    let (ctrl, shift, middle, left) = unsafe {
+        (
+            GetAsyncKeyState(VK_CONTROL.0 as i32),
+            GetAsyncKeyState(VK_SHIFT.0 as i32),
+            GetAsyncKeyState(VK_MBUTTON.0 as i32),
+            GetAsyncKeyState(VK_LBUTTON.0 as i32),
+        )
+    };
+    shift >= 0 && (ctrl < 0 || (middle & 1 == 1 && left & 1 == 0))
+}
+
+/// Asks the web view's own debugging interface, from inside the app (no port is open).
+pub async fn cdp(
+    view: &Webview,
+    method: &'static str,
+    params: serde_json::Value,
+) -> Option<serde_json::Value> {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows_core::HSTRING;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
+    view.with_webview(move |v| {
+        let tx = Mutex::new(Some(tx));
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+            move |status, answer: String| {
+                if let Some(tx) = lock(&tx).take() {
+                    let _ = tx.send(status.is_ok().then_some(answer));
+                }
+                Ok(())
+            },
+        ));
+        // SAFETY: as in `watch`.
+        unsafe {
+            if let Ok(core) = v.controller().CoreWebView2() {
+                let _ = core.CallDevToolsProtocolMethod(
+                    &HSTRING::from(method),
+                    &HSTRING::from(params.to_string()),
+                    &handler,
+                );
+            }
+        }
+    })
+    .ok()?;
+    let raw = tokio::time::timeout(Duration::from_secs(12), rx)
+        .await
+        .ok()?
+        .ok()??;
+    serde_json::from_str(&raw).ok()
+}
+
+/// Has the page do nothing until it is looked at again (WebView2 wakes it when it is shown).
+pub fn pause(app: &AppHandle, view: &Webview, id: u32) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::TrySuspendCompletedHandler;
+    use windows_core::Interface;
+    let app = app.clone();
+    let _ = view.with_webview(move |v| {
+        // SAFETY: as in `watch`.
+        let _ = (|| -> windows_core::Result<()> {
+            unsafe {
+                let core = v.controller().CoreWebView2()?.cast::<ICoreWebView2_3>()?;
+                core.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(
+                    move |status, done| {
+                        if status.is_ok() && done {
+                            with(&app, |i| {
+                                let shown = i.visible.contains(&id);
+                                if let Some(t) = i.book.get_mut(id).filter(|_| !shown) {
+                                    t.life = Life::Paused;
+                                }
+                            });
+                            tell(&app);
+                        }
+                        Ok(())
+                    },
+                )))
+            }
+        })();
+    });
+}
+
+pub fn mute(view: &Webview, on: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows_core::Interface;
+    let _ = view.with_webview(move |v| {
+        // SAFETY: as in `watch`.
+        unsafe {
+            if let Ok(core) = v
+                .controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_8>())
+            {
+                let _ = core.SetIsMuted(on);
+            }
+        }
+    });
+}
+
+/// Follows what Tauri does not pass on: the address without a load, back and forward, the
+/// site's icon, the browser's shortcuts, and a page that closes itself.
+fn watch(app: &AppHandle, view: &Webview, id: u32) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::*;
+    use windows_core::{Interface, BOOL, PWSTR};
+
+    let app = app.clone();
+    let _ = view.with_webview(move |v| {
+        // SAFETY: plain COM calls on the web view's own thread, with values it hands over.
+        let set = || -> windows_core::Result<()> {
+            unsafe {
+                let controller = v.controller();
+                let core = controller.CoreWebView2()?;
+                let mut token = 0i64;
+                let at = app.clone();
+                core.add_SourceChanged(
+                    &SourceChangedEventHandler::create(Box::new(move |core, _| {
+                        let Some(core) = core else { return Ok(()) };
+                        let mut s = PWSTR::null();
+                        core.Source(&mut s)?;
+                        let url = take_pwstr(s);
+                        if url != "about:blank" {
+                            change(&at, id, |t| t.url = url);
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                let at = app.clone();
+                core.add_HistoryChanged(
+                    &HistoryChangedEventHandler::create(Box::new(move |core, _| {
+                        let Some(core) = core else { return Ok(()) };
+                        let (mut b, mut f) = (BOOL::default(), BOOL::default());
+                        core.CanGoBack(&mut b)?;
+                        core.CanGoForward(&mut f)?;
+                        change(&at, id, |t| {
+                            (t.back, t.forward) = (b.as_bool(), f.as_bool())
+                        });
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                let at = app.clone();
+                core.add_WindowCloseRequested(
+                    &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+                        let at = at.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = close_tab(&at, id).await;
+                        });
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                let at = app.clone();
+                core.cast::<ICoreWebView2_15>()?.add_FaviconChanged(
+                    &FaviconChangedEventHandler::create(Box::new(move |core, _| {
+                        let Some(core) = core else { return Ok(()) };
+                        let at = at.clone();
+                        let core = core.cast::<ICoreWebView2_15>()?;
+                        // A site without an icon of its own gets the engine's pale globe, which
+                        // is worse than the letter the app draws.
+                        let mut from = windows_core::PWSTR::null();
+                        core.FaviconUri(&mut from)?;
+                        if webview2_com::take_pwstr(from).is_empty() {
+                            return Ok(());
+                        }
+                        core.GetFavicon(
+                            COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+                            &GetFaviconCompletedHandler::create(Box::new(move |_, stream| {
+                                let mut bytes = Vec::new();
+                                if let Some(stream) = stream {
+                                    let mut buf = [0u8; 8192];
+                                    loop {
+                                        let mut n = 0u32;
+                                        let _ = stream.Read(
+                                            buf.as_mut_ptr().cast(),
+                                            buf.len() as u32,
+                                            Some(&mut n),
+                                        );
+                                        if n == 0 || bytes.len() > 512 * 1024 {
+                                            break;
+                                        }
+                                        bytes.extend_from_slice(&buf[..n as usize]);
+                                    }
+                                }
+                                let icon = (!bytes.is_empty()).then(|| {
+                                    format!(
+                                        "data:image/png;base64,{}",
+                                        base64::engine::general_purpose::STANDARD.encode(&bytes)
+                                    )
+                                });
+                                if let Some(icon) = icon {
+                                    super::icon(&at, id, icon);
+                                }
+                                Ok(())
+                            })),
+                        )
+                    })),
+                    &mut token,
+                )?;
+                // A pinned tab stays on its site: what leads elsewhere opens in a tab of its own.
+                let at = app.clone();
+                core.add_NavigationStarting(
+                    &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let pin = with(&at, |i| {
+                            i.book
+                                .get(id)
+                                .filter(|t| t.pinned)
+                                .and_then(|t| Some((t.home.clone()?, t.url.clone())))
+                        });
+                        let Some((home, now)) = pin else {
+                            return Ok(());
+                        };
+                        let mut s = PWSTR::null();
+                        args.Uri(&mut s)?;
+                        let Ok(to) = Url::parse(&take_pwstr(s)) else {
+                            return Ok(());
+                        };
+                        let (mut clicked, mut posts) = (BOOL::default(), BOOL::default());
+                        args.IsUserInitiated(&mut clicked)?;
+                        let _ = args
+                            .RequestHeaders()
+                            .and_then(|h| h.Contains(windows_core::w!("Content-Type"), &mut posts));
+                        if tabs::leaves_pin(&home, &now, &to, clicked.as_bool(), posts.as_bool()) {
+                            args.SetCancel(true)?;
+                            let (at, front) = (at.clone(), !in_the_back());
+                            tauri::async_runtime::spawn(async move {
+                                let _ = open_tab(&at, Some(to), front).await;
+                            });
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                let at = app.clone();
+                core.add_PermissionRequested(
+                    &PermissionRequestedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                        args.PermissionKind(&mut kind)?;
+                        if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE
+                            || kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA
+                        {
+                            change(&at, id, |t| t.calling = true);
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                let at = app.clone();
+                core.add_ContainsFullScreenElementChanged(
+                    &ContainsFullScreenElementChangedEventHandler::create(Box::new(
+                        move |core, _| {
+                            let Some(core) = core else { return Ok(()) };
+                            let mut on = BOOL::default();
+                            core.ContainsFullScreenElement(&mut on)?;
+                            let (at, on) = (at.clone(), on.as_bool());
+                            // Not in the handler: a window that changes its size asks the page.
+                            tauri::async_runtime::spawn(async move {
+                                with(&at, |i| i.full = on.then_some(id));
+                                if let Some(w) = window::main(&at) {
+                                    let _ = w.set_fullscreen(on);
+                                }
+                                tell(&at);
+                                arrange(&at);
+                            });
+                            Ok(())
+                        },
+                    )),
+                    &mut token,
+                )?;
+                let at = app.clone();
+                core.cast::<ICoreWebView2_8>()?
+                    .add_IsDocumentPlayingAudioChanged(
+                        &IsDocumentPlayingAudioChangedEventHandler::create(Box::new(
+                            move |core, _| {
+                                let Some(core) = core else { return Ok(()) };
+                                let mut on = BOOL::default();
+                                core.cast::<ICoreWebView2_8>()?
+                                    .IsDocumentPlayingAudio(&mut on)?;
+                                change(&at, id, |t| t.sound = on.as_bool());
+                                Ok(())
+                            },
+                        )),
+                        &mut token,
+                    )?;
+                // The page of a split that is clicked in is the one the address box is about.
+                let at = app.clone();
+                controller.add_GotFocus(
+                    &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                        let beside = with(&at, |i| {
+                            i.book.active != Some(id) && i.book.shown().contains(&id)
+                        });
+                        if beside {
+                            let at = at.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = select(&at, id, false).await;
+                            });
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                let at = app.clone();
+                controller.add_AcceleratorKeyPressed(
+                    &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                        args.KeyEventKind(&mut kind)?;
+                        if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                            return Ok(());
+                        }
+                        let mut vk = 0u32;
+                        args.VirtualKey(&mut vk)?;
+                        if let Some(what) = shortcut(vk) {
+                            args.SetHandled(true)?;
+                            key(&at, &what);
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+            }
+            Ok(())
+        };
+        if let Err(e) = set() {
+            tracing::warn!("a tab is not followed: {e}");
+        }
+    });
+}
+
+/// The browser's shortcuts, wherever the keyboard is. The page's side of them is in `keys.ts`.
+fn shortcut(vk: u32) -> Option<String> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+    // SAFETY: reads the state of a key.
+    let down = |k: u16| unsafe { GetKeyState(k as i32) } < 0;
+    let (ctrl, shift, alt) = (down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0));
+    if !ctrl || alt {
+        return None;
+    }
+    let what = match (vk, shift) {
+        (0x54, false) => "new",
+        (0x54, true) => "reopen",
+        (0x57, false) => "close",
+        (0x4C, false) => "address",
+        (0x44, false) => "bookmark",
+        (0x4A, false) => "downloads",
+        (0x09, false) => "next",
+        (0x09, true) => "previous",
+        (0x31..=0x39, false) => return Some(format!("tab-{}", vk - 0x30)),
+        _ => return None,
+    };
+    Some(what.to_owned())
+}

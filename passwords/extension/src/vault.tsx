@@ -128,6 +128,13 @@ function Access({ onDone }: { onDone: () => void }) {
     await call({ t: "setAccess", onClickOnly: true });
     onDone();
   };
+  // In the desktop app this is the browser's own password manager: there is nothing to ask.
+  useEffect(() => {
+    if (__APP_BUILD__) void call({ t: "setAccess", onClickOnly: false }).then(onDone);
+    // Once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (__APP_BUILD__) return null;
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
       <h1 className="text-xl font-semibold">How should filling work?</h1>

@@ -20,9 +20,10 @@ export function Sides({ children }: { children: ReactNode }) {
   // The strip comes and goes around the children, which must not start over with it.
   return (
     <div className="flex h-full flex-col">
-      {state ? <SideSwitch state={state} browsing={!!web?.showing} /> : null}
+      {state ? <SideSwitch state={state} browser={web} /> : null}
       <div className="relative min-h-0 flex-1">
-        <div className="h-full" inert={state?.showing || web?.showing ? true : undefined}>
+        {/* Out of sight, not gone: the browser is see-through where its pages are. */}
+        <div className={web?.showing ? "invisible h-full" : "h-full"} inert={state?.showing || web?.showing ? true : undefined}>
           {children}
         </div>
         {state?.showing ? (

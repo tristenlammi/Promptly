@@ -1,0 +1,242 @@
+import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Square, Star, Undo2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
+import { cn } from "@/lib/cn";
+import type { PpWebState, PpWebTab } from "@/lib/shell";
+import { flat, hostOf, star, useWebStore, web } from "./store";
+
+/** Moves the window by an empty part of the top row; twice makes it as large as the screen. */
+export const handle = {
+  onMouseDown: (e: React.MouseEvent) => {
+    if (e.button !== 0 || !(e.target as HTMLElement).hasAttribute("data-handle")) return;
+    void web("win", { text: e.detail === 2 ? "max" : "drag" });
+  },
+};
+
+export function WindowButtons({ maximised }: { maximised: boolean }) {
+  return (
+    <div className="ctl">
+      <button type="button" tabIndex={-1} title="Minimise" aria-label="Minimise" onClick={() => void web("win", { text: "min" })}>
+        <Minus className="i" />
+      </button>
+      <button type="button" tabIndex={-1} title={maximised ? "Restore" : "Maximise"} aria-label={maximised ? "Restore" : "Maximise"} onClick={() => void web("win", { text: "max" })}>
+        {maximised ? <Copies /> : <Square className="i" />}
+      </button>
+      <button type="button" tabIndex={-1} className="shut" title="Close" aria-label="Close the window" onClick={() => void web("win", { text: "close" })}>
+        <X className="i" />
+      </button>
+    </div>
+  );
+}
+
+const Copies = () => (
+  <svg className="i" viewBox="0 0 24 24" aria-hidden>
+    <rect x="3" y="7" width="14" height="14" rx="2" />
+    <path d="M8 3h11a2 2 0 0 1 2 2v11" />
+  </svg>
+);
+
+export function Nav({ tab }: { tab: PpWebTab | null }) {
+  return (
+    <>
+      <Icon label="Back" hint="Alt+Left" disabled={!tab?.back} onClick={() => void web("back")}>
+        <ArrowLeft className="i" />
+      </Icon>
+      <Icon label="Forward" hint="Alt+Right" disabled={!tab?.forward} onClick={() => void web("forward")}>
+        <ArrowRight className="i" />
+      </Icon>
+      {tab?.loading ? (
+        <Icon label="Stop" onClick={() => void web("stop")}>
+          <X className="i" />
+        </Icon>
+      ) : (
+        <Icon label="Load again" hint="Ctrl+R" disabled={!tab?.url} onClick={() => void web("reload")}>
+          <RotateCw className="i" />
+        </Icon>
+      )}
+    </>
+  );
+}
+
+function Icon({ label, hint, className, children, ...rest }: { label: string; hint?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className={cn("ib", className)} title={hint ? `${label} (${hint})` : label} aria-label={label} {...rest}>
+      {children}
+    </button>
+  );
+}
+
+export function StarButton({ tab, ready }: { tab: PpWebTab | null; ready: boolean }) {
+  const on = useWebStore((s) => !!tab?.url && flat(s.marks).some((b) => b.url === tab.url));
+  return (
+    <Icon label={on ? "Remove the bookmark" : "Bookmark this page"} hint="Ctrl+D" aria-pressed={on} disabled={!tab?.url || !ready} onClick={() => void star()}>
+      <Star className={cn("i", on && "lit")} />
+    </Icon>
+  );
+}
+
+/** The address box. At rest it shows the site's name brighter than the rest of the address. */
+export function Address({ tab, state, small = false }: { tab: PpWebTab | null; state: PpWebState; small?: boolean }) {
+  const asked = useWebStore((s) => s.asked);
+  const [typed, setTyped] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const id = tab?.id;
+  useEffect(() => setTyped(null), [id]);
+  const first = useRef(asked);
+  useEffect(() => {
+    if (first.current === asked) return;
+    first.current = asked;
+    window.focus();
+    setTyped((had) => had ?? useWebStore.getState().state?.tabs.find((t) => t.id === id)?.url ?? "");
+    setTimeout(() => box.current?.select());
+  }, [asked, id]);
+  const vault = state.panel === "vault";
+  const url = vault ? "" : (tab?.url ?? "");
+  const host = hostOf(url);
+  const from = host ? url.indexOf(host) + host.length : 0;
+  const safe = url.startsWith("https:");
+  const site = state.panel === "site";
+  return (
+    <div className={cn("addr", typed !== null && "typing")}>
+      {host && typed === null ? (
+        <Popover
+          trigger={
+            <button type="button" className="site" title="About this site" aria-label="About this site">
+              {safe ? <Lock className="i" /> : <LockOpen className="i" />}
+            </button>
+          }
+          className="w-72 p-3"
+        >
+          <p className="font-medium">{host}</p>
+          <p className="mt-1 text-fg-muted">{safe ? "What you send to this site is private on the way there." : "This site does not protect what you send to it. Do not type a password here."}</p>
+        </Popover>
+      ) : (
+        <span className="site">{vault ? <KeyRound className="i" /> : <Search className="i" />}</span>
+      )}
+      {typed === null ? (
+        <button type="button" className="u" onFocus={() => undefined} onClick={() => (setTyped(url), setTimeout(() => box.current?.select()))}>
+          {vault ? (
+            <b>Passwords</b>
+          ) : host ? (
+            <>
+              <b>{host.replace(/^www\./, "")}</b>
+              {decode(url.slice(from))}
+            </>
+          ) : (
+            "Search or type an address"
+          )}
+        </button>
+      ) : (
+        <form
+          className="u"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void web("go", { text: typed });
+            setTyped(null);
+          }}
+        >
+          <input
+            ref={box}
+            autoFocus
+            aria-label="Address or search"
+            placeholder="Search or type an address"
+            spellCheck={false}
+            autoComplete="off"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => setTyped(null)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              setTyped(null);
+              void web("focus");
+            }}
+          />
+        </form>
+      )}
+      {host ? (
+        <Icon label="Passwords for this site" className={site ? "on" : undefined} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
+          <KeyRound className="i" />
+        </Icon>
+      ) : null}
+      {small ? null : <StarButton tab={vault ? null : tab} ready={state.extension} />}
+    </div>
+  );
+}
+
+const decode = (path: string) => {
+  const plain = path === "/" ? "" : path;
+  try {
+    return decodeURI(plain);
+  } catch {
+    return plain;
+  }
+};
+
+export function Downloads({ state }: { state: PpWebState }) {
+  const { downloads } = state;
+  const busy = downloads.filter((d) => d.done === null).length;
+  return (
+    <Popover
+      align="end"
+      className="w-80 p-1.5"
+      trigger={
+        <button type="button" className="ib" title="Downloads" aria-label={busy ? `Downloads, ${busy} coming in` : "Downloads"}>
+          <Download className="i" />
+          {busy ? <span className="dot">{busy}</span> : null}
+        </button>
+      }
+    >
+      {downloads.length ? (
+        <>
+          <ul className="max-h-80 overflow-y-auto">
+            {downloads.map((d) => (
+              <li key={d.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium" title={d.name}>
+                    {d.name}
+                  </p>
+                  <p className={cn("text-xs", d.done === false ? "text-danger-text" : "text-fg-muted")}>{d.done === null ? "Downloading" : d.done ? "In your Downloads folder" : "Did not finish"}</p>
+                </div>
+                {d.done === null ? <Spinner size="sm" label="Downloading" /> : null}
+                {d.done ? (
+                  <>
+                    <Button variant="ghost" size="sm" aria-label={`Open ${d.name}`} title="Open" icon={<ArrowUpRight />} onClick={() => void web("download-open", { id: d.id })} />
+                    <Button variant="ghost" size="sm" aria-label={`Show ${d.name} in its folder`} title="Show in its folder" icon={<FolderOpen />} onClick={() => void web("download-show", { id: d.id })} />
+                  </>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 border-t border-border pt-1">
+            <Button variant="ghost" size="sm" onClick={() => void web("downloads-clear")}>
+              Clear this list
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="px-2 py-3 text-fg-muted">Files you download show up here.</p>
+      )}
+    </Popover>
+  );
+}
+
+export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }) {
+  return (
+    <DropdownMenu
+      trigger={
+        <button type="button" className="ib" title="Menu" aria-label="Menu">
+          <Ellipsis className="i" />
+        </button>
+      }
+      items={[
+        { label: "New tab", icon: <Plus />, chord: "mod+t", onSelect: () => void web("new") },
+        { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
+        {},
+        { label: "Passwords and bookmarks", icon: <KeyRound />, disabled: !state.extension, onSelect: () => void web("panel", { text: "vault" }) },
+        { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },
+        {},
+        { label: "Change layout", icon: <LayoutTemplate />, onSelect: () => useWebStore.setState({ choosing: true }) },
+      ]}
+    />
+  );
+}

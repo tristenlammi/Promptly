@@ -1,0 +1,693 @@
+//! The tabs of the browser side: which there are, in what order, what is pinned, grouped or
+//! split, and which one is in front. No web view is touched here, so all of it can be tested.
+
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+/// At most this many pages side by side.
+pub const MOST_IN_A_SPLIT: usize = 3;
+const CLOSED_KEPT: usize = 25;
+
+/// How much of a tab there is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Life {
+    /// Only its line in the list. Its page is loaded when it is looked at.
+    #[default]
+    Resting,
+    Live,
+    /// Its page is there but does nothing, and is back at once.
+    Paused,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tab {
+    pub id: u32,
+    pub url: String,
+    pub title: String,
+    pub pinned: bool,
+    /// Where a pinned tab was pinned: it stays on that site.
+    pub home: Option<String>,
+    pub group: Option<u32>,
+    #[serde(skip_deserializing)]
+    pub icon: Option<String>,
+    #[serde(skip_deserializing)]
+    pub loading: bool,
+    #[serde(skip_deserializing)]
+    pub back: bool,
+    #[serde(skip_deserializing)]
+    pub forward: bool,
+    #[serde(skip_deserializing)]
+    pub sound: bool,
+    pub muted: bool,
+    /// How far down its page was, for when it has to be loaded again.
+    pub scroll: f64,
+    #[serde(skip)]
+    pub life: Life,
+    /// It was let use the microphone, the camera or the screen since it was loaded.
+    #[serde(skip)]
+    pub calling: bool,
+    /// When it was last in front, in seconds since the app started.
+    #[serde(skip)]
+    pub seen: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Group {
+    pub id: u32,
+    pub name: String,
+    /// One of the app's tile colours, 1 to 6.
+    pub colour: u8,
+    pub open: bool,
+}
+
+/// Pages side by side, from left to right, and each one's share of the width.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Split {
+    pub tabs: Vec<u32>,
+    pub sizes: Vec<f64>,
+}
+
+impl Split {
+    fn even(tabs: Vec<u32>) -> Self {
+        let share = 1.0 / tabs.len().max(1) as f64;
+        Self {
+            sizes: vec![share; tabs.len()],
+            tabs,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Closed {
+    url: String,
+    title: String,
+    at: usize,
+    /// The whole group: closing its last tab does away with it.
+    group: Option<Group>,
+    pinned: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Book {
+    pub tabs: Vec<Tab>,
+    pub groups: Vec<Group>,
+    pub splits: Vec<Split>,
+    pub active: Option<u32>,
+    pub closed: Vec<Closed>,
+    pub next: u32,
+}
+
+impl Book {
+    /// Makes sense of what was read from disk, whatever it says.
+    pub fn mend(mut self) -> Self {
+        self.next = self
+            .tabs
+            .iter()
+            .map(|t| t.id)
+            .chain(self.groups.iter().map(|g| g.id))
+            .max()
+            .unwrap_or(0)
+            .max(self.next);
+        let mut had = std::collections::HashSet::new();
+        self.tabs.retain(|t| had.insert(t.id));
+        // Pinned ones come first.
+        self.tabs.sort_by_key(|t| !t.pinned);
+        let ids: Vec<u32> = self.tabs.iter().map(|t| t.id).collect();
+        let mut taken = std::collections::HashSet::new();
+        for s in &mut self.splits {
+            s.tabs.retain(|t| ids.contains(t) && taken.insert(*t));
+            s.tabs.truncate(MOST_IN_A_SPLIT);
+            if s.sizes.len() != s.tabs.len() || s.sizes.iter().any(|v| !(0.05..=1.0).contains(v)) {
+                *s = Split::even(std::mem::take(&mut s.tabs));
+            }
+        }
+        self.splits.retain(|s| s.tabs.len() > 1);
+        self.tidy_groups();
+        if !self.active.is_some_and(|a| ids.contains(&a)) {
+            self.active = ids.first().copied();
+        }
+        self
+    }
+
+    pub fn get(&self, id: u32) -> Option<&Tab> {
+        self.tabs.iter().find(|t| t.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: u32) -> Option<&mut Tab> {
+        self.tabs.iter_mut().find(|t| t.id == id)
+    }
+
+    fn at(&self, id: u32) -> Option<usize> {
+        self.tabs.iter().position(|t| t.id == id)
+    }
+
+    fn pins(&self) -> usize {
+        self.tabs.iter().filter(|t| t.pinned).count()
+    }
+
+    fn new_id(&mut self) -> u32 {
+        self.next += 1;
+        self.next
+    }
+
+    /// The tabs whose pages are to be seen, from left to right.
+    pub fn shown(&self) -> Vec<u32> {
+        let Some(active) = self.active else {
+            return vec![];
+        };
+        self.split_of(active)
+            .map_or_else(|| vec![active], |s| s.tabs.clone())
+    }
+
+    pub fn split_of(&self, id: u32) -> Option<&Split> {
+        self.splits.iter().find(|s| s.tabs.contains(&id))
+    }
+
+    /// A new tab, below the one it came from and in its group.
+    pub fn open(&mut self, url: Option<&Url>, front: bool) -> u32 {
+        let id = self.new_id();
+        let from = self.active.and_then(|a| self.at(a));
+        let group = from
+            .map(|p| &self.tabs[p])
+            .filter(|_| url.is_some())
+            .and_then(|t| t.group);
+        let at = match (from, url) {
+            // One opened by hand goes to the end, one from a page next to that page.
+            (Some(p), Some(_)) => (p + 1).max(self.pins()),
+            _ => self.tabs.len(),
+        };
+        self.tabs.insert(
+            at,
+            Tab {
+                id,
+                url: url.map(Url::to_string).unwrap_or_default(),
+                title: url
+                    .and_then(|u| u.host_str())
+                    .unwrap_or("New tab")
+                    .to_owned(),
+                group,
+                ..Default::default()
+            },
+        );
+        if front {
+            self.active = Some(id);
+        }
+        id
+    }
+
+    /// Takes a tab away. The one beside it comes to the front, in its split if it was in one.
+    pub fn close(&mut self, id: u32) {
+        let Some(at) = self.at(id) else { return };
+        let beside = self.split_of(id).and_then(|s| {
+            let p = s.tabs.iter().position(|t| *t == id)?;
+            s.tabs.get(p + 1).or(p.checked_sub(1).and_then(|p| s.tabs.get(p))).copied()
+        });
+        self.unsplit(id);
+        let gone = self.tabs.remove(at);
+        if !gone.url.is_empty() {
+            self.closed.push(Closed {
+                url: gone.home.filter(|_| gone.pinned).unwrap_or(gone.url),
+                title: gone.title,
+                at,
+                group: self
+                    .groups
+                    .iter()
+                    .find(|g| Some(g.id) == gone.group)
+                    .cloned(),
+                pinned: gone.pinned,
+            });
+            if self.closed.len() > CLOSED_KEPT {
+                self.closed.remove(0);
+            }
+        }
+        if self.active == Some(id) {
+            let folded = |t: &Tab| {
+                t.group
+                    .is_some_and(|g| self.groups.iter().any(|x| x.id == g && !x.open))
+            };
+            let near = self.tabs[at.min(self.tabs.len())..]
+                .iter()
+                .chain(self.tabs[..at.min(self.tabs.len())].iter().rev());
+            self.active = beside.or_else(|| {
+                near.clone()
+                    .find(|t| !t.pinned && !folded(t))
+                    .or_else(|| near.clone().next())
+                    .map(|t| t.id)
+            });
+        }
+        self.tidy_groups();
+    }
+
+    /// Brings back the tab closed last.
+    pub fn reopen(&mut self) -> Option<u32> {
+        let was = self.closed.pop()?;
+        let id = self.new_id();
+        let pins = self.pins();
+        let at = if was.pinned {
+            was.at.min(pins)
+        } else {
+            was.at.clamp(pins, self.tabs.len())
+        };
+        let group = was.group.map(|g| {
+            let id = g.id;
+            if !self.groups.iter().any(|x| x.id == id) {
+                self.groups.push(g);
+            }
+            id
+        });
+        self.tabs.insert(
+            at,
+            Tab {
+                id,
+                home: was.pinned.then(|| was.url.clone()),
+                url: was.url,
+                title: was.title,
+                pinned: was.pinned,
+                group,
+                ..Default::default()
+            },
+        );
+        self.active = Some(id);
+        self.tidy_groups();
+        Some(id)
+    }
+
+    /// Brings a tab to the front. Its group opens.
+    pub fn select(&mut self, id: u32) -> bool {
+        let Some(group) = self.get(id).map(|t| t.group) else {
+            return false;
+        };
+        if let Some(g) = self.groups.iter_mut().find(|g| Some(g.id) == group) {
+            g.open = true;
+        }
+        self.active = Some(id);
+        true
+    }
+
+    pub fn pin(&mut self, id: u32, on: bool) {
+        let Some(at) = self.at(id) else { return };
+        if self.tabs[at].pinned == on || (on && self.tabs[at].url.is_empty()) {
+            return;
+        }
+        let mut t = self.tabs.remove(at);
+        t.pinned = on;
+        t.home = on.then(|| t.url.clone());
+        t.group = None;
+        let to = self.pins();
+        self.tabs.insert(to, t);
+        self.tidy_groups();
+    }
+
+    /// Moves a tab in front of another (`None`: to the end), into a group or out of one.
+    pub fn place(&mut self, id: u32, before: Option<u32>, group: Option<u32>) {
+        if before == Some(id) {
+            return;
+        }
+        let Some(at) = self.at(id) else { return };
+        let mut t = self.tabs.remove(at);
+        t.group = group.filter(|g| !t.pinned && self.groups.iter().any(|x| x.id == *g));
+        let pins = self.pins();
+        let to = before.and_then(|b| self.at(b)).unwrap_or(if t.pinned {
+            pins
+        } else {
+            self.tabs.len()
+        });
+        let to = if t.pinned { to.min(pins) } else { to.max(pins) };
+        self.tabs.insert(to, t);
+        self.tidy_groups();
+    }
+
+    /// Puts a tab in a group: a new one when none is named. Says which.
+    pub fn group(&mut self, id: u32, group: Option<u32>) -> Option<u32> {
+        let at = self.at(id)?;
+        let into = match group.filter(|g| self.groups.iter().any(|x| x.id == *g)) {
+            Some(g) => g,
+            None => {
+                let g = self.new_id();
+                let used: Vec<u8> = self.groups.iter().map(|g| g.colour).collect();
+                let colour = (1..=6).find(|c| !used.contains(c)).unwrap_or(1);
+                self.groups.push(Group {
+                    id: g,
+                    name: String::new(),
+                    colour,
+                    open: true,
+                });
+                g
+            }
+        };
+        if self.tabs[at].pinned {
+            self.pin(id, false);
+        }
+        let at = self.at(id)?;
+        let last = self.tabs.iter().rposition(|t| t.group == Some(into) && t.id != id);
+        let mut t = self.tabs.remove(at);
+        t.group = Some(into);
+        let to = last.map_or(at, |l| if l > at { l } else { l + 1 });
+        self.tabs.insert(to, t);
+        self.tidy_groups();
+        Some(into)
+    }
+
+    /// Takes a group apart; its tabs stay.
+    pub fn ungroup(&mut self, group: u32) {
+        for t in &mut self.tabs {
+            if t.group == Some(group) {
+                t.group = None;
+            }
+        }
+        self.tidy_groups();
+    }
+
+    /// A group's tabs lie together, and a group with none is gone.
+    fn tidy_groups(&mut self) {
+        let have: Vec<u32> = self.groups.iter().map(|g| g.id).collect();
+        for t in &mut self.tabs {
+            t.group = t.group.filter(|g| have.contains(g) && !t.pinned);
+        }
+        self.groups
+            .retain(|g| self.tabs.iter().any(|t| t.group == Some(g.id)));
+        let mut out: Vec<Tab> = Vec::with_capacity(self.tabs.len());
+        for t in std::mem::take(&mut self.tabs) {
+            match t
+                .group
+                .and_then(|g| out.iter().rposition(|o| o.group == Some(g)))
+            {
+                Some(p) => out.insert(p + 1, t),
+                None => out.push(t),
+            }
+        }
+        self.tabs = out;
+    }
+
+    /// Shows a tab beside the one in front, as the `at`th page from the left. One that is in
+    /// that split already changes its place. False when there is no room.
+    pub fn split(&mut self, id: u32, at: usize) -> bool {
+        let Some(active) = self.active.filter(|_| self.at(id).is_some()) else {
+            return false;
+        };
+        let now = self.shown();
+        if now == [id] {
+            return false;
+        }
+        let moving = now.contains(&id);
+        if !moving && now.len() >= MOST_IN_A_SPLIT {
+            return false;
+        }
+        let mut tabs = now;
+        let mut at = at;
+        if moving {
+            let was = tabs.iter().position(|t| *t == id).unwrap_or(0);
+            tabs.remove(was);
+            if at > was {
+                at -= 1;
+            }
+        } else {
+            self.unsplit(id);
+        }
+        tabs.insert(at.min(tabs.len()), id);
+        self.splits.retain(|s| !s.tabs.contains(&active));
+        self.splits.push(Split::even(tabs));
+        self.active = Some(id);
+        true
+    }
+
+    /// Takes a tab out of its split. The others share its room.
+    pub fn unsplit(&mut self, id: u32) {
+        for s in &mut self.splits {
+            if let Some(p) = s.tabs.iter().position(|t| *t == id) {
+                s.tabs.remove(p);
+                s.sizes.remove(p);
+                let all: f64 = s.sizes.iter().sum();
+                for v in &mut s.sizes {
+                    *v /= all;
+                }
+            }
+        }
+        self.splits.retain(|s| s.tabs.len() > 1);
+    }
+
+    /// The shares of the split in front, as they were dragged.
+    pub fn resize(&mut self, sizes: &[f64]) {
+        let all: f64 = sizes.iter().sum();
+        let Some(active) = self.active.filter(|_| all > 0.0) else {
+            return;
+        };
+        if let Some(s) = self.splits.iter_mut().find(|s| s.tabs.contains(&active)) {
+            if s.sizes.len() == sizes.len() && sizes.iter().all(|v| v / all >= 0.05) {
+                s.sizes = sizes.iter().map(|v| v / all).collect();
+            }
+        }
+    }
+}
+
+// ---- what is one site ---------------------------------------------------------------------------
+
+/// Second-level names that are not a site of their own (`co.uk`), and homes of many sites.
+const SHARED: [&str; 12] = [
+    "co", "com", "net", "org", "gov", "edu", "ac", "id", "asn", "ne", "or", "go",
+];
+const HOSTS: [&str; 8] = [
+    "github.io",
+    "gitlab.io",
+    "pages.dev",
+    "workers.dev",
+    "netlify.app",
+    "vercel.app",
+    "web.app",
+    "blogspot.com",
+];
+
+/// The part of a host that one owner has: `m.facebook.com` and `facebook.com` are one site.
+pub fn site(url: &Url) -> String {
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    if url.domain().is_none() {
+        // An address in numbers: each port is a thing of its own on a home network.
+        return format!("{host}:{}", url.port_or_known_default().unwrap_or(0));
+    }
+    let parts: Vec<&str> = host.split('.').collect();
+    let n = parts.len();
+    let mut keep = 2;
+    if n > 2
+        && ((parts[n - 1].len() == 2 && SHARED.contains(&parts[n - 2]))
+            || HOSTS.iter().any(|h| host.ends_with(&format!(".{h}"))))
+    {
+        keep = 3;
+    }
+    parts[n.saturating_sub(keep)..].join(".")
+}
+
+/// Is this a stop on the way to being signed in ("Log in with Google")?
+fn signs_in(url: &Url) -> bool {
+    let first = url.host_str().unwrap_or("").split('.').next().unwrap_or("");
+    let named = matches!(
+        first,
+        "accounts" | "account" | "login" | "signin" | "auth" | "sso" | "id" | "idp" | "idmsa"
+            | "appleid" | "oauth" | "secure" | "identity"
+    );
+    named
+        || url.query_pairs().any(|(k, _)| {
+            matches!(
+                k.as_ref(),
+                "redirect_uri" | "client_id" | "SAMLRequest" | "return_to" | "continue"
+            )
+        })
+}
+
+/// Would this take a pinned tab away from its site? Then it belongs in a tab of its own.
+/// `clicked`: the person did it, not a script of the page's. `posts`: a form was sent.
+pub fn leaves_pin(home: &str, now: &str, to: &Url, clicked: bool, posts: bool) -> bool {
+    if !clicked || posts || !matches!(to.scheme(), "http" | "https") {
+        return false;
+    }
+    let Ok(home) = Url::parse(home) else {
+        return false;
+    };
+    // Somewhere else already (signing in): it finds its own way back.
+    let away = Url::parse(now).is_ok_and(|n| site(&n) != site(&home));
+    !away && site(to) != site(&home) && !signs_in(to)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url(s: &str) -> Url {
+        Url::parse(s).unwrap()
+    }
+
+    /// Tabs 1 to `n`, the first in front.
+    fn book(n: u32) -> Book {
+        let mut b = Book::default();
+        for i in 1..=n {
+            b.open(Some(&url(&format!("https://s{i}.example/"))), false);
+        }
+        b.tabs.sort_by_key(|t| t.id);
+        b.active = Some(1);
+        b
+    }
+
+    fn order(b: &Book) -> Vec<u32> {
+        b.tabs.iter().map(|t| t.id).collect()
+    }
+
+    #[test]
+    fn a_link_opens_beside_its_page_and_in_its_group_and_a_new_tab_at_the_end() {
+        let mut b = book(3);
+        b.group(1, None);
+        let link = b.open(Some(&url("https://x.example")), false);
+        assert_eq!(order(&b), [1, link, 2, 3]);
+        assert_eq!(b.get(link).unwrap().group, b.get(1).unwrap().group);
+        let new = b.open(None, true);
+        assert_eq!(order(&b).last(), Some(&new));
+        assert_eq!((b.active, b.get(new).unwrap().group), (Some(new), None));
+    }
+
+    #[test]
+    fn closing_shows_the_one_beside_it_and_it_can_come_back() {
+        let mut b = book(3);
+        b.active = Some(2);
+        b.close(2);
+        assert_eq!(b.active, Some(3));
+        b.close(3);
+        assert_eq!(b.active, Some(1));
+        let back = b.reopen().unwrap();
+        assert_eq!(b.get(back).unwrap().url, "https://s3.example/");
+        assert_eq!(b.active, Some(back));
+        b.reopen();
+        assert_eq!(b.tabs[1].url, "https://s2.example/");
+        assert!(b.reopen().is_none());
+        for id in order(&b) {
+            b.close(id);
+        }
+        assert_eq!((b.active, b.shown()), (None, vec![]));
+    }
+
+    #[test]
+    fn pins_come_first_and_remember_their_home() {
+        let mut b = book(4);
+        b.pin(3, true);
+        b.pin(2, true);
+        assert_eq!(order(&b), [3, 2, 1, 4]);
+        assert_eq!(b.get(3).unwrap().home.as_deref(), Some("https://s3.example/"));
+        // Nothing gets between them, and none gets out by being moved.
+        b.place(4, Some(3), None);
+        assert_eq!(order(&b), [3, 2, 4, 1]);
+        b.place(3, None, None);
+        assert_eq!(order(&b), [2, 3, 4, 1]);
+        // A closed one comes back pinned, at its home.
+        b.get_mut(3).unwrap().url = "https://s3.example/deep".into();
+        b.close(3);
+        let back = b.reopen().unwrap();
+        let t = b.get(back).unwrap();
+        assert!(t.pinned && t.url == "https://s3.example/");
+        b.pin(2, false);
+        assert_eq!(order(&b), [back, 2, 4, 1]);
+    }
+
+    #[test]
+    fn a_groups_tabs_stay_together_and_an_empty_group_goes() {
+        let mut b = book(5);
+        let g = b.group(2, None).unwrap();
+        b.group(5, Some(g));
+        assert_eq!(order(&b), [1, 2, 5, 3, 4]);
+        b.place(3, Some(5), Some(g));
+        assert_eq!(order(&b), [1, 2, 3, 5, 4]);
+        // One dropped among them without joining does not tear them apart.
+        b.place(4, Some(3), None);
+        let at = |id| order(&b).iter().position(|x| *x == id).unwrap();
+        assert_eq!((at(3) - at(2), at(5) - at(3)), (1, 1));
+        b.ungroup(g);
+        assert!(b.groups.is_empty() && b.tabs.iter().all(|t| t.group.is_none()));
+        // The last tab of a group comes back into it.
+        let g = b.group(4, None).unwrap();
+        b.close(4);
+        assert!(b.groups.is_empty());
+        let back = b.reopen().unwrap();
+        assert_eq!((b.groups.len(), b.get(back).unwrap().group), (1, Some(g)));
+    }
+
+    #[test]
+    fn up_to_three_pages_side_by_side() {
+        let mut b = book(5);
+        assert!(b.split(2, 1));
+        assert_eq!(b.shown(), [1, 2]);
+        assert!(b.split(3, 0));
+        assert_eq!(b.shown(), [3, 1, 2]);
+        assert!(!b.split(4, 1), "no room for a fourth");
+        // Moving one that is there already.
+        assert!(b.split(3, 3));
+        assert_eq!(b.shown(), [1, 2, 3]);
+        // Another tab in front shows alone; coming back shows all three.
+        b.select(4);
+        assert_eq!(b.shown(), [4]);
+        b.select(2);
+        assert_eq!(b.shown(), [1, 2, 3]);
+        b.resize(&[2.0, 1.0, 1.0]);
+        assert_eq!(b.split_of(1).unwrap().sizes, [0.5, 0.25, 0.25]);
+        b.resize(&[1.0, 0.0, 0.0]);
+        assert_eq!(b.split_of(1).unwrap().sizes, [0.5, 0.25, 0.25]);
+        b.unsplit(3);
+        assert_eq!(b.split_of(1).unwrap().sizes, [2.0 / 3.0, 1.0 / 3.0]);
+        b.close(2);
+        assert_eq!((b.shown(), b.splits.len()), (vec![1], 0));
+    }
+
+    #[test]
+    fn a_tab_from_another_split_leaves_it() {
+        let mut b = book(5);
+        b.split(2, 1);
+        b.select(3);
+        b.split(4, 1);
+        assert!(b.split(2, 2));
+        assert_eq!(b.shown(), [3, 4, 2]);
+        assert_eq!(b.splits.len(), 1);
+        assert!(!b.split(99, 0));
+        b.select(1);
+        assert!(!b.split(1, 1), "not beside itself");
+    }
+
+    #[test]
+    fn what_was_saved_is_mended() {
+        let b: Book = serde_json::from_str(
+            r#"{"tabs":[{"id":4,"url":"https://a.example","title":"A"},{"id":4},{"id":7,"pinned":true,"home":"https://b.example","group":9}],
+                "active":99,"splits":[{"tabs":[4,7,50],"sizes":[1]},{"tabs":[7,4],"sizes":[0.5,0.5]}],"groups":[{"id":12,"name":"x","colour":1,"open":true}]}"#,
+        )
+        .unwrap();
+        let b = b.mend();
+        assert_eq!(order(&b), [7, 4]);
+        assert_eq!((b.active, b.next), (Some(7), 12));
+        assert_eq!(b.splits, [Split::even(vec![4, 7])]);
+        assert!(b.groups.is_empty());
+        // What the test before this one saved is read too.
+        let old: Book = serde_json::from_str(r#"{"tabs":[{"id":1,"url":"","title":"New tab","icon":null,"loading":false,"back":false,"forward":false}],"active":1}"#).unwrap();
+        assert_eq!(old.mend().shown(), [1]);
+    }
+
+    #[test]
+    fn one_site_is_one_owner() {
+        let s = |u: &str| site(&url(u));
+        assert_eq!(s("https://m.facebook.com/x"), "facebook.com");
+        assert_eq!(s("https://facebook.com"), "facebook.com");
+        assert_eq!(s("https://news.bbc.co.uk"), "bbc.co.uk");
+        assert_eq!(s("https://a.github.io"), "a.github.io");
+        assert_ne!(s("http://192.168.1.4:80"), s("http://192.168.1.4:8080"));
+        assert_eq!(s("http://localhost:3000"), "localhost");
+    }
+
+    #[test]
+    fn a_pinned_tab_stays_on_its_site() {
+        let home = "https://www.facebook.com/";
+        let go = |to: &str| leaves_pin(home, home, &url(to), true, false);
+        assert!(go("https://news.example/story"));
+        assert!(!go("https://m.facebook.com/groups"));
+        // Signing in with someone else's account, and the way back.
+        assert!(!go("https://accounts.google.com/o/oauth2/v2/auth"));
+        assert!(!go("https://x.example/authorize?client_id=1&redirect_uri=y"));
+        assert!(!leaves_pin(home, "https://accounts.google.com/", &url("https://x.example"), true, false));
+        // A script's doing, or a form that was sent, is the page's own business.
+        assert!(!leaves_pin(home, home, &url("https://pay.example"), false, false));
+        assert!(!leaves_pin(home, home, &url("https://pay.example"), true, true));
+    }
+}

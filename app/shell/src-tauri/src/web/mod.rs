@@ -1,0 +1,908 @@
+//! The third side of the window: a browser for the person, with tabs, splits, and Passwords
+//! built in.
+//!
+//! Every tab is a web view of its own. The app's page draws everything around them (tabs,
+//! address, bookmarks) and says where each one lies (`lay`); it is on top of them, see-through
+//! where they are (`stack.rs`). All tabs share one profile, apart from the app's page, from
+//! Promptly's and from the agents' browser window.
+//!
+//! No capability names these web views, so a page in them can call nothing of the shell's.
+//! Windows only: the extension needs WebView2.
+
+mod address;
+mod passwords;
+mod stack;
+mod tabs;
+mod view;
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tauri::webview::WebviewBuilder;
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Rect,
+    WebviewUrl,
+};
+use url::Url;
+
+use crate::state::{lock, Shell};
+use crate::window;
+use address::address;
+use stack::Area;
+use tabs::{Book, Group, Life, Split, Tab};
+use view::cdp;
+
+/// The web view of the Passwords extension's own pages. In what the page says of where things
+/// lie it is number 0.
+const PANEL: &str = "web-panel";
+
+/// A tab nobody has looked at for this long does nothing until it is looked at.
+const PAUSE_AFTER: u64 = 10 * 60;
+/// And after this long it is taken out of memory, and loaded again when it is looked at.
+const REST_AFTER: u64 = 3 * 60 * 60;
+/// Sooner when the computer is short of memory: from this much of it in use, in percent.
+const CROWDED: u32 = 88;
+const REST_AFTER_CROWDED: u64 = 15 * 60;
+
+const ICONS_KEPT: usize = 600;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Download {
+    pub id: u32,
+    pub name: String,
+    #[serde(skip)]
+    pub path: PathBuf,
+    #[serde(skip)]
+    pub url: String,
+    /// `None` while it is coming in.
+    pub done: Option<bool>,
+}
+
+/// Where a page lies, in the window's own pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+struct Pane {
+    id: u32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+#[derive(Default)]
+struct Inner {
+    started: bool,
+    showing: bool,
+    /// The extension's page that is open: `site` or `vault`.
+    panel: Option<String>,
+    book: Book,
+    lay: Vec<Pane>,
+    /// Where the app's page takes clicks. `None`: everywhere (a menu is open, a tab is dragged).
+    own: Option<Vec<Area>>,
+    /// The web views in sight now, to leave the others alone.
+    visible: HashSet<u32>,
+    /// The order of the web views as it was last set.
+    stacked: Option<(bool, Option<Vec<Area>>)>,
+    /// The tab whose page has the whole screen (a video).
+    full: Option<u32>,
+    extension: Option<String>,
+    downloads: Vec<Download>,
+    next_download: u32,
+    popups: u32,
+    /// Each site's icon, by host.
+    icons: HashMap<String, String>,
+    /// It is written to disk shortly.
+    saving: bool,
+}
+
+#[derive(Default)]
+pub struct Web {
+    inner: Mutex<Inner>,
+    /// Web views are made one at a time.
+    making: tokio::sync::Mutex<()>,
+}
+
+#[derive(Serialize)]
+struct State<'a> {
+    showing: bool,
+    panel: &'a Option<String>,
+    tabs: Vec<Shown<'a>>,
+    groups: &'a [Group],
+    splits: &'a [Split],
+    active: Option<u32>,
+    /// How many closed tabs can be brought back.
+    closed: usize,
+    /// The Passwords extension is loaded.
+    extension: bool,
+    downloads: &'a [Download],
+    maximised: bool,
+    full: bool,
+}
+
+#[derive(Serialize)]
+struct Shown<'a> {
+    #[serde(flatten)]
+    tab: &'a Tab,
+    asleep: bool,
+}
+
+fn with<T>(app: &AppHandle, f: impl FnOnce(&mut Inner) -> T) -> T {
+    f(&mut lock(&app.state::<Shell>().web.inner))
+}
+
+/// Seconds since the app first asked.
+fn now() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs()
+}
+
+pub fn state(app: &AppHandle) -> Value {
+    let maximised = window::main(app).is_some_and(|w| w.is_maximized().unwrap_or(false));
+    with(app, |i| {
+        serde_json::to_value(State {
+            showing: i.showing,
+            panel: &i.panel,
+            tabs: i
+                .book
+                .tabs
+                .iter()
+                .map(|tab| Shown {
+                    tab,
+                    asleep: tab.life == Life::Resting && !tab.url.is_empty(),
+                })
+                .collect(),
+            groups: &i.book.groups,
+            splits: &i.book.splits,
+            active: i.book.active,
+            closed: i.book.closed.len(),
+            extension: i.extension.is_some(),
+            downloads: &i.downloads,
+            maximised,
+            full: i.full.is_some(),
+        })
+        .unwrap_or_default()
+    })
+}
+
+fn label(id: u32) -> String {
+    format!("web-tab-{id}")
+}
+
+fn dir(app: &AppHandle) -> PathBuf {
+    app.state::<Shell>().shell_dir.join("web")
+}
+
+// ---- kept on disk --------------------------------------------------------------------------------
+
+/// Writes the tabs down soon. Pages change their titles many times a second.
+fn save(app: &AppHandle) {
+    if with(app, |i| std::mem::replace(&mut i.saving, true)) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        flush(&app);
+    });
+}
+
+/// Writes them down now.
+pub fn flush(app: &AppHandle) {
+    let (tabs, icons) = with(app, |i| {
+        i.saving = false;
+        if !i.started {
+            return (None, None);
+        }
+        (
+            serde_json::to_vec(&i.book).ok(),
+            serde_json::to_vec(&i.icons).ok(),
+        )
+    });
+    let at = dir(app);
+    let _ = std::fs::create_dir_all(&at);
+    for (name, bytes) in [("tabs.json", tabs), ("icons.json", icons)] {
+        // Whole or not at all: a crash must not cost the person their tabs.
+        let part = at.join(format!("{name}.part"));
+        if let Some(bytes) = bytes {
+            if std::fs::write(&part, bytes)
+                .and_then(|()| std::fs::rename(&part, at.join(name)))
+                .is_err()
+            {
+                tracing::warn!("the browser's {name} could not be saved");
+            }
+        }
+    }
+}
+
+fn load<T: serde::de::DeserializeOwned>(app: &AppHandle, name: &str) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(dir(app).join(name)).ok()?).ok()
+}
+
+// ---- what the page is told -------------------------------------------------------------------------
+
+fn event(app: &AppHandle, name: &str, detail: &Value) {
+    if let Some(page) = window::page(app) {
+        let _ = page.eval(format!(
+            "window.dispatchEvent(new CustomEvent(\"pp-shell:{name}\", {{ detail: {detail} }}));"
+        ));
+    }
+}
+
+/// Tells the app's page where the browser stands.
+fn tell(app: &AppHandle) {
+    event(app, "web", &state(app));
+}
+
+/// The window was made larger, smaller or full.
+pub fn resized(app: &AppHandle) {
+    tell(app);
+    arrange(app);
+}
+
+fn key(app: &AppHandle, what: &str) {
+    if what == "address" {
+        if let Some(page) = window::page(app) {
+            let _ = page.set_focus();
+        }
+    }
+    event(app, "web-key", &json!(what));
+}
+
+fn change(app: &AppHandle, id: u32, f: impl FnOnce(&mut Tab)) {
+    with(app, |i| {
+        if let Some(t) = i.book.get_mut(id) {
+            f(t);
+        }
+    });
+    save(app);
+    tell(app);
+}
+
+/// A site's icon came in.
+fn icon(app: &AppHandle, id: u32, icon: String) {
+    let host = with(app, |i| {
+        let url = Url::parse(&i.book.get(id)?.url).ok()?;
+        let host = url.host_str()?.to_owned();
+        if i.icons.get(&host) == Some(&icon) || icon.len() > 64 * 1024 {
+            return None;
+        }
+        if i.icons.len() >= ICONS_KEPT {
+            if let Some(one) = i.icons.keys().next().cloned() {
+                i.icons.remove(&one);
+            }
+        }
+        i.icons.insert(host.clone(), icon.clone());
+        Some(host)
+    });
+    if let Some(host) = host {
+        event(app, "web-icon", &json!({ "host": host, "icon": icon }));
+        save(app);
+    }
+}
+
+// ---- where things lie --------------------------------------------------------------------------------
+
+/// Puts every web view of the browser where it belongs, or out of sight.
+pub fn arrange(app: &AppHandle) {
+    let Some(main) = window::main(app) else {
+        return;
+    };
+    let Ok(size) = main.inner_size() else { return };
+    let whole = |id| Pane {
+        id,
+        x: 0,
+        y: 0,
+        w: size.width as i32,
+        h: size.height as i32,
+    };
+    let (panes, hide, own, on_top) = with(app, |i| {
+        let mut panes = match (i.showing, i.full) {
+            (false, _) => vec![],
+            (true, Some(id)) => vec![whole(id)],
+            (true, None) => i.lay.clone(),
+        };
+        // Only what there is now: the page may be a moment behind.
+        panes.retain(|p| match p.id {
+            0 => i.panel.is_some(),
+            id => i.book.get(id).is_some_and(|t| t.life != Life::Resting),
+        });
+        let seen: HashSet<u32> = panes.iter().map(|p| p.id).collect();
+        let hide: Vec<u32> = i.visible.difference(&seen).copied().collect();
+        let at = now();
+        for t in &mut i.book.tabs {
+            if seen.contains(&t.id) {
+                t.life = Life::Live;
+            }
+            if seen.contains(&t.id) || i.visible.contains(&t.id) {
+                t.seen = at;
+            }
+        }
+        i.visible = seen;
+        (panes, hide, i.own.clone(), i.showing && i.full.is_none())
+    });
+    let view = |id: u32| match id {
+        0 => app.get_webview(PANEL),
+        id => app.get_webview(&label(id)),
+    };
+    for p in &panes {
+        if let Some(v) = view(p.id) {
+            let _ = v.set_bounds(Rect {
+                position: PhysicalPosition::new(p.x, p.y).into(),
+                size: PhysicalSize::new(p.w.max(1) as u32, p.h.max(1) as u32).into(),
+            });
+            let _ = v.show();
+            if p.id == 0 {
+                // Beside a page it is a small window with round corners; as the vault it fills
+                // the page's place.
+                let small = with(app, |i| i.panel.as_deref() == Some("site"));
+                let r = (12.0 * main.scale_factor().unwrap_or(1.0)).round() as i32;
+                stack::raise(&v, small.then_some([p.w, p.h, r]));
+            }
+        }
+    }
+    // Only now, so that nothing is empty in between.
+    for id in hide {
+        if let Some(v) = view(id) {
+            let _ = v.hide();
+        }
+    }
+    let new = (on_top, own);
+    if with(app, |i| {
+        i.stacked.as_ref() != Some(&new) || i.visible.contains(&0)
+    }) {
+        if let Some(page) = window::page(app) {
+            stack::set(&page, new.0, new.1.clone());
+        }
+        with(app, |i| i.stacked = Some(new));
+    }
+}
+
+// ---- what the page asks -----------------------------------------------------------------------------
+
+/// What comes with a question of the page's. Which of it depends on the question.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Args {
+    id: Option<u32>,
+    text: Option<String>,
+    on: Option<bool>,
+    before: Option<u32>,
+    group: Option<u32>,
+    at: Option<usize>,
+    colour: Option<u8>,
+    sizes: Vec<f64>,
+    panes: Vec<Pane>,
+    /// Left, top, right and bottom of each part the app's page keeps for itself.
+    own: Option<Vec<Area>>,
+    height: Option<f64>,
+    back: bool,
+}
+
+pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
+    const NONE: &str = "There is no such tab.";
+    let which = a.id.or_else(|| with(app, |i| i.book.active));
+    let view = which.and_then(|id| app.get_webview(&label(id)));
+    // What changes the tabs and nothing else.
+    let edit = |f: &mut dyn FnMut(&mut Book)| {
+        with(app, |i| f(&mut i.book));
+        save(app);
+        tell(app);
+    };
+    match op {
+        "state" => {}
+        "show" => {
+            crate::promptly::show(app, false);
+            with(app, |i| i.showing = true);
+            tell(app);
+            start(app).await?;
+        }
+        "hide" => hide(app),
+        "lay" => {
+            with(app, |i| (i.lay, i.own) = (a.panes, a.own));
+            arrange(app);
+            return Ok(Value::Null);
+        }
+        "strip" => {
+            if let Some(h) = a.height.filter(|h| (20.0..=80.0).contains(h)) {
+                crate::promptly::set_strip(app, h);
+            }
+            return Ok(Value::Null);
+        }
+        "win" => {
+            if let Some(w) = window::main(app) {
+                let _ = match a.text.as_deref() {
+                    Some("drag") => w.start_dragging(),
+                    Some("min") => w.minimize(),
+                    Some("max") if w.is_maximized().unwrap_or(false) => w.unmaximize(),
+                    Some("max") => w.maximize(),
+                    Some("close") => w.close(),
+                    _ => Ok(()),
+                };
+            }
+            return Ok(Value::Null);
+        }
+        "new" => {
+            let url = a.text.as_deref().and_then(address);
+            open_tab(app, url, !a.back).await?;
+        }
+        "select" => select(app, which.ok_or(NONE)?, true).await?,
+        "close" => close_tab(app, which.ok_or(NONE)?).await?,
+        "close-others" => {
+            let keep = which.ok_or(NONE)?;
+            let others: Vec<u32> = with(app, |i| {
+                i.book
+                    .tabs
+                    .iter()
+                    .filter(|t| t.id != keep && !t.pinned)
+                    .map(|t| t.id)
+                    .collect()
+            });
+            select(app, keep, true).await?;
+            for id in others {
+                close_tab(app, id).await?;
+            }
+        }
+        "reopen" => {
+            if let Some(id) = with(app, |i| i.book.reopen()) {
+                select(app, id, true).await?;
+            }
+        }
+        "go" => {
+            let (Some(id), Some(url)) = (which, a.text.as_deref().and_then(address)) else {
+                return Ok(Value::Null);
+            };
+            let away = with(app, |i| {
+                i.book.get(id).is_some_and(|t| {
+                    let home = t.home.as_deref().unwrap_or("");
+                    t.pinned && tabs::leaves_pin(home, home, &url, true, false)
+                })
+            });
+            if away {
+                open_tab(app, Some(url), true).await?;
+            } else {
+                change(app, id, |t| t.url = url.to_string());
+                match view {
+                    Some(v) => {
+                        let _ = v.navigate(url);
+                    }
+                    None => make(app, id).await?,
+                }
+                arrange(app);
+                focus(app, id);
+            }
+        }
+        // A pinned tab goes back to where it was pinned.
+        "home" => {
+            let home = which.and_then(|id| with(app, |i| i.book.get(id)?.home.clone()));
+            if let (Some(v), Some(url)) = (view, home.and_then(|h| Url::parse(&h).ok())) {
+                let _ = v.navigate(url);
+            }
+        }
+        "back" | "forward" => {
+            if let Some(v) = view {
+                let _ = v.eval(format!("history.{op}()"));
+            }
+        }
+        "reload" => {
+            if let Some(v) = view {
+                let _ = v.reload();
+            }
+        }
+        "stop" => {
+            if let Some(v) = view {
+                let _ = v.eval("window.stop()");
+            }
+        }
+        "print" => {
+            if let Some(v) = view {
+                let _ = v.eval("window.print()");
+            }
+        }
+        "focus" => {
+            if let Some(id) = which {
+                focus(app, id);
+            }
+        }
+        "mute" => {
+            let on = a.on.unwrap_or(true);
+            if let Some(v) = view {
+                view::mute(&v, on);
+            }
+            change(app, which.ok_or(NONE)?, |t| t.muted = on);
+        }
+        "sleep" => rest(app, which.ok_or(NONE)?).await,
+        "pin" => {
+            let (id, on) = (which.ok_or(NONE)?, a.on.unwrap_or(true));
+            edit(&mut |b| b.pin(id, on));
+            // A pinned tab is always there.
+            if on {
+                make(app, id).await?;
+            }
+        }
+        "place" => {
+            let id = which.ok_or(NONE)?;
+            edit(&mut |b| b.place(id, a.before, a.group));
+        }
+        "group" => {
+            let id = which.ok_or(NONE)?;
+            let mut made = None;
+            edit(&mut |b| made = b.group(id, a.group));
+            return Ok(json!(made));
+        }
+        "group-set" => {
+            edit(&mut |b| {
+                if let Some(g) = b.groups.iter_mut().find(|g| Some(g.id) == a.group) {
+                    if let Some(name) = &a.text {
+                        g.name = crate::checks::clamp_text(name.trim(), 40);
+                    }
+                    g.colour = a
+                        .colour
+                        .filter(|c| (1..=6).contains(c))
+                        .unwrap_or(g.colour);
+                    g.open = a.on.unwrap_or(g.open);
+                }
+            });
+        }
+        "ungroup" => {
+            if let Some(g) = a.group {
+                edit(&mut |b| b.ungroup(g));
+            }
+        }
+        "group-close" => {
+            let ids: Vec<u32> = with(app, |i| {
+                let of = |t: &&Tab| a.group.is_some() && t.group == a.group;
+                i.book.tabs.iter().filter(of).map(|t| t.id).collect()
+            });
+            for id in ids {
+                close_tab(app, id).await?;
+            }
+        }
+        "split" => {
+            let id = which.ok_or(NONE)?;
+            let done = with(app, |i| i.book.split(id, a.at.unwrap_or(usize::MAX)));
+            if !done {
+                return Err("Three pages side by side is the most.".into());
+            }
+            select(app, id, true).await?;
+        }
+        "unsplit" => {
+            let id = which.ok_or(NONE)?;
+            edit(&mut |b| b.unsplit(id));
+        }
+        "sizes" => edit(&mut |b| b.resize(&a.sizes)),
+        "picture" => {
+            // What the page looks like now, to move about while the real one waits.
+            let Some(v) = view else {
+                return Ok(Value::Null);
+            };
+            let shot = cdp(
+                &v,
+                "Page.captureScreenshot",
+                json!({ "format": "jpeg", "quality": 80, "optimizeForSpeed": true }),
+            )
+            .await;
+            return Ok(shot
+                .and_then(|s| Some(json!(format!("data:image/jpeg;base64,{}", s["data"].as_str()?))))
+                .unwrap_or_default());
+        }
+        "icons" => return Ok(with(app, |i| json!(i.icons))),
+        "download-show" | "download-open" => {
+            let path = with(app, |i| {
+                let d = i.downloads.iter().find(|d| Some(d.id) == a.id)?;
+                (d.done == Some(true)).then(|| d.path.clone())
+            });
+            let Some(path) = path.filter(|p| p.exists()) else {
+                return Err("That file is not there any more.".into());
+            };
+            let done = if op == "download-show" {
+                std::process::Command::new("explorer.exe")
+                    .arg("/select,")
+                    .arg(&path)
+                    .spawn()
+                    .map(|_| ())
+            } else {
+                open::that_detached(&path)
+            };
+            done.map_err(|_| "Windows could not open it.")?;
+        }
+        "downloads-clear" => {
+            with(app, |i| i.downloads.retain(|d| d.done.is_none()));
+            tell(app);
+        }
+        "panel" => passwords::toggle(app, a.text.as_deref()),
+        "bookmarks" => return passwords::bookmarks(app).await,
+        "bookmark" => return passwords::bookmark(app).await,
+        _ => return Err("The browser does not know how to do that.".into()),
+    }
+    Ok(state(app))
+}
+
+/// Another side is shown.
+pub fn hide(app: &AppHandle) {
+    if with(app, |i| std::mem::replace(&mut i.showing, false)) {
+        arrange(app);
+        tell(app);
+    }
+}
+
+fn focus(app: &AppHandle, id: u32) {
+    if let Some(v) = app.get_webview(&label(id)) {
+        let _ = v.set_focus();
+    }
+}
+
+/// The first time the side is shown: the extension, then the tabs from last time.
+async fn start(app: &AppHandle) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    let one = shell.web.making.lock().await;
+    if with(app, |i| std::mem::replace(&mut i.started, true)) {
+        arrange(app);
+        return Ok(());
+    }
+    // Before anything slow, so that the person sees their tabs at once.
+    let (book, icons) = (load::<Book>(app, "tabs.json"), load(app, "icons.json"));
+    with(app, |i| {
+        i.book = book.unwrap_or_default().mend();
+        i.icons = icons.unwrap_or_default();
+        if i.book.tabs.is_empty() {
+            i.book.open(None, true);
+        }
+    });
+    tell(app);
+    let at = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let blank = WebviewUrl::External("about:blank".parse().map_err(|_| "blank")?);
+        let own = at.clone();
+        let v = window::main(&at)
+            .ok_or("no window")?
+            .add_child(
+                view::profile(&at, WebviewBuilder::new(PANEL, blank))
+                    .on_new_window(move |url, f| view::new_window(&own, url, f))
+                    .on_document_title_changed(|v, title| {
+                        // The extension's popup closed itself, as one in a toolbar does.
+                        if title == "promptly:close" {
+                            passwords::close(v.app_handle());
+                        }
+                    }),
+                LogicalPosition::new(0.0, 0.0),
+                LogicalSize::new(1.0, 1.0),
+            )
+            .map_err(|e| e.to_string())?;
+        let _ = v.hide();
+        Ok::<_, String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let ext = passwords::load_extension(app).await;
+    tracing::info!(loaded = ext.is_ok(), "the Passwords extension");
+    if let Err(e) = &ext {
+        tracing::warn!("the Passwords extension: {e}");
+    }
+    let (first, pinned) = with(app, |i| {
+        i.extension = ext.ok();
+        let pinned: Vec<u32> = i
+            .book
+            .tabs
+            .iter()
+            .filter(|t| t.pinned)
+            .map(|t| t.id)
+            .collect();
+        (i.book.shown(), pinned)
+    });
+    for id in first {
+        make_locked(app, id).await?;
+    }
+    drop(one);
+    arrange(app);
+    tell(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for id in pinned {
+            let _ = make(&app, id).await;
+        }
+        tell(&app);
+        loop {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            save_memory(&app).await;
+        }
+    });
+    Ok(())
+}
+
+pub async fn open_tab(app: &AppHandle, url: Option<Url>, front: bool) -> Result<u32, String> {
+    let id = with(app, |i| i.book.open(url.as_ref(), front));
+    save(app);
+    if front {
+        passwords::close(app);
+    }
+    tell(app);
+    make(app, id).await?;
+    arrange(app);
+    if front && url.is_some() {
+        focus(app, id);
+    } else if front {
+        // A new tab is drawn by the app's page, which has the box to type in.
+        if let Some(page) = window::page(app) {
+            let _ = page.set_focus();
+        }
+    }
+    Ok(id)
+}
+
+/// Brings a tab to the front. `take`: the keyboard goes to its page too.
+async fn select(app: &AppHandle, id: u32, take: bool) -> Result<(), String> {
+    if !with(app, |i| i.book.select(id)) {
+        return Ok(());
+    }
+    save(app);
+    passwords::close(app);
+    tell(app);
+    for id in with(app, |i| i.book.shown()) {
+        make(app, id).await?;
+    }
+    tell(app);
+    arrange(app);
+    if take {
+        focus(app, id);
+    }
+    Ok(())
+}
+
+async fn close_tab(app: &AppHandle, id: u32) -> Result<(), String> {
+    let (was, next) = with(app, |i| {
+        let was = i.book.active;
+        i.book.close(id);
+        if i.full == Some(id) {
+            i.full = None;
+        }
+        (was, i.book.active)
+    });
+    save(app);
+    match next {
+        Some(next) if was != Some(next) => select(app, next, true).await?,
+        Some(_) => tell(app),
+        None => {
+            open_tab(app, None, true).await?;
+        }
+    }
+    // Last, so that the next page is there before this one goes.
+    drop_view(app, id);
+    Ok(())
+}
+
+fn drop_view(app: &AppHandle, id: u32) {
+    if let Some(v) = app.get_webview(&label(id)) {
+        let _ = v.hide();
+        let _ = v.close();
+    }
+    with(app, |i| i.visible.remove(&id));
+}
+
+async fn make(app: &AppHandle, id: u32) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    let _one = shell.web.making.lock().await;
+    make_locked(app, id).await
+}
+
+async fn make_locked(app: &AppHandle, id: u32) -> Result<(), String> {
+    let what = with(app, |i| {
+        let t = i.book.get_mut(id)?;
+        // A new tab is drawn by the app's page until it goes somewhere.
+        let url = Url::parse(&t.url).ok()?;
+        (t.life == Life::Resting).then_some((url, t.scroll, t.muted))
+    });
+    let Some((url, scroll, muted)) = what else {
+        return Ok(());
+    };
+    let at = app.clone();
+    tauri::async_runtime::spawn_blocking(move || view::add(&at, id, url, scroll))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| {
+            tracing::warn!("a tab could not be opened: {e}");
+            "The tab could not be opened.".to_owned()
+        })?;
+    if let Some(v) = app.get_webview(&label(id)).filter(|_| muted) {
+        view::mute(&v, true);
+    }
+    with(app, |i| {
+        // A new web view is put on top of the others.
+        i.stacked = None;
+        let at = now();
+        if let Some(t) = i.book.get_mut(id) {
+            (t.life, t.scroll, t.seen) = (Life::Live, 0.0, at);
+        }
+    });
+    Ok(())
+}
+
+// ---- memory ---------------------------------------------------------------------------------------------
+
+/// Is something half done on the page, and how far down is it read?
+const LOOK: &str = "(() => { const typed = [...document.querySelectorAll('input,textarea')].some((e) => e.type === 'checkbox' || e.type === 'radio' ? e.checked !== e.defaultChecked : e.type !== 'hidden' && e.value !== e.defaultValue && e.value !== ''); const writes = [...document.querySelectorAll('[contenteditable=\"true\"],[contenteditable=\"\"]')].some((e) => e.textContent.trim()); const plays = [...document.querySelectorAll('video,audio')].some((e) => !e.paused && !e.ended); return { busy: typed || writes || plays, y: scrollY }; })()";
+
+/// Pauses the tabs nobody has looked at for a while, and later takes them out of memory.
+async fn save_memory(app: &AppHandle) {
+    let at = now();
+    let rest_after = if memory_used() >= CROWDED {
+        REST_AFTER_CROWDED
+    } else {
+        REST_AFTER
+    };
+    let old: Vec<(u32, Life, u64)> = with(app, |i| {
+        // Going on without being looked at is what these are for.
+        let busy = i.downloads.iter().any(|d| d.done.is_none());
+        i.book
+            .tabs
+            .iter()
+            .filter(|t| t.life != Life::Resting && !i.visible.contains(&t.id))
+            .filter(|t| !t.pinned && !t.sound && !t.calling && !t.loading && !busy)
+            .map(|t| (t.id, t.life, at.saturating_sub(t.seen)))
+            .collect()
+    });
+    for (id, life, idle) in old {
+        if idle >= rest_after {
+            rest(app, id).await;
+        } else if idle >= PAUSE_AFTER && life == Life::Live {
+            if let Some(v) = app.get_webview(&label(id)) {
+                view::pause(app, &v, id);
+            }
+        }
+    }
+}
+
+/// Takes a tab out of memory, unless something on it would be lost. Its line stays.
+async fn rest(app: &AppHandle, id: u32) {
+    let Some(v) = app.get_webview(&label(id)) else {
+        return;
+    };
+    if with(app, |i| i.visible.contains(&id)) {
+        return;
+    }
+    let look = cdp(
+        &v,
+        "Runtime.evaluate",
+        json!({ "expression": LOOK, "returnByValue": true }),
+    )
+    .await;
+    let Some(look) = look.and_then(|l| l.pointer("/result/value").cloned()) else {
+        return;
+    };
+    if look["busy"] != json!(false) {
+        // Asked again when it has been left alone as long once more.
+        with(app, |i| {
+            let at = now();
+            if let Some(t) = i.book.get_mut(id) {
+                t.seen = at;
+            }
+        });
+        return;
+    }
+    // It may have been looked at while it was asked.
+    if with(app, |i| i.visible.contains(&id)) {
+        return;
+    }
+    change(app, id, |t| {
+        t.life = Life::Resting;
+        t.scroll = look["y"].as_f64().unwrap_or(0.0);
+        (t.back, t.forward, t.sound, t.loading) = (false, false, false, false);
+    });
+    drop_view(app, id);
+}
+
+/// How much of the computer's memory is in use, in percent.
+fn memory_used() -> u32 {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: fills in a struct of the size it is told.
+    match unsafe { GlobalMemoryStatusEx(&mut m) } {
+        Ok(()) => m.dwMemoryLoad,
+        Err(_) => 0,
+    }
+}

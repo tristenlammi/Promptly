@@ -196,6 +196,12 @@ pub fn show(app: &AppHandle, on: bool) {
     tell(app);
 }
 
+/// The strip over the page is this high, in the page's pixels.
+pub fn set_strip(app: &AppHandle, height: f64) {
+    layout::set_strip(height);
+    arrange(app);
+}
+
 /// Is the server's page to be seen now? Otherwise the app's own page says why not.
 fn covers(app: &AppHandle) -> bool {
     let shell = app.state::<Shell>();

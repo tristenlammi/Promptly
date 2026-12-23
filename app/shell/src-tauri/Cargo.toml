@@ -61,7 +61,7 @@ rfd = "0.15"
 # The browser window's picture of a page is asked of WebView2 itself. The same versions Tauri uses.
 webview2-com = "=0.39.1"
 windows-core = "0.62"
-windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Foundation", "Win32_System_SystemInformation"] }
 
 [target.'cfg(not(windows))'.dependencies]
 notify-rust = "=4.19.0"
