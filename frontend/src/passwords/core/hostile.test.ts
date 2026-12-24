@@ -829,8 +829,8 @@ describe("a new device with only the vault password", () => {
 
   it("turned off, it stays off on every device, whatever the server says", async () => {
     const { api, s, c, store, secretKey } = await withCopy();
+    // Nobody syncs by hand here: the switch has to have left this device when it says so.
     await c.setJoin(false);
-    await c.sync();
     expect(s.join).toBeNull();
     expect(await c.keepJoin(MASTER)).toBe(false);
     // Another device of theirs, with the kit.
@@ -850,10 +850,21 @@ describe("a new device with only the vault password", () => {
     expect(s.puts).toBe(1);
     // Back on, by them, and that travels too.
     await again.setJoin(true, `${MASTER} two`);
-    await again.sync();
     expect(s.join).not.toBeNull();
     await d.sync();
     expect((await d.joinState()).on).toBe(true);
+  });
+
+  it("a copy made by a device that hadn't heard it's off goes again", async () => {
+    const { api, s, c, secretKey } = await withCopy();
+    const copy = s.join;
+    await c.setJoin(false);
+    s.join = copy;
+    const d = another(api);
+    await d.unlock(MASTER, secretKey);
+    await d.sync();
+    expect(await d.keepJoin(MASTER)).toBe(false);
+    expect(s.join).toBeNull();
   });
 
   it("an older app that saves the trust book doesn't lose the switch", async () => {

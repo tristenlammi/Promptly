@@ -13,7 +13,7 @@ import { expect, test } from "@playwright/test";
 import { By } from "selenium-webdriver";
 
 import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, see, signIn as ffSignIn, lockAfterSetup as ffLockAfterSetup, useKit } from "../passwords-firefox/lib.mjs";
-import { lockAfterSetup, otherWaysIn, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt } from "./lib";
+import { lockAfterSetup, otherWaysIn, BACKEND, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt } from "./lib";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require_ = createRequire(path.resolve(here, "../../frontend/package.json"));

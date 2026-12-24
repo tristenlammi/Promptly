@@ -355,6 +355,11 @@ export class VaultClient {
     await this.unlock(password, secretKey);
   }
 
+  /** Changes when the person turned it on or off, here or on another device. */
+  get joinSwitch(): number {
+    return this.ownership.joinOff ?? 0;
+  }
+
   /** What Settings shows. */
   async joinState(): Promise<JoinStatus & { on: boolean }> {
     return { ...(await this.api.joinStatus()), on: !joinIsOff(this.ownership.joinOff) };
@@ -369,8 +374,13 @@ export class VaultClient {
   /** After the password was typed: gives the server its locked copy, if it has none, the person
    *  hasn't turned this off, and the password is good enough. True when one was made. */
   async keepJoin(password: string): Promise<boolean> {
-    if (joinIsOff(this.ownership.joinOff) || !this.api.session) return false;
+    if (!this.api.session) return false;
     const st = await this.api.joinStatus();
+    if (joinIsOff(this.ownership.joinOff)) {
+      // Another device made one before it heard of the switch.
+      if (st.saved) await this.api.joinDelete();
+      return false;
+    }
     if (st.saved || !st.available) return false;
     if (!(await this.strongEnough?.(password)) || !(await this.checkPassword(password))) return false;
     const secretKey = await this.loadSecretKey();
@@ -391,6 +401,7 @@ export class VaultClient {
         this.ownership.joinOff = n + 1;
         await this.saveTrustBook();
       }
+      await this.sendJoinSwitch();
       await this.keepJoin(password);
       return;
     }
@@ -399,6 +410,12 @@ export class VaultClient {
       this.ownership.joinOff = n + 1;
       await this.saveTrustBook();
     }
+    await this.sendJoinSwitch();
+  }
+
+  /** Now, not at the next sync: a device that hasn't heard it's off would make a new copy. */
+  private async sendJoinSwitch(): Promise<void> {
+    if ((await this.sync()).offline) throw new OfflineError();
   }
 
   /** Pick up where an unlocked session left off, with no KDF and no network: for an

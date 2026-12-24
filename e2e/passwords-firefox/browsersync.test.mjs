@@ -231,6 +231,7 @@ test("Firefox: the reading list is ours here, saved from the panel", async () =>
   const id = await extEval(`async (u) => (await browser.tabs.query({})).find((t) => t.url === u)?.id ?? -1`, url);
   await driver.switchTo().window(extTab);
   await newTab(`${EXT}/popup.html?tab=${id}`);
+  await click(driver, button("More"));
   await click(driver, button("Browse"));
   await click(driver, By.css('[data-testid="save-for-later"]'));
   await see(driver, byText("Saved for later"));

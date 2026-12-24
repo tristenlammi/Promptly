@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 
 import { type BrowserContext, chromium, expect, type Frame, type Page } from "@playwright/test";
 
-import { BASE, makeUsers, MASTER, onboard, type User } from "../passwords-tests/helpers";
+import { BACKEND, BASE, makeUsers, MASTER, onboard, type User } from "../passwords-tests/helpers";
 
-export { BASE, makeUsers, MASTER, onboard };
+export { BACKEND, BASE, makeUsers, MASTER, onboard };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXT = path.join(ROOT, "passwords", "extension", "dist", "chrome-test");

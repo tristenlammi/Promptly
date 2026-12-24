@@ -860,15 +860,17 @@ export function ExpiryReminder({ item }: { item: Item }) {
 /** Stronger stretching, or a whole new Secret Key. */
 /** Whether the password alone is enough on a new device, and lifting a lock on that. */
 export function JoinPanel() {
-  const { vault, version, toast } = useVault();
+  const { vault, toast } = useVault();
   const [state, setState] = useState<Awaited<ReturnType<typeof vault.joinState>> | null>(null);
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(() => vault.joinState().then(setState, () => setState(null)), [vault]);
+  // Not after every sync, which can be many a minute: only when the switch itself moved.
+  const turned = vault.joinSwitch;
   useEffect(() => {
     void load();
-  }, [load, version]);
+  }, [load, turned]);
   if (!state) return <p className="text-sm text-[var(--text-muted)]">This shows when your server can be reached.</p>;
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
