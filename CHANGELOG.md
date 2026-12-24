@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-24
+
 ### Added
 - Promptly for Windows: one app with your Promptly, a browser and Projects in it. Projects, for AI coding agents, is off until you turn it on in the app's settings. It stays on if you already have projects.
 - Desktop app: a Browser side beside Promptly and Projects. Three layouts, tabs on either side, pinned tabs that stay on their site, groups, up to three pages side by side by dragging a tab onto the page, and tabs that sleep to save memory.
