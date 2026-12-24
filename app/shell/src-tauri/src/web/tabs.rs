@@ -509,6 +509,39 @@ impl Book {
     }
 
     /// Takes a tab out of its split. The others share its room.
+    /// Puts `new` in the place that `old` has in its split.
+    pub fn stand_in(&mut self, old: u32, new: u32) {
+        let Some(at) = self.splits.iter().position(|s| s.tabs.contains(&old)) else {
+            return;
+        };
+        let group = self.get(old).and_then(|t| t.group);
+        self.unsplit(new);
+        let mut splits = std::mem::take(&mut self.splits);
+        if let Some(t) = splits[at].tabs.iter_mut().find(|t| **t == old) {
+            *t = new;
+        }
+        let ids: Vec<u32> = splits[at].tabs.clone();
+        if let Some(t) = self.get_mut(new) {
+            t.group = group;
+        }
+        self.gather(&ids, new);
+        self.splits = splits;
+        self.active = Some(new);
+        self.tidy_splits();
+    }
+
+    /// Takes a page out of its split and leaves the others in front.
+    pub fn step_out(&mut self, id: u32) {
+        let beside = self.split_of(id).and_then(|s| {
+            let p = s.tabs.iter().position(|t| *t == id)?;
+            s.tabs.get(p + 1).or(p.checked_sub(1).and_then(|p| s.tabs.get(p))).copied()
+        });
+        self.unsplit(id);
+        if self.active == Some(id) {
+            self.active = beside.or(self.active);
+        }
+    }
+
     pub fn unsplit(&mut self, id: u32) {
         for s in &mut self.splits {
             if let Some(p) = s.tabs.iter().position(|t| *t == id) {
@@ -733,6 +766,35 @@ mod tests {
         // What an older version saved is put right.
         b.splits = vec![Split::even(vec![2, 1])];
         assert!(b.mend().splits.is_empty());
+    }
+
+    #[test]
+    fn a_pinned_page_leaves_a_split_and_another_takes_its_place() {
+        let mut b = book(5);
+        b.pin(3, true);
+        b.split(3, 1);
+        b.split(2, 2);
+        assert_eq!(b.shown(), [1, 3, 2]);
+        b.resize(&[2.0, 1.0, 1.0]);
+        // Something else opened from the pinned page stands where it stood, just as wide.
+        b.select(3);
+        let new = b.open(Some(&url("https://x.example")), true);
+        b.stand_in(3, new);
+        assert_eq!((b.shown(), b.active), (vec![1, new, 2], Some(new)));
+        assert_eq!(b.split_of(1).unwrap().sizes, [0.5, 0.25, 0.25]);
+        assert!(b.get(3).unwrap().pinned);
+        // Back in, and out by its cross: still pinned, and the others stay in front.
+        b.stand_in(new, 3);
+        b.step_out(3);
+        assert_eq!((b.shown(), b.active), (vec![1, 2], Some(2)));
+        assert!(b.get(3).unwrap().pinned);
+        // In a group the one that comes in is of the group.
+        let mut b = book(4);
+        let g = b.group(1, None).unwrap();
+        b.group(2, Some(g));
+        b.split(2, 1);
+        b.stand_in(1, 4);
+        assert_eq!((b.shown(), b.get(4).unwrap().group), (vec![4, 2], Some(g)));
     }
 
     #[test]

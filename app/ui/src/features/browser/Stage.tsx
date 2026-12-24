@@ -101,7 +101,7 @@ function Grip({ tab, state, at, of }: { tab: PpWebTab; state: PpWebState; at: nu
     {},
     { label: "Take out of the split", icon: <Maximize2 />, onSelect: () => void web("unsplit", { id: tab.id }).then(() => web("select", { id: tab.id })) },
     { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: tab.id, on: true }) },
-    { label: "Close tab", icon: <X />, onSelect: () => void web("close", { id: tab.id }) },
+    ...(tab.pinned ? [] : [{ label: "Close tab", icon: <X />, onSelect: () => void web("close", { id: tab.id }) }]),
   ];
   // Pressed on it is dragged, clicked it opens the same menu as a right-click does.
   const menu = (e: React.MouseEvent) => {

@@ -128,7 +128,7 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
     { label: "Open again beside it", icon: <Copy />, disabled: !tab.url, onSelect: () => void web("new", { text: tab.url }) },
     ...(tab.pinned ? [] : [{ label: "Put to sleep", icon: <Moon />, disabled: seen || tab.asleep || !tab.url, onSelect: () => void web("sleep", { id: tab.id }) }]),
     {},
-    { label: "Close", icon: <X />, chord: tab.id === state.active ? "mod+w" : undefined, onSelect: () => void web("close", { id: tab.id }) },
+    { label: tab.pinned ? "Unpin and close" : "Close", icon: <X />, chord: tab.id === state.active ? "mod+w" : undefined, onSelect: () => void web("close", { id: tab.id, on: true }) },
     { label: "Close the others", onSelect: () => void web("close-others", { id: tab.id }) },
   ];
 }
@@ -154,7 +154,7 @@ function SplitRow({ tabs, state }: { tabs: PpWebTab[]; state: PpWebState }) {
     { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: first.id, on: true }) },
     { label: "Same width for all", icon: <Columns2 />, disabled: !tabs.some((t) => t.id === state.active), onSelect: () => void web("sizes", { sizes: tabs.map(() => 1) }) },
     {},
-    { label: `Close all ${tabs.length}`, icon: <X />, onSelect: () => void tabs.reduce((p, t) => p.then(() => web("close", { id: t.id })), Promise.resolve<unknown>(null)) },
+    { label: `Close all ${tabs.length}`, icon: <X />, onSelect: () => void tabs.filter((t) => !t.pinned).reduce((p, t) => p.then(() => web("close", { id: t.id })), Promise.resolve<unknown>(null)) },
   ];
   return (
     <div className={cn("pair", tabs.some((t) => t.id === state.active) && "on", held && "held")} role="group" aria-label={`${tabs.length} pages side by side`}>
@@ -183,7 +183,7 @@ function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; c
           <span className="n">{name}</span>
         </button>
         <Sound tab={tab} />
-        <button type="button" className="x" aria-label={`Close ${name}`} title="Close" onPointerDown={(e) => e.stopPropagation()} onClick={() => void web("close", { id: tab.id })}>
+        <button type="button" className="x" aria-label={cell && tab.pinned ? `Take ${name} out of the split` : `Close ${name}`} title={cell && tab.pinned ? "Take out of the split. It stays pinned" : "Close"} onPointerDown={(e) => e.stopPropagation()} onClick={() => void web("close", { id: tab.id })}>
           <X className="i" />
         </button>
       </div>

@@ -451,20 +451,45 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                 false => format!("/app/open/{name}"),
             };
             let url = home.join(&path).map_err(|_| NONE)?;
-            let had = with(app, |i| {
+            let (had, here) = with(app, |i| {
                 let same = |t: &&Tab| t.app.as_deref() == Some(&name);
-                i.book.tabs.iter().find(same).map(|t| t.id)
+                let shown = i.book.shown();
+                let had = i.book.tabs.iter().filter(same).map(|t| t.id);
+                // In a split it comes where the person is, unless it is one of the pages there.
+                let split = shown.len() > 1;
+                let had = had.clone().find(|id| shown.contains(id) || !split);
+                let here = i.book.active.and_then(|a| i.book.get(a));
+                (had, here.filter(|t| split || t.url.is_empty()).map(|t| t.id))
             });
-            match had.filter(|_| !a.back) {
-                Some(id) => select(app, id, true).await?,
-                None => {
+            match (had.filter(|_| !a.back), here.filter(|_| !a.back)) {
+                (Some(id), _) => select(app, id, true).await?,
+                (None, Some(id)) => {
+                    let id = load_in(app, id, url).await?;
+                    change(app, id, |t| t.app = Some(name));
+                }
+                (None, None) => {
                     let id = open_tab(app, Some(url), !a.back).await?;
                     change(app, id, |t| t.app = Some(name));
                 }
             }
         }
         "select" => select(app, which.ok_or(NONE)?, true).await?,
-        "close" => close_tab(app, which.ok_or(NONE)?).await?,
+        "close" => {
+            let id = which.ok_or(NONE)?;
+            // A pinned one only leaves the split it is in: it stays pinned, and loaded.
+            // `on`: really, and no longer pinned.
+            let stays = with(app, |i| {
+                i.book.get(id).is_some_and(|t| t.pinned) && i.book.split_of(id).is_some()
+            });
+            if stays && a.on != Some(true) {
+                with(app, |i| i.book.step_out(id));
+                if let Some(front) = with(app, |i| i.book.active) {
+                    select(app, front, true).await?;
+                }
+            } else {
+                close_tab(app, id).await?;
+            }
+        }
         "close-others" => {
             let keep = which.ok_or(NONE)?;
             let others: Vec<u32> = with(app, |i| {
@@ -489,42 +514,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             let (Some(id), Some(url)) = (which, a.text.as_deref().and_then(address)) else {
                 return Ok(Value::Null);
             };
-            let away = with(app, |i| {
-                i.book.get(id).is_some_and(|t| {
-                    let home = t.home.as_deref().unwrap_or("");
-                    t.pinned && tabs::leaves_pin(home, home, &url, true, false)
-                })
-            });
-            if away {
-                open_tab(app, Some(url), true).await?;
-            } else {
-                // The Promptly apps and the rest of the web are in profiles of their own, and a
-                // web view cannot change its profile.
-                let was = with(app, |i| Url::parse(&i.book.get(id)?.url).ok());
-                let moves = was.is_some_and(|w| {
-                    view::is_promptly(app, &w) != view::is_promptly(app, &url)
-                });
-                let view = view.filter(|_| !moves);
-                if moves {
-                    drop_view(app, id);
-                }
-                change(app, id, |t| {
-                    t.url = url.to_string();
-                    if moves {
-                        t.app = None;
-                        t.life = Life::Resting;
-                        (t.back, t.forward, t.scroll) = (false, false, 0.0);
-                    }
-                });
-                match view {
-                    Some(v) => {
-                        let _ = v.navigate(url);
-                    }
-                    None => make(app, id).await?,
-                }
-                arrange(app);
-                focus(app, id);
-            }
+            load_in(app, id, url).await?;
         }
         // A pinned tab goes back to where it was pinned.
         "home" => {
@@ -792,6 +782,51 @@ pub async fn open_tab(app: &AppHandle, url: Option<Url>, front: bool) -> Result<
             let _ = page.set_focus();
         }
     }
+    Ok(id)
+}
+
+/// Goes to an address in a tab, and says which tab that is: a pinned one stays on its own site,
+/// so there another tab opens, in its place when it is one of the pages side by side.
+async fn load_in(app: &AppHandle, id: u32, url: Url) -> Result<u32, String> {
+    let away = with(app, |i| {
+        i.book.get(id).is_some_and(|t| {
+            let home = t.home.as_deref().unwrap_or("");
+            t.pinned && tabs::leaves_pin(home, home, &url, true, false)
+        })
+    });
+    if away {
+        let new = open_tab(app, Some(url), true).await?;
+        if with(app, |i| i.book.split_of(id).is_some()) {
+            with(app, |i| i.book.stand_in(id, new));
+            select(app, new, true).await?;
+        }
+        return Ok(new);
+    }
+    // The Promptly apps and the rest of the web are in profiles of their own, and a web view
+    // cannot change its profile.
+    let was = with(app, |i| Url::parse(&i.book.get(id)?.url).ok());
+    let moves =
+        was.is_some_and(|w| view::is_promptly(app, &w) != view::is_promptly(app, &url));
+    let view = app.get_webview(&label(id)).filter(|_| !moves);
+    if moves {
+        drop_view(app, id);
+    }
+    change(app, id, |t| {
+        t.url = url.to_string();
+        t.app = None;
+        if moves {
+            t.life = Life::Resting;
+            (t.back, t.forward, t.scroll) = (false, false, 0.0);
+        }
+    });
+    match view {
+        Some(v) => {
+            let _ = v.navigate(url);
+        }
+        None => make(app, id).await?,
+    }
+    arrange(app);
+    focus(app, id);
     Ok(id)
 }
 

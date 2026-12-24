@@ -26,7 +26,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app: a Browser side beside Promptly and Projects. Three layouts, tabs on either side, pinned tabs that stay on their site, groups, up to three pages side by side by dragging a tab onto the page, and tabs that sleep to save memory.
 - Desktop app, Browser: pages side by side are one item in the tab list, with their names next to each other. Drag its handle to move them together, right-click and choose Unsplit to take them apart, or drag one page out as before. Only tabs of the same group go side by side, and a split moves into a group as a whole.
 - Desktop app, Browser: bookmarks can be dragged into any order, into a folder, or onto one another to make a folder. A folder opens when you hold something over it. Drag a tab onto the bar to keep the page. Right-click to rename, edit, open a whole folder or remove, with Undo.
-- Desktop app, Browser: a Promptly folder at the start of the bookmarks opens your Promptly apps (Rooms, Mail, Tasks and the rest) in a tab of their own, already signed in and without Promptly's sidebar. You choose which apps are in it.
+- Desktop app, Browser: a Promptly folder at the start of the bookmarks opens your Promptly apps (Rooms, Mail, Tasks and the rest) in a tab of their own, already signed in and without Promptly's sidebar. You choose which apps are in it. With pages side by side, the app opens in the one you are on.
 
 ## [0.62.0] - 2026-12-23
 

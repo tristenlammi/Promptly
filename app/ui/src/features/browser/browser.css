@@ -185,22 +185,32 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
 .strip .gap { width: 6px; flex: none; }
 
 /* ---- the browser ---- */
-.br { display: flex; flex-direction: column; height: 100%; }
+.br {
+  display: flex; flex-direction: column; height: 100%;
+  /* A thin edge around every page, whatever colour the page is: Promptly's own apps have the same as the tabs beside them. */
+  --edge: color-mix(in srgb, var(--fg) 15%, var(--sidebar));
+  --edge-on: color-mix(in srgb, var(--fg) 46%, var(--sidebar));
+}
 .br.side .main { background: none; padding: 0; }
 .br.side .sheet { margin: 0 8px 8px; }
 .br.side.left .sheet { margin-left: 0; }
 .br.side.right .sheet { margin-right: 0; }
 /* Around the sheet, where the app's page has to have its colour. */
 .br.side .sheet::before { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: 0 0 0 40px var(--sidebar); clip-path: inset(-9px); pointer-events: none; }
-.br.side .sheet::after { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: 0 0 0 1px var(--border); pointer-events: none; }
+.br .sheet::after { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: 0 0 0 1px var(--edge); pointer-events: none; z-index: 2; }
+.br:not(.side).left .sheet:not(.split) { margin: 1px 0 0 1px; }
+.br:not(.side).right .sheet:not(.split) { margin: 1px 1px 0 0; }
+.br:not(.side).left .sheet::after { border-radius: 10px 0 0 0; }
+.br:not(.side).right .sheet::after { border-radius: 0 10px 0 0; }
+.br .sheet.split::after { display: none; }
 .br .sheet.split::before { display: none; }
 .br .sheet.split { background: var(--sidebar); }
 /* The pages under it have to be seen. Between them the gaps are the app's. */
 .br .sheet.split:not(.moving) { background: none; }
 .br .pane { position: absolute; overflow: visible; }
-.br .split .pane::after { content: ""; position: absolute; inset: -3px; border-radius: 10px; border: 3px solid var(--sidebar); pointer-events: none; }
-.br .split .pane::before { content: ""; position: absolute; inset: -2px; border-radius: 10px; border: 2px solid transparent; pointer-events: none; z-index: 2; transition: border-color var(--duration-base); }
-.br .split:not(.moving) .pane.on::before { border-color: var(--accent); }
+.br .split .pane::after { content: ""; position: absolute; inset: -3px; border: 3px solid var(--sidebar); pointer-events: none; }
+.br .split .pane::before { content: ""; position: absolute; inset: -1px; border-radius: 9px; border: 1px solid var(--edge); pointer-events: none; z-index: 2; transition: border-color var(--duration-base); }
+.br .split:not(.moving) .pane.on::before { border-color: var(--edge-on); }
 .br .moving .pane { transition: left 280ms var(--ease-out), width 280ms var(--ease-out); }
 .br .moving .pane > * { border-radius: 8px; }
 .br .picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; background: var(--canvas); }
