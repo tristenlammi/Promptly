@@ -395,6 +395,28 @@ async def test_actions_away_from_a_database_say_so():
         await _run(_fresh(), "log_foods", {"items": [{"name": "x", "food_id": "r:abc:x", "amount": 1, "unit": "serving"}]}, _ctx())
 
 
+def test_dry_goods_are_bought_by_weight_where_shops_are_metric():
+    from app.items.kinds.mealplan import grocery
+
+    def listed(units, pantry=()):
+        data = SPEC.validate({
+            "preferences": {"units": units, "household_size": 4},
+            "recipes": [{"id": "r", "title": "Rice", "servings": 4, "ingredients": [
+                {"id": "a", "qty": 2, "unit": "cup", "item": "long-grain rice"}, {"id": "b", "qty": 100, "unit": "g", "item": "long grain rice"},
+                {"id": "c", "qty": 1, "unit": "cup", "item": "milk"}, {"id": "d", "qty": 1, "unit": "tbsp", "item": "sugar"}]}],
+            "plan": [{"id": "m", "date": "2026-11-05", "slot": "dinner", "recipe_id": "r", "title": "Rice"}],
+            "pantry": list(pantry),
+        })
+        rows, covered, _ = grocery.build(data, "2026-11-02", "2026-11-08")
+        return {r["key"]: [(a["qty"], a["unit"]) for a in r["amounts"]] for r in rows}, covered
+
+    got, _ = listed("metric")
+    assert got["long grain rice"] == [(480, "g")] and got["milk"][0][1] == "ml" and got["sugar"] == [(1, "tbsp")]
+    assert "cup" in {u for _q, u in listed("imperial")[0]["long grain rice"]}
+    got, covered = listed("metric", [{"id": "p", "name": "Long grain rice", "qty": 1, "unit": "kg", "staple": False}])
+    assert "long grain rice" not in got and "Long grain rice" in covered
+
+
 def test_title_and_page_keys():
     assert A.same_title_key("The best plain cake recipe") == A.same_title_key("Plain cake")
     assert A.same_page_key("http://www.a.example/x/?utm_source=1#c") == A.same_page_key("https://a.example/x")

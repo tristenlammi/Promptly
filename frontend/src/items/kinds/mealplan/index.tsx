@@ -57,7 +57,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
       <Card className="flex flex-col gap-5">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm font-medium text-[var(--text)]">How many people do you cook for?</p>
-          <Stepper value={household} min={1} max={20} onChange={(v) => setHousehold(v || 1)} className="w-36" />
+          <Stepper ariaLabel="People" value={household} min={1} max={20} onChange={(v) => setHousehold(v || 1)} className="w-36" />
         </div>
         <Field label="Which meals should we plan?">
           <div className="flex flex-wrap gap-2">

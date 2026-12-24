@@ -30,6 +30,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Changed
 - Meal Planner is now Recipes. It opens on your recipes, with This week, Groceries and Kitchen beside them. Everything you had is still there, and old links, shares, reminders and home screen icons keep working. A file you'd named yourself keeps its name.
+- Recipes: a metric grocery list gives flour, sugar, rice and other dry goods in grams, however the recipe measured them, so "2 cups" and "100 g" of rice become one line.
 - Recipes: cook mode shows the section you're in, what the step needs and what comes next, in larger type, and works from the keyboard.
 - Android: the P Meal Plan icon is now P Recipes, with a new picture (from the next version of the Android app).
 

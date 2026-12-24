@@ -14,6 +14,8 @@ import { ingredientText, ingredientsToLines } from "./units";
 /** The lines to edit: each as it was written, where that still holds. */
 const editLines = (ings: Ingredient[]) => ingredientsToLines(ings, (i) => writtenLine(i) ?? ingredientText(i));
 
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 const NUTRIENTS: [keyof Nutrition, string, string][] = [
   ["calories", "Calories", "kcal"],
   ["protein_g", "Protein", "g"],
@@ -313,7 +315,7 @@ export function ImportSheet({
             <div className="min-w-0">
               <p className="text-base font-semibold text-[var(--text)]">{draft.title}</p>
               <p className="text-sm text-[var(--text-muted)]">
-                Serves {draft.servings} · {draft.ingredients.length} ingredients · {draft.steps.length} steps
+                Serves {draft.servings} · {count(draft.ingredients.length, "ingredient")} · {count(draft.steps.length, "step")}
                 {draft.total_min ? ` · ${draft.total_min} min` : ""}
               </p>
               {draft.source_url && <p className="truncate text-xs text-[var(--text-muted)]">{draft.source_url}</p>}
@@ -340,7 +342,7 @@ export function ImportSheet({
                 <button type="button" disabled={busy} onClick={() => void go(c.pick)} className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-[var(--text)]">{c.title}</span>
-                    <span className="block text-xs text-[var(--text-muted)]">{[`${c.ingredients} ingredients`, `${c.steps} steps`, fmtMinutes(c.total_min)].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-xs text-[var(--text-muted)]">{[count(c.ingredients, "ingredient"), count(c.steps, "step"), fmtMinutes(c.total_min)].filter(Boolean).join(" · ")}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                 </button>

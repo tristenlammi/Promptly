@@ -124,7 +124,7 @@ export function RecipeDetail({
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {recipe.cuisine && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--item-accent)]">{recipe.cuisine}</p>}
+          {recipe.cuisine && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent-text)]">{recipe.cuisine}</p>}
           <h2 className="text-2xl font-semibold leading-tight text-[var(--text)]">{recipe.title}</h2>
           {from && (
             <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-flex min-h-[28px] max-w-full items-center gap-1 text-sm text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text)] hover:underline">
@@ -227,7 +227,7 @@ export function RecipeDetail({
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-[var(--text-muted)]" aria-hidden />
                 <div role="group" aria-label="Servings">
-                  <Stepper value={servings} min={1} max={100} step={1} onChange={(v) => setServings(v || 1)} className="w-32" />
+                  <Stepper ariaLabel="Servings" value={servings} min={1} max={100} step={1} onChange={(v) => setServings(v || 1)} className="w-32" />
                 </div>
                 <span className="text-sm text-[var(--text-muted)]">{factor !== 1 ? `×${+factor.toFixed(2)}` : "servings"}</span>
               </div>
@@ -287,7 +287,7 @@ export function RecipeDetail({
                   <li key={k} className="flex flex-col gap-3">
                     {s.heading && <h3 className={cn("text-base font-semibold text-[var(--text)]", k > 0 && "border-t border-[var(--border)] pt-4")}>{say(s.heading)}</h3>}
                     <div className="flex gap-3">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_15%,transparent)] text-sm font-semibold tabular-nums text-[var(--item-accent)]">{k + 1}</span>
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_15%,transparent)] text-sm font-semibold tabular-nums text-[var(--accent-text)]">{k + 1}</span>
                       <div className="flex min-w-0 flex-1 flex-col gap-2">
                         <p className="pt-0.5 text-base leading-relaxed text-[var(--text)] [overflow-wrap:anywhere]">{say(s.text)}</p>
                         <StepUses uses={s.uses} ingredients={ingredients} />

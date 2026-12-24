@@ -388,6 +388,7 @@ export function Stepper({
   max = Number.MAX_SAFE_INTEGER,
   unit,
   label,
+  ariaLabel = label,
   decimals,
   className,
 }: {
@@ -398,6 +399,8 @@ export function Stepper({
   max?: number;
   unit?: string;
   label?: string;
+  /** Its name for a screen reader when nothing visible is wanted. */
+  ariaLabel?: string;
   decimals?: number;
   className?: string;
 }) {
@@ -409,7 +412,7 @@ export function Stepper({
       <div className="flex items-center rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         <button
           type="button"
-          aria-label={`Less${label ? ` ${label}` : ""}`}
+          aria-label={`Less${ariaLabel ? ` ${ariaLabel}` : ""}`}
           onClick={() => set(value - step)}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-l-xl text-[var(--text-muted)] hover:bg-[var(--hover)] active:bg-[var(--hover-strong)]"
         >
@@ -417,7 +420,7 @@ export function Stepper({
         </button>
         <input
           inputMode="decimal"
-          aria-label={label}
+          aria-label={ariaLabel}
           value={Number.isFinite(value) ? String(value) : ""}
           onChange={(e) => {
             const n = parseFloat(e.target.value.replace(",", "."));
@@ -430,7 +433,7 @@ export function Stepper({
         {unit && <span className="pr-1 text-xs text-[var(--text-muted)]">{unit}</span>}
         <button
           type="button"
-          aria-label={`More${label ? ` ${label}` : ""}`}
+          aria-label={`More${ariaLabel ? ` ${ariaLabel}` : ""}`}
           onClick={() => set(value + step)}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-r-xl text-[var(--text-muted)] hover:bg-[var(--hover)] active:bg-[var(--hover-strong)]"
         >
