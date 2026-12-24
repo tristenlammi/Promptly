@@ -271,7 +271,7 @@ describe("helpers", () => {
     title: `${name}: ${task}`,
     status: "idle",
     unread: false,
-    helper: { of: MAIN, name, task },
+    helper: { of: MAIN, name, task, review: "none", in_review: false },
     ...patch,
   });
   const asMain = () =>

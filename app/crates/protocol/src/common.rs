@@ -173,7 +173,8 @@ pub enum Access {
     /// read files and run commands it judges read-only without asking: that line is the
     /// agent's own, and the app does not claim more than it enforces.
     Supervised,
-    /// Edits files in the workspace without asking; asks before commands that change something.
+    /// Works in its own folder without asking: edits, builds, tests, deletes there. Asks before
+    /// it installs something, goes online or touches anything outside.
     #[default]
     AutoEdit,
     /// Never asks.

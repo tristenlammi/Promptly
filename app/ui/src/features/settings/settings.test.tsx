@@ -9,7 +9,7 @@ import { EngineError } from "@/lib/engine";
 import { registerActions } from "@/lib/keys";
 import type { ProviderInfo } from "@/protocol";
 import { usePromptlyStore } from "@/features/promptly";
-import { useProvidersStore } from "@/stores";
+import { loadProviders, useProvidersStore } from "@/stores";
 import { useThreadsStore } from "@/stores/threads";
 import { setupMockEngine } from "@/test/mockEngine";
 import { SettingsPage } from ".";
@@ -330,6 +330,26 @@ describe("Providers", () => {
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(spy).toHaveBeenCalledWith("providers.refresh", {}, expect.anything());
     await waitFor(() => expect(within(screen.getByRole("region", { name: "GitHub Copilot CLI" })).queryByText("Not installed")).not.toBeInTheDocument());
+  });
+
+  it("says when a newer version is out, and updates the agent", async () => {
+    const user = userEvent.setup();
+    const update = { version: "2.5.0", can_update: true };
+    env.engine.data.providers = env.engine.data.providers.map((p) =>
+      p.id === "claude" ? { ...p, update } : p.id === "opencode" ? { ...p, update: { version: "0.16.0", can_update: false } } : p,
+    );
+    await loadProviders();
+    render(page("providers"));
+    const claude = await screen.findByRole("region", { name: "Claude Code" });
+    expect(within(claude).getByText("Version 2.5.0 is out")).toBeInTheDocument();
+    expect(within(claude).getByText(/You have 2\.4\.1/)).toBeInTheDocument();
+    // One that the app can't update says so, without a button.
+    const opencode = screen.getByRole("region", { name: "OpenCode" });
+    expect(within(opencode).getByText(/the way you installed it/)).toBeInTheDocument();
+    expect(within(opencode).queryByRole("button", { name: "Update" })).toBeNull();
+    await user.click(within(claude).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(within(claude).queryByText("Version 2.5.0 is out")).toBeNull(), { timeout: 4000 });
+    expect(within(claude).getByText("2.5.0")).toBeInTheDocument();
   });
 
   it("Run in terminal calls terminal.run with the project's workspace", async () => {

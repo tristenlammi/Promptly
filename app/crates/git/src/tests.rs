@@ -524,6 +524,31 @@ async fn a_patch_over_512_kb_is_left_out_but_counted() {
 }
 
 #[tokio::test]
+async fn commits_since_counts_what_was_merged_since_not_what_was_written_since() {
+    let r = repo_with_commit();
+    // Written on another branch first, brought in later: it came here when it was merged.
+    sh(&r.dir, &["checkout", "-q", "-b", "work"]);
+    write(&r.dir, "b.txt", "b\n");
+    sh(&r.dir, &["add", "-A"]);
+    sh(&r.dir, &["commit", "-q", "-m", "second"]);
+    sh(&r.dir, &["checkout", "-q", "main"]);
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    assert_eq!(crate::commits_since(&r.dir, now).await, None);
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    sh(&r.dir, &["merge", "-q", "--ff-only", "work"]);
+    assert_eq!(
+        crate::commits_since(&r.dir, now).await,
+        Some((1, "second".to_owned()))
+    );
+    let none = tempfile::tempdir().unwrap();
+    assert_eq!(crate::commits_since(none.path(), now).await, None);
+}
+
+#[tokio::test]
 async fn diff_with_no_commit_yet() {
     need_git!();
     let r = new_repo();

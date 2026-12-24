@@ -2,9 +2,11 @@
 import type { Answer } from "./Answer";
 import type { ApprovalDecision } from "./ApprovalDecision";
 import type { ApprovalRequest } from "./ApprovalRequest";
+import type { DoneStep } from "./DoneStep";
 import type { FileDiff } from "./FileDiff";
 import type { GoalState } from "./GoalState";
 import type { InputPart } from "./InputPart";
+import type { PlanLimit } from "./PlanLimit";
 import type { PlanState } from "./PlanState";
 import type { PlanStep } from "./PlanStep";
 import type { Question } from "./Question";
@@ -25,11 +27,27 @@ title: string | null, input: JsonValue, output: string | null, } | { "type": "to
 /**
  * What the agent said about the plan as a whole.
  */
-note: string | null, state: PlanState, } | { "type": "variants", 
+note: string | null, state: PlanState, 
+/**
+ * How it stands against the person's limit for one plan. `None` while there is none.
+ */
+limit: PlanLimit | null, } | { "type": "variants", 
 /**
  * What all of them were asked to make.
  */
-brief: string, options: Array<VariantOption>, state: VariantsState, } | { "type": "sub_agent", name: string | null, prompt: string, summary: string | null, 
+brief: string, options: Array<VariantOption>, state: VariantsState, } | { "type": "job_done", 
+/**
+ * The timeline item of the plan it finishes. `None` for a job that had no plan.
+ */
+plan: string | null, 
+/**
+ * What was done as a whole, in the agent's words. `None`: the app made this itself.
+ */
+summary: string | null, steps: Array<DoneStep>, 
+/**
+ * What nobody has tried yet.
+ */
+not_tried: Array<string>, } | { "type": "sub_agent", name: string | null, prompt: string, summary: string | null, 
 /**
  * The model it ran on, when the agent says: as asked for at first ("haiku"), then
  * the one that really answered.

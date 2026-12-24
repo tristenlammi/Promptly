@@ -13,9 +13,13 @@ export function defaultProjectSetup(done: boolean): ProjectSetup {
     memory: null,
     usage: { preset: "balanced", helpers_at_once: 2, model_choice: "cheapest", slow_at_percent: 80 },
     check_command: null,
+    app_kind: null,
     run_command: null,
     done,
     issues: defaultIssuesSetup(),
     notify: "all",
+    plans: "hands_off",
+    helper_loads: { plugins: false, connectors: false, skills: false },
+    reviewer: null,
   };
 }

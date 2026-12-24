@@ -7,7 +7,8 @@ import type { Item } from "@/protocol";
  * kind type), so the list is rebuilt only when items or turns are added, never while text
  * streams into one of them.
  */
-export type Row =
+/** `fold`: the key of the work line it sits behind, when it does (see `work.ts`). */
+export type Row = { fold?: string } & (
   | {
       type: "item";
       key: string;
@@ -27,6 +28,17 @@ export type Row =
       first: boolean;
     }
   | {
+      /** The line the steps of a turn fold behind. */
+      type: "work";
+      key: string;
+      turnId: string;
+      /** What is behind it, in order (the items inside a helper agent left out). */
+      itemIds: string[];
+      first: boolean;
+      /** The turn goes on and this is its latest stretch: more steps may still come. */
+      live: boolean;
+    }
+  | {
       /** The quiet line under a turn: time, status, usage, changes, rewind. */
       type: "footer";
       key: string;
@@ -35,7 +47,8 @@ export type Row =
       fileChangeIds: string[];
       /** The turn's latest item (sub-agents' included): what the working line describes. */
       lastItemId: string | null;
-    };
+    }
+);
 
 /** The least of an item the row builder looks at. */
 export type ItemShape = Pick<Item, "id" | "turn_id" | "parent_id"> & { kind: Pick<Item["kind"], "type"> };
@@ -152,9 +165,10 @@ export function reuseRows(prev: readonly Row[], next: Row[]): Row[] {
 }
 
 function sameRow(a: Row, b: Row): boolean {
-  if (a.type !== b.type || a.turnId !== b.turnId) return false;
+  if (a.type !== b.type || a.turnId !== b.turnId || a.fold !== b.fold) return false;
   if (a.type === "item" && b.type === "item") return a.itemId === b.itemId && a.first === b.first && a.superseded === b.superseded;
   if (a.type === "explore" && b.type === "explore") return a.first === b.first && sameList(a.itemIds, b.itemIds);
+  if (a.type === "work" && b.type === "work") return a.first === b.first && a.live === b.live && sameList(a.itemIds, b.itemIds);
   if (a.type === "footer" && b.type === "footer") return a.lastItemId === b.lastItemId && sameList(a.fileChangeIds, b.fileChangeIds);
   return false;
 }
@@ -168,6 +182,7 @@ export function estimateRowSize(row: Row, kind: string | undefined): number {
   if (row.type === "footer") return 36;
   if (row.type === "explore") return 32;
   const top = row.first ? 24 : 0;
+  if (row.type === "work") return top + 32;
   switch (kind) {
     case "user_message":
       return top + 56;
@@ -180,7 +195,9 @@ export function estimateRowSize(row: Row, kind: string | undefined): number {
     case "plan":
       return top + 160;
     case "team_plan":
-      return top + 220;
+      return top + 40;
+    case "job_done":
+      return top + 180;
     case "variants":
       return top + 460;
     case "sub_agent":

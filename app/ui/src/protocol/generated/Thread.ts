@@ -7,6 +7,7 @@ import type { ThreadHelper } from "./ThreadHelper";
 import type { ThreadStatus } from "./ThreadStatus";
 import type { ThreadWorkspace } from "./ThreadWorkspace";
 import type { Usage } from "./Usage";
+import type { WaitsFor } from "./WaitsFor";
 
 export type Thread = { id: string, project_id: string, title: string, status: ThreadStatus, provider_id: string, model?: string | null, effort?: Effort | null, mode: Mode, access: Access, workspace: ThreadWorkspace, created_at: number, updated_at: number, archived: boolean, 
 /**
@@ -34,4 +35,9 @@ goal?: ThreadGoal | null,
  * For a helper's run: whose it is and what it was asked. It works in that thread's
  * folder and is not in the thread list.
  */
-helper?: ThreadHelper | null, };
+helper?: ThreadHelper | null, 
+/**
+ * Something in it waits for the person although no turn may be running: unlike
+ * [`ThreadStatus::NeedsYou`] it stops nobody, and it stays until they have answered.
+ */
+waits_for?: WaitsFor | null, };

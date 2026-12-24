@@ -34,7 +34,7 @@ const copy = { kind: "worktree", path: "/data/worktrees/a", branch: "writer-1", 
 describe("the project overview", () => {
   it("puts each thing in the group that says what it needs", () => {
     const main = thread({ id: "main", title: "Main" });
-    const helper = (patch: Partial<Thread>, merged_at: number | null = null) => thread({ helper: { of: "main", name: "writer", task: "write it", merged_at }, ...patch });
+    const helper = (patch: Partial<Thread>, merged_at: number | null = null) => thread({ helper: { of: "main", name: "writer", task: "write it", merged_at, review: "none", in_review: false }, ...patch });
     expect(groupOf(thread({ status: "needs_you" }), null)).toBe("needs_you");
     expect(groupOf(thread({ status: "running" }), null)).toBe("working");
     expect(groupOf(thread({ status: "failed" }), null)).toBe("failed");
@@ -57,8 +57,8 @@ describe("the project overview", () => {
     const gone = thread({ archived: true });
     const sideDone = thread({ side_of: "m" });
     const sideAsking = thread({ side_of: "m", status: "needs_you" });
-    const ready = thread({ title: "writer: Due dates", helper: { of: "m", name: "writer", task: "t", merged_at: null }, workspace: copy, preview: "Done." });
-    const ofArchived = thread({ helper: { of: gone.id, name: "writer", task: "t", merged_at: null }, workspace: copy, preview: "Done." });
+    const ready = thread({ title: "writer: Due dates", helper: { of: "m", name: "writer", task: "t", merged_at: null, review: "none", in_review: false }, workspace: copy, preview: "Done." });
+    const ofArchived = thread({ helper: { of: gone.id, name: "writer", task: "t", merged_at: null, review: "none", in_review: false }, workspace: copy, preview: "Done." });
     const groups = overview([older, main, other, gone, sideDone, sideAsking, ready, ofArchived], "p1");
     expect(groups.idle.map((e) => e.thread.title)).toEqual(["Main", "Older"]);
     expect(groups.needs_you.map((e) => e.thread.id)).toEqual([sideAsking.id]);

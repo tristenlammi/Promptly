@@ -3,6 +3,7 @@ import type { AuthState } from "./AuthState";
 import type { Capabilities } from "./Capabilities";
 import type { Hint } from "./Hint";
 import type { ModelInfo } from "./ModelInfo";
+import type { ProviderUpdate } from "./ProviderUpdate";
 
 export type ProviderInfo = { 
 /**
@@ -24,4 +25,8 @@ sign_in_hint?: Hint | null,
 /**
  * Why it cannot be used, when it is installed but something is wrong (too old, broken).
  */
-problem?: string | null, };
+problem?: string | null, 
+/**
+ * A newer version is out.
+ */
+update?: ProviderUpdate | null, };

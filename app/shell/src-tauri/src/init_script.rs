@@ -85,6 +85,9 @@ const TEMPLATE: &str = r#"(function () {
       install: function () { return call("shell_update_install"); },
       setAuto: function (on) { return call("shell_update_auto", { on: !!on }); }
     }),
+    capture: function (x, y, width, height, scale) {
+      return call("shell_capture", { x: Number(x), y: Number(y), width: Number(width), height: Number(height), scale: Number(scale) || 1 });
+    },
     browser: Object.freeze({
       open: function (url) { return call("shell_browser_open", { url: String(url) }); },
       drive: function (op, args) {

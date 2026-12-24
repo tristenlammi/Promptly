@@ -42,6 +42,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0011_setup.sql"),
     include_str!("../migrations/0012_issues.sql"),
     include_str!("../migrations/0013_jobs.sql"),
+    include_str!("../migrations/0014_waits_for.sql"),
 ];
 
 /// The database file's name inside the data folder.

@@ -52,6 +52,37 @@ pub async fn current_branch(dir: &Path) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// The commit checked out in `dir`.
+pub async fn head(dir: &Path) -> Option<String> {
+    let out = git(dir, Kind::Read, ["rev-parse", "--verify", "-q", "HEAD"])
+        .await
+        .ok()?;
+    let id = out.out().trim().to_owned();
+    (out.success() && !id.is_empty()).then_some(id)
+}
+
+/// How many commits `dir` has gained since `at_ms` (milliseconds since 1970), merges brought in
+/// by fast-forward included, and the newest one's title. By the reflog: a commit's own date
+/// says when it was written, not when it came here.
+pub async fn commits_since(dir: &Path, at_ms: i64) -> Option<(u32, String)> {
+    let then = format!("HEAD@{{{}}}", at_ms / 1000);
+    let out = git(dir, Kind::Read, ["rev-parse", "--verify", "-q", &then])
+        .await
+        .ok()?;
+    let then = out.out().trim().to_owned();
+    if !out.success() || then.is_empty() {
+        return None;
+    }
+    let range = format!("{then}..HEAD");
+    let out = git(dir, Kind::Read, ["log", "--format=%s", &range])
+        .await
+        .ok()?;
+    let text = out.out();
+    let mut titles = text.lines();
+    let latest = titles.next()?.to_owned();
+    out.success().then(|| (1 + titles.count() as u32, latest))
+}
+
 /// The repository's main branch, as far as can be told (`origin/HEAD`, else `main`, else
 /// `master`, else the current one).
 pub async fn default_branch(repo: &Path) -> Option<String> {

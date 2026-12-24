@@ -1,13 +1,14 @@
 import { ArrowLeft, ArrowRight, ExternalLink, Globe, MousePointerClick, RotateCw, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { setLayout } from "@/app/layout";
+import { useCurrentThreadId } from "@/app/context";
+import { setLayout, showRightTab, useLayout } from "@/app/layout";
 import { Button, Callout, EmptyState, IconButton, Input, SegmentedControl, Spinner } from "@/components/ui";
 import { addElement } from "@/features/composer/draftStore";
 import { readPicked } from "@/features/composer/elements";
 import { call, inDesktopShell } from "@/lib/engine";
 import { openExternal } from "@/lib/openExternal";
 import { useRunning, useThread, useThreadSummary } from "@/stores";
-import { answerPreview, describeCommand } from "./agent";
+import { answerPreview, describeCommand, takeToShow } from "./agent";
 import { usePreviewBus } from "./bus";
 import { useDetectedUrls } from "./useDetectedUrls";
 import { back, canBack, canForward, current, emptyHistory, forward, visit, type NavHistory } from "./history";
@@ -23,6 +24,31 @@ export function PreviewPanel({ threadId }: { threadId: string | null }) {
   return <ThreadPreview key={threadId} threadId={threadId} />;
 }
 
+/**
+ * The previews agents use while their thread is not on screen, or its preview is not: each a
+ * panel of its own, as large as a desktop page needs, out of sight. When the person comes to a
+ * thread whose agent opened something, its preview is shown.
+ */
+export function BehindPreviews() {
+  const behind = usePreviewBus((s) => s.behind);
+  const current = useCurrentThreadId();
+  const layout = useLayout();
+  const inView = layout.rightOpen && layout.rightTab === "preview" ? current : null;
+  useEffect(() => {
+    if (current && takeToShow(current)) showRightTab("preview", { toggle: false });
+  }, [current]);
+  return behind
+    .filter((t) => t !== inView)
+    .map((t) => (
+      <div key={t} aria-hidden inert data-testid="behind-preview" className="pointer-events-none fixed top-0 h-[900px] w-[1296px]" style={{ left: -20000 }}>
+        <ThreadPreview threadId={t} behind />
+      </div>
+    ));
+}
+
+/** What agents asked for and a panel has taken: one that is drawn again must not do it twice. */
+const taken = new Set<string>();
+
 function originOf(url: string): string | null {
   try {
     return new URL(url).origin;
@@ -35,7 +61,7 @@ function openTerminal() {
   setLayout({ terminalOpen: true });
 }
 
-function ThreadPreview({ threadId }: { threadId: string }) {
+function ThreadPreview({ threadId, behind = false }: { threadId: string; behind?: boolean }) {
   const remembered = useRememberedUrl(threadId);
   const detected = useDetectedUrls(threadId);
 
@@ -96,32 +122,50 @@ function ThreadPreview({ threadId }: { threadId: string }) {
   goRef.current = go;
   const [agentDid, setAgentDid] = useState<string | null>(null);
   const asked = usePreviewBus((s) => s.agent);
-  const handled = useRef(new Set<string>());
+  // Those who wait for the page look again whenever something here changes. (Not on a timer
+  // alone: a window out of sight has its timers held back for up to a minute.)
+  const waits = useRef(new Set<() => void>());
+  useEffect(() => {
+    for (const look of [...waits.current]) look();
+  });
   const chain = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     for (const e of asked) {
-      if (e.thread_id !== threadId || handled.current.has(e.request_id)) continue;
-      handled.current.add(e.request_id);
+      if (e.thread_id !== threadId || taken.has(e.request_id)) continue;
+      taken.add(e.request_id);
       // One at a time, in the order asked.
       chain.current = chain.current.then(async () => {
         const origin = () => (now.current.url ? new URL(now.current.url).origin : "");
         const page = (text: string) => text.split("{origin}").join(origin());
-        const untilReady = async (ms: number): Promise<string | null> => {
-          const end = Date.now() + ms;
-          while (Date.now() < end) {
-            if (now.current.doorless) return "The preview could not be opened in a way the tools can use (the engine's door for it did not open).";
-            if (now.current.ready && driver.current) return null;
-            await new Promise((r) => setTimeout(r, 150));
-          }
-          return now.current.reach === "down"
-            ? "Nothing is answering at that address. Start the dev server first, and give it a moment."
-            : "The page did not finish loading in time.";
-        };
+        const untilReady = (ms: number) =>
+          new Promise<string | null>((resolve) => {
+            const done = (why: string | null) => {
+              waits.current.delete(look);
+              clearTimeout(timer);
+              resolve(why);
+            };
+            const look = () => {
+              if (now.current.doorless) done("The preview could not be opened in a way the tools can use (the engine's door for it did not open).");
+              else if (now.current.ready && driver.current) done(null);
+            };
+            const timer = setTimeout(
+              () =>
+                done(
+                  now.current.reach === "down"
+                    ? "Nothing is answering at that address. Start the dev server first, and give it a moment."
+                    : "The page did not finish loading in time.",
+                ),
+              ms,
+            );
+            waits.current.add(look);
+            look();
+          });
         try {
           const c = e.command;
           if (c.op === "open") {
             const check = checkPreviewUrl(c.url);
             if (!check.ok) return answerPreview(e.request_id, false, check.reason);
+            if (c.size) setViewport(c.size === "fit" ? "responsive" : (c.size as ViewportId));
             now.current.ready = false;
             goRef.current(check.url);
             // The frame is made again for the new address; wait for its page to say it is there.
@@ -133,8 +177,15 @@ function ThreadPreview({ threadId }: { threadId: string }) {
           }
           if (c.op === "back") return answerPreview(e.request_id, false, "The preview has no tool for going back.");
           const op = c.op === "open" ? "snapshot" : c.op;
-          const args = c.op === "click" ? { target: c.target } : c.op === "type" ? { target: c.target, text: c.text, submit: c.submit } : {};
-          const done = await driver.current!.drive(op, args);
+          const args =
+            c.op === "click" || (c.op === "screenshot" && c.target)
+              ? { target: c.target }
+              : c.op === "type"
+                ? { target: c.target, text: c.text, submit: c.submit }
+                : {};
+          const framedPage = driver.current!;
+          const seen = c.op === "screenshot" && !behind ? await asSeen(framedPage, c.target) : null;
+          const done = seen ?? (await framedPage.drive(op, args));
           setAgentDid(describeCommand(c));
           answerPreview(e.request_id, done.ok, page(done.text));
         } catch (err) {
@@ -144,14 +195,15 @@ function ThreadPreview({ threadId }: { threadId: string }) {
     }
     // The commands for this thread are taken once each; `go` and the page's state are read
     // through refs, so nothing else restarts this.
-  }, [asked, threadId]);
+  }, [asked, threadId, behind]);
   const pickNonce = usePreviewBus((s) => s.pickNonce);
   const pickSeen = useRef(pickNonce);
   useEffect(() => {
     if (pickNonce === pickSeen.current) return;
     pickSeen.current = pickNonce;
+    if (behind) return;
     if (canPick) setPicking((p) => !p);
-  }, [pickNonce, canPick]);
+  }, [pickNonce, canPick, behind]);
   // Esc stops picking from the app's side too (inside the page, the picker hears it itself).
   useEffect(() => {
     if (!picking) return;
@@ -231,10 +283,10 @@ function ThreadPreview({ threadId }: { threadId: string }) {
   // An address asked for from elsewhere in the app (a running server's "Open"), taken once.
   const wanted = usePreviewBus((s) => s.open);
   useEffect(() => {
-    if (!wanted || wanted.threadId !== threadId) return;
+    if (behind || !wanted || wanted.threadId !== threadId) return;
     usePreviewBus.setState({ open: null });
     goRef.current(wanted.url);
-  }, [wanted, threadId]);
+  }, [wanted, threadId, behind]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -519,6 +571,8 @@ function NotAnswering({
 }
 
 const PICKER = "promptly-picker";
+/** What the framed page may do. */
+const MAY = "allow-scripts allow-forms allow-same-origin";
 /** How long the page has to do one thing an agent asked. */
 const DRIVE_WAIT_MS = 15_000;
 const DRIVE_TEXT_LIMIT = 60_000;
@@ -531,6 +585,49 @@ interface DriveResult {
 /** How the panel asks the framed page to do something for an agent. */
 export interface FrameDriver {
   drive: (op: string, args: Record<string, unknown>) => Promise<DriveResult>;
+  /** Where the framed page is in the window, how much it is shrunk, and the part in view. */
+  place: () => { left: number; top: number; scale: number; seen: Box } | null;
+}
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * The page (or one thing on it) exactly as the person sees it: a picture of that part of the
+ * window, which the desktop app can take. `null` when it cannot be had that way, for instance
+ * because part of it is out of view; the page then draws itself.
+ */
+async function asSeen(driver: FrameDriver, target: string | null): Promise<DriveResult | null> {
+  const capture = getShell()?.capture;
+  if (!capture || document.visibilityState !== "visible") return null;
+  let of = null as { x: number; y: number; width: number; height: number } | null;
+  if (target) {
+    const r = await driver.drive("place", { target });
+    if (!r.ok) return r;
+    try {
+      of = JSON.parse(r.text) as typeof of;
+    } catch {
+      return null;
+    }
+  }
+  const at = driver.place();
+  if (!at) return null;
+  const box: Box = of
+    ? { left: at.left + of.x * at.scale, top: at.top + of.y * at.scale, right: at.left + (of.x + of.width) * at.scale, bottom: at.top + (of.y + of.height) * at.scale }
+    : at.seen;
+  const room = 1;
+  if (box.left < at.seen.left - room || box.top < at.seen.top - room || box.right > at.seen.right + room || box.bottom > at.seen.bottom + room) return null;
+  // One thing on the page is small: twice its size shows its details.
+  const larger = of && of.width <= 800 && of.height <= 800 ? 2 : 1;
+  try {
+    return { ok: true, text: await capture(box.left, box.top, box.right - box.left, box.bottom - box.top, larger / at.scale) };
+  } catch {
+    return null;
+  }
 }
 
 function Frame({
@@ -587,6 +684,23 @@ function Frame({
             if (waiting.delete(id)) resolve({ ok: false, text: "The page did not answer in time." });
           }, DRIVE_WAIT_MS);
         }),
+      place: () => {
+        const frame = frameRef.current;
+        const area = areaRef.current?.getBoundingClientRect();
+        if (!frame?.offsetWidth || !area) return null;
+        const r = frame.getBoundingClientRect();
+        const scale = r.width / frame.offsetWidth;
+        // Inside its border.
+        const left = r.left + frame.clientLeft * scale;
+        const top = r.top + frame.clientTop * scale;
+        const seen = {
+          left: Math.max(left, area.left, 0),
+          top: Math.max(top, area.top, 0),
+          right: Math.min(left + frame.clientWidth * scale, area.right, window.innerWidth),
+          bottom: Math.min(top + frame.clientHeight * scale, area.bottom, window.innerHeight),
+        };
+        return seen.right - seen.left >= 1 && seen.bottom - seen.top >= 1 ? { left, top, scale, seen } : null;
+      },
     };
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== doorOrigin || e.source !== frameRef.current?.contentWindow) return;
@@ -659,7 +773,8 @@ function Frame({
               ref={frameRef}
               title={`Preview of ${shortUrl(url)}`}
               src={src}
-              sandbox="allow-scripts allow-forms allow-same-origin"
+              sandbox={MAY}
+              allow="clipboard-write; fullscreen"
               referrerPolicy="no-referrer"
               className="block border border-border"
               // A page expects a white canvas whatever the app's theme is.
@@ -671,7 +786,8 @@ function Frame({
             ref={frameRef}
             title={`Preview of ${shortUrl(url)}`}
             src={src}
-            sandbox="allow-scripts allow-forms allow-same-origin"
+            sandbox={MAY}
+            allow="clipboard-write; fullscreen"
             referrerPolicy="no-referrer"
             className="block size-full border-0"
             style={{ background: "#fff" }}

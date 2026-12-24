@@ -106,11 +106,19 @@ const helperPath = (scope: AgentScope, name: string) => `${scope === "project" ?
 
 export function providerHandlers(
   ctx: HandlerContext,
-): HandlerGroup<"providers.list" | "providers.refresh" | "mcp.list" | "mcp.add" | "mcp.remove" | "agents.list" | "agents.save" | "agents.remove" | "team.hand" | "team.plan_answer" | "team.variant_answer" | "team.variant_picture" | "team.grants" | "team.revoke" | "memory.list" | "memory.read" | "memory.write"> {
+): HandlerGroup<"providers.list" | "providers.refresh" | "providers.update" | "mcp.list" | "mcp.add" | "mcp.remove" | "agents.list" | "agents.save" | "agents.remove" | "team.hand" | "team.plan_answer" | "team.variant_answer" | "team.variant_picture" | "team.grants" | "team.revoke" | "memory.list" | "memory.read" | "memory.write"> {
   return {
     "providers.list": () => ({ providers: ctx.state.providers }),
     "providers.refresh": async () => {
       await ctx.sleep(600);
+      const result = { providers: ctx.state.providers };
+      ctx.emit("providers.changed", result);
+      return result;
+    },
+    "providers.update": async (p) => {
+      await ctx.sleep(1500);
+      const old = ctx.state.providers.find((x) => x.id === p.provider_id && x.installed) ?? fail("conflict", "That agent is not installed on this computer.");
+      ctx.state.providers = ctx.state.providers.map((x) => (x === old ? { ...x, version: old.update?.version ?? x.version, update: null } : x));
       const result = { providers: ctx.state.providers };
       ctx.emit("providers.changed", result);
       return result;
@@ -178,8 +186,15 @@ export function providerHandlers(
       const rec = threadRecord(ctx, p.thread_id);
       const item = rec.items.find((i) => i.id === p.item_id);
       if (!item || item.kind.type !== "team_plan") fail("not_found", "That plan is no longer there.");
-      if (item.kind.state.state !== "proposed") fail("invalid", "That plan has already been answered.");
       const a = p.answer;
+      if (a.kind === "go_on") {
+        const limit = item.kind.limit;
+        if (!limit?.paused) fail("conflict", "That plan isn't waiting any more.");
+        item.kind.limit = { ...limit, percent: Math.ceil(limit.used) + limit.each, paused: false };
+        ctx.emit("thread.item", { thread_id: rec.thread.id, item });
+        return {};
+      }
+      if (item.kind.state.state !== "proposed") fail("invalid", "That plan has already been answered.");
       if (a.kind === "start") {
         if (a.steps.length === 0) fail("invalid", "A plan needs at least one step.");
         const bad = a.steps.findIndex((s, i) => s.after.some((n) => n < 1 || n > i));

@@ -5,6 +5,7 @@ import { memo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { IconButton } from "@/components/ui";
 import { openExternal } from "@/lib/openExternal";
+import { openLink } from "@/lib/openLink";
 import type { Item } from "@/protocol";
 import { useThreadDetailStore } from "@/stores";
 import { copyText, revealFile } from "../model/actions";
@@ -110,7 +111,7 @@ export function Web({ item }: { item: Item }) {
               href={k.url}
               onClick={(e) => {
                 e.preventDefault();
-                openExternal(k.url ?? "");
+                openLink(k.url ?? "", e);
               }}
               className="truncate font-mono text-[12px] text-accent-text hover:underline focus-ring"
             >

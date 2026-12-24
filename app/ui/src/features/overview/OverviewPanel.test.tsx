@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TooltipProvider } from "@/components/ui";
 import type { Thread } from "@/protocol";
@@ -27,12 +27,12 @@ describe("the overview panel", () => {
       unread: false,
       preview: "Done: wrote the footer.",
       workspace: { kind: "worktree", path: `/data/worktrees/${id}`, branch: `writer-${id}`, base_branch: "main" },
-      helper: { of: lead.id, name: "writer", task: "Write the footer", merged_at: null },
+      helper: { of: lead.id, name: "writer", task: "Write the footer", merged_at: null, review: "none", in_review: false },
       updated_at: Date.now(),
       ...patch,
     });
     upsertThread(run("run-ready", {}));
-    upsertThread(run("run-merged", { helper: { of: lead.id, name: "writer", task: "Write the header", merged_at: 5 } }));
+    upsertThread(run("run-merged", { helper: { of: lead.id, name: "writer", task: "Write the header", merged_at: 5, review: "none", in_review: false } }));
     upsertThread(run("run-asking", { status: "needs_you" }));
     render(
       <TooltipProvider>
@@ -48,6 +48,21 @@ describe("the overview panel", () => {
     const done = screen.getByRole("region", { name: "Finished helper tasks" });
     expect(within(done).getByText("Write the header")).toBeInTheDocument();
     expect(screen.getByText(/things? for you/)).toBeInTheDocument();
+  });
+
+  it("says what the project used, by who used it, once it is asked", async () => {
+    const lead = env.engine.data.threads.get("t-readme")!;
+    lead.turns[0]!.usage = { input_tokens: 10, output_tokens: 10, cached_input_tokens: 0, context_used: null, context_window: null, cost_usd: 3.5 };
+    render(
+      <TooltipProvider>
+        <OverviewPanel projectId={lead.thread.project_id} />
+      </TooltipProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "What this project used" }));
+    fireEvent.click(screen.getByRole("radio", { name: "All of it" }));
+    const who = await screen.findByRole("list", { name: "By who used it" });
+    expect(within(who).getByText("Orchestrator and your chats")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Used most" })).getAllByRole("link").length).toBeGreaterThan(0);
   });
 
   it("says so when no project is open", () => {
@@ -68,7 +83,7 @@ describe("the overview panel", () => {
       status: "idle",
       preview: "VERDICT: SOUND",
       workspace: { kind: "worktree", path: "C:\\copy", branch: "b", base_branch: "main" },
-      helper: { of: "lead", name: "reviewer", task: "Review it.", merged_at: null },
+      helper: { of: "lead", name: "reviewer", task: "Review it.", merged_at: null, review: "none", in_review: false },
     };
     expect(groupOf(t, parent)).toBe("done");
     expect(groupOf({ ...t, helper: { ...t.helper!, name: "writer" } }, parent)).toBe("ready");

@@ -95,10 +95,12 @@ async fn approve_for_thread_stops_the_asking() {
 }
 
 #[tokio::test]
-async fn auto_edit_asks_before_commands_and_deny_is_respected() {
+async fn auto_edit_asks_before_installing_and_deny_is_respected() {
     let dirs = Dirs::new();
     let (running, c, thread) = setup(&dirs, json!({"access": "auto_edit"})).await;
-    let r = c.send(&thread, "write c.txt and run `cargo test`").await;
+    let r = c
+        .send(&thread, "write c.txt and run `cargo install x`")
+        .await;
     let req = c.open_request(&thread, "approval").await;
     // The file was written without asking; the command waits.
     assert!(dirs.project().join("c.txt").is_file());
@@ -117,7 +119,7 @@ async fn auto_edit_asks_before_commands_and_deny_is_respected() {
         .find(|i| i["kind"]["type"] == "approval")
         .unwrap();
     assert_eq!(denied["status"], "cancelled");
-    assert_eq!(denied["kind"]["request"]["command"], "cargo test");
+    assert_eq!(denied["kind"]["request"]["command"], "cargo install x");
     assert!(
         items
             .iter()
@@ -246,6 +248,21 @@ async fn a_sub_agents_items_carry_its_id() {
         "the turn's own items have no parent"
     );
     running.stop().await;
+}
+
+#[tokio::test]
+async fn an_agent_is_not_updated_while_it_works() {
+    let dirs = Dirs::new();
+    let (_running, c, thread) = setup(&dirs, json!({"access": "full_access"})).await;
+    c.send(&thread, "slow").await;
+    c.item_in_progress(&thread, "command").await;
+    let e = c
+        .call("providers.update", json!({"provider_id": "fake"}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, "conflict");
+    assert!(e.message.contains("is working in a chat"), "{}", e.message);
+    c.ok("turns.interrupt", json!({"thread_id": thread})).await;
 }
 
 #[tokio::test]
@@ -1127,7 +1144,7 @@ async fn an_agents_preview_tools_ask_the_window_and_take_its_answer() {
     let asked = c.event("preview.command", |d| d["browser"] == true).await;
     assert_eq!(
         asked["command"],
-        json!({"op": "open", "url": "https://example.com/"})
+        json!({"op": "open", "url": "https://example.com/", "size": null})
     );
     c.ok(
         "preview.answer",
@@ -2114,7 +2131,7 @@ async fn a_coordinating_agent_hands_work_out_stays_free_and_is_told_when_a_helpe
         .collect();
     assert_eq!(
         names,
-        ["delegate", "plan", "variants", "review", "status", "stop", "merge", "team"]
+        ["delegate", "plan", "variants", "review", "finish", "status", "stop", "merge", "team"]
     );
 
     // Handing a task out answers at once; the helper works on.
@@ -2206,7 +2223,7 @@ async fn a_coordinating_agent_hands_work_out_stays_free_and_is_told_when_a_helpe
 #[tokio::test]
 async fn a_yes_for_the_team_holds_for_the_agent_and_every_helper() {
     let dirs = Dirs::new();
-    let (running, c, thread) = setup(&dirs, json!({"access": "auto_edit"})).await;
+    let (running, c, thread) = setup(&dirs, json!({"access": "supervised"})).await;
     c.ok(
         "settings.update",
         json!({"patch": {"orchestrate": false, "team": [{"name": "reader", "provider_id": "fake", "description": "Reads code."}]}}),
@@ -2425,6 +2442,58 @@ async fn a_coordinator_keeps_to_the_persons_limits_and_shows_a_plan_before_it_st
         .await;
     c.turn_ended(woke[0]["id"].as_str().unwrap()).await;
 
+    // A new project is Hands-off: a plan has started as it is shown, and waits for nobody.
+    let project = c.get(&thread).await["thread"]["project_id"].clone();
+    let turn = c.send(&thread, "slow").await["turn_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (failed, said) = team_tool(
+        &door,
+        "plan",
+        json!({"steps": [{"title": "Look around", "helper": "reader", "effort": "low"}]}),
+    )
+    .await;
+    assert!(
+        !failed && said.contains("The plan has started") && said.contains("1. Look around"),
+        "{said}"
+    );
+    let plan = c.get(&thread).await["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["kind"]["type"] == "team_plan")
+        .expect("the plan on the timeline")
+        .clone();
+    assert_eq!(plan["kind"]["state"]["state"], "started");
+    assert!(
+        c.call(
+            "team.plan_answer",
+            json!({"thread_id": thread, "item_id": plan["id"], "answer": {"kind": "drop"}}),
+        )
+        .await
+        .is_err(),
+        "there is nothing left to answer"
+    );
+    let _ = c
+        .call("turns.interrupt", json!({"thread_id": thread}))
+        .await;
+    c.turn_ended(&turn).await;
+
+    // The person turns that off; nothing else of the project's setup changes.
+    let before = c.ok("projects.list", json!({})).await["projects"][0]["setup"].clone();
+    assert_eq!(before["plans"], "hands_off");
+    let after = c
+        .ok(
+            "projects.plans",
+            json!({"project_id": project, "plans": "fine_tune"}),
+        )
+        .await["setup"]
+        .clone();
+    let mut meant = before;
+    meant["plans"] = json!("fine_tune");
+    assert_eq!(after, meant);
+
     // A plan is shown while the agent's turn runs, and starts nothing.
     let turn = c.send(&thread, "slow").await["turn_id"]
         .as_str()
@@ -2451,7 +2520,7 @@ async fn a_coordinator_keeps_to_the_persons_limits_and_shows_a_plan_before_it_st
         .as_array()
         .unwrap()
         .iter()
-        .find(|i| i["kind"]["type"] == "team_plan")
+        .rfind(|i| i["kind"]["type"] == "team_plan")
         .expect("the plan on the timeline")
         .clone();
     assert_eq!(plan["kind"]["state"]["state"], "proposed");
@@ -2665,8 +2734,8 @@ async fn ended_run(c: &common::Client, name: &str) -> Value {
     panic!("no run of {name} ended");
 }
 
-/// With "auto-edit" the plain work of changing code is not asked about: looking, the check
-/// the person set, and a commit in a helper's own copy. The person's folder is another matter.
+/// With "auto-edit" the plain work in an agent's own folder is not asked about. What installs
+/// or goes out is, and so is the person's folder for a helper in a copy of its own.
 #[tokio::test]
 async fn everyday_work_goes_on_unasked_and_the_persons_folder_is_still_theirs() {
     let dirs = Dirs::new();
@@ -2682,20 +2751,27 @@ async fn everyday_work_goes_on_unasked_and_the_persons_folder_is_still_theirs() 
         .unwrap()
         .to_owned();
     assert!(!asks(&c, &thread, "git status && cat README.md").await);
+    for own in [
+        "npm test 2>&1 | tail -20",
+        "rm README.md",
+        "git commit -m x",
+    ] {
+        assert!(!asks(&c, &thread, own).await, "{own}");
+    }
     // The check is the person's word only once they have saved the setup.
     c.ok(
         "projects.update",
-        json!({"project_id": project, "setup": {"check_command": "npm test"}}),
+        json!({"project_id": project, "setup": {"check_command": "just check"}}),
     )
     .await;
-    assert!(asks(&c, &thread, "npm test").await);
+    assert!(asks(&c, &thread, "just check").await);
     c.ok(
         "projects.update",
-        json!({"project_id": project, "setup": {"check_command": "npm test", "done": true}}),
+        json!({"project_id": project, "setup": {"check_command": "just check", "done": true}}),
     )
     .await;
-    assert!(!asks(&c, &thread, "npm test 2>&1 | tail -20").await);
-    for other in ["git commit -m x", "npm install x", "npm test && git push"] {
+    assert!(!asks(&c, &thread, "just check").await);
+    for other in ["npm install x", "npm test && git push", "rm ../x"] {
         assert!(asks(&c, &thread, other).await, "{other}");
     }
 
@@ -2778,6 +2854,18 @@ async fn a_reviewer_is_given_the_whole_task_and_what_was_asked_after_it() {
     assert!(told.contains("THE LAST POINT") && told.contains("ALSO THIS"));
     // The task, and not all else the writer was told with it.
     assert_eq!(told.matches("You are \"").count(), 1);
+
+    // Full access where the person talks is never to be asked: the reviewer does not either.
+    let review = ended_run(&c, "reviewer").await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    c.turn(&review, "write probe.txt").await;
+    let asked = c.get(&review).await["items"].as_array().unwrap().clone();
+    assert!(
+        asked.iter().all(|i| i["kind"]["type"] != "approval"),
+        "{asked:#?}"
+    );
     running.stop().await;
 }
 
@@ -2812,7 +2900,7 @@ async fn an_agent_has_the_app_started_for_it_and_it_is_listed_and_stopped() {
 
     // Nothing says how the app is run, and there is no page to serve: the agent is told.
     let (failed, said) = team_tool(&door, "run", json!({})).await;
-    assert!(failed && said.contains("How to run this app"), "{said}");
+    assert!(failed && said.contains("how_to_run"), "{said}");
 
     // A folder with a page is served as it is, on a port of its own.
     std::fs::write(dirs.project().join("index.html"), "<p>the app</p>").unwrap();
@@ -3621,11 +3709,22 @@ async fn versions_are_made_side_by_side_and_choosing_one_puts_the_others_away() 
     assert_eq!(options[2]["helper"], "ada");
     assert_eq!(options[1]["direction"], "bold");
     let mut folders = Vec::new();
+    let mut titles = Vec::new();
     for o in &options {
         let run = c.get(o["run"].as_str().unwrap()).await["thread"].clone();
         assert_eq!(run["workspace"]["kind"], "worktree");
         folders.push(run["workspace"]["path"].as_str().unwrap().to_owned());
+        titles.push(run["title"].as_str().unwrap().to_owned());
     }
+    // Told apart by what each one is, not by the start of a job they all share.
+    assert_eq!(
+        titles,
+        [
+            "ada: Version 1: plain",
+            "bo: Version 2: bold",
+            "ada: Version 3: compact"
+        ]
+    );
     folders.dedup();
     assert_eq!(folders.len(), 3, "each version has a copy of its own");
     let _ = c
@@ -4493,5 +4592,545 @@ async fn a_projects_connectors_are_handed_to_its_agents_and_no_secret_is_kept() 
     let (_, top) = team_tool(&door, "map", json!({})).await;
     assert!(top.contains("Connectors the person set up") && top.contains("tracker"));
     assert!(!top.contains("paused"), "{top}");
+    running.stop().await;
+}
+
+/// Work handed out with a review is checked and read by the app itself, and its leader is
+/// woken once, with the outcome. What fails the project's check is not read at all.
+#[tokio::test]
+async fn work_is_checked_and_read_by_the_app_and_its_leader_is_woken_once() {
+    let dirs = Dirs::new();
+    common::make_repo(&dirs.project());
+    let (running, c, thread) = setup(&dirs, json!({"access": "full_access"})).await;
+    c.ok(
+        "settings.update",
+        json!({"patch": {"team": [
+            {"name": "ada", "provider_id": "fake", "description": "Writes files.", "own_copy": true},
+            {"name": "bo", "provider_id": "fake", "description": "Writes files.", "own_copy": true}
+        ]}}),
+    )
+    .await;
+    let project = c.get(&thread).await["thread"]["project_id"].clone();
+    let setup_with = |check: &'static str| {
+        json!({"project_id": project, "setup": {"done": true, "check_command": check,
+            "reviewer": {"provider_id": "fake", "model": "fake-small"},
+            "usage": {"preset": "custom", "helpers_at_once": 4, "model_choice": "cheapest", "slow_at_percent": 100}}})
+    };
+    c.ok("projects.update", setup_with("exit 0")).await;
+    c.turn(&thread, "hello").await;
+    let door = team_door(&dirs, &thread);
+    let woken = |times: usize| {
+        let (c, thread) = (&c, &thread);
+        async move {
+            for _ in 0..400 {
+                if wake_turns(c, thread).await.len() == times {
+                    let _ = c
+                        .call("turns.interrupt", json!({"thread_id": thread}))
+                        .await;
+                    c.thread_status(thread, "idle").await;
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            panic!("not woken {times} time(s)");
+        }
+    };
+    let (failed, said) = team_tool(
+        &door,
+        "delegate",
+        json!({"helper": "ada", "title": "Notes", "task": "write notes.txt", "review": "thorough"}),
+    )
+    .await;
+    assert!(failed && said.contains("none, light or full"), "{said}");
+
+    let (failed, said) = team_tool(
+        &door,
+        "delegate",
+        json!({"helper": "ada", "title": "Notes", "review": "light",
+            "task": "write notes.txt [[if:VERDICT=>VERDICT: SOUND]]"}),
+    )
+    .await;
+    assert!(!failed, "{said}");
+    woken(1).await;
+    let all = c.ok("threads.list", json!({})).await["threads"].clone();
+    let of = |name: &str| -> Vec<Value> {
+        all.as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["helper"]["name"] == name)
+            .cloned()
+            .collect()
+    };
+    let (ada, reviews) = (of("ada"), of("reviewer"));
+    assert_eq!(reviews.len(), 1);
+    // Everyday work is read by the one the person chose for it.
+    assert_eq!(reviews[0]["model"], "fake-small");
+    assert_eq!(reviews[0]["helper"]["reviews"], ada[0]["id"]);
+    assert_eq!(ada[0]["helper"]["review"], "light");
+    assert_eq!(ada[0]["helper"]["in_review"], false);
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    assert_eq!(wake_turns(&c, &thread).await.len(), 1, "told once");
+
+    // What the conversation, the work and the review used is told apart.
+    let used =
+        c.ok("projects.usage", json!({"project_id": project})).await["conversations"].clone();
+    let kinds: std::collections::BTreeSet<&str> = used
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["used_for"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds.into_iter().collect::<Vec<_>>(),
+        ["chat", "helper", "review"]
+    );
+    let review = used
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["used_for"] == "review")
+        .unwrap();
+    assert_eq!(review["reviews"], ada[0]["id"]);
+    assert!(review["cost_usd"].as_f64().unwrap() > 0.0);
+    let later = json!({"project_id": project, "since": 9_000_000_000_000_i64});
+    assert_eq!(
+        c.ok("projects.usage", later).await["conversations"],
+        json!([])
+    );
+
+    // It was checked before it was read, and is not checked again to be merged.
+    c.ok("projects.update", setup_with("exit 3")).await;
+    let (failed, said) = team_tool(&door, "merge", json!({"run": ada[0]["id"]})).await;
+    assert!(failed && said.contains("failed"), "another check: {said}");
+    c.ok("projects.update", setup_with("exit 0")).await;
+    let (failed, said) = team_tool(&door, "merge", json!({"run": ada[0]["id"]})).await;
+    assert!(!failed && said.contains("passed"), "{said}");
+
+    // Work that fails the check costs no review.
+    c.ok("projects.update", setup_with("exit 3")).await;
+    let (failed, said) = team_tool(
+        &door,
+        "delegate",
+        json!({"helper": "bo", "title": "More", "task": "write more.txt", "review": "full"}),
+    )
+    .await;
+    assert!(!failed, "{said}");
+    woken(2).await;
+    let all = c.ok("threads.list", json!({})).await["threads"].clone();
+    let reviews = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["helper"]["name"] == "reviewer")
+        .count();
+    assert_eq!(reviews, 1);
+    running.stop().await;
+}
+
+/// A plan stops at the share of the week the person allows it, and goes on at their word.
+#[tokio::test]
+async fn a_plan_stops_at_the_persons_limit_and_goes_on_when_they_say_so() {
+    let dirs = Dirs::new();
+    let (running, c, thread) = setup(&dirs, json!({"access": "full_access"})).await;
+    c.ok(
+        "settings.update",
+        json!({"patch": {"team": [{"name": "reader", "provider_id": "fake", "description": "Reads code."}]}}),
+    )
+    .await;
+    let project = c.get(&thread).await["thread"]["project_id"].clone();
+    let limit = |percent: Value| {
+        json!({"project_id": project, "setup": {"done": true, "plans": "hands_off",
+            "usage": {"preset": "custom", "helpers_at_once": 4, "model_choice": "cheapest", "slow_at_percent": 100, "plan_limit_percent": percent}}})
+    };
+    assert!(c.call("projects.update", limit(json!(0))).await.is_err());
+    c.ok("projects.update", limit(json!(5))).await;
+    c.turn(&thread, "limits week-20").await;
+    let door = team_door(&dirs, &thread);
+    let turn = c.send(&thread, "slow").await["turn_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (failed, said) = team_tool(
+        &door,
+        "plan",
+        json!({"steps": [{"title": "Look", "helper": "reader"}, {"title": "Count", "helper": "reader"}]}),
+    )
+    .await;
+    assert!(!failed, "{said}");
+    let plan = || async {
+        c.get(&thread).await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rfind(|i| i["kind"]["type"] == "team_plan")
+            .unwrap()
+            .clone()
+    };
+    let hand = |step: u32, task: &'static str| {
+        let door = &door;
+        async move {
+            team_tool(
+                door,
+                "delegate",
+                json!({"helper": "reader", "title": "Look", "task": task, "step": step}),
+            )
+            .await
+        }
+    };
+    let (failed, said) = hand(7, "hi").await;
+    assert!(failed && said.contains("numbered 1 to 2"), "{said}");
+    // What was used before the plan is not the plan's.
+    let (failed, said) = hand(1, "limits week-26").await;
+    assert!(!failed, "{said}");
+    let run = ended_run(&c, "reader").await;
+    let shown = plan().await;
+    assert_eq!(
+        run["helper"]["plan"],
+        json!({"item_id": shown["id"], "step": 1})
+    );
+    let mut paused = json!(null);
+    for _ in 0..100 {
+        paused = plan().await["kind"]["limit"].clone();
+        if paused["paused"] == true {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(paused["used"], 6.0, "{paused}");
+    assert_eq!(paused["percent"], 5);
+    let (failed, said) = hand(2, "hi").await;
+    assert!(failed && said.contains("allows one plan 5%"), "{said}");
+
+    let go_on = json!({"thread_id": thread, "item_id": shown["id"], "answer": {"kind": "go_on"}});
+    c.ok("team.plan_answer", go_on.clone()).await;
+    let now = plan().await["kind"]["limit"].clone();
+    assert_eq!(
+        (&now["percent"], &now["paused"]),
+        (&json!(11), &json!(false))
+    );
+    assert!(c.call("team.plan_answer", go_on).await.is_err());
+    let (failed, said) = hand(2, "hi").await;
+    assert!(!failed, "{said}");
+
+    // Without a limit the plan shows none.
+    c.ok("projects.update", limit(json!(null))).await;
+    assert_eq!(plan().await["kind"]["limit"], json!(null));
+    let _ = c
+        .call("turns.interrupt", json!({"thread_id": thread}))
+        .await;
+    c.turn_ended(&turn).await;
+    running.stop().await;
+}
+
+/// A question asked without stopping stays open after its turn, until it is answered, put
+/// aside or taken back, and the thread says that it waits.
+#[tokio::test]
+async fn a_question_stays_open_for_the_person_after_the_turn_it_was_asked_in() {
+    let dirs = Dirs::new();
+    let (running, c, thread) = setup(&dirs, json!({"access": "full_access"})).await;
+    c.turn(&thread, "hello").await;
+    let door = map_door(&dirs, &thread);
+    let waits = || async { c.get(&thread).await["thread"]["waits_for"].clone() };
+    let question = |text: &'static str| {
+        let (c, thread) = (&c, &thread);
+        async move {
+            c.get(thread).await["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["kind"]["questions"][0]["text"] == text)
+                .unwrap()
+                .clone()
+        }
+    };
+    assert_eq!(waits().await, json!(null));
+
+    let turn = c.send(&thread, "slow").await["turn_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (name, args) in [
+        (
+            "License?",
+            json!([{"question": "License?", "options": ["MIT", {"label": "GPL"}]}]),
+        ),
+        ("Name?", json!(["Name?"])),
+        (
+            "Colour?",
+            json!([{"question": "Colour?", "options": ["Red", "Blue"]}]),
+        ),
+    ] {
+        let (failed, said) = team_tool(&door, "ask", json!({"questions": args})).await;
+        assert!(!failed && said.contains("stays open"), "{name}: {said}");
+    }
+    let (_, said) = team_tool(&door, "ask", json!({"questions": ["Name?"]})).await;
+    assert!(said.contains("asked that already"), "{said}");
+    assert_eq!(waits().await, "question");
+    let _ = c
+        .call("turns.interrupt", json!({"thread_id": thread}))
+        .await;
+    c.turn_ended(&turn).await;
+    let license = question("License?").await;
+    assert_eq!(license["status"], "in_progress");
+    assert_eq!(c.get(&thread).await["thread"]["status"], "idle");
+
+    // Closing the app does not answer it.
+    running.stop().await;
+    let running = start_fake(&dirs.data(), tuning()).await;
+    let c = connect(&running).await;
+    let get = || async { c.get(&thread).await };
+    let item = |text: &'static str| {
+        let c = &c;
+        let thread = &thread;
+        async move {
+            c.get(thread).await["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["kind"]["questions"][0]["text"] == text)
+                .unwrap()
+                .clone()
+        }
+    };
+    assert_eq!(get().await["thread"]["waits_for"], "question");
+    let license = item("License?").await;
+    assert_eq!(license["status"], "in_progress");
+
+    // The answer is kept with it, and wakes its agent once.
+    let woken = || async {
+        let shown = c.get(&thread).await["items"].clone();
+        let shown = shown.as_array().unwrap();
+        shown
+            .iter()
+            .filter(|i| i["kind"]["text"] == "You answered a question.")
+            .count()
+    };
+    let answer = json!({"thread_id": thread, "request_id": license["kind"]["request_id"],
+        "answers": [{"question_id": "1", "values": ["MIT"]}]});
+    c.ok("turns.answer", answer.clone()).await;
+    assert!(c.call("turns.answer", answer).await.is_err());
+    for _ in 0..200 {
+        if woken().await > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(woken().await, 1);
+    while get().await["thread"]["status"] != "idle" {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let license = item("License?").await;
+    assert_eq!(license["status"], "completed");
+    assert_eq!(license["kind"]["answers"][0]["values"][0], "MIT");
+
+    // One is put aside by the person, and one taken back by its agent.
+    let name = item("Name?").await;
+    c.ok(
+        "turns.answer",
+        json!({"thread_id": thread, "request_id": name["kind"]["request_id"], "answers": []}),
+    )
+    .await;
+    assert_eq!(item("Name?").await["status"], "cancelled");
+    assert_eq!(get().await["thread"]["waits_for"], "question");
+    c.turn(&thread, "hello").await;
+    let door = map_door(&dirs, &thread);
+    let (failed, said) = team_tool(&door, "ask", json!({"settled": "colour"})).await;
+    assert!(!failed && said.contains("Taken back"), "{said}");
+    assert_eq!(get().await["thread"]["waits_for"], json!(null));
+    running.stop().await;
+}
+
+/// How the app is started is worked out once, kept when it runs, and used by every copy with
+/// a port and data of its own.
+#[tokio::test]
+async fn a_start_command_that_works_is_kept_and_each_copy_keeps_its_own_data() {
+    let dirs = Dirs::new();
+    let (running, c, thread) = setup(&dirs, json!({"access": "full_access"})).await;
+    let project = c.get(&thread).await["thread"]["project_id"].clone();
+    c.turn(&thread, "hello").await;
+    let door = map_door(&dirs, &thread);
+    std::fs::write(
+        dirs.project().join("serve.js"),
+        r#"const fs = require("fs"), path = require("path");
+const [port, data] = process.argv.slice(2);
+fs.writeFileSync(path.join(data, "here.txt"), "x");
+require("http").createServer((q, s) => s.end("up")).listen(Number(port), "127.0.0.1");"#,
+    )
+    .unwrap();
+    let kept = || async { c.ok("projects.list", json!({})).await["projects"][0]["setup"].clone() };
+
+    // The person tries it before anybody has said how: not known, until its files say.
+    let try_it = json!({"project_id": project, "thread_id": thread});
+    let no = c.call("running.start", try_it.clone()).await.unwrap_err();
+    assert!(no.to_string().contains("does not know yet"), "{no}");
+    let package = dirs.project().join("package.json");
+    std::fs::write(&package, r#"{"scripts":{"start":"node web.js"}}"#).unwrap();
+    std::fs::write(
+        dirs.project().join("web.js"),
+        r#"require("http").createServer((q, s) => s.end("up")).listen(process.env.PORT);"#,
+    )
+    .unwrap();
+    let mine = c.ok("running.start", try_it).await;
+    assert!(mine["url"].is_string(), "{mine}");
+    assert_eq!(kept().await["run_command"], "npm run start");
+    c.ok(
+        "projects.update",
+        json!({"project_id": project, "setup": {"done": true}}),
+    )
+    .await;
+
+    let (failed, said) = team_tool(&door, "how_to_run", json!({"command": "exit 4"})).await;
+    assert!(failed && said.contains("Not kept"), "{said}");
+    assert_eq!(kept().await["run_command"], json!(null));
+    let (failed, _) = team_tool(&door, "how_to_run", json!({"kind": "toaster"})).await;
+    assert!(failed);
+
+    let line = "node serve.js {port} {data}";
+    let (failed, said) =
+        team_tool(&door, "how_to_run", json!({"command": line, "kind": "web"})).await;
+    assert!(!failed && said.contains("http://localhost:"), "{said}");
+    let setup_now = kept().await;
+    assert_eq!(setup_now["run_command"], line);
+    assert_eq!(setup_now["app_kind"], "web");
+    let data = dirs.data().join("run-data");
+    // The project's own copy keeps the project's data.
+    assert!(data
+        .join(project.as_str().unwrap())
+        .join("here.txt")
+        .is_file());
+
+    // The person gets the same one from this conversation.
+    let mine = c
+        .ok(
+            "running.start",
+            json!({"project_id": project, "thread_id": thread}),
+        )
+        .await;
+    assert!(
+        said.contains(mine["url"].as_str().unwrap()),
+        "{mine} {said}"
+    );
+
+    // A program for a terminal is not kept running: the person is given its command.
+    let (failed, said) = team_tool(
+        &door,
+        "how_to_run",
+        json!({"command": "node tool.js", "kind": "cli"}),
+    )
+    .await;
+    assert!(!failed, "{said}");
+    let mine = c
+        .ok(
+            "running.start",
+            json!({"project_id": project, "thread_id": thread}),
+        )
+        .await;
+    assert_eq!(mine["terminal"], "node tool.js");
+    let (failed, said) = team_tool(&door, "run", json!({})).await;
+    assert!(failed && said.contains("node tool.js"), "{said}");
+    running.stop().await;
+}
+
+/// The end of a plan is a card: made by the coordinator, or by the app when it makes none.
+#[tokio::test]
+async fn a_finished_plan_ends_in_a_card_to_try_and_push_it() {
+    let dirs = Dirs::new();
+    common::make_repo(&dirs.project());
+    let (running, c, thread) = setup(&dirs, json!({"access": "full_access"})).await;
+    c.ok(
+        "settings.update",
+        json!({"patch": {"team": [
+            {"name": "ada", "provider_id": "fake", "description": "Writes files.", "own_copy": true}
+        ]}}),
+    )
+    .await;
+    c.turn(&thread, "hello").await;
+    let door = team_door(&dirs, &thread);
+    let cards = || async {
+        c.get(&thread).await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["kind"]["type"] == "job_done")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    // The helper's news gives it turns of its own: over when it has been still for a while.
+    let end = || async {
+        let _ = c
+            .call("turns.interrupt", json!({"thread_id": thread}))
+            .await;
+        let mut still = 0;
+        while still < 10 {
+            let idle = c.get(&thread).await["thread"]["status"] == "idle";
+            still = if idle { still + 1 } else { 0 };
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let run_plan = |file: &'static str| {
+        let (c, door, thread) = (&c, &door, &thread);
+        async move {
+            c.send(thread, "slow").await;
+            let (failed, said) = team_tool(
+                door,
+                "plan",
+                json!({"steps": [{"title": "Notes", "helper": "ada"}]}),
+            )
+            .await;
+            assert!(!failed, "{said}");
+            let (failed, said) = team_tool(
+                door,
+                "delegate",
+                json!({"helper": "ada", "title": "Notes", "task": format!("write {file}"), "step": 1}),
+            )
+            .await;
+            assert!(!failed, "{said}");
+            loop {
+                let all = c.ok("threads.list", json!({})).await["threads"].clone();
+                let run = all
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|t| t["helper"]["name"] == "ada" && t["status"] == "idle")
+                    .find(|t| t["helper"]["merged_at"].is_null() && !t["preview"].is_null());
+                if let Some(run) = run {
+                    return run["id"].as_str().unwrap().to_owned();
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
+    };
+
+    let run = run_plan("a.txt").await;
+    let (failed, said) = team_tool(&door, "finish", json!({"summary": "Notes."})).await;
+    assert!(failed && said.contains("is not in the project"), "{said}");
+    let (failed, said) = team_tool(&door, "merge", json!({"run": run})).await;
+    assert!(!failed && said.contains("last step of the plan"), "{said}");
+    let (failed, said) = team_tool(
+        &door,
+        "finish",
+        json!({"summary": "You can keep notes.", "not_tried": ["on a phone"]}),
+    )
+    .await;
+    assert!(!failed && said.contains("how_to_run"), "{said}");
+    end().await;
+    c.turn(&thread, "hello").await;
+    let shown = cards().await;
+    assert_eq!(shown.len(), 1, "one card for one plan");
+    let card = &shown[0]["kind"];
+    assert_eq!(card["summary"], "You can keep notes.");
+    assert_eq!(card["not_tried"], json!(["on a phone"]));
+    assert_eq!(card["steps"][0]["done"], true);
+    assert_eq!(card["steps"][0]["run"], run.as_str());
+
+    // An agent that just stops: the app makes the card when its turn ends.
+    let run = run_plan("b.txt").await;
+    let (failed, said) = team_tool(&door, "merge", json!({"run": run})).await;
+    assert!(!failed, "{said}");
+    end().await;
+    c.turn(&thread, "hello").await;
+    let shown = cards().await;
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[1]["kind"]["summary"], json!(null));
     running.stop().await;
 }

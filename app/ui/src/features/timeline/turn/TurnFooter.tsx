@@ -37,10 +37,15 @@ function useNow(active: boolean): number {
   return now;
 }
 
+const SAID_BELOW: ReadonlySet<string> = new Set(["Waiting for you", "Thinking", "Writing"]);
+
 function Working({ threadId, turn, lastItemId }: { threadId: string; turn: Turn; lastItemId: string | null }) {
   const last = useItem(threadId, lastItemId ?? "");
   const now = useNow(true);
-  const { label, quiet } = workingLabel(last);
+  const said = workingLabel(last);
+  // The step under way is named by the line above that the steps fold behind.
+  const label = SAID_BELOW.has(said.label) ? said.label : "Working";
+  const quiet = said.quiet;
   // The row keeps its height whatever it says, so nothing below it jumps.
   return (
     <div className="flex h-9 items-center gap-2 px-1.5 text-sm" role="status" aria-live="polite">
@@ -133,7 +138,7 @@ function Finished({ threadId, turn, fileChangeIds }: { threadId: string; turn: T
           ) : null}
           {canRewind ? (
             <Button size="sm" variant="ghost" icon={<History />} onClick={() => setRewinding(true)} className="h-6 px-1.5 text-xs">
-              Rewind to here
+              Rewind to before this
             </Button>
           ) : null}
         </span>

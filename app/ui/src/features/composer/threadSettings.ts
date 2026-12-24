@@ -22,7 +22,7 @@ export const MODE_INFO: Record<Mode, { label: string; line: string }> = {
 
 export const ACCESS_INFO: Record<Access, { label: string; line: string }> = {
   supervised: { label: "Supervised", line: "Asks before every edit and every command that changes something. Reading and looking around is not asked about." },
-  auto_edit: { label: "Auto-edit", line: "Edits files, looks around and runs the project's check without asking; asks before other commands." },
+  auto_edit: { label: "Auto-edit", line: "Works in its own folder without asking: edits, builds, tests, deletes. Asks before installing, going online or touching anything outside." },
   full_access: { label: "Full access", line: "Never asks: edits files and runs any command on its own." },
 };
 

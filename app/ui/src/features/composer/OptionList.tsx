@@ -14,6 +14,8 @@ export interface OptionItem {
   disabled?: boolean;
   selected?: boolean;
   tone?: "warning";
+  /** Not one of the choices: the list never opens on it. */
+  aside?: boolean;
   onSelect: () => void;
 }
 
@@ -33,7 +35,7 @@ export function OptionList({ groups, label, className }: { groups: OptionGroup[]
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const enabled = useMemo(() => flat.filter((i) => !i.disabled), [flat]);
   const [active, setActive] = useState<string | null>(
-    () => (enabled.find((i) => i.selected) ?? enabled[0])?.id ?? null,
+    () => (enabled.find((i) => i.selected) ?? enabled.find((i) => !i.aside))?.id ?? null,
   );
   const ref = useRef<HTMLDivElement>(null);
   const baseId = useId();

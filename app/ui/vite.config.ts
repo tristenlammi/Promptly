@@ -10,7 +10,12 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  server: { port: 5173, strictPort: false },
+  server: {
+    port: 5173,
+    strictPort: false,
+    // One test reads the script the desktop app puts in its browser window.
+    fs: { allow: [".", "../shell/src-tauri/src/browser_driver.js"] },
+  },
   // The page for other devices is served from under a path that is not known here.
   base: "./",
   build: {

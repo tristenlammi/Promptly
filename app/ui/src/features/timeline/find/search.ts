@@ -9,7 +9,7 @@ import type { Row } from "../model/rows";
 
 /** A row that holds the words. */
 export interface Hit {
-  /** Its place in the list of rows, for scrolling to it. */
+  /** Its place in the list of rows searched, folded ones included. */
   rowIndex: number;
   rowKey: string;
   /** The items in that row (and inside it, for a helper agent) that hold the words. */
@@ -60,6 +60,8 @@ export function itemText(item: Pick<Item, "kind">): string {
       return k.text;
     case "team_plan":
       return [k.note, ...k.steps.flatMap((s) => [s.title, s.helper, s.detail]), k.state.state === "changes_asked" ? k.state.text : null].filter(Boolean).join("\n");
+    case "job_done":
+      return [k.summary, ...k.steps.flatMap((s) => [s.title, s.helper]), ...k.not_tried].filter(Boolean).join("\n");
     case "variants":
       return [k.brief, ...k.options.flatMap((o) => [o.helper, o.direction, o.note]), k.state.state === "mix_asked" ? k.state.text : null].filter(Boolean).join("\n");
     case "goal":
@@ -120,8 +122,8 @@ export function findHits({ rows, itemIds, items, query }: FindInput): Hit[] {
 
 /**
  * What has to be open for the words in a hit to be on the page: each item that holds them,
- * every helper agent it is inside, the explore group of a read or search, and the diff of a
- * changed file.
+ * every helper agent it is inside, the explore group of a read or search, the diff of a
+ * changed file, and the work line the row sits behind.
  */
 export function keysToOpen(
   hit: Hit,
@@ -146,5 +148,6 @@ export function keysToOpen(
   }
   const row = rows[hit.rowIndex];
   if (row?.type === "explore" && row.itemIds[0]) keys.add(keyOf.explore(row.itemIds[0]));
+  if (row?.fold) keys.add(row.fold);
   return [...keys];
 }

@@ -106,8 +106,26 @@ pub struct CheckpointsRestoreResult {
     pub rewind_error: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct CommitsSinceParams {
+    pub thread_id: String,
+    pub turn_id: String,
+}
+
+/// What was committed (or merged) in a thread's folder since a turn started. Putting the
+/// files back to before that turn does not take these back.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct CommitsSinceResult {
+    pub commits: u32,
+    /// The newest one's title.
+    pub latest: Option<String>,
+}
+
 methods! {
     CheckpointsList = "checkpoints.list": CheckpointsListParams => CheckpointsListResult;
     CheckpointsDiff = "checkpoints.diff": CheckpointsDiffParams => DiffResult;
     CheckpointsRestore = "checkpoints.restore": CheckpointsRestoreParams => CheckpointsRestoreResult;
+    CheckpointsCommitsSince = "checkpoints.commits_since": CommitsSinceParams => CommitsSinceResult;
 }

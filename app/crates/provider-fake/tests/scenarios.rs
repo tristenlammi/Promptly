@@ -58,6 +58,7 @@ impl Harness {
             hooks: Vec::new(),
             mcp_config: None,
             talk_only: None,
+            helper: None,
         };
         tweak(&mut config);
         let session = provider.start_session(config, tx).await.unwrap();
@@ -260,6 +261,7 @@ async fn a_session_in_a_missing_folder_is_refused() {
         hooks: Vec::new(),
         mcp_config: None,
         talk_only: None,
+        helper: None,
     };
     let err = FakeProvider::instant()
         .start_session(config, tx)

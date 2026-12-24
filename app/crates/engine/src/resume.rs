@@ -107,6 +107,19 @@ fn note_for(parent_cut: bool, runs: &[Thread]) -> String {
     )
 }
 
+/// What a leader is told of finished work whose check or review the closing app cut short.
+fn unread_note(runs: &[Thread]) -> String {
+    let lines: Vec<String> = runs
+        .iter()
+        .map(|t| format!("- run \"{}\": {}", t.id, clip(&t.title, 200)))
+        .collect();
+    format!(
+        "[This message is from the app, not typed by the person. The app was closed while finished work of your helpers was being checked and read, so that did not end:\n{}\n\n\
+         The work itself is done and committed. Ask for each review again with the review tool and the run id, then merge what is sound.]",
+        lines.join("\n")
+    )
+}
+
 /// Put right what the last run left: `cut_off` are the threads that were at work when it
 /// ended. Answers at once; coordinators are woken a moment later.
 pub fn after_restart(engine: &Arc<Engine>, cut_off: Vec<String>) {
@@ -132,7 +145,8 @@ pub fn after_restart(engine: &Arc<Engine>, cut_off: Vec<String>) {
             let Some(helper) = &thread.helper else {
                 continue;
             };
-            if own(&helper.name) || issue_runs.contains(id) {
+            if own(&helper.name) || issue_runs.contains(id) || helper.reviews.is_some() {
+                // Whoever waits for a review is told of the work it was of, below.
                 continue;
             }
             by_parent.entry(helper.of.clone()).or_default().push(thread);
@@ -141,8 +155,38 @@ pub fn after_restart(engine: &Arc<Engine>, cut_off: Vec<String>) {
         // woken for anything else.
         let mut waiting = engine.store.threads_with_told().await.unwrap_or_default();
         waiting.retain(|id| resume && !by_parent.contains_key(id));
-        if by_parent.is_empty() && waiting.is_empty() {
+        // Finished work whose check or review was going on: nobody is doing that any more.
+        let mut unread: BTreeMap<String, Vec<Thread>> = BTreeMap::new();
+        for thread in engine.store.threads(None, true).await.unwrap_or_default() {
+            if thread.helper.as_ref().is_some_and(|h| h.in_review) {
+                let thread =
+                    crate::team::set_on_run(&engine, thread, |h| h.in_review = false).await;
+                if let Some(h) = &thread.helper {
+                    unread.entry(h.of.clone()).or_default().push(thread);
+                }
+            }
+        }
+        // A review its leader asked for itself is on no such work: it hears of it as before.
+        for id in &cut_off {
+            let Ok(Some(thread)) = engine.store.thread(id).await else {
+                continue;
+            };
+            let Some(of) = thread.helper.as_ref().filter(|h| {
+                h.reviews
+                    .as_ref()
+                    .is_some_and(|run| !unread.values().flatten().any(|t| &t.id == run))
+            }) else {
+                continue;
+            };
+            let of = of.of.clone();
+            by_parent.entry(of).or_default().push(thread);
+        }
+        waiting.retain(|id| !by_parent.contains_key(id) && !unread.contains_key(id));
+        if by_parent.is_empty() && waiting.is_empty() && unread.is_empty() {
             return;
+        }
+        for parent_id in unread.keys() {
+            by_parent.entry(parent_id.clone()).or_default();
         }
         tokio::time::sleep(SETTLE).await;
         for id in waiting {
@@ -173,7 +217,15 @@ pub fn after_restart(engine: &Arc<Engine>, cut_off: Vec<String>) {
             if parent.archived {
                 continue;
             }
-            let note = note_for(cut_off.contains(&parent_id), &runs);
+            let read = unread.get(&parent_id).map(Vec::as_slice).unwrap_or(&[]);
+            let mut notes = Vec::new();
+            if !runs.is_empty() {
+                notes.push(note_for(cut_off.contains(&parent_id), &runs));
+            }
+            if !read.is_empty() {
+                notes.push(unread_note(read));
+            }
+            let note = notes.join("\n\n");
             // A coordinator is given a turn for it; any other agent hears with what the
             // person says next (it was in the middle of its own turn, which they will see).
             let wake = resume && crate::team::led(&engine, &parent).await;

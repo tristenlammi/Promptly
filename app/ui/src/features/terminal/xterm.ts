@@ -1,6 +1,6 @@
 import { writeClipboard } from "@/lib/clipboard";
 import { dispatchKey } from "@/lib/keys/registry";
-import { openExternal } from "@/lib/openExternal";
+import { openLink } from "@/lib/openLink";
 
 /**
  * The only file that touches xterm.js. Everything else talks to a {@link TermHandle}, so the
@@ -96,7 +96,7 @@ export const createTerm: TermFactory = async (opts) => {
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
-  term.loadAddon(new WebLinksAddon((_e, uri) => openExternal(uri)));
+  term.loadAddon(new WebLinksAddon((e, uri) => openLink(uri, e)));
   let opened = false;
 
   term.attachCustomKeyEventHandler((e) => {

@@ -100,6 +100,25 @@ pub fn without_notes(opts: SpawnOptions) -> SpawnOptions {
         .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
 }
 
+/// How long Claude Code has what it sent remembered (2.1.242 and later).
+const REMEMBER: &str = "CLAUDE_CODE_PROMPT_CACHE_TTL";
+
+/// `opts` for a helper, which works through its task without a pause and is then done.
+/// Remembering for five minutes costs less to write than for an hour, and is renewed with
+/// every step. What the person chose themself stays.
+pub fn for_helper(opts: SpawnOptions, without_connectors: bool) -> SpawnOptions {
+    let opts = if std::env::var_os(REMEMBER).is_none() {
+        opts.env(REMEMBER, "5m")
+    } else {
+        opts
+    };
+    if without_connectors {
+        opts.env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
+    } else {
+        opts
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

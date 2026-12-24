@@ -89,16 +89,16 @@ export function TopBar() {
           </>
         ) : null}
         {branch ? (
-          <span className="no-drag hidden min-w-0 shrink items-center gap-1.5 text-fg-muted @xl:flex" title={`On the branch ${branch}`}>
+          <span className="no-drag hidden min-w-0 shrink items-center gap-1.5 overflow-hidden text-fg-muted @xl:flex" title={`On the branch ${branch}`}>
             <span aria-hidden className="text-fg-subtle">
               ·
             </span>
-            <span className="shrink-0">branch</span>
+            <span className="hidden shrink-0 @6xl:inline">branch</span>
             <span className="min-w-0 truncate font-mono text-sm">{branch}</span>
           </span>
         ) : null}
       </nav>
-      <UsageChip projectId={project?.id} lead={lead} className="no-drag mr-1 hidden max-w-[40%] @4xl:inline-flex" />
+      <UsageChip projectId={project?.id} lead={lead} className="mr-1 hidden @xl:inline-flex" />
       <button
         type="button"
         onClick={openPalette}

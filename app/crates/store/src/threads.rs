@@ -9,7 +9,8 @@ use crate::{Result, Store};
 
 const COLUMNS: &str = "id, project_id, title, status, provider_id, model, effort, mode, access, \
                        workspace_kind, workspace_path, branch, base_branch, created_at, \
-                       updated_at, archived, unread, usage_json, preview, side_of, goal_json, helper_json";
+                       updated_at, archived, unread, usage_json, preview, side_of, goal_json, helper_json, \
+                       waits_for";
 
 /// The raw row; enums and JSON are decoded by [`Raw::decode`] so a bad value is an error,
 /// not a panic.
@@ -36,6 +37,7 @@ struct Raw {
     side_of: Option<String>,
     goal: Option<String>,
     helper: Option<String>,
+    waits_for: Option<String>,
 }
 
 fn read(r: &Row<'_>) -> rusqlite::Result<Raw> {
@@ -62,6 +64,7 @@ fn read(r: &Row<'_>) -> rusqlite::Result<Raw> {
         side_of: r.get(19)?,
         goal: r.get(20)?,
         helper: r.get(21)?,
+        waits_for: r.get(22)?,
     })
 }
 
@@ -92,6 +95,7 @@ impl Raw {
             side_of: self.side_of,
             goal: opt_from_json(self.goal)?,
             helper: opt_from_json(self.helper)?,
+            waits_for: opt_from_name(self.waits_for)?,
         })
     }
 }
@@ -114,7 +118,8 @@ pub(crate) fn write(c: &Connection, t: &Thread) -> Result<()> {
             model = ?6, effort = ?7, mode = ?8, access = ?9, workspace_kind = ?10,
             workspace_path = ?11, branch = ?12, base_branch = ?13, created_at = ?14,
             updated_at = ?15, archived = ?16, unread = ?17, usage_json = ?18, preview = ?19,
-            side_of = ?20, goal_json = ?21, helper_json = ?22, helper_of = ?23
+            side_of = ?20, goal_json = ?21, helper_json = ?22, helper_of = ?23,
+            waits_for = ?24
          WHERE id = ?1",
         params![
             t.id,
@@ -140,6 +145,7 @@ pub(crate) fn write(c: &Connection, t: &Thread) -> Result<()> {
             opt_json(&t.goal)?,
             opt_json(&t.helper)?,
             t.helper.as_ref().map(|h| h.of.clone()),
+            opt_name(&t.waits_for)?,
         ],
     )?;
     Ok(())

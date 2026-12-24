@@ -21,14 +21,14 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use pp_protocol::api::projects::{ModelChoice, UsagePolicy};
-use pp_protocol::api::team::{merged, Helper, ThreadHelper, MAX_TASK_CHARS};
+use pp_protocol::api::projects::{ModelChoice, PlansMode, UsagePolicy};
+use pp_protocol::api::team::{merged, Helper, PlanRef, ReviewDepth, ThreadHelper, MAX_TASK_CHARS};
 use pp_protocol::api::threads::{
     Thread, ThreadStatus, ThreadUpdated, ThreadWorkspace, WorkspaceKind,
 };
 use pp_protocol::common::{Access, Effort};
 use pp_protocol::timeline::{InputPart, ItemKind, TurnStatus};
-use pp_protocol::timeline::{PlanStep, MAX_PLAN_STEPS};
+use pp_protocol::timeline::{PlanState, PlanStep, MAX_PLAN_STEPS};
 use serde_json::{json, Value};
 
 use crate::actor::Cmd;
@@ -41,10 +41,14 @@ pub const NO_ASK_TOOLS: &[&str] = &["wait", "team", "status"];
 /// What a coordinating agent may also do unasked: handing work out and stopping it is its
 /// whole job, and each helper still asks the person before what needs a yes. Bringing in what a
 /// helper committed is part of that job too.
-pub const LEAD_NO_ASK_TOOLS: &[&str] = &["delegate", "stop", "merge", "plan", "review", "variants"];
+pub const LEAD_NO_ASK_TOOLS: &[&str] = &[
+    "delegate", "stop", "merge", "plan", "review", "variants", "finish",
+];
 /// The agent's own tools every coordinating agent is denied: its plan is shown with the
 /// team's plan tool, and a plan mode of its own would ask the person to approve a plan twice.
-pub const LEAD_DENIED: &[&str] = &["EnterPlanMode", "ExitPlanMode"];
+/// A question of its own would hold its turn, and with it every helper's news, until the
+/// person comes back: it asks with the project's `ask` tool.
+pub const LEAD_DENIED: &[&str] = &["EnterPlanMode", "ExitPlanMode", "AskUserQuestion"];
 /// What one that may not edit is denied as well: every change goes to a helper.
 pub const LEAD_DENIED_EDITS: &[&str] = &["Edit", "Write", "MultiEdit", "NotebookEdit"];
 /// What the timeline shows at the start of a turn the app began to tell the agent a
@@ -112,6 +116,14 @@ pub async fn hands_off(engine: &Engine, thread: &Thread) -> bool {
             .await
             .map(|s| s.orchestrator_edits)
             .unwrap_or(true)
+}
+
+/// Whether the plans of a coordinating agent start by themselves in the thread's project.
+pub async fn plans_mode(engine: &Engine, thread: &Thread) -> PlansMode {
+    match engine.store.project(&thread.project_id).await {
+        Ok(Some(p)) => p.setup.plans,
+        _ => PlansMode::FineTune,
+    }
 }
 
 pub fn may_lead(thread: &Thread) -> bool {
@@ -245,9 +257,11 @@ fn all_tools(team: &[Helper], led: bool, hands_off: bool) -> Value {
             "title": {"type": "string", "description": "The task in two to five words, such as \"Task list page\" or \"Due dates and saving\". The person tells the helpers at work apart by it, so say what is being made; for a step of a plan, use the step's title."},
             "task": {"type": "string", "description": "Everything the helper needs to do the job."},
             "run": {"type": "string", "description": "Optional. The run id an earlier delegate call returned: the task then goes to that same helper as a follow-up, and it remembers its earlier work. Leave out to start fresh."},
-            "effort": {"type": "string", "enum": ["minimal", "low", "medium", "high", "xhigh", "max"], "description": "Optional. How hard the helper should think about this task; lower is cheaper and quicker. Never more than the helper's own limit. Leave out for the helper's own setting."}
+            "effort": {"type": "string", "enum": ["minimal", "low", "medium", "high", "xhigh", "max"], "description": "Optional. How hard the helper should think about this task; lower is cheaper and quicker. Never more than the helper's own limit. Leave out for the helper's own setting."},
+            "review": {"type": "string", "enum": ["none", "light", "full"], "description": "How the work is to be read when the helper finishes: say it with every task that changes files. full: work that must not be wrong (security, sign-in and permissions, people's data and changes to a database, money, anything hard to undo). light: ordinary work, read on a cheaper model. none: wording, documents, small visual changes, looking things up. The app then runs the project's check and starts the review by itself, and tells you the outcome. A follow-up keeps what its run had."},
+            "step": {"type": "integer", "description": "When this is a step of your plan: its number. The person sees what each step cost by it."}
          }, "required": ["title", "task"]}},
-        {"name": "plan", "description": "Show the person your plan for a job before any of it starts. Each step is one task for one helper. The call returns at once: end your turn after it. The person may change the steps, the helpers and the order, then starts it, asks for another plan, or drops it; you are given their answer in a new message. Hand out nothing of the plan before that.",
+        {"name": "plan", "description": "Show the person your plan for a job before you hand out any of it. Each step is one task for one helper. The call returns at once, and its answer says what comes next: in a project that is set to Hands-off the plan has started, and you hand out its first steps in the same turn; otherwise it waits for the person, and you end your turn. They may then change the steps, the helpers and the order, and start it, ask for another plan, or drop it; you are given their answer in a new message, and hand out nothing of the plan before that.",
          "inputSchema": {"type": "object", "properties": {
             "steps": {"type": "array", "description": "The steps in the order you would start them.", "items": {"type": "object", "properties": {
                 "title": {"type": "string", "description": "The step in a few words."},
@@ -261,12 +275,19 @@ fn all_tools(team: &[Helper], led: bool, hands_off: bool) -> Value {
         {"name": "variants", "description": "Have several versions of one piece of work made side by side, for the person to choose between: use it for anything whose look or feel is a matter of taste (a new screen, a layout, a visual change) unless the person has said exactly what they want. Each version is made by a helper in a copy of the project of its own, which takes real pictures of it; the person sees the versions with their pictures and picks one, asks for a mix, or drops them. The call returns at once: end your turn after it. You are told when all are ready and again when the person has chosen; merge nothing before that.",
          "inputSchema": {"type": "object", "properties": {
             "brief": {"type": "string", "description": "What to make, complete enough to stand on its own: what it is for, where it goes in the app, which files, what must stay as it is. The same for every version."},
-            "count": {"type": "integer", "description": "How many versions, 2 to 4. Leave out for 3. Each needs a helper working at once."},
+            "count": {"type": "integer", "description": "How many versions, 2 to 4. Leave out for 2; more only when the person asks for more. Each needs a helper working at once."},
             "directions": {"type": "array", "items": {"type": "string"}, "description": "Optional. One direction for each version, when you want them to differ in ways you choose (\"dense table\", \"cards with pictures\"). Leave out to let each helper take its own."},
-            "helpers": {"type": "array", "items": {"type": "string"}, "description": "Optional. The helper for each version, by name. Leave out to use the team's helpers in turn."}
+            "helpers": {"type": "array", "items": {"type": "string"}, "description": "Optional. The helper for each version, by name. Leave out to use the team's helpers in turn."},
+            "step": {"type": "integer", "description": "When this is a step of your plan: its number."}
          }, "required": ["brief"]}},
-        {"name": "review", "description": "Have a helper's finished work checked before you merge it. A reviewer on your own model reads what the helper changed in its copy and reports back like a helper does: sound, or a list of faults. The call returns at once; you are given the review in a new message. Send faults back to the same helper (delegate with its run); do not fix them yourself.",
-         "inputSchema": {"type": "object", "properties": {"run": {"type": "string", "description": "The run id of the helper whose work to review."}}, "required": ["run"]}},
+        {"name": "review", "description": "Have a helper's finished work checked before you merge it, when it was handed out without a review: work handed out with one is reviewed by the app itself, so do not ask for it again. A reviewer reads what the helper changed in its copy and reports back like a helper does: sound, or a list of faults. The call returns at once; you are given the review in a new message. Send faults back to the same helper (delegate with its run); do not fix them yourself.",
+         "inputSchema": {"type": "object", "properties": {"run": {"type": "string", "description": "The run id of the helper whose work to review."}, "depth": {"type": "string", "enum": ["light", "full"], "description": "full: on your own model, for work that must not be wrong. light: on a cheaper model, for ordinary work. Leave out for full."}}, "required": ["run"]}},
+        {"name": "finish", "description": "Show the person that a job is done: a card with what was done, step by step, what nobody has tried yet, and buttons to try the app and to push the work. Call it once, when the last step of a plan is merged and you have seen the whole app work, or after a single piece of work that the person can try. Not after small talk, a question answered, or while work is still under way.",
+         "inputSchema": {"type": "object", "properties": {
+            "summary": {"type": "string", "description": "What the person has now that they did not have before, in one to three plain sentences, as you would tell somebody who does not read code."},
+            "not_tried": {"type": "array", "items": {"type": "string"}, "description": "What has not been tried for real, each in a few plain words (\"importing a very large file\", \"on an iPhone\"). Leave out when there is nothing."},
+            "left_out": {"type": "boolean", "description": "True when steps of the plan were left out on purpose; say why in the summary."}
+         }, "required": ["summary"]}},
         {"name": "wait", "description": "Go on waiting for a helper that was still working when delegate (or an earlier wait) answered. Returns the helper's answer when it has finished, or says it is still working, in which case call it again. A helper that is waiting for the person's yes stays that way until they answer in the app.",
          "inputSchema": {"type": "object", "properties": {"run": {"type": "string", "description": "The run id from the still-working answer."}}, "required": ["run"]}},
         {"name": "status", "description": "What each of your helpers' runs is doing now: still working, waiting for the person's yes, finished, failed or stopped, with its run id and task. Use it when the person asks how things are going.",
@@ -433,6 +454,9 @@ async fn run_thread(
                     .into(),
             );
         }
+        if thread.helper.as_ref().is_some_and(|h| h.in_review) {
+            return Err("That helper's finished work is being checked and read right now, in its own copy: you are told the outcome soon, and can hand it a follow-up then. To give it something else at once, stop the review first (the stop tool with this run).".into());
+        }
         hold(engine, &thread.provider_id, thread.model.as_deref(), policy)?;
         // What it does now has not been brought in yet.
         let thread = mark_merged(engine, thread, None).await;
@@ -513,12 +537,17 @@ async fn run_thread(
         usage: None,
         preview: None,
         side_of: None,
+        waits_for: None,
         goal: None,
         helper: Some(ThreadHelper {
             of: parent.id.clone(),
             name: name.to_owned(),
             task: clip(task, TASK_KEPT),
             merged_at: None,
+            review: ReviewDepth::None,
+            reviews: None,
+            in_review: false,
+            plan: None,
         }),
     };
     if let Err(e) = engine.store.insert_thread(&thread).await {
@@ -582,10 +611,13 @@ pub async fn delegate_as(
         })?),
         None => None,
     };
+    let depth = depth_arg(args, "review")?;
     let (policy, _) = policy_of(engine, &parent).await;
     // An agent may hand out several tasks at the same moment: each sees the ones before it.
     let held = engine.team_lock(&parent.id).await;
+    crate::plan_limit::hold(engine, &parent).await?;
     room(engine, &parent, &policy).await?;
+    let plan = step_arg(engine, &parent, args).await?;
     let (thread, message) = run_thread(
         engine,
         &parent,
@@ -598,6 +630,15 @@ pub async fn delegate_as(
         text_arg(args, "title").as_deref(),
     )
     .await?;
+    let thread = set_on_run(engine, thread, move |h| {
+        if let Some(depth) = depth {
+            h.review = depth;
+        }
+        if plan.is_some() {
+            h.plan = plan;
+        }
+    })
+    .await;
     start_run(engine, parent, thread, message, wait, background, held).await
 }
 
@@ -714,6 +755,40 @@ fn report_back(engine: Arc<Engine>, parent: Thread, thread: Thread, turn_id: Str
                 other => break other,
             }
         };
+        // What the helper used is in the counters before the plan is weighed.
+        crate::limits::ask(&engine, &thread.provider_id, crate::limits::AFTER_WORK).await;
+        crate::plan_limit::look(&engine, &parent, true).await;
+        if let (Ok(answer), Some(depth)) = (&result, wants_review(&engine, &parent, &thread).await)
+        {
+            // Told at once, but not woken: it hears both together, and the person may ask
+            // about the work before the review is in.
+            let thread = set_on_run(&engine, thread.clone(), |h| h.in_review = true).await;
+            tell(&engine, &parent, Cmd::Tell {
+                note: format!(
+                    "[This message is from the app, not from the person. Your helper \"{name}\" has finished the task you handed it ({on}).\nIts answer:\n{answer}\n\n\
+                     The app is having this work checked and read, as you asked with the task. You are told the outcome in a message of its own: do not merge it or ask for a review before that.]"
+                ),
+            })
+            .await;
+            let outcome = read_over(&engine, &parent, &thread, depth).await;
+            set_on_run(&engine, thread.clone(), |h| h.in_review = false).await;
+            crate::plan_limit::look(&engine, &parent, true).await;
+            let note = format!(
+                "[This message is from the app, not from the person. The work of your helper \"{name}\" ({on}; run \"{}\") has been checked and read.\n{outcome}\n\n\
+                 If other helpers are still working, you will hear from each of them the same way. Tell the person where things stand.]",
+                thread.id
+            );
+            tell(
+                &engine,
+                &parent,
+                Cmd::HelperNews {
+                    note,
+                    notice: WAKE_NOTICE.to_owned(),
+                },
+            )
+            .await;
+            return;
+        }
         let note = match result {
             Ok(answer) => format!(
                 "[This message is from the app, not from the person. Your helper \"{name}\" has finished the task you handed it ({on}).\nIts answer:\n{answer}\n\n\
@@ -725,20 +800,219 @@ fn report_back(engine: Arc<Engine>, parent: Thread, thread: Thread, turn_id: Str
                 thread.id
             ),
         };
-        // The leader's thread may have been deleted meanwhile.
-        if !matches!(engine.store.thread(&parent.id).await, Ok(Some(_))) {
-            return;
-        }
-        match engine.actor(&parent.id) {
-            Ok(tx) => {
-                let notice = WAKE_NOTICE.to_owned();
-                if tx.send(Cmd::HelperNews { note, notice }).await.is_err() {
-                    tracing::warn!("thread {}: a helper's news was not delivered", parent.id);
-                }
-            }
-            Err(e) => tracing::debug!("a helper's news was not delivered: {}", e.message),
-        }
+        tell(
+            &engine,
+            &parent,
+            Cmd::HelperNews {
+                note,
+                notice: WAKE_NOTICE.to_owned(),
+            },
+        )
+        .await;
     });
+}
+
+/// Give a leader its news, unless its thread was deleted meanwhile.
+async fn tell(engine: &Arc<Engine>, parent: &Thread, news: Cmd) {
+    if !matches!(engine.store.thread(&parent.id).await, Ok(Some(_))) {
+        return;
+    }
+    match engine.actor(&parent.id) {
+        Ok(tx) => {
+            if tx.send(news).await.is_err() {
+                tracing::warn!("thread {}: a helper's news was not delivered", parent.id);
+            }
+        }
+        Err(e) => tracing::debug!("a helper's news was not delivered: {}", e.message),
+    }
+}
+
+/// Change what is kept of a run, and tell the windows.
+pub(crate) async fn set_on_run<F>(engine: &Engine, thread: Thread, change: F) -> Thread
+where
+    F: FnOnce(&mut ThreadHelper) + Send + 'static,
+{
+    let was = thread.helper.clone();
+    let done = engine
+        .store
+        .update_thread(&thread.id, move |t| {
+            if let Some(h) = &mut t.helper {
+                change(h);
+            }
+        })
+        .await;
+    match done {
+        Ok(Some(now)) => {
+            if now.helper != was {
+                engine.events.emit::<ThreadUpdated>(&now);
+            }
+            now
+        }
+        _ => thread,
+    }
+}
+
+/// The run a reviewer's run reads. One from before that was kept says so in its task.
+pub(crate) fn reviewed_by(helper: &ThreadHelper) -> Option<String> {
+    if helper.reviews.is_some() || helper.name != REVIEWER {
+        return helper.reviews.clone();
+    }
+    let (_, rest) = helper.task.split_once("(its run is \"")?;
+    rest.split_once('"').map(|(run, _)| run.to_owned())
+}
+
+fn depth_arg(args: &Value, key: &str) -> Result<Option<ReviewDepth>, String> {
+    Ok(match text_arg(args, key).as_deref() {
+        None => None,
+        Some("none") => Some(ReviewDepth::None),
+        Some("light") => Some(ReviewDepth::Light),
+        Some("full") => Some(ReviewDepth::Full),
+        Some(other) => {
+            return Err(format!(
+                "There is no review \"{other}\": use none, light or full."
+            ))
+        }
+    })
+}
+
+/// The step of the plan that is under way which a task is said to be for.
+pub(crate) async fn step_arg(
+    engine: &Engine,
+    parent: &Thread,
+    args: &Value,
+) -> Result<Option<PlanRef>, String> {
+    let Some(step) = args.get("step").and_then(Value::as_u64) else {
+        return Ok(None);
+    };
+    let Some((item, steps)) = crate::plan_limit::under_way(engine, &parent.id).await else {
+        // A plan that is not shown is not worth refusing work over.
+        return Ok(None);
+    };
+    if step == 0 || step > steps.len() as u64 {
+        return Err(format!(
+            "The plan has no step {step}: its steps are numbered 1 to {}.",
+            steps.len()
+        ));
+    }
+    Ok(Some(PlanRef {
+        item_id: item.id,
+        step: step as u32,
+    }))
+}
+
+/// How the app is to have a run's finished work read, when it is: its leader said so with
+/// the task, and there is something on its branch to read.
+async fn wants_review(engine: &Engine, parent: &Thread, thread: &Thread) -> Option<ReviewDepth> {
+    let depth = thread.helper.as_ref()?.review;
+    if depth == ReviewDepth::None
+        || thread.workspace.path == parent.workspace.path
+        || !led(engine, parent).await
+    {
+        return None;
+    }
+    let branch = work_branch(thread).await?;
+    let new = pp_git::unmerged(std::path::Path::new(&parent.workspace.path), &branch).await;
+    new.is_ok_and(|n| n > 0).then_some(depth)
+}
+
+/// Run the project's check on a run's work, unless this very work has passed it already.
+/// `clean`: nothing in its copy is uncommitted.
+async fn check_work(
+    engine: &Engine,
+    thread: &Thread,
+    command: &str,
+    clean: bool,
+) -> Result<(), String> {
+    let copy = std::path::Path::new(&thread.workspace.path);
+    let at = match clean {
+        true => pp_git::head(copy).await,
+        false => None,
+    };
+    let this = at.map(|head| (head, command.to_owned()));
+    if let Some(this) = &this {
+        let known = engine.checked.lock().unwrap_or_else(|p| p.into_inner());
+        if known.get(&thread.id) == Some(this) {
+            return Ok(());
+        }
+    }
+    run_check(command, copy).await?;
+    if let Some(this) = this {
+        let mut known = engine.checked.lock().unwrap_or_else(|p| p.into_inner());
+        known.insert(thread.id.clone(), this);
+    }
+    Ok(())
+}
+
+/// What to do with work that failed: back to its helper, until it has been back often enough.
+async fn send_back(engine: &Engine, thread: &Thread) -> String {
+    let rounds = engine
+        .store
+        .turns(&thread.id)
+        .await
+        .map(|t| t.len().saturating_sub(1))
+        .unwrap_or(0);
+    if rounds >= ROUNDS {
+        format!("This work has been sent back {rounds} times already: do not send it back again. Hand the task to a stronger helper, or tell the person and ask what they want.")
+    } else {
+        format!("Send it back to the same helper: delegate with run \"{}\" and say exactly what failed. Do not fix it yourself.", thread.id)
+    }
+}
+
+/// Check a helper's finished work and have it read. Answers what its leader is told.
+async fn read_over(
+    engine: &Arc<Engine>,
+    parent: &Thread,
+    thread: &Thread,
+    depth: ReviewDepth,
+) -> String {
+    let (_, check) = policy_of(engine, parent).await;
+    let mut out = String::new();
+    if let Some(command) = check {
+        // A project's tests can take the whole computer: one at a time.
+        let _one = engine.checking.lock().await;
+        let clean = pp_git::uncommitted(std::path::Path::new(&thread.workspace.path)).await;
+        if let Err(why) = check_work(engine, thread, &command, clean.is_ok_and(|n| n == 0)).await {
+            return format!(
+                "The project's check ({command}) failed on it, so no review was started.\n{why}\n\n{}",
+                send_back(engine, thread).await
+            );
+        }
+        out.push_str(&format!("The project's check ({command}) passed on it.\n"));
+    }
+    let (review, turn) = match start_review(engine, parent, &thread.id, depth).await {
+        Ok(started) => started,
+        Err(why) => {
+            out.push_str(&format!(
+                "No review could be started: {why}\nLook at the difference yourself before you merge it."
+            ));
+            return out;
+        }
+    };
+    let said = loop {
+        match await_run(engine, parent, &review, &turn, WATCH).await {
+            Ok(text) if text.starts_with(STILL_WORKING) => continue,
+            other => break other,
+        }
+    };
+    match said {
+        Ok(answer) => {
+            let answer = answer.split("\n[run \"").next().unwrap_or(&answer).trim();
+            let sound = answer
+                .lines()
+                .find(|l| l.contains("VERDICT"))
+                .is_some_and(|l| l.contains("SOUND"));
+            out.push_str(&format!("The review:\n{answer}\n\n"));
+            out.push_str(&if sound {
+                format!("Merge it now (the merge tool with run \"{}\"); do not read through it again yourself. Then hand out what waited for it.", thread.id)
+            } else {
+                send_back(engine, thread).await
+            });
+        }
+        Err(why) => out.push_str(&format!(
+            "The review did not finish: {why}\nAsk for it again with the review tool, or look at the difference yourself."
+        )),
+    }
+    out
 }
 
 /// What each of a thread's helper runs is doing now.
@@ -770,6 +1044,10 @@ pub async fn status_of(engine: &Engine, parent_id: &str) -> Result<String, Strin
                 Err(_) => "unknown",
             },
         };
+        let state = match helper.in_review {
+            true => "finished; the app is having its work checked and read",
+            false => state,
+        };
         lines.push(format!(
             "- {}, on {} (run \"{}\"): {state}. Task: {}",
             helper.name,
@@ -796,6 +1074,22 @@ pub async fn stop_one(engine: &Engine, parent_id: &str, args: &Value) -> Result<
         thread.status,
         ThreadStatus::Running | ThreadStatus::NeedsYou
     ) {
+        if thread.helper.as_ref().is_some_and(|h| h.in_review) {
+            let runs = engine.store.helper_threads(parent_id).await;
+            let reader = runs.unwrap_or_default().into_iter().find(|t| {
+                crate::copies::working(t)
+                    && t.helper
+                        .as_ref()
+                        .is_some_and(|h| h.reviews.as_ref() == Some(&thread.id))
+            });
+            return Ok(match reader {
+                Some(reader) => {
+                    stop_run(engine, &reader.id).await;
+                    "The review of its work was told to stop.".into()
+                }
+                None => "The helper has finished, and the project's check is running on its work: that ends by itself.".into(),
+            });
+        }
         return Ok("That helper is not working any more: there is nothing to stop.".into());
     }
     stop_run(engine, &thread.id).await;
@@ -891,12 +1185,20 @@ pub async fn merge_run(
             "The helper \"{name}\" is still working. You are told when it finishes; bring its work in then."
         ));
     }
+    let unchecked = args
+        .get("unchecked")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if thread.helper.as_ref().is_some_and(|h| h.in_review) && !unchecked {
+        return Err("Not merged: this work is being checked and read right now. You are told the outcome in a new message; merge it then.".into());
+    }
     let left = pp_git::uncommitted(copy).await.map_err(|e| {
         format!(
             "Not merged: the helper's copy could not be looked at. {}",
             e.message
         )
     })?;
+    let clean = left == 0;
     let left = if left > 0 {
         format!(
             "\n[The helper left {left} file(s) changed but not committed in its copy at {}: they are not part of this merge. Hand it a follow-up (delegate with this run) to commit them if they matter.]",
@@ -906,30 +1208,16 @@ pub async fn merge_run(
         String::new()
     };
     let (_, check) = policy_of(engine, &parent).await;
-    let unchecked = args
-        .get("unchecked")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
     let mut checked = String::new();
     if let (Some(command), false) = (check, unchecked) {
-        match run_check(&command, copy).await {
+        match check_work(engine, &thread, &command, clean).await {
             Ok(()) => {
                 checked = format!(
                 "\n[The project's check ({command}) passed on the helper's work before the merge.]"
             )
             }
             Err(why) => {
-                let rounds = engine
-                    .store
-                    .turns(&thread.id)
-                    .await
-                    .map(|t| t.len().saturating_sub(1))
-                    .unwrap_or(0);
-                let next = if rounds >= ROUNDS {
-                    format!("This work has been sent back {rounds} times already: do not send it back again. Hand the task to a stronger helper, or tell the person and ask what they want.")
-                } else {
-                    format!("Send it back to the same helper: delegate with run \"{}\" and say exactly what failed. Do not fix it yourself.", thread.id)
-                };
+                let next = send_back(engine, &thread).await;
                 return Err(format!(
                     "Not merged: the project's check ({command}) failed on the work of helper \"{name}\".\n{why}\n\n{next}"
                 ));
@@ -992,13 +1280,21 @@ pub async fn merge_run(
     } else {
         String::new()
     };
+    let end = match &done {
+        pp_git::Merged::Done(_) | pp_git::Merged::UpToDate if led(engine, &parent).await => {
+            crate::done::last_step_in(engine, &parent)
+                .await
+                .unwrap_or_default()
+        }
+        _ => String::new(),
+    };
     match done {
         pp_git::Merged::Done(said) => Ok(format!(
-            "Merged the branch \"{branch}\" of helper \"{name}\" into your folder.\n{}{left}{checked}",
+            "Merged the branch \"{branch}\" of helper \"{name}\" into your folder.\n{}{left}{checked}{end}",
             clip(&said, 2000)
         )),
         pp_git::Merged::UpToDate => Ok(format!(
-            "Nothing to merge: your folder already has everything the helper \"{name}\" committed on \"{branch}\".{left}"
+            "Nothing to merge: your folder already has everything the helper \"{name}\" committed on \"{branch}\".{left}{end}"
         )),
         pp_git::Merged::Conflicts(files) => Ok(format!(
             "[conflicts] The merge of \"{branch}\" stopped: you and the helper \"{name}\" (or two helpers) changed the same parts of {} file(s):\n{}\n\
@@ -1365,6 +1661,9 @@ async fn standing(engine: &Engine, thread_id: &str) -> String {
         out.push_str(&format!(" The check run before a merge: {command}"));
     }
     out.push_str(" Helpers on different agents draw on different subscriptions: spread the work across them, so that no one subscription carries the whole job. Do not give every step to helpers on the agent you run on yourself when a helper on another agent could do the step; an agent that reports no usage is to be taken as having room.");
+    if let Some(line) = engine.runs.unknown(engine, &thread).await {
+        out.push_str(&format!("\n\n{line}"));
+    }
     out.push_str("\n\nSubscriptions right now:");
     let now = now_ms();
     let known: Vec<_> = {
@@ -1509,7 +1808,8 @@ fn steps_of(args: &Value, team: &[Helper]) -> Result<Vec<PlanStep>, String> {
     Ok(steps)
 }
 
-/// Show the person the coordinating agent's plan. Nothing of it starts here.
+/// Show the person the coordinating agent's plan: one that has started, in a project whose
+/// plans start by themselves, or one that waits for them.
 async fn show_plan(
     engine: &Arc<Engine>,
     parent_id: &str,
@@ -1518,14 +1818,40 @@ async fn show_plan(
 ) -> Result<String, String> {
     let steps = steps_of(args, team)?;
     let note = text_arg(args, "note").map(|n| clip(&n, 2000));
+    let thread = engine
+        .thread(parent_id)
+        .await
+        .map_err(|e| e.message.clone())?;
+    let started = match plans_mode(engine, &thread).await {
+        PlansMode::HandsOff => Some(plan_words(&steps)),
+        PlansMode::FineTune => None,
+    };
+    let state = match started {
+        Some(_) => PlanState::Started,
+        None => PlanState::Proposed,
+    };
     let tx = engine.actor(parent_id).map_err(|e| e.message.clone())?;
     let (reply, shown) = tokio::sync::oneshot::channel();
-    tx.send(Cmd::ShowPlan { steps, note, reply })
-        .await
-        .map_err(|_| "The plan could not be shown.".to_owned())?;
+    tx.send(Cmd::ShowPlan {
+        steps,
+        note,
+        state,
+        reply,
+    })
+    .await
+    .map_err(|_| "The plan could not be shown.".to_owned())?;
     shown
         .await
         .map_err(|_| "The plan could not be shown.".to_owned())??;
+    crate::asks::refresh(engine, parent_id).await;
+    if let Some(words) = started {
+        crate::plan_limit::look(engine, &thread, false).await;
+        return Ok(format!(
+            "The plan has started: this project is Hands-off, so it waits for nobody. The person can read it and may step in at any time. \
+             Hand out every step that waits for no other now, in this turn, and each later step as soon as the steps it waits for are finished and merged. \
+             Then tell the person in a sentence or two what is under way and what you decided for them, and end your turn. The plan:\n{words}"
+        ));
+    }
     Ok("The plan is shown to the person, who can change it. Hand out nothing yet: say in a sentence that the plan is ready for them, and end your turn. You are given their answer in a new message.".into())
 }
 
@@ -1705,6 +2031,7 @@ pub(crate) async fn start_job(
     parent: &Thread,
     helper: Helper,
     job: &str,
+    label: &str,
 ) -> Result<(Thread, String), String> {
     let name = helper.name.clone();
     let (thread, message) = run_thread(
@@ -1719,7 +2046,7 @@ pub(crate) async fn start_job(
             ..UsagePolicy::default()
         },
         Some((helper, parent.workspace.clone())),
-        None,
+        Some(label),
     )
     .await?;
     let turn = send_job(engine, &thread, message).await?;
@@ -1783,8 +2110,8 @@ pub(crate) async fn send_job(
 
 /// What an agent may do without asking when the person lets it edit files: the plain work of
 /// changing code, so that a yes is only asked for what is worth one. It may look at the
-/// project, write files with a command as it may with its own tools, and run the check the
-/// person set for the project (the app runs it before a merge anyway). A helper in a copy of
+/// project, and in its own folder build, test, run the project's scripts and make, move and
+/// delete files. Installing, going online and anything outside that folder still ask. A helper in a copy of
 /// its own also commits there: nothing of that reaches the person's folder before a merge.
 /// Empty for an agent that is to ask about everything.
 pub async fn everyday_grants(engine: &Engine, thread: &Thread, access: Access) -> Vec<String> {
@@ -1794,6 +2121,7 @@ pub async fn everyday_grants(engine: &Engine, thread: &Thread, access: Access) -
     let mut grants = vec![crate::grants::LOOK.to_owned()];
     if !hands_off(engine, thread).await {
         grants.push(crate::grants::EDITS.into());
+        grants.push(crate::grants::WORK.into());
     }
     if let Ok(project) = engine.project(&thread.project_id).await {
         // Before the setup is saved the command is the app's own guess, not the person's word.
@@ -1825,19 +2153,98 @@ pub async fn review_grants(engine: &Engine, thread: &Thread) -> Vec<String> {
     crate::issues::test_grants(engine, &thread.project_id).await
 }
 
-/// Have a helper's work read by a reviewer on the coordinating agent's own model.
+/// Have a helper's work read because its leader asks for it. Answers at once; the leader is
+/// told the review as it is told any helper's answer.
 async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Result<String, String> {
     let parent = engine
         .thread(parent_id)
         .await
         .map_err(|e| e.message.clone())?;
     let run = text_arg(args, "run").ok_or("Say whose work to review: \"run\" is missing.")?;
+    let depth = match depth_arg(args, "depth")? {
+        Some(ReviewDepth::Light) => ReviewDepth::Light,
+        _ => ReviewDepth::Full,
+    };
+    let (review, turn) = start_review(engine, &parent, &run, depth).await?;
+    let said = format!(
+        "{STILL_WORKING} The review has started and works in the background. Its run is \"{}\". Do not wait for it: \
+         tell the person briefly and end your turn. You are given the review in a new message as soon as it is done.",
+        review.id
+    );
+    report_back(engine.clone(), parent, review, turn);
+    Ok(said)
+}
+
+/// Who reads a helper's work. What must not be wrong is read on the leader's own model. The
+/// rest goes to the agent the person chose for it, else to a cheaper model of the leader's
+/// agent when it has one, else to the leader's model thinking less.
+async fn reader_for(
+    engine: &Engine,
+    parent: &Thread,
+    depth: ReviewDepth,
+) -> (String, Option<String>, Option<Effort>) {
+    if depth != ReviewDepth::Light {
+        return (
+            parent.provider_id.clone(),
+            parent.model.clone(),
+            parent.effort,
+        );
+    }
+    let effort = |provider: &str, model: Option<&str>| {
+        let info = engine.providers.info(provider)?;
+        let id = model.unwrap_or("default");
+        let model = info.models.iter().find(|m| m.id == id)?;
+        model
+            .efforts
+            .contains(&Effort::Medium)
+            .then_some(Effort::Medium)
+    };
+    let project = engine.project(&parent.project_id).await.ok();
+    if let Some(chosen) = project.as_ref().and_then(|p| p.setup.reviewer.clone()) {
+        let here = engine.providers.info(&chosen.provider_id).is_some_and(|p| {
+            p.installed && p.auth.status != pp_protocol::api::providers::AuthStatus::SignedOut
+        });
+        let hold = project.map_or(100, |p| p.setup.usage.slow_at_percent);
+        let used = crate::limits::used(engine, &chosen.provider_id, chosen.model.as_deref());
+        if here && (hold >= 100 || used.is_none_or(|u| u < f64::from(hold))) {
+            let effort = effort(&chosen.provider_id, chosen.model.as_deref());
+            return (chosen.provider_id, chosen.model, effort);
+        }
+    }
+    let own = crate::limits::model_words(engine, &parent.provider_id, parent.model.as_deref())
+        .to_lowercase();
+    let cheaper = engine.providers.info(&parent.provider_id).and_then(|p| {
+        p.models
+            .iter()
+            .find(|m| m.id.to_lowercase().contains("sonnet"))
+            .map(|m| m.id.clone())
+    });
+    match cheaper {
+        Some(model) if !own.contains("sonnet") && !own.contains("haiku") => {
+            let effort = effort(&parent.provider_id, Some(&model));
+            (parent.provider_id.clone(), Some(model), effort)
+        }
+        _ => (
+            parent.provider_id.clone(),
+            parent.model.clone(),
+            Some(Effort::Low),
+        ),
+    }
+}
+
+/// Start a reviewer on a helper's finished work. Answers its thread and turn.
+async fn start_review(
+    engine: &Arc<Engine>,
+    parent: &Thread,
+    run: &str,
+    depth: ReviewDepth,
+) -> Result<(Thread, String), String> {
     // Held from before the copy is looked up: one with nothing left in it may be being taken
     // away right now ([`tidy_copies`]), and the reviewer would be sent to a folder that is gone.
     let held = engine.team_lock(&parent.id).await;
     let thread = engine
         .store
-        .thread(&run)
+        .thread(run)
         .await
         .ok()
         .flatten()
@@ -1867,11 +2274,12 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
         .base_branch
         .clone()
         .unwrap_or_else(|| "HEAD~1".to_owned());
+    let (provider_id, model, effort) = reader_for(engine, parent, depth).await;
     let reviewer = Helper {
         name: REVIEWER.into(),
-        provider_id: parent.provider_id.clone(),
-        model: parent.model.clone(),
-        effort: parent.effort,
+        provider_id,
+        model,
+        effort,
         description: "Reads a helper's changes and says whether they are sound.".into(),
         instructions: "You only read. Never change, create or delete a file, and never commit."
             .into(),
@@ -1885,19 +2293,23 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
         .unwrap_or(0);
     let task = asked_of(engine, &thread).await;
     let label = format!("Review of {}", work_of(&thread));
+    let how = match depth {
+        ReviewDepth::Light => "This is everyday work: read the changes and what they touch directly, and keep it short.",
+        _ => "This work must not be wrong: look hard at who may do what, at data that could be lost or shown to the wrong person, at input nobody checked, and at what happens when a step fails half-way.",
+    };
     let job = format!(
         "Review the work of the helper \"{name}\" (its run is \"{}\") before it is merged. You are in its copy of the project, on the branch \"{branch}\".\n\
          What it was asked to do:\n{task}\n\n\
          See what it changed with: git diff {base}...HEAD  (and git log {base}..HEAD --oneline). Read around the changes as far as you need to judge them.\n\
          Answer with a first line that is exactly \"VERDICT: SOUND\" or \"VERDICT: NEEDS FIXES\". After NEEDS FIXES, list the faults by number: the file and line, what is wrong, and what would be right. \
-         List only real faults (wrong behaviour, something asked for that is missing, a broken build or test), not matters of taste. This work has been sent back {rounds} time(s) so far.",
+         List only real faults (wrong behaviour, something asked for that is missing, a broken build or test), not matters of taste. {how} This work has been sent back {rounds} time(s) so far.",
         thread.id
     );
-    let (policy, _) = policy_of(engine, &parent).await;
+    let (policy, _) = policy_of(engine, parent).await;
     let (review, message) = run_thread(
         engine,
-        &parent,
-        Some("reviewer"),
+        parent,
+        Some(REVIEWER),
         None,
         &job,
         None,
@@ -1910,16 +2322,11 @@ async fn review_run(engine: &Arc<Engine>, parent_id: &str, args: &Value) -> Resu
         Some(&label),
     )
     .await?;
-    start_run(
-        engine,
-        parent,
-        review,
-        message,
-        engine.tuning.helper_call_wait,
-        true,
-        held,
-    )
-    .await
+    let of = thread.id.clone();
+    let review = set_on_run(engine, review, |h| h.reviews = Some(of)).await;
+    let turn = send_job(engine, &review, message).await?;
+    drop(held);
+    Ok((review, turn))
 }
 
 /// The team's helpers in a few lines, for a note.
@@ -2047,17 +2454,35 @@ A helper starts knowing nothing of this conversation: write each task so it stan
 Give independent tasks to several helpers at once; do not give two helpers the same files unless each works in a copy of its own. \
 A helper that worked in a copy of its own committed on a branch: bring it in with the merge tool. Even a small change goes to a helper. \
 Before you plan or hand out work, call the team tool: it lists the helpers, the person's limits for this project, and how much of each subscription is used right now; spare an agent that is nearly used up, and give each task no more effort than it needs. \
-When the work is about how something looks and the person has not said exactly what they want, do not guess: have two or three versions made with the variants tool and let them choose. \
-Never use a plan mode of your own: the plan tool is how a plan is shown, and the person approves a plan once. \
-For a job of more than one task, first show the person your plan with the plan tool and end your turn: nothing starts until they say so, and they may change it. You are given the plan as they left it in a new message; hand out its steps as written, each as soon as the steps it waits for are merged. One small task needs no plan. \
-Have work that matters checked before you merge it: the review tool gives a helper's changes to a reviewer, who reports back like a helper, and the merge tool runs the project's check command first when the person has set one. \
+When the work is about how something looks and the person has not said exactly what they want, do not guess: have two versions made with the variants tool and let them choose; three only when they ask for more. \
+Never use a plan mode of your own: the plan tool is how a plan is shown. \
+{plans}\
+Say with each task how its work is to be read when it is done (review: full for work that must not be wrong, light for ordinary work, none for the rest); reviews cost the person's subscription, so ask for no more than the work needs. The app then runs the project's check and the review by itself and tells you the outcome: do not ask for a review it already does, and merge what it calls sound without reading it all again. When a task is a step of your plan, give its number (step). \
+A person may limit how much of their week one plan uses: when the app says that limit is reached, hand out nothing more, say so in a line, and end your turn; you are told when they let it go on. \
 The project has a map (the tools of the server \"project\"): read it with the map tool before you read code, and before you write a task, so you can name the right files; helpers are given its top with their task. \
 When something is decided (an approach chosen, something the person asked for or ruled out, a convention agreed), write it down at once with the decide tool: decisions are shown to every helper, and they are what you go by when this conversation has grown long. \
+Anything the person has to answer goes through the ask tool of the project server, with the likely answers as choices: a question written into your answer is missed. Ask only what truly needs them, never whether to push: the card at the end of a job has a button for that. \
+The app that is built is started by you for the person, from your folder, with the run tool, and by each helper for itself, from its own copy, with the same tool: every copy has a port and data of its own. If the project has no start command yet, work it out and keep it with the how_to_run tool of the project server before you hand out work that has to see the app. \
+When the last step of a job is in, start the app afresh, go through it with the look tool as the person would, send back what is wrong, then call the finish tool and leave the app running: that is how the person learns that it is done and tries it. \
+When the person asks for a preview, or to see or try the app, start it with the run tool and put it in front of them with preview_open: an address written in your answer is not a preview. \
+When they ask you to review how it looks, go through its screens with the look tool, its parts close up, and judge from the pictures. \
 When the person tells you how they want things done (a tool to use, something never to touch, a style, how they like to be told things), write it down at once with the remember tool, without being asked: preferences are given to every helper with each task and hold in every later conversation. \
 The person may have put reference files on the project's shelf (the shelf tool), written playbooks for kinds of job (the playbook tool) and keep skills (the skill tool); all are listed with the map, and every helper is told of them with its task. Read what bears on the job before you plan it, and name the playbook or skill in the task of a helper that should follow one. \
 When you have a helper build or change an app that will run for real (a server, a site with a backend), offer the person error reporting for it: the reporter tool of the project server says how an app reports its own crashes so that they come back to this project's Issues panel and are fixed; give its rules to the helper that writes it, and add it only when the person says yes. \
 When a check or a review finds faults, send them back to the same helper (delegate with its run) with exactly what to fix; never fix them yourself. Work that is still not sound after being sent back twice goes to a stronger helper, or you ask the person. \
 Bring a helper's work into your folder only with the merge tool: it is where the project's check runs. Never bring it in yourself with git (merge, cherry-pick, rebase, pull, or copying files), also not when the merge tool refused; a helper that takes over another's work commits on its own branch, and you merge that.";
+
+/// Where the instructions say how a plan goes ahead: it depends on the project.
+const PLANS_HERE: &str = "{plans}";
+const PLANS_FINE_TUNE: &str = "For a job of more than one task, first show the person your plan with the plan tool and end your turn: nothing starts until they say so, and they may change it. \
+You are given the plan as they left it in a new message; hand out its steps as written, each as soon as the steps it waits for are merged. One small task needs no plan. ";
+const PLANS_HANDS_OFF: &str = "This project is Hands-off: the person wants you to decide and get on with it, not to be asked. \
+For a job of more than one task, show your plan with the plan tool, which starts it at once, then hand out its first steps in the same turn, and each later step as soon as the steps it waits for are merged. One small task needs no plan. \
+You choose the helper and the effort for each step by what the step needs. Do not ask the person to approve a plan, pick a model, confirm an order or say whether to go on. \
+Where something is left open, take the sensible choice, one that is easy to change later, and say what you chose in the plan's note and in your answer. \
+Ask only when the answer is truly theirs: what they want can be read in ways that lead to quite different work; how something looks is a matter of their taste (use the variants tool); \
+or a step cannot be undone or reaches outside the project (deleting data, publishing, deploying, spending money) and they have not asked for it. \
+Then ask one short question about just that with the ask tool, hold only the steps that hang on it, and let the rest go on. ";
 
 /// The few things a coordinating agent must know from its first word, short enough that no
 /// agent's program cuts them off (some keep only the start of a tool server's instructions,
@@ -2080,9 +2505,17 @@ pub fn lead_core(hands_off: bool) -> String {
 
 /// What a coordinating agent is told about its job. One that may do small things itself
 /// (`hands_off` false) is told when that is right; it still leans on its helpers.
-pub fn lead_instructions(hands_off: bool) -> String {
+/// `hands_off` is about the agent's own hands; whether its plans wait is `plans`.
+pub fn lead_instructions(hands_off: bool, plans: PlansMode) -> String {
+    let said = LEAD_INSTRUCTIONS.replace(
+        PLANS_HERE,
+        match plans {
+            PlansMode::HandsOff => PLANS_HANDS_OFF,
+            PlansMode::FineTune => PLANS_FINE_TUNE,
+        },
+    );
     if hands_off {
-        return LEAD_INSTRUCTIONS.to_owned();
+        return said;
     }
     let swaps = [
         (
@@ -2103,7 +2536,7 @@ helpers start from your last commit, and a helper's work cannot be merged over a
             "with exactly what to fix, unless the fix is a line or two that you can make yourself.",
         ),
     ];
-    let mut out = LEAD_INSTRUCTIONS.to_owned();
+    let mut out = said;
     for (was, now) in swaps {
         debug_assert!(
             out.contains(was),
@@ -2177,6 +2610,7 @@ async fn serve(
                 }
                 "merge" => merge_answered(&engine, &thread_id, &args).await,
                 "plan" if leads => show_plan(&engine, &thread_id, &team, &args).await,
+                "finish" if leads => crate::done::finish(&engine, &thread_id, &args).await,
                 "review" if leads => review_run(&engine, &thread_id, &args).await,
                 "variants" if leads => {
                     crate::variants::start(&engine, &thread_id, &team, &args).await
@@ -2205,6 +2639,17 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_coordinator_is_told_whether_its_plans_wait() {
+        for hands_off in [true, false] {
+            let goes = lead_instructions(hands_off, PlansMode::HandsOff);
+            let waits = lead_instructions(hands_off, PlansMode::FineTune);
+            assert!(goes.contains("starts it at once") && !goes.contains("until they say so"));
+            assert!(waits.contains("until they say so") && !waits.contains("Hands-off"));
+            assert!(!goes.contains(PLANS_HERE) && !waits.contains(PLANS_HERE));
+        }
+    }
 
     #[test]
     fn the_apps_own_tools_are_known_by_their_prefixed_names_only() {

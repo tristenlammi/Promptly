@@ -5,8 +5,11 @@ import { isAway } from "@/lib/away";
 import type { Project, Thread } from "@/protocol";
 import type { SidebarActions } from "./context";
 import { forkThread } from "@/features/fork";
-import { moveToTab, archiveProject, pinProject } from "@/stores";
+import { moveToTab, archiveProject, pinProject, useThreadsStore } from "@/stores";
 import { archive, copyText, freshMain, openWorkspace, updateThread } from "./ops";
+
+/** Whether an agent is in the middle of something here. A question it left open does not count: the list marks that too. */
+const busy = (t: Thread) => ["running", "needs_you"].includes(useThreadsStore.getState().byId[t.id]?.status ?? t.status);
 
 /** Entries that only do something at the computer: left out on another device. */
 const here = (...entries: MenuEntry[]): MenuEntry[] => (isAway() ? [] : entries);
@@ -42,7 +45,7 @@ export function projectMenu(p: Project, a: SidebarActions, main: Thread | null =
         main.unread
           ? { label: "Mark as read", icon: <CircleDot />, onSelect: () => void updateThread(main.id, { unread: false }, "Couldn't mark it as read") }
           : { label: "Mark as unread", icon: <CircleDot />, onSelect: () => void updateThread(main.id, { unread: true }, "Couldn't mark it as unread") },
-        { label: "Start a fresh main chat", icon: <MessageSquarePlus />, disabled: main.status === "running" || main.status === "needs_you", onSelect: () => void freshMain(p, main) },
+        { label: "Start a fresh main chat", icon: <MessageSquarePlus />, disabled: busy(main), onSelect: () => void freshMain(p, main) },
       ]
     : [];
   const { tabs, tabOf, pinned, archived } = a.organising;

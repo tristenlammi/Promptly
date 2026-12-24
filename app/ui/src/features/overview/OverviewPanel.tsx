@@ -3,10 +3,12 @@ import { useMemo, useState } from "react";
 import { Badge, EmptyState, Spinner } from "@/components/ui";
 import { href } from "@/app/router";
 import { showRightTab } from "@/app/layout";
+import { waitingWords } from "@/lib/needsYou";
 import { cn } from "@/lib/cn";
 import { plural, shortAgo } from "@/lib/format";
 import type { Thread } from "@/protocol";
 import { useFixesReady, useJobRuns, useJobsReady, useProject, useProviders, useThreadsStore } from "@/stores";
+import { UsageSection } from "./UsageSection";
 import { DONE_SHOWN, GROUPS, entryTitle, overview, wantsYou, type Entry, type Group } from "./model";
 
 const TONE: Record<Group, "warning" | "accent" | "danger" | "neutral" | "success"> = {
@@ -24,7 +26,7 @@ function useProjectThreads(projectId: string | null): Thread[] {
   const key = useThreadsStore((s) =>
     Object.values(s.byId)
       .filter((t) => t.project_id === projectId)
-      .map((t) => `${t.id}:${t.status}:${t.updated_at}:${t.unread ? 1 : 0}:${t.archived ? 1 : 0}:${t.helper?.merged_at ?? ""}`)
+      .map((t) => `${t.id}:${t.status}:${t.updated_at}:${t.unread ? 1 : 0}:${t.archived ? 1 : 0}:${t.helper?.merged_at ?? ""}:${t.waits_for ?? ""}`)
       .join("\n"),
   );
   return useMemo(
@@ -73,6 +75,7 @@ function Row({ entry, agent }: { entry: Entry; agent: string }) {
           </span>
           <span className="ml-auto shrink-0 text-xs text-fg-subtle">{shortAgo(t.updated_at)}</span>
         </span>
+        {entry.group === "needs_you" && t.waits_for ? <span className="text-xs font-medium text-warning-text">{waitingWords(t)}</span> : null}
         {what ? <span className="line-clamp-2 text-xs text-fg-muted">{what}</span> : null}
         {entry.group === "ready" && t.workspace.branch ? (
           <span className="truncate font-mono text-[11px] text-fg-subtle" title="The branch its work is on">
@@ -158,6 +161,7 @@ export function OverviewPanel({ projectId }: { projectId: string | null }) {
           </section>
         );
       })}
+      <UsageSection key={project.id} projectId={project.id} providers={providers} />
     </div>
   );
 }

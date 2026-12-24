@@ -43,6 +43,25 @@ pub struct Thread {
     /// folder and is not in the thread list.
     #[serde(default)]
     pub helper: Option<crate::api::team::ThreadHelper>,
+    /// Something in it waits for the person although no turn may be running: unlike
+    /// [`ThreadStatus::NeedsYou`] it stops nobody, and it stays until they have answered.
+    #[serde(default)]
+    pub waits_for: Option<WaitsFor>,
+}
+
+/// What a thread has open for the person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WaitsFor {
+    /// A question its agent asked.
+    Question,
+    /// A plan to start or change.
+    Plan,
+    /// A plan that has used what the person allows one plan.
+    PlanLimit,
+    /// Versions to choose from.
+    Versions,
 }
 
 /// A thread's goal as it stands: what the last piece of news about it said.

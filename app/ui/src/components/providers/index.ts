@@ -4,4 +4,5 @@ export { CheckAgainButton } from "./CheckAgainButton";
 export { CommandLine, CopyButton } from "./CommandLine";
 export { ProviderSetup, ProviderStateBadge, providerLabel, providerState, type ProviderState } from "./ProviderSetup";
 export { ProviderSetupCallout } from "./ProviderSetupCallout";
+export { UpdateNotice, canUpdateHere, runUpdate, versionNumber } from "./UpdateNotice";
 export { runInTerminal, useRunWorkspace, useTerminalRunAvailable } from "./terminalRun";

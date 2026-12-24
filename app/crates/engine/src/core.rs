@@ -95,6 +95,13 @@ pub struct Engine {
     team_locks: Mutex<HashMap<String, std::sync::Weak<tokio::sync::Mutex<()>>>>,
     /// The threads for which a helper's work is being checked and merged.
     pub merging: Mutex<std::collections::HashSet<String>>,
+    /// The commit of each helper's run that last passed the project's check, and that check:
+    /// the same work is not checked twice (before its review and again before its merge).
+    pub checked: Mutex<HashMap<String, (String, String)>>,
+    /// Held while the app checks finished work by itself: one project's tests at a time.
+    pub checking: tokio::sync::Mutex<()>,
+    /// Held while a plan is weighed against the person's limit.
+    pub plan_lock: tokio::sync::Mutex<()>,
     /// Held while a project's Main thread is looked for and made.
     pub main_lock: tokio::sync::Mutex<()>,
     /// What is remembered of each project's reported faults between looks.
@@ -122,6 +129,8 @@ pub struct Engine {
     pub placed: crate::web_chat::Placed,
     /// The app being built, where an agent asked for it to be started.
     pub runs: crate::runs::Runs,
+    /// Held while a question of an agent's to the person is ended (see `asks`).
+    pub asks_lock: tokio::sync::Mutex<()>,
     /// The port the engine listens on, once it does.
     port: std::sync::atomic::AtomicU16,
     stopping: AtomicBool,
@@ -157,6 +166,9 @@ impl Engine {
             icons: Default::default(),
             team_locks: Default::default(),
             merging: Default::default(),
+            checked: Default::default(),
+            checking: Default::default(),
+            plan_lock: Default::default(),
             main_lock: tokio::sync::Mutex::new(()),
             variants_lock: tokio::sync::Mutex::new(()),
             commands: Mutex::new(HashMap::new()),
@@ -164,6 +176,7 @@ impl Engine {
             agent_preview: Default::default(),
             placed: Default::default(),
             runs: Default::default(),
+            asks_lock: Default::default(),
             port: std::sync::atomic::AtomicU16::new(0),
             stopping: AtomicBool::new(false),
             saved_point_warned: AtomicBool::new(false),

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { create } from "zustand";
 import type { Item } from "@/protocol";
 
@@ -24,8 +24,6 @@ export function defaultExpanded(item: Pick<Item, "status" | "kind">, opts: { sup
       return item.status === "in_progress" || item.status === "failed" || (k.exit_code !== null && k.exit_code !== 0);
     case "tool":
       return item.status === "failed";
-    case "sub_agent":
-      return item.status === "in_progress";
     case "todos":
       return !opts.superseded;
     default:
@@ -37,6 +35,8 @@ export function defaultExpanded(item: Pick<Item, "status" | "kind">, opts: { sup
 export const FILE_DIFF_DEFAULT = false;
 /** An "Explored N files" group starts closed. */
 export const EXPLORE_DEFAULT = false;
+/** The steps of a turn start folded behind their line. */
+export const WORK_DEFAULT = false;
 
 export function fileKey(itemId: string, path: string): string {
   return `${itemId}|${path}`;
@@ -59,6 +59,12 @@ export function setExpanded(keys: Iterable<string>, value: boolean): void {
     for (const k of keys) open[k] = value;
     return { open };
   });
+}
+
+/** Which of these keys are open, as one string: only a change among them renders again. */
+export function useOpenOf(keys: readonly string[]): ReadonlySet<string> {
+  const open = useCollapseStore((s) => keys.filter((k) => s.open[k] ?? WORK_DEFAULT).join("\n"));
+  return useMemo(() => new Set(open ? open.split("\n") : []), [open]);
 }
 
 export function getExpanded(key: string): boolean | undefined {

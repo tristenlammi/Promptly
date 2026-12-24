@@ -199,6 +199,8 @@ export function seedTeam(state: MockState, projectId: string, t: number): void {
   const ws = state.projectWorkspaces.get(projectId);
   if (!project || !ws) return;
   project.team = SEED_TEAM;
+  // Its plan is there to be changed, so it is one that waits.
+  project.setup = { ...project.setup, plans: "fine_tune" };
 
   const put = (thread: Thread, b: TimelineBuilder) => {
     state.threads.set(thread.id, {
@@ -276,6 +278,7 @@ export function seedTeam(state: MockState, projectId: string, t: number): void {
         { title: "Tighten the draft to one page", helper: "writer", effort: "high", after: [3], detail: null },
       ],
       state: { state: "proposed" },
+      limit: null,
     },
     { id: TEAM_PLAN_ITEM_ID },
   );
@@ -291,7 +294,7 @@ export function seedTeam(state: MockState, projectId: string, t: number): void {
     b.user(task);
     script(b);
     const model = SEED_TEAM.find((h) => h.name === name)?.model ?? null;
-    put(thread(id, `${name}: ${task}`, status, ageMinutes, { model, helper: { of: TEAM_MAIN_THREAD_ID, name, task }, ...patch }), b);
+    put(thread(id, `${name}: ${task}`, status, ageMinutes, { model, helper: { of: TEAM_MAIN_THREAD_ID, name, task, review: "none", in_review: false }, ...patch }), b);
   };
   const versions: [string, string, ThreadStatus, string][] = [
     ["writer", "Review page as cards, one per topic", "idle", "The card layout is done, with pictures at desktop and phone size."],

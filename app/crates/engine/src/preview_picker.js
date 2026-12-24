@@ -10,6 +10,25 @@
 
   const TAG = "promptly-picker";
 
+  // The page is framed by the app, which is another site to the browser, and there it drops a
+  // cookie that is not marked as meant for that. The engine's door marks the ones the dev
+  // server sets; these are the ones the page sets itself.
+  try {
+    const cookie = Object.getOwnPropertyDescriptor(Document.prototype, "cookie");
+    if (cookie && cookie.set && cookie.configurable) {
+      Object.defineProperty(Document.prototype, "cookie", {
+        ...cookie,
+        set(value) {
+          const parts = String(value).split(";");
+          const kept = parts.filter((p, i) => i === 0 || !/^\s*(samesite|secure|partitioned|domain)\s*(=|$)/i.test(p));
+          cookie.set.call(this, kept.join(";") + "; SameSite=None; Secure; Partitioned");
+        },
+      });
+    }
+  } catch {
+    // The page then keeps what the browser lets it keep.
+  }
+
   // What the page writes to its console, and its errors, kept from the start of the page
   // (this script is the first thing in it) for the agent to read when the person lets it.
   const logs = [];
@@ -410,7 +429,20 @@
     });
   }
 
-  async function picture() {
+  /** Where an element is on screen, with a little room around it, once it is in view. */
+  async function placeOf(target) {
+    const el = find(target);
+    el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    // What moves when the page is scrolled (a header that shrinks) comes to rest.
+    await settle(200);
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) throw new Error("That takes up no room on the page.");
+    const x = Math.max(0, r.left - 12);
+    const y = Math.max(0, r.top - 12);
+    return { x, y, width: Math.min(window.innerWidth, r.right + 12) - x, height: Math.min(window.innerHeight, r.bottom + 12) - y };
+  }
+
+  async function picture(part) {
     const root = document.documentElement;
     const real = [root].concat(Array.from(root.querySelectorAll("*")));
     if (real.length > PICTURE_MOST) throw new Error("The page is too large to take a picture of (" + real.length + " elements). Use preview_snapshot to read it.");
@@ -485,14 +517,16 @@
     for (const el of copyRoot.querySelectorAll("[data-promptly-picker]")) el.remove();
     await Promise.race([Promise.all(waits), settle(4000)]);
 
-    const w = Math.max(1, Math.min(root.clientWidth || window.innerWidth, 2400));
-    const h = Math.max(1, Math.min(window.innerHeight, 2400));
-    const fullW = Math.max(root.scrollWidth, w);
-    const fullH = Math.max(root.scrollHeight, h);
+    const w = Math.max(1, Math.min(part ? part.width : root.clientWidth || window.innerWidth, 2400));
+    const h = Math.max(1, Math.min(part ? part.height : window.innerHeight, 2400));
+    const left = window.scrollX + (part ? part.x : 0);
+    const above = window.scrollY + (part ? part.y : 0);
+    const fullW = Math.max(root.scrollWidth, root.clientWidth, w);
+    const fullH = Math.max(root.scrollHeight, window.innerHeight, h);
     const xml = new XMLSerializer().serializeToString(copyRoot);
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' +
-      '<foreignObject x="' + -window.scrollX + '" y="' + -window.scrollY + '" width="' + fullW + '" height="' + fullH + '">' + xml + "</foreignObject></svg>";
+      '<foreignObject x="' + -left + '" y="' + -above + '" width="' + fullW + '" height="' + fullH + '">' + xml + "</foreignObject></svg>";
     const img = new Image();
     const loaded = new Promise((done, fail) => {
       img.onload = () => done();
@@ -500,7 +534,8 @@
     });
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     await loaded;
-    const scale = Math.min(1, PICTURE_WIDE / w);
+    // One small thing is drawn at twice its size, so its edges can be judged.
+    const scale = part && Math.max(w, h) <= 600 ? 2 : Math.min(1, PICTURE_WIDE / w);
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
@@ -518,7 +553,8 @@
 
   async function act(op, args) {
     if (op === "snapshot") return snapshot();
-    if (op === "screenshot") return picture();
+    if (op === "screenshot") return picture(args.target ? await placeOf(args.target) : null);
+    if (op === "place") return JSON.stringify(await placeOf(args.target));
     if (op === "console") return logs.length ? logs.join("\n") : "The page has written nothing to its console since it loaded, and had no errors.";
     const el = find(args.target);
     el.scrollIntoView({ block: "center", inline: "center" });

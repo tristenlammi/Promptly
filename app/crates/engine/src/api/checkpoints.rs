@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use pp_checkpoints::Side;
 use pp_protocol::api::checkpoints::{
-    CheckpointRef, CheckpointsDiff, CheckpointsDiffParams, CheckpointsList, CheckpointsListParams,
-    CheckpointsListResult, CheckpointsRestore, CheckpointsRestoreParams, CheckpointsRestoreResult,
+    CheckpointRef, CheckpointsCommitsSince, CheckpointsDiff, CheckpointsDiffParams,
+    CheckpointsList, CheckpointsListParams, CheckpointsListResult, CheckpointsRestore,
+    CheckpointsRestoreParams, CheckpointsRestoreResult, CommitsSinceParams, CommitsSinceResult,
     DiffResult,
 };
 use pp_protocol::api::threads::{
@@ -31,6 +32,7 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     serve!(router, engine, CheckpointsList, list);
     serve!(router, engine, CheckpointsDiff, diff);
     serve!(router, engine, CheckpointsRestore, restore);
+    serve!(router, engine, CheckpointsCommitsSince, commits_since);
 }
 
 async fn list(
@@ -137,6 +139,7 @@ async fn restore(
             "Before going back",
         )
         .await?;
+    let took_back = rewind.is_some();
     let mut rewind_error = None;
     if let Some((turn_id, keep_it)) = rewind {
         if let Err(e) = rewind_conversation(engine, &thread, &turn_id, keep_it).await {
@@ -149,11 +152,83 @@ async fn restore(
     }
     drop(held);
     pp_git::nudge(&root);
+    if restored.restored > 0 {
+        let commits = pp_git::commits_since(&root, row.checkpoint.created_at).await;
+        let note = put_back_note(restored.restored, paths.as_deref(), took_back, commits);
+        tell_agent(engine, &thread.id, note).await;
+    } else if took_back {
+        tell_agent(engine, &thread.id, TAKEN_BACK.to_owned()).await;
+    }
     Ok(CheckpointsRestoreResult {
         restored: restored.restored,
         not_restored: restored.not_restored,
         undo_checkpoint_id: undo.id,
         rewind_error,
+    })
+}
+
+/// What the agent is told after the conversation alone was taken back.
+pub(crate) const TAKEN_BACK: &str = "[From the app, not the person. The person took this conversation back to an earlier point, on purpose. The files were left as they are, so they may hold work you do not remember. Do not undo it, and do not ask whether it was meant.]\n";
+
+/// What the agent is told after the person put files back: it did not see it happen, and would
+/// otherwise take it for an accident, or for somebody else's work.
+fn put_back_note(
+    files: u32,
+    paths: Option<&[String]>,
+    took_back: bool,
+    commits: Option<(u32, String)>,
+) -> String {
+    let which = match paths {
+        Some(p) if p.len() <= 10 => format!(" ({})", p.join(", ")),
+        _ => String::new(),
+    };
+    let mut note = format!(
+        "[From the app, not the person. The person used the app to put {files} {}{which} in this folder back to how they were at an earlier point, on purpose{}. A saved point of how it was before that is kept. Do not restore them yourself, and do not ask whether it was meant.",
+        if files == 1 { "file" } else { "files" },
+        if took_back {
+            ", and took this conversation back to there too"
+        } else {
+            ""
+        },
+    );
+    if let Some((n, latest)) = commits {
+        note.push_str(&format!(
+            " {n} {} since that point, the newest \"{latest}\", and {} still in the branch: git shows that work as changed or removed here. Say so in a sentence if it matters to what they ask, and before you commit or hand out work that builds on these files, ask them whether that work should stay out or come back.",
+            if n == 1 { "commit was made" } else { "commits were made" },
+            if n == 1 { "is" } else { "are" },
+        ));
+    }
+    note.push_str("]\n");
+    note
+}
+
+/// Tells the thread's agent with the person's next message; nothing is started for it.
+pub(crate) async fn tell_agent(engine: &Arc<Engine>, thread_id: &str, note: String) {
+    if let Ok(tx) = engine.actor(thread_id) {
+        let _ = tx.send(Cmd::Tell { note }).await;
+    }
+}
+
+/// What was committed in the thread's folder since one of its turns started. None in a folder
+/// that is no repository.
+async fn commits_since(
+    engine: &Arc<Engine>,
+    p: CommitsSinceParams,
+) -> Result<CommitsSinceResult, ApiError> {
+    let thread = engine.thread(&p.thread_id).await?;
+    let root = workspace(&thread).await?;
+    let turn = engine
+        .store
+        .turn(&p.turn_id)
+        .await?
+        .filter(|t| t.thread_id == thread.id)
+        .ok_or_else(|| ApiError::invalid("That part of the conversation is gone already."))?;
+    let (commits, latest) = pp_git::commits_since(&root, turn.started_at)
+        .await
+        .unwrap_or_default();
+    Ok(CommitsSinceResult {
+        commits,
+        latest: Some(latest).filter(|l| !l.is_empty()),
     })
 }
 

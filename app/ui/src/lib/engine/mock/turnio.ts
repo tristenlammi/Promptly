@@ -1,4 +1,4 @@
-import type { Answer, ApprovalDecision, ApprovalRequest, DeltaField, Helper, Item, ItemKind, ItemStatus, Question } from "@/protocol";
+import type { Answer, ApprovalDecision, ApprovalRequest, DeltaField, Helper, Item, ItemKind, ItemStatus, PlansMode, Question } from "@/protocol";
 import { newId, now } from "./ids";
 import { workspaceChanged } from "./notify";
 import type { MockContext, ThreadRecord } from "./state";
@@ -26,6 +26,11 @@ export class TurnIO {
     const all = this.ctx.state.settings.team ?? [];
     const mine = this.ctx.state.projects.find((p) => p.id === t.project_id)?.team ?? [];
     return [...all.filter((h) => !mine.some((m) => m.name === h.name)), ...mine];
+  }
+
+  /** Whether an orchestrator's plan starts by itself in this thread's project. */
+  get plans(): PlansMode {
+    return this.ctx.state.projects.find((p) => p.id === this.rec.thread.project_id)?.setup.plans ?? "hands_off";
   }
 
   sleep(ms: number): Promise<void> {

@@ -166,6 +166,27 @@ pub async fn shell_browser_drive(
     crate::browser::drive(&app, &op, target, text, submit.unwrap_or(false)).await
 }
 
+/// A picture of a piece of the app's own page as it is on screen: the preview, for an agent to
+/// see what the person sees.
+#[tauri::command]
+pub async fn shell_capture(
+    webview: tauri::Webview,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    scale: f64,
+) -> Result<String, String> {
+    let area = crate::capture::Area {
+        x,
+        y,
+        width,
+        height,
+        scale,
+    };
+    crate::capture::area(&webview, area).await
+}
+
 /// Whether the browser window is open, and where it is.
 #[tauri::command]
 pub fn shell_browser_state(app: AppHandle) -> crate::browser::BrowserState {

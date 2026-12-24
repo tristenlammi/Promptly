@@ -6,7 +6,7 @@ import type { Item } from "@/protocol";
 import { copyText } from "../model/actions";
 import { stripAnsi } from "../model/ansi";
 import { defaultExpanded, useExpanded } from "../model/collapse";
-import { isEmptyInput, prettyJson, toolName } from "../model/describe";
+import { isEmptyInput, ownToolLabel, prettyJson, toolName } from "../model/describe";
 import { Inset, RowShell } from "../parts/RowShell";
 import { TerminalOutput } from "../parts/TerminalOutput";
 
@@ -46,16 +46,17 @@ export function Tool({ item }: { item: Item }) {
   // Bringing a helper's branch in: say how it ended, in words.
   const merge = k.server === "team" && k.name === "merge" ? mergeTitle(k.output ?? "", item.status === "in_progress") : null;
   const step = browserStep(k, item.status === "in_progress");
+  const own = step ?? (merge ? null : ownToolLabel(k, item.status));
   const conflicts = (k.output ?? "").startsWith("[conflicts]");
   return (
     <RowShell
       icon={step ? <Globe /> : k.server ? <Plug /> : <Wrench />}
       title={
         <>
-          <span className={item.status === "in_progress" ? undefined : "text-fg"}>{merge ?? step ?? k.title ?? k.name}</span>
+          <span className={item.status === "in_progress" ? undefined : "text-fg"}>{merge ?? own ?? k.title ?? k.name}</span>
           {merge && conflicts ? <span className="ml-2 text-[11px] text-warning-text">the agent has to settle them</span> : null}
-          {k.title && !step ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{toolName(k)}</span> : null}
-          {!k.title && k.server && !step ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{k.server}</span> : null}
+          {k.title && !own ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{toolName(k)}</span> : null}
+          {!k.title && k.server && !own ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{k.server}</span> : null}
         </>
       }
       label={step ?? `Tool ${toolName(k)}${k.title ? `: ${k.title}` : ""}`}

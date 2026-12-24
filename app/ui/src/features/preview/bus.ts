@@ -11,6 +11,8 @@ export const usePreviewBus = create<{
   pickNonce: number;
   /** What agents asked for in a thread's preview, for that thread's panel to do. */
   agent: PreviewCommandEvent[];
+  /** Threads whose preview an agent uses while they are not on screen: kept out of sight. */
+  behind: string[];
   /** An address someone asked a thread's preview to show; the panel takes it once. */
   open: { threadId: string; url: string } | null;
 }>(() => ({
@@ -18,6 +20,7 @@ export const usePreviewBus = create<{
   reloadNonce: 0,
   pickNonce: 0,
   agent: [],
+  behind: [],
   open: null,
 }));
 
@@ -27,6 +30,24 @@ export const usePreviewBus = create<{
  */
 export function requestOpen(threadId: string, url: string): void {
   usePreviewBus.setState({ open: { threadId, url } });
+}
+
+/** How many previews are kept out of sight at once, and for how long after their last use. */
+const MOST_BEHIND = 2;
+const BEHIND_FOR_MS = 3 * 60_000;
+const leave = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Keeps a thread's preview going out of sight, for the agent that uses it. */
+export function keepBehind(threadId: string): void {
+  usePreviewBus.setState((s) => ({ behind: [...s.behind.filter((t) => t !== threadId), threadId].slice(-MOST_BEHIND) }));
+  clearTimeout(leave.get(threadId));
+  leave.set(
+    threadId,
+    setTimeout(() => {
+      leave.delete(threadId);
+      usePreviewBus.setState((s) => ({ behind: s.behind.filter((t) => t !== threadId) }));
+    }, BEHIND_FOR_MS),
+  );
 }
 
 /** Starts (or stops) picking an element in the page being shown. */

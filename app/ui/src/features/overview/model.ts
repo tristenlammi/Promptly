@@ -1,11 +1,12 @@
 import { helperTask } from "@/features/sidebar/model";
+import { needsYou } from "@/lib/needsYou";
 import type { Thread } from "@/protocol";
 
 /** Where a conversation or a helper's task stands, in the order the person should look. */
 export type Group = "needs_you" | "ready" | "failed" | "working" | "unread" | "idle" | "done";
 
 export const GROUPS: { group: Group; title: string; hint: string }[] = [
-  { group: "needs_you", title: "Waiting on you", hint: "An agent asked something and stopped until you answer." },
+  { group: "needs_you", title: "Waiting on you", hint: "Something only you can answer or start." },
   { group: "ready", title: "Ready to bring in", hint: "A helper finished in its own copy. Its work is not in the project until the orchestrator merges it." },
   { group: "failed", title: "Failed", hint: "The last turn ended with an error." },
   { group: "working", title: "Working", hint: "Running now." },
@@ -34,9 +35,11 @@ function inOwnCopy(t: Thread, parent: Thread | null): boolean {
 }
 
 export function groupOf(t: Thread, parent: Thread | null): Group {
-  if (t.status === "needs_you") return "needs_you";
+  if (needsYou(t)) return "needs_you";
   if (t.status === "running") return "working";
   if (t.status === "failed") return "failed";
+  // The app has its finished work checked and read before anything else is done with it.
+  if (t.helper?.in_review) return "working";
   if (t.helper) {
     // A run that has said nothing yet has not done anything to bring in.
     // Nor has a reviewer, who only reads in another helper's copy.

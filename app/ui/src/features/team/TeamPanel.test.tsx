@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster, TooltipProvider } from "@/components/ui";
-import type { MethodName, Thread } from "@/protocol";
+import type { Item, MethodName, Thread, Turn } from "@/protocol";
 import { loadThreadDetail, upsertThread, useProvidersStore } from "@/stores";
 import { updateSettings } from "@/stores/settings";
 import { grantsOf } from "@/lib/engine/mock/handlers/providers";
@@ -44,7 +44,7 @@ async function open() {
 
 function helperRun(id: string, name: string, task: string, status: Thread["status"]): Thread {
   const lead = env.engine.data.threads.get(LEAD)!.thread;
-  return { ...structuredClone(lead), id, title: `${name}: ${task}`, status, helper: { of: LEAD, name, task }, updated_at: Date.now() };
+  return { ...structuredClone(lead), id, title: `${name}: ${task}`, status, helper: { of: LEAD, name, task, review: "none", in_review: false }, updated_at: Date.now() };
 }
 
 describe("how a helper's run stands", () => {
@@ -85,6 +85,39 @@ describe("the team panel", () => {
 
     await user.click(within(rows[0]!).getByRole("button", { name: "Stop reader" }));
     await waitFor(() => expect(calls.some((c) => c.method === "turns.interrupt" && c.params.thread_id === "run-1")).toBe(true));
+  });
+
+  it("shows the round a helper is on, and what it is doing now", async () => {
+    const run = helperRun("run-3", "reader", "Make version 1 of 3.", "running");
+    const now = Date.now();
+    const turn = (id: string, status: Turn["status"], started: number, ended: number | null): Turn => ({ id, thread_id: run.id, status, started_at: started, completed_at: ended });
+    const item = (seq: number, turn_id: string, kind: Item["kind"], at: number, ended: number | null): Item => ({
+      id: `run-3-i${seq}`, thread_id: run.id, turn_id, seq, status: ended ? "completed" : "in_progress", created_at: at, completed_at: ended, kind,
+    });
+    const said = (text: string): Item["kind"] => ({ type: "user_message", parts: [{ type: "text", text }] });
+    const command = (words: string): Item["kind"] => ({ type: "command", command: words, cwd: null, output: "", exit_code: null, duration_ms: null });
+    const lead = env.engine.data.threads.get(LEAD)!;
+    const second = now - 125_000;
+    const items = [
+      item(1, "r1", said("Make version 1 of 3."), now - 1_000_000, now - 1_000_000),
+      item(2, "r1", command("npm run first"), now - 990_000, now - 500_000),
+      item(3, "r2", said("Finish the design for merging."), second, second),
+      item(4, "r2", command("npm test"), now - 65_000, null),
+    ];
+    env.engine.data.threads.set(run.id, { ...structuredClone(lead), thread: run, turns: [turn("r1", "completed", now - 1_000_000, now - 400_000), turn("r2", "running", second, null)], items });
+    upsertThread(run);
+    // Every look at the clock finds it later, as on a busy computer: the card is still drawn once.
+    const real = Date.now;
+    let later = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => real() + ++later);
+    await open();
+    const card = (await screen.findByText("Finish the design for merging.")).closest("li")!;
+    expect(within(card).getByText("Round 2:")).toBeInTheDocument();
+    expect(within(card).getByText("Running npm test")).toBeInTheDocument();
+    expect(within(card).getByText(/· for 1m \d\ds/)).toBeInTheDocument();
+    // The clock is this round's; the whole of it is said below.
+    expect(within(card).getByTitle("How long it has been on this round")).toHaveTextContent(/^2m \d\ds$/);
+    expect(within(card).getByText(/^12m \d\ds in all$/)).toBeInTheDocument();
   });
 
   it("shows what the team may do without asking, and takes one back", async () => {

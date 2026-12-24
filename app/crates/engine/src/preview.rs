@@ -4,7 +4,8 @@
 //! inside it: it could not offer to pick an element of it. So the panel frames the page
 //! through a door the engine opens for that dev server: a port of its own on this computer
 //! that hands every request on, adds the app's picker script to each page, and leaves out the
-//! headers that forbid framing. The page stays on an origin of its own, apart from the app's.
+//! headers that forbid framing, and lets the page keep its cookies there (see [`framed_cookie`]).
+//! The page stays on an origin of its own, apart from the app's.
 //!
 //! Only a dev server on this computer can be reached this way (`localhost` or `127.0.0.1`
 //! over http), and the door itself listens on 127.0.0.1 only and answers only requests that
@@ -327,6 +328,10 @@ async fn serve(
                 continue;
             }
         }
+        if *name == header::SET_COOKIE {
+            out.append(name.clone(), framed_cookie(value));
+            continue;
+        }
         out.append(name.clone(), value.clone());
     }
     let is_page = answer
@@ -353,6 +358,33 @@ async fn serve(
     *response.status_mut() = status;
     *response.headers_mut() = out;
     response
+}
+
+/// A cookie the dev server sets, worded so that the browser keeps it. The page is framed by the
+/// app, which is another site to the browser: there it drops every cookie that is not marked
+/// as meant for that, `SameSite=Strict` and `Lax` ones among them, and signing in to the app
+/// being built would never last. `Secure` goes with it; browsers take it from this computer
+/// over plain http. The picker's script does the same for cookies the page sets itself.
+fn framed_cookie(value: &HeaderValue) -> HeaderValue {
+    let Ok(cookie) = value.to_str() else {
+        return value.clone();
+    };
+    let mut parts = cookie.split(';').map(str::trim);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts.filter(|p| !p.is_empty()) {
+        let name = part.split('=').next().unwrap_or_default().trim();
+        // The door has a host of its own, so a named domain would not be this one.
+        if ["samesite", "secure", "partitioned", "domain"]
+            .iter()
+            .any(|n| name.eq_ignore_ascii_case(n))
+        {
+            continue;
+        }
+        out.push_str("; ");
+        out.push_str(part);
+    }
+    out.push_str("; SameSite=None; Secure; Partitioned");
+    HeaderValue::from_str(&out).unwrap_or_else(|_| value.clone())
 }
 
 /// The page with the picker's script as the first thing in its head.
@@ -521,6 +553,25 @@ mod tests {
         ] {
             assert!(local_address(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_cookie_is_worded_so_that_a_framed_page_keeps_it() {
+        let said = |c: &str| {
+            framed_cookie(&HeaderValue::from_str(c).unwrap())
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(
+            said("session=a=b; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict"),
+            "session=a=b; Path=/; Max-Age=1800; HttpOnly; SameSite=None; Secure; Partitioned"
+        );
+        assert_eq!(
+            said("secure=1; domain=localhost; SECURE; samesite=lax;"),
+            "secure=1; SameSite=None; Secure; Partitioned"
+        );
+        assert_eq!(said("a=1"), "a=1; SameSite=None; Secure; Partitioned");
     }
 
     #[test]

@@ -2,6 +2,11 @@
 
 export type RunningStartResult = { 
 /**
- * Where it answers: `http://localhost:5173`.
+ * Where it answers: `http://localhost:5173`. `None` for a program with a window of its
+ * own, which is open then, and for one used from a terminal.
  */
-url: string, };
+url?: string | null, 
+/**
+ * For a program used from a terminal: the command to run there. Nothing was started.
+ */
+terminal?: string | null, };

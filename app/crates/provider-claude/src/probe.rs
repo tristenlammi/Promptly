@@ -391,6 +391,7 @@ pub fn build_info(
         install_hint: None,
         sign_in_hint: (status != AuthStatus::SignedIn).then(sign_in_hint),
         problem,
+        update: None,
     }
 }
 

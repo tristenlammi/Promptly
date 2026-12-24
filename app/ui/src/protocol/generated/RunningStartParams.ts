@@ -4,4 +4,8 @@ export type RunningStartParams = { project_id: string,
 /**
  * Stop it if it is running and start it afresh.
  */
-restart: boolean, };
+restart: boolean, 
+/**
+ * Start it from this conversation's folder instead of the Main chat's.
+ */
+thread_id?: string | null, };

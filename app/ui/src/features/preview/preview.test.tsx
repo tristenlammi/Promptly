@@ -8,7 +8,9 @@ import { call } from "@/lib/engine";
 import { SHOWCASE_THREAD_ID } from "@/lib/engine/mock";
 import { loadSettings, useSettingsStore } from "@/stores/settings";
 import { setupMockEngine } from "@/test/mockEngine";
-import { PreviewPanel } from "./index";
+import { getLayout, setLayout } from "@/app/layout";
+import { Markdown } from "@/components/ui/markdown/Markdown";
+import { BehindPreviews, PreviewPanel } from "./index";
 import { usePreviewBus } from "./bus";
 import { detectLocalUrls, stripAnsi } from "./detect";
 import { back, canBack, canForward, emptyHistory, forward, current, visit, MAX_HISTORY } from "./history";
@@ -539,13 +541,38 @@ describe("what an agent asks of the preview", () => {
     expect(answers[1]!.text).toMatch(/Only addresses on this computer/);
   });
 
-  it("leaves a request for another thread alone", async () => {
-    await open();
+  it("does what is asked for a thread that is not on screen out of sight, and shows it when the person comes", async () => {
+    const { frame } = await open();
     const { onPreviewCommand } = await import("./agent");
-    act(() => onPreviewCommand({ thread_id: "t-other", request_id: "r4", browser: false, command: { op: "snapshot" } }));
+    setLayout({ rightOpen: false, rightTab: "files" });
+    renderPanel(<BehindPreviews />);
+    act(() => onPreviewCommand({ thread_id: "t-other", request_id: "r4", browser: false, command: { op: "open", url: "http://localhost:5173/", size: null } }));
+    // The person stays where they are.
+    expect(getLayout()).toMatchObject({ rightOpen: false });
+    const behind = await waitFor(() => {
+      const f = screen.getByTestId("behind-preview").querySelector("iframe");
+      expect(f?.src).toBe(`${DOOR}/`);
+      return f!;
+    });
+    expect(frame()).not.toBeNull();
+    const sent = vi.spyOn(behind.contentWindow!, "postMessage").mockImplementation(() => {});
+    const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent("message", { data, origin: DOOR, source: behind.contentWindow })));
+    say({ source: "promptly-picker", event: "ready", page: "/" });
+    const drive = () => sent.mock.calls.map((c) => c[0] as { command?: string; id?: string }).find((m) => m.command === "drive");
+    await waitFor(() => expect(drive()).toBeDefined(), { timeout: 4000 });
+    say({ source: "promptly-picker", event: "drove", id: drive()!.id, ok: true, text: "Page: {origin}/" });
+    await waitFor(() => expect(answers).toEqual([{ request_id: "r4", ok: true, text: "Page: http://localhost:5173/" }]));
+    // Coming to that thread brings its preview up; the request is not done a second time.
+    act(() => {
+      window.location.hash = "#/t/t-other";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await waitFor(() => expect(getLayout()).toMatchObject({ rightOpen: true, rightTab: "preview" }));
+    expect(screen.queryByTestId("behind-preview")).toBeNull();
+    renderPanel(<PreviewPanel threadId="t-other" />);
     await new Promise((r) => setTimeout(r, 100));
-    expect(answers).toHaveLength(0);
-    expect(usePreviewBus.getState().agent).toHaveLength(0);
+    expect(answers).toHaveLength(1);
+    act(() => usePreviewBus.setState({ behind: [] }));
   });
 });
 
@@ -595,7 +622,7 @@ describe("the app's browser window", () => {
     }) as never);
     const { onPreviewCommand } = await import("./agent");
     usePreviewBus.setState({ agent: [] });
-    onPreviewCommand({ thread_id: "t-a-helper", request_id: "b1", browser: true, command: { op: "open", url: "https://example.com/" } });
+    onPreviewCommand({ thread_id: "t-a-helper", request_id: "b1", browser: true, command: { op: "open", size: null, url: "https://example.com/" } });
     onPreviewCommand({ thread_id: "t-a-helper", request_id: "b2", browser: true, command: { op: "back" } });
     onPreviewCommand({ thread_id: "t-a-helper", request_id: "b3", browser: true, command: { op: "type", target: "2", text: "x", submit: false } });
     await waitFor(() => expect(answers).toHaveLength(3));
@@ -614,5 +641,92 @@ describe("the app's browser window", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(answered).not.toHaveBeenCalledWith("preview.answer", expect.anything(), expect.anything());
     expect(answered.mock.calls.some((c) => c[0] === "preview.answer")).toBe(false);
+  });
+});
+
+describe("a link to an app on this computer", () => {
+  it("opens in the preview of the chat on screen, and in the browser with Ctrl held or for any other address", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<Markdown>{"Running at **http://127.0.0.1:8391**, see [the docs](https://example.com/docs). Or `http://127.0.0.1:8392`, with `throwaway-pass`."}</Markdown>);
+    expect(screen.getByRole("link", { name: "http://127.0.0.1:8392" })).toHaveAttribute("href", "http://127.0.0.1:8392");
+    expect(screen.queryByRole("link", { name: "throwaway-pass" })).toBeNull();
+    const local = screen.getByRole("link", { name: "http://127.0.0.1:8391" });
+    // No chat on screen: there is no preview to show it in.
+    window.location.hash = "#/settings";
+    fireEvent.click(local);
+    expect(opened).toHaveBeenCalledTimes(1);
+    window.location.hash = `#/t/${SHOWCASE_THREAD_ID}`;
+    setLayout({ rightOpen: false, rightTab: "files" });
+    fireEvent.click(local);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(usePreviewBus.getState().open).toEqual({ threadId: SHOWCASE_THREAD_ID, url: "http://127.0.0.1:8391" });
+    expect(getLayout()).toMatchObject({ rightOpen: true, rightTab: "preview" });
+    fireEvent.click(local, { ctrlKey: true });
+    fireEvent.click(screen.getByRole("link", { name: "the docs" }));
+    expect(opened.mock.calls.map((c) => c[0])).toEqual(["http://127.0.0.1:8391", "http://127.0.0.1:8391", "https://example.com/docs"]);
+    usePreviewBus.setState({ open: null });
+  });
+});
+
+describe("what the agent's picture of the preview is", () => {
+  const DOOR = "http://127.0.0.1:40123";
+  async function openWith(capture: (...a: number[]) => Promise<string>) {
+    Object.defineProperty(window, "__PP_SHELL__", { configurable: true, value: { capture } });
+    const answers: { request_id: string; ok: boolean; text: string }[] = [];
+    vi.spyOn(env.engine, "call").mockImplementation(((method: string, params: Record<string, unknown>) => {
+      if (method === "preview.open") return Promise.resolve({ url: `${DOOR}/`, origin: DOOR });
+      if (method === "preview.answer") answers.push(params as never);
+      return Promise.resolve({});
+    }) as never);
+    const { onPreviewCommand } = await import("./agent");
+    usePreviewBus.setState({ agent: [], behind: [] });
+    window.location.hash = `#/t/${SHOWCASE_THREAD_ID}`;
+    rememberUrl(SHOWCASE_THREAD_ID, "http://localhost:5173/");
+    renderPanel(<PreviewPanel threadId={SHOWCASE_THREAD_ID} />);
+    const frame = await waitFor(() => {
+      const f = document.querySelector("iframe");
+      expect(f).not.toBeNull();
+      return f!;
+    });
+    // The page is shown at half its size, 100 from the left and 50 from the top.
+    Object.defineProperty(frame, "offsetWidth", { value: 800 });
+    Object.defineProperty(frame, "clientWidth", { value: 800 });
+    Object.defineProperty(frame, "clientHeight", { value: 600 });
+    frame.getBoundingClientRect = () => new DOMRect(100, 50, 400, 300);
+    frame.parentElement!.getBoundingClientRect = () => new DOMRect(100, 50, 400, 300);
+    const sent = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
+    const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent("message", { data, origin: DOOR, source: frame.contentWindow })));
+    say({ source: "promptly-picker", event: "ready", page: "/" });
+    const drives = () => sent.mock.calls.map((c) => c[0] as { command?: string; id?: string; op?: string; args?: unknown }).filter((m) => m.command === "drive");
+    const ask = (request_id: string, target: string | null) =>
+      act(() => onPreviewCommand({ thread_id: SHOWCASE_THREAD_ID, request_id, browser: false, command: { op: "screenshot", target } }));
+    return { answers, say, drives, ask };
+  }
+  afterEach(() => {
+    delete (window as { __PP_SHELL__?: unknown }).__PP_SHELL__;
+  });
+
+  it("is that part of the window, sharp although the page is shown shrunk", async () => {
+    const capture = vi.fn(() => Promise.resolve("data:image/jpeg;base64,AAAA"));
+    const { answers, say, drives, ask } = await openWith(capture);
+    ask("s-1", null);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(answers[0]).toEqual({ request_id: "s-1", ok: true, text: "data:image/jpeg;base64,AAAA" });
+    expect(capture).toHaveBeenLastCalledWith(100, 50, 400, 300, 2);
+    ask("s-2", "7");
+    await waitFor(() => expect(drives()).toHaveLength(1));
+    expect(drives()[0]).toMatchObject({ op: "place", args: { target: "7" } });
+    say({ source: "promptly-picker", event: "drove", id: drives()[0]!.id, ok: true, text: '{"x":20,"y":40,"width":200,"height":100}' });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(capture).toHaveBeenLastCalledWith(110, 70, 100, 50, 4);
+  });
+
+  it("is drawn by the page itself when the window's picture fails", async () => {
+    const { answers, say, drives, ask } = await openWith(() => Promise.reject("no"));
+    ask("s-3", null);
+    await waitFor(() => expect(drives()).toHaveLength(1));
+    expect(drives()[0]).toMatchObject({ op: "screenshot", args: {} });
+    say({ source: "promptly-picker", event: "drove", id: drives()[0]!.id, ok: true, text: "data:image/jpeg;base64,BBBB" });
+    await waitFor(() => expect(answers[0]?.text).toBe("data:image/jpeg;base64,BBBB"));
   });
 });

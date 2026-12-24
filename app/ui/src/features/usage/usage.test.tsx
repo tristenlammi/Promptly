@@ -8,7 +8,7 @@ import { loadUsage, useProjectsStore, useProvidersStore } from "@/stores";
 import { setupMockEngine } from "@/test/mockEngine";
 import { UsageChip } from "./UsageChip";
 import { UsageMeters } from "./UsageMeters";
-import { limitName, maxUsed, usageParts } from "./usage";
+import { limitName, maxUsed, usageRings } from "./usage";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
 const HOUR = 3_600_000;
@@ -54,6 +54,9 @@ async function claudeSays(fiveHours: number, week: number) {
   act(() => useProvidersStore.setState((s) => ({ limits: { ...s.limits, claude: said } })));
 }
 
+/** One maker's ring in the chip, with its figure. */
+const ring = (chip: HTMLElement, id: string) => chip.querySelector<HTMLElement>(`[data-usage-ring="${id}"]`)!;
+
 describe("usage", () => {
   it("takes the fullest window", () => {
     expect(maxUsed(undefined)).toBeNull();
@@ -80,31 +83,40 @@ async function claudeSaysBoth() {
 }
 
 describe("a model with a limit of its own", () => {
-  it("has its own figure in the top bar and its own row in the meters", async () => {
+  it("is left out of the top bar and has its own row in the meters", async () => {
     await claudeSaysBoth();
     const user = userEvent.setup();
     render(<UsageChip projectId="p-acme-web" />);
     await waitFor(() => expect(useProjectsStore.getState().status).toBe("ready"));
-    const chip = screen.getByRole("button", { name: "Claude 27% used, Fable 85% used" });
-    expect(within(chip).getByText("Claude 27% used")).not.toHaveAttribute("data-held");
-    expect(within(chip).getByText("Fable 85% used")).toHaveAttribute("data-held", "true");
+    const chip = screen.getByRole("button", { name: "Claude 27% used" });
+    expect(chip).toHaveTextContent(/^27%$/);
+    expect(ring(chip, "claude")).not.toHaveAttribute("data-held");
     await user.click(chip);
     expect(await screen.findByRole("meter", { name: "Claude Code, week (Fable)" })).toHaveAttribute("aria-valuenow", "85");
     expect(limitName("week (Fable)")).toBe("weekly Fable");
     expect(limitName("5 hours")).toBe("5-hour");
   });
 
-  it("names an agent's own kind of model when each kind has its limits", () => {
-    const antigravity = { ...useProvidersStore.getState().providers[0]!, id: "antigravity", name: "Antigravity CLI" };
-    const limits = (gemini: number, other: number): RateLimits => ({
-      provider_id: "antigravity",
-      windows: [
-        { label: "week (Gemini)", used_percent: gemini, resets_at: null, group: "Gemini", models: ["Gemini Neon"] },
-        { label: "week (Claude and GPT)", used_percent: other, resets_at: null, group: "Claude and GPT", models: ["Claude Opus 5.5"] },
-      ],
+  it("gives each maker one ring in its own colour, and other agents none", () => {
+    const agent = (id: string, installed = true) => ({ ...useProvidersStore.getState().providers[0]!, id, installed });
+    const says = (provider_id: string, ...windows: [group: string | null, used: number][]): RateLimits => ({
+      provider_id,
+      windows: windows.map(([group, used_percent]) => ({ label: "week", used_percent, resets_at: null, group, models: [] })),
     });
-    expect(usageParts(antigravity, limits(4, 0))).toEqual([{ id: "antigravity", name: "Gemini", used: 4 }]);
-    expect(usageParts(antigravity, limits(4, 9))).toEqual([{ id: "antigravity", name: "Antigravity", used: 9 }]);
+    const limits = {
+      // Each kind of model has a limit: Google's own is the one shown, however full the other.
+      antigravity: says("antigravity", ["Gemini", 4], ["Claude and GPT", 90]),
+      claude: says("claude", [null, 12], [null, 27], ["Fable", 43]),
+      codex: says("codex", [null, 8]),
+      opencode: says("opencode", [null, 50]),
+      deepseek: says("deepseek", [null, 1]),
+    };
+    const all = ["opencode", "antigravity", "codex", "claude"].map((id) => agent(id));
+    expect(usageRings([...all, agent("deepseek", false)], limits)).toEqual([
+      { id: "claude", name: "Claude", used: 27, color: "var(--accent)" },
+      { id: "codex", name: "OpenAI", used: 8, color: "var(--fg)" },
+      { id: "antigravity", name: "Gemini", used: 4, color: "var(--success)" },
+    ]);
   });
 
   it("is only named in a conversation on that model", async () => {
@@ -161,13 +173,15 @@ describe("the usage chip", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("says each agent's fullest window in words, with a small bar, after who leads", async () => {
+  it("is a ring and a figure, and says who leads once opened", async () => {
     await claudeSays(12, 30);
+    const user = userEvent.setup();
     render(<UsageChip projectId="p-acme-web" lead="Opus 5.5" />);
-    const chip = screen.getByRole("button", { name: "Opus 5.5 leads. Claude 30% used" });
-    expect(chip).toHaveTextContent("Opus 5.5 leads·Claude 30% used");
-    expect(chip.querySelectorAll("[data-usage-bar]")).toHaveLength(1);
-    expect(within(chip).getByText("Claude 30% used")).not.toHaveAttribute("data-held");
+    const chip = screen.getByRole("button", { name: "Claude 30% used" });
+    expect(chip).toHaveTextContent(/^30%$/);
+    expect(ring(chip, "claude")).not.toHaveAttribute("data-held");
+    await user.click(chip);
+    expect(await screen.findByText("Opus 5.5 leads this team.")).toBeInTheDocument();
   });
 
   it("turns to the warning colour at the project's hold point", async () => {
@@ -176,7 +190,7 @@ describe("the usage chip", () => {
     await waitFor(() => expect(useProjectsStore.getState().status).toBe("ready"));
     const chip = screen.getByRole("button", { name: "Claude 88% used" });
     // The seeded project holds work back at 80%.
-    expect(within(chip).getByText("Claude 88% used")).toHaveAttribute("data-held", "true");
+    expect(ring(chip, "claude")).toHaveAttribute("data-held", "true");
   });
 
   it("opens to every subscription as a meter, and the way to the project's limits", async () => {

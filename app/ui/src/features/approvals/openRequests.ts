@@ -10,6 +10,12 @@ export function isOpenRequest(item: Item): boolean {
   return false;
 }
 
+/**
+ * A question asked without stopping (the engine's `ASKED`): it stays open after the turn, and
+ * the person may leave the choice to the agent.
+ */
+export const isKept = (requestId: string) => requestId.startsWith("ask:");
+
 /** The same of several threads at once, the one that has waited longest first. */
 export function useOpenRequestsOf(threadIds: readonly string[]): Item[] {
   return useThreadDetailStore(

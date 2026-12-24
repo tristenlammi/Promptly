@@ -140,7 +140,7 @@ describe("collapse defaults", () => {
     expect(defaultExpanded(item({ type: "file_read", paths: ["a"] }))).toBe(false);
     expect(defaultExpanded(item({ type: "tool", name: "x", server: null, title: null, input: {}, output: null }))).toBe(false);
     expect(defaultExpanded(item({ type: "sub_agent", name: null, prompt: "p", summary: null, model: null }))).toBe(false);
-    expect(defaultExpanded(item({ type: "sub_agent", name: null, prompt: "p", summary: null, model: null }, "in_progress"))).toBe(true);
+    expect(defaultExpanded(item({ type: "sub_agent", name: null, prompt: "p", summary: null, model: null }, "in_progress"))).toBe(false);
     expect(defaultExpanded(item({ type: "todos", entries: [] }))).toBe(true);
     expect(defaultExpanded(item({ type: "todos", entries: [] }), { superseded: true })).toBe(false);
   });

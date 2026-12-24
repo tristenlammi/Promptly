@@ -1,12 +1,12 @@
 import { cn } from "@/lib/cn";
 
-/** Projects' mark, "P>". */
+/** Projects' mark, a P with a prompt's ">" cut out of it. */
 export function Logo({ className }: { className?: string }) {
   return (
-    <svg aria-hidden viewBox="64 64 896 896" fill="none" strokeWidth={100} strokeLinecap="round" strokeLinejoin="round" className={cn("size-7 shrink-0", className)}>
-      <rect x="64" y="64" width="896" height="896" rx="208" className="fill-accent" />
-      <path d="M258 720 V304 h104 a126 126 0 0 1 0 252 h-104" className="stroke-on-accent" />
-      <path d="M638 386 L768 512 L638 638" className="stroke-logo-chevron" />
+    <svg aria-hidden viewBox="0 0 512 512" className={cn("size-7 shrink-0", className)}>
+      <rect width="512" height="512" rx="119" className="fill-accent" />
+      <path d="M164 92h104a122 122 0 0 1 0 244h-32v42a46 46 0 0 1-92 0V112a20 20 0 0 1 20-20z" className="fill-on-accent" />
+      <path d="M236 164l50 50-50 50" fill="none" strokeWidth={46} strokeLinecap="round" strokeLinejoin="round" className="stroke-accent" />
     </svg>
   );
 }

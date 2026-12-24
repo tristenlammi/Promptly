@@ -41,6 +41,7 @@ fn config(dir: &std::path::Path, access: Access, resume: Option<String>) -> Sess
         hooks: Vec::new(),
         mcp_config: None,
         talk_only: None,
+        helper: None,
     }
 }
 

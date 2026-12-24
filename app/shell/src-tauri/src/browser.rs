@@ -23,6 +23,7 @@ use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
 
+use crate::capture;
 use crate::checks;
 use crate::state::{lock, Shell};
 
@@ -254,7 +255,7 @@ pub async fn drive(
     };
     match op {
         "snapshot" => snapshot(&w).await,
-        "screenshot" => screenshot(&w).await,
+        "screenshot" => screenshot(&w, target).await,
         "click" | "type" | "back" => {
             let args = serde_json::json!({
                 "target": target.unwrap_or_default(),
@@ -301,61 +302,29 @@ pub fn show(app: &AppHandle) -> bool {
     }
 }
 
-/// A picture of the page as it is on screen, as a `data:image/jpeg;base64,…` address.
-#[cfg(windows)]
-async fn screenshot(w: &WebviewWindow) -> Result<String, String> {
-    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
-    use windows_core::{w, HSTRING};
-
-    const FAILED: &str =
-        "A picture of the page could not be taken. Use browser_snapshot to read it.";
+/// A picture of the page as it is on screen, or of one thing on it, as a
+/// `data:image/jpeg;base64,…` address.
+async fn screenshot(w: &WebviewWindow, target: Option<String>) -> Result<String, String> {
     if w.is_minimized().unwrap_or(false) {
         return Err("The browser window is minimised, so there is nothing to take a picture of. Use browser_snapshot to read the page.".into());
     }
-    let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
-    let tx = std::sync::Arc::new(Mutex::new(Some(tx)));
-    let failed = tx.clone();
-    w.with_webview(move |webview| {
-        let asked = (|| -> windows_core::Result<()> {
-            // SAFETY: on the main thread, where the web view lives; the handler is kept
-            // alive by the web view until it has been called.
-            unsafe {
-                let core = webview.controller().CoreWebView2()?;
-                let done = tx.clone();
-                let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
-                    move |status, answer: String| {
-                        if let Some(tx) = lock(&done).take() {
-                            let _ = tx.send(status.is_ok().then_some(answer));
-                        }
-                        Ok(())
-                    },
-                ));
-                let params = HSTRING::from(r#"{"format":"jpeg","quality":72}"#);
-                core.CallDevToolsProtocolMethod(w!("Page.captureScreenshot"), &params, &handler)
+    let area =
+        match target {
+            None => None,
+            Some(target) => {
+                let place = run(w, "place", &serde_json::json!({ "target": target })).await?;
+                // What moves when the page is scrolled comes to rest.
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                Some(serde_json::from_str::<capture::Area>(&place).map_err(|_| {
+                    "That has no place on the page to take a picture of.".to_owned()
+                })?)
             }
-        })();
-        if asked.is_err() {
-            if let Some(tx) = lock(&failed).take() {
-                let _ = tx.send(None);
-            }
-        }
-    })
-    .map_err(|_| FAILED.to_owned())?;
-    let answer = match tokio::time::timeout(EVAL_WAIT, rx).await {
-        Ok(Ok(Some(answer))) => answer,
-        _ => return Err(FAILED.into()),
+        };
+    let answer = match area {
+        Some(area) => capture::area(w.as_ref(), area).await,
+        None => capture::all(w.as_ref()).await,
     };
-    let data = serde_json::from_str::<serde_json::Value>(&answer)
-        .ok()
-        .and_then(|v| v.get("data").and_then(|d| d.as_str()).map(str::to_owned))
-        .filter(|d| !d.is_empty())
-        .ok_or_else(|| FAILED.to_owned())?;
-    Ok(format!("data:image/jpeg;base64,{data}"))
-}
-
-#[cfg(not(windows))]
-async fn screenshot(_w: &WebviewWindow) -> Result<String, String> {
-    Err("Pictures of the page are not available on this system yet. Use browser_snapshot to read it.".into())
+    answer.map_err(|why| format!("{why} Use browser_snapshot to read the page."))
 }
 
 #[cfg(test)]

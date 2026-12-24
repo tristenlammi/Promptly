@@ -6,11 +6,11 @@ import { requestOpen } from "@/features/preview/bus";
 import { shortUrl } from "@/features/preview/url";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
-import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { openExternal } from "@/lib/openExternal";
 import type { RunningServer } from "@/protocol";
 import { useProjects, useRunning } from "@/stores";
+import { tryApp } from "./tryApp";
 
 /** One row: a program may listen on several ports, and files the app serves itself have no program (pid 0). */
 const idOf = (s: RunningServer) => `${s.pid}:${s.port}`;
@@ -56,13 +56,9 @@ export function RunningButton({ projectId, threadId, className }: { projectId?: 
     setStarting(true);
     setStartError(null);
     try {
-      const { url } = await call("running.start", { project_id: project.id, restart: false });
+      await tryApp(project.id, threadId ?? null);
       await refresh();
       setOpen(false);
-      if (threadId) {
-        requestOpen(threadId, url);
-        showRightTab("preview", { toggle: false });
-      } else openExternal(url);
     } catch (e) {
       setStartError(errorMessage(e));
     } finally {
@@ -146,7 +142,7 @@ export function RunningButton({ projectId, threadId, className }: { projectId?: 
           ) : null}
         </>
       )}
-      {project?.setup?.done ? (
+      {project?.setup?.done && project.setup.app_kind !== "library" ? (
         <div className="mt-2 border-t border-border pt-2">
           <Button size="sm" loading={starting} onClick={() => void start()}>
             <Play />

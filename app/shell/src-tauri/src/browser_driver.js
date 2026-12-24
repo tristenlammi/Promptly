@@ -130,6 +130,12 @@
       return "Went back.";
     }
     const el = find(args.target);
+    if (op === "place") {
+      el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) throw new Error("That takes up no room on the page.");
+      return JSON.stringify({ x: r.left - 12, y: r.top - 12, width: r.width + 24, height: r.height + 24 });
+    }
     el.scrollIntoView({ block: "center", inline: "center" });
     if (op === "click") {
       const r = el.getBoundingClientRect();

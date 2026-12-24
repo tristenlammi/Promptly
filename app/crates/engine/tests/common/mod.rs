@@ -198,7 +198,7 @@ impl AgentSession for ScriptSession {
                     request_id: "req-1".into(),
                     parent_id: None,
                     request: ApprovalRequest::Command {
-                        command: "make".into(),
+                        command: "make install".into(),
                         cwd: None,
                         reason: Some("to look".into()),
                     },
@@ -297,7 +297,7 @@ impl AgentSession for ScriptSession {
                 parent_id: None,
                 status,
                 kind: ItemKind::Command {
-                    command: "make".into(),
+                    command: "make install".into(),
                     cwd: None,
                     output: output.into(),
                     exit_code: None,

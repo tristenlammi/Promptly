@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { href, parseHash } from "@/app/router";
@@ -10,7 +10,7 @@ import { useProjectsStore, useProvidersStore, useSettingsStore } from "@/stores"
 import { updateSettings } from "@/stores/settings";
 import { defaultIssuesSetup } from "@/lib/engine/mock/projectSetup";
 import { setupMockEngine } from "@/test/mockEngine";
-import { buildRows, helperName, helperNameOk, PRESETS, slowAtText, suggestTeam, teamFromRows, withChange, withPreset } from "./model";
+import { buildRows, helperName, helperNameOk, planLimitText, PRESETS, slowAtText, suggestTeam, teamFromRows, withChange, withPreset } from "./model";
 import { ProjectSetupPage } from "./ProjectSetupPage";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
@@ -65,6 +65,10 @@ describe("limits", () => {
     // "Custom" keeps what was there.
     expect(withPreset(start, "custom")).toEqual({ ...start, preset: "custom" });
     expect(withChange(start, { helpers_at_once: 3 })).toEqual({ ...start, helpers_at_once: 3, preset: "custom" });
+    // The limit for one plan is the person's own, whatever the preset.
+    expect(withPreset({ ...start, plan_limit_percent: 5 }, "light")).toMatchObject({ preset: "light", plan_limit_percent: 5 });
+    expect(planLimitText(0)).toBe("No limit");
+    expect(planLimitText(5)).toBe("5% of a week");
     expect(slowAtText(80)).toBe("80% used");
     expect(slowAtText(100)).toBe("Never");
   });
@@ -152,7 +156,7 @@ describe("the project setup page", () => {
     expect(await screen.findByRole("heading", { name: "New project" })).toBeInTheDocument();
     expect(screen.getByText(/code\/fresh$/)).toBeInTheDocument();
     // The first time, only what is needed to begin: the rest is there when asked for.
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Orchestrator", "Team", "Check before merge"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Orchestrator", "The app you are building", "Team", "Check before merge"]);
     await user.click(screen.getByRole("button", { name: /^More settings/ }));
     expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(10);
 
@@ -195,6 +199,9 @@ describe("the project setup page", () => {
     expect(box("Sonnet")).toBeChecked();
     await user.click(box("Opus"));
     await user.click(box("Haiku"));
+    const plans = screen.getByRole("radiogroup", { name: "Plans" });
+    expect(within(plans).getByRole("radio", { name: "Hands-off" })).toHaveAttribute("aria-checked", "true");
+    await user.click(within(plans).getByRole("radio", { name: "Fine-tune" }));
     const best = within(team).getByRole("textbox", { name: "Claude Code · Claude Haiku is best at" });
     await user.clear(best);
     expect(within(team).getByText(/^Not installed: .*GitHub Copilot CLI/)).toBeInTheDocument();
@@ -203,6 +210,8 @@ describe("the project setup page", () => {
     await user.click(within(screen.getByRole("radiogroup", { name: "Limits" })).getByRole("radio", { name: "All out" }));
     await user.type(screen.getByRole("textbox", { name: "Command" }), " npm test ");
     await user.type(screen.getByRole("textbox", { name: "Start command" }), " npm run dev ");
+    await user.click(screen.getByRole("combobox", { name: "What it is" }));
+    await user.click(await screen.findByRole("option", { name: "Website or web app" }));
     await user.click(screen.getByRole("button", { name: "Start project" }));
 
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/t\//));
@@ -220,8 +229,12 @@ describe("the project setup page", () => {
         memory: null,
         usage: { preset: "all_out", helpers_at_once: 6, model_choice: "strongest", slow_at_percent: 95 },
         check_command: "npm test",
+        app_kind: "web",
         run_command: "npm run dev",
         notify: "all",
+        plans: "fine_tune",
+        helper_loads: { plugins: false, connectors: false, skills: false },
+        reviewer: null,
         done: true,
         issues: defaultIssuesSetup(),
       },
@@ -230,6 +243,23 @@ describe("the project setup page", () => {
     expect(saved.setup.done).toBe(true);
     expect(window.location.hash).toBe(`#/t/${saved.setup.main_thread}`);
     expect(env.engine.data.threads.get(saved.setup.main_thread!)?.thread).toMatchObject({ title: "Main", provider_id: "claude", project_id: project.id });
+  });
+
+  it("saves the limit for one plan, who reads everyday work, and what helpers start with", async () => {
+    const { user } = open("p-acme-web");
+    expect(screen.getByRole("status", { name: "Most one plan may use" })).toHaveTextContent("No limit");
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Most one plan may use, percent of a week" }), { target: { value: "5" } });
+    expect(screen.getByRole("status", { name: "Most one plan may use" })).toHaveTextContent("5% of a week");
+    await user.click(screen.getByRole("combobox", { name: "Everyday work is read by" }));
+    await user.click(screen.getAllByRole("option", { name: /Haiku/ })[0]!);
+    await user.click(screen.getByRole("switch", { name: "Helpers get your plugins" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(lastUpdate()).toBeDefined());
+    expect((lastUpdate() as { setup: Project["setup"] }).setup).toMatchObject({
+      usage: { plan_limit_percent: 5, preset: "balanced" },
+      reviewer: { provider_id: "claude", model: "claude-haiku-4-5" },
+      helper_loads: { plugins: true, connectors: false, skills: false },
+    });
   });
 
   it("keeps helpers from before, shows the ones for every project, and says Save the second time", async () => {

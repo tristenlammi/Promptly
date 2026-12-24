@@ -9,15 +9,20 @@ import { EngineError } from "@/lib/engine";
 import { PROJECT_IDS } from "@/lib/engine/mock";
 import { seedTeam, TEAM_HELPER_THREAD_IDS, TEAM_MAIN_THREAD_ID, TEAM_PLAN_ITEM_ID } from "@/lib/engine/mock/seed/showcase";
 import type { Item, MethodName, PlanState, PlanStep } from "@/protocol";
-import { loadProjects, loadThreadDetail, loadThreads, useItem, useProvidersStore } from "@/stores";
+import { loadProjects, loadThreadDetail, loadThreads, useItem, useProvidersStore, useThread } from "@/stores";
 import { setupMockEngine } from "@/test/mockEngine";
 import { HelperThreadBar } from "./HelperThreadBar";
+import { resetCollapse } from "@/features/timeline/model/collapse";
+import { PlansPicker } from "@/features/composer/Pickers";
+import { resetPlanDrafts } from "./plans";
 import { TeamPlanCard } from "./TeamPlanCard";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
 let calls: { method: string; params: Record<string, unknown> }[];
 
 beforeEach(async () => {
+  resetCollapse();
+  resetPlanDrafts();
   window.location.hash = "";
   env = await setupMockEngine();
   seedTeam(env.engine.data, PROJECT_IDS.notes, Date.now());
@@ -139,6 +144,7 @@ describe("a proposed plan", () => {
     await waitFor(() => expect(answers()).toHaveLength(1));
     expect(answers()[0]).toMatchObject({ answer: { kind: "changes", text: "Skip the action items." } });
     expect(await screen.findByText("Changes asked")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Changes asked/ }));
     expect(screen.getByText("Skip the action items.")).toBeInTheDocument();
     expect(planInEngine().state).toEqual({ state: "changes_asked", text: "Skip the action items." });
   });
@@ -176,26 +182,51 @@ describe("an answered plan", () => {
     created_at: 0,
     completed_at: 1,
     parent_id: null,
-    kind: { type: "team_plan", steps, note: "Two steps.", state },
+    kind: { type: "team_plan", steps, note: "Two steps.", state, limit: null },
   });
 
-  it("is only read: its steps, who has each, and how it was answered", () => {
+  it("is one line that opens to its steps, who has each, and how it was answered", async () => {
     render(<TeamPlanCard item={item({ state: "started" })} />);
-    expect(screen.getByRole("heading", { name: "Plan · 2 steps · one at a time" })).toBeInTheDocument();
-    expect(screen.getByText("Started")).toBeInTheDocument();
+    const line = screen.getByRole("button", { name: /^Plan · 2 steps · one at a time ?Started$/ });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("list", { name: "Steps" })).not.toBeInTheDocument();
+    await userEvent.click(line);
     expect(screen.getByText("Two steps.")).toBeInTheDocument();
     const rows = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(within(rows[0]!).getByText("reader · low")).toBeInTheDocument();
     expect(within(rows[0]!).getByText("Only the billing module.")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("after 1")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toEqual([line]);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("shows what the person asked to change, and says when it was dropped", () => {
+  it("stops at the person's limit and goes on at their word, with what each step used", async () => {
+    const rec = env.engine.data.threads.get(TEAM_MAIN_THREAD_ID)!;
+    const it = rec.items.find((i) => i.id === TEAM_PLAN_ITEM_ID)!;
+    if (it.kind.type !== "team_plan") throw new Error("not a plan");
+    it.kind.state = { state: "started" };
+    it.kind.limit = { percent: 5, each: 5, used: 6, paused: true, meters: [] };
+    const run = env.engine.data.threads.get(TEAM_HELPER_THREAD_IDS.finished)!;
+    run.thread.helper!.plan = { item_id: TEAM_PLAN_ITEM_ID, step: 2 };
+    run.turns[0]!.usage = { input_tokens: 10, output_tokens: 10, cached_input_tokens: 0, context_used: null, context_window: null, cost_usd: 1.25 };
+    await loadThreads(null, true);
+    const user = await open();
+    expect(screen.getByRole("button", { name: /Stopped at your limit/ })).toBeInTheDocument();
+    render(<NeedsYouBar threadId={TEAM_MAIN_THREAD_ID} />);
+    expect(screen.getByText("The plan has used what you allow one plan")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Stopped at your limit/ }));
+    expect(await screen.findByText(/Used so far: .*step 2 \$1\.25/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go on, up to 11%" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Go on/ })).not.toBeInTheDocument());
+    expect(answers()).toEqual([{ thread_id: TEAM_MAIN_THREAD_ID, item_id: TEAM_PLAN_ITEM_ID, answer: { kind: "go_on" } }]);
+    expect(screen.getByText(/6% of a subscription's week, of the 11% you allow/)).toBeInTheDocument();
+    expect(screen.queryByText("The plan has used what you allow one plan")).not.toBeInTheDocument();
+  });
+
+  it("shows what the person asked to change, and says when it was dropped", async () => {
     const { unmount } = render(<TeamPlanCard item={item({ state: "changes_asked", text: "Do it in one step." })} />);
-    expect(screen.getByText("Changes asked")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Changes asked/ }));
     expect(screen.getByText("Do it in one step.")).toBeInTheDocument();
     unmount();
     render(<TeamPlanCard item={item({ state: "dropped" })} />);
@@ -207,6 +238,61 @@ describe("an answered plan", () => {
     for (const word of ["Read the code", "builder", "Two steps.", "Only the billing module.", "One step."]) expect(text).toContain(word);
     expect(workingLabel(item({ state: "proposed" }))).toEqual({ label: "Waiting for you", quiet: false });
     expect(workingLabel(item({ state: "started" })).label).toBe("Working");
+  });
+});
+
+describe("Hands-off and Fine-tune", () => {
+  const Picker = () => {
+    const thread = useThread(TEAM_MAIN_THREAD_ID);
+    return thread ? <PlansPicker thread={thread} /> : null;
+  };
+  const openWithPicker = async () => {
+    const user = await open();
+    render(<TooltipProvider><Picker /></TooltipProvider>);
+    return user;
+  };
+  const pick = async (user: Awaited<ReturnType<typeof open>>, from: string, to: string) => {
+    await user.click(await screen.findByRole("button", { name: `Plans: ${from}` }));
+    await user.click(within(await screen.findByRole("listbox", { name: "Plans" })).getByRole("option", { name: new RegExp(to) }));
+  };
+  const mode = () => env.engine.data.projects.find((p) => p.id === PROJECT_IDS.notes)!.setup.plans;
+
+  it("turning Hands-off on starts the plan that waits, as the person has it", async () => {
+    const user = await openWithPicker();
+    await user.click(screen.getByRole("button", { name: "Remove List the action items still open" }));
+    await pick(user, "Fine-tune", "Hands-off");
+    expect(await screen.findByRole("button", { name: "Plans: Hands-off" })).toBeInTheDocument();
+    expect(mode()).toBe("hands_off");
+    await waitFor(() => expect(planInEngine().state).toEqual({ state: "started" }));
+    expect(planInEngine().steps).toHaveLength(3);
+  });
+
+  it("starts the next plan by itself in Hands-off, and holds it in Fine-tune", async () => {
+    const user = await openWithPicker();
+    const plan = async (n: number) => {
+      await env.engine.call("turns.start", { thread_id: TEAM_MAIN_THREAD_ID, input: [{ type: "text", text: "Make a plan" }], model: null, effort: null, mode: null });
+      const plans = () => env.engine.data.threads.get(TEAM_MAIN_THREAD_ID)!.items.filter((i) => i.kind.type === "team_plan");
+      await waitFor(() => expect(plans()).toHaveLength(n));
+      const k = plans().at(-1)!.kind;
+      return k.type === "team_plan" ? k.state.state : null;
+    };
+    await pick(user, "Fine-tune", "Hands-off");
+    await waitFor(() => expect(planInEngine().state).toEqual({ state: "started" }));
+    expect(await plan(2)).toBe("started");
+    await pick(user, "Hands-off", "Fine-tune");
+    await waitFor(() => expect(mode()).toBe("fine_tune"));
+    expect(await plan(3)).toBe("proposed");
+  });
+
+  it("keeps the person's changes to a plan while its card is away", async () => {
+    await loadProjects();
+    await loadThreadDetail(TEAM_MAIN_THREAD_ID);
+    const user = userEvent.setup();
+    const first = render(<TooltipProvider><Card /></TooltipProvider>);
+    await user.click(await screen.findByRole("button", { name: "Remove List the action items still open" }));
+    first.unmount();
+    render(<TooltipProvider><Card /></TooltipProvider>);
+    expect(titles()).toHaveLength(3);
   });
 });
 

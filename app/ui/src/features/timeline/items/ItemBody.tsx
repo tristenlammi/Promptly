@@ -1,4 +1,5 @@
 import { ApprovalCard, PlanCard, QuestionCard } from "@/features/approvals";
+import { JobDoneCard } from "@/features/team/JobDoneCard";
 import { TeamPlanCard } from "@/features/team/TeamPlanCard";
 import { VariantsCard } from "@/features/team/VariantsCard";
 import type { Item } from "@/protocol";
@@ -53,6 +54,8 @@ export function ItemBody({ item, superseded }: { item: Item; superseded?: boolea
       return <GoalNote item={item} />;
     case "team_plan":
       return <TeamPlanCard item={item} />;
+    case "job_done":
+      return <JobDoneCard item={item} />;
     case "variants":
       return <VariantsCard item={item} />;
   }

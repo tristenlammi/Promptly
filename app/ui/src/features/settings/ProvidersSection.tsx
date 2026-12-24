@@ -4,7 +4,7 @@ import { Badge, Callout, ErrorState, Skeleton } from "@/components/ui";
 import { resetsIn } from "@/lib/format";
 import type { ProviderInfo } from "@/protocol";
 import { useProviders, useProvidersStore, useRateLimits } from "@/stores";
-import { CheckAgainButton, ProviderSetup, ProviderStateBadge, providerLabel, providerState } from "@/components/providers";
+import { CheckAgainButton, ProviderSetup, ProviderStateBadge, UpdateNotice, providerLabel, providerState } from "@/components/providers";
 import { SectionTitle } from "./ui";
 
 export function ProvidersSection() {
@@ -68,6 +68,8 @@ export function ProviderCard({ provider: p }: { provider: ProviderInfo }) {
           </Fact>
         </dl>
       ) : null}
+
+      <UpdateNotice provider={p} className="mt-2.5" />
 
       {p.auth.method === "api_key" && p.installed ? (
         <Callout tone="warning" className="mt-2.5">

@@ -24,7 +24,7 @@ export interface PpBrowser {
    *  the page holds, as text for an agent. Rejects with a sentence when it cannot. */
   open(url: string): Promise<string>;
   /** Does one thing in the page: "snapshot", "click", "type", "back" or "screenshot" (which
-   *  resolves with a `data:image` address). Password fields are never typed into. */
+   *  resolves with a `data:image` address; with a target, of that one thing). Password fields are never typed into. */
   drive(op: string, args?: { target?: string; text?: string; submit?: boolean }): Promise<string>;
   state(): Promise<{ open: boolean; url: string | null; title: string | null }>;
   /** Brings the window forward. False when there is none. */
@@ -305,6 +305,10 @@ export interface PpShell {
   quit(): Promise<void>;
   /** Writes an error of the page in the app's log. Missing in a shell built before it was added. */
   report?(what: string): Promise<void>;
+  /** A picture of a piece of this page as it is on screen, in the page's own pixels, as a
+   *  `data:image` address, drawn `scale` times as large. Rejects where the system cannot. Missing in a shell built before it
+   *  was added. */
+  capture?(x: number, y: number, width: number, height: number, scale?: number): Promise<string>;
   /** The app's browser window, for the web. Missing in a shell built before it was added. */
   browser?: PpBrowser;
   /** The Promptly side of the window. Missing in a shell built before it was added. */

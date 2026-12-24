@@ -5,6 +5,7 @@ use pp_protocol::timeline::{ItemStatus, TurnStatus};
 use rusqlite::params;
 
 use crate::codec::name;
+use crate::timeline::ASKED_ITEM;
 use crate::{Result, Store};
 
 /// How many rows the startup sweep changed.
@@ -37,8 +38,11 @@ impl Store {
                 ],
             )?;
             let items = tx.execute(
-                "UPDATE items SET status = ?1, completed_at = COALESCE(completed_at, ?3)
-                 WHERE status = ?2",
+                // A question the app keeps open for the person outlives any turn.
+                &format!(
+                    "UPDATE items SET status = ?1, completed_at = COALESCE(completed_at, ?3)
+                     WHERE status = ?2 AND NOT {ASKED_ITEM}"
+                ),
                 params![
                     name(&ItemStatus::Cancelled)?,
                     name(&ItemStatus::InProgress)?,

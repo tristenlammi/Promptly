@@ -120,6 +120,7 @@ pub(crate) fn config(access: Access, resume: Option<&str>) -> SessionConfig {
         hooks: Vec::new(),
         mcp_config: None,
         talk_only: None,
+        helper: None,
     }
 }
 

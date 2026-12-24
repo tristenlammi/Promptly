@@ -38,7 +38,7 @@ pub const SERVER_NAME: &str = "project";
 /// The tools of the map: none of them changes the project, so no agent asks before one.
 pub const TOOLS: &[&str] = &[
     "map", "find", "note", "decide", "reporter", "look", "run", "stop", "remember", "shelf",
-    "playbook", "skill",
+    "playbook", "skill", "ask",
 ];
 /// The name of the helper that writes notes.
 pub const WRITER: &str = "memory";
@@ -1212,7 +1212,7 @@ impl ProjectMap {
 pub async fn for_brief(engine: &Engine, thread: &Thread, tools: bool) -> String {
     let overview = engine.map.overview(engine, thread, 40).await;
     let how = if tools {
-        "You have the project's map as tools (server \"project\"): map with a path gives a folder's files and what each defines, or one file's outline with line numbers; find looks a name up. Use them to go straight to the right files instead of reading widely. The map says where to look; still read a file before you change it."
+        "You have the project's map as tools (server \"project\"): map with a path gives a folder's files and what each defines, or one file's outline with line numbers; find looks a name up. Use them to go straight to the right files instead of reading widely. The map says where to look; still read a file before you change it. To see or try the app, start your own copy with the run tool: it has a port and data of its own, so it disturbs nobody. Never start a server as a command you wait for: it does not end, and you would be stuck."
     } else {
         "This is where things are. Go straight to the folders that matter instead of reading widely, and read a file before you change it."
     };
@@ -1239,16 +1239,17 @@ fn tools(thread: &Thread) -> Value {
         json!({"name": "find", "description": "Where a function, type, class or constant is defined (file and line), and the files named like it. Looks in the project's map, so it is quick; it does not find uses inside code.",
                "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "The name, or part of it."}}, "required": ["name"]}}),
     ];
-    all.push(json!({"name": "look", "description": "See how a page of the app you are building really looks: real pictures taken by a browser, at the sizes and in the themes you ask for. Use it every time you change how something looks, before you say it is done: start the app with the run tool, call this with the address it gives, look at the pictures, compare them with what was asked for, fix what is off, and look again. Each picture comes with the errors the page wrote to its console. To try the page out (press its buttons, fill a form, play a game), give steps: they are done on the page before it is pictured. This is how a page is seen and tried: do not install or start a browser of your own (Playwright, Puppeteer, Chrome) and do not open one on the person's screen. Only addresses on this computer.",
+    all.push(json!({"name": "look", "description": "See how a page of the app you are building really looks: real pictures taken by a browser, at the sizes and in the themes you ask for. Use it every time you change how something looks, before you say it is done: start the app with the run tool, call this with the address it gives, look at the pictures, compare them with what was asked for, fix what is off, and look again. Each picture comes with the errors the page wrote to its console. Look at the parts that matter close up with parts: small faults do not show in a picture of a whole screen. When you are asked to review how the app looks, go through each of its screens this way, at each size and theme it is used in, and judge from the pictures, not from the code. To try the page out (press its buttons, fill a form, play a game), give steps: they are done on the page before it is pictured. This is how a page is seen and tried: do not install or start a browser of your own (Playwright, Puppeteer, Chrome) and do not open one on the person's screen. Only addresses on this computer.",
            "inputSchema": {"type": "object", "properties": {
                "url": {"type": "string", "description": "The page's address: http://localhost:<port>/..."},
                "sizes": {"type": "array", "items": {"type": "string", "enum": ["phone", "tablet", "desktop", "wide"]}, "description": "phone 390x844, tablet 820x1180, desktop 1280x800, wide 1600x900. Leave out for desktop only. Ask for phone as well for anything people use on one."},
                "themes": {"type": "array", "items": {"type": "string", "enum": ["light", "dark"]}, "description": "Leave out for light only. Ask for both when the app has a dark theme."},
                "whole": {"type": "boolean", "description": "Picture the whole page from top to bottom, not only what a screen of that size shows first."},
-               "steps": {"type": "array", "description": "Things to do on the page, in order, before it is pictured, as a person would: [{\"click\": \"#start\"}, {\"click\": [640, 400]}, {\"type\": \"sam\"}, {\"key\": \"Enter\"}, {\"wait\": 800}, {\"shot\": true}]. click takes a CSS selector or a point [x, y] of the page as pictured (use a point for something drawn on a canvas); type goes to whatever has the cursor; key is a letter or digit, Enter, Escape, Space, Tab, Backspace or an arrow; wait is milliseconds (20 seconds in all at most); shot takes a picture there as well as at the end. Up to 40 steps. Each look starts the page afresh, so to go further, repeat the steps that got you there and add to them.", "items": {"type": "object"}},
+               "parts": {"type": "array", "items": {}, "description": "Parts of the page to picture close up as well, sharp enough to judge spacing, alignment and text: a CSS selector (\"header\", \".card:nth-child(2)\") or an area of the picture [x, y, width, height]. They are taken after the steps. Up to 8, counted over all sizes and themes."},
+               "steps": {"type": "array", "description": "Things to do on the page, in order, before it is pictured, as a person would: [{\"click\": \"#start\"}, {\"click\": [640, 400]}, {\"type\": \"sam\"}, {\"key\": \"Enter\"}, {\"wait\": 800}, {\"shot\": true}]. click takes a CSS selector or a point [x, y] of the page as pictured (use a point for something drawn on a canvas); type goes to whatever has the cursor; key is a letter, digit or sign (/ or ?), Enter, Escape, Space, Tab, Backspace or an arrow; wait is milliseconds (20 seconds in all at most); shot takes a picture there as well as at the end. Up to 40 steps. Each look starts the page afresh, so to go further, repeat the steps that got you there and add to them.", "items": {"type": "object"}},
                "keep": {"type": "boolean", "description": "Only when you were asked to make one of several versions: keep these pictures as the ones the person compares your version by."}
            }, "required": ["url"]}}));
-    all.push(json!({"name": "run", "description": "Start the app you are building, from your own folder, the way the person set for this project, and get the address it answers at. Use this instead of starting a dev server yourself: the port is picked for you, so your copy never collides with another helper's, no browser window is opened, and the app is stopped for you when it is no longer needed. Call it again for the address and what the app has printed since. With restart: true it is started afresh, for a change that a running app does not pick up by itself.",
+    all.push(json!({"name": "run", "description": "Start the app you are building, from your own folder, with the project's start command, and get the address it answers at. Use this instead of starting a dev server yourself: the port is picked for you and the data can be your own, so your copy never collides with another helper's or with what the person is looking at, no browser window is opened, and the app is stopped for you when it is no longer needed. Call it again for the address and what the app has printed since. With restart: true it is started afresh, for a change that a running app does not pick up by itself.",
            "inputSchema": {"type": "object", "properties": {"restart": {"type": "boolean", "description": "Stop it if it is running and start it afresh."}}}}));
     all.push(
         json!({"name": "stop", "description": "Stop the app you started with the run tool.",
@@ -1276,6 +1277,19 @@ fn tools(thread: &Thread) -> Value {
                "file": {"type": "string", "description": "One of the files that come with the skill, as its instructions name it (relative to the skill's folder). Leave out for the instructions themselves."},
                "from_line": {"type": "integer", "description": "For a long file: the line to start from, as the last answer said."}}, "required": ["name"]}}));
     if thread.helper.is_none() && thread.side_of.is_none() {
+        all.push(json!({"name": "ask", "description": "Ask the person something only they can decide. It is shown as a card with buttons, listed under what needs them, and stays open until they answer, while you and your helpers go on. Use it for every question you need an answer to: one written into your answer is easily missed. Give the likely answers as choices, the one you would take first. Not for whether to go on, or whether to push. You are given the answer in a new message.",
+               "inputSchema": {"type": "object", "properties": {
+                   "questions": {"type": "array", "description": "One to four questions.", "items": {"type": "object", "properties": {
+                       "question": {"type": "string", "description": "The question in plain words, complete in itself: the person may see it without having read anything else. Say in it what each way would mean, when that is not plain."},
+                       "options": {"type": "array", "description": "Up to six likely answers. The person can always type another. Leave out only when nothing can be guessed.", "items": {"type": "object", "properties": {
+                           "label": {"type": "string", "description": "The answer in a few words."},
+                           "description": {"type": "string", "description": "Optional. What choosing it means."}}, "required": ["label"]}},
+                       "several": {"type": "boolean", "description": "More than one may be chosen."}}, "required": ["question"]}},
+                   "settled": {"type": "string", "description": "A few words of a question of yours that is still open and needs no answer any more: it is taken back."}}}}));
+        all.push(json!({"name": "how_to_run", "description": "Keep how this project's app is started, once you have worked it out from its README and code. The app is started with the command, from your folder, and only when it runs is the command kept; the run tool then works for you, for every helper and for the person. Call it as soon as the project has something to start, and again when the command changes. The command is one line that stays running, starts everything the app needs, and answers over plain http on the port it is given.",
+               "inputSchema": {"type": "object", "properties": {
+                   "command": {"type": "string", "description": "The command, run in the project's folder (by cmd on Windows, by sh elsewhere). Write {port} where the port goes; the PORT variable holds it too. Write {data} where the folder for the app's data goes, if it keeps any (not in quotes): every copy is given its own. For example: go run ./cmd/server -addr 127.0.0.1:{port} -data {data}"},
+                   "kind": {"type": "string", "enum": ["web", "desktop", "phone", "game", "cli", "library"], "description": "What the app is. web: pages in a browser. desktop, phone, game: it opens a window of its own, unless the command has {port}. cli: used from a terminal, so it is kept without being started, and has no {port} or {data}. library: nothing to start, and no command."}}}}));
         all.push(json!({"name": "remember", "description": "Write down how the person wants things done, when they tell you: a tool or command they want used (\"use pnpm, not npm\"), something never to touch, a style they like, how they want to be told things. Do it when they say it, without being asked to. It is for lasting wishes about how the work is done, not for what one task is or what was chosen for this project's code (that is a decision). Preferences are given to every agent of the team with each task, in every conversation from now on. When the person changes their mind, say so with \"replaces\".",
                "inputSchema": {"type": "object", "properties": {
                    "text": {"type": "string", "description": "The preference, in a sentence, so that it stands on its own. Leave it out, with \"replaces\", to forget one that no longer holds."},
@@ -1350,6 +1364,27 @@ async fn serve(
                     }
                 }
                 "find" => engine.map.find(&thread, &text("name")).await,
+                "ask" if thread.helper.is_none() && thread.side_of.is_none() => {
+                    crate::asks::ask(&engine, &thread.id, &args).await
+                }
+                "how_to_run" if thread.helper.is_none() && thread.side_of.is_none() => {
+                    let kind = match args.get("kind").filter(|k| !k.is_null()) {
+                        None => Ok(None),
+                        Some(k) => serde_json::from_value(k.clone()).map(Some).map_err(|_| {
+                            "\"kind\" is one of web, desktop, phone, game, cli or library."
+                                .to_owned()
+                        }),
+                    };
+                    match kind {
+                        Ok(kind) => {
+                            engine
+                                .runs
+                                .learn(&engine, &thread, &text("command"), kind)
+                                .await
+                        }
+                        Err(why) => Err(why),
+                    }
+                }
                 "reporter" => Ok(crate::issues::REPORTER.to_owned()),
                 "shelf" => {
                     let from = args.get("from_line").and_then(Value::as_u64).unwrap_or(1);
@@ -1474,12 +1509,14 @@ async fn pictures(engine: &Engine, thread: &Thread, args: &Value) -> Result<Vec<
     }
     let whole = args.get("whole").and_then(Value::as_bool).unwrap_or(false);
     let steps = crate::look::steps_of(args.get("steps"))?;
+    let parts = crate::look::parts_of(args.get("parts"))?;
     let taken = crate::look::look(
         url,
         &sizes,
         &themes,
         whole,
         &steps,
+        &parts,
         &engine.data_dir.join("looks"),
     )
     .await?;
@@ -1492,6 +1529,16 @@ async fn pictures(engine: &Engine, thread: &Thread, args: &Value) -> Result<Vec<
         content.push(json!({"type": "text", "text": said}));
     }
     for p in taken {
+        if let Some(part) = &p.part {
+            let of = format!("{}, {} theme, {part}", p.size.name, p.theme.word());
+            if p.data.is_empty() {
+                content.push(json!({"type": "text", "text": format!("Close up ({of}): not on the page, or it takes up no room.")}));
+            } else {
+                content.push(json!({"type": "text", "text": format!("Close up ({of}):")}));
+                content.push(json!({"type": "image", "data": p.data, "mimeType": "image/jpeg"}));
+            }
+            continue;
+        }
         let mut said = format!(
             "{} ({}x{}), {} theme{}{}:",
             p.size.name,

@@ -30,6 +30,25 @@ pub struct ProviderInfo {
     pub sign_in_hint: Option<Hint>,
     /// Why it cannot be used, when it is installed but something is wrong (too old, broken).
     pub problem: Option<String>,
+    /// A newer version is out.
+    #[serde(default)]
+    pub update: Option<ProviderUpdate>,
+}
+
+/// A newer version of an installed agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProviderUpdate {
+    pub version: String,
+    /// The app can bring it up to date (`providers.update`). Otherwise the person does it the
+    /// way they installed it.
+    pub can_update: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProvidersUpdateParams {
+    pub provider_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -253,6 +272,9 @@ methods! {
     ProvidersList = "providers.list": Empty => ProvidersListResult;
     /// Look again (after the person installed something or signed in).
     ProvidersRefresh = "providers.refresh": Empty => ProvidersListResult;
+    /// Bring an installed agent up to date with its own update command. Answers when that is
+    /// over, which can take minutes. Refused while the agent is working.
+    ProvidersUpdate = "providers.update": ProvidersUpdateParams => ProvidersListResult;
 }
 
 events! {

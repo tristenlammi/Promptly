@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pp_protocol::api::projects::{
-    Project, ProjectIcon, ProjectRef, ProjectSetup, ProjectsAdd, ProjectsAddParams, ProjectsIcon,
-    ProjectsList, ProjectsListResult, ProjectsMain, ProjectsRemove, ProjectsRemoveResult,
-    ProjectsUpdate, ProjectsUpdateParams, WorktreeLeft,
+    ConversationUsage, Project, ProjectIcon, ProjectRef, ProjectSetup, ProjectsAdd,
+    ProjectsAddParams, ProjectsIcon, ProjectsList, ProjectsListResult, ProjectsMain, ProjectsPlans,
+    ProjectsPlansParams, ProjectsRemove, ProjectsRemoveResult, ProjectsUpdate,
+    ProjectsUpdateParams, ProjectsUsage, ProjectsUsageParams, ProjectsUsageResult, UsedFor,
+    WorktreeLeft,
 };
 use pp_protocol::api::threads::{ThreadDeleted, ThreadRemoved, WorkspaceKind};
 use pp_protocol::{ApiError, Empty};
@@ -23,7 +25,9 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     serve!(router, engine, ProjectsUpdate, update);
     serve!(router, engine, ProjectsRemove, remove);
     serve!(router, engine, ProjectsMain, main_thread);
+    serve!(router, engine, ProjectsPlans, set_plans);
     serve!(router, engine, ProjectsIcon, icon);
+    serve!(router, engine, ProjectsUsage, usage);
 }
 
 async fn list(engine: &Arc<Engine>, _: Empty) -> Result<ProjectsListResult, ApiError> {
@@ -36,6 +40,56 @@ async fn icon(engine: &Arc<Engine>, p: ProjectRef) -> Result<ProjectIcon, ApiErr
     let picture = crate::icons::picture(engine, &p.project_id).await;
     let (version, data) = picture.unzip();
     Ok(ProjectIcon { version, data })
+}
+
+/// What each conversation of a project used, by the agents' own figures.
+async fn usage(
+    engine: &Arc<Engine>,
+    p: ProjectsUsageParams,
+) -> Result<ProjectsUsageResult, ApiError> {
+    let used = engine
+        .store
+        .usage_by_thread(&p.project_id, p.since.unwrap_or(0))
+        .await?;
+    let mut conversations = Vec::new();
+    for t in engine.store.threads(Some(&p.project_id), true).await? {
+        let Some(turns) = used.get(&t.id) else {
+            continue;
+        };
+        let reviews = t.helper.as_ref().and_then(crate::team::reviewed_by);
+        let mut c = ConversationUsage {
+            used_for: match &t.helper {
+                None => UsedFor::Chat,
+                Some(h) if h.name == crate::team::REVIEWER => UsedFor::Review,
+                Some(_) => UsedFor::Helper,
+            },
+            thread_id: t.id,
+            title: t.title,
+            reviews,
+            provider_id: t.provider_id,
+            model: t.model,
+            turns: turns.len() as u32,
+            told: 0,
+            input_tokens: 0,
+            cached_input_tokens: 0,
+            output_tokens: 0,
+            cost_usd: 0.0,
+        };
+        for u in turns.iter().flatten() {
+            c.told += 1;
+            c.input_tokens += u.input_tokens.unwrap_or(0);
+            c.cached_input_tokens += u.cached_input_tokens.unwrap_or(0);
+            c.output_tokens += u.output_tokens.unwrap_or(0);
+            c.cost_usd += u.cost_usd.unwrap_or(0.0);
+        }
+        conversations.push(c);
+    }
+    conversations.sort_by(|a, b| {
+        (b.cost_usd, b.output_tokens)
+            .partial_cmp(&(a.cost_usd, a.output_tokens))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    Ok(ProjectsUsageResult { conversations })
 }
 
 async fn canonical(path: &Path) -> Option<PathBuf> {
@@ -75,6 +129,7 @@ async fn add(engine: &Arc<Engine>, params: ProjectsAddParams) -> Result<Project,
         .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| path.display().to_string());
     let now = now_ms();
+    let guess = crate::kinds::guess(&path).await;
     let project = Project {
         id: new_id(),
         name,
@@ -92,7 +147,8 @@ async fn add(engine: &Arc<Engine>, params: ProjectsAddParams) -> Result<Project,
         hooks: Vec::new(),
         setup: ProjectSetup {
             check_command: guess_check(&path).await,
-            run_command: guess_run(&path).await,
+            app_kind: guess.kind,
+            run_command: guess.run,
             ..Default::default()
         },
         icon: None,
@@ -143,75 +199,8 @@ async fn guess_check(folder: &Path) -> Option<String> {
     pytest.then(|| "pytest".into())
 }
 
-/// The command that starts the app being built, as its package.json has it, for the person to
-/// see on the setup page. Nothing for one that opens a window of its own instead of a page.
-async fn guess_run(folder: &Path) -> Option<String> {
-    let has = |name: &str| folder.join(name).is_file();
-    let text = tokio::fs::read_to_string(folder.join("package.json"))
-        .await
-        .ok()?;
-    let package: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let (name, script) = ["dev", "start"].into_iter().find_map(|name| {
-        let script = package["scripts"][name].as_str()?.trim();
-        (!script.is_empty()).then_some((name, script))
-    })?;
-    if ["electron", "tauri", "expo", "react-native"]
-        .iter()
-        .any(|w| script.contains(w))
-    {
-        return None;
-    }
-    let (with, dashes) = if has("pnpm-lock.yaml") {
-        ("pnpm", "")
-    } else if has("yarn.lock") {
-        ("yarn", "")
-    } else if has("bun.lock") || has("bun.lockb") {
-        ("bun", "")
-    } else {
-        ("npm", "-- ")
-    };
-    // The port is in the PORT variable; these read it only from their options.
-    let own_option = script
-        .split_whitespace()
-        .next()
-        .is_some_and(|w| ["vite", "astro", "ng"].contains(&w));
-    let port = if own_option {
-        format!(" {dashes}--port {{port}}")
-    } else {
-        String::new()
-    };
-    Some(format!("{with} run {name}{port}"))
-}
-
 #[cfg(test)]
 mod tests {
-    #[tokio::test]
-    async fn the_start_command_is_read_from_the_projects_files() {
-        let tmp = tempfile::tempdir().unwrap();
-        let put = |name: &str, text: &str| std::fs::write(tmp.path().join(name), text).unwrap();
-        let guess = || super::guess_run(tmp.path());
-        assert_eq!(guess().await, None);
-        put("package.json", r#"{"scripts": {"test": "node --test"}}"#);
-        assert_eq!(guess().await, None);
-        put(
-            "package.json",
-            r#"{"scripts": {"start": "node src/server.js"}}"#,
-        );
-        assert_eq!(guess().await.as_deref(), Some("npm run start"));
-        put(
-            "package.json",
-            r#"{"scripts": {"start": "node a.js", "dev": "vite --host"}}"#,
-        );
-        assert_eq!(
-            guess().await.as_deref(),
-            Some("npm run dev -- --port {port}")
-        );
-        put("pnpm-lock.yaml", "");
-        assert_eq!(guess().await.as_deref(), Some("pnpm run dev --port {port}"));
-        put("package.json", r#"{"scripts": {"start": "electron ."}}"#);
-        assert_eq!(guess().await, None);
-    }
-
     #[tokio::test]
     async fn the_test_command_is_read_from_the_projects_files() {
         let tmp = tempfile::tempdir().unwrap();
@@ -350,6 +339,7 @@ async fn update(engine: &Arc<Engine>, params: ProjectsUpdateParams) -> Result<Pr
         .await?
         .ok_or_else(|| ApiError::not_found("That project doesn't exist any more."))?;
     engine.emit_projects().await;
+    crate::plan_limit::setting_changed(engine, &p.id).await;
     if team_was.is_some_and(|was| was != p.team) {
         crate::team::team_changed(engine, Some(&p.id)).await;
     }
@@ -408,7 +398,9 @@ async fn remove(
     if !engine.store.delete_project(&params.project_id).await? {
         return Err(ApiError::not_found("That project doesn't exist any more."));
     }
+    crate::runs::remove_data(engine, &params.project_id);
     for t in threads {
+        engine.runs.clear(engine, &t);
         crate::attachments::remove(engine, &t.id).await;
         engine
             .events
@@ -418,6 +410,18 @@ async fn remove(
     Ok(ProjectsRemoveResult {
         worktrees_left: (!left.is_empty()).then_some(left),
     })
+}
+
+/// Whether the orchestrator's plans start by themselves, on its own: the rest of the setup
+/// is left as it is, whoever else is changing it. A plan that waits already goes on waiting.
+async fn set_plans(engine: &Arc<Engine>, params: ProjectsPlansParams) -> Result<Project, ApiError> {
+    let p = engine
+        .store
+        .update_project(&params.project_id, move |p| p.setup.plans = params.plans)
+        .await?
+        .ok_or_else(|| ApiError::not_found("That project doesn't exist any more."))?;
+    engine.emit_projects().await;
+    Ok(engine.fill_project(p).await)
 }
 
 /// The project's Main thread: the one the person talks to the orchestrator in. It works in

@@ -7,7 +7,7 @@ import { useOpenComputers } from "./computers";
 
 type Side = "promptly" | "projects";
 
-/** Promptly's mark, "P", and Projects', "P>": the drawings of their icons. */
+/** Promptly's mark, "P", and Projects', a P with ">" cut out of it: the drawings of their icons. */
 function PromptlyMark() {
   return (
     <svg aria-hidden viewBox="0 0 512 512" className="h-3.5 w-3.5 shrink-0">
@@ -20,10 +20,10 @@ function PromptlyMark() {
 
 export function ProjectsMark({ className = "h-3.5 w-3.5" }: { className?: string }) {
   return (
-    <svg aria-hidden viewBox="64 64 896 896" fill="none" strokeWidth={100} strokeLinecap="round" strokeLinejoin="round" className={cn("shrink-0", className)}>
-      <rect x="64" y="64" width="896" height="896" rx="208" fill="#D97757" />
-      <path d="M258 720 V304 h104 a126 126 0 0 1 0 252 h-104" stroke="#fff" />
-      <path d="M638 386 L768 512 L638 638" stroke="#4a2115" />
+    <svg aria-hidden viewBox="0 0 512 512" className={cn("shrink-0", className)}>
+      <rect width="512" height="512" rx="119" fill="#D97757" />
+      <path d="M164 92h104a122 122 0 0 1 0 244h-32v42a46 46 0 0 1-92 0V112a20 20 0 0 1 20-20z" fill="#fff" />
+      <path d="M236 164l50 50-50 50" fill="none" stroke="#D97757" strokeWidth={46} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

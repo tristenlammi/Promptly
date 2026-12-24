@@ -192,6 +192,9 @@ describe("the issues panel", () => {
       return (out as Promise<object>).then((r) => ({ ...r, github_problem: "The GitHub CLI is not signed in. Run gh auth login.", fix_problem: "Open the project's Main chat once before a fix can start." }));
     }) as typeof env.engine.call);
     open();
+    // The test before this one may still have been reading: its late answer would count as read.
+    await waitFor(() => expect(useIssuesStore.getState().byProject[NOTES]).toBeDefined());
+    emitChanged(NOTES);
     expect(await screen.findByText("The GitHub CLI is not signed in. Run gh auth login.", undefined, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText("Open the project's Main chat once before a fix can start.")).toBeInTheDocument();
   });

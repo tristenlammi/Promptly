@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/cn";
 import { openExternal } from "@/lib/openExternal";
+import { openLink } from "@/lib/openLink";
 import { CodeBlock } from "../code/CodeBlock";
 import { splitBlocks } from "./splitBlocks";
 
@@ -30,6 +31,24 @@ const components: Components = {
       : undefined;
     return <CodeBlock code={textOf(code).replace(/\n$/, "")} language={lang ?? null} />;
   },
+  // An agent often writes an address as code: it can be clicked all the same.
+  code({ children }) {
+    const address = typeof children === "string" && /^https?:\/\/[^\s<>"'`{}[\]$]+$/.test(children) ? children : null;
+    if (!address) return <code>{children}</code>;
+    return (
+      <a
+        href={address}
+        target="_blank"
+        rel="noreferrer noopener"
+        onClick={(e) => {
+          e.preventDefault();
+          openLink(address, e);
+        }}
+      >
+        <code>{address}</code>
+      </a>
+    );
+  },
   a({ href, children }) {
     return (
       <a
@@ -39,7 +58,7 @@ const components: Components = {
         onClick={(e) => {
           if (!href) return;
           e.preventDefault();
-          openExternal(href);
+          openLink(href, e);
         }}
       >
         {children}
@@ -89,7 +108,7 @@ export interface MarkdownProps {
 /**
  * Renders the agent's markdown (GitHub flavour: tables, task lists, strikethrough, autolinks).
  * Safe: no raw HTML, `javascript:` links dropped, pictures not fetched. Links open in the
- * system browser. Cheap to re-render while text streams: blocks are memoised, so only the one
+ * system browser, those to an app on this computer in the preview. Cheap to re-render while text streams: blocks are memoised, so only the one
  * that changed renders again.
  */
 export function Markdown({ children, className }: MarkdownProps) {

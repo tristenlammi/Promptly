@@ -190,7 +190,7 @@ takes it from the crate, and `info()`, the engine's `app.info` and the file name
 - **Per user, no elevation** (`installMode: currentUser`): installs to
   `%LOCALAPPDATA%\Promptly`, a Start menu entry "Promptly", an uninstall entry
   under the user's own "Installed apps". No administrator prompt.
-- **From Promptly Projects** (0.3.0 and before): `installer-hooks.nsh` finds that install, closes it
+- **From Promptly Projects** (0.3.7 and before): `installer-hooks.nsh` finds that install, closes it
   and, once the new one is in place, runs its uninstaller. The data folder is the same one.
 - **The Passwords extension** goes in beside the program (`installer.conf.json`).
 - **Unsigned**: Windows SmartScreen shows "Windows protected your PC"; "More info", then "Run

@@ -39,4 +39,5 @@ const SPACING: Record<Item["kind"]["type"], string> = {
   goal: "py-1",
   team_plan: "py-1.5",
   variants: "py-1.5",
+  job_done: "py-1.5",
 };

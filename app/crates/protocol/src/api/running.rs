@@ -39,25 +39,33 @@ pub struct RunningStopParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields = nullable)]
 pub struct RunningStartParams {
     pub project_id: String,
     /// Stop it if it is running and start it afresh.
     #[serde(default)]
     pub restart: bool,
+    /// Start it from this conversation's folder instead of the Main chat's.
+    #[serde(default)]
+    pub thread_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields = nullable)]
 pub struct RunningStartResult {
-    /// Where it answers: `http://localhost:5173`.
-    pub url: String,
+    /// Where it answers: `http://localhost:5173`. `None` for a program with a window of its
+    /// own, which is open then, and for one used from a terminal.
+    pub url: Option<String>,
+    /// For a program used from a terminal: the command to run there. Nothing was started.
+    #[serde(default)]
+    pub terminal: Option<String>,
 }
 
 methods! {
     /// Start the project's own app for the person, from the project's folder, the way the
     /// project's start command says (or by serving its files when it is a plain page).
-    /// One that is running already is answered with, unless `restart`.
+    /// One that is running already is answered with, unless `restart` or the code has new
+    /// commits since it started.
     RunningStart = "running.start": RunningStartParams => RunningStartResult;
     /// The servers started under this app that are listening now.
     RunningList = "running.list": Empty => RunningListResult;

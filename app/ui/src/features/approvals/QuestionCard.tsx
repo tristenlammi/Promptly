@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Checkbox, Input, Kbd } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { Answer, Item, Question } from "@/protocol";
-import { useOpenRequests, isOpenRequest } from "./openRequests";
+import { useOpenRequests, isKept, isOpenRequest } from "./openRequests";
 import { markCardMounted, sendAnswers, useSending, useSettled } from "./send";
 
 type QuestionKind = Extract<Item["kind"], { type: "question" }>;
@@ -40,7 +40,7 @@ function AnsweredQuestion({ item }: { item: Item }) {
     <div data-request-id={k.request_id} className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
       <div className="mb-1 flex items-center gap-2 text-xs text-fg-subtle">
         {answered ? <CircleHelp className="size-3.5" /> : <Ban className="size-3.5" />}
-        {answered ? "You answered" : "Stopped before you answered"}
+        {answered ? "You answered" : isKept(k.request_id) ? "No longer asked" : "Stopped before you answered"}
       </div>
       <dl className="flex flex-col gap-1.5">
         {k.questions.map((q) => {
@@ -139,7 +139,7 @@ function OpenQuestion({ item }: { item: Item }) {
     >
       <header className="flex items-center gap-2 px-3 pt-2.5 text-sm">
         <CircleHelp className="size-4 shrink-0 text-info-text" />
-        <h3 className="font-medium">The agent has a question</h3>
+        <h3 className="font-medium">{k.questions.length > 1 && isKept(k.request_id) ? `${k.questions.length} questions for you` : "The agent has a question"}</h3>
         <span className="ml-auto shrink-0 text-xs text-info-text">Waiting for you</span>
       </header>
       <div className="flex flex-col gap-4 px-3 py-3">
@@ -214,6 +214,11 @@ function OpenQuestion({ item }: { item: Item }) {
             Send answers
             {complete && !busy ? <Kbd className="opacity-80">Enter</Kbd> : null}
           </Button>
+          {isKept(k.request_id) ? (
+            <Button disabled={busy} title="The agent takes the choice that is easiest to change later" onClick={() => (settled() ? void sendAnswers(item, k.request_id, []) : undefined)}>
+              You decide
+            </Button>
+          ) : null}
           {!complete ? <span className="text-xs text-fg-subtle">Answer every question to send.</span> : null}
         </div>
         {error ? (

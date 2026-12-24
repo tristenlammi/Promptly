@@ -28,31 +28,36 @@ export function windowsFor(limits: RateLimits | undefined, provider: ProviderInf
   return fit.length ? fit : all;
 }
 
+/** Whose subscription an agent uses, and the colour it goes by. Agents not here have no ring. */
+const MAKERS: readonly { provider: string; name: string; color: string }[] = [
+  { provider: "claude", name: "Claude", color: "var(--accent)" },
+  // White on dark; on light, where white cannot be seen, the ink of the text.
+  { provider: "codex", name: "OpenAI", color: "var(--fg)" },
+  { provider: "antigravity", name: "Gemini", color: "var(--success)" },
+  { provider: "deepseek", name: "DeepSeek", color: "var(--info)" },
+];
+
+export interface UsageRing {
+  id: string;
+  name: string;
+  used: number;
+  color: string;
+}
+
 /**
- * An agent's use in as few figures as say it: the fullest window that counts every model, and
- * beside it one for each kind of model with a limit of its own ("Claude 27%", "Fable 43%").
+ * One figure for each maker whose agent is here and says how much is used: the fullest window
+ * that counts every model. When every limit is of some kind of model (Antigravity's "Gemini"
+ * and "Claude and GPT"), its own kind, which comes first. The rest is in the popover.
  */
-export function usageParts(p: ProviderInfo, limits: RateLimits | undefined): { id: string; name: string; used: number }[] {
-  if (!limits) return [];
-  const max = (windows: RateWindow[]) => maxUsed({ ...limits, windows });
-  const shared = max(limits.windows.filter((w) => !w.group));
-  if (shared == null) {
-    // Every limit is of some kind of model (Antigravity's "Gemini" and "Claude and GPT"): the
-    // fullest, called by the agent's own kind, which comes first, or else by the agent.
-    const used = maxUsed(limits);
-    if (used == null) return [];
-    const own = limits.windows[0]?.group;
-    const name = own && limits.windows.some((w) => w.group === own && w.used_percent === used) ? own : shortName(p);
-    return [{ id: p.id, name, used }];
-  }
-  const groups = [...new Set(limits.windows.flatMap((w) => (w.group ? [w.group] : [])))];
-  return [
-    { id: p.id, name: shortName(p), used: shared },
-    ...groups.flatMap((g) => {
-      const used = max(limits.windows.filter((w) => w.group === g));
-      return used == null ? [] : [{ id: `${p.id}:${g}`, name: g, used }];
-    }),
-  ];
+export function usageRings(providers: readonly ProviderInfo[], limits: Readonly<Record<string, RateLimits | undefined>>): UsageRing[] {
+  return MAKERS.flatMap(({ provider, name, color }) => {
+    const said = limits[provider];
+    if (!said || !providers.some((p) => p.id === provider && p.installed)) return [];
+    const shared = said.windows.filter((w) => !w.group);
+    const own = shared.length ? shared : said.windows.filter((w) => w.group === said.windows[0]?.group);
+    const used = maxUsed({ ...said, windows: own });
+    return used == null ? [] : [{ id: provider, name, used, color }];
+  });
 }
 
 const LONG: Record<string, string> = { "5 hours": "5-hour", week: "weekly" };

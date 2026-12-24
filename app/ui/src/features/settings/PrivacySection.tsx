@@ -6,12 +6,13 @@ import { SectionTitle } from "./ui";
 const DOES_NOT = [
   "It has no telemetry and no analytics. It counts nothing and reports nothing.",
   "There is no account with us. You never sign in to this app.",
-  "It sends nothing anywhere by itself. The one server it connects to is your own Promptly, once you have typed its address.",
+  "It sends nothing about you or your projects anywhere by itself.",
   "It never sees, asks for or stores a password, key or token for any agent.",
 ];
 
 const DOES = [
   "It asks your Promptly server now and then whether it has a newer version of this app, and downloads it from there. You can turn that off under About.",
+  "It asks the public npm package list for the newest version number of each agent you have, so that it can say when one is out of date. The question names the agent and nothing else.",
   "It starts the agents you already have (Claude Code, Codex and the others) as programs on this computer.",
   "Those agents talk to their own makers, under your own sign-in and plan. What they send is between you and them, as if you used them in a terminal.",
   "If you connect this computer to your Promptly account, your chats there with its models come to this computer and the answers go back. In them a model can use Promptly's own tools, and nothing on this computer.",

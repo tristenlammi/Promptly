@@ -1,23 +1,33 @@
 import { Bot, Copy } from "lucide-react";
 import { IconButton, Markdown } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import type { Item } from "@/protocol";
-import { useChildItemIds } from "@/stores";
+import { useChildItemIds, useThreadDetailStore } from "@/stores";
+import { isOpenRequest } from "@/features/approvals/openRequests";
 import { copyText } from "../model/actions";
-import { defaultExpanded, useExpanded } from "../model/collapse";
+import { useExpanded } from "../model/collapse";
 import { RowShell } from "../parts/RowShell";
 import { ItemRow } from "./ItemRow";
 
 type Kind = Extract<Item["kind"], { type: "sub_agent" }>;
 
-/** A helper agent: its name and task, its own items inside, and what it found. */
+/**
+ * A helper agent of the agent's own: one line, with its task, its items and what it found
+ * behind it. It opens by itself only when something in it waits for the person.
+ */
 export function SubAgent({ item }: { item: Item }) {
   const k = item.kind as Kind;
   const children = useChildItemIds(item.thread_id, item.id);
-  const [open, toggle] = useExpanded(item.id, defaultExpanded(item));
+  const [opened, toggle] = useExpanded(item.id, false);
+  const waits = useThreadDetailStore((s) => {
+    const items = s.details[item.thread_id]?.data?.items;
+    return children.some((id) => !!items?.[id] && isOpenRequest(items[id]));
+  });
+  const open = opened || waits;
   const running = item.status === "in_progress";
   return (
-    <div className="min-w-0 rounded-lg border border-border-subtle bg-surface px-1 py-0.5">
+    <div className={cn("min-w-0", open && "rounded-lg border border-border-subtle bg-surface px-1 py-0.5")} data-sub-agent>
       <RowShell
         icon={<Bot />}
         label={`Helper agent ${k.name ?? ""}`}
@@ -57,7 +67,7 @@ export function SubAgent({ item }: { item: Item }) {
           ) : null}
         </div>
       </RowShell>
-      {k.summary ? (
+      {k.summary && open ? (
         <div className="mt-0.5 mr-1.5 mb-1.5 ml-[30px] text-fg-muted">
           <Markdown className="text-sm [&_li]:text-sm [&_p]:my-0.5 [&_p]:text-sm">{k.summary}</Markdown>
         </div>

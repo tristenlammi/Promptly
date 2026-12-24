@@ -191,6 +191,7 @@ pub(super) async fn create(
         usage: None,
         preview: None,
         side_of: None,
+        waits_for: None,
         goal: None,
         helper: None,
     };
@@ -411,6 +412,7 @@ async fn side(engine: &Arc<Engine>, p: ThreadRef) -> Result<Thread, ApiError> {
         usage: None,
         preview: None,
         side_of: Some(parent.id.clone()),
+        waits_for: None,
         goal: None,
         helper: None,
     };
@@ -464,6 +466,7 @@ async fn fork(engine: &Arc<Engine>, p: ThreadsForkParams) -> Result<Thread, ApiE
         usage: None,
         preview: parent.preview.clone(),
         side_of: None,
+        waits_for: None,
         goal: None,
         helper: None,
     };
@@ -478,7 +481,8 @@ async fn fork(engine: &Arc<Engine>, p: ThreadsForkParams) -> Result<Thread, ApiE
         .await?;
     engine.store.set_resume_at(&thread.id, Some(mark)).await?;
     engine.events.emit::<ThreadUpdated>(&thread);
-    Ok(thread)
+    crate::asks::refresh(engine, &thread.id).await;
+    engine.thread(&thread.id).await
 }
 
 async fn rewind(engine: &Arc<Engine>, p: ThreadsRewindParams) -> Result<Empty, ApiError> {
@@ -494,6 +498,9 @@ async fn rewind(engine: &Arc<Engine>, p: ThreadsRewindParams) -> Result<Empty, A
         ask(&tx, |reply| Cmd::Reset { reply }).await??;
     }
     super::checkpoints::rewind_conversation(engine, &thread, &p.before_turn_id, false).await?;
+    let note = super::checkpoints::TAKEN_BACK.to_owned();
+    super::checkpoints::tell_agent(engine, &thread.id, note).await;
+    crate::asks::refresh(engine, &thread.id).await;
     Ok(Empty {})
 }
 
@@ -549,7 +556,7 @@ async fn delete(engine: &Arc<Engine>, p: ThreadsDeleteParams) -> Result<Empty, A
     }
     // Its agent's tools for the preview go with it: the secret, and the file that held it.
     engine.agent_preview.forget(&thread.id);
-    engine.runs.stop(&thread.id);
+    engine.runs.clear(engine, &thread);
     let tools = engine
         .data_dir
         .join("agent-tools")

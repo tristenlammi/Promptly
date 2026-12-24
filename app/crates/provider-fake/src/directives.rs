@@ -31,6 +31,8 @@ pub(crate) struct Directives {
     pub slow: bool,
     pub long: bool,
     pub limits: bool,
+    /// How much of the week `limits` says is used.
+    pub week: Option<f64>,
     /// A moment after the turn, go on without a message, as an agent does when something it
     /// left running ends.
     pub afterwards: bool,
@@ -85,6 +87,8 @@ impl Directives {
             files,
             ..Directives::default()
         };
+        // A helper's briefing tells it of the app's own tools: their names are no orders.
+        let text = text.replace("the run tool", "");
         for word in text
             .split(|c: char| !(c.is_alphanumeric() || c == '-'))
             .filter(|w| !w.is_empty())
@@ -112,6 +116,7 @@ impl Directives {
                 "long" => d.long = true,
                 "limits" => d.limits = true,
                 "afterwards" => d.afterwards = true,
+                w if w.starts_with("week-") => d.week = w[5..].parse().ok(),
                 _ => {}
             }
         }

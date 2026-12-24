@@ -12,6 +12,7 @@
 
 mod autostart;
 mod browser;
+mod capture;
 mod checks;
 mod commands;
 mod data_dir;
@@ -106,6 +107,7 @@ fn main() {
             commands::shell_browser_drive,
             commands::shell_browser_state,
             commands::shell_browser_show,
+            commands::shell_capture,
             commands::shell_report,
             commands::shell_web,
             commands::shell_update_state,

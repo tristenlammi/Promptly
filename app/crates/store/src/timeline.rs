@@ -1,7 +1,7 @@
 //! Turns, items, queued messages and saved-point rows.
 
 use pp_protocol::api::checkpoints::Checkpoint;
-use pp_protocol::timeline::{InputPart, Item, Turn};
+use pp_protocol::timeline::{InputPart, Item, ItemStatus, Turn};
 use rusqlite::{params, OptionalExtension, Row};
 
 use crate::codec::{from_json, from_name, json, name, opt_from_json, opt_json};
@@ -12,6 +12,10 @@ const TURN_COLUMNS: &str =
      usage_json, error";
 const ITEM_COLUMNS: &str =
     "id, thread_id, turn_id, seq, status, created_at, completed_at, parent_id, kind_json";
+
+/// What tells a question the app keeps open for the person ([`pp_protocol::timeline::ASKED`]).
+pub(crate) const ASKED_ITEM: &str = "(json_extract(kind_json, '$.type') = 'question' \
+     AND json_extract(kind_json, '$.request_id') LIKE 'ask:%')";
 
 /// A message sent while a turn was running, waiting to start.
 #[derive(Debug, Clone, PartialEq)]
@@ -241,6 +245,67 @@ impl Store {
                 out.push(row?);
             }
             Ok(out)
+        })
+        .await
+    }
+
+    /// The figures of each turn of a project's threads since a moment, by thread. `None` for
+    /// a turn its agent gave none for.
+    pub async fn usage_by_thread(
+        &self,
+        project_id: &str,
+        since: i64,
+    ) -> Result<std::collections::HashMap<String, Vec<Option<pp_protocol::Usage>>>> {
+        let id = project_id.to_owned();
+        self.call(move |c| {
+            let mut stmt = c.prepare(
+                "SELECT t.thread_id, t.usage_json FROM turns t JOIN threads th ON th.id = t.thread_id
+                 WHERE th.project_id = ?1 AND t.started_at >= ?2",
+            )?;
+            let rows = stmt.query_map(params![id, since], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })?;
+            let mut out: std::collections::HashMap<String, Vec<_>> = Default::default();
+            for row in rows {
+                let (thread, usage) = row?;
+                out.entry(thread).or_default().push(opt_from_json(usage)?);
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    /// The last item of one kind in a thread (`kind` as it is written: "team_plan").
+    pub async fn last_of_kind(&self, thread_id: &str, kind: &str) -> Result<Option<Item>> {
+        let (id, kind) = (thread_id.to_owned(), kind.to_owned());
+        self.call(move |c| {
+            c.query_row(
+                &format!(
+                    "SELECT {ITEM_COLUMNS} FROM items
+                     WHERE thread_id = ?1 AND json_extract(kind_json, '$.type') = ?2
+                     ORDER BY rowid DESC LIMIT 1"
+                ),
+                params![id, kind],
+                read_item,
+            )
+            .optional()?
+            .map(item)
+            .transpose()
+        })
+        .await
+    }
+
+    /// The questions of a thread that the app keeps open for the person, oldest first.
+    pub async fn open_questions(&self, thread_id: &str) -> Result<Vec<Item>> {
+        let id = thread_id.to_owned();
+        let open = name(&ItemStatus::InProgress)?;
+        self.call(move |c| {
+            let mut stmt = c.prepare(&format!(
+                "SELECT {ITEM_COLUMNS} FROM items
+                 WHERE thread_id = ?1 AND status = ?2 AND {ASKED_ITEM} ORDER BY rowid"
+            ))?;
+            let rows = stmt.query_map(params![id, open], read_item)?;
+            rows.map(|r| item(r?)).collect()
         })
         .await
     }

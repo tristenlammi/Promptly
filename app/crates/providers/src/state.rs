@@ -1,17 +1,20 @@
 //! What is known about the providers, and the one look at a time that refreshes it.
 
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use futures::future::{BoxFuture, FutureExt, Shared};
 use pp_protocol::api::providers::{
-    AuthStatus, ProviderInfo, ProvidersChanged, ProvidersListResult,
+    AuthStatus, ProviderInfo, ProviderUpdate, ProvidersChanged, ProvidersListResult,
 };
 use pp_provider::{not_installed, Provider};
 use pp_rpc::Events;
 use tokio::time::Instant;
 
 use crate::hints;
+use crate::newest;
 use crate::sanitize;
 
 /// How long one provider's check may take before it is given up on.
@@ -29,6 +32,18 @@ pub struct State {
     inflight: Mutex<Option<Look>>,
     events: Mutex<Option<Events>>,
     last_asked: Mutex<Option<Instant>>,
+    /// Where to ask for the newest versions. `None`: they are not asked for.
+    package_list: Option<String>,
+    /// The newest version of each agent that was asked about, when, and whether it answered.
+    newest: Mutex<HashMap<String, Newest>>,
+    /// The agent being brought up to date.
+    updating: tokio::sync::Mutex<()>,
+}
+
+struct Newest {
+    version: Option<String>,
+    asked: Instant,
+    answered: bool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -45,13 +60,16 @@ fn rank(p: &ProviderInfo) -> u8 {
 }
 
 impl State {
-    pub fn new(providers: Vec<Arc<dyn Provider>>) -> Self {
+    pub fn new(providers: Vec<Arc<dyn Provider>>, package_list: Option<String>) -> Self {
         Self {
             providers,
             cache: Mutex::new(None),
             inflight: Mutex::new(None),
             events: Mutex::new(None),
             last_asked: Mutex::new(None),
+            package_list,
+            newest: Mutex::new(HashMap::new()),
+            updating: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -102,6 +120,7 @@ impl State {
                     let handle = tokio::spawn(async move {
                         let list = Arc::new(state.run_look().await);
                         *lock(&state.inflight) = None;
+                        tokio::spawn(state.clone().check_newest(newest::ASK_EVERY));
                         list
                     });
                     let state = self.clone();
@@ -157,6 +176,7 @@ impl State {
             list.push(with_default_hints(info));
         }
         list.sort_by_key(rank);
+        self.note_updates(&mut list);
 
         let changed = {
             let mut cache = lock(&self.cache);
@@ -165,13 +185,134 @@ impl State {
             changed
         };
         if changed {
-            if let Some(events) = lock(&self.events).clone() {
-                events.emit::<ProvidersChanged>(&ProvidersListResult {
-                    providers: list.clone(),
-                });
-            }
+            self.say(&list);
         }
         list
+    }
+
+    fn say(&self, list: &[ProviderInfo]) {
+        if let Some(events) = lock(&self.events).clone() {
+            events.emit::<ProvidersChanged>(&ProvidersListResult {
+                providers: list.to_vec(),
+            });
+        }
+    }
+
+    /// Mark the installed agents that a newer version is known of.
+    fn note_updates(&self, list: &mut [ProviderInfo]) {
+        let newest = lock(&self.newest);
+        for p in list {
+            let known = newest.get(&p.id).and_then(|n| n.version.as_ref());
+            let have = p.version.as_deref().and_then(newest::numbers);
+            p.update = match (known, have) {
+                (Some(version), Some(have))
+                    if p.installed && newest::numbers(version) > Some(have) =>
+                {
+                    Some(ProviderUpdate {
+                        version: version.clone(),
+                        can_update: p
+                            .path
+                            .as_deref()
+                            .is_some_and(|path| newest::way(&p.id, Path::new(path)).is_some()),
+                    })
+                }
+                _ => None,
+            };
+        }
+    }
+
+    /// Ask for the newest version of each installed agent whose answer is older than
+    /// `max_age`, and tell the UI when one turns out to be out of date.
+    pub async fn check_newest(self: Arc<Self>, max_age: Duration) {
+        let Some(list) = self.package_list.as_deref() else {
+            return;
+        };
+        let due: Vec<String> = {
+            let mut newest = lock(&self.newest);
+            let due: Vec<String> = self
+                .cached()
+                .into_iter()
+                .filter(|p| p.installed && newest::package(&p.id).is_some())
+                .filter(|p| {
+                    newest.get(&p.id).is_none_or(|n| {
+                        let holds = if n.answered {
+                            max_age
+                        } else {
+                            max_age.min(newest::ASK_AGAIN)
+                        };
+                        n.asked.elapsed() >= holds
+                    })
+                })
+                .map(|p| p.id)
+                .collect();
+            for id in &due {
+                // Asked for now, so that a second look does not ask as well.
+                let version = newest.get(id).and_then(|n| n.version.clone());
+                newest.insert(
+                    id.clone(),
+                    Newest {
+                        version,
+                        asked: Instant::now(),
+                        answered: false,
+                    },
+                );
+            }
+            due
+        };
+        if due.is_empty() {
+            return;
+        }
+        let answers = futures::future::join_all(due.iter().map(|id| newest::ask(list, id))).await;
+        {
+            let mut newest = lock(&self.newest);
+            for (id, answer) in due.iter().zip(answers) {
+                if let (Some(n), Some(version)) = (newest.get_mut(id), answer) {
+                    n.version = Some(version);
+                    n.answered = true;
+                }
+            }
+        }
+        let changed = {
+            let mut cache = lock(&self.cache);
+            let Some(list) = cache.as_mut() else { return };
+            let before = list.clone();
+            self.note_updates(list);
+            (*list != before).then(|| list.clone())
+        };
+        if let Some(list) = changed {
+            self.say(&list);
+        }
+    }
+
+    /// Bring one agent up to date and look again.
+    pub async fn update(self: &Arc<Self>, id: &str) -> Result<Vec<ProviderInfo>, String> {
+        let Ok(_one) = self.updating.try_lock() else {
+            return Err("An agent is being updated already. Wait until that is done.".into());
+        };
+        let info = self.info(id).filter(|p| p.installed);
+        let Some((info, path)) = info.and_then(|p| p.path.clone().map(|path| (p, path))) else {
+            return Err("That agent is not installed on this computer.".into());
+        };
+        let said = newest::run(id, Path::new(&path))
+            .await
+            .map_err(|why| format!("{} was not updated. It said: {why}", info.name))?;
+        // A look that was under way may have seen the old version.
+        self.look().await;
+        let list = self.look().await.as_ref().clone();
+        let version = |v: Option<String>| v.as_deref().and_then(newest::numbers);
+        let now = version(
+            list.iter()
+                .find(|p| p.id == id)
+                .and_then(|p| p.version.clone()),
+        );
+        let still_old = list.iter().any(|p| p.id == id && p.update.is_some());
+        if still_old && now <= version(info.version.clone()) {
+            return Err(format!(
+                "{} is still at the version it was. Its update said: {said}",
+                info.name
+            ));
+        }
+        Ok(list)
     }
 }
 

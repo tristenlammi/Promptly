@@ -344,7 +344,7 @@ impl Translator {
                 }
                 step
             }
-            "control_response" | "keep_alive" => Step::default(),
+            "control_response" | "keep_alive" | "tool_progress" => Step::default(),
             other => {
                 self.warn_once(&format!("message type {other:?}"));
                 Step::default()

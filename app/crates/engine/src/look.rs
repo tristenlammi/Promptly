@@ -23,6 +23,10 @@ const LOAD_LIMIT: Duration = Duration::from_secs(15);
 /// After a page says it has loaded, what it draws next is waited for.
 const SETTLE: Duration = Duration::from_millis(700);
 pub const MOST_PICTURES: usize = 6;
+/// The most close-ups taken in one go, over all sizes and themes.
+pub const MOST_CLOSE_UPS: usize = 8;
+/// Room left around a thing that is pictured close up.
+const AROUND: f64 = 12.0;
 /// The tallest whole page that is pictured.
 const TALLEST: u64 = 6000;
 
@@ -100,6 +104,52 @@ pub struct Picture {
     pub errors: Vec<String>,
     /// For a picture taken part-way through the steps: which step it came after.
     pub after_step: Option<usize>,
+    /// For a close-up: what it is of. Its `data` is empty when that was not on the page.
+    pub part: Option<String>,
+}
+
+/// One part of the page, to be pictured close up.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    /// The first thing a CSS selector matches.
+    On(String),
+    /// A piece of the picture: x, y, width, height.
+    Area([f64; 4]),
+}
+
+impl Part {
+    fn words(&self) -> String {
+        match self {
+            Part::On(selector) => selector.clone(),
+            Part::Area([x, y, w, h]) => format!("the area [{x}, {y}, {w}, {h}]"),
+        }
+    }
+}
+
+/// The parts an agent wrote: `["header", ".card:nth-child(2)", [0, 600, 400, 200]]`.
+pub fn parts_of(value: Option<&Value>) -> Result<Vec<Part>, String> {
+    let list = match value {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(list)) => list.as_slice(),
+        Some(one) => std::slice::from_ref(one),
+    };
+    list.iter()
+        .map(|part| match part {
+            Value::String(s) if !s.trim().is_empty() => Ok(Part::On(s.trim().to_owned())),
+            Value::Array(a) => {
+                let n: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+                match n[..] {
+                    [x, y, w, h]
+                        if a.len() == 4 && x >= 0.0 && y >= 0.0 && w >= 1.0 && h >= 1.0 =>
+                    {
+                        Ok(Part::Area([x, y, w, h]))
+                    }
+                    _ => Err("An area is four numbers: [x, y, width, height].".to_owned()),
+                }
+            }
+            _ => Err("Each part is a CSS selector or an area [x, y, width, height].".to_owned()),
+        })
+        .collect()
 }
 
 /// Something done on the page before it is pictured, as a person would do it.
@@ -111,7 +161,7 @@ pub enum Step {
     ClickOn(String),
     /// Type text into whatever has the cursor.
     Type(String),
-    /// Press one key: a letter or digit, or Enter, Escape, Space, Tab, Backspace, an arrow.
+    /// Press one key: a letter, digit or sign, or Enter, Escape, Space, Tab, Backspace, an arrow.
     Key(String),
     /// Let the page go on for some milliseconds.
     Wait(u64),
@@ -154,7 +204,7 @@ pub fn steps_of(value: Option<&Value>) -> Result<Vec<Step>, String> {
             Step::Type(text.chars().take(2000).collect())
         } else if let Some(key) = entry.get("key").and_then(Value::as_str) {
             if key_event(key).is_none() {
-                return Err(format!("Step {n}: there is no key \"{key}\". Use a letter or digit, or Enter, Escape, Space, Tab, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight."));
+                return Err(format!("Step {n}: there is no key \"{key}\". Use a letter, digit or sign (such as / or ?), or Enter, Escape, Space, Tab, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight."));
             }
             Step::Key(key.to_owned())
         } else if let Some(ms) = entry.get("wait").and_then(Value::as_u64) {
@@ -197,6 +247,9 @@ fn key_event(key: &str) -> Option<(String, String, Option<String>, u32)> {
         "ArrowRight" => named("ArrowRight", "ArrowRight", None, 39),
         one if one.chars().count() == 1 => {
             let c = one.chars().next()?;
+            if let Some((code, number)) = sign_key(c) {
+                return named(one, code, Some(one), number);
+            }
             if !c.is_ascii_alphanumeric() {
                 return None;
             }
@@ -213,6 +266,43 @@ fn key_event(key: &str) -> Option<(String, String, Option<String>, u32)> {
             ))
         }
         _ => None,
+    }
+}
+
+/// The key of a US keyboard a sign is on, and that key's number.
+fn sign_key(c: char) -> Option<(&'static str, u32)> {
+    Some(match c {
+        '/' | '?' => ("Slash", 191),
+        '.' | '>' => ("Period", 190),
+        ',' | '<' => ("Comma", 188),
+        ';' | ':' => ("Semicolon", 186),
+        '\'' | '"' => ("Quote", 222),
+        '[' | '{' => ("BracketLeft", 219),
+        ']' | '}' => ("BracketRight", 221),
+        '\\' | '|' => ("Backslash", 220),
+        '`' | '~' => ("Backquote", 192),
+        '-' | '_' => ("Minus", 189),
+        '=' | '+' => ("Equal", 187),
+        '!' => ("Digit1", 49),
+        '@' => ("Digit2", 50),
+        '#' => ("Digit3", 51),
+        '$' => ("Digit4", 52),
+        '%' => ("Digit5", 53),
+        '^' => ("Digit6", 54),
+        '&' => ("Digit7", 55),
+        '*' => ("Digit8", 56),
+        '(' => ("Digit9", 57),
+        ')' => ("Digit0", 48),
+        _ => return None,
+    })
+}
+
+/// Whether a person holds Shift to type this.
+fn with_shift(key: &str) -> bool {
+    let mut chars = key.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => c.is_ascii_uppercase() || "?><:\"{}|~_+!@#$%^&*()".contains(c),
+        _ => false,
     }
 }
 
@@ -436,9 +526,71 @@ async fn click(wire: &mut Wire, x: f64, y: f64) -> Result<(), String> {
     Ok(())
 }
 
+/// One part of the page close up, as base64 JPEG; `None` when it is not there. `top` is how far
+/// the page was scrolled when it was pictured, which is what an area is measured from (the
+/// page's own top when `whole`).
+async fn close_up(
+    wire: &mut Wire,
+    part: &Part,
+    size: &Size,
+    whole: bool,
+    top: (f64, f64),
+) -> Result<Option<String>, String> {
+    let place = match part {
+        Part::On(selector) => format!(
+            "(() => {{ let e = null; try {{ e = document.querySelector({}); }} catch {{ return null; }} if (!e) return null; e.scrollIntoView({{block: 'center', inline: 'center', behavior: 'instant'}}); const r = e.getBoundingClientRect(); return r.width && r.height ? [r.left + scrollX, r.top + scrollY, r.width, r.height] : null; }})()",
+            serde_json::to_string(selector).unwrap_or_default()
+        ),
+        Part::Area([x, y, w, h]) => {
+            let (left, above) = if whole { (0.0, 0.0) } else { top };
+            format!(
+                "(() => {{ scrollTo({{left: {}, top: {}, behavior: 'instant'}}); return [{}, {}, {w}, {h}]; }})()",
+                top.0,
+                top.1,
+                x + left,
+                y + above
+            )
+        }
+    };
+    let found = wire
+        .call(
+            "Runtime.evaluate",
+            json!({"returnByValue": true, "expression": place}),
+        )
+        .await?;
+    let at: Vec<f64> = found
+        .pointer("/result/value")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    let [x, y, w, h] = at[..] else {
+        return Ok(None);
+    };
+    let around = if matches!(part, Part::On(_)) {
+        AROUND
+    } else {
+        0.0
+    };
+    let (left, above) = ((x - around).max(0.0), (y - around).max(0.0));
+    let width = (x + w + around - left).min(f64::from(size.width));
+    let height = (y + h + around - above).min(TALLEST as f64);
+    // Small things are drawn at twice their size, so their edges can be judged.
+    let scale = if width.max(height) <= 800.0 { 2 } else { 1 };
+    // What moves when the page is scrolled (a header that shrinks) comes to rest.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let taken = wire
+        .call(
+            "Page.captureScreenshot",
+            json!({"format": "jpeg", "quality": 85, "captureBeyondViewport": height > f64::from(size.height),
+                   "clip": {"x": left, "y": above, "width": width, "height": height, "scale": scale}}),
+        )
+        .await?;
+    Ok(taken.get("data").and_then(Value::as_str).map(str::to_owned))
+}
+
 /// Take pictures of `url` (an address on this computer) at each size in each theme, in
 /// that order. `whole` pictures the whole page, top to bottom, not only what a screen of
-/// that size shows first. `scratch` is a folder the browser's throwaway profile is kept in
+/// that size shows first. `parts` are pictured close up after it. `scratch` is a folder the browser's throwaway profile is kept in
 /// for the length of the look.
 pub async fn look(
     url: &str,
@@ -446,6 +598,7 @@ pub async fn look(
     themes: &[Theme],
     whole: bool,
     steps: &[Step],
+    parts: &[Part],
     scratch: &Path,
 ) -> Result<Vec<Picture>, String> {
     let url = local_address(url)?;
@@ -458,6 +611,12 @@ pub async fn look(
             sizes.len() * themes.len()
         ));
     }
+    if sizes.len() * themes.len() * parts.len() > MOST_CLOSE_UPS {
+        return Err(format!(
+            "That is {} close-ups; at most {MOST_CLOSE_UPS} are taken in one go, counted over all sizes and themes.",
+            sizes.len() * themes.len() * parts.len()
+        ));
+    }
     let browsers = find_browsers();
     if browsers.is_empty() {
         return Err("No browser that can take pictures was found on this computer (Microsoft Edge, Google Chrome or Chromium).".into());
@@ -465,7 +624,9 @@ pub async fn look(
     let profile = scratch.join(format!("look-{}", crate::util::new_id()));
     let done = tokio::time::timeout(
         LOOK_LIMIT,
-        look_with(&browsers, &profile, &url, sizes, themes, whole, steps),
+        look_with(
+            &browsers, &profile, &url, sizes, themes, whole, steps, parts,
+        ),
     )
     .await;
     // The profile held nothing of the person's, and is not kept. The browser lets go of
@@ -502,6 +663,9 @@ async fn start_browser(browser: &Path, profile: &Path) -> Result<(pp_proc::Tree,
             "--disable-component-update",
             "--hide-scrollbars",
             "--mute-audio",
+            // Edge may start itself anew and end the one that was started, which is the one
+            // that is listened to. Other browsers do not know this and pass it over.
+            "--edge-skip-compat-layer-relaunch",
             "about:blank",
         ])
         .stdin(Stdio::null())
@@ -530,6 +694,7 @@ async fn start_browser(browser: &Path, profile: &Path) -> Result<(pp_proc::Tree,
     Ok((tree, address))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn look_with(
     browsers: &[PathBuf],
     profile: &Path,
@@ -538,6 +703,7 @@ async fn look_with(
     themes: &[Theme],
     whole: bool,
     steps: &[Step],
+    parts: &[Part],
 ) -> Result<Vec<Picture>, String> {
     // One that is installed may still end at once (Edge has been seen to, with an older version
     // of it still open). Then another does as well.
@@ -643,14 +809,16 @@ async fn look_with(
                     }
                     Step::Key(key) => {
                         if let Some((name, code, text, number)) = key_event(key) {
-                            let mut down = json!({"type": "keyDown", "key": name, "code": code, "windowsVirtualKeyCode": number});
+                            // 8 is Shift.
+                            let held = if with_shift(key) { 8 } else { 0 };
+                            let mut down = json!({"type": "keyDown", "key": name, "code": code, "windowsVirtualKeyCode": number, "modifiers": held});
                             if let Some(text) = &text {
                                 down["text"] = json!(text);
                             }
                             wire.call("Input.dispatchKeyEvent", down).await?;
                             wire.call(
                                 "Input.dispatchKeyEvent",
-                                json!({"type": "keyUp", "key": name, "code": code, "windowsVirtualKeyCode": number}),
+                                json!({"type": "keyUp", "key": name, "code": code, "windowsVirtualKeyCode": number, "modifiers": held}),
                             )
                             .await?;
                         }
@@ -682,6 +850,7 @@ async fn look_with(
                                 data: data.to_owned(),
                                 errors: wire.errors(),
                                 after_step: Some(n),
+                                part: None,
                             });
                         }
                     }
@@ -724,7 +893,35 @@ async fn look_with(
                 data,
                 errors,
                 after_step: None,
+                part: None,
             });
+            if parts.is_empty() {
+                continue;
+            }
+            let scrolled = wire
+                .call(
+                    "Runtime.evaluate",
+                    json!({"returnByValue": true, "expression": "[scrollX, scrollY]"}),
+                )
+                .await?;
+            let at = |n: usize| {
+                scrolled
+                    .pointer(&format!("/result/value/{n}"))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+            };
+            let top = (at(0), at(1));
+            for part in parts {
+                let data = close_up(&mut wire, part, size, whole, top).await?;
+                pictures.push(Picture {
+                    size: *size,
+                    theme: *theme,
+                    data: data.unwrap_or_default(),
+                    errors: Vec::new(),
+                    after_step: None,
+                    part: Some(part.words()),
+                });
+            }
         }
     }
     let _ = wire.call("Browser.close", json!({})).await;
@@ -764,10 +961,33 @@ mod tests {
         assert_eq!(steps.len(), 6);
         assert_eq!(steps[1], Step::ClickAt(3.0, 4.0));
         assert!(steps_of(Some(&json!([{"key": "F13"}]))).is_err());
+        assert!(steps_of(Some(&json!([{"key": "/"}, {"key": "?"}]))).is_ok());
+        assert_eq!(key_event("/").unwrap().1, "Slash");
+        assert!(with_shift("?") && with_shift("K") && !with_shift("/") && !with_shift("Tab"));
         assert!(steps_of(Some(&json!([{"wait": 15000}, {"wait": 15000}]))).is_err());
         assert!(steps_of(Some(&json!([{"run": "rm -rf"}]))).is_err());
         assert!(steps_of(None).unwrap().is_empty());
         assert!(size_named("huge").is_none());
+        assert_eq!(
+            parts_of(Some(&json!(["header ", [0, 600, 400, 200]]))).unwrap(),
+            [
+                Part::On("header".into()),
+                Part::Area([0.0, 600.0, 400.0, 200.0])
+            ]
+        );
+        assert_eq!(
+            parts_of(Some(&json!(".card"))).unwrap(),
+            [Part::On(".card".into())]
+        );
+        assert!(parts_of(None).unwrap().is_empty());
+        for bad in [
+            json!([[1, 2, 3]]),
+            json!([{"a": 1}]),
+            json!([""]),
+            json!([[0, 0, 0, 9]]),
+        ] {
+            assert!(parts_of(Some(&bad)).is_err(), "{bad}");
+        }
         assert_eq!(Theme::named("DARK"), Some(Theme::Dark));
     }
 
@@ -808,6 +1028,7 @@ mod tests {
             &[Theme::Light, Theme::Dark],
             false,
             &[],
+            &[],
             scratch.path(),
         )
         .await
@@ -827,6 +1048,7 @@ mod tests {
             &[Theme::Light],
             true,
             &[],
+            &[],
             scratch.path(),
         )
         .await
@@ -839,22 +1061,26 @@ mod tests {
             &[Theme::Light],
             false,
             &steps_of(Some(&json!([
-                {"key": "k"}, {"click": [40, 40]}, {"shot": true}, {"click": "#o"}, {"wait": 100}
+                {"key": "k"}, {"key": "/"}, {"key": "?"}, {"click": [40, 40]}, {"shot": true}, {"click": "#o"}, {"wait": 100}
             ])))
             .unwrap(),
+            &[],
             scratch.path(),
         )
         .await
         .unwrap();
         assert_eq!(used.len(), 2);
-        assert_eq!(used[0].after_step, Some(3));
+        assert_eq!(used[0].after_step, Some(5));
         let heard = used
             .iter()
             .flat_map(|p| p.errors.clone())
             .collect::<Vec<_>>()
             .join(" | ");
         assert!(
-            heard.contains("key k") && heard.contains("click 40,40"),
+            heard.contains("key k")
+                && heard.contains("key /")
+                && heard.contains("key ?")
+                && heard.contains("click 40,40"),
             "{heard}"
         );
         let missing = look(
@@ -863,10 +1089,75 @@ mod tests {
             &[Theme::Light],
             false,
             &steps_of(Some(&json!([{"click": "#nothing-here"}]))).unwrap(),
+            &[],
             scratch.path(),
         )
         .await
         .unwrap_err();
         assert!(missing.contains("nothing on the page matches"), "{missing}");
+    }
+
+    /// The width and height a JPEG says it has.
+    fn jpeg_size(data: &str) -> (u32, u32) {
+        use base64::Engine as _;
+        let b = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .unwrap();
+        let two = |i: usize| u32::from(b[i]) << 8 | u32::from(b[i + 1]);
+        let mut i = 2;
+        while !matches!(b[i + 1], 0xC0..=0xC2) {
+            i += 2 + two(i + 2) as usize;
+        }
+        (two(i + 7), two(i + 5))
+    }
+
+    /// Close-ups with the browser on this computer, as above. With `PP_LOOK_OUT` naming a
+    /// folder the pictures are written there, to be looked at.
+    #[tokio::test]
+    #[ignore]
+    async fn parts_of_a_page_are_pictured_close_up() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = socket.read(&mut buf).await;
+                let body = "<!doctype html><title>t</title><style>html{scroll-behavior:smooth}body{margin:0;height:4000px;position:relative;background:#eee;font:16px sans-serif}div{position:absolute;width:200px;height:60px;color:#fff}</style><div id=a style='left:40px;top:20px;background:#c00'>first</div><div id=b style='left:300px;top:2500px;background:#06c'>second</div>";
+                let _ = socket.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+            }
+        });
+        let scratch = tempfile::tempdir().unwrap();
+        let parts = parts_of(Some(&json!(["#b", "#a", [40, 20, 200, 60], "#none"]))).unwrap();
+        for whole in [false, true] {
+            let taken = look(
+                &format!("http://127.0.0.1:{port}/"),
+                &[size_named("desktop").unwrap()],
+                &[Theme::Light],
+                whole,
+                &[],
+                &parts,
+                scratch.path(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(taken.len(), 5);
+            // Twice the size of the thing, with the room around it.
+            assert_eq!(jpeg_size(&taken[1].data), (448, 168));
+            assert_eq!(jpeg_size(&taken[2].data), (448, 168));
+            assert_eq!(jpeg_size(&taken[3].data), (400, 120));
+            assert_eq!(taken[4].part.as_deref(), Some("#none"));
+            assert!(taken[4].data.is_empty());
+            if let Some(out) = std::env::var_os("PP_LOOK_OUT") {
+                use base64::Engine as _;
+                for (i, p) in taken.iter().enumerate().take(4) {
+                    let bytes = base64::engine::general_purpose::STANDARD
+                        .decode(&p.data)
+                        .unwrap();
+                    std::fs::write(Path::new(&out).join(format!("{whole}-{i}.jpg")), bytes)
+                        .unwrap();
+                }
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 import { MapCard } from "@/features/map/MapCard";
 import { Preferences } from "@/features/brief/BriefCards";
 import { ChevronRight, CircleStop, Settings, Users, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Button, EmptyState, IconButton, Markdown, Spinner, toast } from "@/components/ui";
 import { href } from "@/app/router";
 import { cn } from "@/lib/cn";
@@ -14,8 +14,9 @@ import { useOpenRequests } from "@/features/approvals";
 import { sendDecision, useSending } from "@/features/approvals/send";
 import { forTeamExplanation, requestSummary } from "@/features/approvals/summary";
 import { ItemRow } from "@/features/timeline/items/ItemRow";
-import { usageText } from "@/features/timeline/model/describe";
+import { usageText, workingLabel } from "@/features/timeline/model/describe";
 import { helperTask } from "@/features/sidebar/model";
+import { useTeamFocus } from "./focus";
 import { useTeam } from "./team";
 import { sumUsage, useHelperRunIds } from "./usage";
 
@@ -49,6 +50,18 @@ async function stop(runId: string) {
   }
 }
 
+/** What a run was last given to do, and how far it is with that. */
+interface Round {
+  started: number;
+  /** What it was told this time, in full. */
+  asked: string;
+  /** "Running npm test", and whether that is still going on. */
+  doing: string;
+  busy: boolean;
+  /** When it began that; or, when nothing is going on, when its last step ended. */
+  since: number;
+}
+
 /** What a run's turns say, packed into one string so a selector can return it. */
 function useRunFacts(runId: string) {
   const packed = useThreadDetailStore((s) => {
@@ -57,7 +70,10 @@ function useRunFacts(runId: string) {
     const turns = Object.values(d.turns).sort((a, b) => a.started_at - b.started_at);
     const last = turns[turns.length - 1];
     const u = sumUsage(turns.map((t) => t.usage));
-    const took = turns.reduce((ms, t) => ms + ((t.completed_at ?? Date.now()) - t.started_at), 0);
+    // Not the clock itself: a selector has to answer the same until the store changes, or React
+    // draws the card over and over. A turn still going on is given by when it began.
+    const over = turns.reduce((ms, t) => ms + (t.completed_at ? t.completed_at - t.started_at : 0), 0);
+    const going = turns.filter((t) => !t.completed_at).map((t) => t.started_at);
     let said = "";
     let steps = 0;
     for (const id of d.rootIds) {
@@ -66,11 +82,24 @@ function useRunFacts(runId: string) {
       steps++;
       if (it.kind.type === "assistant_message" && it.kind.text.trim()) said = it.kind.text;
     }
-    return JSON.stringify([last?.status ?? null, u, turns.length, steps, took, said]);
+    // The latest thing it did in this round, one of its own helpers' things included.
+    let latest: Item | undefined;
+    let asked = "";
+    for (const it of Object.values(d.items)) {
+      if (it.turn_id !== last?.id) continue;
+      if (it.kind.type === "user_message") {
+        if (!asked) asked = it.kind.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(" ").trim();
+      } else if (!latest || it.seq > latest.seq) latest = it;
+    }
+    const round: Round | null = last
+      ? { started: last.started_at, asked, doing: workingLabel(latest).label, busy: latest?.status === "in_progress", since: latest ? (latest.status === "in_progress" ? latest.created_at : (latest.completed_at ?? latest.created_at)) : last.started_at }
+      : null;
+    return JSON.stringify([last?.status ?? null, u, turns.length, steps, over, going, said, round]);
   });
-  if (!packed) return { loaded: false, lastTurn: null, usage: null, turns: 0, steps: 0, took: 0, said: "" };
-  const [lastTurn, usage, turns, steps, took, said] = JSON.parse(packed) as [string | null, Usage | null, number, number, number, string];
-  return { loaded: true, lastTurn, usage, turns, steps, took, said };
+  if (!packed) return { loaded: false, lastTurn: null, usage: null, turns: 0, steps: 0, took: 0, said: "", round: null };
+  const [lastTurn, usage, turns, steps, over, going, said, round] = JSON.parse(packed) as [string | null, Usage | null, number, number, number, number[], string, Round | null];
+  const took = going.reduce((ms, at) => ms + Math.max(0, Date.now() - at), over);
+  return { loaded: true, lastTurn, usage, turns, steps, took, said, round };
 }
 
 /** The ids of a run's own items, oldest first (the task it was sent is left out). */
@@ -89,19 +118,16 @@ function Ask({ item, more }: { item: Item; more: number }) {
   const k = item.kind;
   const requestId = k.type === "approval" || k.type === "question" ? k.request_id : "";
   const { busy, error } = useSending(requestId);
-  if (k.type !== "approval") {
-    return <p className="rounded-md border border-warning-border bg-warning-soft px-2 py-1.5 text-xs text-warning-text">It has a question for you. Answer it in the thread.</p>;
-  }
-  const plan = k.request.type === "plan";
+  // A question or a plan is answered on its own card.
+  if (k.type !== "approval" || k.request.type === "plan") return <ItemRow threadId={item.thread_id} itemId={item.id} />;
   return (
     <div className="rounded-md border border-warning-border bg-warning-soft px-2 py-1.5">
       <p className="text-xs text-warning-text">
-        {plan ? "It has a plan and waits for your yes. Read it in the thread." : "It asks to:"}
+        It asks to:
         {more > 0 ? <span className="ml-1 text-fg-subtle">(+{more} more)</span> : null}
       </p>
-      {plan ? null : <p className="mt-0.5 font-mono text-xs break-words text-fg">{requestSummary(k.request)}</p>}
-      {plan ? null : (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
+      <p className="mt-0.5 font-mono text-xs break-words text-fg">{requestSummary(k.request)}</p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
           <Button size="sm" variant="primary" loading={busy} onClick={() => void sendDecision(item, requestId, { type: "approve" })}>
             Approve
           </Button>
@@ -111,11 +137,16 @@ function Ask({ item, more }: { item: Item; more: number }) {
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void sendDecision(item, requestId, { type: "deny", message: null })}>
             Deny
           </Button>
-        </div>
-      )}
+      </div>
       {error ? <p className="mt-1 text-xs text-danger-text">{error}</p> : null}
     </div>
   );
+}
+
+/** "last step just now", "last step 3m ago". */
+function lastStep(at: number): string {
+  const ago = shortAgo(at);
+  return `last step ${ago === "now" ? "just now" : `${ago} ago`}`;
 }
 
 function RunCard({ run }: { run: Thread }) {
@@ -127,8 +158,22 @@ function RunCard({ run }: { run: Thread }) {
   const live = state === "working" || state === "needs_you";
   const open = useOpenRequests(run.id);
   const [showWork, setShowWork] = useState(false);
-  const stepIds = useStepIds(run.id, showWork);
+  const asking = open[0]?.id;
+  const stepIds = useStepIds(run.id, showWork).filter((id) => id !== asking);
+  // Asked for from the chat: bring it into view, with its work open.
+  const card = useRef<HTMLLIElement>(null);
+  const asked = useTeamFocus((s) => (s.runId === run.id ? s.n : 0));
+  useEffect(() => {
+    if (!asked) return;
+    setShowWork(true);
+    card.current?.scrollIntoView({ block: "start" });
+    // Done with: opening the panel again later starts as usual.
+    useTeamFocus.setState({ runId: null });
+  }, [asked]);
   const used = usageText(facts.usage);
+  // Sent back with more to do: the card says what that is, not only what it was first given.
+  const again = facts.turns > 1 ? facts.round : null;
+  const task = again?.asked || run.helper?.task;
   const own = run.workspace.kind === "worktree" && !!run.workspace.branch;
   // The clock of a run that is working moves on.
   const [, tick] = useState(0);
@@ -139,26 +184,35 @@ function RunCard({ run }: { run: Thread }) {
   }, [live]);
 
   return (
-    <li className={cn("rounded-lg border bg-surface px-3 py-2", state === "needs_you" ? "border-warning-border" : "border-border")} data-team-run={run.id}>
+    <li ref={card} className={cn("rounded-lg border bg-surface px-3 py-2", state === "needs_you" ? "border-warning-border" : "border-border")} data-team-run={run.id}>
       <div className="flex min-w-0 items-center gap-2">
         {state === "working" ? (
           <Spinner size="xs" label="Working" />
         ) : (
-          <Badge tone={state === "needs_you" ? "warning" : state === "failed" ? "danger" : state === "done" ? "success" : "neutral"}>{STATE_WORDS[state]}</Badge>
+          <Badge tone={state === "needs_you" ? "warning" : state === "failed" ? "danger" : state === "done" ? "success" : "neutral"}>{run.helper?.in_review && state === "done" ? "Being checked" : STATE_WORDS[state]}</Badge>
         )}
         <span className="min-w-0 truncate text-sm font-medium text-fg">{helperTask(run)}</span>
         <span className="min-w-0 truncate text-xs text-fg-subtle">
           {run.helper?.name} · {provider?.name ?? run.provider_id}
           {run.model ? ` · ${run.model}` : ""}
         </span>
-        <span className="ml-auto shrink-0 text-xs text-fg-subtle" title={live ? "How long it has been working" : "When it last worked"}>
-          {live ? duration(facts.took) : shortAgo(run.updated_at)}
+        <span className="ml-auto shrink-0 text-xs text-fg-subtle" title={live ? (again ? "How long it has been on this round" : "How long it has been working") : "When it last worked"}>
+          {live ? duration(facts.round ? Math.max(0, Date.now() - facts.round.started) : facts.took) : shortAgo(run.updated_at)}
         </span>
         {live ? <IconButton size="xs" label={`Stop ${run.helper?.name ?? "the helper"}`} icon={<CircleStop />} onClick={() => void stop(run.id)} /> : null}
       </div>
-      {run.helper && run.helper.task !== helperTask(run) ? (
-        <p className="mt-1 line-clamp-3 text-xs whitespace-pre-wrap text-fg-muted" title={run.helper.task}>
-          {run.helper.task}
+      {task && task !== helperTask(run) ? (
+        <p className="mt-1 line-clamp-3 text-xs whitespace-pre-wrap text-fg-muted" title={task}>
+          {again ? <span className="font-medium text-fg">Round {facts.turns}: </span> : null}
+          {task}
+        </p>
+      ) : null}
+      {state === "working" && facts.round ? (
+        <p className="mt-1 flex min-w-0 items-baseline gap-1.5 text-xs text-fg-subtle">
+          <span className="min-w-0 truncate" title={facts.round.doing}>
+            {facts.round.doing}
+          </span>
+          <span className="shrink-0 tabular-nums">· {facts.round.busy ? `for ${duration(Math.max(0, Date.now() - facts.round.since))}` : lastStep(facts.round.since)}</span>
         </p>
       ) : null}
       {open[0] ? (
@@ -181,8 +235,8 @@ function RunCard({ run }: { run: Thread }) {
           <ChevronRight className={cn("size-3 transition-transform", showWork && "rotate-90")} aria-hidden />
           {facts.steps ? plural(facts.steps, "step") : "Its work"}
         </button>
-        {facts.turns > 1 ? <span title="Tasks and follow-ups it was given">{plural(facts.turns, "task")}</span> : null}
-        {!live && facts.took ? <span title="How long it worked in all">{duration(facts.took)}</span> : null}
+        {facts.turns > 1 ? <span title="How many times it was given something to do: its task and what followed">{plural(facts.turns, "round")}</span> : null}
+        {(!live || again) && facts.took ? <span title="How long it worked in all">{duration(facts.took)}{again ? " in all" : ""}</span> : null}
         {used ? <span title="What this helper used">{used}</span> : null}
         {own ? (
           <span className="min-w-0 truncate font-mono" title={`It works in a copy of the project of its own, on this branch (${run.workspace.path}). Its work reaches your folder when it is merged.`}>

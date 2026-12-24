@@ -103,6 +103,40 @@ export function toolName(k: Kind<"tool">): string {
   return k.server ? `${k.server} · ${k.name}` : k.name;
 }
 
+/** The app's own tools in plain words, while they run and after: agents know them by one word. */
+const OWN_TOOLS: Record<string, readonly [string, string]> = {
+  "project.map": ["Reading the project's map", "Read the project's map"],
+  "project.find": ["Looking up a name in the project", "Looked up a name in the project"],
+  "project.note": ["Writing a note on the project's map", "Wrote a note on the project's map"],
+  "project.decide": ["Writing down a decision", "Wrote down a decision"],
+  "project.remember": ["Writing down how you want things done", "Wrote down how you want things done"],
+  "project.look": ["Looking at the app", "Looked at the app"],
+  "project.run": ["Starting the app", "Started the app"],
+  "project.how_to_run": ["Working out how the app is started", "Kept how the app is started"],
+  "project.ask": ["Asking you something", "Asked you something"],
+  "project.stop": ["Stopping the app", "Stopped the app"],
+  "project.shelf": ["Reading the project's shelf", "Read the project's shelf"],
+  "project.playbook": ["Reading a playbook", "Read a playbook"],
+  "project.skill": ["Reading a skill", "Read a skill"],
+  "team.delegate": ["Handing work to a helper", "Handed work to a helper"],
+  "team.team": ["Checking the team", "Checked the team"],
+  "team.status": ["Checking on the helpers", "Checked on the helpers"],
+  "team.stop": ["Stopping a helper", "Stopped a helper"],
+  "team.wait": ["Waiting for the helper", "Waited for the helper"],
+  "team.merge": ["Bringing a helper's work in", "Brought a helper's work in"],
+  "team.review": ["Having the work reviewed", "Had the work reviewed"],
+  "team.plan": ["Writing a plan", "Wrote a plan"],
+  "team.finish": ["Finishing the job", "Finished the job"],
+  "team.variants": ["Asking for versions", "Asked for versions"],
+};
+
+/** What one of the app's own tools is doing or did, in words; null for any other tool. */
+export function ownToolLabel(k: Pick<Kind<"tool">, "server" | "name">, status: Item["status"]): string | null {
+  const words = k.server ? OWN_TOOLS[`${k.server}.${k.name}`] : undefined;
+  // One that failed did not do it.
+  return words ? words[status === "completed" ? 1 : 0] : null;
+}
+
 /** Pretty JSON for a value, or the text pretty-printed when it is JSON. */
 export function prettyJson(value: unknown): string {
   if (typeof value === "string") {
@@ -128,6 +162,39 @@ export function isEmptyInput(v: unknown): boolean {
   return v === null || v === undefined || (typeof v === "object" && Object.keys(v as object).length === 0);
 }
 
+/** What a finished stretch of work came to: "read 9 files, 2 searches, ran 3 commands". */
+export function workSummary(items: readonly Item[]): { text: string; failed: number } {
+  const read = new Set<string>();
+  const edited = new Set<string>();
+  const n = { search: 0, command: 0, web: 0, tool: 0, helper: 0, handed: 0 };
+  let failed = 0;
+  for (const it of items) {
+    const k = it.kind;
+    if (it.status === "failed" || (k.type === "command" && k.exit_code !== null && k.exit_code !== 0)) failed++;
+    if (k.type === "file_read") for (const p of k.paths) read.add(p);
+    else if (k.type === "file_change") for (const c of k.changes) edited.add(c.path);
+    else if (k.type === "search") n.search++;
+    else if (k.type === "command") n.command++;
+    else if (k.type === "web") n.web++;
+    else if (k.type === "tool" && k.server === "team" && k.name === "delegate") n.handed++;
+    else if (k.type === "tool") n.tool++;
+    else if (k.type === "sub_agent") n.helper++;
+  }
+  const parts: string[] = [];
+  if (read.size) parts.push(`read ${plural(read.size, "file")}`);
+  if (n.search) parts.push(plural(n.search, "search", "searches"));
+  if (edited.size) parts.push(`edited ${plural(edited.size, "file")}`);
+  if (n.command) parts.push(`ran ${plural(n.command, "command")}`);
+  if (n.web) parts.push(plural(n.web, "web lookup"));
+  if (n.tool) parts.push(`used ${plural(n.tool, "tool")}`);
+  if (n.handed) parts.push(`handed ${plural(n.handed, "task")} to helpers`);
+  if (n.helper) parts.push(plural(n.helper, "helper agent"));
+  return { text: parts.join(", "), failed };
+}
+
+/** Agents often go to the project's folder first; what they do there is what matters. */
+const LEADING_CD = /^\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s&;]+)\s*(?:&&|;)\s*/;
+
 /** What the working line says while a turn runs, from the turn's latest item. */
 export function workingLabel(last: Item | undefined): { label: string; quiet: boolean } {
   // A plan shown to the person waits for them, whatever its item says of itself.
@@ -143,9 +210,9 @@ export function workingLabel(last: Item | undefined): { label: string; quiet: bo
     case "reasoning":
       return { label: "Thinking", quiet: k.text.length > 0 };
     case "command":
-      return { label: `Running ${firstLine(k.command)}`, quiet: false };
+      return { label: `Running ${firstLine(k.command.replace(LEADING_CD, ""))}`, quiet: false };
     case "tool":
-      return { label: browserStep(k, true) ?? k.title ?? `Using ${toolName(k)}`, quiet: false };
+      return { label: browserStep(k, true) ?? ownToolLabel(k, last.status) ?? k.title ?? `Using ${toolName(k)}`, quiet: false };
     case "file_change":
       return { label: k.changes.length ? `Editing ${k.changes.map((c) => basename(c.path)).join(", ")}` : "Editing files", quiet: false };
     case "file_read":

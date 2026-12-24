@@ -63,11 +63,17 @@ async function ready() {
   await screen.findByText(/Can you get me oriented/);
 }
 
+/** Opens every folded stretch of work. */
+async function openWork(user: ReturnType<typeof userEvent.setup>) {
+  for (const line of screen.getAllByTitle("Show every step")) await user.click(line);
+}
+
 describe("Timeline against the showcase thread", () => {
   it("renders every item kind", async () => {
     const user = userEvent.setup();
     const { container } = show();
     await ready();
+    await openWork(user);
     // Reads and searches sit in the "Explored" group: open it.
     await user.click(screen.getByRole("button", { name: /Explored 4 files, 1 search/ }));
     const kinds = new Set([...container.querySelectorAll("[data-kind]")].map((e) => e.getAttribute("data-kind")));
@@ -109,17 +115,18 @@ describe("Timeline against the showcase thread", () => {
     expect(working).toHaveTextContent("Waiting for you");
     expect(screen.getByRole("button", { name: /5 files changed/ })).toBeInTheDocument();
     // A turn runs, so nothing can be rewound.
-    expect(screen.queryByRole("button", { name: "Rewind to here" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rewind to before this" })).toBeNull();
   });
 
   it("groups a sub-agent's items inside it", async () => {
     const user = userEvent.setup();
     const { container } = show();
     await ready();
+    await openWork(user);
     const toggle = screen.getByRole("button", { name: /Helper agent test-investigator/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(toggle);
-    const card = toggle.closest(".rounded-lg") as HTMLElement;
+    const card = toggle.closest("[data-sub-agent]") as HTMLElement;
     const inner = [...card.querySelectorAll("[data-kind]")].map((e) => e.getAttribute("data-kind"));
     expect(inner).toEqual(["file_read", "command", "assistant_message"]);
     // The children are not also drawn at the top level.
@@ -131,6 +138,9 @@ describe("Timeline against the showcase thread", () => {
     const user = userEvent.setup();
     show();
     await ready();
+    // The steps are behind one line; the answer is in view.
+    expect(screen.queryByRole("button", { name: "Command: npm test" })).toBeNull();
+    await openWork(user);
     const npmTest = screen.getByRole("button", { name: "Command: npm test" });
     const lint = screen.getByRole("button", { name: "Command: npm run lint" });
     expect(npmTest).toHaveAttribute("aria-expanded", "false");
@@ -166,7 +176,7 @@ describe("Rewind", () => {
     const user = userEvent.setup();
     show();
     await ready();
-    const buttons = await screen.findAllByRole("button", { name: "Rewind to here" });
+    const buttons = await screen.findAllByRole("button", { name: "Rewind to before this" });
     expect(buttons).toHaveLength(4);
     await user.click(buttons[1]!);
     const dialog = await screen.findByRole("dialog");
@@ -206,7 +216,7 @@ describe("Rewind, when the engine says more", () => {
       </TooltipProvider>,
     );
     await ready();
-    const buttons = await screen.findAllByRole("button", { name: "Rewind to here" });
+    const buttons = await screen.findAllByRole("button", { name: "Rewind to before this" });
     await user.click(buttons[1]!);
     return await screen.findByRole("dialog");
   }
@@ -249,6 +259,32 @@ describe("Rewind, when the engine says more", () => {
     const dialog = await openRewind(user);
     await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
     expect(await within(dialog).findByText(sentence)).toBeInTheDocument();
+  });
+});
+
+describe("Rewind over work that was committed since", () => {
+  it("says so, and leaves the files alone unless told otherwise", async () => {
+    const rec = env.engine.data.threads.get(SHOWCASE_THREAD_ID)!;
+    const last = rec.turns[rec.turns.length - 1]!;
+    last.status = "completed";
+    last.completed_at = last.started_at + 1000;
+    const real = env.engine.call.bind(env.engine);
+    const spy = vi.spyOn(env.engine, "call").mockImplementation(((method: string, params: unknown, opts: unknown) =>
+      method === "checkpoints.commits_since" ? Promise.resolve({ commits: 2, latest: "Import servers" }) : real(method as never, params as never, opts as never)) as never);
+    const user = userEvent.setup();
+    show();
+    await ready();
+    await user.click((await screen.findAllByRole("button", { name: "Rewind to before this" }))[1]!);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: "Conversation only" })).toBeChecked());
+    expect(dialog).toHaveTextContent("2 commits were made since then, the newest “Import servers”. That work stays as it is.");
+    await user.click(within(dialog).getByRole("radio", { name: "Files only" }));
+    expect(dialog).toHaveTextContent("your next commit could undo it");
+    await user.click(within(dialog).getByRole("radio", { name: "Conversation only" }));
+    expect(dialog).toHaveTextContent("This turn and the 2 turns after it will be removed");
+    await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
+    await waitFor(() => expect(spy.mock.calls.map((c) => c[0])).toContain("threads.rewind"));
+    expect(spy.mock.calls.map((c) => c[0])).not.toContain("checkpoints.restore");
   });
 });
 

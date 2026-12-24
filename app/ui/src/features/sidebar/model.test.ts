@@ -6,7 +6,7 @@ import { buildRows as build, foldHelpers, helperTask, HELPERS_SHOWN, matchesFilt
 function project(id: string, opened: number, mainThread: string | null = null): Project {
   return {
     setup: { main_thread: mainThread, orchestrator_effort: null, memory: null, usage: { preset: "balanced", helpers_at_once: 2, model_choice: "cheapest", slow_at_percent: 80 }, check_command: null,
-    notify: "all", done: true, issues: defaultIssuesSetup() },
+    notify: "all", plans: "hands_off", helper_loads: { plugins: false, connectors: false, skills: false }, done: true, issues: defaultIssuesSetup() },
     id,
     name: id,
     path: `/code/${id}`,
@@ -92,7 +92,7 @@ describe("buildRows", () => {
 });
 
 const helper = (id: string, of: string, patch: Partial<Thread> = {}) =>
-  thread(id, "p", { title: `reader: Task ${id}`, helper: { of, name: "reader", task: `Task ${id}` }, ...patch });
+  thread(id, "p", { title: `reader: Task ${id}`, helper: { of, name: "reader", task: `Task ${id}`, review: "none", in_review: false }, ...patch });
 
 describe("the project row as Main, and what nests under it", () => {
   it("makes the project's row its Main chat: Main is no row of its own, the other threads nest under the project", () => {
@@ -185,7 +185,7 @@ describe("the project row as Main, and what nests under it", () => {
 
   it("calls a helper's thread by its task", () => {
     expect(helperTask(helper("h", "main"))).toBe("Task h");
-    expect(helperTask(thread("x", "p", { title: "Renamed", helper: { of: "main", name: "reader", task: "Old" } }))).toBe("Renamed");
+    expect(helperTask(thread("x", "p", { title: "Renamed", helper: { of: "main", name: "reader", task: "Old", review: "none", in_review: false } }))).toBe("Renamed");
   });
 });
 

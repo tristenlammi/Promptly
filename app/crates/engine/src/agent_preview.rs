@@ -5,8 +5,8 @@
 //! let it open an address on this computer in the preview, read what the page holds, click,
 //! type, and read the page's console. Each request is passed to the window that has the
 //! thread's preview on screen (`preview.command`), which does it in the page the person is
-//! looking at and says what came of it (`preview.answer`). So the person sees everything the
-//! agent does there, and nothing happens when no window has the thread open.
+//! looking at and says what came of it (`preview.answer`). While the person has another thread
+//! on screen the window does it out of sight, and shows the page when they come to this one.
 //!
 //! The secret is for these tools alone: it opens nothing else of the engine, and the engine's
 //! own token is never given to an agent.
@@ -201,8 +201,9 @@ impl AgentPreview {
                     .to_owned(),
             ),
             _ => Err(
-                "The app's window did not answer. The preview only works while the app is open \
-                 with this thread on screen; ask the person to open the thread."
+                "The app's window did not answer. The preview is part of the app's window, which \
+                 has to be open; a page that is slow to load can also run out of time, so trying \
+                 once more is reasonable. The look tool takes pictures without the window."
                     .to_owned(),
             ),
         }
@@ -289,16 +290,16 @@ fn tools() -> Value {
     let none = json!({"type": "object", "properties": {}});
     let target = json!({"type": "string", "description": "The number of the thing, from the last preview_snapshot (\"12\"), or a CSS selector."});
     json!([
-        {"name": "preview_open", "description": "Open an address of the app you are building in the app's preview panel, where the person sees it too, and return what the page holds. Only addresses on this computer work: http://localhost:<port>/... or http://127.0.0.1:<port>/... . Start the dev server first.",
-         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
-        {"name": "preview_snapshot", "description": "Return what the page in the preview holds now: its address and title, its text, and the things that can be clicked or typed into, each with a number to use with preview_click and preview_type. There is no screenshot: read the text.",
+        {"name": "preview_open", "description": "Open an address of the app you are building in the app's preview panel, where the person sees it too, and return what the page holds. This is how you show the person the app: when they ask for a preview, or to see or try it, open it here instead of only writing the address. Only addresses on this computer work: http://localhost:<port>/... or http://127.0.0.1:<port>/... . Start the app first (the run tool of the project server does, and gives the address).",
+         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "size": {"type": "string", "enum": ["fit", "phone", "tablet", "desktop"], "description": "The screen to show it at. fit is the panel as wide as the person has it. Leave out to keep what is chosen."}}, "required": ["url"]}},
+        {"name": "preview_snapshot", "description": "Return what the page in the preview holds now: its address and title, its text, and the things that can be clicked or typed into, each with a number to use with preview_click and preview_type. To see how it looks, use preview_screenshot.",
          "inputSchema": none},
         {"name": "preview_click", "description": "Click something on the page in the preview, then return what the page holds.",
          "inputSchema": {"type": "object", "properties": {"target": target}, "required": ["target"]}},
         {"name": "preview_type", "description": "Type into a field on the page in the preview, replacing what it holds. With submit, the field's form is then sent as Enter would.",
          "inputSchema": {"type": "object", "properties": {"target": target, "text": {"type": "string"}, "submit": {"type": "boolean"}}, "required": ["target", "text"]}},
-        {"name": "preview_screenshot", "description": "Return a picture of the part of the page that is on screen in the preview now, to check how it looks: layout, spacing, colours. It is drawn from the page's own elements and styles, so it is close to what the person sees but not exact: pictures and fonts from other sites, background pictures from files, videos and ::before/::after decorations are left out. To read what the page says, preview_snapshot is quicker and exact.",
-         "inputSchema": none},
+        {"name": "preview_screenshot", "description": "Return a picture of the part of the page that is on screen in the preview now, or with target of one thing on it close up, to check how it looks: layout, spacing, colours. It shows the page as it stands, with what was typed and who is signed in. While the preview is out of the person's sight it is drawn from the page's elements and styles instead, which is close but not exact. To see other sizes and themes, use the look tool of the project server. To read what the page says, preview_snapshot is quicker and exact.",
+         "inputSchema": {"type": "object", "properties": {"target": {"type": "string", "description": "Only this one thing: its number from the last preview_snapshot, or a CSS selector. Leave out for all that is on screen."}}}},
         {"name": "preview_console", "description": "Return what the page in the preview wrote to its console since it loaded, and its errors.",
          "inputSchema": none},
     ])
@@ -324,8 +325,8 @@ fn browser_tools() -> Value {
          "inputSchema": {"type": "object", "properties": {"target": target, "text": {"type": "string"}, "submit": {"type": "boolean"}}, "required": ["target", "text"]}},
         {"name": "browser_back", "description": "Go back one page in the browser, then return what the page holds.",
          "inputSchema": none},
-        {"name": "browser_screenshot", "description": "Return a picture of the page as it is on screen in the browser now, to see how it looks. To read what it says, browser_snapshot is quicker and exact.",
-         "inputSchema": none},
+        {"name": "browser_screenshot", "description": "Return a picture of the page as it is on screen in the browser now, or with target of one thing on it close up, to see how it looks. To read what it says, browser_snapshot is quicker and exact.",
+         "inputSchema": {"type": "object", "properties": {"target": {"type": "string", "description": "Only this one thing: its number from the last browser_snapshot, or a CSS selector."}}}},
     ])
 }
 
@@ -348,7 +349,20 @@ fn command_of(name: &str, args: &Value) -> Result<PreviewCommand, String> {
         }
     };
     match name {
-        "preview_open" => Ok(PreviewCommand::Open { url: text("url")? }),
+        "preview_open" => Ok(PreviewCommand::Open {
+            url: text("url")?,
+            size: match text("size") {
+                Ok(size) if matches!(size.as_str(), "fit" | "phone" | "tablet" | "desktop") => {
+                    Some(size)
+                }
+                Ok(size) => {
+                    return Err(format!(
+                        "There is no size \"{size}\": use fit, phone, tablet or desktop."
+                    ))
+                }
+                Err(_) => None,
+            },
+        }),
         "preview_snapshot" => Ok(PreviewCommand::Snapshot),
         "preview_click" => Ok(PreviewCommand::Click {
             target: text("target")?,
@@ -363,7 +377,9 @@ fn command_of(name: &str, args: &Value) -> Result<PreviewCommand, String> {
             submit: args.get("submit").and_then(Value::as_bool).unwrap_or(false),
         }),
         "preview_console" => Ok(PreviewCommand::Console),
-        "preview_screenshot" => Ok(PreviewCommand::Screenshot),
+        "preview_screenshot" => Ok(PreviewCommand::Screenshot {
+            target: text("target").ok(),
+        }),
         other => Err(format!("There is no tool called {other}.")),
     }
 }
@@ -601,9 +617,25 @@ mod tests {
         assert_eq!(
             command_of("preview_open", &json!({"url": "http://localhost:5173/"})),
             Ok(PreviewCommand::Open {
-                url: "http://localhost:5173/".into()
+                url: "http://localhost:5173/".into(),
+                size: None,
             })
         );
+        assert_eq!(
+            command_of(
+                "preview_open",
+                &json!({"url": "http://localhost:5173/", "size": "phone"})
+            ),
+            Ok(PreviewCommand::Open {
+                url: "http://localhost:5173/".into(),
+                size: Some("phone".into()),
+            })
+        );
+        assert!(command_of(
+            "preview_open",
+            &json!({"url": "http://localhost:5173/", "size": "watch"})
+        )
+        .is_err());
         assert_eq!(
             command_of("preview_click", &json!({"target": 12})),
             Ok(PreviewCommand::Click {
@@ -626,7 +658,13 @@ mod tests {
         assert_eq!(tools().as_array().unwrap().len(), 6);
         assert_eq!(
             command_of("preview_screenshot", &json!({})),
-            Ok(PreviewCommand::Screenshot)
+            Ok(PreviewCommand::Screenshot { target: None })
+        );
+        assert_eq!(
+            command_of("preview_screenshot", &json!({"target": 4})),
+            Ok(PreviewCommand::Screenshot {
+                target: Some("4".into())
+            })
         );
         assert_eq!(
             picture_of("data:image/jpeg;base64,AAAA"),
@@ -642,7 +680,8 @@ mod tests {
         assert_eq!(
             browser_command_of("browser_open", &json!({"url": "https://example.com/"})),
             Ok(PreviewCommand::Open {
-                url: "https://example.com/".into()
+                url: "https://example.com/".into(),
+                size: None,
             })
         );
         assert_eq!(

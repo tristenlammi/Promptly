@@ -12,10 +12,13 @@ import { findHits, keysToOpen } from "./find/search";
 import { openFind, setFindIndex, useFind } from "./find/store";
 import { ExploreGroup } from "./items/Explore";
 import { ItemRow } from "./items/ItemRow";
-import { fileKey, setExpanded } from "./model/collapse";
+import { fileKey, setExpanded, useOpenOf } from "./model/collapse";
 import { BOTTOM_SLACK, distanceFromBottom, follow, initialFollow, isAtBottom, unseenCount, UP_KEYS } from "./model/follow";
 import { buildRows, estimateRowSize, exploreKey, reuseRows, type Row } from "./model/rows";
+import { foldRows, visibleRows } from "./model/work";
+import { useReveal } from "./reveal";
 import { TurnFooter } from "./turn/TurnFooter";
+import { WorkLine } from "./turn/WorkLine";
 import { turnCollapseKeys } from "./turn/keys";
 
 export const TIMELINE_ACTIONS = {
@@ -38,18 +41,33 @@ const observeRectOrWindow: typeof observeElementRect = (instance, cb) =>
     cb(rect.height > 0 ? rect : { width: rect.width || window.innerWidth, height: window.innerHeight }),
   );
 
-/** The rows of a thread, rebuilt only when items or turns are added. */
+/** The permission requests nobody has answered, and the turns still going, as one string each. */
+function useLive(threadId: string, itemIds: readonly string[], turnIds: readonly string[]) {
+  const kinds = useThreadDetailStore.getState().details[threadId]?.data?.items;
+  const approvals = useMemo(() => itemIds.filter((id) => kinds?.[id]?.kind.type === "approval"), [itemIds, kinds]);
+  const waiting = useThreadDetailStore((s) => approvals.filter((id) => s.details[threadId]?.data?.items[id]?.status === "in_progress").join("\n"));
+  const running = useThreadDetailStore((s) => turnIds.filter((id) => s.details[threadId]?.data?.turns[id]?.status === "running").join("\n"));
+  return { waiting, running };
+}
+
+/** The rows of a thread, folded steps included, rebuilt only when items or turns are added or a turn or request ends. */
 export function useRows(threadId: string): Row[] {
   const rootIds = useRootItemIds(threadId);
   const itemIds = useItemIds(threadId);
   const turnIds = useTurnIds(threadId);
+  const { waiting, running } = useLive(threadId, itemIds, turnIds);
   const prev = useRef<Row[]>([]);
   return useMemo(() => {
     const items = useThreadDetailStore.getState().details[threadId]?.data?.items ?? {};
-    const next = reuseRows(prev.current, buildRows({ rootIds, itemIds, items, turnIds }));
+    const folded = foldRows(buildRows({ rootIds, itemIds, items, turnIds }), {
+      kindOf: (id) => items[id]?.kind,
+      running: new Set(running.split("\n")),
+      waiting: new Set(waiting.split("\n")),
+    });
+    const next = reuseRows(prev.current, folded);
     prev.current = next;
     return next;
-  }, [threadId, rootIds, itemIds, turnIds]);
+  }, [threadId, rootIds, itemIds, turnIds, waiting, running]);
 }
 
 function kindOf(threadId: string, row: Row | undefined): string | undefined {
@@ -58,7 +76,10 @@ function kindOf(threadId: string, row: Row | undefined): string | undefined {
 }
 
 /** The virtualised list of a thread's rows, following the end while the person is there. */
-export function TimelineList({ threadId, rows, side = false }: { threadId: string; rows: Row[]; side?: boolean }) {
+export function TimelineList({ threadId, rows: allRows, side = false }: { threadId: string; rows: Row[]; side?: boolean }) {
+  // What is behind a closed work line is not drawn; find still looks through all of it.
+  const openWork = useOpenOf(useMemo(() => allRows.flatMap((r) => (r.type === "work" ? [r.key] : [])), [allRows]));
+  const rows = useMemo(() => visibleRows(allRows, (k) => openWork.has(k)), [allRows, openWork]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const rootCount = useRootItemIds(threadId).length;
   const [followState, dispatch] = useReducer(follow, rootCount, initialFollow);
@@ -164,8 +185,8 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
   const hits = useMemo(() => {
     if (!find.open || !find.query.trim()) return [];
     const items = useThreadDetailStore.getState().details[threadId]?.data?.items ?? {};
-    return findHits({ rows, itemIds: allItemIds, items, query: find.query });
-  }, [find.open, find.query, rows, allItemIds, threadId]);
+    return findHits({ rows: allRows, itemIds: allItemIds, items, query: find.query });
+  }, [find.open, find.query, allRows, allItemIds, threadId]);
   const hitIndex = hits.length ? Math.min(find.index, hits.length - 1) : 0;
   const currentHit = hits[hitIndex] ?? null;
   const currentKey = currentHit?.rowKey ?? null;
@@ -197,12 +218,41 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
     const hit = hitsRef.current.find((h) => h.rowKey === currentKey);
     if (!hit) return;
     const items = useThreadDetailStore.getState().details[threadId]?.data?.items ?? {};
-    setExpanded(keysToOpen(hit, find.query, rows, items, { explore: exploreKey, file: fileKey }), true);
+    setExpanded(keysToOpen(hit, find.query, allRows, items, { explore: exploreKey, file: fileKey }), true);
     dispatch({ type: "person-up", itemCount: countRef.current });
-    virtualizer.scrollToIndex(hit.rowIndex, { align: "center" });
-    // `rows` and `virtualizer` change as the thread grows; only a new hit or new words move the view.
+    // `allRows` changes as the thread grows; only a new hit or new words open anything.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentKey, find.index, find.query, threadId]);
+  // Scrolled to once it is drawn: a hit behind a work line is only there after that has opened.
+  const hitRow = currentKey ? rows.findIndex((r) => r.key === currentKey) : -1;
+  const hitDrawn = hitRow >= 0;
+  useEffect(() => {
+    if (hitDrawn) virtualizer.scrollToIndex(hitRow, { align: "center" });
+    // The row's place and `virtualizer` change as the thread grows; that must not move the view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentKey, find.index, find.query, threadId, hitDrawn]);
+
+  // An item somebody asked to see from outside (the bar above the message box): brought into
+  // view and given the keyboard once it is drawn.
+  const revealed = useReveal((s) => (s.threadId === threadId ? s : null));
+  const revealN = useRef(useReveal.getState().n);
+  useEffect(() => {
+    if (!revealed || revealed.n === revealN.current) return;
+    revealN.current = revealed.n;
+    const at = rows.findIndex((r) => r.type === "item" && r.itemId === revealed.itemId);
+    if (at < 0) return;
+    dispatch({ type: "person-up", itemCount: countRef.current });
+    virtualizer.scrollToIndex(at, { align: "center" });
+    let tries = 0;
+    let frame = requestAnimationFrame(function focus() {
+      const card = scrollRef.current?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(revealed.itemId)}"] [tabindex="-1"]`);
+      if (card) card.focus({ preventScroll: true });
+      else if (++tries < 30) frame = requestAnimationFrame(focus);
+    });
+    return () => cancelAnimationFrame(frame);
+    // Only another ask moves the view; the rows change as the thread grows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealed]);
 
   // Marking the words where they are drawn, again whenever what is drawn changes (a scroll, a
   // row opening, text streaming in).
@@ -231,6 +281,27 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
       clearHighlights();
     };
   }, [finding, find.query, hitKeys, currentKey]);
+
+  // Opening or closing a work line leaves the line where it is: the steps appear under it,
+  // and the end is not chased while the person reads them.
+  const holdLine = useCallback((line: HTMLElement) => {
+    const el = scrollRef.current;
+    const key = line.closest<HTMLElement>("[data-row-key]")?.dataset.rowKey;
+    if (!el || !key) return;
+    const top = line.getBoundingClientRect().top;
+    if (line.getAttribute("aria-expanded") === "false") dispatch({ type: "person-up", itemCount: countRef.current });
+    let frames = 0;
+    const gesture = gestureUntil.current;
+    const hold = () => {
+      const row = [...el.querySelectorAll<HTMLElement>("[data-row-key]")].find((r) => r.dataset.rowKey === key);
+      const at = row?.querySelector("button")?.getBoundingClientRect().top;
+      if (at !== undefined && Math.abs(at - top) > 0.5) el.scrollTop += at - top;
+      if (++frames < 12 && gestureUntil.current === gesture) requestAnimationFrame(hold);
+      // All of it fits after all: there is no end to jump to.
+      else if (isAtBottom(el)) dispatch({ type: "scroll", atBottom: true, byPerson: false, itemCount: countRef.current });
+    };
+    requestAnimationFrame(hold);
+  }, []);
 
   const setAll = useCallback(
     (value: boolean) => {
@@ -322,7 +393,7 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
                 style={{ transform: `translateY(${v.start}px)` }}
               >
                 <div className={cn(finding && row.key === currentKey && "pp-find-row")}>
-                  <RowView threadId={threadId} row={row} top={row.key === topKey} />
+                  <RowView threadId={threadId} row={row} top={row.key === topKey} onToggleWork={holdLine} />
                 </div>
               </div>
             );
@@ -349,8 +420,20 @@ export function TimelineList({ threadId, rows, side = false }: { threadId: strin
 }
 
 /** One row: an item, an explore group or a turn's footer. Renders only when its row changes. */
-const RowView = memo(function RowView({ threadId, row, top }: { threadId: string; row: Row; top: boolean }) {
+const RowView = memo(function RowView({ threadId, row, top, onToggleWork }: { threadId: string; row: Row; top: boolean; onToggleWork: (line: HTMLElement) => void }) {
+  // Behind a work line: set in, along a rule that runs from step to step.
+  if (row.fold) return <div className="ml-3.5 border-l border-border-subtle pl-1.5">{drawRow(threadId, row, top, onToggleWork)}</div>;
+  return drawRow(threadId, row, top, onToggleWork);
+});
+
+function drawRow(threadId: string, row: Row, top: boolean, onToggleWork: (line: HTMLElement) => void) {
   switch (row.type) {
+    case "work":
+      return (
+        <div className={cn("py-px", row.first && !top && "pt-7")}>
+          <WorkLine threadId={threadId} row={row} onToggle={onToggleWork} />
+        </div>
+      );
     case "item":
       return (
         <div className={cn(row.first && !top && "pt-7")}>
@@ -366,4 +449,4 @@ const RowView = memo(function RowView({ threadId, row, top }: { threadId: string
     case "footer":
       return <TurnFooter threadId={threadId} row={row} />;
   }
-});
+}

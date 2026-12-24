@@ -14,4 +14,10 @@ helpers_at_once: number, model_choice: ModelChoice,
  * No new work goes to an agent whose subscription is used this far (percent, 1 to
  * 100). 100: never held back.
  */
-slow_at_percent: number, };
+slow_at_percent: number, 
+/**
+ * The most of a subscription's week one plan may use (percentage points, 1 to 100)
+ * before no more of it is handed out until the person says so. `None`: no such limit.
+ * It is no part of a preset.
+ */
+plan_limit_percent?: number | null, };

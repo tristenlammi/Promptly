@@ -22,6 +22,8 @@ import type { CheckpointsListParams } from "./generated/CheckpointsListParams";
 import type { CheckpointsListResult } from "./generated/CheckpointsListResult";
 import type { CheckpointsRestoreParams } from "./generated/CheckpointsRestoreParams";
 import type { CheckpointsRestoreResult } from "./generated/CheckpointsRestoreResult";
+import type { CommitsSinceParams } from "./generated/CommitsSinceParams";
+import type { CommitsSinceResult } from "./generated/CommitsSinceResult";
 import type { DiffResult } from "./generated/DiffResult";
 import type { Empty } from "./generated/Empty";
 import type { FilePathParams } from "./generated/FilePathParams";
@@ -91,9 +93,13 @@ import type { ProjectIcon } from "./generated/ProjectIcon";
 import type { ProjectRef } from "./generated/ProjectRef";
 import type { ProjectsAddParams } from "./generated/ProjectsAddParams";
 import type { ProjectsListResult } from "./generated/ProjectsListResult";
+import type { ProjectsPlansParams } from "./generated/ProjectsPlansParams";
 import type { ProjectsRemoveResult } from "./generated/ProjectsRemoveResult";
 import type { ProjectsUpdateParams } from "./generated/ProjectsUpdateParams";
+import type { ProjectsUsageParams } from "./generated/ProjectsUsageParams";
+import type { ProjectsUsageResult } from "./generated/ProjectsUsageResult";
 import type { ProvidersListResult } from "./generated/ProvidersListResult";
+import type { ProvidersUpdateParams } from "./generated/ProvidersUpdateParams";
 import type { ProvidersUsageResult } from "./generated/ProvidersUsageResult";
 import type { RateLimits } from "./generated/RateLimits";
 import type { RunningListResult } from "./generated/RunningListResult";
@@ -159,11 +165,14 @@ export interface Methods {
   "providers.usage": { params: Empty; result: ProvidersUsageResult };
   "providers.list": { params: Empty; result: ProvidersListResult };
   "providers.refresh": { params: Empty; result: ProvidersListResult };
+  "providers.update": { params: ProvidersUpdateParams; result: ProvidersListResult };
+  "projects.usage": { params: ProjectsUsageParams; result: ProjectsUsageResult };
   "projects.list": { params: Empty; result: ProjectsListResult };
   "projects.add": { params: ProjectsAddParams; result: Project };
   "projects.update": { params: ProjectsUpdateParams; result: Project };
   "projects.remove": { params: ProjectRef; result: ProjectsRemoveResult };
   "projects.main": { params: ProjectRef; result: Thread };
+  "projects.plans": { params: ProjectsPlansParams; result: Project };
   "projects.icon": { params: ProjectRef; result: ProjectIcon };
   "threads.list": { params: ThreadsListParams; result: ThreadsListResult };
   "threads.create": { params: ThreadsCreateParams; result: Thread };
@@ -186,6 +195,7 @@ export interface Methods {
   "checkpoints.list": { params: CheckpointsListParams; result: CheckpointsListResult };
   "checkpoints.diff": { params: CheckpointsDiffParams; result: DiffResult };
   "checkpoints.restore": { params: CheckpointsRestoreParams; result: CheckpointsRestoreResult };
+  "checkpoints.commits_since": { params: CommitsSinceParams; result: CommitsSinceResult };
   "git.status": { params: GitRef; result: GitStatus };
   "git.diff": { params: GitDiffParams; result: DiffResult };
   "git.branches": { params: GitRef; result: GitBranchesResult };
@@ -295,11 +305,14 @@ export const METHOD_NAMES = [
   "providers.usage",
   "providers.list",
   "providers.refresh",
+  "providers.update",
+  "projects.usage",
   "projects.list",
   "projects.add",
   "projects.update",
   "projects.remove",
   "projects.main",
+  "projects.plans",
   "projects.icon",
   "threads.list",
   "threads.create",
@@ -322,6 +335,7 @@ export const METHOD_NAMES = [
   "checkpoints.list",
   "checkpoints.diff",
   "checkpoints.restore",
+  "checkpoints.commits_since",
   "git.status",
   "git.diff",
   "git.branches",

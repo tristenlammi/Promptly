@@ -98,7 +98,8 @@ async fn a_copy_two_helpers_worked_in_goes_once_and_both_are_moved() {
     } else {
         until(&c, "the review done", done(2)).await;
     }
-    c.turn(&thread, "hello").await;
+    // The news of the review may be its turn just now: this one then waits for it.
+    c.send(&thread, "hello").await;
     until(&c, "both moved out", |threads| {
         runs(threads)
             .iter()

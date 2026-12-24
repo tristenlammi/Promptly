@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "shell_browser_drive",
     "shell_browser_state",
     "shell_browser_show",
+    "shell_capture",
     "shell_report",
     "shell_web",
     "shell_update_state",

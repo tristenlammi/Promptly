@@ -20,6 +20,7 @@ import {
   useRunningTurn,
   useThread,
   useUiSetting,
+  useThreadSummary,
 } from "@/stores";
 import { COMPOSER_ACTIONS, COMPOSER_SETTINGS } from "./actions";
 import { attachFile } from "./attachments";
@@ -30,7 +31,7 @@ import { addMention, clearDraft, getDraft, setDraft, setDraftText, useComposerSt
 import { MessageInput } from "./MessageInput";
 import { relativeInside } from "@/lib/paths";
 import { buildParts, mentionToken } from "./parts";
-import { AccessPicker, EffortPicker, ModelPicker, ModePicker, type ModelChoice } from "./Pickers";
+import { AccessPicker, EffortPicker, ModelPicker, ModePicker, PlansPicker, type ModelChoice } from "./Pickers";
 import { QueueChips } from "./QueueChips";
 import { StatusLine } from "./StatusLine";
 import { currentModel, providerProblem, updateThread } from "./threadSettings";
@@ -69,6 +70,8 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
   const before = beside?.before;
   const thread = useThread(threadId);
   const browsing = isBrowserChat(thread);
+  // A helper's access is that of the thread it works for: it is shown, and changed, as that.
+  const lead = useThreadSummary(thread?.helper?.of);
   const team = useTeam(thread);
   const provider = useProvider(thread?.provider_id);
   const providersReady = useProvidersStore((s) => s.status === "ready");
@@ -396,7 +399,8 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
                 <ModelPicker thread={thread} provider={provider} choice={beside?.models} keep={!!beside} />
                 <EffortPicker thread={thread} provider={provider} />
                 {side ? null : <ModePicker thread={thread} provider={provider} />}
-                {side ? null : <AccessPicker thread={thread} provider={provider} />}
+                {side ? null : <PlansPicker thread={thread} />}
+                {side ? null : <AccessPicker thread={lead ?? thread} provider={provider} />}
               </>
             ) : null}
           </div>

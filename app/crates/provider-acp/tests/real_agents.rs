@@ -52,6 +52,7 @@ async fn try_agent(id: &str) {
                 hooks: Vec::new(),
                 mcp_config: None,
                 talk_only: None,
+                helper: None,
             },
             tx,
         )

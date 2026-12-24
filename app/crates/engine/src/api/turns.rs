@@ -156,6 +156,10 @@ async fn approve(engine: &Arc<Engine>, p: TurnsApproveParams) -> Result<Empty, A
 
 async fn answer(engine: &Arc<Engine>, p: TurnsAnswerParams) -> Result<Empty, ApiError> {
     engine.thread(&p.thread_id).await?;
+    if p.request_id.starts_with(pp_protocol::timeline::ASKED) {
+        crate::asks::answer(engine, &p.thread_id, &p.request_id, p.answers).await?;
+        return Ok(Empty {});
+    }
     let tx = engine
         .existing_actor(&p.thread_id)
         .ok_or_else(nothing_open)?;

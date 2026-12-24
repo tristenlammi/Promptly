@@ -35,7 +35,7 @@
 //! | `withdraw` | Asks for approval of a command and takes the request back a moment later (`RequestWithdrawn`). |
 //! | `slow` | About 30 seconds: a command streaming output for ~10 s, then a long answer streamed for ~20 s. With [`FakeProvider::instant`] it does not wait in steps: it starts the command and then waits, up to 30 s, to be interrupted. For interrupt tests. |
 //! | `long` | A very long answer (about 170 KB of markdown) for scroll performance. |
-//! | `limits` | Also sends `AgentEvent::RateLimits` (a 5-hour window and a weekly one). |
+//! | `limits` | Also sends `AgentEvent::RateLimits` (a 5-hour window and a weekly one). `week-25` makes the weekly one stand at 25%. |
 //! | `error` | The turn fails: a short message, then `TurnCompleted` with `Failed`. The session stays usable. |
 //! | `crash` | The session dies mid-turn: a message cut short, `TurnCompleted` with `Failed`, then `Closed` with an error. Later turns are refused. |
 //!
@@ -238,6 +238,7 @@ impl Provider for FakeProvider {
             install_hint: None,
             sign_in_hint: None,
             problem: None,
+            update: None,
         }
     }
 

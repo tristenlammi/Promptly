@@ -30,6 +30,8 @@ const PASSES: &[&str] = &[
     "providers.usage",
     "projects.list",
     "projects.main",
+    "projects.plans",
+    "projects.usage",
     "threads.list",
     "threads.create",
     "threads.get",
@@ -51,6 +53,7 @@ const PASSES: &[&str] = &[
     "checkpoints.list",
     "checkpoints.diff",
     "checkpoints.restore",
+    "checkpoints.commits_since",
     "git.status",
     "git.diff",
     "git.branches",
@@ -240,7 +243,7 @@ impl Away {
                             continue;
                         };
                         let mut set = lock(&waiting);
-                        if thread.status != ThreadStatus::NeedsYou {
+                        if thread.status != ThreadStatus::NeedsYou && thread.waits_for.is_none() {
                             set.remove(&thread.id);
                         } else if set.insert(thread.id.clone()) {
                             let waiting = waiting.clone();
@@ -321,7 +324,11 @@ async fn news_of(
     if kind != NewsKind::NeedsYou {
         // A helper's end is its coordinator's business, and a coordinator whose helpers are
         // still at work has not finished.
-        if parent.is_some() || matches!(thread.status, ThreadStatus::Running) {
+        // One that ended with something open for the person was told of as that.
+        if parent.is_some()
+            || matches!(thread.status, ThreadStatus::Running)
+            || (kind == NewsKind::Finished && thread.waits_for.is_some())
+        {
             return Ok(None);
         }
         let helpers = engine.store.helper_threads(thread_id).await?;
@@ -380,6 +387,8 @@ mod tests {
         "memory.write",
         "preview.answer",
         "preview.open",
+        // Programs are installed and updated at the computer.
+        "providers.update",
         "projects.add",
         "projects.remove",
         "projects.update",

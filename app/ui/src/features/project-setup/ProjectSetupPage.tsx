@@ -5,21 +5,25 @@ import { Button, Checkbox, ErrorState, Field, IconButton, Input, SegmentedContro
 import { DEFAULT_ISSUES, DIGEST_HOURS, FIXES_A_DAY, MODE_SEGMENTS, modeExplanation } from "@/features/issues";
 import { MapCard } from "@/features/map/MapCard";
 import { Connectors, Playbooks, Preferences, Shelf, Skills } from "@/features/brief/BriefCards";
+import { PLANS_INFO, PLANS_ORDER } from "@/features/team/plans";
 import { mergeTeam } from "@/features/team/team";
 import { UsageMeters } from "@/features/usage";
 import { cn } from "@/lib/cn";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { plural, tildePath } from "@/lib/format";
-import type { Effort, Helper, IssuesSetup, NotifyLevel, Project, ProviderInfo, Settings, UsagePolicy, UsagePreset } from "@/protocol";
+import type { AgentChoice, AppKind, Effort, Helper, HelperLoads, IssuesSetup, NotifyLevel, PlansMode, Project, ProviderInfo, Settings, UsagePolicy, UsagePreset } from "@/protocol";
 import { loadProjects } from "@/stores/projects";
 import { refreshProviders, upsertThread, useAppInfo, useProject, useProjects, useProviders, useProvidersStore, useSettings } from "@/stores";
 import {
   buildRows,
+  APP_KINDS,
   DEFAULT_DESCRIPTION,
   effortLabel,
   HELPERS_AT_ONCE,
   MODEL_CHOICES,
+  PLAN_LIMIT,
+  planLimitText,
   SLOW_AT,
   slowAtText,
   suggestTeam,
@@ -31,8 +35,12 @@ import {
 
 const DEFAULT = "__default__";
 const OFF = "__off__";
+/** "What it is": the orchestrator finds out. */
+const WORK_IT_OUT = "__auto__";
 /** "Fixed by": whoever is first on the team. */
 const FIRST_HELPER = "__first__";
+/** "Everyday work is read by": the app picks. */
+const AUTOMATIC = "__auto__";
 const NO_TEAM: Helper[] = [];
 
 /** Of an agent's models that are not on the team, how many are listed before "Show N more models". */
@@ -127,6 +135,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
   );
   const [model, setModel] = useState(project.default_model ?? DEFAULT);
   const [effort, setEffort] = useState<string>(setup.orchestrator_effort ?? DEFAULT);
+  const [plans, setPlans] = useState<PlansMode>(setup.plans);
   const [memoryProvider, setMemoryProvider] = useState(setup.memory?.provider_id ?? OFF);
   const [memoryModel, setMemoryModel] = useState(setup.memory?.model ?? DEFAULT);
   // A project that has not been set up yet: the page asks for as little as it can.
@@ -155,6 +164,9 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
   const [usage, setUsage] = useState<UsagePolicy>(setup.usage);
   const [check, setCheck] = useState(setup.check_command ?? "");
   const [run, setRun] = useState(setup.run_command ?? "");
+  const [appKind, setAppKind] = useState<AppKind | null>(setup.app_kind ?? null);
+  const [loads, setLoads] = useState<HelperLoads>(setup.helper_loads);
+  const [reviewer, setReviewer] = useState<AgentChoice | null>(setup.reviewer ?? null);
   const [notify, setNotify] = useState<NotifyLevel>(setup.notify ?? "all");
   const [issues, setIssues] = useState<IssuesSetup>(() => setup.issues ?? DEFAULT_ISSUES);
   const setIssue = (patch: Partial<IssuesSetup>) => setIssues((i) => ({ ...i, ...patch }));
@@ -203,6 +215,13 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
     ...(issues.fixer && !fixers.includes(issues.fixer) ? [{ value: issues.fixer, label: `${issues.fixer} (not on the team)` }] : []),
   ];
 
+  // Who can read everyday work: every model of every agent that is here.
+  const readerKey = (r: AgentChoice) => `${r.provider_id}:${r.model ?? DEFAULT}`;
+  const readers: { choice: AgentChoice; label: string }[] = installed.flatMap((p) =>
+    [{ id: null as string | null, name: "Its default model" }, ...namedModels(p)].map((m) => ({ choice: { provider_id: p.id, model: m.id }, label: `${p.name} · ${m.name}` })),
+  );
+  if (reviewer && !readers.some((r) => readerKey(r.choice) === readerKey(reviewer))) readers.push({ choice: reviewer, label: `${reviewer.model ?? reviewer.provider_id} (not available)` });
+
   const agentOptions: SelectOption[] = installed.map((p) =>
     p.capabilities.team_lead ? { value: p.id, label: p.name } : { value: p.id, label: p.name, description: "Can't lead a team yet", disabled: true },
   );
@@ -250,8 +269,12 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
           memory: memoryAgent ? { provider_id: memoryAgent.id, model: memoryModelValue === DEFAULT ? null : memoryModelValue } : null,
           usage,
           check_command: check.trim() || null,
-          run_command: run.trim() || null,
+          app_kind: appKind,
+          run_command: appKind === "library" ? null : run.trim() || null,
+          helper_loads: loads,
+          reviewer,
           notify,
+          plans,
           done: true,
           issues: {
             ...issues,
@@ -300,17 +323,40 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
     </Card>
   );
 
-  // Shown at once when the app filled it in: the person sees what may be run.
-  const foundRun = fresh && !!setup.run_command;
+  const kindInfo = APP_KINDS.find((k) => k.value === appKind) ?? { line: "It reads the project, or asks you when there is nothing to read yet.", example: "npm run dev -- --port {port}" };
+  const found = fresh && !!setup.run_command && run === setup.run_command;
   const runCard = (
-    <Card title="How to run this app" aside="Optional">
-      <Field
-        label="Start command"
-        htmlFor="setup-run"
-        hint={foundRun ? "Found in the project's files. Agents may start the app with this, without asking you, to see their work. Each copy of the project gets a free port, written where {port} stands and into the PORT variable." : "How the app you are building is started, such as npm run dev -- --port {port}. Agents ask the app to start it when they want to see their work; each copy of the project gets a free port, written where {port} stands and into the PORT variable. Left empty, a folder with an index.html has its files served as they are."}
-      >
-        <Input id="setup-run" className={cn("font-mono", inset)} placeholder="npm run dev -- --port {port}" spellCheck={false} autoComplete="off" value={run} onChange={(e) => setRun(e.target.value)} />
+    <Card title="The app you are building" aside="Optional" hint="The orchestrator starts it for you to try. Each helper starts a copy of its own to test, which disturbs neither yours nor another helper's.">
+      <Field label="What it is" hint={kindInfo.line}>
+        <Select
+          aria-label="What it is"
+          className={inset}
+          value={appKind ?? WORK_IT_OUT}
+          onChange={(v) => setAppKind(v === WORK_IT_OUT ? null : (v as AppKind))}
+          options={[{ value: WORK_IT_OUT, label: "Let the orchestrator work it out" }, ...APP_KINDS.map((k) => ({ value: k.value, label: k.label }))]}
+        />
       </Field>
+      {appKind === "library" ? null : (
+        <Field
+          className="mt-2"
+          label="Start command"
+          htmlFor="setup-run"
+          hint={
+            <>
+              {found ? "Found in the project's files. " : run.trim() ? null : "Leave it empty if you don't know: the orchestrator works it out, tries it, and keeps it here. "}
+              Agents may run it without asking you.
+              {appKind === "cli" ? null : (
+                <>
+                  {" "}
+                  <code className="font-mono">{"{port}"}</code> stands for a free port and <code className="font-mono">{"{data}"}</code> for a data folder, different for each copy.
+                </>
+              )}
+            </>
+          }
+        >
+          <Input id="setup-run" className={cn("font-mono", inset)} placeholder={kindInfo.example} spellCheck={false} autoComplete="off" value={run} onChange={(e) => setRun(e.target.value)} />
+        </Field>
+      )}
     </Card>
   );
 
@@ -403,10 +449,15 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
             {orchestrator && !orchestrator.capabilities.team_lead ? (
               <p className="mt-2 text-sm text-warning-text">{orchestrator.name} can't lead a team yet. Choose another agent.</p>
             ) : null}
+            <Field label="Plans" hint={PLANS_INFO[plans].line} className="mt-2">
+              <SegmentedControl tone="accent" aria-label="Plans" value={plans} onChange={setPlans} segments={PLANS_ORDER.map((m) => ({ value: m, label: PLANS_INFO[m].label }))} />
+            </Field>
           </Card>
 
           {fresh ? null : memoryCard}
         </div>
+
+        {runCard}
 
         <Card title="Team" aside="Models the orchestrator may hand work to">
           <div className="overflow-x-auto">
@@ -525,7 +576,6 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
         {fresh ? (
           <>
             {checkCard}
-            {foundRun ? runCard : null}
             <button
               type="button"
               aria-expanded={more}
@@ -536,7 +586,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
               <span className="min-w-0">
                 <span className="block text-base text-fg">More settings</span>
                 <span className="block text-sm text-fg-muted">
-                  Limits, memory, how the app is run, reference files, skills, notifications and more. All of it works as it is, and you can change it at any time.
+                  Limits, memory, reference files, skills, notifications and more. All of it works as it is, and you can change it at any time.
                 </span>
               </span>
             </button>
@@ -561,7 +611,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
                   options={MODEL_CHOICES}
                 />
               </SettingRow>
-              <SettingRow label="Slow down when a subscription is" hint="Moves work to other models, then pauses and tells you" last>
+              <SettingRow label="Slow down when a subscription is" hint="Moves work to other models, then pauses and tells you">
                 <Stepper
                   label="Hold work back at, percent"
                   shown={{ label: "Hold work back at", text: slowAtText(usage.slow_at_percent) }}
@@ -571,11 +621,43 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
                   onChange={(n) => setUsage((u) => withChange(u, { slow_at_percent: n }))}
                 />
               </SettingRow>
+              <SettingRow label="Most one plan may use" hint="When a plan has used this much of a subscription's week it stops handing out work and asks you. Anything else you do with that subscription while the team works counts too." last>
+                <Stepper
+                  label="Most one plan may use, percent of a week"
+                  shown={{ label: "Most one plan may use", text: planLimitText(usage.plan_limit_percent ?? 0) }}
+                  value={usage.plan_limit_percent ?? 0}
+                  min={PLAN_LIMIT.min}
+                  max={PLAN_LIMIT.max}
+                  onChange={(n) => setUsage((u) => ({ ...u, plan_limit_percent: n || null }))}
+                />
+              </SettingRow>
+            </Card>
+
+            <Card title="Reviews" hint="Finished work is checked and read before it is merged, by how much is at stake. Security, sign-in, data and money are always read on the orchestrator's own model.">
+              <SettingRow label="Everyday work is read by" hint="Automatic picks Sonnet when the orchestrator runs on Claude, and otherwise the orchestrator's model thinking less" last>
+                <Select
+                  aria-label="Everyday work is read by"
+                  className={cn("w-56", inset)}
+                  value={reviewer ? readerKey(reviewer) : AUTOMATIC}
+                  onChange={(v) => setReviewer(readers.find((r) => readerKey(r.choice) === v)?.choice ?? null)}
+                  options={[{ value: AUTOMATIC, label: "Automatic" }, ...readers.map((r) => ({ value: readerKey(r.choice), label: r.label }))]}
+                />
+              </SettingRow>
+            </Card>
+
+            <Card title="What Claude helpers start with" hint="Each of these is read again with every step a helper takes, used or not, so helpers go without. Turn on what this project's work needs. The project's own connectors and skills, below, always work.">
+              <SettingRow label="Your plugins" hint="The ones you turned on for all your work in Claude Code">
+                <Switch aria-label="Helpers get your plugins" checked={loads.plugins} onChange={(plugins) => setLoads((l) => ({ ...l, plugins }))} />
+              </SettingRow>
+              <SettingRow label="Your account's connectors" hint="Gmail, Drive and others connected at claude.ai">
+                <Switch aria-label="Helpers get your account's connectors" checked={loads.connectors} onChange={(connectors) => setLoads((l) => ({ ...l, connectors }))} />
+              </SettingRow>
+              <SettingRow label="What each skill is for" hint="Off: helpers see the names of your skills only, and can still use them" last>
+                <Switch aria-label="Helpers see what each skill is for" checked={loads.skills} onChange={(skills) => setLoads((l) => ({ ...l, skills }))} />
+              </SettingRow>
             </Card>
 
             {fresh ? null : checkCard}
-
-            {foundRun ? null : runCard}
 
             <Card title="How you want things done" aside="Given to every helper with each task" hint="Lasting wishes about how the work is done. The orchestrator adds to these when you tell it something in the chat.">
               <Preferences projectId={project.id} />

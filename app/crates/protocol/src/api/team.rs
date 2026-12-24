@@ -60,6 +60,45 @@ pub struct ThreadHelper {
     #[serde(default)]
     #[ts(optional, type = "number | null")]
     pub merged_at: Option<i64>,
+    /// How its work is to be read when it finishes, as its leader said with the task.
+    #[serde(default)]
+    pub review: ReviewDepth,
+    /// On a reviewer's run: the run whose work it reads.
+    #[serde(default)]
+    #[ts(optional, type = "string | null")]
+    pub reviews: Option<String>,
+    /// It has finished, and the app is having its work checked and read before its leader
+    /// goes on.
+    #[serde(default)]
+    pub in_review: bool,
+    /// The step of a plan this is the work of.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub plan: Option<PlanRef>,
+}
+
+/// One step of one plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlanRef {
+    /// The timeline item that holds the plan.
+    pub item_id: String,
+    /// The step's number, counted from 1.
+    pub step: u32,
+}
+
+/// How closely a helper's work is read before it is merged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ReviewDepth {
+    /// Not by the app: its leader looks at it.
+    #[default]
+    None,
+    /// Everyday work: on a cheaper model.
+    Light,
+    /// Work that must not be wrong: on the leader's own model.
+    Full,
 }
 
 /// The helpers the app sends by itself: they only look, and are known by these names.
@@ -264,6 +303,8 @@ pub enum PlanAnswer {
         text: String,
     },
     Drop,
+    /// The plan stopped at the person's limit for one plan: let it use as much again.
+    GoOn,
 }
 
 /// The person's choice among the versions a coordinating agent had made.

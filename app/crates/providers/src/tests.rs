@@ -376,3 +376,94 @@ async fn absurd_results_are_cut() {
     assert_eq!(list[0].models.len(), 200);
     assert_eq!(list[0].models[0].name.chars().count(), 200);
 }
+
+/// A package list that says `newest` of whatever it is asked, and which addresses it was asked.
+async fn package_list(newest: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = vec![0; 4096];
+            let n = s.read(&mut buf).await.unwrap_or(0);
+            let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let path = head.split(' ').nth(1).unwrap_or("").to_owned();
+            seen.lock().unwrap().push(path);
+            let body = json!({"stable": newest, "latest": newest, "next": "99.0.0-beta.1"});
+            let body = body.to_string();
+            let _ = s
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await;
+        }
+    });
+    (url, asked)
+}
+
+/// A program that takes `update` and says so.
+fn updater(dir: &std::path::Path) -> String {
+    let (name, text) = if cfg!(windows) {
+        ("claude.cmd", "@echo off\r\necho asked to %~1\r\n")
+    } else {
+        ("claude", "#!/bin/sh\necho asked to $1\n")
+    };
+    let path = dir.join(name);
+    std::fs::write(&path, text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    path.display().to_string()
+}
+
+#[tokio::test]
+async fn an_agent_that_is_out_of_date_says_so_and_can_be_updated() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = updater(dir.path());
+    let claude = Scripted::new("claude", 0, true, AuthStatus::SignedIn);
+    claude.edit(|i| {
+        i.version = Some("2.1.332 (Claude Code)".into());
+        i.path = Some(program);
+    });
+    let codex = Scripted::new("codex", 0, false, AuthStatus::Unknown);
+    let stranger = Scripted::new("stranger", 0, true, AuthStatus::SignedIn);
+    let (url, asked) = package_list("2.1.356").await;
+    let r = Registry::asking(vec![claude.clone(), codex, stranger], &url);
+
+    r.probe_all().await;
+    let mut update = None;
+    for _ in 0..200 {
+        update = r.info("claude").and_then(|p| p.update);
+        if update.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let update = update.expect("the newer version was noticed");
+    assert_eq!(update.version, "2.1.356");
+    assert!(update.can_update);
+    // Only the one that is installed was asked about, and once: the answer holds for hours.
+    r.probe_all().await;
+    assert_eq!(
+        *asked.lock().unwrap(),
+        ["/-/package/@anthropic-ai%2fclaude-code/dist-tags"]
+    );
+    assert!(r.info("claude").unwrap().update.is_some());
+
+    // An update that changes nothing is not called one.
+    let why = r.update("claude").await.unwrap_err();
+    assert!(why.contains("asked to update"), "{why}");
+    claude.edit(|i| i.version = Some("2.1.356 (Claude Code)".into()));
+    let list = r.update("claude").await.unwrap();
+    let now = list.iter().find(|p| p.id == "claude").unwrap();
+    assert_eq!(now.update, None);
+    assert!(r.update("codex").await.is_err());
+}

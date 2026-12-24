@@ -5,8 +5,17 @@
  * engine through the tools it was given; the engine asks the window that has the thread's
  * preview on screen, which does it and says what came of it (`preview.answer`).
  */
-export type PreviewCommand = { "op": "open", url: string, } | { "op": "snapshot" } | { "op": "click", target: string, } | { "op": "type", target: string, text: string, 
+export type PreviewCommand = { "op": "open", url: string, 
+/**
+ * The screen to show it at: "fit" (the panel's own size), "phone", "tablet" or
+ * "desktop". Left as it is when not given.
+ */
+size: string | null, } | { "op": "snapshot" } | { "op": "click", target: string, } | { "op": "type", target: string, text: string, 
 /**
  * Then send its form, as Enter would.
  */
-submit: boolean, } | { "op": "console" } | { "op": "screenshot" } | { "op": "back" };
+submit: boolean, } | { "op": "console" } | { "op": "screenshot", 
+/**
+ * The number (from the last snapshot) or selector of the one thing to picture.
+ */
+target: string | null, } | { "op": "back" };

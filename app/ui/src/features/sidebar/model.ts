@@ -79,7 +79,7 @@ export function projectStanding(threads: readonly Thread[], mainId: string | nul
   const asking = live.filter((t) => t.status === "needs_you");
   const askedThrough = new Set(asking.map((t) => t.helper?.of));
   return {
-    waiting: asking.filter((t) => !askedThrough.has(t.id)),
+    waiting: asking.filter((t) => t.waits_for || !askedThrough.has(t.id)),
     running: live.filter((t) => t.status === "running").length,
     failed: live.find((t) => t.status === "failed" && (t.unread || t.id === mainId)) ?? null,
     unread: live.filter((t) => t.unread && t.status === "idle"),

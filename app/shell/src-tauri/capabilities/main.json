@@ -20,6 +20,7 @@
     "allow-shell-browser-drive",
     "allow-shell-browser-state",
     "allow-shell-browser-show",
+    "allow-shell-capture",
     "allow-shell-report",
     "allow-shell-web",
     "allow-shell-update-state",

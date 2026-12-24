@@ -1,21 +1,41 @@
 import { showRightTab } from "@/app/layout";
-import { parseHash } from "@/app/router";
+import { navigate, parseHash } from "@/app/router";
+import { toast } from "@/components/ui";
 import { call } from "@/lib/engine";
 import type { PreviewCommand, PreviewCommandEvent } from "@/protocol";
 import { getShell, type PpBrowser } from "@/lib/shell";
-import { usePreviewBus } from "./bus";
+import { useThreadsStore } from "@/stores/threads";
+import { keepBehind, usePreviewBus } from "./bus";
+import { isPreviewable } from "./url";
+
+/** Threads whose agent opened something while the person was elsewhere: shown when they come. */
+const toShow = new Set<string>();
+
+/** Whether a thread's agent opened something for the person to see, asked once. */
+export function takeToShow(threadId: string): boolean {
+  return toShow.delete(threadId);
+}
 
 /**
- * An agent asked for something in a thread's preview (it was given tools for that). If this
- * window has the thread on screen, the preview panel is shown and does it, in the page the
- * person is looking at; the panel answers. A window that has another thread on screen says
- * nothing: another window may have the right one, and the engine tells the agent when none did.
+ * An agent asked for something in a thread's preview (it was given tools for that). With the
+ * thread on screen, the preview panel is shown and does it, in the page the person is looking
+ * at. With another one on screen it is done out of sight (`BehindPreviews`), so the agent is
+ * never held up by where the person is; what it opened is shown when they come to the thread.
  */
 export function onPreviewCommand(e: PreviewCommandEvent): void {
   if (e.browser) return void onBrowserCommand(e);
   const route = parseHash(window.location.hash);
-  if (route.name !== "thread" || route.threadId !== e.thread_id) return;
-  showRightTab("preview", { toggle: false });
+  if (route.name === "thread" && route.threadId === e.thread_id) showRightTab("preview", { toggle: false });
+  else {
+    keepBehind(e.thread_id);
+    if (e.command.op === "open" && isPreviewable(e.command.url) && !toShow.has(e.thread_id)) {
+      toShow.add(e.thread_id);
+      const title = useThreadsStore.getState().byId[e.thread_id]?.title;
+      toast(title ? `“${title}” opened a preview` : "A preview was opened", {
+        action: { label: "Show", onClick: () => navigate({ name: "thread", threadId: e.thread_id }) },
+      });
+    }
+  }
   usePreviewBus.setState((s) => ({ agent: [...s.agent, e].slice(-20) }));
 }
 
@@ -43,6 +63,8 @@ function browse(browser: PpBrowser, c: PreviewCommand): Promise<string> {
       return browser.drive("click", { target: c.target });
     case "type":
       return browser.drive("type", { target: c.target, text: c.text, submit: c.submit });
+    case "screenshot":
+      return browser.drive("screenshot", c.target ? { target: c.target } : {});
     case "console":
       return Promise.reject("The browser has no console tool.");
     default:
@@ -69,7 +91,7 @@ export function describeCommand(c: PreviewCommand): string {
     case "console":
       return "read the console";
     case "screenshot":
-      return "took a picture of the page";
+      return c.target ? "took a picture of part of the page" : "took a picture of the page";
     case "back":
       return "went back";
   }

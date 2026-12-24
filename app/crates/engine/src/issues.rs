@@ -640,8 +640,14 @@ async fn advance(
                 // The person read it and said to fix it anyway.
                 return start_fix(engine, &means, issue, "See the report.").await;
             }
-            match crate::team::start_job(engine, &means.main, means.checker, &check_job(issue))
-                .await
+            match crate::team::start_job(
+                engine,
+                &means.main,
+                means.checker,
+                &check_job(issue),
+                "Check a fault report",
+            )
+            .await
             {
                 Ok((thread, turn)) => {
                     issue.state = IssueState::Checking;
@@ -758,6 +764,8 @@ async fn start_fix(engine: &Arc<Engine>, means: &Means, issue: &mut Issue, summa
         &means.main,
         means.fixer.clone(),
         &fix_job(issue, summary),
+        // Not the report's own words: they come from outside.
+        "Fix a reported fault",
     )
     .await
     {
@@ -978,6 +986,10 @@ pub(crate) async fn test_grants(engine: &Engine, project_id: &str) -> Vec<String
         "cmd:bun test",
         "cmd:cargo test",
         "cmd:go test",
+        "cmd:go vet",
+        "cmd:go list",
+        "cmd:cargo check",
+        "cmd:cargo clippy",
         "cmd:pytest",
         "cmd:node --test",
     ]

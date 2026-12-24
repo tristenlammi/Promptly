@@ -77,10 +77,12 @@ where
         return None;
     }
     let kind = item.kind.clone();
+    let thread_id = item.thread_id.clone();
     engine.events.emit::<ThreadItem>(&ThreadItemEvent {
-        thread_id: item.thread_id.clone(),
+        thread_id: thread_id.clone(),
         item,
     });
+    crate::asks::refresh(engine, &thread_id).await;
     Some(kind)
 }
 
@@ -130,7 +132,7 @@ pub async fn start(
     } else if !directions.is_empty() {
         directions.len()
     } else {
-        args.get("count").and_then(Value::as_u64).unwrap_or(3) as usize
+        args.get("count").and_then(Value::as_u64).unwrap_or(2) as usize
     };
     if !(2..=MAX_VARIANTS).contains(&count) {
         return Err(format!(
@@ -159,6 +161,8 @@ pub async fn start(
     }
     let (policy, _) = crate::team::policy_of(engine, &parent).await;
     let _held = engine.team_lock(&parent.id).await;
+    crate::plan_limit::hold(engine, &parent).await?;
+    let plan = crate::team::step_arg(engine, &parent, args).await?;
     let working = crate::team::working(engine, &parent).await;
     if working + count > policy.helpers_at_once as usize {
         return Err(format!(
@@ -175,8 +179,14 @@ pub async fn start(
         let direction = directions.get(i).cloned();
         let name = helper.name.clone();
         let task = job(&brief, i + 1, count, direction.as_deref());
-        match crate::team::start_job(engine, &parent, helper, &task).await {
+        let label = match &direction {
+            Some(d) => format!("Version {}: {d}", i + 1),
+            None => format!("Version {} of {count}", i + 1),
+        };
+        match crate::team::start_job(engine, &parent, helper, &task, &label).await {
             Ok((thread, turn)) => {
+                let plan = plan.clone();
+                let thread = crate::team::set_on_run(engine, thread, |h| h.plan = plan).await;
                 options.push(VariantOption {
                     run: thread.id.clone(),
                     helper: name,
@@ -403,7 +413,10 @@ pub async fn keep_pictures(
     tokio::fs::create_dir_all(&dir).await.ok()?;
     let mut kept = Vec::new();
     // A picture from part-way through some steps is for the helper, not for comparing.
-    for p in taken.iter().filter(|p| p.after_step.is_none()) {
+    for p in taken
+        .iter()
+        .filter(|p| p.after_step.is_none() && p.part.is_none())
+    {
         let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&p.data) else {
             continue;
         };

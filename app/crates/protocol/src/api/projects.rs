@@ -57,9 +57,26 @@ pub struct ProjectIcon {
     pub data: Option<String>,
 }
 
+/// What kind of app a project is: how it is started, and what there is to look at then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum AppKind {
+    /// Pages in a browser, with or without a server behind them.
+    Web,
+    /// A program with a window of its own.
+    Desktop,
+    Phone,
+    Game,
+    /// A program used from a terminal.
+    Cli,
+    /// Nothing to start: a library, documents, data.
+    Library,
+}
+
 /// How a project's team is run. The orchestrator itself is the project's default agent and
 /// model.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, optional_fields = nullable)]
 pub struct ProjectSetup {
     /// The thread the person talks to the orchestrator in ("Main"). `None` until it is first
@@ -79,10 +96,14 @@ pub struct ProjectSetup {
     /// helper's work before it is merged. `None`: no such check.
     #[serde(default)]
     pub check_command: Option<String>,
+    /// What kind of app it is. `None`: nobody has said, and its files do not tell.
+    #[serde(default)]
+    pub app_kind: Option<AppKind>,
     /// How the app being built is started (`npm run dev -- --port {port}`), so the app can
     /// start an agent's copy of it on a free port: `{port}` is replaced with the port, and
-    /// the `PORT` environment variable holds it. `None`: a folder with an `index.html` has
-    /// its files served as they are; anything else the agent starts itself.
+    /// the `PORT` environment variable holds it. `{data}` is replaced with a folder for that
+    /// copy's own data. `None`: a folder with an `index.html` has its files served as they
+    /// are; for anything else the orchestrator works the command out and keeps it here.
     #[serde(default)]
     pub run_command: Option<String>,
     /// False until the person has been through the project's setup once.
@@ -94,6 +115,48 @@ pub struct ProjectSetup {
     /// What the person is notified of in this project, while notifications are on at all.
     #[serde(default)]
     pub notify: NotifyLevel,
+    /// Whether the orchestrator's plans start by themselves or wait for the person.
+    #[serde(default)]
+    pub plans: PlansMode,
+    /// What of the person's own setup for an agent its helpers are started with.
+    #[serde(default)]
+    pub helper_loads: HelperLoads,
+    /// Who reads everyday work before it is merged. `None`: the app picks a cheaper model of
+    /// the orchestrator's own agent. Work that matters is read on the orchestrator's model.
+    #[serde(default)]
+    pub reviewer: Option<AgentChoice>,
+}
+
+/// What helpers load of the person's own setup for their agent. Every one of these is read
+/// again with every step a helper takes, whether it is used or not, so all are off until the
+/// person says otherwise. Tool servers added to the agent itself, and the project's own
+/// connectors, are always there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HelperLoads {
+    /// The plugins the person turned on for every project.
+    #[serde(default)]
+    pub plugins: bool,
+    /// The connectors of the person's account (mail, drive and the like).
+    #[serde(default)]
+    pub connectors: bool,
+    /// What each skill is for. Off: a helper sees their names only, and can still use them.
+    #[serde(default)]
+    pub skills: bool,
+}
+
+/// What becomes of a plan the orchestrator makes for its team. It says nothing of what an
+/// agent may do without asking: that is [`crate::common::Access`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PlansMode {
+    /// It starts at once: the orchestrator decides who does what, and asks only about what
+    /// the person alone can decide.
+    #[default]
+    HandsOff,
+    /// It waits for the person, who may change the steps, the helpers and the order first.
+    FineTune,
 }
 
 /// What a project notifies the person of, while they are looking elsewhere.
@@ -108,22 +171,6 @@ pub enum NotifyLevel {
     NeedsYou,
     /// Nothing.
     Off,
-}
-
-impl Default for ProjectSetup {
-    fn default() -> Self {
-        Self {
-            main_thread: None,
-            orchestrator_effort: None,
-            memory: None,
-            usage: UsagePolicy::default(),
-            check_command: None,
-            run_command: None,
-            done: false,
-            issues: Default::default(),
-            notify: NotifyLevel::default(),
-        }
-    }
 }
 
 /// An agent and one of its models.
@@ -172,6 +219,11 @@ pub struct UsagePolicy {
     /// No new work goes to an agent whose subscription is used this far (percent, 1 to
     /// 100). 100: never held back.
     pub slow_at_percent: u32,
+    /// The most of a subscription's week one plan may use (percentage points, 1 to 100)
+    /// before no more of it is handed out until the person says so. `None`: no such limit.
+    /// It is no part of a preset.
+    #[serde(default)]
+    pub plan_limit_percent: Option<u32>,
 }
 
 pub const MAX_HELPERS_AT_ONCE: u32 = 50;
@@ -190,6 +242,7 @@ impl UsagePolicy {
             helpers_at_once,
             model_choice,
             slow_at_percent,
+            plan_limit_percent: None,
         })
     }
 
@@ -202,6 +255,9 @@ impl UsagePolicy {
         }
         if self.slow_at_percent == 0 || self.slow_at_percent > 100 {
             return Some("The slow-down point must be between 1 and 100 percent.".into());
+        }
+        if self.plan_limit_percent.is_some_and(|p| p == 0 || p > 100) {
+            return Some("The limit for one plan must be between 1 and 100 percent.".into());
         }
         None
     }
@@ -311,6 +367,13 @@ pub struct ProjectsUpdateParams {
     pub setup: Option<ProjectSetup>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct ProjectsPlansParams {
+    pub project_id: String,
+    pub plans: PlansMode,
+}
+
 /// `Some(None)` for an explicit `null`, `None` for a field left out.
 pub mod double_option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -331,7 +394,63 @@ pub mod double_option {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct ProjectsUsageParams {
+    pub project_id: String,
+    /// Only turns started since then (milliseconds). Left out: all of them.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub since: Option<i64>,
+}
+
+/// What a conversation of a project was for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum UsedFor {
+    /// The person talked there: the orchestrator's, or another chat of theirs.
+    Chat,
+    /// A helper's task.
+    Helper,
+    /// Another's work was read.
+    Review,
+}
+
+/// What one conversation used.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct ConversationUsage {
+    pub thread_id: String,
+    pub title: String,
+    pub used_for: UsedFor,
+    /// A review: the run whose work was read.
+    #[serde(default)]
+    pub reviews: Option<String>,
+    pub provider_id: String,
+    pub model: Option<String>,
+    pub turns: u32,
+    /// How many of those turns the agent gave figures for. Some agents never do.
+    pub told: u32,
+    #[ts(type = "number")]
+    pub input_tokens: u64,
+    #[ts(type = "number")]
+    pub cached_input_tokens: u64,
+    #[ts(type = "number")]
+    pub output_tokens: u64,
+    pub cost_usd: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectsUsageResult {
+    /// Every conversation that had a turn in that time, the dearest first.
+    pub conversations: Vec<ConversationUsage>,
+}
+
 methods! {
+    /// What each conversation of a project used, by the agents' own figures.
+    ProjectsUsage = "projects.usage": ProjectsUsageParams => ProjectsUsageResult;
     ProjectsList = "projects.list": Empty => ProjectsListResult;
     ProjectsAdd = "projects.add": ProjectsAddParams => Project;
     ProjectsUpdate = "projects.update": ProjectsUpdateParams => Project;
@@ -340,6 +459,9 @@ methods! {
     /// The project's Main thread, where the person talks to the orchestrator. Made the first
     /// time it is asked for.
     ProjectsMain = "projects.main": ProjectRef => Thread;
+    /// Whether the orchestrator's plans start by themselves, without touching the rest of
+    /// the project's setup.
+    ProjectsPlans = "projects.plans": ProjectsPlansParams => Project;
     /// The picture that is the project's own icon.
     ProjectsIcon = "projects.icon": ProjectRef => ProjectIcon;
 }

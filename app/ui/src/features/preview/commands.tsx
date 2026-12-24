@@ -4,12 +4,23 @@ import { showRightTab } from "@/app/layout";
 import { registerCommand } from "@/lib/commands";
 import { getShell } from "@/lib/shell";
 import { useSettingsStore } from "@/stores/settings";
-import { requestAddressFocus, requestPick, requestReload } from "./bus";
+import { isAway } from "@/lib/away";
+import { requestAddressFocus, requestOpen, requestPick, requestReload } from "./bus";
 import { rememberedFor } from "./remember";
+import { isPreviewable } from "./url";
 
 function openThread(): string | null {
   const r = parseHash(window.location.hash);
   return r.name === "thread" ? r.threadId : null;
+}
+
+/** Shows a link's address in the preview of the thread on screen, when it is one to show there. */
+export function openInPreview(url: string): boolean {
+  const thread = openThread();
+  if (!thread || isAway() || !isPreviewable(url)) return false;
+  requestOpen(thread, url);
+  showRightTab("preview", { toggle: false });
+  return true;
 }
 
 /** The panel's commands, for the life of the app (the panel itself mounts only when shown). */

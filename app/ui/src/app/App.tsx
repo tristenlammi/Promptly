@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Spinner, Toaster, TooltipProvider } from "@/components/ui";
 import { CommandPalette } from "@/features/palette";
+import { BehindPreviews } from "@/features/preview";
 import { promptly, Sides, usePromptlyStore, useProjectsOn } from "@/features/promptly";
 import { SettingsPage } from "@/features/settings";
 import { useFollowUpdates } from "@/features/updates";
+import { isAway } from "@/lib/away";
 import { installKeyListener } from "@/lib/keys";
 import { useConnectionStore } from "@/stores/connection";
 import { useSettingsStore } from "@/stores/settings";
@@ -62,6 +64,7 @@ function Page() {
   return (
     <>
       <Frame />
+      {isAway() ? null : <BehindPreviews />}
       <CommandPalette />
     </>
   );

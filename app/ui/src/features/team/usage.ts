@@ -1,5 +1,6 @@
 import type { Thread, Turn, Usage } from "@/protocol";
-import { useThreadDetailStore, useThreadsStore } from "@/stores";
+import { useEffect } from "react";
+import { loadThreadDetail, useThreadDetailStore, useThreadsStore } from "@/stores";
 
 /** What several turns used, added up. A figure no turn reported stays unknown. */
 export function sumUsage(all: (Usage | null | undefined)[]): Usage | null {
@@ -43,11 +44,24 @@ export function useHelperRunIds(threadId: string | null | undefined): string[] {
 
 /**
  * What a thread's helpers used in a stretch of time, added up, and how many of their turns
- * that was. Only runs whose detail is loaded count (a helper's card loads its run).
+ * that was. The runs that were about in that time are loaded for it.
  */
 export function useHelpersUsage(threadId: string, from: number, to: number | null | undefined, only?: string): { usage: Usage | null; turns: number } {
   const ids = useHelperRunIds(only ? null : threadId);
   const key = only ?? ids.join("\n");
+  // The runs that may have worked in this stretch and are not here yet.
+  const missing = useThreadsStore((s) =>
+    key
+      .split("\n")
+      .filter((id) => s.byId[id] && s.byId[id].created_at <= (to ?? Infinity) + 2000 && s.byId[id].updated_at >= from)
+      .join("\n"),
+  );
+  useEffect(() => {
+    for (const id of missing ? missing.split("\n") : []) {
+      const status = useThreadDetailStore.getState().details[id]?.status ?? "idle";
+      if (status === "idle") void loadThreadDetail(id);
+    }
+  }, [missing]);
   const packed = useThreadDetailStore((s) => {
     const found: Usage[] = [];
     let n = 0;

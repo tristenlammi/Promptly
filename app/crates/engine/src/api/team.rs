@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use pp_protocol::api::providers::{
-    KnownLimits, ProviderTurns, ProvidersUsage, ProvidersUsageResult,
+    KnownLimits, ProviderTurns, ProvidersListResult, ProvidersUpdate, ProvidersUpdateParams,
+    ProvidersUsage, ProvidersUsageResult,
 };
 use pp_protocol::api::team::{
     PlanAnswer, TeamGrant, TeamGrants, TeamGrantsParams, TeamGrantsResult, TeamHand,
@@ -30,8 +31,54 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     serve!(router, engine, TeamVariantAnswer, variant_answer);
     serve!(router, engine, TeamVariantPicture, variant_picture);
     serve!(router, engine, ProvidersUsage, usage);
+    serve!(router, engine, ProvidersUpdate, update);
     serve!(router, engine, TeamGrants, grants);
     serve!(router, engine, TeamRevoke, revoke);
+}
+
+/// Bring an agent up to date. Not while it works: its program is replaced. Its idle sessions
+/// are closed, so that no chat goes on with the old program.
+async fn update(
+    engine: &Arc<Engine>,
+    p: ProvidersUpdateParams,
+) -> Result<ProvidersListResult, ApiError> {
+    let name = engine
+        .providers
+        .info(&p.provider_id)
+        .map_or_else(|| p.provider_id.clone(), |i| i.name);
+    let working = close_idle(engine, &p.provider_id).await;
+    if working > 0 {
+        let chats = if working == 1 {
+            "a chat"
+        } else {
+            "several chats"
+        };
+        return Err(ApiError::conflict(format!(
+            "{name} is working in {chats}. Update it when that is done."
+        )));
+    }
+    let updated = engine.providers.update(&p.provider_id).await;
+    close_idle(engine, &p.provider_id).await;
+    updated
+        .map(|providers| ProvidersListResult { providers })
+        .map_err(ApiError::conflict)
+}
+
+/// Close the idle sessions of an agent; how many of its sessions are working.
+async fn close_idle(engine: &Arc<Engine>, provider_id: &str) -> usize {
+    let mut working = 0;
+    for (thread_id, busy) in engine.sessions.open() {
+        let its = engine
+            .thread(&thread_id)
+            .await
+            .is_ok_and(|t| t.provider_id == provider_id);
+        match (its, busy) {
+            (true, true) => working += 1,
+            (true, false) => engine.sessions.close_idle(&thread_id),
+            _ => {}
+        }
+    }
+    working
 }
 
 async fn hand(engine: &Arc<Engine>, p: TeamHandParams) -> Result<TurnsStartResult, ApiError> {
@@ -122,6 +169,11 @@ async fn plan_answer(engine: &Arc<Engine>, p: TeamPlanAnswerParams) -> Result<Em
         .await?
         .filter(|i| i.thread_id == thread.id)
         .ok_or_else(gone)?;
+    if matches!(p.answer, PlanAnswer::GoOn) {
+        crate::plan_limit::go_on(engine, &thread, &item.id).await?;
+        return Ok(Empty {});
+    }
+    let starts = matches!(p.answer, PlanAnswer::Start { .. });
     let ItemKind::TeamPlan { steps, state, .. } = &mut item.kind else {
         return Err(gone());
     };
@@ -155,6 +207,7 @@ async fn plan_answer(engine: &Arc<Engine>, p: TeamPlanAnswerParams) -> Result<Em
                  Make a new plan with that in mind and show it with the plan tool. Hand out nothing yet.]"
             )
         }
+        PlanAnswer::GoOn => return Err(gone()),
         PlanAnswer::Drop => {
             *state = PlanState::Dropped;
             "[This message is from the app. The person dropped your plan: none of it is to be done. Hand out nothing of it. Say in a sentence that it is dropped and ask what they want instead.]".to_owned()
@@ -165,6 +218,10 @@ async fn plan_answer(engine: &Arc<Engine>, p: TeamPlanAnswerParams) -> Result<Em
         thread_id: thread.id.clone(),
         item,
     });
+    if starts {
+        crate::plan_limit::look(engine, &thread, false).await;
+    }
+    crate::asks::refresh(engine, &thread.id).await;
     let tx = engine.actor(&thread.id)?;
     let notice = crate::team::PLAN_NOTICE.to_owned();
     if tx.send(Cmd::HelperNews { note, notice }).await.is_err() {

@@ -6,37 +6,30 @@ import { useShallow } from "zustand/react/shallow";
 import type { Item } from "@/protocol";
 import { useThreadDetail, useThreadDetailStore, useThreadsStore } from "@/stores";
 import { APPROVAL_ACTIONS } from "./actions";
-import { useOpenRequestsOf } from "./openRequests";
+import { isKept, useOpenRequestsOf } from "./openRequests";
 import { sendDecision, useCardMounted, useSending, useSettled } from "./send";
 import { useRequestShortcuts } from "./shortcuts";
 import { forTeamExplanation, forThreadExplanation, requestSummary } from "./summary";
+import { showHelper } from "@/features/team/focus";
+import { revealItem } from "@/features/timeline/reveal";
+import { usePausedPlan, useProposedPlan } from "@/features/team/plans";
 import { useInTeam } from "@/features/team/team";
 import { variantsReadyToChoose } from "@/features/team/variantPictures";
 import { helperTask } from "@/features/sidebar/model";
 
-function showCard(requestId: string) {
+/** Scrolls to a request's card. One far up is not on the page: the timeline draws only what is near. */
+function showCard(item: Item, requestId: string) {
   const el = document.querySelector<HTMLElement>(`[data-request-id="${CSS.escape(requestId)}"]`);
-  el?.scrollIntoView({ block: "center", behavior: "smooth" });
-  el?.focus({ preventScroll: true });
+  if (!el) return revealItem(item.thread_id, item.id);
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.focus({ preventScroll: true });
 }
 
-/** Scrolls to the team's plan or its versions, when its card is on the page (the timeline draws only what is near). */
-function showPlan(itemId: string) {
+/** Scrolls to the team's plan or its versions. */
+function showPlan(threadId: string, itemId: string) {
   const el = document.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(itemId)}"]`);
-  el?.scrollIntoView({ block: "center", behavior: "smooth" });
-}
-
-/** The id of the thread's latest team plan that still waits for an answer, if there is one. */
-function useProposedPlan(threadId: string): string | null {
-  return useThreadDetailStore((s) => {
-    const d = s.details[threadId]?.data;
-    if (!d) return null;
-    for (let i = d.itemIds.length - 1; i >= 0; i--) {
-      const it = d.items[d.itemIds[i]!];
-      if (it?.kind.type === "team_plan") return it.kind.state.state === "proposed" ? it.id : null;
-    }
-    return null;
-  });
+  if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  else revealItem(threadId, itemId);
 }
 
 /** The id of the thread's latest set of versions, when all of them are done and one can be chosen. */
@@ -62,7 +55,7 @@ function useReadyVariants(threadId: string): string | null {
  */
 export function NeedsYouBar({ threadId }: { threadId: string }) {
   // Helpers work on while the thread's agent is free, so what they ask is shown here too:
-  // their own cards may be far up the thread by then.
+  // their own cards are in the side panel.
   const runs = useThreadsStore(
     useShallow((s) =>
       Object.values(s.byId)
@@ -71,6 +64,7 @@ export function NeedsYouBar({ threadId }: { threadId: string }) {
     ),
   );
   const planId = useProposedPlan(threadId);
+  const pausedId = usePausedPlan(threadId);
   const variantsId = useReadyVariants(threadId);
   const open = useOpenRequestsOf(useMemo(() => [threadId, ...runs], [threadId, runs]));
   const [heldId, setHeldId] = useState<string | null>(null);
@@ -85,7 +79,7 @@ export function NeedsYouBar({ threadId }: { threadId: string }) {
         <div role="status" className="sticky bottom-0 z-10 flex items-center gap-3 rounded-lg border border-warning-border bg-warning-soft px-3 py-1.5 text-sm shadow-sm">
           <Bell className="size-3.5 shrink-0 text-warning-text" />
           <span className="min-w-0 flex-1 truncate font-medium text-warning-text">Versions are ready to choose from</span>
-          <Button size="sm" variant="primary" onClick={() => showPlan(variantsId)}>
+          <Button size="sm" variant="primary" onClick={() => showPlan(threadId, variantsId)}>
             Show
           </Button>
         </div>
@@ -94,7 +88,16 @@ export function NeedsYouBar({ threadId }: { threadId: string }) {
         <div role="status" className="sticky bottom-0 z-10 flex items-center gap-3 rounded-lg border border-warning-border bg-warning-soft px-3 py-1.5 text-sm shadow-sm">
           <Bell className="size-3.5 shrink-0 text-warning-text" />
           <span className="min-w-0 flex-1 truncate font-medium text-warning-text">The plan is waiting for you</span>
-          <Button size="sm" variant="primary" onClick={() => showPlan(planId)}>
+          <Button size="sm" variant="primary" onClick={() => showPlan(threadId, planId)}>
+            Show
+          </Button>
+        </div>
+      ) : null}
+      {pausedId ? (
+        <div role="status" className="sticky bottom-0 z-10 flex items-center gap-3 rounded-lg border border-warning-border bg-warning-soft px-3 py-1.5 text-sm shadow-sm">
+          <Bell className="size-3.5 shrink-0 text-warning-text" />
+          <span className="min-w-0 flex-1 truncate font-medium text-warning-text">The plan has used what you allow one plan</span>
+          <Button size="sm" variant="primary" onClick={() => showPlan(threadId, pausedId)}>
             Show
           </Button>
         </div>
@@ -120,6 +123,8 @@ function Bar({ item, more, ofHelper }: { item: Item; more: number; ofHelper: boo
   const requestId = k.type === "approval" || k.type === "question" ? k.request_id : "";
   const { busy, error } = useSending(requestId);
   const cardOnScreen = useCardMounted(requestId);
+  // A helper's card is in the side panel, not in the chat.
+  const show = () => (ofHelper && !cardOnScreen ? showHelper(item.thread_id) : showCard(item, requestId));
   const approvalReq = k.type === "approval" ? k.request : null;
   const isPlan = approvalReq?.type === "plan";
   const inTeam = useInTeam(item.thread_id);
@@ -135,11 +140,12 @@ function Bar({ item, more, ofHelper }: { item: Item; more: number; ofHelper: boo
   useRequestShortcuts(item, !!approvalReq && !cardOnScreen && !busy, {
     approve: () => decide("approve"),
     approveForThread: approvalReq && !isPlan ? () => decide(always) : undefined,
-    deny: () => (isPlan ? showCard(requestId) : decide("deny")),
+    deny: () => (isPlan ? show() : decide("deny")),
   });
 
   let text: string;
-  if (k.type === "question") text = k.questions.length === 1 ? "the agent has a question" : `the agent has ${k.questions.length} questions`;
+  if (k.type === "question" && isKept(k.request_id)) text = k.questions.length === 1 ? k.questions[0]!.text : `${k.questions.length} questions`;
+  else if (k.type === "question") text = k.questions.length === 1 ? "the agent has a question" : `the agent has ${k.questions.length} questions`;
   else if (approvalReq?.type === "plan") text = "start building from the plan?";
   else if (approvalReq?.type === "command") text = "run";
   else if (approvalReq?.type === "file_change") text = "change";
@@ -160,7 +166,9 @@ function Bar({ item, more, ofHelper }: { item: Item; more: number; ofHelper: boo
             {text} <span className="font-mono text-xs">{requestSummary(approvalReq)}</span>?
           </span>
         ) : (
-          <span className="min-w-0 truncate">{text}</span>
+          <span className="min-w-0 truncate" title={text}>
+            {text}
+          </span>
         )}
         {more > 0 ? <span className="shrink-0 text-xs text-fg-subtle">+{more} more</span> : null}
       </div>
@@ -181,13 +189,13 @@ function Bar({ item, more, ofHelper }: { item: Item; more: number; ofHelper: boo
                 {inTeam ? "Always for the team" : "For this thread"}
               </Button>
             ) : null}
-            <Button size="sm" disabled={busy} onClick={() => (isPlan ? showCard(requestId) : decide("deny"))}>
+            <Button size="sm" disabled={busy} onClick={() => (isPlan ? show() : decide("deny"))}>
               {isPlan ? "Keep planning" : "Deny"}
               {!isPlan && denyChord ? <Kbd chord={denyChord} /> : null}
             </Button>
           </>
         ) : (
-          <Button size="sm" variant="primary" onClick={() => showCard(requestId)}>
+          <Button size="sm" variant="primary" onClick={show}>
             Answer
           </Button>
         )}

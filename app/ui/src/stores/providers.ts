@@ -10,6 +10,8 @@ export interface ProvidersStore {
   status: LoadStatus;
   error: string | null;
   refreshing: boolean;
+  /** The agent being brought up to date, by id. */
+  updating: string | null;
   /** The latest `providers.limits` per provider id. */
   limits: Record<string, RateLimits>;
   /** Turns each agent ran in the last 24 hours, counted by the app (from `providers.usage`). */
@@ -23,6 +25,7 @@ export const useProvidersStore = create<ProvidersStore>(() => ({
   status: "idle",
   error: null,
   refreshing: false,
+  updating: null,
   limits: {},
   turnsLastDay: {},
   usageStatus: "idle",
@@ -103,6 +106,18 @@ export async function refreshProviders(): Promise<void> {
     useProvidersStore.setState({ providers: forDisplay(providers), status: "ready", error: null });
   } finally {
     useProvidersStore.setState({ refreshing: false });
+  }
+}
+
+/** Brings an installed agent up to date with its own update command. It can take minutes. */
+export async function updateProvider(id: string): Promise<void> {
+  if (useProvidersStore.getState().updating) return;
+  useProvidersStore.setState({ updating: id });
+  try {
+    const { providers } = await call("providers.update", { provider_id: id }, { timeoutMs: 11 * 60_000 });
+    useProvidersStore.setState({ providers: forDisplay(providers), status: "ready", error: null });
+  } finally {
+    useProvidersStore.setState({ updating: null });
   }
 }
 

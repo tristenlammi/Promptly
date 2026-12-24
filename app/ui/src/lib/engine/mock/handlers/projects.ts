@@ -1,11 +1,11 @@
-import type { Project, Thread, WorktreeLeft } from "@/protocol";
+import type { ConversationUsage, Project, Thread, Usage, WorktreeLeft } from "@/protocol";
 import { newId, now } from "../ids";
 import { defaultIssuesSetup, defaultProjectSetup } from "../projectSetup";
 import { Workspace } from "../workspace";
 import { fail, type HandlerContext, type HandlerGroup } from "./common";
 import { threadHandlers } from "./threads";
 
-type ProjectMethods = "projects.list" | "projects.add" | "projects.update" | "projects.remove" | "projects.main" | "projects.icon";
+type ProjectMethods = "projects.list" | "projects.add" | "projects.update" | "projects.remove" | "projects.main" | "projects.plans" | "projects.usage" | "projects.icon";
 
 export function projectHandlers(ctx: HandlerContext): HandlerGroup<ProjectMethods> {
   const list = () => ({ projects: [...ctx.state.projects].sort((a, b) => b.last_opened_at - a.last_opened_at) });
@@ -64,6 +64,7 @@ export function projectHandlers(ctx: HandlerContext): HandlerGroup<ProjectMethod
         const u = p.setup.usage;
         if (!Number.isInteger(u.helpers_at_once) || u.helpers_at_once < 1 || u.helpers_at_once > 50) fail("invalid", "Helpers at once must be between 1 and 50.");
         if (!Number.isInteger(u.slow_at_percent) || u.slow_at_percent < 1 || u.slow_at_percent > 100) fail("invalid", "The percentage to hold work back at must be between 1 and 100.");
+        if (u.plan_limit_percent != null && (u.plan_limit_percent < 1 || u.plan_limit_percent > 100)) fail("invalid", "The limit for one plan must be between 1 and 100 percent.");
         if (p.setup.memory && !ctx.state.providers.some((x) => x.id === p.setup?.memory?.provider_id)) fail("invalid", `There is no agent called "${p.setup.memory.provider_id}".`);
         const was = project.setup.issues ?? defaultIssuesSetup();
         const i = p.setup.issues ?? was;
@@ -88,6 +89,37 @@ export function projectHandlers(ctx: HandlerContext): HandlerGroup<ProjectMethod
     },
     // The mock's projects have no files a picture could be in.
     "projects.icon": () => ({ version: null, data: null }),
+    "projects.plans": (p) => {
+      const project = find(p.project_id);
+      project.setup = { ...project.setup, plans: p.plans };
+      changed();
+      return project;
+    },
+    // What each conversation used, added up from its turns' own figures.
+    "projects.usage": (p) => {
+      find(p.project_id);
+      const conversations: ConversationUsage[] = [];
+      for (const { thread: t, turns } of ctx.state.threads.values()) {
+        const mine = turns.filter((x) => x.started_at >= (p.since ?? 0));
+        if (t.project_id !== p.project_id || mine.length === 0) continue;
+        const sum = (pick: (u: Usage) => number | null | undefined) => mine.reduce((n, x) => n + ((x.usage && pick(x.usage)) ?? 0), 0);
+        conversations.push({
+          thread_id: t.id,
+          title: t.title,
+          used_for: !t.helper ? "chat" : t.helper.name === "reviewer" ? "review" : "helper",
+          reviews: t.helper?.reviews ?? null,
+          provider_id: t.provider_id,
+          model: t.model ?? null,
+          turns: mine.length,
+          told: mine.filter((x) => x.usage).length,
+          input_tokens: sum((u) => u.input_tokens),
+          cached_input_tokens: sum((u) => u.cached_input_tokens),
+          output_tokens: sum((u) => u.output_tokens),
+          cost_usd: sum((u) => u.cost_usd),
+        });
+      }
+      return { conversations: conversations.sort((a, b) => b.cost_usd - a.cost_usd) };
+    },
     "projects.main": (p) => {
       const project = find(p.project_id);
       const known = project.setup.main_thread ? ctx.state.threads.get(project.setup.main_thread) : undefined;

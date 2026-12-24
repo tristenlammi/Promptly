@@ -125,6 +125,7 @@ async fn talk(
             kept: false,
             search: false,
         }),
+        helper: None,
     };
     let session = tokio::select! {
         s = tokio::time::timeout(START_LIMIT, provider.start_session(config, sink)) => s

@@ -49,6 +49,19 @@ describe("desktop", () => {
     expect(shell.notify.mock.calls.filter((c) => c[2] === "t-flaky")).toHaveLength(0);
   });
 
+  it("tells of a question left open once, in place of the turn having finished", async () => {
+    const rec = env.engine.data.threads.get("t-readme")!;
+    const change = (patch: object) => {
+      Object.assign(rec.thread, patch);
+      useThreadsStore.setState((s) => ({ byId: { ...s.byId, "t-readme": { ...rec.thread } } }));
+    };
+    change({ status: "idle", waits_for: null });
+    shell.notify.mockClear();
+    change({ waits_for: "question" });
+    change({ title: "Another" });
+    expect(shell.notify.mock.calls).toEqual([[expect.any(String), "It has a question for you.", "t-readme"]]);
+  });
+
   it("stays quiet when notifications are off", async () => {
     useSettingsStore.setState((s) => ({ settings: s.settings ? { ...s.settings, notifications: false } : null }));
     await call("turns.start", { thread_id: "t-readme", input: [{ type: "text", text: "tidy" }] });

@@ -1,13 +1,16 @@
-import { Brain, Check, ChevronDown, ClipboardList, Hammer, Plus, ShieldAlert, ShieldCheck, ShieldHalf, Sparkles } from "lucide-react";
+import { Brain, Check, ChevronDown, CircleArrowUp, ClipboardList, FastForward, Hammer, Plus, ShieldAlert, ShieldCheck, ShieldHalf, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Button, ConfirmDialog, Popover } from "@/components/ui";
 import { createThreadAndOpen } from "@/app/actions";
 import { isAway } from "@/lib/away";
 import { cn } from "@/lib/cn";
-import type { Access, Mode, ProviderInfo, Thread } from "@/protocol";
-import { updateUiSettings, useProviders, useUiSetting } from "@/stores";
+import { PLANS_INFO, PLANS_ORDER, setPlansMode, useProposedPlan } from "@/features/team/plans";
+import { useCoordinates } from "@/features/team/team";
+import type { Access, Mode, PlansMode, ProviderInfo, Thread } from "@/protocol";
+import { canUpdateHere, runUpdate, versionNumber } from "@/components/providers";
+import { updateUiSettings, useProject, useProviders, useProvidersStore, useUiSetting } from "@/stores";
 import { COMPOSER_SETTINGS } from "./actions";
-import { OptionList, type OptionGroup } from "./OptionList";
+import { OptionList, type OptionGroup, type OptionItem } from "./OptionList";
 import {
   ACCESS_INFO,
   ACCESS_ORDER,
@@ -83,12 +86,32 @@ interface PickerProps {
   provider: ProviderInfo | undefined;
 }
 
+/** "Version 2.1.356 is out": where a missing model is looked for. */
+function updateItem(p: ProviderInfo | undefined, updating: string | null): OptionItem[] {
+  if (!p?.update) return [];
+  const have = versionNumber(p.version);
+  const here = canUpdateHere(p);
+  return [
+    {
+      id: `${p.id}:update`,
+      label: updating === p.id ? `Updating ${p.name}…` : here ? `Update ${p.name} to ${p.update.version}` : `${p.name} ${p.update.version} is out`,
+      description: `${have ? `You have ${have}. ` : ""}New models often need the newest version.`,
+      icon: <CircleArrowUp />,
+      tone: "warning",
+      aside: true,
+      disabled: !here || !!updating,
+      onSelect: () => void runUpdate(p),
+    },
+  ];
+}
+
 /** Model, grouped by agent. Another agent's model starts a new thread: a thread keeps its agent. */
 export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { choice?: ModelChoice; keep?: boolean }) {
   const [open, setOpen] = useState(false);
   // The other agents whose every model is listed.
   const [all, setAll] = useState<Record<string, boolean>>({});
   const providers = useProviders();
+  const updating = useProvidersStore((s) => s.updating);
   const model = currentModel(thread, provider);
   const others = providers.filter((p) => p.id !== thread.provider_id && (!choice || choice.fits(p)));
   const start = (provider_id: string, to?: string) => (choice ? choice.onOther(provider_id, to ?? null) : void createThreadAndOpen(thread.project_id, { provider_id, model: to }));
@@ -99,7 +122,7 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
     id: `p-${thread.provider_id}`,
     heading: own?.name ?? thread.provider_id,
     note: own && providerShortProblem(own) ? providerShortProblem(own) : undefined,
-    items: (own?.models ?? []).map((m) => ({
+    items: [...updateItem(own, updating), ...(own?.models ?? []).map((m) => ({
       id: `${thread.provider_id}:${m.id}`,
       label: m.name,
       description: m.description ?? undefined,
@@ -109,7 +132,7 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
         setOpen(false);
         if (m.id !== model?.id || thread.model !== m.id) void updateThread(thread.id, modelPatch(thread, m));
       },
-    })),
+    }))],
   });
   if (others.length) {
     groups.push({
@@ -157,7 +180,7 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
         disabled: false,
         onSelect: () => setAll((a) => ({ ...a, [p.id]: true })),
       });
-    groups.push({ id: `p-${p.id}`, heading: problem ? `${p.name} · ${problem}` : p.name, items });
+    groups.push({ id: `p-${p.id}`, heading: problem ? `${p.name} · ${problem}` : p.name, items: [...updateItem(p, updating), ...items] });
   }
 
   if (choice?.standard) {
@@ -266,6 +289,47 @@ export function ModePicker({ thread, provider }: PickerProps) {
       }
     >
       <OptionList label="Mode" groups={groups} />
+    </Popover>
+  );
+}
+
+const PLANS_ICONS: Record<PlansMode, ReactNode> = { hands_off: <FastForward />, fine_tune: <SlidersHorizontal /> };
+
+/** Whether the orchestrator's plans start by themselves. Only where there is one; it holds for the whole project. */
+export function PlansPicker({ thread }: { thread: Thread }) {
+  const [open, setOpen] = useState(false);
+  const project = useProject(thread.project_id);
+  const leads = useCoordinates(thread.id);
+  const waiting = useProposedPlan(thread.id);
+  if (!project || !leads) return null;
+  const now = project.setup.plans;
+  const groups: OptionGroup[] = [
+    {
+      id: "plans",
+      heading: "Plans",
+      note: waiting && now === "fine_tune" ? "For every chat in this project. The plan waiting here starts when you switch to Hands-off." : "For every chat in this project.",
+      items: PLANS_ORDER.map((m) => ({
+        id: m,
+        label: PLANS_INFO[m].label,
+        description: PLANS_INFO[m].line,
+        icon: PLANS_ICONS[m],
+        selected: now === m,
+        onSelect: () => {
+          setOpen(false);
+          if (m !== now) void setPlansMode(project.id, m, thread.id);
+        },
+      })),
+    },
+  ];
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      side="top"
+      className="w-80 max-w-[calc(100vw-16px)]"
+      trigger={<PickerTrigger icon={PLANS_ICONS[now]} label={PLANS_INFO[now].label} title={`Plans: ${PLANS_INFO[now].label}`} />}
+    >
+      <OptionList label="Plans" groups={groups} />
     </Popover>
   );
 }

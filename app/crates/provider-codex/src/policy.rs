@@ -380,6 +380,7 @@ mod tests {
             hooks: Vec::new(),
             mcp_config: None,
             talk_only: None,
+            helper: None,
         };
         assert_eq!(
             thread_start_params(&config),

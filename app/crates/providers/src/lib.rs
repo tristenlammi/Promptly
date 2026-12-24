@@ -7,6 +7,7 @@
 //! program says about itself is all there is.
 
 mod hints;
+mod newest;
 mod sanitize;
 mod state;
 #[cfg(test)]
@@ -38,7 +39,14 @@ impl Default for Registry {
 impl Registry {
     pub fn new(providers: Vec<Arc<dyn Provider>>) -> Self {
         Self {
-            state: Arc::new(State::new(providers)),
+            state: Arc::new(State::new(providers, None)),
+        }
+    }
+
+    /// The same, asking `package_list` which versions are the newest.
+    fn asking(providers: Vec<Arc<dyn Provider>>, package_list: &str) -> Self {
+        Self {
+            state: Arc::new(State::new(providers, Some(package_list.to_owned()))),
         }
     }
 
@@ -55,7 +63,7 @@ impl Registry {
         if with_fake {
             providers.push(Arc::new(pp_provider_fake::FakeProvider::new()));
         }
-        Self::new(providers)
+        Self::asking(providers, newest::PACKAGE_LIST)
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<dyn Provider>> {
@@ -90,6 +98,12 @@ impl Registry {
     /// What the last look found for one provider, or `None` if it has not been seen yet.
     pub fn info(&self, id: &str) -> Option<ProviderInfo> {
         self.state.info(id)
+    }
+
+    /// Bring an installed agent up to date with its own update command, and look again. The
+    /// error is a sentence for the person.
+    pub async fn update(&self, id: &str) -> Result<Vec<ProviderInfo>, String> {
+        self.state.update(id).await
     }
 }
 
@@ -141,9 +155,9 @@ pub fn register(router: &mut Router, ctx: &Ctx, registry: Registry) {
         let state = state.clone();
         async move {
             state.touch();
-            Ok(ProvidersListResult {
-                providers: state.look().await.as_ref().clone(),
-            })
+            let providers = state.look().await.as_ref().clone();
+            tokio::spawn(state.check_newest(newest::ASK_NOW));
+            Ok(ProvidersListResult { providers })
         }
     });
 }

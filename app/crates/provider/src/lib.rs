@@ -248,6 +248,11 @@ pub struct SessionConfig {
     /// session stops it at the first thing that is not talk. With an `mcp_config` too, the
     /// tools of the server [`GIVEN_TOOLS`] in it are the only ones there are, and need no yes.
     pub talk_only: Option<TalkOnly>,
+    /// This session is a helper's: it does one task and is seldom come back to. An adapter
+    /// whose program can be started without the person's own extras leaves out the ones not
+    /// asked for here, and has the program remember for minutes where it can choose (that
+    /// costs less than remembering for an hour). `None`: a conversation of the person's.
+    pub helper: Option<pp_protocol::api::projects::HelperLoads>,
 }
 
 /// How a [`SessionConfig::talk_only`] session goes.
@@ -438,5 +443,6 @@ pub fn not_installed(id: &str, name: &str) -> ProviderInfo {
         install_hint: None,
         sign_in_hint: None,
         problem: None,
+        update: None,
     }
 }

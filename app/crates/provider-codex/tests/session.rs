@@ -71,6 +71,7 @@ impl Run {
             hooks: Vec::new(),
             mcp_config: None,
             talk_only: None,
+            helper: None,
         };
         let session = match provider(script, &cwd).start_session(config, tx).await {
             Ok(s) => s,
@@ -417,6 +418,7 @@ async fn a_message_the_transcript_does_not_expect_is_caught() {
         hooks: Vec::new(),
         mcp_config: None,
         talk_only: None,
+        helper: None,
     };
     let err = provider("synthetic-approval-accepted.jsonl", dir.path())
         .start_session(config, tx)
@@ -445,6 +447,7 @@ async fn a_folder_that_is_not_there_is_refused() {
         hooks: Vec::new(),
         mcp_config: None,
         talk_only: None,
+        helper: None,
     };
     let err = provider("synthetic-plain-answer.jsonl", dir.path())
         .start_session(config, tx)
@@ -522,6 +525,7 @@ async fn real_codex_if_installed() {
         hooks: Vec::new(),
         mcp_config: None,
         talk_only: None,
+        helper: None,
     };
     let session = provider.start_session(config, tx).await.unwrap();
     session

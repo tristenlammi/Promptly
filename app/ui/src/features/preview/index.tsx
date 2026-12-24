@@ -1,4 +1,5 @@
-import { registerPreviewCommands } from "./commands";
+import { setInAppOpener } from "@/lib/openLink";
+import { openInPreview, registerPreviewCommands } from "./commands";
 
 /*
  * FEATURE SLOT: preview. A frame for the app the agent is building, on a local address only.
@@ -6,5 +7,6 @@ import { registerPreviewCommands } from "./commands";
  */
 
 registerPreviewCommands();
+setInAppOpener(openInPreview);
 
-export { PreviewPanel } from "./PreviewPanel";
+export { BehindPreviews, PreviewPanel } from "./PreviewPanel";

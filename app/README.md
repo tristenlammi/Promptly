@@ -8,10 +8,12 @@ One app, called Promptly, with three sides and a switch between them at the top:
 - **Projects**: building software with the AI coding agents the person has installed and signed in
   to (Claude Code, Codex, Antigravity CLI and others). It works in folders on this computer.
   **Off until it is turned on** in Settings, General; on for people who already have projects.
+  By itself it asks the public npm package list one thing: the newest version of each agent that
+  is installed (`crates/providers/src/newest.rs`), so it can say when one is out of date.
 
 The engine runs whether Projects is on or not: the chat beside a page uses it too.
 
-The app was called Promptly Projects up to 0.3.0. What people never see keeps that name, so that
+The app was called Promptly Projects up to 0.3.7. What people never see keeps that name, so that
 installed copies update themselves and find their data: the identifier `org.promptly.projects`, the
 data folder `PromptlyProjects`, the signing key's file and the two download names.
 
@@ -26,7 +28,7 @@ Everything for this app lives under `app/`, except the Passwords extension it ca
  │        │  WebSocket on 127.0.0.1, token             │
  │  engine (Rust): database, threads, turns, the API   │
  │        │  child processes, their own protocols      │
- │  providers: claude · codex · antigravity · opencode ...  │
+ │  providers: claude · codex · antigravity · opencode ... │
  └─────────────────────────────────────────────────────┘
 ```
 

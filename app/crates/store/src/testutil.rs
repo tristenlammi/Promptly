@@ -52,6 +52,7 @@ pub fn thread(id: &str, project_id: &str) -> Thread {
         side_of: None,
         goal: None,
         helper: None,
+        waits_for: None,
     }
 }
 

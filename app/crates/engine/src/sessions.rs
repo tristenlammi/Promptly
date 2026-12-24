@@ -77,6 +77,21 @@ impl LiveSessions {
         self.map().remove(thread_id);
     }
 
+    /// The threads with a session open, and whether a turn runs in each.
+    pub fn open(&self) -> Vec<(String, bool)> {
+        self.map()
+            .iter()
+            .map(|(id, e)| (id.clone(), e.busy))
+            .collect()
+    }
+
+    /// Have an idle session close. The thread opens another when it is next used.
+    pub fn close_idle(&self, thread_id: &str) {
+        if let Some(e) = self.map().get(thread_id).filter(|e| !e.busy) {
+            let _ = e.tx.try_send(Cmd::Evict);
+        }
+    }
+
     pub fn count(&self) -> usize {
         self.map().len()
     }

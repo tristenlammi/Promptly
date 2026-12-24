@@ -1,7 +1,7 @@
-import type { Effort, Helper, ModelChoice, ProviderInfo, UsagePolicy, UsagePreset } from "@/protocol";
+import type { AppKind, Effort, Helper, ModelChoice, ProviderInfo, UsagePolicy, UsagePreset } from "@/protocol";
 
 /** What each named set of limits stands for. "Custom" is whatever was set by hand. */
-export const PRESETS: Record<Exclude<UsagePreset, "custom">, Omit<UsagePolicy, "preset">> = {
+export const PRESETS: Record<Exclude<UsagePreset, "custom">, Omit<UsagePolicy, "preset" | "plan_limit_percent">> = {
   light: { helpers_at_once: 1, model_choice: "cheapest", slow_at_percent: 60 },
   balanced: { helpers_at_once: 2, model_choice: "cheapest", slow_at_percent: 80 },
   all_out: { helpers_at_once: 6, model_choice: "strongest", slow_at_percent: 95 },
@@ -12,8 +12,12 @@ export const SLOW_AT = { min: 1, max: 100 } as const;
 
 /** Picking a preset sets its numbers; picking "Custom" keeps the numbers as they are. */
 export function withPreset(policy: UsagePolicy, preset: UsagePreset): UsagePolicy {
-  return preset === "custom" ? { ...policy, preset } : { preset, ...PRESETS[preset] };
+  return preset === "custom" ? { ...policy, preset } : { ...policy, preset, ...PRESETS[preset] };
 }
+
+/** The limit for one plan is no part of a preset: 0 stands for none. */
+export const PLAN_LIMIT = { min: 0, max: 100 } as const;
+export const planLimitText = (percent: number) => (percent < 1 ? "No limit" : `${percent}% of a week`);
 
 /** A number changed by hand: the limits are no longer a named set. */
 export function withChange(policy: UsagePolicy, patch: Partial<Omit<UsagePolicy, "preset">>): UsagePolicy {
@@ -34,6 +38,16 @@ export function slowAtText(percent: number): string {
 export function effortLabel(e: Effort): string {
   return e === "xhigh" ? "Extra high" : e[0]!.toUpperCase() + e.slice(1);
 }
+
+/** What kind of app a project can be, how it is tried, and what a start command looks like for it. */
+export const APP_KINDS: { value: AppKind; label: string; line: string; example: string }[] = [
+  { value: "web", label: "Website or web app", line: "Opens in the preview beside the chat.", example: "npm run dev -- --port {port}" },
+  { value: "desktop", label: "Desktop app", line: "Opens in a window of its own.", example: "npm run tauri dev" },
+  { value: "phone", label: "Phone app", line: "Shown in the preview where it can run in a browser, and otherwise in an emulator.", example: "npx expo start --web --port {port}" },
+  { value: "game", label: "Game", line: "Opens in a window of its own, or in the preview when it runs in a browser.", example: "godot --path ." },
+  { value: "cli", label: "Command-line tool", line: "Runs in the terminal here.", example: "go run ./cmd/tool --help" },
+  { value: "library", label: "Library, or nothing to start", line: "There is nothing to open. It is tried by its tests.", example: "" },
+];
 
 export const DEFAULT_DESCRIPTION = "General coding work";
 

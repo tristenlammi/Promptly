@@ -121,7 +121,8 @@ async function planTurn(io: TurnIO, text: string): Promise<void> {
 async function teamPlanTurn(io: TurnIO, text: string): Promise<void> {
   const team = io.team;
   const who = (i: number) => team[i % team.length]!.name;
-  await io.say("Here is how I would split this up. Change anything you like, then start it.");
+  const starts = io.plans === "hands_off";
+  await io.say(starts ? "Here is how I am splitting this up. The first steps are under way." : "Here is how I would split this up. Change anything you like, then start it.");
   io.done({
     type: "team_plan",
     note: `For: ${short(text, 80)}`,
@@ -131,7 +132,8 @@ async function teamPlanTurn(io: TurnIO, text: string): Promise<void> {
       { title: "Make the change", helper: who(0), effort: null, after: [1], detail: "Behind the smallest interface that works." },
       { title: "Run the checks and sum up", helper: who(1), effort: null, after: [2, 3], detail: null },
     ],
-    state: { state: "proposed" },
+    state: { state: starts ? "started" : "proposed" },
+    limit: null,
   });
 }
 

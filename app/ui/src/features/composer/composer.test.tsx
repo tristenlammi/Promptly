@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui";
 import type { MethodName, ProviderInfo } from "@/protocol";
-import { loadThreadDetail, updateUiSettings, useProvidersStore, useThreadDetailStore } from "@/stores";
+import { loadProviders, loadThreadDetail, updateUiSettings, useProvidersStore, useThreadDetailStore } from "@/stores";
 import { setupMockEngine } from "@/test/mockEngine";
 import { Composer } from "./index";
 import { flushDrafts, getDraft, resetComposerStore, STORAGE_KEY } from "./draftStore";
@@ -307,6 +307,18 @@ describe("pickers", () => {
     await waitFor(() => expect(callsOf("threads.update")).toHaveLength(1));
     expect(callsOf("threads.update")[0]!.params).toEqual({ thread_id: IDLE, model: "claude-opus-4-5", effort: "high" });
     await waitFor(() => expect(screen.getByRole("button", { name: "Model: Claude Opus" })).toBeInTheDocument());
+  });
+
+  it("the model list says when its agent is out of date, and does not open on that line", async () => {
+    env.engine.data.providers = env.engine.data.providers.map((p) => (p.id === "claude" ? { ...p, update: { version: "2.5.0", can_update: true } } : p));
+    await loadProviders();
+    const { user } = await renderComposer(IDLE);
+    await user.click(screen.getByRole("button", { name: /^Model:/ }));
+    const list = await screen.findByRole("listbox", { name: "Model" });
+    const line = within(list).getByRole("option", { name: /Update Claude Code to 2\.5\.0/ });
+    expect(list.getAttribute("aria-activedescendant")).not.toBe(line.id);
+    await user.click(line);
+    await waitFor(() => expect(callsOf("providers.update")[0]?.params).toEqual({ provider_id: "claude" }));
   });
 
   it("thinking shows only the model's levels, and is hidden when it has none", async () => {

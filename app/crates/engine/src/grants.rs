@@ -13,6 +13,9 @@
 //!   such command one by one never ends.
 //! * `edits`: changing files.
 //! * `tool:server/name`: one tool.
+//! * `work`: the everyday work of a project inside the agent's own folder: building, testing,
+//!   running its scripts, making, moving and deleting files there ([`works_inside`]). Never
+//!   given by an "always": it is what letting an agent edit freely means.
 //!
 //! Some commands are never granted in advance, whatever is asked (they delete, reach the
 //! network, change rights, or are a way to run anything): each still asks.
@@ -32,6 +35,140 @@ use crate::shellread::{read, Command, Shell, Unread, Word};
 
 pub const EDITS: &str = "edits";
 pub const LOOK: &str = "look";
+pub const WORK: &str = "work";
+
+/// Everyday commands that build, check or run the project they stand in. Installing (which
+/// brings programs in from elsewhere) and publishing are not among them.
+const PROJECT_WORK: &[&str] = &[
+    "npm test",
+    "npm start",
+    "npm ls",
+    "pnpm test",
+    "pnpm start",
+    "pnpm ls",
+    "yarn test",
+    "yarn start",
+    "bun test",
+    "cargo build",
+    "cargo check",
+    "cargo test",
+    "cargo clippy",
+    "cargo fmt",
+    "cargo run",
+    "cargo doc",
+    "cargo bench",
+    "cargo tree",
+    "cargo metadata",
+    "cargo clean",
+    "rustfmt",
+    "go build",
+    "go test",
+    "go vet",
+    "go fmt",
+    "go run",
+    "go list",
+    "go version",
+    "go doc",
+    "gofmt",
+    "dotnet build",
+    "dotnet test",
+    "dotnet run",
+    "dotnet format",
+    "dotnet clean",
+    "gradle build",
+    "gradle test",
+    "gradle check",
+    "gradle assemble",
+    "gradle clean",
+    "mvn test",
+    "mvn compile",
+    "mvn package",
+    "mvn verify",
+    "mvn clean",
+    "make",
+    "ninja",
+    "ctest",
+    "pytest",
+    "mypy",
+    "ruff",
+    "black",
+    "isort",
+    "flake8",
+    "pyright",
+    "node --test",
+    "sleep",
+];
+/// Modules of Python that are such work: `python -m pytest`.
+const PYTHON_WORK: &[&str] = &[
+    "pytest",
+    "unittest",
+    "mypy",
+    "ruff",
+    "black",
+    "isort",
+    "flake8",
+    "compileall",
+    "py_compile",
+    "json.tool",
+];
+/// Tools `npx` may run, when the project has them: one it has not would be downloaded.
+const NODE_TOOLS: &[&str] = &[
+    "tsc",
+    "vue-tsc",
+    "svelte-check",
+    "vitest",
+    "jest",
+    "mocha",
+    "eslint",
+    "stylelint",
+    "prettier",
+    "biome",
+    "tsx",
+    "ts-node",
+    "vite",
+    "next",
+    "webpack",
+    "rollup",
+    "esbuild",
+    "playwright",
+];
+/// Said to any of these, or in the name of a script, it leaves the project after all: a program
+/// is installed, or the work goes out.
+const GOES_OUT: &[&str] = &[
+    "install",
+    "uninstall",
+    "publish",
+    "deploy",
+    "release",
+    "upload",
+    "push",
+    "login",
+];
+/// Make, move, copy and delete files.
+const FILE_WORK: &[&str] = &[
+    "mkdir",
+    "md",
+    "touch",
+    "tee",
+    "cp",
+    "copy",
+    "copy-item",
+    "mv",
+    "move",
+    "move-item",
+    "rename-item",
+    "rm",
+    "rmdir",
+    "rd",
+    "del",
+    "erase",
+    "remove-item",
+    "new-item",
+    "set-content",
+    "add-content",
+    "clear-content",
+    "out-file",
+];
 /// Commands that only look at things. Covered by the `look` grant.
 const LOOKING: &[&str] = &[
     "ls",
@@ -193,6 +330,10 @@ const HARMLESS_SETTINGS: &[&str] = &[
     "CARGO_TERM_COLOR",
     "RUST_BACKTRACE",
     "RUST_LOG",
+    "PORT",
+    "GOOS",
+    "GOARCH",
+    "CGO_ENABLED",
     "TZ",
     "LANG",
     "LC_ALL",
@@ -209,6 +350,8 @@ const RUNS_ANOTHER: &[&str] = &[
     "-exec",
     "--toolexec",
     "-toolexec",
+    "-vettool",
+    "--vettool",
     "--node-options",
 ];
 
@@ -220,6 +363,8 @@ pub struct Place {
     pub folder: PathBuf,
     /// The project's folder, which an agent in a copy may also look at.
     pub project: Option<PathBuf>,
+    /// Where the source of the libraries a project uses is kept: it may be looked at.
+    pub libraries: Vec<PathBuf>,
     pub shells: Vec<Shell>,
 }
 
@@ -238,6 +383,7 @@ impl Place {
         Self {
             folder: folder.to_path_buf(),
             project: project.map(Path::to_path_buf),
+            libraries: libraries(),
             shells,
         }
     }
@@ -356,6 +502,74 @@ impl Place {
         !guarded && !agents_own
     }
 
+    /// Whether an argument of a project's own command keeps it in the agent's folder: a word
+    /// that is no path does, and so does a path in there.
+    fn keeps_in(&self, word: &Word, from: Option<&Path>) -> bool {
+        if word.variable {
+            return false;
+        }
+        let text = word.text.as_str();
+        // `--out=../x`, `DESTDIR=/x`; and `-o../x`.
+        let value = match text.split_once('=') {
+            Some((_, v)) => v,
+            None if text.starts_with('-') && !text.starts_with("--") => text.get(2..).unwrap_or(""),
+            None => text,
+        };
+        let up = |t: &str| {
+            t.split(['/', '\\', ':'])
+                .any(|p| p.ends_with("..") && !p.ends_with("..."))
+        };
+        let rooted = |t: &str| {
+            let b = t.as_bytes();
+            t.starts_with(['/', '\\', '~'])
+                || (b.len() > 2
+                    && b[0].is_ascii_alphabetic()
+                    && b[1] == b':'
+                    && matches!(b[2], b'/' | b'\\'))
+        };
+        [text, value].iter().all(|t| {
+            // Several in one word, to PowerShell (`a,b`) or bash (`{a,b}`): none may lead out.
+            if several(t) {
+                return !t
+                    .split([',', ';', '{', '}'])
+                    .any(|part| up(part) || rooted(part));
+            }
+            if !rooted(t) && !up(t) {
+                return true;
+            }
+            Self::resolve(t, from).is_some_and(|p| Self::within(&p, &self.folder))
+        })
+    }
+
+    /// Whether a file command may make, change or delete what this names. A pattern may, when
+    /// it cannot stand for git's own folder.
+    fn may_handle(&self, word: &Word, from: Option<&Path>) -> bool {
+        if word.variable || several(&word.text) {
+            return false;
+        }
+        if !word.pattern {
+            return self.may_change(&word.text, from);
+        }
+        let text = word.text.replace('\\', "/");
+        let (dir, last) = text.rsplit_once('/').unwrap_or(("", &text));
+        if dir.contains(['*', '?', '[']) || last.starts_with('.') {
+            return false;
+        }
+        let ending = last.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+        let named = last.starts_with(|c: char| c.is_alphanumeric())
+            || (!ending.is_empty()
+                && ending != "git"
+                && ending.chars().all(|c| c.is_ascii_alphanumeric()));
+        let below = !matches!(dir, "" | ".");
+        // Judged by a file such as it may stand for.
+        let one = if below {
+            format!("{dir}/x")
+        } else {
+            "x".into()
+        };
+        (named || below) && self.may_change(&one, from) && (!below || self.may_change(dir, from))
+    }
+
     /// Whether the `look` grant is for this word, if it is a path. `from` is where the
     /// command runs; `None` when an earlier `cd` makes that uncertain.
     fn may_read(&self, word: &Word, from: Option<&Path>) -> bool {
@@ -404,9 +618,41 @@ impl Place {
         Self::within(&path, &self.folder)
             || self
                 .project
-                .as_deref()
-                .is_some_and(|p| Self::within(&path, p))
+                .iter()
+                .chain(&self.libraries)
+                .any(|p| Self::within(&path, p))
     }
+}
+
+/// The folders Go and Rust keep the source of libraries in, and their own. Nothing of the
+/// person's is in there. (Node's are in the project.)
+fn libraries() -> Vec<PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    let at_home = |dir: &str| home.as_ref().map(|h| h.join(dir));
+    let go = var("GOPATH").map(PathBuf::from).or_else(|| at_home("go"));
+    let cargo = var("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| at_home(".cargo"));
+    let rustup = var("RUSTUP_HOME")
+        .map(PathBuf::from)
+        .or_else(|| at_home(".rustup"));
+    [
+        var("GOMODCACHE").map(PathBuf::from),
+        go.map(|d| d.join("pkg/mod")),
+        cargo.as_ref().map(|d| d.join("registry/src")),
+        cargo.map(|d| d.join("git/checkouts")),
+        rustup.map(|d| d.join("toolchains")),
+        Some(PathBuf::from(if cfg!(windows) {
+            "C:/Program Files/Go/src"
+        } else {
+            "/usr/local/go/src"
+        })),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|d| d.is_absolute())
+    .collect()
 }
 
 /// The names of the commands in a line, for what an "always" to it allows: never for deciding
@@ -753,6 +999,129 @@ fn only_looks(head: &str, words: &[Word], place: &Place, from: Option<&Path>) ->
     })
 }
 
+/// Whether a command is a project's everyday work and stays in the agent's own folder: what
+/// the `work` grant is for. `from` holds every folder the line may be in by now.
+///
+/// This reads the command, not what it starts: a project's own script can do anything the
+/// person can. That is so for its tests too.
+fn works_inside(name: &str, words: &[Word], place: &Place, from: &[PathBuf]) -> bool {
+    let args = &words[words.len().min(1)..];
+    let everywhere = |ok: &dyn Fn(&Path) -> bool| !from.is_empty() && from.iter().all(|f| ok(f));
+    let (program, rest) = name.split_once(' ').unwrap_or((name, ""));
+    if FILE_WORK.contains(&program) {
+        return handles_inside(program, args, place, from);
+    }
+    if name == "git add" {
+        return args
+            .iter()
+            .all(|w| everywhere(&|f| place.keeps_in(w, Some(f))));
+    }
+    if name == "git commit" {
+        // Its message may say anything. Not `--amend`, which replaces what was there.
+        return args.iter().filter(|w| w.text.starts_with('-')).all(|w| {
+            matches!(
+                w.text.as_str(),
+                "-m" | "-a" | "-am" | "-q" | "--message" | "--all" | "--quiet"
+            )
+        });
+    }
+    let goes_out = |text: &str| {
+        let text = text.to_lowercase();
+        GOES_OUT.iter().any(|w| text == *w)
+    };
+    if args.iter().any(|w| {
+        goes_out(w.text.trim_start_matches('-')) && w.text != "--release" && w.text != "-release"
+    }) {
+        return false;
+    }
+    let known = match program {
+        "npm" | "pnpm" | "yarn" | "bun" if rest.starts_with("run ") => {
+            !rest[4..].split([':', '-', '_', '.', '/']).any(goes_out)
+        }
+        "npx" | "bunx" | "pnpx" => {
+            NODE_TOOLS.contains(&rest)
+                && args.first().is_some_and(|w| w.text == rest)
+                && has_node_tool(rest, place)
+        }
+        // A program from elsewhere: `go run example.com/x@latest`.
+        "go" if args.iter().any(|w| w.text.contains('@')) => false,
+        "python" | "python3" | "py" if rest.starts_with("-m ") => PYTHON_WORK.contains(&&rest[3..]),
+        p if INTERPRETERS.contains(&p) && !rest.starts_with('-') => {
+            // A script of the project's own.
+            everywhere(&|f| {
+                Place::resolve(rest, Some(f)).is_some_and(|s| Place::within(&s, &place.folder))
+            })
+        }
+        _ => PROJECT_WORK.contains(&name),
+    };
+    known
+        && args
+            .iter()
+            .all(|w| everywhere(&|f| place.keeps_in(w, Some(f))))
+}
+
+/// Whether a word may stand for several: `a,b` to PowerShell, `{a,b}` to bash.
+fn several(text: &str) -> bool {
+    text.contains([',', ';', '{', '}'])
+}
+
+/// Whether the project has this tool of Node's installed, so that `npx` only starts it.
+fn has_node_tool(tool: &str, place: &Place) -> bool {
+    std::iter::once(&place.folder)
+        .chain(&place.project)
+        .any(|dir| dir.join("node_modules/.bin").join(tool).exists())
+}
+
+/// Whether a command that makes, moves or deletes files touches only the agent's own folder,
+/// and there not git's or what decides what runs.
+fn handles_inside(program: &str, args: &[Word], place: &Place, from: &[PathBuf]) -> bool {
+    if from.is_empty() {
+        return false;
+    }
+    // Links lead out of the folder without looking like it.
+    let link = |t: &str| ["symboliclink", "junction", "hardlink"].contains(&t);
+    if args.iter().any(|w| link(w.text.to_lowercase().as_str())) {
+        return false;
+    }
+    let copies = matches!(program, "cp" | "copy" | "copy-item");
+    // Some options say where it goes themselves (`-t`, `-Destination`).
+    let plain_copy = args.iter().all(|w| {
+        !w.text.starts_with('-')
+            || matches!(
+                w.text.to_lowercase().as_str(),
+                "-r" | "-a" | "-f" | "-p" | "-v" | "-rf" | "-rv" | "-recurse" | "-force"
+            )
+    });
+    let mut paths = 0;
+    let mut options_end = false;
+    let ok = args.iter().enumerate().all(|(i, w)| {
+        let text = w.text.as_str();
+        if !options_end && text == "--" {
+            options_end = true;
+            return true;
+        }
+        if !options_end && text.starts_with('-') && text.len() > 1 {
+            // An option that holds its value (`--target-directory=x`) is not worth reading.
+            return !w.variable && !text.contains('=') && !text.contains(['/', '\\', ':']);
+        }
+        // `rd /s /q x`.
+        if cfg!(windows)
+            && matches!(program, "rd" | "del" | "erase" | "copy" | "move" | "rmdir")
+            && text.len() == 2
+            && text.starts_with('/')
+        {
+            return true;
+        }
+        paths += 1;
+        // What is copied may come from the project; where it goes is the last one named.
+        let source = copies && i + 1 < args.len() && plain_copy;
+        from.iter().all(|f| {
+            place.may_handle(w, Some(f)) || (source && place.may_read(w, Some(f)) && !w.pattern)
+        })
+    });
+    ok && paths > 0
+}
+
 /// What a `sed` does whose script only prints, drops and replaces text: whether it changes its
 /// files (`-i`), and which they are. `None` for any other, which may run a command (`s///e`,
 /// `e`) or write to a file of its choosing (`w`).
@@ -848,18 +1217,28 @@ fn plain_sed(script: &str) -> bool {
 /// Whether the grants cover the commands of a line, read one way.
 fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&str>) -> bool {
     let has = |key: &str| grants.iter().any(|g| g == key);
-    // Where the line begins; not known any more after a `cd`.
-    let mut from = match cwd {
-        Some(cwd) => Place::resolve(cwd, Some(&place.folder)),
-        None => Some(place.folder.clone()),
+    // Every folder the line may be in: where it begins and, after a `cd`, where that leads
+    // too (whether it worked is not known). None when that cannot be told.
+    let mut from: Vec<PathBuf> = match cwd {
+        Some(cwd) => Place::resolve(cwd, Some(&place.folder))
+            .into_iter()
+            .collect(),
+        None => vec![place.folder.clone()],
     };
+    fn each(from: &[PathBuf], ok: impl Fn(Option<&Path>) -> bool) -> bool {
+        if from.is_empty() {
+            ok(None)
+        } else {
+            from.iter().all(|f| ok(Some(f)))
+        }
+    }
     if all.is_empty() {
         return false;
     }
     let own = |path: Option<PathBuf>| path.is_some_and(|p| Place::within(&p, &place.folder));
     // Once a line has gone out of the agent's own folder it may only look: a yes to `git
     // commit` in a helper's copy is not one to it in the person's folder.
-    let mut strayed = !own(from.clone());
+    let mut strayed = !own(from.first().cloned());
     all.iter().all(|command| {
         let settings = command
             .words
@@ -881,7 +1260,11 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
             return false;
         };
         let sed = (name == "sed").then(|| sed_does(words)).flatten();
-        if never(&name) && sed.is_none() {
+        let works = has(WORK)
+            && !strayed
+            && (!command.fed || name == "tee")
+            && works_inside(&name, words, place, &from);
+        if never(&name) && sed.is_none() && !works {
             return false;
         }
         // Before git's subcommand only `-C` and the like: `-c` can name a program to run.
@@ -892,7 +1275,7 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
                     "-C" => {
                         let to = before.next().map(String::as_str).unwrap_or("");
                         if !LOOKING.contains(&name.as_str())
-                            && !own(Place::resolve(to, from.as_deref()))
+                            && !each(&from, |f| own(Place::resolve(to, f)))
                         {
                             return false;
                         }
@@ -907,19 +1290,19 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
             if *changes {
                 has(EDITS)
                     && files.iter().all(|w| {
-                        !w.variable && !w.pattern && place.may_change(&w.text, from.as_deref())
+                        !w.variable && !w.pattern && each(&from, |f| place.may_change(&w.text, f))
                     })
             } else {
-                has(LOOK) && files.iter().all(|w| place.may_read(w, from.as_deref()))
+                has(LOOK) && files.iter().all(|w| each(&from, |f| place.may_read(w, f)))
             }
         } else if LOOKING.contains(&name.as_str()) {
-            has(LOOK) && only_looks(&name, words, place, from.as_deref())
+            has(LOOK) && each(&from, |f| only_looks(&name, words, place, f))
         } else {
-            has(&format!("cmd:{name}"))
+            (works || has(&format!("cmd:{name}")))
                 && !strayed
                 // What is fed to a program may be a program (`psql`, `make -f -`); to a
                 // commit it is its message.
-                && (!command.fed || name == "git commit")
+                && (!command.fed || works || name == "git commit")
                 && !texts.iter().any(|t| {
                     let option = t.split('=').next().unwrap_or(t);
                     RUNS_ANOTHER.contains(&option)
@@ -929,13 +1312,13 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
             && command
                 .reads
                 .iter()
-                .all(|w| place.may_read(w, from.as_deref()))
+                .all(|w| each(&from, |f| place.may_read(w, f)))
             && command.writes.iter().all(|w| {
                 nowhere(w)
                     || (has(EDITS)
                         && !w.variable
                         && !w.pattern
-                        && place.may_change(&w.text, from.as_deref()))
+                        && each(&from, |f| place.may_change(&w.text, f)))
             });
         if name == "cd" {
             // Without a place, or with `-`, it goes where the line does not say.
@@ -945,12 +1328,31 @@ fn all_covered(all: &[Command], grants: &[String], place: &Place, cwd: Option<&s
             if to.text == "-" {
                 return false;
             }
-            let to = Place::resolve(&to.text, from.as_deref());
-            strayed |= !own(to.clone());
-            // Into the folder it is in already: still there, whether or not it worked.
-            from = from
-                .take()
-                .filter(|f| to.is_some_and(|t| Place::within(&t, f) && Place::within(f, &t)));
+            let led: Option<Vec<PathBuf>> = from
+                .iter()
+                .map(|f| Place::resolve(&to.text, Some(f)))
+                .collect();
+            strayed |= from.is_empty()
+                || !led
+                    .as_ref()
+                    .is_some_and(|all| all.iter().all(|t| own(Some(t.clone()))));
+            match led {
+                Some(led) => {
+                    for to in led {
+                        // Into the folder it is in already: still there.
+                        let same = |f: &PathBuf| Place::within(&to, f) && Place::within(f, &to);
+                        if !from.iter().any(same) {
+                            from.push(to);
+                        }
+                    }
+                }
+                None => from.clear(),
+            }
+            // More `cd` than anyone writes by hand.
+            if from.len() > 16 {
+                from.clear();
+                strayed = true;
+            }
         }
         ok
     })
@@ -1463,6 +1865,26 @@ mod tests {
     }
 
     #[test]
+    fn a_librarys_source_may_be_read_and_nothing_else_done_there() {
+        let have = vec![LOOK.to_owned(), EDITS.into(), WORK.into()];
+        let (tmp, mut place) = place();
+        let lib = tmp.path().join("go/pkg/mod/sftp@v1");
+        std::fs::create_dir_all(&lib).unwrap();
+        place.libraries = vec![tmp.path().join("go/pkg/mod")];
+        let lib = lib.display().to_string().replace('\\', "/");
+        let ok = |line: String| super::covers(&have, &cmd(&line), &place);
+        assert!(ok(format!("cat {lib}/request.go")));
+        assert!(ok(format!(
+            "cd {lib} && grep -n -A5 \"^type .*interface\" a.go && cat stat.go"
+        )));
+        assert!(!ok(format!("rm {lib}/request.go")));
+        assert!(!ok(format!("cd {lib} && rm request.go")));
+        assert!(!ok(format!("echo x > {lib}/a.go")));
+        assert!(!ok(format!("cat {lib}/../../../secret.txt")));
+        assert!(!ok(format!("cat {lib}/.env")));
+    }
+
+    #[test]
     fn changing_files_is_for_the_agents_own_folder() {
         let have = vec![EDITS.to_owned(), LOOK.into()];
         let (tmp, place) = place();
@@ -1485,7 +1907,9 @@ mod tests {
             assert!(!ok(&change(&path)), "{path}");
             assert!(!ok(&cmd(&format!("echo x > '{path}'"))), "{path}");
         }
-        assert!(!ok(&cmd("cd src && echo x > a.txt")));
+        assert!(ok(&cmd("cd src && echo x > a.txt")));
+        assert!(!ok(&cmd("cd src && echo x > ../../a.txt")));
+        assert!(!ok(&cmd("cd .git && echo x > config")));
         assert!(!ok(&ApprovalRequest::FileChange {
             changes: Vec::new(),
             reason: None
@@ -1497,6 +1921,125 @@ mod tests {
                 .unwrap();
             assert!(!ok(&change("out/a.rs")));
         }
+    }
+
+    #[test]
+    fn everyday_work_in_the_agents_folder_does_not_ask() {
+        let have = vec![WORK.to_owned(), EDITS.into(), LOOK.into()];
+        let (tmp, place) = place();
+        std::fs::create_dir_all(place.folder.join("node_modules/.bin")).unwrap();
+        std::fs::write(place.folder.join("node_modules/.bin/tsc"), "").unwrap();
+        let ok = |line: &str| super::covers(&have, &cmd(line), &place);
+        let inside = place.folder.join("src/old.rs").display().to_string();
+        for line in [
+            "go test ./...",
+            "go build -o bin/app ./cmd/app",
+            "cargo build --release 2>&1 | tail -n 20",
+            "npm run build",
+            "npm test -- --run src/a.test.ts",
+            "npx tsc -b",
+            "node test.mjs; echo \"exit=$?\"",
+            "python scripts/gen.py --out src/gen",
+            "python -m pytest -q",
+            "PORT=4000 npm run dev",
+            "make clean test",
+            "cd src && go vet ./...",
+            "mkdir -p src/new && touch src/new/a.rs",
+            "rm -rf dist build/*",
+            "rm src/*.log",
+            &format!("rm '{inside}'"),
+            "mv src/a.rs src/b.rs",
+            "cp -r src src2",
+            &format!(
+                "cp '{}' src/a.rs",
+                tmp.path().join("project/a.rs").display()
+            ),
+            "git add -A && git commit -m \"Read ../x and install it\"",
+        ] {
+            assert!(ok(line), "{line}");
+        }
+        let outside = tmp.path().join("other").display().to_string();
+        for line in [
+            // Brings programs in.
+            "npm install",
+            "npm install -g x",
+            "npm ci",
+            "npx playwright install",
+            "npx create-app x",
+            "npx eslint .",
+            "pip install x",
+            "python -m pip install x",
+            "python setup.py install",
+            "go install ./...",
+            "go run example.com/x@latest",
+            "cargo install x",
+            "cargo add x",
+            "make install",
+            "winget install x",
+            "choco install x",
+            "apt-get install x",
+            "docker compose up",
+            // Goes out.
+            "git push",
+            "npm run deploy",
+            "npm run release:prod",
+            "npm publish",
+            "curl https://example.com",
+            "ssh host ls",
+            // Leaves the folder.
+            "rm -rf ..",
+            "rm -rf ../other",
+            "rm -rf ~/x",
+            "rm -rf $HOME/x",
+            "rm -rf /",
+            &format!("rm -rf '{outside}'"),
+            &format!("Remove-Item -Recurse -Force '{outside}'"),
+            "mv src/a.rs ../a.rs",
+            "cp src/a.rs ../../a.rs",
+            "cp -t ../project src/a.rs",
+            "cd .. && rm -rf other",
+            "cd src && rm -rf ../../other",
+            "go build -o ../app .",
+            "make DESTDIR=../x",
+            "node ../evil.js",
+            "python scripts/gen.py --out=../x",
+            "touch src/a > ../b",
+            "rm -rf {.git,x}",
+            "rm -rf {src,../other}",
+            "rm src/a,../b",
+            "Remove-Item src/a,.git",
+            "go build -o {..,a}/x",
+            "node test.mjs a,../b",
+            &format!(
+                "Copy-Item -Destination '{}' -Path src/a.rs",
+                tmp.path().join("project/a.rs").display()
+            ),
+            // The folder itself, git's own, and what decides what runs.
+            "rm -rf .",
+            "rm -rf *",
+            "rm -rf .*",
+            "rm -rf .git",
+            "Remove-Item -Force *",
+            "mv .git x",
+            "cd .git && rm config",
+            "touch .claude/settings.json",
+            "New-Item -ItemType Junction -Path x -Target y",
+            "ln -s / x",
+            // Throws work away, or cannot be read.
+            "git reset --hard",
+            "git clean -fdx",
+            "git checkout -- .",
+            "git commit --amend -m x",
+            "node -e \"x\"",
+            "bash x.sh",
+            "npm test && $(echo hi)",
+        ] {
+            assert!(!ok(line), "{line}");
+        }
+        // Without it nothing of this goes by itself.
+        let less = vec![EDITS.to_owned(), LOOK.into()];
+        assert!(!super::covers(&less, &cmd("go test ./..."), &place));
+        assert!(!super::covers(&less, &cmd("rm src/a.rs"), &place));
     }
 
     #[test]

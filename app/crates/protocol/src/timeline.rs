@@ -103,6 +103,9 @@ pub enum ItemKind {
         #[serde(default)]
         note: Option<String>,
         state: PlanState,
+        /// How it stands against the person's limit for one plan. `None` while there is none.
+        #[serde(default)]
+        limit: Option<PlanLimit>,
     },
     /// Several versions of one piece of work, each made by a helper in a copy of its own
     /// and pictured, for the person to choose between.
@@ -111,6 +114,19 @@ pub enum ItemKind {
         brief: String,
         options: Vec<VariantOption>,
         state: VariantsState,
+    },
+    /// A job is done: what came of each part, for the person to try and to publish.
+    JobDone {
+        /// The timeline item of the plan it finishes. `None` for a job that had no plan.
+        #[serde(default)]
+        plan: Option<String>,
+        /// What was done as a whole, in the agent's words. `None`: the app made this itself.
+        #[serde(default)]
+        summary: Option<String>,
+        steps: Vec<DoneStep>,
+        /// What nobody has tried yet.
+        #[serde(default)]
+        not_tried: Vec<String>,
     },
     /// A helper agent the agent started. Its own items carry this item's id as `parent_id`.
     SubAgent {
@@ -128,7 +144,8 @@ pub enum ItemKind {
         request: ApprovalRequest,
         decision: Option<ApprovalDecision>,
     },
-    /// The agent asked the person something.
+    /// The agent asked the person something. One whose `request_id` starts with
+    /// [`ASKED`] stops nobody: it stays open after the turn it was asked in.
     Question {
         request_id: String,
         questions: Vec<Question>,
@@ -361,7 +378,57 @@ pub enum PlanState {
     Dropped,
 }
 
+/// How much of the subscriptions' weeks has gone since a plan started, and how much may.
+/// The agents' meters are all there is to go by: they count everything the person does with
+/// that subscription, in this app or not.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlanLimit {
+    /// How much it may use (percentage points of a week). Grows each time the person lets
+    /// it go on.
+    pub percent: u32,
+    /// The person's limit it was reckoned from.
+    pub each: u32,
+    /// The most any one meter rose by.
+    pub used: f64,
+    /// It is used up: nothing more is handed out until the person says so.
+    pub paused: bool,
+    pub meters: Vec<PlanMeter>,
+}
+
+/// One subscription's week, watched for a plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct PlanMeter {
+    pub provider_id: String,
+    pub label: String,
+    /// What it stood at when it was last looked at (percent).
+    pub at: f64,
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub resets_at: Option<i64>,
+    /// How far it has risen since the plan started (percentage points).
+    pub rose: f64,
+}
+
 pub const MAX_PLAN_STEPS: usize = 40;
+
+/// How the `request_id` of a question begins that the app itself keeps open for the person,
+/// whatever its agent does meanwhile.
+pub const ASKED: &str = "ask:";
+
+/// One part of a [`ItemKind::JobDone`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct DoneStep {
+    pub title: String,
+    pub helper: String,
+    /// The helper's chat that did it.
+    #[serde(default)]
+    pub run: Option<String>,
+    /// Its work is in the project. False: it was left out, or is still in its own copy.
+    pub done: bool,
+}
 
 /// One version in a [`ItemKind::Variants`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

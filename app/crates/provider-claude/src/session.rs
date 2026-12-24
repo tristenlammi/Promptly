@@ -115,6 +115,13 @@ impl ClaudeSession {
             rules: config.rules.clone(),
             hooks: config.hooks.clone(),
             mcp_config: config.mcp_config.clone(),
+            helper: config.helper.as_ref().map(|loads| {
+                settings::lean(
+                    loads,
+                    crate::agents::user_config_dir().as_deref(),
+                    &config.cwd,
+                )
+            }),
         };
         let inner = Arc::new(Inner {
             program,
@@ -199,6 +206,9 @@ impl Inner {
         );
         if launch.talk_only.is_some() {
             opts = crate::env::without_notes(opts);
+        }
+        if let Some(lean) = &launch.helper {
+            opts = crate::env::for_helper(opts, lean.without_connectors);
         }
         let child = Arc::new(Child::spawn(opts).map_err(|e| StartError::Failed(e.to_string()))?);
         let lines = child
@@ -433,6 +443,7 @@ impl Inner {
                 rules: input.rules.clone(),
                 hooks: input.hooks.clone(),
                 mcp_config: launch.mcp_config.clone(),
+                helper: launch.helper.clone(),
             };
             self.launch(next).await?;
             self.tr.lock().await.set_permission_mode(wanted_mode);

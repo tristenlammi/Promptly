@@ -1,12 +1,15 @@
-import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, GripVertical, ListChecks, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, IconButton, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
-import type { Effort, Item, PlanAnswer, PlanState, PlanStep } from "@/protocol";
-import { useThread, useThreadSummary } from "@/stores";
+import type { Effort, Item, PlanAnswer, PlanLimit, PlanState, PlanStep } from "@/protocol";
+import { useThread, useThreadsStore, useThreadSummary } from "@/stores";
+import { useExpanded } from "@/features/timeline/model/collapse";
+import { usePlanDraft } from "./plans";
 import { addStep, afterLabel, EFFORTS, moveStep, patchStep, planSummary, removeStep, withoutBlank } from "./planSteps";
+import { stepUsage, useProjectUsage, usedText } from "./projectUsage";
 import { useTeam } from "./team";
 
 type EffortChoice = Effort | "default";
@@ -41,41 +44,107 @@ function After({ after }: { after: PlanStep["after"] }) {
 /**
  * The plan an orchestrator shows before it hands anything out: the steps, who gets each, and
  * what waits for what. While it is proposed the person can reorder, reword, reassign, add and
- * remove steps, then start it, ask for changes, or drop it. Once answered it is only read.
+ * remove steps, then start it, ask for changes, or drop it. Once answered, or in a project
+ * whose plans start by themselves, it is one line that opens to be read.
  */
 export function TeamPlanCard({ item }: { item: Item }) {
   if (item.kind.type !== "team_plan") return null;
-  const { steps, note, state } = item.kind;
+  const { steps, note, state, limit } = item.kind;
   if (state.state === "proposed") return <ProposedPlan item={item} steps={steps} note={note ?? null} />;
+  return <AnsweredPlan item={item} steps={steps} note={note ?? null} state={state} limit={state.state === "started" ? limit : null} />;
+}
+
+/** A plan that is under way or done with: one line, with its steps behind it. */
+function AnsweredPlan({ item, steps, note, state, limit }: { item: Item; steps: PlanStep[]; note: string | null; state: Exclude<PlanState, { state: "proposed" }>; limit: PlanLimit | null }) {
+  const [open, toggle] = useExpanded(item.id, false);
   return (
-    <section aria-label="Team plan" className={card}>
-      <Header steps={steps}>
-        <span className="shrink-0">{STATE_LABEL[state.state]}</span>
-      </Header>
-      {note ? <p className={noteClasses}>{note}</p> : null}
-      <ol aria-label="Steps" className="flex flex-col">
-        {steps.map((s, i) => (
-          <li key={i} className={cn(stepRow, "grid grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-sm")}>
-            <span className="text-right tabular-nums text-fg-subtle">{i + 1}</span>
-            <span className="min-w-0">
-              <span className={cn("mr-1 [overflow-wrap:anywhere]", state.state === "dropped" ? "text-fg-muted" : "text-fg")}>{s.title}</span>
-              <After after={s.after} />
-              {s.detail ? <span className="block text-sm text-fg-subtle">{s.detail}</span> : null}
-            </span>
-            <span className="text-xs text-fg-muted">
-              {s.helper}
-              {s.effort ? ` · ${s.effort}` : ""}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {state.state === "changes_asked" ? (
-        <p className="border-t border-border px-2.5 py-1.5 text-sm">
-          <span className="text-fg-subtle">You asked: </span>
-          <span className="whitespace-pre-wrap">{state.text}</span>
-        </p>
+    <section aria-label="Team plan" className={cn("overflow-hidden rounded-lg border bg-surface", limit?.paused ? "border-warning-border" : "border-border")}>
+      <h3>
+        <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full items-center gap-2 px-2.5 py-[7px] text-left text-sm hover:bg-hover focus-ring">
+          <ListChecks aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />
+          <span className="min-w-0 flex-1 truncate text-fg-muted">{planSummary(steps)}</span>
+          <span className={cn("shrink-0", limit?.paused ? "text-warning-text" : "text-fg-subtle")}>{limit?.paused ? "Stopped at your limit" : STATE_LABEL[state.state]}</span>
+          <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-subtle transition-transform duration-150", open && "rotate-90")} />
+        </button>
+      </h3>
+      {limit?.paused ? <GoOn item={item} limit={limit} /> : null}
+      {open ? (
+        <>
+          {note ? <p className={cn(noteClasses, "border-t border-border")}>{note}</p> : null}
+          <ol aria-label="Steps" className="flex flex-col">
+            {steps.map((s, i) => (
+              <li key={i} className={cn(stepRow, "grid grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-sm")}>
+                <span className="text-right tabular-nums text-fg-subtle">{i + 1}</span>
+                <span className="min-w-0">
+                  <span className={cn("mr-1 [overflow-wrap:anywhere]", state.state === "dropped" ? "text-fg-muted" : "text-fg")}>{s.title}</span>
+                  <After after={s.after} />
+                  {s.detail ? <span className="block text-sm text-fg-subtle">{s.detail}</span> : null}
+                </span>
+                <span className="text-xs text-fg-muted">
+                  {s.helper}
+                  {s.effort ? ` · ${s.effort}` : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {state.state === "started" ? <PlanUsed item={item} steps={steps} limit={limit} /> : null}
+          {state.state === "changes_asked" ? (
+            <p className="border-t border-border px-2.5 py-1.5 text-sm">
+              <span className="text-fg-subtle">You asked: </span>
+              <span className="whitespace-pre-wrap">{state.text}</span>
+            </p>
+          ) : null}
+        </>
       ) : null}
     </section>
+  );
+}
+
+/** A plan that has used what the person allows one plan: whether it may go on. */
+function GoOn({ item, limit }: { item: Item; limit: PlanLimit }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const goOn = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await call("team.plan_answer", { thread_id: item.thread_id, item_id: item.id, answer: { kind: "go_on" } });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-warning-border bg-warning-soft px-2.5 py-1.5 text-sm">
+      <p className="min-w-[14rem] flex-1 text-warning-text">
+        It has used {Math.round(limit.used)}% of a subscription's week; you allow {limit.percent}%. Nothing more is handed out until you say so.
+      </p>
+      <Button size="sm" variant="primary" loading={busy} onClick={() => void goOn()}>
+        Go on, up to {Math.ceil(limit.used) + limit.each}%
+      </Button>
+      {error ? (
+        <p role="alert" className="w-full text-xs text-danger-text">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** What the plan's steps used so far, their reviews with them. */
+function PlanUsed({ item, steps, limit }: { item: Item; steps: PlanStep[]; limit: PlanLimit | null }) {
+  const projectId = useThreadSummary(item.thread_id)?.project_id;
+  const used = useProjectUsage(projectId);
+  if (!used) return null;
+  const each = stepUsage({ itemId: item.id, threadId: item.thread_id, steps }, Object.values(useThreadsStore.getState().byId), used);
+  const lines = each.map((u, i) => ({ n: i + 1, text: u.turns ? (usedText(u) ?? "no figures") : null })).filter((l) => l.text);
+  if (!lines.length && !limit) return null;
+  return (
+    <p className="border-t border-border px-2.5 py-1.5 text-sm text-fg-subtle" title="In dollars at pay-as-you-go prices, to compare: your subscription is not charged this. A step's reviews count with it.">
+      {lines.length ? <>Used so far: {lines.map((l) => `step ${l.n} ${l.text}`).join(" · ")}</> : null}
+      {lines.length && limit ? <br /> : null}
+      {limit ? `${Math.round(limit.used)}% of a subscription's week, of the ${limit.percent}% you allow` : null}
+    </p>
   );
 }
 
@@ -93,10 +162,7 @@ function ProposedPlan({ item, steps: proposed, note }: { item: Item; steps: Plan
   const summary = useThreadSummary(item.thread_id);
   const team = useTeam(detail ?? summary);
   // The person's edits, until the agent sends the plan anew.
-  const [draft, setDraft] = useState<{ from: PlanStep[]; steps: PlanStep[] }>({ from: proposed, steps: proposed });
-  if (draft.from !== proposed) setDraft({ from: proposed, steps: proposed });
-  const steps = draft.from === proposed ? draft.steps : proposed;
-  const edit = (next: PlanStep[]) => setDraft({ from: proposed, steps: next });
+  const [steps, edit] = usePlanDraft(item.id, proposed);
 
   const [editing, setEditing] = useState<number | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);

@@ -173,6 +173,24 @@ async fn restoring_puts_files_back_and_can_be_undone() {
     );
     assert_eq!(r["restored"], 1);
     assert_eq!(r["not_restored"], json!([]));
+    // Its agent is told with the next message that this was the person's doing.
+    {
+        let store = pp_store::Store::open(&dirs.data()).await.unwrap();
+        let mut told = store.told(&thread).await.unwrap();
+        for _ in 0..50 {
+            if !told.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            told = store.told(&thread).await.unwrap();
+        }
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(
+            told[0].contains("put 1 file in this folder back"),
+            "{told:?}"
+        );
+        assert!(!told[0].contains("took this conversation back"), "{told:?}");
+    }
     let undo = id_of(&r["undo_checkpoint_id"]);
     let listed = c.ok("checkpoints.list", json!({"thread_id": thread})).await;
     // Nothing changed since the turn ended, so the point taken before going back is that

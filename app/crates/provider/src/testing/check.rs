@@ -267,6 +267,7 @@ fn kind_name(kind: &ItemKind) -> &'static str {
         ItemKind::Plan { .. } => "Plan",
         ItemKind::TeamPlan { .. } => "TeamPlan",
         ItemKind::Variants { .. } => "Variants",
+        ItemKind::JobDone { .. } => "JobDone",
         ItemKind::SubAgent { .. } => "SubAgent",
         ItemKind::Approval { .. } => "Approval",
         ItemKind::Question { .. } => "Question",

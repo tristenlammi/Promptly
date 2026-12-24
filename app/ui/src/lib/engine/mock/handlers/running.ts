@@ -18,6 +18,7 @@ export function runningHandlers(ctx: HandlerContext): HandlerGroup<"running.list
     "running.start": ({ project_id }) => {
       const project = ctx.state.projects.find((p) => p.id === project_id) ?? fail("not_found", "That project no longer exists.");
       if (!project.setup.main_thread) fail("invalid", "Open the project's Main chat once first.");
+      if (project.setup.app_kind === "cli" && project.setup.run_command) return { url: null, terminal: project.setup.run_command };
       const running = servers.find((s) => s.project_id === project_id && s.command.startsWith("run:"));
       if (running) return { url: running.url };
       const port = 5400 + servers.length;

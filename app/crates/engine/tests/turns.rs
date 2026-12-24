@@ -110,7 +110,7 @@ async fn an_approval_round_trip() {
         .event("thread.item", |d| d["item"]["kind"]["type"] == "approval")
         .await;
     assert_eq!(asked["item"]["status"], "in_progress");
-    assert_eq!(asked["item"]["kind"]["request"]["command"], "make");
+    assert_eq!(asked["item"]["kind"]["request"]["command"], "make install");
 
     let e = c
         .call(
@@ -523,6 +523,7 @@ async fn the_startup_sweep_puts_leftovers_to_rest() {
                 usage: None,
                 preview: None,
                 side_of: None,
+                waits_for: None,
                 goal: None,
                 helper: None,
             })

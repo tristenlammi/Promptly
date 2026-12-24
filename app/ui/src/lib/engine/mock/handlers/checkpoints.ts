@@ -7,7 +7,7 @@ import type { ThreadRecord } from "../state";
 import { isIgnored, type FileMap } from "../workspace";
 import { checkPath, fail, threadRecord, type HandlerContext, type HandlerGroup } from "./common";
 
-type CheckpointMethods = "checkpoints.list" | "checkpoints.diff" | "checkpoints.restore";
+type CheckpointMethods = "checkpoints.list" | "checkpoints.diff" | "checkpoints.restore" | "checkpoints.commits_since";
 
 function filesAt(rec: ThreadRecord, ref: CheckpointRef): FileMap {
   if (ref.kind === "working") return rec.workspace.working;
@@ -22,6 +22,7 @@ export function checkpointHandlers(ctx: HandlerContext): HandlerGroup<Checkpoint
       const rec = threadRecord(ctx, p.thread_id);
       return { files: diffMaps(filesAt(rec, p.from), filesAt(rec, p.to), { path: p.path ?? null, withPatch: !p.summary_only, skip: isIgnored }) };
     },
+    "checkpoints.commits_since": () => ({ commits: 0, latest: null }),
     "checkpoints.restore": (p) => {
       const rec = threadRecord(ctx, p.thread_id);
       const cp = rec.checkpoints.find((c) => c.checkpoint.id === p.checkpoint_id) ?? fail("not_found", "That saved point doesn't exist.");

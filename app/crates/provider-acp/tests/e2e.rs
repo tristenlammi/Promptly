@@ -78,6 +78,7 @@ impl Fake {
             hooks: Vec::new(),
             mcp_config: None,
             talk_only: None,
+            helper: None,
         }
     }
 
@@ -693,6 +694,7 @@ async fn probe_of_a_missing_program_says_how_to_install() {
                 hooks: Vec::new(),
                 mcp_config: None,
                 talk_only: None,
+                helper: None,
             },
             tx,
         )

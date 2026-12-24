@@ -42,7 +42,13 @@ pub struct PreviewOpenResult {
 #[ts(export)]
 pub enum PreviewCommand {
     /// Show this address (on this computer only) and say what the page holds.
-    Open { url: String },
+    Open {
+        url: String,
+        /// The screen to show it at: "fit" (the panel's own size), "phone", "tablet" or
+        /// "desktop". Left as it is when not given.
+        #[serde(default)]
+        size: Option<String>,
+    },
     /// Say what the page holds: its address and title, its text, and the things on it that
     /// can be clicked or typed into, each with a number to name it by.
     Snapshot,
@@ -58,8 +64,13 @@ pub enum PreviewCommand {
     },
     /// What the page wrote to its console, and its errors, since it loaded.
     Console,
-    /// A picture of the part of the page that is on screen (answered as a `data:image` URL).
-    Screenshot,
+    /// A picture of the part of the page that is on screen, or of one thing on it (answered
+    /// as a `data:image` URL).
+    Screenshot {
+        /// The number (from the last snapshot) or selector of the one thing to picture.
+        #[serde(default)]
+        target: Option<String>,
+    },
     /// Go back one page (the browser only).
     Back,
 }
@@ -86,8 +97,8 @@ pub struct PreviewAnswerParams {
 }
 
 events! {
-    /// An agent asked for something in a thread's preview. A window that has that thread
-    /// open does it and answers; one that has not says so.
+    /// An agent asked for something in a thread's preview. The window does it in the panel
+    /// when it has that thread open, and out of sight when it has not, and answers.
     PreviewCommanded = "preview.command": PreviewCommandEvent;
 }
 

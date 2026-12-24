@@ -122,6 +122,8 @@ pub enum Cmd {
     ShowPlan {
         steps: Vec<pp_protocol::timeline::PlanStep>,
         note: Option<String>,
+        /// Waiting for the person, or started already.
+        state: pp_protocol::timeline::PlanState,
         reply: oneshot::Sender<Result<String, String>>,
     },
     /// Run the project's setup command as the thread's first turn.
@@ -404,7 +406,12 @@ impl Actor {
             Cmd::ShowItem { kind, reply } => {
                 let shown = match &self.turn {
                     Some(state) => {
-                        let item = state.own_item(ItemStatus::Completed, None, *kind);
+                        // A question stays open until the person has answered it.
+                        let status = match *kind {
+                            ItemKind::Question { .. } => ItemStatus::InProgress,
+                            _ => ItemStatus::Completed,
+                        };
+                        let item = state.own_item(status, None, *kind);
                         match self.store_new_item(item).await {
                             Some(item) => Ok(item.id),
                             None => Err("It could not be kept.".to_owned()),
@@ -414,7 +421,12 @@ impl Actor {
                 };
                 let _ = reply.send(shown);
             }
-            Cmd::ShowPlan { steps, note, reply } => {
+            Cmd::ShowPlan {
+                steps,
+                note,
+                state: standing,
+                reply,
+            } => {
                 let shown = match &self.turn {
                     Some(state) => {
                         let item = state.own_item(
@@ -423,7 +435,8 @@ impl Actor {
                             ItemKind::TeamPlan {
                                 steps,
                                 note,
-                                state: pp_protocol::timeline::PlanState::Proposed,
+                                state: standing,
+                                limit: None,
                             },
                         );
                         match self.store_new_item(item).await {
@@ -669,6 +682,17 @@ impl Actor {
         } else {
             self.take_told().await
         };
+        if !command && !waking {
+            // They may be answering in their own words what waits as a card.
+            if let Some(text) = crate::asks::still_open(&engine, &self.thread_id).await {
+                input.insert(
+                    0,
+                    InputPart::Text {
+                        text: format!("{text}\n\n"),
+                    },
+                );
+            }
+        }
         if !notes.is_empty() {
             input.insert(
                 0,
@@ -685,10 +709,14 @@ impl Actor {
             // Compacting or clearing may take what it was told with it.
             self.brief_told = None;
         } else if crate::team::led(&engine, &thread).await {
+            // What was used while nobody of the team worked is not the plan's.
+            let busy = crate::team::working(&engine, &thread).await > 0;
+            crate::plan_limit::look(&engine, &thread, busy).await;
             let hands_off = crate::team::hands_off(&engine, &thread).await;
             let mut brief = crate::brief::words(&engine, &thread.project_id, true, true).await;
             brief.push_str(&crate::skills::words(&engine, &thread, true).await);
-            let now = format!("{hands_off}\n{brief}");
+            let plans = crate::team::plans_mode(&engine, &thread).await;
+            let now = format!("{hands_off} {plans:?}\n{brief}");
             if self.brief_told.as_deref() != Some(now.as_str()) {
                 let goes_by = if brief.trim().is_empty() {
                     String::new()
@@ -703,7 +731,7 @@ impl Actor {
                     InputPart::Text {
                         text: format!(
                             "[From the app, not the person. How you work in this project; go by it in this and every later turn.]\n{}{goes_by}\n[End of the app's note. The person's message follows.]\n\n",
-                            crate::team::lead_instructions(hands_off)
+                            crate::team::lead_instructions(hands_off, plans)
                         ),
                     },
                 );
@@ -983,6 +1011,11 @@ impl Actor {
             )
             .await;
         let (sink, events) = mpsc::unbounded_channel();
+        let loads = engine
+            .project(&thread.project_id)
+            .await
+            .map(|p| p.setup.helper_loads)
+            .unwrap_or_default();
         let config = SessionConfig {
             thread_id: self.thread_id.clone(),
             cwd: PathBuf::from(&thread.workspace.path),
@@ -997,6 +1030,7 @@ impl Actor {
             hooks: engine.hooks_for(&thread).await,
             mcp_config,
             talk_only,
+            helper: thread.helper.as_ref().map(|_| loads),
         };
         if let Some(me) = self.me.upgrade() {
             engine.sessions.opened(&self.thread_id, me);
@@ -1112,6 +1146,15 @@ impl Actor {
                 }
             }
         }
+        // A plan whose last step is in does not just stop.
+        if !state.setup && status == TurnStatus::Completed {
+            if let Ok(thread) = self.engine.thread(&self.thread_id).await {
+                if let Some(kind) = crate::done::due(&self.engine, &thread).await {
+                    let item = state.own_item(ItemStatus::Completed, None, kind);
+                    self.store_new_item(item).await;
+                }
+            }
+        }
         // Helpers still working for this turn have nobody waiting for them any more.
         if !state.setup {
             let (engine, parent) = (self.engine.clone(), self.thread_id.clone());
@@ -1127,7 +1170,7 @@ impl Actor {
                         );
                         // The app a helper had started is of no use once it has answered.
                         if thread.helper.is_some() {
-                            engine.runs.stop(&thread.id);
+                            engine.runs.clear(&engine, &thread);
                             if status == TurnStatus::Completed {
                                 crate::variants::run_ended(&engine, &thread).await;
                             }
@@ -1802,18 +1845,23 @@ impl Actor {
     async fn access_meant(&self, thread: &Thread) -> pp_protocol::Access {
         // A helper may do what the thread it works for may do, as that is set now: the
         // person changes it in one place, where they talk, and it holds for the team.
-        // Helpers that only look (a reviewer, a checker, the map's writer) stay as they are.
+        // Helpers that only look (a reviewer, a checker, the map's writer) stay as they are,
+        // unless that is never to be asked at all: then they do not ask either.
         if let Some(helper) = &thread.helper {
             let only_looks = helper.name == "reviewer"
                 || helper.name == crate::map::WRITER
                 || helper.name == crate::issues::CHECKER;
             // Nor does it get to work without asking because the person lets the thread they
             // watch do so: this one works while nobody does.
-            if !only_looks && self.engine.jobs.is_at_work(&thread.id) {
-                return pp_protocol::Access::AutoEdit;
+            if self.engine.jobs.is_at_work(&thread.id) {
+                return if only_looks {
+                    thread.access
+                } else {
+                    pp_protocol::Access::AutoEdit
+                };
             }
-            if !only_looks {
-                if let Ok(Some(parent)) = self.engine.store.thread(&helper.of).await {
+            if let Ok(Some(parent)) = self.engine.store.thread(&helper.of).await {
+                if !only_looks || parent.access == pp_protocol::Access::FullAccess {
                     return parent.access;
                 }
             }

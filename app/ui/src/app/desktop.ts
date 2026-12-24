@@ -1,4 +1,5 @@
 import type { EngineClient } from "@/lib/engine/types";
+import { needsYou, waitingWords } from "@/lib/needsYou";
 import { getShell, type PpShell } from "@/lib/shell";
 import type { NotifyLevel, Thread, Turn } from "@/protocol";
 import { useProjectsStore } from "@/stores/projects";
@@ -19,7 +20,7 @@ export function badgeCount(threads: Iterable<Thread>): number {
   let n = 0;
   // A side chat's answer is read where it was asked; only its waiting for a yes counts.
   // Nor is a chat beside the browser's pages one of the projects'.
-  for (const t of threads) if (!t.archived && !isBrowserChat(t) && ((t.unread && !t.side_of && !t.helper) || t.status === "needs_you")) n++;
+  for (const t of threads) if (!t.archived && !isBrowserChat(t) && ((t.unread && !t.side_of && !t.helper) || needsYou(t))) n++;
   return n;
 }
 
@@ -81,6 +82,8 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
       ended.add(turn.id);
       if (ended.size > 500) ended.delete(ended.values().next().value!);
       const thread = useThreadsStore.getState().byId[thread_id];
+      // One that ended with something open for the person was told of as that.
+      if (turn.status === "completed" && thread?.waits_for) return;
       const n = turnNotice(thread, turn);
       if (n) notify(thread_id, n.title, n.body, turn.status === "failed" ? "needs_you" : "news");
     }),
@@ -97,6 +100,17 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
       if (waiting.has(t.id)) return;
       waiting.add(t.id);
       notify(t.id, t.title, "The agent is waiting for you: it asks before going on.", "needs_you");
+    }),
+  );
+
+  // Something was left open for the person. Read from the list, which knows what was open before.
+  offs.push(
+    useThreadsStore.subscribe((s, before) => {
+      if (s.byId === before.byId) return;
+      for (const t of Object.values(s.byId)) {
+        const was = before.byId[t.id];
+        if (was && was !== t && t.waits_for && t.waits_for !== was.waits_for && t.status !== "needs_you" && !t.archived) notify(t.id, t.title, waitingWords(t), "needs_you");
+      }
     }),
   );
 

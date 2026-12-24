@@ -130,8 +130,14 @@ export class Agent {
     }
     const item = this.openRequest(rec, requestId, "question");
     if (!item || item.kind.type !== "question") return false;
-    item.kind.answers = answers;
-    this.settleItem(rec, item, "completed");
+    // One that stays open after its turn may be put aside, and is not asked about any more.
+    const aside = answers.length === 0;
+    item.kind.answers = aside ? null : answers;
+    this.settleItem(rec, item, aside ? "cancelled" : "completed");
+    if (requestId.startsWith("ask:") && !rec.items.some((i) => i.kind.type === "question" && i.status === "in_progress")) {
+      rec.thread.waits_for = null;
+      this.ctx.emit("thread.updated", rec.thread);
+    }
     return true;
   }
 

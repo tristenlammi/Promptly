@@ -77,6 +77,64 @@ pub struct Launch {
     /// changes how plan mode treats some tools, so it is given only to a session whose access
     /// is full; raising access to full mid-thread restarts the program with `--resume`.
     pub allow_bypass: bool,
+    /// A helper's run (`SessionConfig::helper`), and what is left out of it.
+    pub helper: Option<Lean>,
+}
+
+/// What a helper's Claude Code is started without. The built-in tools stay as they are: they
+/// come first in what is sent, and as long as they are the same for every session on the
+/// computer they are remembered from one to the next.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Lean {
+    /// Plugins to leave out, by the name the settings know them by.
+    pub without_plugins: Vec<String>,
+    /// The connectors of the person's account are left out.
+    pub without_connectors: bool,
+    /// Skills are listed by name only.
+    pub short_skills: bool,
+}
+
+/// How much of the context the list of skills may take, when a helper is to see little more
+/// than their names (Claude Code's own setting; it stands at 0.01).
+const SHORT_SKILLS: f64 = 0.001;
+
+/// What to leave out of a helper that works in `cwd`.
+pub fn lean(
+    loads: &pp_protocol::api::projects::HelperLoads,
+    home: Option<&std::path::Path>,
+    cwd: &std::path::Path,
+) -> Lean {
+    Lean {
+        without_plugins: match (loads.plugins, home) {
+            (false, Some(home)) => own_plugins(home, cwd),
+            _ => Vec::new(),
+        },
+        without_connectors: !loads.connectors,
+        short_skills: !loads.skills,
+    }
+}
+
+/// The plugins the person turned on for all their work. One the project's own settings speak
+/// of is the project's to decide. Of these files only the list of plugins is looked at.
+fn own_plugins(home: &std::path::Path, cwd: &std::path::Path) -> Vec<String> {
+    let listed = |file: std::path::PathBuf| -> serde_json::Map<String, serde_json::Value> {
+        std::fs::read(file)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| v.get("enabledPlugins")?.as_object().cloned())
+            .unwrap_or_default()
+    };
+    let project: Vec<_> = ["settings.json", "settings.local.json"]
+        .iter()
+        .map(|f| listed(cwd.join(".claude").join(f)))
+        .collect();
+    listed(home.join("settings.json"))
+        .into_iter()
+        .filter(|(name, on)| {
+            *on != serde_json::Value::Bool(false) && !project.iter().any(|p| p.contains_key(name))
+        })
+        .map(|(name, _)| name)
+        .collect()
 }
 
 impl Launch {
@@ -174,6 +232,19 @@ pub fn args(launch: &Launch) -> Vec<String> {
     // They too travel as JSON inside the one argument: Claude Code runs them, not this app.
     if !launch.hooks.is_empty() && pp_protocol::hooks_fault(&launch.hooks).is_none() {
         settings.insert("hooks".into(), hooks_json(&launch.hooks));
+    }
+    if let Some(lean) = &launch.helper {
+        if !lean.without_plugins.is_empty() {
+            let off: serde_json::Map<_, _> = lean
+                .without_plugins
+                .iter()
+                .map(|name| (name.clone(), serde_json::Value::Bool(false)))
+                .collect();
+            settings.insert("enabledPlugins".into(), off.into());
+        }
+        if lean.short_skills {
+            settings.insert("skillListingBudgetFraction".into(), SHORT_SKILLS.into());
+        }
     }
     if !settings.is_empty() {
         a.push("--settings".into());
@@ -281,6 +352,7 @@ mod tests {
             show_thinking: false,
             talk_only: talk(true, true),
             allow_bypass: false,
+            helper: None,
         })
         .join(" ");
         assert!(!line.contains("--no-session-persistence"), "{line}");
@@ -305,6 +377,7 @@ mod tests {
             show_thinking: false,
             talk_only: talk(false, false),
             allow_bypass: false,
+            helper: None,
         };
         let a = args(&launch);
         let at = a.iter().position(|x| x == "--tools").unwrap();
@@ -322,6 +395,36 @@ mod tests {
     }
 
     #[test]
+    fn a_helper_is_started_without_the_persons_own_extras() {
+        let (home, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::write(
+            home.path().join("settings.json"),
+            r#"{"env": {"KEY": "x"}, "enabledPlugins": {"a@m": true, "b@m": false, "c@m": true}}"#,
+        )
+        .unwrap();
+        // The project itself asks for one of them.
+        std::fs::create_dir(cwd.path().join(".claude")).unwrap();
+        std::fs::write(
+            cwd.path().join(".claude/settings.json"),
+            r#"{"enabledPlugins": {"c@m": true}}"#,
+        )
+        .unwrap();
+        let none = pp_protocol::api::projects::HelperLoads::default();
+        let lean = super::lean(&none, Some(home.path()), cwd.path());
+        assert_eq!(lean.without_plugins, ["a@m"]);
+        assert!(lean.without_connectors && lean.short_skills);
+        let all = pp_protocol::api::projects::HelperLoads {
+            plugins: true,
+            connectors: true,
+            skills: true,
+        };
+        assert_eq!(
+            super::lean(&all, Some(home.path()), cwd.path()),
+            Lean::default()
+        );
+    }
+
+    #[test]
     fn a_conversation_with_given_tools_has_those_and_no_others() {
         let a = args(&Launch {
             model: None,
@@ -336,6 +439,7 @@ mod tests {
             show_thinking: false,
             talk_only: talk(false, false),
             allow_bypass: false,
+            helper: None,
         });
         let line = a.join(" ");
         assert!(line.contains(
@@ -392,6 +496,7 @@ mod tests {
             rules: Default::default(),
             hooks: Vec::new(),
             mcp_config: None,
+            helper: None,
         });
         let line = a.join(" ");
         assert!(line.starts_with("-p --output-format stream-json --input-format stream-json"));
@@ -425,6 +530,7 @@ mod tests {
             rules: Default::default(),
             hooks: Vec::new(),
             mcp_config: None,
+            helper: None,
         };
         let line = args(&launch).join(" ");
         assert!(line
@@ -457,6 +563,7 @@ mod tests {
             rules: Default::default(),
             hooks: Vec::new(),
             mcp_config: None,
+            helper: None,
         };
         let line = args(&launch).join(" ");
         assert!(
@@ -500,6 +607,7 @@ mod tests {
             talk_only: None,
             allow_bypass: false,
             mcp_config: None,
+            helper: None,
         };
         let a = args(&launch);
         let at = a.iter().position(|x| x == "--settings").unwrap();
@@ -586,6 +694,7 @@ mod tests {
             rules: Default::default(),
             hooks: Vec::new(),
             mcp_config: None,
+            helper: None,
         };
         let a = args(&launch);
         let at = a.iter().position(|x| x == "--fork-session").unwrap();
@@ -612,6 +721,7 @@ mod tests {
             rules: Default::default(),
             hooks: Vec::new(),
             mcp_config: None,
+            helper: None,
         });
         assert!(!a.iter().any(|x| x == "--model" || x == "--resume"));
         assert!(is_model_name("claude-opus-5-5"));
