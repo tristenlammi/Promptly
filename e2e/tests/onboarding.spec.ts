@@ -106,17 +106,40 @@ test("an admin adds someone, and their first sign-in is easy", async ({ dana: ad
   await ctx.close();
 });
 
-test("Install apps leads with one step for this device and folds the rest under More", async ({ alice }) => {
+test("Install apps offers Promptly for Windows on Windows and folds the rest under More", async ({ alice }) => {
   await alice.goto("/apps/install");
   await ready(alice);
-  const lead = alice.getByTestId("install-this-device");
-  await expect(lead.getByRole("heading", { name: "Install Promptly on this computer" })).toBeVisible();
-  await expect(lead.getByRole("button", { name: "Install Promptly" })).toBeVisible();
+  const lead = alice.getByTestId("install-windows");
+  await expect(lead.getByRole("heading", { name: "Promptly for Windows" })).toBeVisible();
+  const download = lead.getByRole("link", { name: /^Download/ });
+  await expect(download).toHaveAttribute("download", "Promptly-Setup.exe");
+  const file = await alice.request.head((await download.getAttribute("href"))!);
+  expect(file.ok()).toBe(true);
+  expect(Number(file.headers()["content-length"])).toBeGreaterThan(1_000_000);
+  await expect(alice.getByTestId("install-this-device")).toHaveCount(0);
   const more = alice.getByTestId("install-more");
   await expect(more.getByText("Promptly Photos")).toBeHidden();
   await more.locator(":scope > summary").click();
   await expect(more.getByText("Promptly Photos")).toBeVisible();
   await expect(more.getByRole("heading", { name: /Android Auto/ })).toBeVisible();
+});
+
+test("on another computer, Install apps leads with one step for it", async ({ browser }) => {
+  const ctx = await browser.newContext({
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  });
+  const page = await ctx.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email or username").fill(run.users.alice.username);
+  await page.getByLabel("Password").fill(run.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 });
+  await page.goto("/apps/install");
+  const lead = page.getByTestId("install-this-device");
+  await expect(lead.getByRole("heading", { name: "Install Promptly on this computer" })).toBeVisible();
+  await expect(lead.getByRole("button", { name: "Install Promptly" })).toBeVisible();
+  await expect(page.getByTestId("install-windows")).toHaveCount(0);
+  await ctx.close();
 });
 
 test("on an iPhone in Safari, Install apps shows Add to Home Screen first", async ({ browser }) => {
