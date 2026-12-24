@@ -25,6 +25,16 @@ describe("what the desktop app can ask for", () => {
     for (const k of ["delete", "constructor", "__proto__", "", null, 3]) expect((await keep(k, {})).ok).toBe(false);
   });
 
+  it("lets the app's own vault in, by its code and nothing else", async () => {
+    post.mockResolvedValue({ data: "" });
+    get.mockResolvedValue({ data: { id: "u1", email: "private" } });
+    expect(await keep("vault-connect", { code: "ABCD-1234" })).toEqual({ ok: true, data: {} });
+    expect(post.mock.calls[0][0]).toBe("/passwords/connect/code/ABCD-1234/approve");
+    for (const code of ["", "../../x", "a b c d", 5, undefined]) expect((await keep("vault-connect", { code })).ok).toBe(false);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(await keep("whoami", {})).toEqual({ ok: true, data: { id: "u1" } });
+  });
+
   it("makes a PDF a file with a name a file can have", async () => {
     upload.mockResolvedValue({ id: "f1", filename: "A b.pdf" });
     const r = await keep("pdf", { data: btoa("%PDF-1.7 x"), title: 'A/ "b"?' });

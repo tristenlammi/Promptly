@@ -37,6 +37,28 @@ pub fn raise(view: &Webview, round: Option<[i32; 3]>) {
     });
 }
 
+/// Lets no click or key into a web view for a moment.
+pub fn rest(view: &Webview, moment: std::time::Duration) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+    let set = |view: &Webview, on: bool| {
+        let _ = view.with_webview(move |v| {
+            let mut holder = HWND::default();
+            // SAFETY: as in `set`.
+            unsafe {
+                if v.controller().ParentWindow(&mut holder).is_ok() {
+                    let _ = EnableWindow(holder, on);
+                }
+            }
+        });
+    };
+    set(view, false);
+    let view = view.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(moment).await;
+        set(&view, true);
+    });
+}
+
 /// Puts a web view under all the others, the app's page too.
 pub fn lower(view: &Webview) {
     let _ = view.with_webview(move |v| {

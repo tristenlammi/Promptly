@@ -12,8 +12,8 @@ import { createRequire } from "node:module";
 import { expect, test } from "@playwright/test";
 import { By } from "selenium-webdriver";
 
-import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, see, signIn as ffSignIn } from "../passwords-firefox/lib.mjs";
-import { BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt } from "./lib";
+import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, see, signIn as ffSignIn, useKit } from "../passwords-firefox/lib.mjs";
+import { otherWaysIn, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt } from "./lib";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require_ = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -107,6 +107,7 @@ async function join(rig: Rig, secret: string) {
   await tab.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(tab.getByText("Connected.")).toBeVisible();
   await tab.close();
+  await otherWaysIn(page);
   await page.getByRole("button", { name: "Use my recovery kit" }).click();
   await page.getByLabel("Secret Key").fill(secret);
   await page.getByLabel("Master password").fill(MASTER);
@@ -155,7 +156,7 @@ async function joinFirefox(secret: string) {
   await see(driver, byText("Connected."));
   await driver.close();
   await driver.switchTo().window(extTab);
-  await click(driver, button("Use my recovery kit"));
+  await useKit(driver);
   await fill(driver, labelled("Secret Key"), secret);
   await fill(driver, labelled("Master password"), FF_MASTER);
   await click(driver, button("Unlock"));

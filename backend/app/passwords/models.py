@@ -42,6 +42,24 @@ class PwAccount(CreatedAtMixin, Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class PwJoin(CreatedAtMixin, Base):
+    """The Secret Key, locked by the person's device and again by this server, so a new device
+    needs only the vault password (``join.py``). ``key_id`` names the server key it was locked
+    with, which is in a file and in no backup."""
+
+    __tablename__ = "pw_joins"
+
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pw_accounts.id", ondelete="CASCADE"), primary_key=True)
+    kdf: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    salt: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    auth_mac: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    box: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    key_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    wait_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class PwDevice(UUIDPKMixin, CreatedAtMixin, Base):
     """A client holding its own token. Not an app password: those are Basic
     auth and survive "sign out everywhere"; this doesn't (``token_version``)."""

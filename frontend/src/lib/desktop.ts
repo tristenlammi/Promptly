@@ -20,6 +20,8 @@ export interface DesktopInfo {
   bridge: number;
   /** Projects is turned on in the app, which has the switch to it itself. */
   projects: boolean;
+  /** The app has the vault itself and can lay it over this page (bridge 3). */
+  vault: boolean;
 }
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -54,7 +56,7 @@ export function desktopInfo(): Promise<DesktopInfo | null> {
   if (!asked) {
     asked = call("desktop_info").then((r) => {
       const v = r?.value as Partial<DesktopInfo> | null | undefined;
-      known = v && v.app === "promptly-desktop" && typeof v.bridge === "number" ? { app: "promptly-desktop", version: String(v.version ?? ""), os: String(v.os ?? ""), bridge: v.bridge, projects: v.projects === true } : null;
+      known = v && v.app === "promptly-desktop" && typeof v.bridge === "number" ? { app: "promptly-desktop", version: String(v.version ?? ""), os: String(v.os ?? ""), bridge: v.bridge, projects: v.projects === true, vault: v.bridge >= 3 && v.vault === true } : null;
       return known;
     });
   }
@@ -110,6 +112,24 @@ export async function desktopBadge(count: number): Promise<boolean> {
   if (!(await desktopInfo())) return false;
   const n = Math.max(0, Math.min(Math.floor(Number(count) || 0), 100000));
   return (await call("desktop_badge", { count: n })) !== null;
+}
+
+/** Room for this page's own menus around the app's vault, in CSS pixels. */
+export interface VaultRoom {
+  left: number;
+  top: number;
+  bottom: number;
+  /** This page is dark now: the vault then is too. */
+  dark: boolean;
+}
+
+/** Tells the app where its vault lies over this page (`null`: not now). The first call, even
+ *  with null, also says this Promptly has a place for it, so /passwords comes here. */
+export async function desktopVault(room: VaultRoom | null, at?: string): Promise<boolean> {
+  if (!(await desktopInfo())?.vault) return false;
+  const px = window.devicePixelRatio || 1;
+  const args = room ? { room: { left: room.left * px, top: room.top * px, bottom: room.bottom * px, dark: room.dark }, at: at || null } : { room: null, at: null };
+  return (await call("desktop_vault", args)) !== null;
 }
 
 const DEVICE_KEY = "promptly.desktop.device";

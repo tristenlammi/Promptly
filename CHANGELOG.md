@@ -21,6 +21,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Passwords: a new computer or browser you sign in on needs only your vault password. For this your server keeps your Secret Key, locked with that password and with a key that's in no backup. It works once you've typed your vault password on a device you already use, if the password is rated Good or better. Turn it off in Passwords, Settings, New devices. The Android app still needs another device or the recovery kit.
+- Passwords: ten wrong vault passwords on new devices lock adding devices. Four are free, then each means a longer wait. Your other devices keep working, and any of them can lift the lock.
+- Admin, Passwords: people who are locked out of adding devices are listed. Unlocking sets a new Promptly password for them, which they change when they sign in.
+- Promptly for Windows: downloaded from your server, it opens that server the first time by itself, with no address to type.
+
+### Changed
+- Promptly for Windows: one vault for the whole app. Opening Passwords on Promptly's side shows the same vault as the browser, light or dark like Promptly, and it connects by itself.
+
+### Fixed
+- Promptly for Windows: the app could freeze when Promptly's page asked it for something while the window was busy.
+
 ## [0.63.0] - 2026-12-24
 
 ### Added

@@ -18,6 +18,11 @@ fn strip() -> f64 {
     f64::from(HEIGHT.load(std::sync::atomic::Ordering::Relaxed)) / 10.0
 }
 
+/// And in the window's own pixels.
+pub fn strip_pixels(scale: f64) -> u32 {
+    (strip() * scale).round() as u32
+}
+
 /// Lays the server's page over the app's, or puts it out of sight.
 #[cfg(not(target_os = "linux"))]
 pub fn place(window: &Window, pane: &Webview, shown: bool) {
@@ -29,7 +34,7 @@ pub fn place(window: &Window, pane: &Webview, shown: bool) {
     let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
         return;
     };
-    let strip = (strip() * scale).round() as u32;
+    let strip = strip_pixels(scale);
     let _ = pane.set_bounds(Rect {
         position: PhysicalPosition::new(0, strip as i32).into(),
         size: PhysicalSize::new(size.width.max(1), size.height.saturating_sub(strip).max(1)).into(),

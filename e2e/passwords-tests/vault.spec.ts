@@ -1,7 +1,7 @@
 // M3: the web vault in three browsers.
 import { expect, test } from "@playwright/test";
 
-import { addLogin, BASE, MASTER, makeUsers, onboard, signedIn, swReady, unlock } from "./helpers";
+import { otherWaysIn, addLogin, BASE, MASTER, makeUsers, onboard, signedIn, swReady, unlock } from "./helpers";
 
 test("onboarding gates on the kit, then the vault opens with a Preview badge", async ({ browser }) => {
   const [u] = makeUsers(["onboard"]);
@@ -110,6 +110,7 @@ test("a new browser joins with the recovery kit, and sees synced items", async (
   const ctx2 = await signedIn(browser, u);
   const p2 = await ctx2.newPage();
   await p2.goto("/passwords");
+  await otherWaysIn(p2);
   await p2.getByRole("button", { name: "Use my recovery kit" }).click();
   await p2.getByLabel("Secret Key").fill("PWK1-0000000-0000000-0000000-0000000");
   await p2.getByLabel("Master password").fill(MASTER);
@@ -134,6 +135,7 @@ test("a new device is approved from an unlocked one, with matching safety words"
   const ctx2 = await signedIn(browser, u);
   const p2 = await ctx2.newPage();
   await p2.goto("/passwords");
+  await otherWaysIn(p2);
   await p2.getByRole("button", { name: "Approve from another device" }).click();
 
   await page.getByRole("button", { name: "Review" }).click();

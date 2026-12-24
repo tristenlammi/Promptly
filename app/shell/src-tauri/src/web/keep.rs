@@ -54,7 +54,7 @@ async fn value(v: &Webview, script: &str, seconds: u64) -> Option<Value> {
 /// Has Promptly's page do one of the things it offers.
 pub async fn ask(app: &AppHandle, kind: &str, body: &Value) -> Result<Value, String> {
     // Rates are looked up unasked: nobody waits for them.
-    let v = promptly(app, kind != "rates").await?;
+    let v = promptly(app, !matches!(kind, "rates" | "whoami")).await?;
     let seconds = match kind {
         "translate" => 75,
         "recipe" | "pdf" => 120,

@@ -6,8 +6,11 @@ import { APP_BUILD, ext } from "./rpc";
 export type HelloReply = { ok: boolean; available?: boolean; enabled?: boolean; secret?: string; error?: string; cancelled?: boolean };
 
 export type ToApp =
-  /** The Promptly this app is connected to, such as https://home.example. */
+  /** The Promptly this app is connected to, such as https://home.example, and who is signed in
+   *  there (`user`, missing when it can't say). */
   | { t: "app:server" }
+  /** Lets this browser in at the server, where the person is signed in to Promptly in this app. */
+  | { t: "app:approve"; code: string }
   /** A tab in front, or one of the vault's own screens. Says which tab it is. */
   | { t: "app:open"; url: string }
   /** `keep`: as it was left. `close`: a tab that has done what it was opened for. */

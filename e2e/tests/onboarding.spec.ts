@@ -112,7 +112,7 @@ test("Install apps offers Promptly for Windows on Windows and folds the rest und
   const lead = alice.getByTestId("install-windows");
   await expect(lead.getByRole("heading", { name: "Promptly for Windows" })).toBeVisible();
   const download = lead.getByRole("link", { name: /^Download/ });
-  await expect(download).toHaveAttribute("download", "Promptly-Setup.exe");
+  await expect(download).toHaveAttribute("download", /^Promptly-Setup.*\.exe$/);
   const file = await alice.request.head((await download.getAttribute("href"))!);
   expect(file.ok()).toBe(true);
   expect(Number(file.headers()["content-length"])).toBeGreaterThan(1_000_000);

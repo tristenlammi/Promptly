@@ -16,6 +16,8 @@ interface ResetPasswordModalProps {
   onSendLink: () => Promise<void>;
   /** Email is set up on the server, so a link can be sent. */
   canEmail: boolean;
+  /** Why it is needed here, above the choices. */
+  note?: string;
   onClose: () => void;
 }
 
@@ -38,6 +40,7 @@ export function ResetPasswordModal({
   onConfirm,
   onSendLink,
   canEmail,
+  note,
   onClose,
 }: ResetPasswordModalProps) {
   const MIN_LENGTH = usePasswordPolicy().min_length;
@@ -122,7 +125,9 @@ export function ResetPasswordModal({
         </>
       }
     >
-      <fieldset className="mb-4 space-y-2">
+      {note && <p className="mb-3 text-sm text-[var(--text)]">{note}</p>}
+      {/* With a reason given, only a password set here will do: a link changes nothing by itself. */}
+      <fieldset className="mb-4 space-y-2" hidden={!!note}>
         <legend className="sr-only">How to reset it</legend>
         <ModeOption
           checked={mode === "link"}

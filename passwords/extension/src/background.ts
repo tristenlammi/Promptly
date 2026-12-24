@@ -1183,6 +1183,14 @@ async function handlePage(m: PageRequest): Promise<unknown> {
     case "lock":
       await lock();
       return { ok: true };
+    // In the app, when somebody else signs in: what this browser has of the last one's vault goes.
+    case "forget":
+      if (!APP_BUILD) return { ok: false };
+      await lock();
+      await store.clear();
+      booted = null;
+      await boot();
+      return { ok: true };
     case "session": {
       const s = await session.get(["unlock", "vaultSession"]);
       return { unlock: s.unlock ?? null, session: s.vaultSession ?? null };

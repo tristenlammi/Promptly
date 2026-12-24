@@ -5,7 +5,7 @@
 //   cd e2e && npx playwright test --config passwords-ext.config.ts passwords-ext/browsersync.spec.ts
 import { expect, type Page, test } from "@playwright/test";
 
-import { BASE, bg, connect, launch, makeUsers, MASTER, PORT_A, popupFor, type Rig, signIn, startSite, unlockExt } from "./lib";
+import { otherWaysIn, BASE, bg, connect, launch, makeUsers, MASTER, PORT_A, popupFor, type Rig, signIn, startSite, unlockExt } from "./lib";
 
 let a: Rig;
 let b: Rig;
@@ -24,6 +24,7 @@ async function join(rig: Rig, secret: string) {
   await tab.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(tab.getByText("Connected.")).toBeVisible();
   await tab.close();
+  await otherWaysIn(page);
   await page.getByRole("button", { name: "Use my recovery kit" }).click();
   await page.getByLabel("Secret Key").fill(secret);
   await page.getByLabel("Master password").fill(MASTER);

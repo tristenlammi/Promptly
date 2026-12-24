@@ -8,6 +8,7 @@
  *  - keeps the unread number on the taskbar button: what arrived for you
  *    in Rooms, Mail and Porch (the sidebar's own counts, `GET /api/badges`);
  *  - goes where a clicked toast points, without a reload;
+ *  - gives the app's own vault its place, so there is one vault in the app;
  *  - keeps things for the app's browser side, which has no sign-in of its
  *    own (`lib/desktopKeep.ts`).
  */
@@ -17,7 +18,7 @@ import { useNavigate } from "react-router-dom";
 
 import { badgesApi } from "@/api/badges";
 import { BADGES_KEY } from "@/hooks/useNavBadges";
-import { desktopBadge, desktopInfo, onDesktopOpen } from "@/lib/desktop";
+import { desktopBadge, desktopInfo, desktopVault, onDesktopOpen } from "@/lib/desktop";
 import { offerKeeping } from "@/lib/desktopKeep";
 import { startDesktopNotifications, stopDesktopNotifications } from "@/lib/desktopNotifications";
 
@@ -55,6 +56,11 @@ export function useDesktopApp(userId: string | undefined): void {
   }, [inApp, navigate]);
 
   useEffect(() => (inApp && userId ? offerKeeping() : undefined), [inApp, userId]);
+
+  // The app's vault has its place here (pages/DesktopVaultPage.tsx), once someone is signed in.
+  useEffect(() => {
+    if (inApp && userId && window.location.pathname !== "/vault") void desktopVault(null);
+  }, [inApp, userId]);
 
   useEffect(() => {
     if (!inApp || !userId) return;

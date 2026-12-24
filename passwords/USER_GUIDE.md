@@ -6,7 +6,12 @@
 
 Open Passwords from the Promptly launcher. You'll choose a **master password** and get a **recovery kit**, a PDF with your **Secret Key** on it.
 
-- You need both to get in on a new device. Your server never has either.
+- On a new computer or browser you sign in to Promptly and type your master password. That's all, if your master password is rated Good or better. For this your server keeps your Secret Key, locked with your password and with a key that's in no backup.
+- The first time after this came in, unlock once by typing your master password on a device you already use. That makes the locked copy.
+- Rather have your server hold nothing? Settings, New devices, **Always ask for another device or the kit**. Then a new device needs one of those as well.
+- **Wrong passwords on a new device:** the first four are free, then each means a longer wait, and ten lock it. Your other devices go on working. Lift it in Settings on one of them, or ask your admin, who gives you a new Promptly password to sign in with. Your master password stays the same.
+- **In Promptly for Windows** there's one vault for the whole app. It connects by itself once you're signed in.
+- **On Android** a new phone still needs another device or the kit. If you change your master password on a phone, unlock once on a computer afterwards, so that new devices can use the new one.
 - **If you lose both, your vault is gone.** Nobody can get it back, including whoever runs your server. Print the kit, or put it somewhere that isn't this vault.
 - Use a few random words for the master password. You'll be typing it often.
 

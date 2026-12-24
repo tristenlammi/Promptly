@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
-import { addLogin, BACKEND, makeUsers, MASTER, onboard, signedIn, type User } from "./helpers";
+import { otherWaysIn, addLogin, BACKEND, makeUsers, MASTER, onboard, signedIn, type User } from "./helpers";
 
 const QRCode = createRequire(import.meta.url)("../../frontend/node_modules/qrcode");
 
@@ -120,6 +120,7 @@ test("a new device joins through a QR, carrying the key it expects", async ({ br
   const other = await signedIn(browser, u);
   const fresh = await other.newPage();
   await fresh.goto("/passwords");
+  await otherWaysIn(fresh);
   await fresh.getByRole("button", { name: "Approve from another device" }).click();
   const qr = fresh.getByRole("img", { name: "QR code" });
   await expect(qr).toBeVisible({ timeout: 20_000 });
@@ -150,6 +151,7 @@ test("a new device's request shows wherever you are, and reopening an approval w
   const other = await signedIn(browser, u);
   const fresh = await other.newPage();
   await fresh.goto("/passwords");
+  await otherWaysIn(fresh);
   await fresh.getByRole("button", { name: "Approve from another device" }).click();
   await expect(fresh.getByRole("img", { name: "QR code" })).toBeVisible({ timeout: 20_000 });
   await page.reload();

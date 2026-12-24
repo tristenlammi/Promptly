@@ -115,6 +115,28 @@ export async function deriveRoot(password: string, secretKey: Uint8Array, salt: 
   return { unlockKey: await aesKey(unlock), authKey: auth };
 }
 
+// ---- A new device with only the master password (CRYPTO_SPEC.md, section 8) ----
+
+/** `check` goes to the server, which hands the copy over for it; `lock` opens the copy, and
+ *  stays on the device. Made with a salt of their own, so neither says anything of the root keys. */
+export async function deriveJoin(password: string, salt: Uint8Array, params: KdfParams): Promise<{ check: Uint8Array; lock: CryptoKey }> {
+  checkKdf(params);
+  if (salt.length !== 16) throw new Error("KDF salt must be 16 bytes");
+  const stretched = await argon2(normalizePassword(password), salt, params);
+  return {
+    check: await hkdf(stretched, EMPTY, "promptly-pw/v1/join-check"),
+    lock: await aesKey(await hkdf(stretched, EMPTY, "promptly-pw/v1/join-lock")),
+  };
+}
+
+export const sealJoin = (lock: CryptoKey, accountId: string, secretKey: Uint8Array): Promise<Uint8Array> => seal(lock, secretKey, aad(accountId, "", "join_secret"));
+
+export async function openJoin(lock: CryptoKey, accountId: string, box: Uint8Array): Promise<Uint8Array> {
+  const raw = await open(lock, box, aad(accountId, "", "join_secret"));
+  if (raw.length !== 16) throw new Error("bad Secret Key");
+  return raw;
+}
+
 // ---- Account keyset ----
 
 export type Keyset = {

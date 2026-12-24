@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 
 import { expect, test } from "@playwright/test";
 
-import { addLogin, BACKEND, makeUsers, onboard, signedIn, MASTER } from "./helpers";
+import { otherWaysIn, addLogin, BACKEND, makeUsers, onboard, signedIn, MASTER } from "./helpers";
 
 const nav = (page: import("@playwright/test").Page, name: string) => page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name, exact: true });
 
@@ -135,6 +135,7 @@ test("attachments: encrypted upload, download to another device, delete", async 
   const ctx2 = await signedIn(browser, u);
   const p2 = await ctx2.newPage();
   await p2.goto("/passwords");
+  await otherWaysIn(p2);
   await p2.getByRole("button", { name: "Use my recovery kit" }).click();
   await p2.getByLabel("Secret Key").fill(secret);
   await p2.getByLabel("Master password").fill("correct horse battery staple 7!");

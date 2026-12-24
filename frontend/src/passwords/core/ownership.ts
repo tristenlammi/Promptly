@@ -30,7 +30,12 @@ export type TrustState = {
   made?: string[];
   /** Of those, the ones they've ever added someone to. Only grows. */
   shared?: string[];
+  /** Whether new devices may come in with the password alone. Counted as contacts are: odd means
+   *  turned off, even back on. Here, so that a server can't say it's on for someone who isn't. */
+  joinOff?: number;
 };
+
+export const joinIsOff = (n: unknown): boolean => typeof n === "number" && n % 2 === 1;
 
 export function mergeCounters(...maps: (Record<string, number> | undefined)[]): Record<string, number> {
   const out: Record<string, number> = {};

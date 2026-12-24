@@ -1,4 +1,4 @@
-//! What the server's page can ask of the app: four things, and that is the list. The names are
+//! What the server's page can ask of the app: five things, and that is the list. The names are
 //! those Promptly's web app already knows (`frontend/src/lib/desktop.ts`).
 //!
 //! The page is remote. If the server were ever taken over, its page is the attacker, so
@@ -10,12 +10,16 @@
 //!   desktop_notify         show a notification (counted, cut to size); a click leads to a
 //!                          path inside this same server and nowhere else
 //!   desktop_badge          put a wrong unread number on the tray icon
+//!   desktop_vault          have the person's own vault lie over its page, or not (counted).
+//!                          It learns nothing of it and cannot reach into it. It says only how
+//!                          much room its menus need, and the vault takes no click in its first
+//!                          moment, so that it cannot be slid under one meant for the page
 //!
 //! Tauri lets a remote page call a command only when a capability names its origin; the one
-//! made here names the server's origin, the one web view and these four. Each command then
+//! made here names the server's origin, the one web view and these five. Each command then
 //! checks its caller again, so a server the person has left has nothing any more.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Manager, Webview};
 use url::Url;
@@ -25,11 +29,12 @@ use crate::notify::{self, Leads};
 use crate::state::{lock, Shell};
 use crate::{checks, tray};
 
-const PERMISSIONS: [&str; 4] = [
+const PERMISSIONS: [&str; 5] = [
     "allow-desktop-info",
     "allow-desktop-open-external",
     "allow-desktop-notify",
     "allow-desktop-badge",
+    "allow-desktop-vault",
 ];
 const PATH_MAX: usize = 512;
 
@@ -49,12 +54,11 @@ pub fn allow(app: &AppHandle, origin: &str) {
 }
 
 fn from_server(webview: &Webview, shell: &Shell) -> Result<(), String> {
-    let live = lock(&shell.promptly.live);
+    // Let go of before the web view is asked: that waits for the main thread, which may be
+    // waiting for this very lock.
+    let pin = lock(&shell.promptly.live).pin.clone();
     let ours = webview.label() == PANE
-        && live
-            .pin
-            .as_ref()
-            .is_some_and(|pin| webview.url().is_ok_and(|u| pin.is_same_origin(&u)));
+        && pin.is_some_and(|pin| webview.url().is_ok_and(|u| pin.is_same_origin(&u)));
     ours.then_some(())
         .ok_or_else(|| "Not available here.".to_owned())
 }
@@ -85,10 +89,12 @@ pub struct Info {
     app: &'static str,
     version: String,
     os: &'static str,
-    /// Goes up when calls are added. 2: a notification can carry where it leads.
+    /// Goes up when calls are added. 2: a notification can carry where it leads. 3: `vault`.
     bridge: u32,
     /// Projects is on in this app, beside the page, so the page offers none.
     projects: bool,
+    /// The app has the vault itself, and lays it over the page (`desktop_vault`).
+    vault: bool,
 }
 
 #[tauri::command]
@@ -98,8 +104,9 @@ pub fn desktop_info(webview: Webview, app: AppHandle) -> Result<Info, String> {
         app: "promptly-desktop",
         version: app.package_info().version.to_string(),
         os: std::env::consts::OS,
-        bridge: 2,
+        bridge: 3,
         projects: super::projects_on(&app),
+        vault: crate::web::HAS_VAULT,
     })
 }
 
@@ -148,9 +155,118 @@ pub fn desktop_badge(webview: Webview, app: AppHandle, count: u32) -> Result<(),
     Ok(())
 }
 
+/// What the page keeps for its own menus around the vault, in the screen's pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Room {
+    left: f64,
+    top: f64,
+    bottom: f64,
+    /// The page is dark now, and what lies in it is to match.
+    #[serde(default)]
+    dark: Option<bool>,
+}
+
+impl Room {
+    #[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+    pub fn dark(&self) -> Option<bool> {
+        self.dark
+    }
+
+    /// Left, top, width and height of what is left for the vault in a page of this size. Never
+    /// a sliver: a page that asks for more room than a menu needs does not get it.
+    pub fn around(&self, width: f64, height: f64) -> [f64; 4] {
+        let at_most = |asked: f64, most: f64| {
+            if asked.is_finite() {
+                asked.clamp(0.0, most)
+            } else {
+                0.0
+            }
+        };
+        let left = at_most(self.left, width * 0.45);
+        let top = at_most(self.top, height * 0.25);
+        let bottom = at_most(self.bottom, height * 0.2);
+        [left, top, width - left, height - top - bottom]
+    }
+}
+
+/// The page has a place for the vault, and wants it there or not (`room` empty). `at`: one of the
+/// vault's own screens, such as `#/security`.
+#[tauri::command]
+pub async fn desktop_vault(
+    webview: Webview,
+    app: AppHandle,
+    room: Option<Room>,
+    at: Option<String>,
+) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    from_server(&webview, &shell)?;
+    if !crate::web::HAS_VAULT {
+        return Err("Not available here.".into());
+    }
+    if room.is_some() && !shell.promptly.may_place_vault() {
+        return Err("Too often.".into());
+    }
+    let opened = {
+        let mut live = lock(&shell.promptly.live);
+        live.places_vault = true;
+        let before = std::mem::replace(&mut live.vault, room);
+        before.is_none() && room.is_some()
+    };
+    let at = at.filter(|_| opened).and_then(|a| vault_screen(&a));
+    crate::web::vault_moved(&app, opened, at.as_deref()).await
+}
+
+/// A screen of the vault's that a page may open it on: a plain name, never one item or a request.
+fn vault_screen(asked: &str) -> Option<String> {
+    let name = asked.strip_prefix("#/")?;
+    let plain = !name.is_empty()
+        && name.len() <= 24
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    plain.then(|| asked.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_vault_is_never_a_sliver_of_the_page() {
+        let room = |left, top, bottom| Room {
+            left,
+            top,
+            bottom,
+            dark: None,
+        };
+        assert_eq!(
+            room(260.0, 48.0, 0.0).around(1200.0, 800.0),
+            [260.0, 48.0, 940.0, 752.0]
+        );
+        for odd in [
+            room(1e9, 1e9, 1e9),
+            room(f64::INFINITY, f64::NAN, -5.0),
+            room(-50.0, -50.0, 1e300),
+        ] {
+            let [left, top, w, h] = odd.around(1000.0, 1000.0);
+            assert!(left >= 0.0 && top >= 0.0 && w >= 550.0 && h >= 550.0);
+            assert!(left + w <= 1000.0 && top + h <= 1000.0);
+        }
+    }
+
+    #[test]
+    fn a_page_opens_only_the_vault_s_plain_screens() {
+        assert_eq!(vault_screen("#/security").as_deref(), Some("#/security"));
+        for bad in [
+            "",
+            "#/",
+            "security",
+            "#/item/1234",
+            "#/a?b",
+            "#/A",
+            "https://x",
+        ] {
+            assert!(vault_screen(bad).is_none(), "{bad}");
+        }
+    }
 
     #[test]
     fn a_clicked_notification_only_leads_inside_the_server() {

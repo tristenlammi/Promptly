@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 const app = vi.hoisted(() => ({ info: null as { version: string } | null }));
 vi.mock("@/lib/desktop", () => ({ desktopInfo: async () => app.info }));
 
-import { useWindowsApp, WindowsAppCard } from "./WindowsAppCard";
+import { setupName, useWindowsApp, WindowsAppCard } from "./WindowsAppCard";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,9 +46,17 @@ test("the button downloads this server's installer, under the app's name", async
   await open(ready());
   const link = host.querySelector("a");
   expect(link?.getAttribute("href")).toBe("/downloads/PromptlyProjects-Setup.exe");
-  expect(link?.getAttribute("download")).toBe("Promptly-Setup.exe");
+  expect(link?.getAttribute("download")).toBe(setupName(window.location));
   expect(link?.textContent).toContain("Download (8.1 MB)");
   expect(host.textContent).toContain("Version 0.2.0");
+});
+
+test("the installer's name says which Promptly it's from", () => {
+  const name = (href: string) => setupName(new URL(href));
+  expect(name("https://home.example.org/apps/install")).toBe("Promptly-Setup (home.example.org).exe");
+  expect(name("https://home.example.org:8443/")).toBe("Promptly-Setup (home.example.org_8443).exe");
+  // The app takes no unsafe address from a name, so there's none to put in it.
+  for (const plain of ["http://localhost:8091/", "https://[::1]:8443/"]) expect(name(plain)).toBe("Promptly-Setup.exe");
 });
 
 test("a server without the installer offers nothing, nor does one on another system", async () => {

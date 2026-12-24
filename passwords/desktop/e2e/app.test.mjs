@@ -248,6 +248,10 @@ test("connect by device token, approved on the server", async () => {
 });
 
 test("kit join: a wrong password fails, the right one works", async () => {
+  // Where the server has its locked copy, the password alone is asked for first.
+  const past = byText("button", "Use another device or my recovery kit");
+  await driver.wait(async () => (await driver.findElements(past)).length || (await driver.findElements(byText("button", "Use my recovery kit"))).length, 30000);
+  if ((await driver.findElements(past)).length) await click(past);
   await click(byText("button", "Use my recovery kit"));
   await fill(byLabel("Secret Key"), other.secretKeyText);
   await fill(byLabel("Master password"), "not the master password");

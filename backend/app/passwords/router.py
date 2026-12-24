@@ -53,6 +53,7 @@ from app.passwords.models import (
     PwHealth,
     PwItem,
     PwItemVersion,
+    PwJoin,
     PwSession,
     PwVault,
     PwVaultMember,
@@ -166,9 +167,12 @@ def _session_out(token: str, row: PwSession, account: PwAccount, user: User) -> 
 async def prelogin(identity: VaultIdentity = Depends(get_vault_user), db: AsyncSession = Depends(get_db)) -> s.Prelogin:
     """Enough to derive keys. Harmless to a stolen session: the salt and KDF
     settings are useless without the master password and the Secret Key."""
+    from app.passwords import join
+
     row = await policy(db)
     account = await db.scalar(select(PwAccount).where(PwAccount.user_id == identity.user.id))
     return s.Prelogin(
+        join=join.offer(await db.get(PwJoin, account.id)) if account else None,
         user_id=identity.user.id,
         exists=account is not None,
         account_id=account.id if account else None,
@@ -299,6 +303,10 @@ async def rekey(
     account.auth_salt = salt
     account.auth_hash = service.verifier(salt, body.new_auth_key)
     account.wrapped_keyset = body.new_wrapped_keyset
+    from app.passwords import join
+
+    if body.join is None or not await join.put(db, account, body.join):
+        await db.execute(delete(PwJoin).where(PwJoin.account_id == account.id))
     others = await db.execute(
         select(PwSession).where(PwSession.user_id == session.user.id, PwSession.id != session.session.id, PwSession.revoked_at.is_(None))
     )

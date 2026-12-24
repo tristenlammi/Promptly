@@ -791,10 +791,14 @@ app.include_router(passwords_breach_admin_router, prefix="/api/passwords", tags=
 app.include_router(passwords_browsersync_router, prefix="/api/passwords", tags=["passwords"])
 # Its live "pull now" channel: a WebSocket, outside the router above, whose
 # dependencies would hold a DB connection for as long as the socket is open.
+from app.passwords.join import admin_router as passwords_join_admin_router  # noqa: E402
+from app.passwords.join import router as passwords_join_router  # noqa: E402
 from app.passwords.live import router as passwords_live_router  # noqa: E402
 
 app.include_router(passwords_live_router, prefix="/api/passwords", tags=["passwords"])
 
+app.include_router(passwords_join_router, prefix="/api/passwords", tags=["passwords"])
+app.include_router(passwords_join_admin_router, prefix="/api/passwords", tags=["passwords"])
 app.include_router(passwords_admin_router, prefix="/api/passwords", tags=["passwords"])
 app.include_router(passwords_router, prefix="/api/passwords", tags=["passwords"])
 

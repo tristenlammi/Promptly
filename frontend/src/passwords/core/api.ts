@@ -33,7 +33,11 @@ export type Prelogin = {
   preview: boolean;
   enabled: boolean;
   server_time: string;
+  /** The server has a locked copy of the Secret Key, so the password is enough here. */
+  join?: JoinOffer | null;
 };
+export type JoinOffer = { kdf: Kdf; salt: string; locked: boolean; wait_until: string | null };
+export type JoinStatus = { available: boolean; saved: boolean; failed: number; locked_at: string | null };
 export type SessionOut = {
   token: string;
   expires_at: string;
@@ -161,6 +165,11 @@ export class VaultApi {
   endSession = () => this.request<void>("DELETE", "/session");
   rekey = (body: unknown) => this.request<void>("POST", "/account/rekey", body);
   confirmKit = () => this.request<void>("POST", "/account/kit");
+  joinStatus = () => this.request<JoinStatus>("GET", "/account/join");
+  joinPut = (body: unknown) => this.request<void>("PUT", "/account/join", body);
+  joinDelete = () => this.request<void>("DELETE", "/account/join");
+  joinLift = () => this.request<void>("POST", "/account/join/lift");
+  joinOpen = (auth: string) => this.request<{ box: string }>("POST", "/account/join/open", { auth });
   reset = (body: unknown) => this.request<void>("POST", "/account/reset", body);
 
   vaults = () => this.request<VaultOut[]>("GET", "/vaults");

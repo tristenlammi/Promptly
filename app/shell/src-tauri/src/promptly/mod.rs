@@ -12,6 +12,7 @@
 pub mod address;
 pub mod away;
 pub mod bridge;
+mod from_setup;
 mod layout;
 pub mod lend;
 pub mod pin;
@@ -71,6 +72,10 @@ pub struct Live {
     retry: Option<Url>,
     signing_in_at: Option<String>,
     pub unread: u32,
+    /// The page has a place for the vault, so its own copy of it is not opened here.
+    pub places_vault: bool,
+    /// And it is there now, with this much room for the page's menus.
+    pub vault: Option<bridge::Room>,
 }
 
 pub struct Promptly {
@@ -80,6 +85,7 @@ pub struct Promptly {
     changing: tokio::sync::Mutex<()>,
     watching: AtomicBool,
     notifications: Mutex<Limiter>,
+    vault_moves: Mutex<Limiter>,
     /// This computer's models, lent to the person's account there (see `lend`).
     pub feed: pp_feed::Feed,
 }
@@ -92,12 +98,17 @@ impl Promptly {
             changing: tokio::sync::Mutex::default(),
             watching: AtomicBool::new(false),
             notifications: Mutex::new(Limiter::new(6, Duration::from_secs(30))),
+            vault_moves: Mutex::new(Limiter::new(40, Duration::from_secs(10))),
             feed: lend::feed(shell_dir, providers),
         }
     }
 
     pub fn may_notify(&self) -> bool {
         lock(&self.notifications).allow(Instant::now())
+    }
+
+    fn may_place_vault(&self) -> bool {
+        lock(&self.vault_moves).allow(Instant::now())
     }
 }
 
@@ -259,7 +270,9 @@ pub fn show(app: &AppHandle, on: bool) {
         save(app);
     }
     arrange(app);
-    let front = if covers(app) {
+    let front = if vault_at(app).is_some() {
+        crate::web::vault_back(app)
+    } else if covers(app) {
         pane(app)
     } else {
         window::page(app)
@@ -292,6 +305,30 @@ pub fn arrange(app: &AppHandle) {
     if let Some(pane) = pane(app) {
         layout::place(&main, &pane, covers(app));
     }
+    // What lies over it goes with it.
+    crate::web::arrange(app);
+}
+
+/// Whether the server's page around the vault is dark.
+#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+pub fn vault_dark(app: &AppHandle) -> Option<bool> {
+    vault_at(app)?;
+    lock(&app.state::<Shell>().promptly.live).vault?.dark()
+}
+
+/// Where the vault lies over the server's page now, in the window's own pixels: left, top, width
+/// and height. `None`: not there.
+pub fn vault_at(app: &AppHandle) -> Option<[i32; 4]> {
+    if !covers(app) {
+        return None;
+    }
+    let room = lock(&app.state::<Shell>().promptly.live).vault?;
+    let main = window::main(app)?;
+    let (size, scale) = (main.inner_size().ok()?, main.scale_factor().ok()?);
+    let strip = f64::from(layout::strip_pixels(scale));
+    let page = (f64::from(size.height) - strip).max(1.0);
+    let [left, top, w, h] = room.around(f64::from(size.width), page);
+    Some([left, top + strip, w, h].map(|n| n.round() as i32))
 }
 
 fn set_status(app: &AppHandle, status: Status) {
@@ -323,6 +360,32 @@ pub async fn connect(app: &AppHandle, typed: &str) -> Result<(), String> {
     lend::same_server(app).await;
     update::server_changed(app);
     Ok(())
+}
+
+/// The first start after the app was downloaded from a Promptly: that one is opened, with nothing
+/// to type. Without an answer from it the person is asked as ever.
+pub async fn first_start(app: &AppHandle) {
+    let beside = std::env::current_exe().ok();
+    #[allow(unused_mut)]
+    let mut dir = beside.as_deref().and_then(Path::parent).map(Path::to_owned);
+    // A test has no installer.
+    #[cfg(debug_assertions)]
+    if let Some(d) = std::env::var_os("PP_TEST_INSTALLED_IN") {
+        dir = Some(d.into());
+    }
+    let Some(from) = dir.as_deref().and_then(from_setup::take) else {
+        return;
+    };
+    if lock(&app.state::<Shell>().promptly.settings)
+        .server
+        .is_some()
+    {
+        return;
+    }
+    tracing::info!("opening the Promptly this app was downloaded from");
+    if let Err(e) = connect(app, &from).await {
+        tracing::warn!("the Promptly this app was downloaded from: {e}");
+    }
 }
 
 /// Leaves the server: its page is closed and its sign-in and stored data are thrown away.
@@ -616,7 +679,20 @@ fn navigating(app: &AppHandle, pin: &Pin, url: &Url) -> bool {
     match pin.decide(url, from.as_ref(), provider.as_ref()) {
         Nav::Stay | Nav::SignIn => {
             if matches!(url.scheme(), "http" | "https") {
-                lock(&shell.promptly.live).heading = Some(url.clone());
+                let mut live = lock(&shell.promptly.live);
+                // The vault is the app's own here, in the place the page has for it.
+                if live.places_vault && pin.is_same_origin(url) {
+                    if let Some(path) = vault_page(url) {
+                        later(app, move |app| open_path(app, Some(path)));
+                        return false;
+                    }
+                }
+                live.heading = Some(url.clone());
+                // This page goes. The next one says again what it has a place for.
+                live.places_vault = false;
+                if live.vault.take().is_some() {
+                    later(app, arrange);
+                }
             }
             true
         }
@@ -653,6 +729,13 @@ fn navigating(app: &AppHandle, pin: &Pin, url: &Url) -> bool {
             false
         }
     }
+}
+
+/// The server's page with the vault: where Promptly has the app's instead. Its other pages under
+/// that address (a link someone sent, an approval) are the server's as ever.
+fn vault_page(url: &Url) -> Option<String> {
+    let at = url.fragment().map(|f| format!("#{f}")).unwrap_or_default();
+    matches!(url.path(), "/passwords" | "/passwords/").then(|| format!("/vault{at}"))
 }
 
 /// A notification from Promptly was clicked: shows that side, at the place it leads to. The
@@ -719,6 +802,24 @@ pub fn close_to_tray(app: &AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_vault_itself_is_the_app_s_own() {
+        let to = |p: &str| vault_page(&format!("https://home.example.org{p}").parse().unwrap());
+        assert_eq!(to("/passwords").as_deref(), Some("/vault"));
+        assert_eq!(
+            to("/passwords/#/security").as_deref(),
+            Some("/vault#/security")
+        );
+        for other in [
+            "/passwords/connect?code=AB",
+            "/passwords/send/abc",
+            "/passwordsx",
+            "/",
+        ] {
+            assert!(to(other).is_none(), "{other}");
+        }
+    }
 
     #[test]
     fn a_servers_folder_is_a_plain_name() {

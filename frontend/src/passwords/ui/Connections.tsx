@@ -761,8 +761,24 @@ export function MainNotices({ onNeedKit }: { onNeedKit: () => void }) {
   }, [vault, onNeedKit]);
   void version;
   const changed = [...vault.keyChanges.values()];
+  const [told, setTold] = useState(true);
+  useEffect(() => {
+    void vault.store.getMeta<boolean>("join_told").then((v) => setTold(v !== false));
+  }, [vault, version]);
+  const heard = () => {
+    setTold(true);
+    void vault.store.setMeta("join_told", true);
+  };
   return (
     <>
+      {!told && route !== "settings" && (
+        <div className="p-2">
+          <Callout>
+            <span data-testid="join-notice">A new computer or browser you sign in on now needs only your vault password. Your server keeps a locked copy of your Secret Key for that.</span>{" "}
+            <Button small onClick={heard}>Fine</Button> <Button small onClick={() => { heard(); go("settings"); }}>See the setting</Button>
+          </Callout>
+        </div>
+      )}
       {requests > 0 && route !== "devices" && (
         <div className="p-2"><Callout kind="warn"><span data-testid="request-notice">A new device wants to join your vault.</span> <Button small onClick={() => go("devices")}>Review</Button></Callout></div>
       )}
@@ -842,6 +858,72 @@ export function ExpiryReminder({ item }: { item: Item }) {
 }
 
 /** Stronger stretching, or a whole new Secret Key. */
+/** Whether the password alone is enough on a new device, and lifting a lock on that. */
+export function JoinPanel() {
+  const { vault, version, toast } = useVault();
+  const [state, setState] = useState<Awaited<ReturnType<typeof vault.joinState>> | null>(null);
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(() => vault.joinState().then(setState, () => setState(null)), [vault]);
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+  if (!state) return <p className="text-sm text-[var(--text-muted)]">This shows when your server can be reached.</p>;
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setError("");
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      await fn();
+      setPw("");
+      toast(done);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      await load();
+      setBusy(false);
+    }
+  };
+  const working = state.on && state.saved;
+  return (
+    <div data-testid="join-panel" className="flex flex-col gap-3 text-sm text-[var(--text)]">
+      <p>
+        {working
+          ? "A new computer or browser you sign in on needs only your vault password. The Android app still asks for another device or your recovery kit."
+          : "A new device needs approving from one you already use, or your recovery kit."}
+      </p>
+      <p className="text-xs text-[var(--text-muted)]">For this, your server keeps your Secret Key, locked with your vault password and with a key that's in no backup. Someone who copied the whole server, that key too, would have only your vault password left to guess. Without it they'd need your Secret Key as well, which can't be guessed. Ten wrong passwords from new devices and it locks, until you lift that here or an admin does.</p>
+      {state.locked_at && (
+        <Callout kind="danger">
+          <p className="mb-2">Locked since {new Date(state.locked_at).toLocaleString()}: someone signed in to your Promptly account typed ten wrong vault passwords. If that wasn't you, change your Promptly password first.</p>
+          <Button small disabled={busy} onClick={() => run(() => vault.api.joinLift(), "Unlocked")}>It was me, unlock it</Button>
+        </Callout>
+      )}
+      {!state.available && <Callout kind="warn">Your server can't keep a key for this, so it's not offered. Its setup needs the pw-join folder.</Callout>}
+      {working ? (
+        <Button disabled={busy} onClick={() => run(() => vault.setJoin(false), "Turned off")}>Always ask for another device or the kit</Button>
+      ) : (
+        state.available && (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(() => vault.setJoin(true, pw), "New devices need only your vault password");
+            }}
+          >
+            <Label text="Vault password, to allow it with the password alone">
+              <input className={inputClass} type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+            </Label>
+            <Button type="submit" disabled={busy || !pw}>Allow the vault password alone</Button>
+          </form>
+        )
+      )}
+      {error && <Callout kind="danger">{error}</Callout>}
+    </div>
+  );
+}
+
 export function KeysPanel() {
   const { vault, toast, platform } = useVault();
   const [account, setAccount] = useState<{ kdf: { m: number; t: number; p: number; alg: "argon2id" } } | null>(null);

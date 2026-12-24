@@ -30,6 +30,7 @@ import { useDesktopApp } from "@/hooks/useDesktopApp";
 import { VoiceRoot } from "@/rtc/ui/VoiceRoot";
 import { ProjectsHost } from "@/projects/ProjectsHost";
 import { CallRoot } from "@/rtc/call/ui/CallRoot";
+import { desktopInfoNow } from "@/lib/desktop";
 import { openInNewTab, useKeepVoiceForPasswords, voiceIsLive } from "@/rtc/voice/keepVoice";
 import { useUIStore } from "@/store/uiStore";
 
@@ -69,6 +70,10 @@ const HomePage = lazyWithRetry(
 const HomeAutomationPage = lazyWithRetry(
   () => import("@/home/automations/HomeAutomationPage").then((m) => ({ default: m.HomeAutomationPage })),
   "HomeAutomationPage"
+);
+const DesktopVaultPage = lazyWithRetry(
+  () => import("@/pages/DesktopVaultPage").then((m) => ({ default: m.DesktopVaultPage })),
+  "DesktopVaultPage"
 );
 const TodayPage = lazyWithRetry(
   () => import("@/pages/TodayPage").then((m) => ({ default: m.TodayPage })),
@@ -376,6 +381,12 @@ function LeaveForPasswords() {
   const done = useRef(false);
   useEffect(() => {
     if (done.current) return; // StrictMode runs this twice: one tab
+    // In the Windows app the vault is the app's own, inside Promptly.
+    if (desktopInfoNow()?.vault && /^\/passwords\/?$/.test(window.location.pathname)) {
+      done.current = true;
+      navigate(`/vault${window.location.hash}`, { replace: true });
+      return;
+    }
     done.current = true;
     const here = window.location.pathname + window.location.search + window.location.hash;
     if (voiceIsLive() && openInNewTab(here)) {
@@ -970,6 +981,8 @@ export default function App() {
         {/* My work folded into Today's Workspaces card. */}
         <Route path="/work" element={<Navigate to="/today" replace />} />
         <Route path="/today" element={<TodayPage />} />
+        {/* Only in the Windows app, which lays its own vault over this. */}
+        <Route path="/vault" element={<DesktopVaultPage />} />
         {/* Promptly Home: your home's devices (off until an admin turns it on). */}
         <Route path="/home" element={<HomePage />} />
         <Route path="/home/automations/:homeId/:autoId" element={<HomeAutomationPage />} />

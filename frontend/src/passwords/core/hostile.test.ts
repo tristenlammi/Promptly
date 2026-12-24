@@ -10,7 +10,7 @@ import { homeInput } from "./ownership";
 import { newBody } from "./model";
 import { aesKey, ed25519Public, ed25519Sign, KDF_FLOOR, x25519Public } from "./primitives";
 import { MemoryStore } from "./store";
-import { KeyChangedError, VaultClient, WrongPasswordError } from "./vault";
+import { JoinRefusedError, KeyChangedError, VaultClient, WrongPasswordError } from "./vault";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -731,5 +731,161 @@ describe("a member of a shared vault you made, with the server", () => {
       expect(d.get(renamed.id)?.deleted).toBe(false);
       expect(d.get(renamed.id)?.body.title).toBe("Renamed here");
     }
+  });
+});
+
+describe("a new device with only the vault password", () => {
+  /** The server's part, as app/passwords/join.py has it. */
+  function joining(api: any, s: any) {
+    s.join = null;
+    s.puts = 0;
+    s.sent = [];
+    const prelogin = api.prelogin;
+    api.prelogin = async () => ({ ...(await prelogin()), join: s.join && { kdf: s.join.kdf, salt: s.join.salt, locked: !!s.locked, wait_until: null } });
+    api.joinStatus = async () => ({ available: true, saved: !!s.join, failed: 0, locked_at: null });
+    api.joinPut = async (b: any) => { s.join = b; s.puts++; };
+    api.joinDelete = async () => { s.join = null; };
+    api.joinOpen = async (auth: string) => {
+      s.sent.push(auth);
+      if (s.locked) throw new ApiError(423, "vault_join_locked");
+      if (!s.join || auth !== s.join.auth) throw new ApiError(401, { code: "wrong_password", left: 9 });
+      return { box: s.join.box };
+    };
+    const rekey = api.rekey;
+    api.rekey = async (b: any) => { await rekey(b); s.join = b.join ?? null; };
+  }
+  const strong = async (pw: string) => pw.length > 12;
+
+  async function withCopy() {
+    const { api, s } = server();
+    joining(api, s);
+    const store = new MemoryStore();
+    const c = new VaultClient(api, store);
+    c.strongEnough = strong;
+    const { secretKey } = await c.setup(MASTER);
+    await c.sync();
+    expect(await c.keepJoin(MASTER)).toBe(true);
+    return { api, s, c, store, secretKey };
+  }
+  function another(api: any, store = new MemoryStore()) {
+    const c = new VaultClient(api, store);
+    c.strongEnough = strong;
+    return c;
+  }
+
+  it("opens with the password alone, and what's sent and kept gives neither away", async () => {
+    const { api, s, c, secretKey } = await withCopy();
+    await c.saveNew(await c.personalVaultId(), newBody("login", "Shop", { password: "pw" }));
+    await c.sync();
+    const d = another(api);
+    expect(await d.joinOffer()).toEqual({ offered: true, locked: false });
+    await d.joinWithPassword(MASTER);
+    await d.sync();
+    expect(d.allItems().map((i) => i.body.title)).toEqual(["Shop"]);
+    expect(await d.hasDeviceKit()).toBe(true);
+    // The copy is not the key, and the check is not what signs in to the vault.
+    expect(s.join.box).not.toContain(b64u(secretKey));
+    expect(s.authKeys).not.toContain(s.join.auth);
+    // Once only.
+    expect(await d.keepJoin(MASTER)).toBe(false);
+    expect(s.puts).toBe(1);
+  });
+
+  it("says how many tries are left, and that it's locked", async () => {
+    const { api, s } = await withCopy();
+    const d = another(api);
+    await expect(d.joinWithPassword("not the password at all")).rejects.toMatchObject({ left: 9, locked: false });
+    s.locked = true;
+    expect(await d.joinOffer()).toEqual({ offered: true, locked: true });
+    await expect(d.joinWithPassword(MASTER)).rejects.toMatchObject({ locked: true });
+    expect(await d.hasDeviceKit()).toBe(false);
+  });
+
+  it("won't derive anything for a server asking for weak settings", async () => {
+    const { api, s } = await withCopy();
+    s.join.kdf = { ...s.join.kdf, m: 1024 };
+    await expect(another(api).joinWithPassword(MASTER)).rejects.toThrow(/KDF/);
+    expect(s.sent).toEqual([]);
+  });
+
+  it("a copy the server made up opens nothing, and nothing more is sent", async () => {
+    const { api, s } = await withCopy();
+    api.joinOpen = async () => ({ box: b64u(randomBytes(45)) });
+    const before = s.authKeys.length;
+    await expect(another(api).joinWithPassword(MASTER)).rejects.toBeInstanceOf(JoinRefusedError);
+    expect(s.authKeys.length).toBe(before);
+  });
+
+  it("no copy for a password that's easy to guess, nor for one that isn't theirs", async () => {
+    const { api, s } = server();
+    joining(api, s);
+    const c = another(api);
+    await c.setup("short pass");
+    expect(await c.keepJoin("short pass")).toBe(false);
+    expect(await c.keepJoin("somebody else's password")).toBe(false);
+    await expect(c.setJoin(true, "short pass")).rejects.toThrow(/easy to guess/);
+    expect(s.puts).toBe(0);
+  });
+
+  it("turned off, it stays off on every device, whatever the server says", async () => {
+    const { api, s, c, store, secretKey } = await withCopy();
+    await c.setJoin(false);
+    await c.sync();
+    expect(s.join).toBeNull();
+    expect(await c.keepJoin(MASTER)).toBe(false);
+    // Another device of theirs, with the kit.
+    const d = another(api);
+    await d.unlock(MASTER, secretKey);
+    await d.sync();
+    expect((await d.joinState()).on).toBe(false);
+    expect(await d.keepJoin(MASTER)).toBe(false);
+    // Changing the password doesn't bring it back, nor does locking and unlocking.
+    await c.changePassword(MASTER, `${MASTER} two`);
+    expect(s.join).toBeNull();
+    await c.lock();
+    const again = another(api, store);
+    await again.unlock(`${MASTER} two`);
+    await again.sync();
+    expect(await again.keepJoin(`${MASTER} two`)).toBe(false);
+    expect(s.puts).toBe(1);
+    // Back on, by them, and that travels too.
+    await again.setJoin(true, `${MASTER} two`);
+    await again.sync();
+    expect(s.join).not.toBeNull();
+    await d.sync();
+    expect((await d.joinState()).on).toBe(true);
+  });
+
+  it("an older app that saves the trust book doesn't lose the switch", async () => {
+    const { api, s, c, secretKey } = await withCopy();
+    await c.setJoin(false);
+    await c.sync();
+    const old = another(api) as any;
+    await old.unlock(MASTER, secretKey);
+    await old.sync();
+    const item = old.trustItem();
+    const { joinOff, ...state } = item.body.trustState;
+    expect(joinOff).toBe(1);
+    await old.update(item.id, { ...item.body, trustState: state });
+    await old.sync();
+    await c.sync();
+    const d = another(api);
+    await d.unlock(MASTER, secretKey);
+    await d.sync();
+    expect((await d.joinState()).on).toBe(false);
+    expect(s.join).toBeNull();
+  });
+
+  it("a new password or Secret Key comes with a new copy", async () => {
+    const { api, s, c } = await withCopy();
+    const first = s.join;
+    await c.changePassword(MASTER, `${MASTER} two`);
+    expect(s.join.auth).not.toBe(first.auth);
+    await expect(another(api).joinWithPassword(MASTER)).rejects.toMatchObject({ left: 9 });
+    await another(api).joinWithPassword(`${MASTER} two`);
+    await c.rotateSecretKey(`${MASTER} two`);
+    const d = another(api);
+    await d.joinWithPassword(`${MASTER} two`);
+    expect(d.unlocked).toBe(true);
   });
 });

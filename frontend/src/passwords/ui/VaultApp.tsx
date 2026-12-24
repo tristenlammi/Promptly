@@ -44,6 +44,7 @@ import { ApiError, OfflineError } from "../core/api";
 import { hostOf } from "../core/match";
 import { type Item, type ItemKind, newBody } from "../core/model";
 import { MemoryStore } from "../core/store";
+import { strengthOf } from "../core/strength";
 import { VaultClient } from "../core/vault";
 import { CREATABLE, ItemEditor, KIND_LABEL } from "./ItemEditor";
 import { ItemView } from "./ItemView";
@@ -62,6 +63,9 @@ const SendsScreen = lazy(() => import("./Sends").then((m) => ({ default: m.Sends
 
 type Phase = "boot" | "signin" | "unavailable" | "onboarding" | "join" | "locked" | "open";
 
+/** "Good": what a vault password has to be before the server may keep a locked Secret Key. */
+const JOIN_STRENGTH = 3;
+
 function deviceLabel(kind: Platform["kind"]): string {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
@@ -74,12 +78,16 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
   const vault = useMemo(() => {
     const v = new VaultClient(platform.api, platform.store, platform.kind);
     v.onRekey = platform.rekeyed;
+    // Its strength is all that guards the copy if a whole server is stolen, so not a fair one.
+    v.strongEnough = async (password) => (await strengthOf(password)).score >= JOIN_STRENGTH;
     return v;
   }, [platform]);
   const [phase, setPhase] = useState<Phase>("boot");
   const [username, setUsername] = useState("");
   const [preview, setPreview] = useState(true);
   const [notice, setNotice] = useState("");
+  /** Just typed, until the first sync has said whether the server may have its copy. */
+  const typed = useRef("");
   const [passkeyUnlock, setPasskeyUnlock] = useState<PasskeyUnlock | null>(null);
   // Only offered once it's been turned on here, and the host can still do it.
   const [helloOn, setHelloOn] = useState(false);
@@ -163,9 +171,9 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
         </main>
       );
     case "onboarding":
-      return <Onboarding vault={vault} username={username || "you"} preview={preview} serverUrl={platform.baseUrl} onDone={() => setPhase("open")} />;
+      return <Onboarding vault={vault} username={username || "you"} preview={preview} serverUrl={platform.baseUrl} onDone={(password) => { typed.current = password; setPhase("open"); }} />;
     case "join":
-      return <JoinDevice vault={vault} deviceName={deviceLabel(platform.kind)} onReady={() => setPhase("open")} />;
+      return <JoinDevice vault={vault} deviceName={deviceLabel(platform.kind)} onReady={(password) => { typed.current = password; setPhase("open"); }} />;
     case "locked":
       return (
         <>
@@ -182,7 +190,10 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
                   }
                 : undefined
             }
-            onOpen={() => setPhase("open")}
+            onOpen={(password) => {
+              typed.current = password ?? "";
+              setPhase("open");
+            }}
             resetKind={platform.kind}
             resetUrl={platform.baseUrl}
             pin={
@@ -217,7 +228,7 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
         </>
       );
     case "open":
-      return <Main platform={platform} vault={vault} preview={preview} onLock={() => setPhase("locked")} />;
+      return <Main platform={platform} vault={vault} preview={preview} typed={typed} onLock={() => setPhase("locked")} />;
   }
 }
 
@@ -261,7 +272,7 @@ function routeFromHash(): string {
   return location.hash.replace(/^#\/?/, "") || "all";
 }
 
-function Main({ platform, vault, preview, onLock }: { platform: Platform; vault: VaultClient; preview: boolean; onLock: () => void }) {
+function Main({ platform, vault, preview, typed, onLock }: { typed: { current: string }; platform: Platform; vault: VaultClient; preview: boolean; onLock: () => void }) {
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   // A reload part-way through setup lands here, with the kit still unconfirmed.
@@ -331,13 +342,14 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
   );
 
   const lock = useCallback(async () => {
+    typed.current = "";
     // Leave these screens first: they throw if they draw again on a locked vault.
     onLock();
     // Whatever holds the way back in hears first: telling the server can hang.
     const told = platform.lock?.();
     await vault.lock();
     await told;
-  }, [vault, platform, onLock]);
+  }, [vault, platform, onLock, typed]);
 
   // Auto-lock: idle time and sleep. A timer that fires far later than asked means
   // the machine slept.
@@ -384,6 +396,13 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
         if (!live) return;
         setOffline(r.offline);
         if (r.rollback.length) setRollback(true);
+        // Now that what they decided on their other devices is known here too.
+        const password = typed.current;
+        typed.current = "";
+        if (password && !r.offline && (await vault.keepJoin(password).catch(() => false))) {
+          if ((await vault.store.getMeta<boolean>("join_told")) === undefined) await vault.store.setMeta("join_told", false);
+          if (live) bump();
+        } else if (password && r.offline) typed.current = password;
       } catch (e) {
         if (live && e instanceof ApiError && e.status === 401) {
           // The vault session ended (or was revoked): prove again.
@@ -401,7 +420,7 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
       window.removeEventListener("focus", focus);
       vault.onChange = undefined;
     };
-  }, [vault, platform, bump, lock]);
+  }, [vault, platform, bump, lock, typed]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

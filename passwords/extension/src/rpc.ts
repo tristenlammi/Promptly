@@ -43,6 +43,7 @@ export type PageRequest =
   | { t: "state" }
   | { t: "unlock"; password: string }
   | { t: "lock" }
+  | { t: "forget" }
   | { t: "session" }
   | { t: "list"; query?: string; kind?: string; favorite?: boolean; totp?: boolean }
   | { t: "counts" }

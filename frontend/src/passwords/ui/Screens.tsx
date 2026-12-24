@@ -10,7 +10,7 @@ import { DEFAULT_PASSWORD, DEFAULT_PASSPHRASE, generatePassphrase, generatePassw
 import { Button, Callout, CopyButton, errorText, inputClass, Label, Modal, useVault } from "./kit";
 import { StrengthMeter } from "./Onboarding";
 import { Reprompt, TotpRow } from "./ItemView";
-import { ClockWarning, KeysPanel, PasskeyPinPanel, PasskeyUnlockPanel, PinPanel, TravelPanel, VaultIconsToggle } from "./Connections";
+import { ClockWarning, JoinPanel, KeysPanel, PasskeyPinPanel, PasskeyUnlockPanel, PinPanel, TravelPanel, VaultIconsToggle } from "./Connections";
 import { decodeQrFile, scanQrFromCamera } from "./qr";
 
 export function GeneratorScreen() {
@@ -321,6 +321,11 @@ const EVENT_TEXT: Record<string, string> = {
   device_removed: "Device removed",
   device_approved: "New device approved",
   device_denied: "New device refused",
+  join_password_on: "New devices can join with the vault password",
+  join_password_off: "New devices need another device or the kit",
+  join_password_locked: "Too many wrong passwords from a new device: locked",
+  join_password_unlocked: "Adding devices with the password unlocked",
+  joined_with_password: "New device joined with the vault password",
   vault_shared_created: "Shared vault created",
   vault_deleted: "Shared vault deleted",
   vault_left: "Left a shared vault",
@@ -447,6 +452,9 @@ export function SettingsScreen() {
           </Label>
         )}
         {helloError && <Callout kind="danger">{helloError}</Callout>}
+      </SettingsGroup>
+      <SettingsGroup title="New devices">
+        <JoinPanel />
       </SettingsGroup>
       <SettingsGroup title="Passkeys">
         <PasskeyPinPanel />

@@ -11,6 +11,7 @@ import { IdbStore } from "../../../frontend/src/passwords/core/store";
 import { VaultClient } from "../../../frontend/src/passwords/core/vault";
 import { Button, Callout, errorText, inputClass, Label, Spinner } from "../../../frontend/src/passwords/ui/kit";
 import type { Platform } from "../../../frontend/src/passwords/ui/platform";
+import { Onboarding } from "../../../frontend/src/passwords/ui/Onboarding";
 import { JoinDevice } from "../../../frontend/src/passwords/ui/Unlock";
 import { VaultApp } from "../../../frontend/src/passwords/ui/VaultApp";
 import { HelloOffer } from "./helloui";
@@ -72,6 +73,30 @@ function Connect({ onDone }: { onDone: () => void }) {
     );
   }, []);
 
+  // Nothing to ask in the app: the person is signed in to Promptly beside this, and it's told so.
+  const [alone, setAlone] = useState(APP_BUILD);
+  const connect = async (origin: string) => {
+    setError("");
+    setAlone(true);
+    try {
+      const api = new VaultApi(origin, () => null);
+      const started = await api.connectStart(deviceName(), engine, ["vault", "mail_codes"]);
+      await toApp({ t: "app:approve", code: started.code });
+      const r = await api.connectPoll(started.id, started.poll_secret);
+      if (r.status !== "approved" || !r.token) throw new Error("Your server didn't let this browser in.");
+      await call({ t: "connected", serverUrl: origin, token: r.token, deviceId: r.device_id, userId: r.user_id });
+      onDone();
+    } catch (err) {
+      setAlone(false);
+      setError(errorText(err));
+    }
+  };
+  useEffect(() => {
+    if (known) void connect(known);
+    // Once, when the app has said which server.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [known]);
+
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -113,15 +138,16 @@ function Connect({ onDone }: { onDone: () => void }) {
   };
 
   if (known === undefined) return null;
+  if (known && alone) return <main className="flex min-h-[100dvh] items-center justify-center"><Spinner label="Opening your vault…" /></main>;
   if (known && !waiting) {
     return (
       <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
-        <h1 className="text-xl font-semibold">Your passwords, in this browser</h1>
-        <p>Promptly fills your logins, 2FA codes and passkeys here, and saves new ones to your vault. This is only set up once.</p>
+        <h1 className="text-xl font-semibold">Your vault couldn't be reached</h1>
         <form onSubmit={start} className="flex flex-col gap-3">
           {error && <Callout kind="danger">{error}</Callout>}
-          <Button kind="primary" type="submit">Connect my vault</Button>
-          <p className="text-[var(--text-muted)]">It connects to <span className="font-medium text-[var(--text)]">{new URL(known).host}</span>, and asks you there to approve this browser.</p>
+          <Button kind="primary" onClick={() => void connect(known)}>Try again</Button>
+          <Button type="submit">Approve it in a tab instead</Button>
+          <p className="text-[var(--text-muted)]">Your vault is on <span className="font-medium text-[var(--text)]">{new URL(known).host}</span>.</p>
         </form>
       </main>
     );
@@ -398,7 +424,7 @@ function ExtPin() {
 function Root() {
   const [state, setState] = useState<StateOut | null>(null);
   const [opened, setOpened] = useState(0);
-  const [step, setStep] = useState<"load" | "connect" | "noaccount" | "join" | "access" | "vault">("load");
+  const [step, setStep] = useState<"load" | "connect" | "other" | "noaccount" | "join" | "access" | "vault">("load");
   const [connected, setConnected] = useState<{ server: string; token: string } | null>(null);
 
   const reload = async () => {
@@ -406,6 +432,12 @@ function Root() {
     setState(s);
     if (!s.connected) return setStep("connect");
     const server = (await store.getMeta<string>("server_url"))!;
+    if (APP_BUILD) {
+      // The app may be with another server by now, or somebody else signed in to it.
+      const now = await toApp<{ server: string | null; user?: string | null }>({ t: "app:server" }).catch(() => null);
+      const whose = await store.getMeta<string>("user_id");
+      if ((now?.server && now.server !== server) || (now?.user && whose && now.user !== whose)) return setStep("other");
+    }
     const token = (await store.getMeta<string>("device_token"))!;
     setConnected({ server, token });
     const client = new VaultClient(new VaultApi(server, () => token), store, engine);
@@ -533,6 +565,24 @@ function Root() {
 
   if (step === "load" || !state) return <main className="flex min-h-[100dvh] items-center justify-center"><Spinner label="Loading…" /></main>;
   if (step === "connect") return <Connect onDone={reload} />;
+  if (step === "other") {
+    return (
+      <main data-testid="other-person" className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
+        <h1 className="text-xl font-semibold">This vault is another account's</h1>
+        <p>This app has the vault of a different Promptly account than the one signed in now. To see that one, sign in to Promptly with it again.</p>
+        <Button kind="primary" onClick={() => void call({ t: "forget" }).then(reload)}>Use the vault of the account signed in now</Button>
+        <p className="text-[var(--text-muted)]">The other vault stays on its server. Only this computer's copy is removed, with anything saved here while offline.</p>
+      </main>
+    );
+  }
+  if (step === "noaccount" && connected && APP_BUILD) {
+    const client = new VaultClient(new VaultApi(connected.server, () => connected.token), store, engine);
+    return <Onboarding vault={client} username="you" preview={state.preview} serverUrl={connected.server} onDone={async (password) => {
+      await client.lock();
+      await call({ t: "unlock", password }).catch(() => undefined);
+      await reload();
+    }} />;
+  }
   if (step === "noaccount" && connected) {
     return (
       <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">

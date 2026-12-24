@@ -1,7 +1,7 @@
 /**
  * What Promptly for Windows' browser has this page do for it, because this
  * page is signed in and the app is not: keep a recipe, a clip or a PDF, and
- * look up exchange rates or a translation.
+ * look up exchange rates or a translation. It also lets the app's own vault in.
  *
  * The app's shell calls `window.__promptlyDesktopKeep(kind, body)`
  * (`app/shell/src-tauri/src/web/keep.rs`). It is a short, fixed list; what
@@ -26,11 +26,22 @@ function pdfFile(b: Body): File {
   return new File([bytes], `${name || "Page"}.pdf`, { type: "application/pdf", lastModified: Date.now() });
 }
 
+/** The vault inside the app asks to be let in, as the Passwords extension does at any Promptly.
+ *  Here it's the app that asks, for its own, so there's no code to compare. */
+async function letVaultIn(b: Body): Promise<unknown> {
+  const code = String(b.code ?? "");
+  if (!/^[A-Za-z0-9-]{4,32}$/.test(code)) throw new Error("That isn't a code.");
+  await apiClient.post(`/passwords/connect/code/${encodeURIComponent(code)}/approve`, undefined, { timeout: 20_000 });
+  return {};
+}
+
 const KINDS: Record<string, (body: Body) => Promise<unknown>> = {
   recipe: async (b) => (await apiClient.post("/items/k/mealplan/save", b, { timeout: 60_000 })).data,
   clip: async (b) => (await apiClient.post("/clips", b, { timeout: 30_000 })).data,
   rates: async () => (await apiClient.get("/clips/rates", { timeout: 20_000 })).data,
   translate: async (b) => (await apiClient.post("/clips/translate", b, { timeout: 70_000 })).data,
+  "vault-connect": letVaultIn,
+  whoami: async () => ({ id: (await apiClient.get<{ id: string }>("/auth/me", { timeout: 5_000 })).data.id }),
   pdf: async (b) => {
     const f = await filesApi.upload("mine", pdfFile(b), null);
     return { to: "pdf", id: f.id, title: f.filename, href: `/files/f/${f.id}` };

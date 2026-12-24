@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { By } from "selenium-webdriver";
 
-import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers } from "./lib.mjs";
+import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, useKit } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -136,7 +136,7 @@ before(async () => {
   await driver.close();
   await driver.switchTo().window(extTab);
   await closeTabs();
-  await click(driver, button("Use my recovery kit"));
+  await useKit(driver);
   await fill(driver, labelled("Secret Key"), secret);
   await fill(driver, labelled("Master password"), MASTER);
   await click(driver, button("Unlock"));

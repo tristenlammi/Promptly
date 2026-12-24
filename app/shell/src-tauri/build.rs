@@ -47,6 +47,7 @@ const COMMANDS: &[&str] = &[
     "desktop_open_external",
     "desktop_notify",
     "desktop_badge",
+    "desktop_vault",
 ];
 
 fn main() {

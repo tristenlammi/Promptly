@@ -21,6 +21,13 @@ async function look(): Promise<WindowsApp | null> {
   return offer?.version ? { inside: false, version: offer.version, size_bytes: offer.size_bytes } : null;
 }
 
+/** The installer reads the address of this server from its own file name (`installer-hooks.nsh`),
+ *  so the app opens here without asking. A colon can't be in one: a port is written after `_`. */
+export function setupName(at: { protocol: string; host: string }): string {
+  const plain = at.protocol === "https:" && /^[a-z0-9.-]+(:\d+)?$/i.test(at.host);
+  return plain ? `Promptly-Setup (${at.host.replace(":", "_")}).exe` : "Promptly-Setup.exe";
+}
+
 export function isWindows(): boolean {
   return /windows/i.test(navigator.userAgent);
 }
@@ -54,7 +61,7 @@ export function WindowsAppCard({ app }: { app: WindowsApp }) {
         <>
           <a
             href="/downloads/PromptlyProjects-Setup.exe"
-            download="Promptly-Setup.exe"
+            download={setupName(window.location)}
             className="inline-flex h-9 items-center gap-1.5 self-start rounded-xl bg-[var(--accent-strong)] px-3.5 text-sm font-semibold text-white"
           >
             <Download className="h-4 w-4" aria-hidden /> Download ({(app.size_bytes / 1048576).toFixed(1)} MB)
@@ -65,7 +72,8 @@ export function WindowsAppCard({ app }: { app: WindowsApp }) {
               <b>Run anyway</b>. It installs for you alone, without administrator rights.
             </li>
             <li>
-              2. Enter this address when it asks: <code className="font-mono text-xs">{typeof location === "undefined" ? "" : location.origin}</code>
+              2. It opens this Promptly by itself: sign in, and you&apos;re done. If you renamed the download it asks for the address, which is{" "}
+              <code className="font-mono text-xs">{typeof location === "undefined" ? "" : location.origin}</code>
             </li>
           </ol>
         </>

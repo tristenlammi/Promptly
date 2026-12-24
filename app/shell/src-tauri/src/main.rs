@@ -131,6 +131,7 @@ fn main() {
             promptly::bridge::desktop_open_external,
             promptly::bridge::desktop_notify,
             promptly::bridge::desktop_badge,
+            promptly::bridge::desktop_vault,
         ])
         .setup(move |app| {
             // From here on this is the only copy running, so the run before is over.
@@ -182,6 +183,7 @@ fn main() {
             tracing::info!("window opened");
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                promptly::first_start(&handle).await;
                 if let Err(e) = promptly::open(&handle).await {
                     tracing::warn!("{e}");
                 }

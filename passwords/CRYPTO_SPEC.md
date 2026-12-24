@@ -199,6 +199,25 @@ Words come from the EFF large wordlist (7776 words, index order from the file). 
 
 A QR on the new device's screen carries `pwdev:<request id>:<D_pub>`, which the approver compares with the server's copy, so `D_pub` is bound out of band. The recovery kit path types or scans the Secret Key directly.
 
+### With only the master password
+
+The server may hold a locked copy of the Secret Key, made by one of the person's devices (D150). It has its own salt, and nothing here is shared with the keys of section 5.
+
+```
+q     = Argon2id(password, joinSalt, joinKdf)        the KDF limits of section 2 apply
+check = HKDF(q, info = "promptly-pw/v1/join-check")  sent to the server
+lock  = HKDF(q, info = "promptly-pw/v1/join-lock")   never leaves the device
+box   = seal(lock, secretKey, aad(account_id, "", "join_secret"))
+```
+
+The server stores neither as sent. With keys derived from `join.key` it keeps `HMAC(check)` and seals `box` once more, bound to the account id. A row made under another `join.key` counts as none.
+
+1. A signed-in new device reads `joinSalt` and `joinKdf`, derives `q`, and sends `check`.
+2. If it's right the server returns `box`. The device opens it with `lock`, then goes on exactly as in step 4 above: the Secret Key has to open `wrapped_keyset` locally before anything else derived from the password is sent.
+3. If it's wrong, it is counted. See `backend/app/passwords/join.py` for the waits and the lock.
+
+A device makes the copy only after its owner typed the password and the first sync worked, when the server has none, the password's strength is 3 or more, and the switch isn't off. The switch, `joinOff`, is in the trust book: odd is off, and the higher number wins, so a server can't turn it back on. A master password change or a new Secret Key sends a new copy in the same request, or the server drops the old one.
+
 ## 9. Attachments
 
 A random `attachment_key` per attachment, recorded inside the item's body.

@@ -64,7 +64,7 @@ export function StrengthMeter({ password, inputs }: { password: string; inputs?:
   );
 }
 
-type Props = { vault: VaultClient; username: string; preview: boolean; serverUrl: string; onDone: () => void };
+type Props = { vault: VaultClient; username: string; preview: boolean; serverUrl: string; onDone: (password: string) => void };
 
 export function Onboarding({ vault, username, preview, serverUrl, onDone }: Props) {
   const [step, setStep] = useState<"explain" | "password" | "kit" | "prove" | "next">("explain");
@@ -131,10 +131,10 @@ export function Onboarding({ vault, username, preview, serverUrl, onDone }: Prop
 
       {step === "explain" && (
         <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
-          <p>Your vault is locked by two things, and both stay with you:</p>
+          <p>Your vault is locked by two things:</p>
           <ul className="list-disc pl-5">
             <li><strong>A master password</strong> you choose. It's separate from your Promptly sign-in, and it never leaves your device.</li>
-            <li><strong>A Secret Key</strong> your device makes. You'll save it in a recovery kit.</li>
+            <li><strong>A Secret Key</strong> your device makes. You'll save it in a recovery kit. Your server keeps only a locked copy, so a new device needs just your master password. You can turn that off.</li>
           </ul>
           <p>Your server only ever holds scrambled data, so a stolen backup can't be opened, and your admin can't read it.</p>
           <Callout kind="danger">
@@ -163,7 +163,7 @@ export function Onboarding({ vault, username, preview, serverUrl, onDone }: Prop
 
       {step === "kit" && (
         <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
-          <p>This is your Secret Key. You'll need it, with your master password, to open your vault on a new device. Save your recovery kit now, and print it if you can.</p>
+          <p>This is your Secret Key. With your master password it opens your vault when the password alone isn't enough, such as when your other devices are gone. Save your recovery kit now, and print it if you can.</p>
           <code data-testid="secret-key" className="select-all rounded-lg bg-[var(--surface-1)] p-3 text-center font-mono text-sm">{encoded}</code>
           <div className="flex flex-wrap gap-2">
             <Button kind="primary" onClick={savePdf}><Download className="h-4 w-4" /> Save recovery kit (PDF)</Button>
@@ -199,7 +199,7 @@ export function Onboarding({ vault, username, preview, serverUrl, onDone }: Prop
           </ul>
           <FamilyOffer vault={vault} />
           <SavePromptly vault={vault} />
-          <Button kind="primary" onClick={onDone}>Open my vault</Button>
+          <Button kind="primary" onClick={() => onDone(password)}>Open my vault</Button>
         </div>
       )}
     </main>

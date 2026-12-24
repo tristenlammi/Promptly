@@ -266,6 +266,10 @@ services:
       - ./data/whiteboard:/app/whiteboard
       # Database dumps: before every migration, and nightly (keep 14).
       - ./data/backups:/app/backups
+      # Passwords' own key for letting a new device in with the vault password.
+      # Left out of every backup on purpose: a stolen backup then has nothing to
+      # guess a vault password against. Lost, the devices make up for it.
+      - ./data/pw-join:/app/pw-join
       # Off-site backup "folder" target — point OFFSITE_BACKUP_DIR at a
       # USB disk or NAS mount on the host (Admin → Backups, WP-2.3).
       - ${OFFSITE_BACKUP_DIR:-./data/offsite}:/app/offsite

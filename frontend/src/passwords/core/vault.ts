@@ -1,11 +1,12 @@
 // The vault client, shared by web, extension and desktop. No React, no DOM. Keys
 // live in this object's memory only; lock() drops them. See CRYPTO_SPEC.md.
-import { ApiError, OfflineError, type SessionOut, type VaultApi, type VaultOut } from "./api";
+import { ApiError, type JoinStatus, OfflineError, type SessionOut, type VaultApi, type VaultOut } from "./api";
 import { b64u, fromB64u, hex, randomBytes, randomUuid, utf8, fromUtf8 } from "./bytes";
 import { aad, openSealed, sealTo } from "./format";
 import { deriveSyncKey, type SyncKey } from "./browsersync";
 import {
   decryptItem,
+  deriveJoin,
   deriveRoot,
   deriveRootRaw,
   encodeKeyset,
@@ -15,16 +16,18 @@ import {
   newKeyset,
   newSecretKey,
   openField,
+  openJoin,
   openVaultKey,
   publicKeysOf,
   sealField,
+  sealJoin,
   unwrapKeyset,
   wrapKeyset,
 } from "./keys";
 import { clearPinTries, lockedOutByPin, PIN_LOCKED_TEXT } from "./passkeypin";
 import { isSystem, type Item, type ItemBody, mergeBodies, newBody, searchText, touch, type TrustBook, type TrustEntry } from "./model";
-import { mergeCounters, named, nameContact, removeContact, signHome, type TrustState, verifyHome, withListed } from "./ownership";
-import { aesKey, KDF_FLOOR, type KdfParams, x25519Public } from "./primitives";
+import { joinIsOff, mergeCounters, named, nameContact, removeContact, signHome, type TrustState, verifyHome, withListed } from "./ownership";
+import { aesKey, checkKdf, KDF_FLOOR, type KdfParams, x25519Public } from "./primitives";
 import { deviceSafetyWords, identityWords } from "./safety";
 import type { CachedAccount, CachedItem, CachedVault, LocalStore } from "./store";
 
@@ -50,6 +53,17 @@ const OWN_META = "own_vaults";
 export class WrongPasswordError extends Error {
   constructor() {
     super("That master password or Secret Key isn't right");
+  }
+}
+
+/** The password alone didn't let this device in. `left`: tries before it locks. */
+export class JoinRefusedError extends Error {
+  constructor(
+    message: string,
+    public locked = false,
+    public left?: number,
+  ) {
+    super(message);
   }
 }
 
@@ -301,6 +315,92 @@ export class VaultClient {
     return { offline };
   }
 
+  // ---- A new device with only the master password ----------------------------
+
+  /** Is this password hard enough to guess that a copy of the Secret Key may lie on the server?
+   *  Given by whoever has the dictionaries (`strength.ts`); without it no copy is ever made. */
+  strongEnough?: (password: string) => Promise<boolean>;
+
+  /** Whether this device can come in with the password alone, and whether that's locked. */
+  async joinOffer(): Promise<{ offered: boolean; locked: boolean }> {
+    const pre = await this.api.prelogin();
+    return { offered: !!pre.join, locked: !!pre.join?.locked };
+  }
+
+  /** This device has no Secret Key: the server hands over its locked copy for the right
+   *  password, and it opens here. From there it's an unlock like any other, which checks the key
+   *  against the keyset before anything made with it is sent. */
+  async joinWithPassword(password: string): Promise<void> {
+    const pre = await this.api.prelogin();
+    if (!pre.join || !pre.account_id) throw new JoinRefusedError("This vault needs another device or the recovery kit.");
+    // A server asking for less than this would want something easier to guess from.
+    checkKdf(pre.join.kdf);
+    const { check, lock } = await deriveJoin(password, fromB64u(pre.join.salt), pre.join.kdf);
+    let box: string;
+    try {
+      box = (await this.api.joinOpen(b64u(check))).box;
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      if (e.status === 423) throw new JoinRefusedError("Too many wrong passwords, so adding devices is locked.", true, 0);
+      const said = e.detail as { code?: string; left?: number } | string | null;
+      if (e.status === 401 && said && typeof said === "object" && said.code === "wrong_password") throw new JoinRefusedError("That vault password isn't right.", false, said.left);
+      throw e;
+    }
+    let secretKey: Uint8Array;
+    try {
+      secretKey = await openJoin(lock, pre.account_id, fromB64u(box));
+    } catch {
+      throw new JoinRefusedError("What the server sent didn't open. Use another device or your recovery kit.");
+    }
+    await this.unlock(password, secretKey);
+  }
+
+  /** What Settings shows. */
+  async joinState(): Promise<JoinStatus & { on: boolean }> {
+    return { ...(await this.api.joinStatus()), on: !joinIsOff(this.ownership.joinOff) };
+  }
+
+  private async joinCopy(password: string, secretKey: Uint8Array, kdf: KdfParams): Promise<Record<string, unknown>> {
+    const salt = randomBytes(16);
+    const { check, lock } = await deriveJoin(password, salt, kdf);
+    return { kdf, salt: b64u(salt), auth: b64u(check), box: b64u(await sealJoin(lock, this.need().accountId, secretKey)) };
+  }
+
+  /** After the password was typed: gives the server its locked copy, if it has none, the person
+   *  hasn't turned this off, and the password is good enough. True when one was made. */
+  async keepJoin(password: string): Promise<boolean> {
+    if (joinIsOff(this.ownership.joinOff) || !this.api.session) return false;
+    const st = await this.api.joinStatus();
+    if (st.saved || !st.available) return false;
+    if (!(await this.strongEnough?.(password)) || !(await this.checkPassword(password))) return false;
+    const secretKey = await this.loadSecretKey();
+    const account = await this.store.getAccount();
+    if (!secretKey || !account) return false;
+    await this.api.joinPut(await this.joinCopy(password, secretKey, this.strongerKdf(account.kdf)));
+    secretKey.fill(0);
+    return true;
+  }
+
+  /** Turns it on or off, for good and on all of this person's devices. */
+  async setJoin(on: boolean, password = ""): Promise<void> {
+    const n = this.ownership.joinOff ?? 0;
+    if (on) {
+      if (!(await this.checkPassword(password))) throw new WrongPasswordError();
+      if (!(await this.strongEnough?.(password))) throw new Error("Your vault password is too easy to guess for this. Choose a stronger one first.");
+      if (joinIsOff(n)) {
+        this.ownership.joinOff = n + 1;
+        await this.saveTrustBook();
+      }
+      await this.keepJoin(password);
+      return;
+    }
+    await this.api.joinDelete();
+    if (!joinIsOff(n)) {
+      this.ownership.joinOff = n + 1;
+      await this.saveTrustBook();
+    }
+  }
+
   /** Pick up where an unlocked session left off, with no KDF and no network: for an
    *  extension's background being restarted, or another of its pages opening. */
   async restoreSession(secret: Uint8Array, sessionToken: string | null): Promise<void> {
@@ -394,7 +494,7 @@ export class VaultClient {
   /** Forget every key. The offline copy stays, encrypted. */
   async lock(): Promise<void> {
     this.book = { people: {}, accepted: [], contacts: [], generations: {} };
-    this.ownership = { contacts: {}, made: [], shared: [] };
+    this.ownership = { contacts: {}, made: [], shared: [], joinOff: 0 };
     this.ownVaultIds = new Set();
     this.homeMissing = false;
     if (this.state) {
@@ -475,7 +575,9 @@ export class VaultClient {
     const params = this.strongerKdf(account.kdf, kdf);
     const { unlockKey, authKey } = await deriveRoot(next, newKey ?? secretKey, salt, params);
     const wrapped = await wrapKeyset(unlockKey, s.accountId, s.keyset);
+    const copy = !joinIsOff(this.ownership.joinOff) && (await this.strongEnough?.(next)) ? { join: await this.joinCopy(next, newKey ?? secretKey, params) } : {};
     await this.api.rekey({
+      ...copy,
       auth_key: b64u(currentAuth),
       new_kdf: params,
       new_salt: b64u(salt),
@@ -590,7 +692,7 @@ export class VaultClient {
   /** One of them has no signed statement in it yet, so other devices can't tell it's theirs. */
   private homeMissing = false;
   /** Who's an emergency contact, and which vaults were made alone: synced beside the trust book. */
-  private ownership: Required<TrustState> = { contacts: {}, made: [], shared: [] };
+  private ownership: Required<TrustState> = { contacts: {}, made: [], shared: [], joinOff: 0 };
 
   /** Which vaults are theirs. Pinned at setup; carried over once from what this device already
    *  trusted before this check existed; or proven by a statement signed with their identity key
@@ -679,7 +781,9 @@ export class VaultClient {
     const states: (TrustState | undefined)[] = [...items.map((i) => i.body.trustState as TrustState | undefined), storedState, this.ownership];
     const counters = withListed(mergeCounters(...states.map((t) => t?.contacts)), [...remote.contacts, ...contacts]);
     const union = (pick: (t: TrustState) => unknown) => [...new Set(states.flatMap((t) => (t && Array.isArray(pick(t)) ? (pick(t) as unknown[]).filter((x): x is string => typeof x === "string") : [])))];
-    this.ownership = { contacts: counters, made: union((t) => t.made), shared: union((t) => t.shared) };
+    // An older app that saved this item last knew nothing of the switch: say it again.
+    if (this.ownership.joinOff && !items.some((i) => (i.body.trustState as TrustState | undefined)?.joinOff === this.ownership.joinOff)) this.homeMissing = true;
+    this.ownership = { contacts: counters, made: union((t) => t.made), shared: union((t) => t.shared), joinOff: Math.max(0, ...states.map((t) => (Number.isSafeInteger(t?.joinOff) ? t!.joinOff! : 0))) };
     this.book = {
       people,
       accepted: [...new Set([...(remote?.accepted ?? []), ...accepted])],

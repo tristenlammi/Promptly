@@ -61,6 +61,44 @@ class AccountCreate(_Base):
     device_name: str | None = Field(default=None, max_length=120)
 
 
+class JoinOffer(_Base):
+    """This vault can be added to a new device with its password alone."""
+
+    kdf: Kdf
+    salt: B64
+    locked: bool = False
+    wait_until: datetime | None = None
+
+
+class JoinPut(_Base):
+    kdf: Kdf
+    salt: B64 = Field(min_length=16, max_length=64)
+    auth: B64 = Field(min_length=32, max_length=32)
+    box: B64 = Field(min_length=32, max_length=512)
+
+
+class JoinOpen(_Base):
+    auth: B64 = Field(min_length=32, max_length=32)
+
+
+class JoinBox(_Base):
+    box: B64
+
+
+class JoinStatus(_Base):
+    available: bool
+    saved: bool
+    failed: int
+    locked_at: datetime | None = None
+
+
+class JoinLock(_Base):
+    user_id: uuid.UUID
+    username: str
+    locked_at: datetime
+    yourself: bool
+
+
 class Prelogin(_Base):
     # So a client can tell it has the right Secret Key before it sends anything derived from
     # it. Useless without the master password and the Secret Key together.
@@ -74,6 +112,7 @@ class Prelogin(_Base):
     preview: bool
     enabled: bool
     server_time: datetime
+    join: JoinOffer | None = None
 
 
 class SessionCreate(_Base):
@@ -100,6 +139,9 @@ class Rekey(_Base):
     new_salt: B64 = Field(min_length=16, max_length=64)
     new_auth_key: B64 = Field(min_length=32, max_length=64)
     new_wrapped_keyset: B64 = Field(max_length=4096)
+    # The copy for new devices, made with the new password. Left out, the old one goes: it
+    # holds a Secret Key or a password that's no longer the right one.
+    join: JoinPut | None = None
 
 
 class ResetVault(_Base):

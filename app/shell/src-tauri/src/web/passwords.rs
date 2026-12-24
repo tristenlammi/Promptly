@@ -56,6 +56,29 @@ pub fn show(app: &AppHandle, what: &str, at: Option<&str>) {
     arrange(app);
 }
 
+/// The vault lies over Promptly's page now. It stays as it was left there, unless one of its
+/// screens is asked for.
+pub fn over_promptly(app: &AppHandle, at: Option<&str>) {
+    unanswered(app);
+    let ext = with(app, |i| {
+        i.panel_height = None;
+        i.extension.clone()
+    });
+    let (Some(ext), Some(view)) = (ext, app.get_webview(PANEL)) else {
+        return;
+    };
+    // A click that was meant for the page under it does nothing in it.
+    super::stack::rest(&view, Duration::from_millis(500));
+    let there = view.url().is_ok_and(|u| u.path() == "/vault.html");
+    if there && at.is_none() {
+        return;
+    }
+    if let Ok(mut url) = format!("chrome-extension://{ext}/vault.html").parse::<Url>() {
+        url.set_fragment(at.and_then(|a| a.strip_prefix('#')));
+        let _ = view.navigate(url);
+    }
+}
+
 /// The page that is there is brought back as it was left.
 pub fn again(app: &AppHandle, what: &str) {
     with(app, |i| i.panel = Some(what.to_owned()));

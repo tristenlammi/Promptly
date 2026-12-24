@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { By, until } from "selenium-webdriver";
 
-import { addLogin, BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, startProxy, unlock, pruneOldUsers } from "./lib.mjs";
+import { addLogin, BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, startProxy, unlock, pruneOldUsers, useKit } from "./lib.mjs";
 
 let driver;
 before(async () => {
@@ -93,7 +93,7 @@ test("a second device joins with the kit", async () => {
 
   await freshProfile(u);
   await driver.get(`${BASE}/passwords`);
-  await click(driver, button("Use my recovery kit"));
+  await useKit(driver);
   await fill(driver, labelled("Secret Key"), secret);
   await fill(driver, labelled("Master password"), MASTER);
   await click(driver, button("Unlock"));

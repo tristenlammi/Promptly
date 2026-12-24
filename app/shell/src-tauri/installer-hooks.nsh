@@ -29,6 +29,17 @@ Var WasBefore
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; The download's name has the address of the person's Promptly in it, as in
+  ; "Promptly-Setup (home.example.org).exe". The app reads it once, checks it, and opens that
+  ; one without asking (src/promptly/from_setup.rs).
+  ${If} $UpdateMode <> 1
+    ClearErrors
+    FileOpen $R1 "$INSTDIR\installed-as.txt" w
+    ${IfNot} ${Errors}
+      FileWrite $R1 "$EXEFILE"
+      FileClose $R1
+    ${EndIf}
+  ${EndIf}
   ${If} $WasBefore != ""
     ; Its own uninstaller, without questions: the program, its shortcuts and its entry in
     ; Windows' list of apps. It never touches the data folder.
@@ -42,6 +53,8 @@ Var WasBefore
 
 ; Written by the app itself ("Open when I sign in"). Kept when an update reinstalls over the top.
 !macro NSIS_HOOK_POSTUNINSTALL
+  Delete "$INSTDIR\installed-as.txt"
+  RMDir "$INSTDIR"
   ${If} $UpdateMode <> 1
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${BUNDLEID}"
   ${EndIf}

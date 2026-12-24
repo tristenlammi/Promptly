@@ -202,3 +202,13 @@ export async function addLogin(driver, { title, username, password, url, otp }) 
   await click(driver, button("Save"));
   await see(driver, By.css(`article[aria-label=${JSON.stringify(title)}]`));
 }
+
+/** A new device asks for the vault password alone when the server has its locked copy: past that,
+ *  to the other ways in, whichever of the two screens comes. */
+export async function useKit(driver) {
+  const past = button("Use another device or my recovery kit");
+  const kit = button("Use my recovery kit");
+  await driver.wait(async () => (await driver.findElements(past)).length || (await driver.findElements(kit)).length, 20_000);
+  if ((await driver.findElements(past)).length) await click(driver, past);
+  await click(driver, kit);
+}

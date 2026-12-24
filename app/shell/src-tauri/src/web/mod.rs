@@ -44,6 +44,8 @@ use view::cdp;
 /// The web view of the Passwords extension's own pages. In what the page says of where things
 /// lie it is number 0.
 const PANEL: &str = "web-panel";
+/// The app has the vault itself.
+pub const HAS_VAULT: bool = true;
 
 /// A tab nobody has looked at for this long does nothing until it is looked at.
 const PAUSE_AFTER: u64 = 10 * 60;
@@ -80,6 +82,9 @@ struct Pane {
 #[derive(Default)]
 struct Inner {
     started: bool,
+    /// The extension is loaded, or was tried; and the page that speaks for it is there.
+    panel_made: bool,
+    bridged: bool,
     showing: bool,
     /// The extension's page that is open: `site`, `vault` or `passkey`.
     panel: Option<String>,
@@ -124,6 +129,8 @@ pub struct Web {
     inner: Mutex<Inner>,
     /// Web views are made one at a time.
     making: tokio::sync::Mutex<()>,
+    /// The same for the vault's, which can be wanted before the first tab.
+    vault: tokio::sync::Mutex<()>,
 }
 
 #[derive(Serialize)]
@@ -359,15 +366,20 @@ pub fn arrange(app: &AppHandle) {
         w: size.width as i32,
         h: size.height as i32,
     };
+    let over = crate::promptly::vault_at(app);
     let (panes, hide, own, on_top) = with(app, |i| {
         let mut panes = match (i.showing, i.full) {
-            (false, _) => vec![],
+            // The other sides have only the vault, over Promptly's page.
+            (false, _) => over
+                .map(|[x, y, w, h]| Pane { id: 0, x, y, w, h })
+                .into_iter()
+                .collect(),
             (true, Some(id)) => vec![whole(id)],
             (true, None) => i.lay.clone(),
         };
         // Only what there is now: the page may be a moment behind.
         panes.retain(|p| match p.id {
-            0 => i.panel.is_some(),
+            0 => i.panel.is_some() || !i.showing,
             id => i.book.get(id).is_some_and(|t| t.life != Life::Resting),
         });
         let seen: HashSet<u32> = panes.iter().map(|p| p.id).collect();
@@ -399,7 +411,7 @@ pub fn arrange(app: &AppHandle) {
             if p.id == 0 {
                 // Beside a page it is a small window with round corners; as the vault it fills
                 // the page's place.
-                let small = with(app, |i| i.panel.as_deref() == Some("site"));
+                let small = with(app, |i| i.showing && i.panel.as_deref() == Some("site"));
                 let r = (12.0 * main.scale_factor().unwrap_or(1.0)).round() as i32;
                 stack::raise(&v, small.then_some([p.w, p.h, r]));
             }
@@ -472,12 +484,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
     };
     match op {
         "state" => {}
-        "show" => {
-            crate::promptly::show(app, false);
-            with(app, |i| i.showing = true);
-            tell(app);
-            start(app).await?;
-        }
+        "show" => come_forward(app).await?,
         "hide" => hide(app),
         "theme" => {
             with(app, |i| i.dark = a.on);
@@ -789,6 +796,69 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
     Ok(state(app))
 }
 
+/// The browser side is shown.
+async fn come_forward(app: &AppHandle) -> Result<(), String> {
+    let had = crate::promptly::vault_at(app).is_some();
+    crate::promptly::show(app, false);
+    with(app, |i| {
+        i.showing = true;
+        // The vault stays with Promptly, where it was opened.
+        if had {
+            i.panel = None;
+        }
+    });
+    if had {
+        vault_look(app).await;
+    }
+    tell(app);
+    start(app).await
+}
+
+// ---- the vault over Promptly's page ------------------------------------------------------------------
+
+/// Promptly's page has said where the vault lies over it, or that it does not. `opened`: it was
+/// not there before; `at`: on which of its screens it opens.
+pub async fn vault_moved(app: &AppHandle, opened: bool, at: Option<&str>) -> Result<(), String> {
+    if crate::promptly::vault_at(app).is_none() {
+        arrange(app);
+        return Ok(());
+    }
+    start_vault(app).await?;
+    vault_look(app).await;
+    if opened {
+        passwords::over_promptly(app, at);
+    }
+    arrange(app);
+    start_bridge(app).await;
+    Ok(())
+}
+
+/// Over Promptly's page it is as light or dark as that; elsewhere, as the app.
+async fn vault_look(app: &AppHandle) {
+    let features = match crate::promptly::vault_dark(app) {
+        Some(dark) => json!([
+            { "name": "prefers-color-scheme", "value": if dark { "dark" } else { "light" } }
+        ]),
+        None => json!([]),
+    };
+    if let Some(v) = app.get_webview(PANEL) {
+        cdp(
+            &v,
+            "Emulation.setEmulatedMedia",
+            json!({ "features": features }),
+        )
+        .await;
+    }
+}
+
+/// Promptly is shown again, with the vault still open there.
+pub fn vault_back(app: &AppHandle) -> Option<tauri::Webview> {
+    let at = app.clone();
+    tauri::async_runtime::spawn(async move { vault_look(&at).await });
+    passwords::over_promptly(app, None);
+    app.get_webview(PANEL)
+}
+
 /// Another side is shown.
 pub fn hide(app: &AppHandle) {
     if with(app, |i| std::mem::replace(&mut i.showing, false)) {
@@ -821,6 +891,47 @@ async fn start(app: &AppHandle) -> Result<(), String> {
         }
     });
     tell(app);
+    start_vault(app).await?;
+    let (first, pinned) = with(app, |i| {
+        let pinned: Vec<u32> = i
+            .book
+            .tabs
+            .iter()
+            .filter(|t| t.pinned)
+            .map(|t| t.id)
+            .collect();
+        (i.book.shown(), pinned)
+    });
+    for id in first {
+        make_locked(app, id).await?;
+    }
+    drop(one);
+    arrange(app);
+    tell(app);
+    start_bridge(app).await;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for id in pinned {
+            let _ = make(&app, id).await;
+        }
+        tell(&app);
+        loop {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            agent::tidy(&app);
+            save_memory(&app).await;
+        }
+    });
+    Ok(())
+}
+
+/// The web view of the extension's pages, and the extension in it. Before any tab: a page opened
+/// earlier would not have it.
+async fn start_vault(app: &AppHandle) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    let _one = shell.web.vault.lock().await;
+    if with(app, |i| i.panel_made) {
+        return Ok(());
+    }
     let at = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let blank = WebviewUrl::External("about:blank".parse().map_err(|_| "blank")?);
@@ -851,42 +962,32 @@ async fn start(app: &AppHandle) -> Result<(), String> {
     if let Err(e) = &ext {
         tracing::warn!("the Passwords extension: {e}");
     }
-    let (first, pinned) = with(app, |i| {
+    with(app, |i| {
         i.extension = ext.ok();
-        let pinned: Vec<u32> = i
-            .book
-            .tabs
-            .iter()
-            .filter(|t| t.pinned)
-            .map(|t| t.id)
-            .collect();
-        (i.book.shown(), pinned)
-    });
-    for id in first {
-        make_locked(app, id).await?;
-    }
-    drop(one);
-    arrange(app);
-    tell(app);
-    if let Err(e) = bridge::start(app).await {
-        tracing::warn!("the Passwords extension cannot reach the app: {e}");
-    }
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        for id in pinned {
-            let _ = make(&app, id).await;
-        }
-        tell(&app);
-        loop {
-            tokio::time::sleep(Duration::from_secs(30)).await;
-            agent::tidy(&app);
-            save_memory(&app).await;
-        }
+        i.panel_made = true;
+        // It lies on top of the others now.
+        i.stacked = None;
     });
     Ok(())
 }
 
+/// The extension's way to the app.
+async fn start_bridge(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let _one = shell.web.vault.lock().await;
+    if with(app, |i| std::mem::replace(&mut i.bridged, true)) {
+        return;
+    }
+    if let Err(e) = bridge::start(app).await {
+        tracing::warn!("the Passwords extension cannot reach the app: {e}");
+    }
+}
+
 pub async fn open_tab(app: &AppHandle, url: Option<Url>, front: bool) -> Result<u32, String> {
+    // A site's address in the vault was clicked, over there.
+    if front && crate::promptly::vault_at(app).is_some() {
+        Box::pin(come_forward(app)).await?;
+    }
     let id = with(app, |i| i.book.open(url.as_ref(), front));
     save(app);
     if front {

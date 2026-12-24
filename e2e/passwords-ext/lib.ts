@@ -96,6 +96,7 @@ export async function connect(rig: Rig, user: User): Promise<string> {
   await expect(tab.getByText("Connected.")).toBeVisible();
   await tab.close();
 
+  await otherWaysIn(page);
   await page.getByRole("button", { name: "Use my recovery kit" }).click();
   await page.getByLabel("Secret Key").fill(secret);
   await page.getByLabel("Master password").fill(MASTER);
@@ -238,4 +239,12 @@ export async function holdBrowserPasskey(rig: Rig, page: Page, rpId: string, cre
     authenticatorId,
     credential: { credentialId: Buffer.from(credentialId, "base64url").toString("base64"), isResidentCredential: true, rpId, privateKey: key.toString("base64"), userHandle: Buffer.from("browser").toString("base64"), signCount: 0 },
   });
+}
+
+/** A new device asks for the vault password alone when the server has its locked copy. This goes
+ *  past that, to the other ways in, whichever of the two screens comes. */
+export async function otherWaysIn(page: Page): Promise<void> {
+  const past = page.getByRole("button", { name: "Use another device or my recovery kit" });
+  await past.or(page.getByRole("button", { name: "Use my recovery kit" })).first().waitFor();
+  if (await past.isVisible()) await past.click();
 }

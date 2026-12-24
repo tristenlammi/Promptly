@@ -5,12 +5,12 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError } from "../core/api";
 import { parseKitQr } from "../core/kit";
 import { parseSecretKey } from "../core/keys";
-import { type DeviceJoin, type VaultClient, WrongPasswordError } from "../core/vault";
+import { type DeviceJoin, JoinRefusedError, type VaultClient, WrongPasswordError } from "../core/vault";
 import { Button, Callout, errorText, inputClass, Label, Spinner } from "./kit";
 import { QrImage, scanQrFromCamera } from "./qr";
 import { ResetVault } from "./Screens";
 
-export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, resetKind, resetUrl }: { resetKind?: string; resetUrl?: string; passkey?: () => Promise<void>; pin?: (pin: string) => Promise<void>; vault: VaultClient; preview: boolean; onOpen: () => void; hello?: () => Promise<void>; delegate?: (password: string) => Promise<void> }) {
+export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, resetKind, resetUrl }: { resetKind?: string; resetUrl?: string; passkey?: () => Promise<void>; pin?: (pin: string) => Promise<void>; vault: VaultClient; preview: boolean; onOpen: (password?: string) => void; hello?: () => Promise<void>; delegate?: (password: string) => Promise<void> }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,7 +29,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
       if (delegate) await delegate(password);
       else await vault.unlock(password);
       setPassword("");
-      onOpen();
+      onOpen(password);
     } catch (err) {
       if (err instanceof WrongPasswordError) setError("That master password isn't right.");
       else if (err instanceof ApiError && err.status === 429) setError(errorText(err));
@@ -59,7 +59,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
               onClick={() => {
                 setError("");
                 pin(pinText)
-                  .then(onOpen)
+                  .then(() => onOpen())
                   .catch((e) => {
                     setPinText("");
                     setError(errorText(e));
@@ -70,8 +70,8 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
             </Button>
           </div>
         )}
-        {passkey && <Button onClick={() => { setError(""); passkey().then(onOpen).catch((e) => setError(errorText(e))); }}>Unlock with a passkey</Button>}
-        {hello && <Button onClick={() => hello().then(onOpen).catch((e) => setError(errorText(e)))}>Unlock with Windows Hello</Button>}
+        {passkey && <Button onClick={() => { setError(""); passkey().then(() => onOpen()).catch((e) => setError(errorText(e))); }}>Unlock with a passkey</Button>}
+        {hello && <Button onClick={() => hello().then(() => onOpen()).catch((e) => setError(errorText(e)))}>Unlock with Windows Hello</Button>}
       </form>
       {resetKind && (
         <details className="text-sm text-[var(--text-muted)]">
@@ -85,9 +85,12 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
   );
 }
 
-/** A device with no Secret Key yet: approve from another device, or use the kit. */
+/** A device with no Secret Key yet: the vault password alone, where the server has its locked
+ *  copy. Otherwise, or if that's locked, approve from another device or use the kit. */
 export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient; deviceName: string; onReady: (password: string) => void }) {
-  const [mode, setMode] = useState<"choose" | "approve" | "kit">("choose");
+  const [mode, setMode] = useState<"asking" | "password" | "choose" | "approve" | "kit">("asking");
+  /** The server has a copy, but too many wrong passwords were tried. */
+  const [locked, setLocked] = useState(false);
   const [join, setJoin] = useState<DeviceJoin | null>(null);
   const [words, setWords] = useState<string[] | null>(null);
   const [status, setStatus] = useState("");
@@ -95,6 +98,41 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    vault.joinOffer().then(
+      (o) => {
+        if (!live) return;
+        setLocked(o.locked);
+        setMode(o.offered && !o.locked ? "password" : "choose");
+      },
+      () => live && setMode("choose"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [vault]);
+
+  const submitPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+      await vault.joinWithPassword(password);
+      onReady(password);
+    } catch (err) {
+      if (err instanceof JoinRefusedError && err.locked) {
+        setLocked(true);
+        setMode("choose");
+      } else if (err instanceof JoinRefusedError && err.left !== undefined && err.left <= 5) {
+        setError(`${err.message} ${err.left === 1 ? "One more wrong one" : `${err.left} more wrong ones`} and adding devices is locked.`);
+      } else setError(err instanceof ApiError && err.status === 429 ? waitText(err) : errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const start = async () => {
     setError("");
@@ -163,11 +201,28 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4">
       <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--text)]">
-        <KeyRound className="h-6 w-6 text-[var(--accent)]" /> Add this device
+        <KeyRound className="h-6 w-6 text-[var(--accent)]" /> {mode === "password" || mode === "asking" ? "Unlock your vault" : "Add this device"}
       </h1>
+      {mode === "asking" && <Spinner label="Loading…" />}
+      {mode === "password" && (
+        <form data-testid="join-password" onSubmit={submitPassword} className="flex flex-col gap-3 text-sm text-[var(--text)]">
+          <Label text="Vault password" hint="The master password you chose for Passwords, not the one you sign in to Promptly with.">
+            <input className={inputClass} type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Label>
+          {error && <Callout kind="danger">{error}</Callout>}
+          {busy ? <Spinner label="Unlocking…" /> : <Button kind="primary" type="submit" disabled={!password}>Unlock</Button>}
+          <button type="button" className="text-left text-xs text-[var(--accent-text)] underline" onClick={() => { setError(""); setMode("choose"); }}>Use another device or my recovery kit</button>
+        </form>
+      )}
       {mode === "choose" && (
         <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
-          <p>This device doesn't have your Secret Key yet.</p>
+          {locked ? (
+            <Callout kind="danger">
+              <span data-testid="join-locked">Too many wrong passwords, so a new device can't be added with the password for now. Lift that in Passwords, Settings on a device you already use, or ask your admin. Your other devices still work.</span>
+            </Callout>
+          ) : (
+            <p>This device doesn't have your Secret Key yet.</p>
+          )}
           <Button kind="primary" onClick={start}>Approve from another device</Button>
           <Button onClick={() => setMode("kit")}>Use my recovery kit</Button>
         </div>
@@ -215,6 +270,11 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       {mode === "choose" && error && <Callout kind="danger">{error}</Callout>}
     </main>
   );
+}
+
+function waitText(e: ApiError): string {
+  const minutes = Math.max(1, Math.ceil((e.retryAfter ?? 60) / 60));
+  return `Too many wrong tries. Wait ${minutes === 1 ? "a minute" : `${minutes} minutes`}, then try again.`;
 }
 
 /** The submit handler for the master password after another device approved this one.

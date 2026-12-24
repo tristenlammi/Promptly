@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Lock } from "lucide-react";
+import { useState } from "react";
 
 import { apiClient } from "@/api/client";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { PasswordsBreachSettings } from "./PasswordsBreachSettings";
+import { ResetPasswordModal } from "./ResetPasswordModal";
 import { SettingsCard } from "./SettingsCard";
 
 type Policy = {
@@ -17,7 +19,62 @@ type Policy = {
   breach_check: boolean;
 };
 
+type JoinLock = { user_id: string; username: string; locked_at: string; yourself: boolean };
+
 const KEY = ["passwords", "policy"];
+
+/**
+ * People whose vault takes no new device by password: ten wrong vault passwords were typed
+ * by someone signed in to their account. So that account's own password is what has to go.
+ */
+export function JoinLocks() {
+  const [who, setWho] = useState<JoinLock | null>(null);
+  const { data, refetch } = useQuery({
+    queryKey: ["passwords", "join-locks"],
+    queryFn: async () => (await apiClient.get<JoinLock[]>("/passwords/admin/join-locks")).data,
+    refetchInterval: 60_000,
+  });
+  if (!data?.length) return null;
+  return (
+    <section data-testid="join-locks" className="flex flex-col gap-2 rounded-xl border border-[var(--danger)]/40 p-3">
+      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
+        <Lock className="h-4 w-4" aria-hidden /> Locked: adding devices with the vault password
+      </h3>
+      <p className="text-xs text-[var(--text-muted)]">
+        Someone signed in as these people typed ten wrong vault passwords on a new device. Ask them first whether it was them. Their other devices still work.
+      </p>
+      <ul className="flex flex-col gap-2">
+        {data.map((l) => (
+          <li key={l.user_id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--text)]">
+            <span>
+              {l.username} <span className="text-xs text-[var(--text-muted)]">since {new Date(l.locked_at).toLocaleString()}</span>
+            </span>
+            {l.yourself ? (
+              <span className="text-xs text-[var(--text-muted)]">Yours: lift it in Passwords, Settings, on a device you already use, or ask another admin.</span>
+            ) : (
+              <button type="button" className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-sm font-medium" onClick={() => setWho(l)}>
+                New password and unlock
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ResetPasswordModal
+        open={!!who}
+        username={who?.username ?? ""}
+        canEmail={false}
+        note="Whoever typed those passwords knew this account's Promptly password, so it's replaced. They're signed out everywhere, sign in with this one, and choose their own right away. Their vault password stays the same."
+        onSendLink={async () => undefined}
+        onConfirm={async (password) => {
+          await apiClient.post(`/passwords/admin/join-locks/${who!.user_id}/lift`, { password });
+          toast.success(`${who!.username} can add devices again`);
+          await refetch();
+        }}
+        onClose={() => setWho(null)}
+      />
+    </section>
+  );
+}
 
 /**
  * Policy for Passwords, and nothing else. Vaults are end-to-end encrypted, so nobody
@@ -52,6 +109,7 @@ export function PasswordsPanel() {
         <p className="text-xs text-[var(--text-muted)]">
           You can't read anyone's vault from here, and you can't get anyone back into theirs if they lose both their master password and their recovery kit.
         </p>
+        <JoinLocks />
         {box("enabled", "Passwords is on", "Off hides it and refuses all vault requests. Nothing is deleted.")}
         {box(
           "preview_badge",

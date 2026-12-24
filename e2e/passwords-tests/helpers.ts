@@ -155,3 +155,11 @@ export async function swReady(page: Page) {
     }
   });
 }
+
+/** A new device asks for the vault password alone when the server has its locked copy. This goes
+ *  past that, to the other ways in, whichever of the two screens comes. */
+export async function otherWaysIn(page: Page): Promise<void> {
+  const past = page.getByRole("button", { name: "Use another device or my recovery kit" });
+  await past.or(page.getByRole("button", { name: "Use my recovery kit" })).first().waitFor();
+  if (await past.isVisible()) await past.click();
+}

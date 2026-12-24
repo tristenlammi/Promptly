@@ -170,7 +170,14 @@ async fn answer(app: &AppHandle, m: &Value) -> Result<Value, String> {
         "app:server" => {
             let server =
                 crate::promptly::at_home(app).map(|(u, _)| u.origin().ascii_serialization());
-            return Ok(json!({ "server": server }));
+            // Who is signed in there, when it can say: the vault here is one person's.
+            let who = super::keep::ask(app, "whoami", &json!({})).await.ok();
+            return Ok(json!({ "server": server, "user": who.map(|w| w["id"].clone()) }));
+        }
+        // The person is signed in to Promptly in this app, and this is the app's own vault:
+        // the page there lets it in, with nobody to ask.
+        "app:approve" => {
+            super::keep::ask(app, "vault-connect", &json!({ "code": text("code") })).await?;
         }
         "app:open" => {
             let url = Url::parse(text("url")).map_err(|_| "That is no address.")?;
@@ -335,7 +342,8 @@ async fn hello(app: &AppHandle, m: &Value) -> Result<Value, String> {
     let app = app.clone();
     let asks = matches!(what.as_str(), "enable" | "unlock" | "verify");
     // Never out of nowhere: only from one of the extension's own pages, open in front.
-    if asks && !(on_screen(&app) && with(&app, |i| i.showing && i.panel.is_some())) {
+    let over = crate::promptly::vault_at(&app).is_some();
+    if asks && !(on_screen(&app) && (over || with(&app, |i| i.showing && i.panel.is_some()))) {
         return Err("Open Passwords first.".into());
     }
     let answer = tauri::async_runtime::spawn_blocking(move || {
@@ -368,7 +376,7 @@ async fn hello(app: &AppHandle, m: &Value) -> Result<Value, String> {
     .await
     .map_err(|e| e.to_string())?;
     // Windows' own box took the keyboard; the page that asked gets it back.
-    if asks && with(&app, |i| i.panel.is_some()) {
+    if asks && (over || with(&app, |i| i.panel.is_some())) {
         if let Some(v) = app.get_webview(super::PANEL) {
             let _ = v.set_focus();
         }
