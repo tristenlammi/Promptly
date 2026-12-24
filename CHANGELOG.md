@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-24
+
 ### Added
 - Passwords: a new computer or browser you sign in on needs only your vault password. For this your server keeps your Secret Key, locked with that password and with a key that's in no backup. It works once you've typed your vault password on a device you already use, if the password is rated Good or better. Turn it off in Passwords, Settings, New devices. The Android app still needs another device or the recovery kit.
 - Passwords: ten wrong vault passwords on new devices lock adding devices. Four are free, then each means a longer wait. Your other devices keep working, and any of them can lift the lock.
