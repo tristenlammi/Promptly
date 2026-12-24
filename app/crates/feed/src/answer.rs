@@ -120,7 +120,11 @@ async fn talk(
         rules: Default::default(),
         hooks: Vec::new(),
         mcp_config: tools.as_ref().map(|t| t.file.clone()),
-        talk_only: Some(folder.join("system.txt")),
+        talk_only: Some(pp_provider::TalkOnly {
+            instructions: folder.join("system.txt"),
+            kept: false,
+            search: false,
+        }),
     };
     let session = tokio::select! {
         s = tokio::time::timeout(START_LIMIT, provider.start_session(config, sink)) => s

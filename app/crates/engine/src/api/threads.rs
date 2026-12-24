@@ -92,7 +92,10 @@ async fn pick_provider(
     ))
 }
 
-async fn create(engine: &Arc<Engine>, p: ThreadsCreateParams) -> Result<Thread, ApiError> {
+pub(super) async fn create(
+    engine: &Arc<Engine>,
+    p: ThreadsCreateParams,
+) -> Result<Thread, ApiError> {
     let project = engine.project(&p.project_id).await?;
     if !project.exists {
         return Err(ApiError::not_found(format!(

@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import type { Thread } from "@/protocol";
+import { BROWSER_PROJECT, isBrowserChat } from "@/lib/browserChat";
 import type { LoadStatus } from "./types";
 
 /**
@@ -106,7 +107,8 @@ export function useThreads(
       all
         // A side chat and a helper's run belong to their thread's view, not to any list
         // (but the one that asks for helpers, to draw them under their thread).
-        .filter((t) => !t.side_of && (includeHelpers || !t.helper) && (!projectId || t.project_id === projectId) && (includeArchived || !t.archived))
+        // So does a chat of the browser side, to its tabs.
+        .filter((t) => (projectId === BROWSER_PROJECT || !isBrowserChat(t)) && !t.side_of && (includeHelpers || !t.helper) && (!projectId || t.project_id === projectId) && (includeArchived || !t.archived))
         .map((t) => (!t.helper && waiting.has(t.id) && (t.status === "running" || t.status === "idle") ? { ...t, status: "needs_you" as const } : t))
         .sort((a, b) => b.updated_at - a.updated_at)
     );

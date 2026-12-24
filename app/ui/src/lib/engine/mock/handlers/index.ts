@@ -1,5 +1,6 @@
 import { appHandlers } from "./app";
 import { briefHandlers } from "./brief";
+import { browserHandlers } from "./browser";
 import { checkpointHandlers } from "./checkpoints";
 import type { HandlerContext, Handlers } from "./common";
 import { fileHandlers } from "./files";
@@ -30,6 +31,7 @@ export function createHandlers(ctx: HandlerContext): Handlers {
     ...projectHandlers(ctx),
     ...threadHandlers(ctx),
     ...turnHandlers(ctx),
+    ...browserHandlers(ctx),
     ...checkpointHandlers(ctx),
     ...gitHandlers(ctx),
     ...fileHandlers(ctx),

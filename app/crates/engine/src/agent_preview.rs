@@ -25,6 +25,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use pp_protocol::api::app::{PreviewCommand, PreviewCommandEvent, PreviewCommanded};
+use pp_protocol::api::browser::{BrowserArgs, BrowserAsked, BrowserAskedEvent, BrowserTool};
 use pp_protocol::timeline::ApprovalRequest;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
@@ -51,6 +52,10 @@ pub struct Tools {
     pub team: bool,
     /// The project's map and what the team goes by.
     pub map: bool,
+    /// The person's own tabs, for a chat of the browser side: its only server.
+    pub chat: bool,
+    /// The same for a project that a group of tabs is tied to.
+    pub tabs: bool,
 }
 
 #[derive(Default)]
@@ -79,8 +84,10 @@ impl AgentPreview {
             browser,
             team,
             map,
+            chat,
+            tabs,
         } = which;
-        if !preview && !browser && !team && !map && connectors.is_empty() {
+        if !(preview || browser || team || map || chat || tabs) && connectors.is_empty() {
             return None;
         }
         let port = engine.port();
@@ -115,6 +122,12 @@ impl AgentPreview {
         }
         if map {
             servers.insert(crate::map::SERVER_NAME.to_owned(), server("project"));
+        }
+        if chat {
+            servers.insert(pp_provider::GIVEN_TOOLS.to_owned(), server("tabs"));
+        }
+        if tabs {
+            servers.insert(crate::web_chat::SERVER_NAME.to_owned(), server("tabs"));
         }
         // The person's own connectors for the project: programs the agent starts itself.
         // What one needs from the environment is named, never written: `${NAME}` is filled
@@ -167,27 +180,20 @@ impl AgentPreview {
         command: PreviewCommand,
         browser: bool,
     ) -> Result<String, String> {
-        let request_id = new_id();
-        let (tx, rx) = oneshot::channel();
-        self.waiting
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(request_id.clone(), tx);
-        engine
-            .events
-            .emit::<PreviewCommanded>(&PreviewCommandEvent {
-                thread_id: thread_id.to_owned(),
-                request_id: request_id.clone(),
-                command,
-                browser,
-            });
-        let answer = tokio::time::timeout(ANSWER_WAIT, rx).await;
-        self.waiting
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&request_id);
+        let answer = self
+            .answered(|request_id| {
+                engine
+                    .events
+                    .emit::<PreviewCommanded>(&PreviewCommandEvent {
+                        thread_id: thread_id.to_owned(),
+                        request_id,
+                        command,
+                        browser,
+                    })
+            })
+            .await;
         match answer {
-            Ok(Ok(a)) => a,
+            Some(a) => a,
             _ if browser => Err(
                 "The app's browser did not answer. It is part of the desktop app, which has to \
                  be open; a page that is slow to load can also run out of time, so trying once \
@@ -200,6 +206,49 @@ impl AgentPreview {
                     .to_owned(),
             ),
         }
+    }
+
+    /// Ask the app's page to do something in the person's own tabs.
+    pub(crate) async fn ask_tabs(
+        &self,
+        engine: &Engine,
+        thread_id: &str,
+        tool: BrowserTool,
+        args: BrowserArgs,
+    ) -> Result<String, String> {
+        self.answered(|request_id| {
+            engine.events.emit::<BrowserAsked>(&BrowserAskedEvent {
+                thread_id: thread_id.to_owned(),
+                request_id,
+                tool,
+                args,
+            })
+        })
+        .await
+        .unwrap_or_else(|| {
+            Err(
+                "The browser did not answer in time. It is part of the desktop app, which has \
+                 to be open. A page may only be slow: read it once more before anything else."
+                    .to_owned(),
+            )
+        })
+    }
+
+    /// Sends a request with an id of its own and waits for its answer. `None`: none came.
+    async fn answered(&self, send: impl FnOnce(String)) -> Option<Result<String, String>> {
+        let request_id = new_id();
+        let (tx, rx) = oneshot::channel();
+        self.waiting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(request_id.clone(), tx);
+        send(request_id.clone());
+        let answer = tokio::time::timeout(ANSWER_WAIT, rx).await;
+        self.waiting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&request_id);
+        answer.ok()?.ok()
     }
 
     /// A window's answer to a request. False when nobody is waiting for it any more.
@@ -367,6 +416,32 @@ pub fn on_its_app(request: &ApprovalRequest, app: Option<&str>, page: Option<&st
     }
 }
 
+/// What came of a tool in a web page, as the agent is given it: a picture whole, words marked
+/// as what a page says. A refusal too: its words can come from the page.
+pub(crate) fn tool_result(done: Result<String, String>) -> Value {
+    let (text, failed) = match done {
+        Ok(t) => (t, false),
+        Err(t) => (t, true),
+    };
+    if let (false, Some((mime, data))) = (failed, picture_of(&text)) {
+        return json!({
+            "content": [{"type": "image", "data": data, "mimeType": mime}],
+            "isError": false,
+        });
+    }
+    let text = cut(format!("{WEB_MARK}\n{text}"));
+    json!({"content": [{"type": "text", "text": text}], "isError": failed})
+}
+
+fn cut(text: String) -> String {
+    if text.chars().count() <= ANSWER_LIMIT {
+        return text;
+    }
+    let mut cut: String = text.chars().take(ANSWER_LIMIT).collect();
+    cut.push_str("\n… (cut: the page holds more)");
+    cut
+}
+
 /// The address in what the preview says of a page: a line of its own, before what is on it.
 fn address_in(answer: &str) -> Option<&str> {
     answer
@@ -457,33 +532,16 @@ async fn serve_for(
                     .unwrap_or_else(PoisonError::into_inner)
                     .insert(thread_id.clone(), at.to_owned());
             }
-            let (text, failed) = match done {
-                Ok(t) => (t, false),
-                Err(t) => (t, true),
-            };
-            // A picture goes back as a picture, whole.
-            if let (false, Some((mime, data))) = (failed, picture_of(&text)) {
-                return Json(json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "content": [{"type": "image", "data": data, "mimeType": mime}],
-                    "isError": false,
-                }}))
-                .into_response();
+            match done {
+                // The app being built is no web page, and its words need no mark.
+                Ok(t) if !browser && picture_of(&t).is_none() => {
+                    json!({"content": [{"type": "text", "text": cut(t)}], "isError": false})
+                }
+                Err(t) if !browser => {
+                    json!({"content": [{"type": "text", "text": cut(t)}], "isError": true})
+                }
+                done => tool_result(done),
             }
-            // What a web page says goes to the agent marked as what it is. A refusal too: its
-            // words can come from the page.
-            let text = if browser {
-                format!("{WEB_MARK}\n{text}")
-            } else {
-                text
-            };
-            let text: String = if text.chars().count() > ANSWER_LIMIT {
-                let mut cut: String = text.chars().take(ANSWER_LIMIT).collect();
-                cut.push_str("\n… (cut: the page holds more)");
-                cut
-            } else {
-                text
-            };
-            json!({"content": [{"type": "text", "text": text}], "isError": failed})
         }
         _ => json!({}),
     };

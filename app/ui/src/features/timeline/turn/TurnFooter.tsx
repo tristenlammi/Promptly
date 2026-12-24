@@ -1,3 +1,4 @@
+import { isBrowserChat } from "@/lib/browserChat";
 import { ChevronsDownUp, ChevronsUpDown, CircleAlert, CircleStop, FileDiff, GitFork, History } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { Button, IconButton, Spinner } from "@/components/ui";
@@ -73,7 +74,7 @@ function Finished({ threadId, turn, fileChangeIds }: { threadId: string; turn: T
   const thread = useThread(threadId);
   const provider = useProvider(thread?.provider_id);
   // A fork starts from the end of a turn that is over; a side chat has none.
-  const canFork = !!provider?.capabilities.fork && !thread?.side_of && turn.status !== "running" && turn.status !== "failed";
+  const canFork = !!provider?.capabilities.fork && !thread?.side_of && !isBrowserChat(thread) && turn.status !== "running" && turn.status !== "failed";
 
   const expandAll = (value: boolean) => {
     const data = useThreadDetailStore.getState().details[threadId]?.data;
@@ -95,7 +96,7 @@ function Finished({ threadId, turn, fileChangeIds }: { threadId: string; turn: T
           {outcome.text}
           {turn.status === "failed" && turn.error ? <span className="font-normal">: {turn.error}</span> : null}
         </span>
-        {usage ? (
+        {usage && !isBrowserChat(thread) ? (
           <>
             <Dot />
             <span className="tabular-nums">{usage}</span>

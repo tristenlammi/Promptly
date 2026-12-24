@@ -138,6 +138,12 @@ export interface PpWebTab {
   muted: boolean;
   /** Out of memory: its page is loaded when it is looked at. */
   asleep: boolean;
+  /** The chat it belongs to, by itself or with its group. */
+  place?: string | null;
+  /** An agent is using it. */
+  at_work?: boolean;
+  /** A part of the person's Promptly that no agent is shown. */
+  private?: boolean;
 }
 
 export interface PpWebGroup {
@@ -146,6 +152,26 @@ export interface PpWebGroup {
   /** One of the app's tile colours, 1 to 6. */
   colour: number;
   open: boolean;
+  chat?: string | null;
+  /** The project it is tied to, whose own chat is beside it. */
+  project?: string | null;
+}
+
+/** The tabs of a project whose group was closed. */
+export interface PpWebKept {
+  project: string;
+  name: string;
+  colour: number;
+  /** Address and title. */
+  tabs: [string, string][];
+}
+
+/** What an agent wants done in the person's tabs (`web/agent.rs`). */
+export interface PpAgentCall {
+  tool: string;
+  args: unknown;
+  /** What the person said yes to. */
+  allowed?: string;
 }
 
 export interface PpDownload {
@@ -180,6 +206,7 @@ export interface PpWebState {
   full: boolean;
   /** The person's Promptly server, such as `https://home.example`. */
   server: string | null;
+  kept?: PpWebKept[];
 }
 
 /** In the window's own pixels. */
@@ -208,6 +235,9 @@ export interface PpWebArgs {
   height?: number;
   back?: boolean;
   mark?: PpMarkEdit;
+  chat?: string;
+  project?: string;
+  call?: PpAgentCall;
 }
 
 /** `at` counts before anything is moved, as the browser itself does. */

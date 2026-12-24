@@ -986,6 +986,33 @@ const PRIORITY: Record<FormKind, number> = {
 
 /** Everything fillable on this document (one frame). Frames are analysed by their own
  *  content script, and the extension compares origins before filling across them. */
+/** The boxes for a name, an address, an email or a phone, whatever the form is for. Only for a
+ *  person who has just said that this page is to get them: a contact form has them too, and
+ *  is otherwise left alone. */
+export function detailForm(doc: Document, dom: DomAdapter = {}): FormInfo | null {
+  const groups = new Map<Element, Scored[]>();
+  let seen = 0;
+  for (const el of walk(doc, dom)) {
+    if (!isField(el)) continue;
+    if (++seen > MAX_INPUTS) break;
+    const signals = signalsOf(el);
+    const box = el as HTMLInputElement;
+    if (box.type === "password" || isSearchField(signals) || box.disabled || !isVisible(el, dom) || looksHoneypot(el, signals.rawOwn)) continue;
+    const row: Scored = { el, scores: scoreRoles(signals), signals, visible: true };
+    if (!topScore(row, IDENTITY_ROLES) || /coupon|promo|gift|voucher|comment|message|subject|captcha/i.test(`${signals.rawId} ${signals.labelRaw}`)) continue;
+    const key = groupKey(el);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const [group, rows] = [...groups].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
+  if (!group || !rows) return null;
+  const fields = assign(rows, IDENTITY_ROLES);
+  // One email box alone is a newsletter or a sign-in as often as not.
+  if (fields.every((f) => f.role === "email")) return null;
+  const names = fields.filter((f) => ["first-name", "last-name", "full-name"].includes(f.role));
+  if (names.length === 1 && !/given-name|family-name/.test(names[0].el.getAttribute("autocomplete") ?? "")) names[0].role = "full-name";
+  return { kind: "identity", fields, container: group, submit: null };
+}
+
 export function analyzePage(doc: Document, dom: DomAdapter = {}): PageInfo {
   const fields: FillableElement[] = [];
   for (const el of walk(doc, dom)) {

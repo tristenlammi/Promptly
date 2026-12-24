@@ -5,12 +5,14 @@ import { useResolvedTheme } from "@/app/ThemeController";
 import { useDrag } from "./drag";
 import { Fav } from "./Fav";
 import { useBrowserKeys } from "./keys";
+import { ChatPanel } from "./chat";
 import { LayoutPicker } from "./LayoutPicker";
 import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
 import { Stage } from "./Stage";
 import { loadMarks, useWebStore, web } from "./store";
 import { TabList } from "./TabList";
-import { Address, Downloads, More, Nav, StarButton } from "./TopBar";
+import { Address, ChatButton, Downloads, handle, More, Nav, StarButton } from "./TopBar";
+import { AskNever } from "./VaultLock";
 
 /** The parts of the browser that stand in the window's top row, in the layout that has one row. */
 export function BrowserTools({ state }: { state: PpWebState }) {
@@ -21,6 +23,7 @@ export function BrowserTools({ state }: { state: PpWebState }) {
       <div className="mid" data-handle>
         <Address tab={tab} state={state} />
       </div>
+      <ChatButton />
       <Downloads state={state} />
       <More state={state} tab={tab} />
     </>
@@ -55,6 +58,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
   const { layout, side, marks } = look;
   const more = (
     <>
+      <ChatButton />
       <Downloads state={state} />
       <More state={state} tab={tab} />
     </>
@@ -68,9 +72,9 @@ export function BrowserSide({ state }: { state: PpWebState }) {
           head={
             layout === "side" ? (
               <>
-                <div className="sidehead">
+                <div className="sidehead" data-handle>
                   <Nav tab={tab} />
-                  <span className="sp" />
+                  <span className="sp" data-handle />
                   <StarButton tab={state.panel === "vault" ? null : tab} ready={state.extension} />
                   {more}
                 </div>
@@ -83,7 +87,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
         <div className="main">
           {layout === "rows" ? (
             <>
-              <div className="tools">
+              <div className="tools" data-handle {...handle}>
                 <Nav tab={tab} />
                 <Address tab={tab} state={state} />
                 {more}
@@ -93,6 +97,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
           ) : null}
           <Stage state={state} round={10} />
         </div>
+        {look.chat ? <ChatPanel state={state} /> : null}
       </div>
       {state.panel === "site" || state.panel === "passkey" ? (
         <div className={cn("behind", state.panel === "passkey" && "asks")} onPointerDown={() => void web("panel", {})}>
@@ -103,6 +108,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
       <InHand state={state} />
       <MarkInHand />
       {choosing ? <LayoutPicker /> : null}
+      <AskNever />
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { browserStep } from "@/features/browser/chat/steps";
 import { basename, compactNumber, duration, plural, usd, withinFolder } from "@/lib/format";
 import type { FileDiff, Item, Turn, Usage } from "@/protocol";
 
@@ -144,7 +145,7 @@ export function workingLabel(last: Item | undefined): { label: string; quiet: bo
     case "command":
       return { label: `Running ${firstLine(k.command)}`, quiet: false };
     case "tool":
-      return { label: k.title ?? `Using ${toolName(k)}`, quiet: false };
+      return { label: browserStep(k, true) ?? k.title ?? `Using ${toolName(k)}`, quiet: false };
     case "file_change":
       return { label: k.changes.length ? `Editing ${k.changes.map((c) => basename(c.path)).join(", ")}` : "Editing files", quiet: false };
     case "file_read":

@@ -4,6 +4,7 @@
 mod agents;
 mod app;
 mod brief;
+mod browser;
 mod checkpoints;
 mod issues;
 mod jobs;
@@ -46,6 +47,7 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     memory::register(router, engine);
     map::register(router, engine);
     brief::register(router, engine);
+    browser::register(router, engine);
     issues::register(router, engine);
     jobs::register(router, engine);
     running::register(router, engine);

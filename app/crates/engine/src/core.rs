@@ -118,6 +118,8 @@ pub struct Engine {
     pub previews: crate::preview::Previews,
     /// The tools agents are given for the preview.
     pub agent_preview: crate::agent_preview::AgentPreview,
+    /// The threads that have tabs in the browser side.
+    pub placed: crate::web_chat::Placed,
     /// The app being built, where an agent asked for it to be started.
     pub runs: crate::runs::Runs,
     /// The port the engine listens on, once it does.
@@ -160,6 +162,7 @@ impl Engine {
             commands: Mutex::new(HashMap::new()),
             previews: crate::preview::Previews::default(),
             agent_preview: Default::default(),
+            placed: Default::default(),
             runs: Default::default(),
             port: std::sync::atomic::AtomicU16::new(0),
             stopping: AtomicBool::new(false),
@@ -262,6 +265,10 @@ impl Engine {
     /// ones of the thread's own project. None when they cannot be read: a turn is not held
     /// up over them, and the agent then asks as its access level says.
     pub async fn rules_for(&self, thread: &Thread) -> pp_protocol::PermissionRules {
+        // Written for work on files, which the browser's chat does none of.
+        if crate::web_chat::is_chat(thread) {
+            return Default::default();
+        }
         let all = match self.store.settings().await {
             Ok(s) => s.permission_rules,
             Err(_) => Default::default(),
@@ -270,11 +277,18 @@ impl Engine {
             Ok(Some(p)) => all.with(&p.permission_rules),
             _ => all,
         };
+        // Nor before using the tabs its project is tied to: the app asks at the moment
+        // something would be sent, and signs in and pays for nobody.
+        let tabs = crate::web_chat::NO_ASK_TOOLS
+            .iter()
+            .filter(|_| self.placed.has(&thread.id))
+            .map(|t| format!("mcp__{}__{t}", crate::web_chat::SERVER_NAME));
         // The project's map changes nothing in the project: no agent asks before reading it.
         let rules = rules.with(&pp_protocol::PermissionRules {
             allow: crate::map::TOOLS
                 .iter()
                 .map(|t| format!("mcp__{}__{t}", crate::map::SERVER_NAME))
+                .chain(tabs)
                 .collect(),
             ..Default::default()
         });
@@ -318,6 +332,9 @@ impl Engine {
 
     /// The hooks a thread's agent is given: the ones for every project, then the project's.
     pub async fn hooks_for(&self, thread: &Thread) -> Vec<pp_protocol::Hook> {
+        if crate::web_chat::is_chat(thread) {
+            return Vec::new();
+        }
         let mut all = match self.store.settings().await {
             Ok(s) => s.hooks,
             Err(_) => Vec::new(),
@@ -398,6 +415,10 @@ impl Engine {
     pub async fn projects(&self) -> Result<Vec<Project>, ApiError> {
         let mut out = Vec::new();
         for p in self.store.projects().await? {
+            // The browser side's chats are not a project of the person's.
+            if p.id == pp_protocol::api::browser::BROWSER_PROJECT {
+                continue;
+            }
             out.push(self.fill_project(p).await);
         }
         Ok(out)

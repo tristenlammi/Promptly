@@ -115,7 +115,7 @@ pub async fn hands_off(engine: &Engine, thread: &Thread) -> bool {
 }
 
 pub fn may_lead(thread: &Thread) -> bool {
-    thread.helper.is_none() && thread.side_of.is_none()
+    thread.helper.is_none() && thread.side_of.is_none() && !crate::web_chat::is_chat(thread)
 }
 
 /// How to give commands so that the person is not stopped for a yes to each: the app reads a

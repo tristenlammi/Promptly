@@ -7,10 +7,11 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-/// Calls the first tool of the first server in `file`. `begin` is told its server and name
+/// Calls a tool of the servers in `file`: the one called `want`, or the first there is. `begin` is told its server and name
 /// before the call, and what it gives comes back with what the tool said.
 pub(crate) async fn call(
     file: &Path,
+    want: Option<&str>,
     input: &Value,
     begin: impl FnOnce(&str, &str) -> String,
 ) -> Result<(String, String), String> {
@@ -19,21 +20,31 @@ pub(crate) async fn call(
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or("the file of tools could not be read")?;
-    let (name, server) = config["mcpServers"]
+    let servers = config["mcpServers"]
         .as_object()
-        .and_then(|s| s.iter().next())
+        .filter(|s| !s.is_empty())
         .ok_or("the file names no server")?;
-    let url = server["url"].as_str().ok_or("the server has no address")?;
-    let auth = server["headers"]["Authorization"].as_str().unwrap_or("");
-    let listed = post(url, auth, "tools/list", json!({})).await?;
-    let tool = listed["tools"][0]["name"].as_str().ok_or("no tools")?;
-    let id = begin(name, tool);
-    let params = json!({ "name": tool, "arguments": input });
-    let done = post(url, auth, "tools/call", params).await?;
-    Ok((
-        id,
-        done["content"][0]["text"].as_str().unwrap_or("").to_owned(),
-    ))
+    for (name, server) in servers {
+        let url = server["url"].as_str().ok_or("the server has no address")?;
+        let auth = server["headers"]["Authorization"].as_str().unwrap_or("");
+        let listed = post(url, auth, "tools/list", json!({})).await?;
+        let has = |t: &&Value| want.is_none_or(|w| t["name"] == w);
+        let tool = listed["tools"]
+            .as_array()
+            .and_then(|all| all.iter().find(has))
+            .and_then(|t| t["name"].as_str());
+        let Some(tool) = tool else { continue };
+        let id = begin(name, tool);
+        let params = json!({ "name": tool, "arguments": input });
+        let done = post(url, auth, "tools/call", params).await?;
+        let first = &done["content"][0];
+        let said = match first["type"] == "image" {
+            true => "a picture".to_owned(),
+            false => first["text"].as_str().unwrap_or("").to_owned(),
+        };
+        return Ok((id, said));
+    }
+    Err("no tools".into())
 }
 
 async fn post(url: &str, auth: &str, method: &str, params: Value) -> Result<Value, String> {

@@ -106,6 +106,7 @@
   & button.grp:hover { background: var(--hover); }
   & .grp i { width: 9px; height: 9px; border-radius: 3px; background: var(--group); flex: none; }
   & .grp span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  & .grp > [data-project-tile] { flex: none; width: 18px; height: 18px; font-size: 11px; }
   & .grp em { font-style: normal; font-weight: 500; color: var(--fg-subtle); }
   & .grp svg.i { width: 13px; height: 13px; transition: transform var(--duration-base) var(--ease-out); }
   & .grp.shut svg.i { transform: rotate(-90deg); }
@@ -175,6 +176,41 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
   & .none p { margin-bottom: 8px; }
   & .foot-row { margin-top: 5px; color: var(--fg-subtle); flex: none; }
 }
+
+/* ---- the chat beside the pages ---- */
+.br .chat { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; max-width: 60%; background: var(--sidebar); color: var(--fg); }
+.br:not(.side).left .chat { border-left: 1px solid var(--border); }
+.br:not(.side).right .chat { border-right: 1px solid var(--border); }
+.br .chat .edge { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 4; cursor: col-resize; touch-action: none; }
+.br.left .chat .edge { left: -1px; }
+.br.right .chat .edge { right: -1px; }
+.br .chat .edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--accent); opacity: 0; transition: opacity var(--duration-fast); }
+.br .chat .edge:is(:hover, :focus-visible, [data-over])::after { opacity: .6; }
+.br .chat .edge:focus-visible { outline: none; }
+.chathead {
+  display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 8px 0 16px; flex: none;
+  & h2 { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+  & > [data-project-tile] { margin-right: 8px; }
+  & .ib { width: 26px; height: 26px; }
+  & .ib svg.i { width: 15px; height: 15px; }
+}
+.chat .page {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 3px 0 7px; border-radius: 7px; background: var(--subtle); color: var(--fg-muted); font-size: 12px; min-width: 0; max-width: 100%;
+  & .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 210px; }
+  & button { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--fg-subtle); flex: none; }
+  & button:hover { background: var(--active); color: var(--fg); }
+}
+.chat .ask {
+  display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--accent-border); font-size: 13px; animation: fadein var(--duration-base);
+  & .mark { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+  & .mark svg { width: 16px; height: 16px; }
+  & h3 { font-weight: 600; overflow-wrap: anywhere; }
+  & p { margin-top: 3px; color: var(--fg-muted); max-height: 160px; overflow-y: auto; }
+}
+.br .ib .dot.wait { min-width: 8px; width: 8px; height: 8px; padding: 0; }
+.br .t .work { width: 14px; height: 14px; color: var(--accent-text); flex: none; margin-right: 6px; animation: working 1.6s ease-in-out infinite; }
+@keyframes working { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .br .t .work { animation: none; } }
 
 /* ---- the strip ---- */
 .strip { display: flex; align-items: center; gap: 6px; flex: none; padding-left: 8px; background: var(--sidebar); position: relative; z-index: 41; min-width: 0; }

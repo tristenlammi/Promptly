@@ -68,8 +68,8 @@ pub struct Launch {
     /// again without it.
     pub show_thinking: bool,
     /// A conversation and nothing else (`SessionConfig::talk_only`): no tools, none of the
-    /// person's own setup for the program, nothing written down.
-    pub talk_only: Option<std::path::PathBuf>,
+    /// person's own setup for the program, and nothing written down unless it is kept.
+    pub talk_only: Option<pp_provider::TalkOnly>,
     /// `--allow-dangerously-skip-permissions`: lets the program switch to
     /// `bypassPermissions` later (Claude Code 2.1.332 refuses `set_permission_mode
     /// bypassPermissions` with "the session was not launched with
@@ -120,8 +120,9 @@ pub fn args(launch: &Launch) -> Vec<String> {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    if let Some(file) = &launch.talk_only {
-        a.extend(["--tools", ""].map(str::to_owned));
+    if let Some(talk) = &launch.talk_only {
+        let search = if talk.search { "WebSearch" } else { "" };
+        a.extend(["--tools", search].map(str::to_owned));
         if launch.mcp_config.is_none() {
             a.push("--safe-mode".into());
         } else {
@@ -129,18 +130,17 @@ pub fn args(launch: &Launch) -> Vec<String> {
             // leaves out the person's settings, plugins and hooks, and `env.rs` their notes.
             a.push("--setting-sources=".into());
             a.push("--allowedTools".into());
-            a.push(format!("mcp__{}", pp_provider::GIVEN_TOOLS));
+            a.push(match talk.search {
+                true => format!("mcp__{},{search}", pp_provider::GIVEN_TOOLS),
+                false => format!("mcp__{}", pp_provider::GIVEN_TOOLS),
+            });
         }
-        a.extend(
-            [
-                "--strict-mcp-config",
-                "--disable-slash-commands",
-                "--no-session-persistence",
-                "--system-prompt-file",
-            ]
-            .map(str::to_owned),
-        );
-        a.push(file.display().to_string());
+        a.extend(["--strict-mcp-config", "--disable-slash-commands"].map(str::to_owned));
+        if !talk.kept {
+            a.push("--no-session-persistence".into());
+        }
+        a.push("--system-prompt-file".into());
+        a.push(talk.instructions.display().to_string());
     }
     if launch.allow_bypass {
         // Lets the session be put in full access; it does not turn it on.
@@ -258,6 +258,38 @@ pub fn is_session_id(s: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn talk(kept: bool, search: bool) -> Option<pp_provider::TalkOnly> {
+        Some(pp_provider::TalkOnly {
+            instructions: "C:/x/system.txt".into(),
+            kept,
+            search,
+        })
+    }
+
+    #[test]
+    fn a_kept_conversation_can_be_picked_up_and_may_search() {
+        let line = args(&Launch {
+            model: None,
+            effort: None,
+            permission_mode: "default",
+            resume: Some("0b0b0b0b-1111-4222-8333-444444444444".into()),
+            fork: false,
+            resume_at: None,
+            rules: Default::default(),
+            hooks: Vec::new(),
+            mcp_config: Some("C:/x/tools.json".into()),
+            show_thinking: false,
+            talk_only: talk(true, true),
+            allow_bypass: false,
+        })
+        .join(" ");
+        assert!(!line.contains("--no-session-persistence"), "{line}");
+        assert!(line.contains(
+            "--tools WebSearch --setting-sources= --allowedTools mcp__promptly,WebSearch --strict-mcp-config"
+        ));
+        assert!(line.contains("--resume 0b0b0b0b"));
+    }
+
     #[test]
     fn a_conversation_only_session_has_no_tools_and_leaves_nothing_behind() {
         let launch = Launch {
@@ -271,7 +303,7 @@ mod tests {
             hooks: Vec::new(),
             mcp_config: None,
             show_thinking: false,
-            talk_only: Some("C:/x/system.txt".into()),
+            talk_only: talk(false, false),
             allow_bypass: false,
         };
         let a = args(&launch);
@@ -302,7 +334,7 @@ mod tests {
             hooks: Vec::new(),
             mcp_config: Some("C:/x/tools.json".into()),
             show_thinking: false,
-            talk_only: Some("C:/x/system.txt".into()),
+            talk_only: talk(false, false),
             allow_bypass: false,
         });
         let line = a.join(" ");

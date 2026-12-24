@@ -37,6 +37,20 @@ pub fn raise(view: &Webview, round: Option<[i32; 3]>) {
     });
 }
 
+/// Puts a web view under all the others, the app's page too.
+pub fn lower(view: &Webview) {
+    let _ = view.with_webview(move |v| {
+        let mut holder = HWND::default();
+        // SAFETY: as in `set`.
+        unsafe {
+            if v.controller().ParentWindow(&mut holder).is_ok() {
+                let still = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+                let _ = SetWindowPos(holder, Some(HWND_BOTTOM), 0, 0, 0, 0, still);
+            }
+        }
+    });
+}
+
 /// Puts the app's page on top, taking clicks only in `own` (`None`: everywhere), or at the
 /// bottom again.
 pub fn set(page: &Webview, on_top: bool, own: Option<Vec<Area>>) {

@@ -1,6 +1,7 @@
-import { Copy, Plug, Wrench } from "lucide-react";
+import { Copy, Globe, Plug, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton } from "@/components/ui";
+import { browserStep } from "@/features/browser/chat/steps";
 import type { Item } from "@/protocol";
 import { copyText } from "../model/actions";
 import { stripAnsi } from "../model/ansi";
@@ -44,19 +45,20 @@ export function Tool({ item }: { item: Item }) {
   const output = k.output ? prettyJson(k.output) : null;
   // Bringing a helper's branch in: say how it ended, in words.
   const merge = k.server === "team" && k.name === "merge" ? mergeTitle(k.output ?? "", item.status === "in_progress") : null;
+  const step = browserStep(k, item.status === "in_progress");
   const conflicts = (k.output ?? "").startsWith("[conflicts]");
   return (
     <RowShell
-      icon={k.server ? <Plug /> : <Wrench />}
+      icon={step ? <Globe /> : k.server ? <Plug /> : <Wrench />}
       title={
         <>
-          <span className={item.status === "in_progress" ? undefined : "text-fg"}>{merge ?? k.title ?? k.name}</span>
+          <span className={item.status === "in_progress" ? undefined : "text-fg"}>{merge ?? step ?? k.title ?? k.name}</span>
           {merge && conflicts ? <span className="ml-2 text-[11px] text-warning-text">the agent has to settle them</span> : null}
-          {k.title ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{toolName(k)}</span> : null}
-          {!k.title && k.server ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{k.server}</span> : null}
+          {k.title && !step ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{toolName(k)}</span> : null}
+          {!k.title && k.server && !step ? <span className="ml-2 font-mono text-[11px] text-fg-subtle">{k.server}</span> : null}
         </>
       }
-      label={`Tool ${toolName(k)}${k.title ? `: ${k.title}` : ""}`}
+      label={step ?? `Tool ${toolName(k)}${k.title ? `: ${k.title}` : ""}`}
       status={item.status}
       open={open}
       onToggle={input || output || item.status === "in_progress" ? toggle : undefined}

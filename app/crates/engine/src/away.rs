@@ -101,7 +101,12 @@ const PASSES: &[&str] = &[
 ];
 
 /// What never leaves the computer: what a terminal shows, and what a window there is to do.
-const EVENTS_HERE: &[&str] = &["terminal.output", "terminal.exited", "preview.command"];
+const EVENTS_HERE: &[&str] = &[
+    "terminal.output",
+    "terminal.exited",
+    "preview.command",
+    "browser.asked",
+];
 
 /// Whether a request from away may be answered.
 pub fn check(method: &str, params: &Value) -> Result<(), ApiError> {
@@ -366,6 +371,9 @@ mod tests {
         "jobs.remove",
         "jobs.limit",
         "jobs.save",
+        // The browser and its tabs are this computer's.
+        "browser.chat",
+        "browser.placed",
         "mcp.add",
         "mcp.remove",
         "memory.write",

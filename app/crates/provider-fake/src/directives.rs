@@ -13,6 +13,8 @@ pub(crate) struct Directives {
     pub mcp: bool,
     /// Really call the first tool the app gave the session.
     pub given_tool: bool,
+    /// Tools of the app to really call, one after the other: `[[use:NAME {"json": "input"}]]`.
+    pub uses: Vec<(String, serde_json::Value)>,
     pub todos: bool,
     pub subagent: bool,
     pub ask: bool,
@@ -59,7 +61,10 @@ impl Directives {
         let mut files = 0;
         for part in parts {
             match part {
-                InputPart::Text { text: t } if t.starts_with("[From the app, not the person.") => {
+                InputPart::Text { text: t }
+                    if t.starts_with("[From the app, not the person.")
+                        || t.starts_with("[Page in the browser") =>
+                {
                     notes.push_str(t);
                     notes.push(' ');
                 }
@@ -121,6 +126,14 @@ impl Directives {
                 ..Directives::default()
             };
         }
+        let uses = uses(&text);
+        if !uses.is_empty() {
+            return Directives {
+                uses,
+                text,
+                ..Directives::default()
+            };
+        }
         d.command = between(&text, '`');
         d.query = between(&text, '"');
         d.path = text.split_whitespace().find_map(file_name);
@@ -158,6 +171,17 @@ fn file_name(word: &str) -> Option<String> {
         && ext.chars().any(|c| c.is_ascii_alphabetic());
     let long_enough = ext.len() >= 2 || w.contains('/') || w.contains('\\');
     (!stem.is_empty() && ext_ok && long_enough).then(|| w.to_owned())
+}
+
+fn uses(text: &str) -> Vec<(String, serde_json::Value)> {
+    text.split("[[use:")
+        .skip(1)
+        .filter_map(|t| {
+            let call = t.split_once("]]")?.0.trim();
+            let (name, input) = call.split_once(' ').unwrap_or((call, "{}"));
+            Some((name.to_owned(), serde_json::from_str(input).ok()?))
+        })
+        .collect()
 }
 
 /// The answer a message scripts for itself: `[[if:NEEDLE=>REPLY]]` anywhere in it makes the

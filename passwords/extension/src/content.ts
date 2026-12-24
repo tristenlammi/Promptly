@@ -3,7 +3,7 @@
 // and are never kept. Its DOM footprint is one empty host element, shown only when a
 // person focuses a field, carrying nothing about whether the vault's locked.
 import { capture, type Captured, looksFailed, requestVerdict } from "../../../frontend/src/passwords/core/autofill/capture";
-import { analyzePage, type DomAdapter, type FillableElement, type FormInfo, isVisible } from "../../../frontend/src/passwords/core/autofill/classify";
+import { analyzePage, detailForm, type DomAdapter, type FillableElement, type FormInfo, isVisible } from "../../../frontend/src/passwords/core/autofill/classify";
 import { fillField, fillFields, type FillValues } from "../../../frontend/src/passwords/core/autofill/fill";
 import { checkAtClick, fieldIsClear, fieldIsFillable, type GuardState, inViewport, showsOnFocus, visibilityV2 } from "../../../frontend/src/passwords/core/autofill/guard";
 import { applyRule, describeForm, selectorFor } from "../../../frontend/src/passwords/core/autofill/rules";
@@ -121,6 +121,9 @@ function main() {
     for (let i = 0; i < 12 && !ready(); i++) await new Promise((r) => setTimeout(r, 50));
   }
 
+  /** While a person's details go in that they have just said yes to (the app's browser). */
+  let details = false;
+
   function analyze() {
     const page = analyzePage(document, dom);
     forms = page.forms;
@@ -134,6 +137,11 @@ function main() {
         forms = [];
         best = null;
       }
+    }
+    const theirs = details ? detailForm(document, dom) : null;
+    if (theirs) {
+      forms = [theirs, ...forms];
+      best = theirs;
     }
     lastAnalysis = Date.now();
     analyses++;
@@ -1115,11 +1123,23 @@ function main() {
         return false;
       case "report":
         // A page mid-step has just swapped its boxes, and what gets sent depends on this.
+        details = !!msg.details;
         if (msg.fresh || Date.now() - lastAnalysis > 400) analyze();
         reply(report(!!msg.fresh));
+        if (details) {
+          details = false;
+          analyze();
+        }
         return false;
       case "doFill":
-        doFill(msg.values, msg.origin).then(reply);
+        details = !!msg.details;
+        doFill(msg.values, msg.origin)
+          .finally(() => {
+            if (!details) return;
+            details = false;
+            analyze();
+          })
+          .then(reply);
         return true;
       case "ownsMenu":
         reply(host && menuToken && msg.token === menuToken ? { origin: self.origin, url: location.href, ...(relayFor ? { relayed: relayFor } : {}) } : false);

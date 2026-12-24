@@ -12,6 +12,9 @@ import type { BriefRef } from "./generated/BriefRef";
 import type { BriefRememberParams } from "./generated/BriefRememberParams";
 import type { BriefShelfParams } from "./generated/BriefShelfParams";
 import type { BriefSkillParams } from "./generated/BriefSkillParams";
+import type { BrowserAskedEvent } from "./generated/BrowserAskedEvent";
+import type { BrowserChatParams } from "./generated/BrowserChatParams";
+import type { BrowserPlacedParams } from "./generated/BrowserPlacedParams";
 import type { CheckpointsDiffParams } from "./generated/CheckpointsDiffParams";
 import type { CheckpointsListParams } from "./generated/CheckpointsListParams";
 import type { CheckpointsListResult } from "./generated/CheckpointsListResult";
@@ -234,6 +237,8 @@ export interface Methods {
   "brief.set_playbooks": { params: BriefPlaybooksParams; result: ProjectBrief };
   "brief.set_connectors": { params: BriefConnectorsParams; result: ProjectBrief };
   "brief.set_skill": { params: BriefSkillParams; result: ProjectBrief };
+  "browser.chat": { params: BrowserChatParams; result: Thread };
+  "browser.placed": { params: BrowserPlacedParams; result: Empty };
   "issues.list": { params: IssuesRef; result: IssuesListResult };
   "issues.refresh": { params: IssuesRef; result: IssuesListResult };
   "issues.fix": { params: IssueFixParams; result: Issue };
@@ -255,6 +260,7 @@ export interface Methods {
 /** Every event the engine pushes, and what it carries. */
 export interface Events {
   "preview.command": PreviewCommandEvent;
+  "browser.asked": BrowserAskedEvent;
   "settings.changed": Settings;
   "providers.changed": ProvidersListResult;
   "providers.limits": RateLimits;
@@ -366,6 +372,8 @@ export const METHOD_NAMES = [
   "brief.set_playbooks",
   "brief.set_connectors",
   "brief.set_skill",
+  "browser.chat",
+  "browser.placed",
   "issues.list",
   "issues.refresh",
   "issues.fix",
@@ -386,6 +394,7 @@ export const METHOD_NAMES = [
 
 export const EVENT_NAMES = [
   "preview.command",
+  "browser.asked",
   "settings.changed",
   "providers.changed",
   "providers.limits",

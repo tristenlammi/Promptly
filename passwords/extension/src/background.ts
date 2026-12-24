@@ -699,6 +699,8 @@ type FillOptions = {
   confirmCard?: boolean;
   confirmFrames?: string[];
   reprompted?: boolean;
+  /** An identity, for any form with boxes for it, also one it is not offered on. */
+  details?: boolean;
   /** The menu's frame, or the top page on load: those fill there and nowhere else. */
   onlyFrame?: number;
   /** A page caused this, not a person, so it doesn't count as using the vault. */
@@ -748,7 +750,7 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
   await ensureContent(tabId);
 
   const list = await frames(tabId);
-  const asked = await Promise.all(list.map(async (f) => ({ f, report: await inTime(send<PageReport>(tabId, f.frameId, { t: "report", fresh: true }, f.documentId), REPORT_MS) })));
+  const asked = await Promise.all(list.map(async (f) => ({ f, report: await inTime(send<PageReport>(tabId, f.frameId, { t: "report", fresh: true, details: opts.details }, f.documentId), REPORT_MS) })));
   const reports = asked
     .filter(({ f, report }) => report && report.fieldCount > 0 && (opts.onlyFrame === undefined || f.frameId === opts.onlyFrame))
     .map(({ f, report }) => ({ frameId: f.frameId, documentId: f.documentId, url: report!.url || f.url, report: report! }))
@@ -818,7 +820,7 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
   // One frame at a time: filling moves focus, and frames at once fight over it.
   const answers: ({ filled: string[]; left?: string[] } | undefined)[] = [];
   for (const t of targets) {
-    const answer = await inTime(send<{ filled: string[]; left?: string[] }>(tabId, t.frameId, { t: "doFill", values: valuesForRoles(values, t.roles), origin: t.origin }, t.documentId), 5000);
+    const answer = await inTime(send<{ filled: string[]; left?: string[] }>(tabId, t.frameId, { t: "doFill", values: valuesForRoles(values, t.roles), origin: t.origin, details: opts.details }, t.documentId), 5000);
     answers.push(answer);
     if (__TEST_BUILD__) testLog.doFills.push({ tabId, url: t.url, keys: Object.keys(valuesForRoles(values, t.roles)), filled: answer?.filled });
   }
@@ -1290,6 +1292,21 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       const s = await extSettings();
       const pin = await unlockPin.status();
       return { onClickOnly: await fillsOnClickOnly(), mailCodes: s.mailCodes, pin: pin.has, pinShort: pin.short, clipCheck: await canCheckClipboard() };
+    }
+    case "appDetails": {
+      // The app's browser, for a form its agent is filling in: it gets titles, and never what is
+      // in one. Which one, and whether at all, the person has said in the app.
+      if (!APP_BUILD) throw new Error("Only in the Promptly app");
+      if (!c.unlocked) return m.itemId ? { ok: false, reason: "locked" } : { locked: true, people: [] };
+      if (!m.itemId) return { locked: false, people: sitelessRows(["identity"]).map(({ id, title, username }) => ({ id, title, name: username })) };
+      if (c.get(m.itemId)?.body.kind !== "identity") return { ok: false, reason: "no-fields" };
+      const at = (await ext.tabs.query({})).filter((t) => t.url === m.url && t.id !== undefined);
+      let done: FillOutcome = { ok: false, reason: "no-fields" };
+      for (const t of at) {
+        const r = await fill(t.id!, m.itemId, { confirmCard: true, details: true });
+        if (r.ok || !done.ok) done = r;
+      }
+      return done;
     }
     case "lockChoice":
       return lockChoice();

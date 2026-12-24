@@ -20,6 +20,17 @@ function act(what: string) {
   else if (what === "next") step(1);
   else if (what === "previous") step(-1);
   else if (what === "address") askAddress();
+  else if (what === "chat") toggleChat();
+}
+
+/** Opens the chat beside the page, ready to type in, or closes it. */
+export function toggleChat() {
+  const open = !useWebStore.getState().look.chat;
+  setLook({ chat: open });
+  if (!open) return;
+  window.focus();
+  // Its box is drawn a moment after it opens.
+  setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat textarea")?.focus(), 120);
 }
 
 /** Puts the cursor in the address box. With only icons at the side there is none, so the names come back first. */
@@ -38,7 +49,7 @@ export function useBrowserKeys() {
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const what =
-        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? { t: "reopen" }[k] : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", r: "reload" }[k];
+        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? { t: "reopen", e: "chat" }[k] : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", r: "reload" }[k];
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();

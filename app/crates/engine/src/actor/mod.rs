@@ -104,6 +104,9 @@ pub enum Cmd {
     /// The access this thread works under has changed: requests that are waiting and that
     /// the new access would not have asked about are answered.
     AccessChanged,
+    /// The thread is given other tools than before: its agent's program starts again, with
+    /// the conversation as it is, before its next turn.
+    ToolsChanged,
     /// Something the thread's agent is to be told with what it is given next. Unlike
     /// [`Cmd::HelperNews`] it gets no turn of its own: it is not worth waking the agent for.
     Tell {
@@ -200,6 +203,7 @@ pub fn spawn(engine: Arc<Engine>, thread_id: String) -> Handle {
         wake_notice: crate::team::WAKE_NOTICE.to_owned(),
         compacted_at: None,
         brief_told: None,
+        renew: false,
         own_inside: false,
         compacting: false,
         told: Vec::new(),
@@ -251,6 +255,8 @@ struct Actor {
     /// and skills. It is told again when they change, and after its conversation was
     /// compacted.
     brief_told: Option<String>,
+    /// The agent's program is to start again before the next turn: its tools have changed.
+    renew: bool,
     /// The agent began to work by itself while a turn was being started: the next end of a
     /// turn is the end of that.
     own_inside: bool,
@@ -428,6 +434,12 @@ impl Actor {
                     None => Err("No turn is running to show the plan in.".to_owned()),
                 };
                 let _ = reply.send(shown);
+            }
+            Cmd::ToolsChanged => {
+                self.renew = true;
+                if self.turn.is_none() {
+                    self.close_session().await;
+                }
             }
             Cmd::AccessChanged => {
                 let Ok(thread) = self.engine.thread(&self.thread_id).await else {
@@ -773,12 +785,20 @@ impl Actor {
         self.set_thread(|t| t.status = ThreadStatus::Running).await;
     }
 
+    /// A chat of the browser side: there are no files to take a saved point of.
+    async fn only_talks(&self) -> bool {
+        matches!(self.engine.store.thread(&self.thread_id).await, Ok(Some(t)) if crate::web_chat::is_chat(&t))
+    }
+
     /// Take the saved point before the turn, answering `threads.get` meanwhile. True when the
     /// turn was stopped while it was taken.
     async fn saved_point_before(&mut self, workspace: &Path) -> bool {
         let Some(turn_id) = self.turn.as_ref().map(|s| s.turn.id.clone()) else {
             return false;
         };
+        if self.only_talks().await {
+            return false;
+        }
         let (engine, thread_id, workspace) = (
             self.engine.clone(),
             self.thread_id.clone(),
@@ -861,6 +881,10 @@ impl Actor {
     /// Open a session if there is none. While the provider starts it, an interrupt or a
     /// stop is heard at once (the start is dropped); other commands wait until it is done.
     async fn ensure_session(&mut self, thread: &Thread) -> Started {
+        if std::mem::take(&mut self.renew) && self.live.is_some() {
+            self.close_session().await;
+            self.brief_told = None;
+        }
         if self.live.is_some() {
             return Started::Ready;
         }
@@ -926,16 +950,34 @@ impl Actor {
         } else {
             Vec::new()
         };
+        // The person's own tabs, for a chat beside them and for a project they are tied to.
+        let chat = crate::web_chat::is_chat(thread);
+        let placed = !chat && takes_tools && engine.placed.has(&self.thread_id);
+        let talk_only = match chat {
+            false => None,
+            true => match crate::web_chat::instructions(&engine).await {
+                Some(instructions) => Some(pp_provider::TalkOnly {
+                    instructions,
+                    kept: true,
+                    search: true,
+                }),
+                None => {
+                    return Started::Failed("The app could not write to its own folder.".into())
+                }
+            },
+        };
         let mcp_config = engine
             .agent_preview
             .config_file(
                 &engine,
                 &self.thread_id,
                 crate::agent_preview::Tools {
-                    preview: wants_preview,
-                    browser: wants_browser,
-                    team: leads,
-                    map: takes_tools,
+                    preview: wants_preview && !chat,
+                    browser: wants_browser && !chat && !placed,
+                    team: leads && !chat,
+                    map: takes_tools && !chat,
+                    chat,
+                    tabs: placed,
                 },
                 &connectors,
             )
@@ -954,7 +996,7 @@ impl Actor {
             rules: engine.rules_for(&thread).await,
             hooks: engine.hooks_for(&thread).await,
             mcp_config,
-            talk_only: None,
+            talk_only,
         };
         if let Some(me) = self.me.upgrade() {
             engine.sessions.opened(&self.thread_id, me);
@@ -1046,7 +1088,7 @@ impl Actor {
             self.save_item(&item).await;
             self.emit_item(&item);
         }
-        if !state.setup && is_dir(&state.workspace).await {
+        if !state.setup && !self.only_talks().await && is_dir(&state.workspace).await {
             let (engine, thread_id, turn_id, workspace) = (
                 self.engine.clone(),
                 self.thread_id.clone(),

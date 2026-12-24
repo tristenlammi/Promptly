@@ -4,6 +4,8 @@ import type { NotifyLevel, Thread, Turn } from "@/protocol";
 import { useProjectsStore } from "@/stores/projects";
 import { useSettingsStore } from "@/stores/settings";
 import { useThreadsStore } from "@/stores/threads";
+import { isBrowserChat } from "@/lib/browserChat";
+import { openChat, watching } from "@/features/browser/chat/chats";
 import { navigate, parseHash } from "./router";
 
 /**
@@ -16,7 +18,8 @@ import { navigate, parseHash } from "./router";
 export function badgeCount(threads: Iterable<Thread>): number {
   let n = 0;
   // A side chat's answer is read where it was asked; only its waiting for a yes counts.
-  for (const t of threads) if (!t.archived && ((t.unread && !t.side_of && !t.helper) || t.status === "needs_you")) n++;
+  // Nor is a chat beside the browser's pages one of the projects'.
+  for (const t of threads) if (!t.archived && !isBrowserChat(t) && ((t.unread && !t.side_of && !t.helper) || t.status === "needs_you")) n++;
   return n;
 }
 
@@ -64,7 +67,8 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
     const project = useProjectsStore.getState().projects.find((p) => p.id === t?.project_id);
     if (!levelAllows(project?.setup?.notify, kind)) return;
     const threadId = t?.side_of ?? t?.helper?.of ?? id;
-    if (!lookingElsewhere(threadId)) return;
+    // A chat of the browser is looked at beside its tabs.
+    if (isBrowserChat(t) ? watching(threadId) : !lookingElsewhere(threadId)) return;
     // Too many at once are refused by the shell: not worth an error.
     shell.notify(title, body, threadId).catch(() => {});
   };
@@ -110,7 +114,9 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
   // A notification was clicked.
   const onOpen = (e: WindowEventMap["pp-shell:open-thread"]) => {
     const id = e.detail?.threadId;
-    if (typeof id === "string" && id) navigate({ name: "thread", threadId: id });
+    if (typeof id !== "string" || !id) return;
+    if (isBrowserChat(useThreadsStore.getState().byId[id])) void openChat(id);
+    else navigate({ name: "thread", threadId: id });
   };
   window.addEventListener("pp-shell:open-thread", onOpen);
   offs.push(() => window.removeEventListener("pp-shell:open-thread", onOpen));

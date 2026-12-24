@@ -6,6 +6,7 @@ import { isAway } from "@/lib/away";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import { useFixesReady, useGitStatus, useJobsReady, useProject, useProvider, useThread, useThreadSummary } from "@/stores";
+import { ProjectPages } from "@/features/browser/chat/ProjectPages";
 import { useCoordinates, useHasTeam } from "@/features/team/team";
 import { RunningButton } from "@/features/running";
 import { ChatSwitcher } from "@/features/sidebar/ChatSwitcher";
@@ -111,6 +112,7 @@ export function TopBar() {
         {paletteChord ? <Kbd chord={paletteChord} /> : null}
       </button>
       <div className="no-drag ml-1 flex items-center gap-0.5">
+        {project && !phone ? <ProjectPages project={project} /> : null}
         {TABS.filter((t) => (!phone || t.tab === "overview") && !(isAway() && t.tab === "preview") && !(!hasTeam && t.tab === "team") && !(!project && (t.tab === "issues" || t.tab === "jobs" || t.tab === "overview"))).map((t) => {
           const count = t.tab === "issues" ? fixesReady : t.tab === "jobs" ? jobsReady : t.tab === "overview" ? wantsYou : 0;
           const button = (

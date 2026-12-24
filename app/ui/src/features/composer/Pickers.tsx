@@ -1,4 +1,4 @@
-import { Brain, ChevronDown, ClipboardList, Hammer, Plus, ShieldAlert, ShieldCheck, ShieldHalf, Sparkles } from "lucide-react";
+import { Brain, Check, ChevronDown, ClipboardList, Hammer, Plus, ShieldAlert, ShieldCheck, ShieldHalf, Sparkles } from "lucide-react";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Button, ConfirmDialog, Popover } from "@/components/ui";
 import { createThreadAndOpen } from "@/app/actions";
@@ -27,6 +27,7 @@ function PickerTrigger({
   label,
   title,
   tone,
+  keep,
   ...rest
 }: {
   icon: ReactNode;
@@ -34,6 +35,8 @@ function PickerTrigger({
   /** What it is, for the accessible name: "Model: Claude Opus". */
   title: string;
   tone?: "warning" | "accent";
+  /** Its words stay in a narrow box too. */
+  keep?: boolean;
 } & ComponentProps<"button">) {
   return (
     <Button
@@ -49,7 +52,7 @@ function PickerTrigger({
       )}
       {...rest}
     >
-      <span className="min-w-0 truncate @max-[520px]/composer:hidden">{label}</span>
+      <span className={cn("min-w-0 truncate", !keep && "@max-[520px]/composer:hidden")}>{label}</span>
       <ChevronDown className="!size-3 opacity-60" />
     </Button>
   );
@@ -66,19 +69,29 @@ export function shownModels<M extends { is_default: boolean }>(models: readonly 
   return [...first, ...rest].slice(0, OTHER_MODELS_SHOWN);
 }
 
+/** How a model is chosen in the chat beside the browser's pages. */
+export interface ModelChoice {
+  /** The agents that can be used there. */
+  fits: (p: ProviderInfo) => boolean;
+  onOther: (provider: string, model: string | null) => void;
+  /** Has new chats start with this one. Missing when they do already. */
+  standard?: () => void;
+}
+
 interface PickerProps {
   thread: Thread;
   provider: ProviderInfo | undefined;
 }
 
 /** Model, grouped by agent. Another agent's model starts a new thread: a thread keeps its agent. */
-export function ModelPicker({ thread, provider }: PickerProps) {
+export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { choice?: ModelChoice; keep?: boolean }) {
   const [open, setOpen] = useState(false);
   // The other agents whose every model is listed.
   const [all, setAll] = useState<Record<string, boolean>>({});
   const providers = useProviders();
   const model = currentModel(thread, provider);
-  const others = providers.filter((p) => p.id !== thread.provider_id);
+  const others = providers.filter((p) => p.id !== thread.provider_id && (!choice || choice.fits(p)));
+  const start = (provider_id: string, to?: string) => (choice ? choice.onOther(provider_id, to ?? null) : void createThreadAndOpen(thread.project_id, { provider_id, model: to }));
 
   const groups: OptionGroup[] = [];
   const own = provider ?? providers.find((p) => p.id === thread.provider_id);
@@ -101,7 +114,7 @@ export function ModelPicker({ thread, provider }: PickerProps) {
   if (others.length) {
     groups.push({
       id: "others-note",
-      note: `A thread keeps its agent. Picking another agent's model starts a new thread in this project.`,
+      note: choice ? "Another agent's model starts a new chat here." : `A thread keeps its agent. Picking another agent's model starts a new thread in this project.`,
       items: [],
     });
   }
@@ -118,7 +131,7 @@ export function ModelPicker({ thread, provider }: PickerProps) {
               disabled: !!problem,
               onSelect: () => {
                 setOpen(false);
-                void createThreadAndOpen(thread.project_id, { provider_id: p.id });
+                start(p.id);
               },
             },
           ]
@@ -126,11 +139,11 @@ export function ModelPicker({ thread, provider }: PickerProps) {
             id: `${p.id}:${m.id}`,
             label: m.name,
             description: problem ?? undefined,
-            hint: problem ? undefined : "New thread",
+            hint: problem ? undefined : choice ? "New chat" : "New thread",
             disabled: !p.installed || !!p.problem,
             onSelect: () => {
               setOpen(false);
-              void createThreadAndOpen(thread.project_id, { provider_id: p.id, model: m.id });
+              start(p.id, m.id);
             },
           }));
     const hidden = p.models.length - shownModels(p.models, !!all[p.id]).length;
@@ -147,6 +160,23 @@ export function ModelPicker({ thread, provider }: PickerProps) {
     groups.push({ id: `p-${p.id}`, heading: problem ? `${p.name} · ${problem}` : p.name, items });
   }
 
+  if (choice?.standard) {
+    groups.unshift({
+      id: "standard",
+      items: [
+        {
+          id: "standard:set",
+          label: `Start new chats with ${modelLabel(thread, provider)}`,
+          icon: <Check />,
+          onSelect: () => {
+            setOpen(false);
+            choice.standard?.();
+          },
+        },
+      ],
+    });
+  }
+
   const label = modelLabel(thread, provider);
   return (
     <Popover
@@ -154,7 +184,7 @@ export function ModelPicker({ thread, provider }: PickerProps) {
       onOpenChange={setOpen}
       side="top"
       className="w-80 max-w-[calc(100vw-16px)]"
-      trigger={<PickerTrigger icon={<Sparkles />} label={label} title={`Model: ${label}`} />}
+      trigger={<PickerTrigger keep={keep} icon={<Sparkles />} label={label} title={`Model: ${label}`} />}
     >
       <OptionList label="Model" groups={groups} />
     </Popover>

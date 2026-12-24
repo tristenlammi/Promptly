@@ -30,7 +30,11 @@ import { navigate } from "./router";
 import { useCurrentThreadId } from "./context";
 import { forkThread } from "@/features/fork";
 import { onPreviewCommand } from "@/features/preview/agent";
-import { on } from "@/lib/engine";
+import { onBrowserAsked, onTurnOver } from "@/features/browser/chat/asks";
+import { tellPlaced } from "@/features/browser/chat/chats";
+import { useWebStore, web } from "@/features/browser/store";
+import { inBrowser, openLink } from "@/lib/openExternal";
+import { getEngine, on } from "@/lib/engine";
 import { startSideChat } from "@/features/sidechat";
 import { useThreadsStore } from "@/stores/threads";
 
@@ -63,6 +67,23 @@ export function AppCommands() {
   useRegisterCommands(isAway() ? STATIC_COMMANDS.filter((c) => !AT_THE_COMPUTER.has(c.id)) : STATIC_COMMANDS, []);
   // What an agent asks of a thread's preview reaches the window through the engine.
   useEffect(() => (isAway() ? undefined : on("preview.command", onPreviewCommand)), []);
+  // And what one asks of the person's own tabs.
+  useEffect(() => (isAway() ? undefined : on("browser.asked", (e) => void onBrowserAsked(e))), []);
+  useEffect(() => (isAway() ? undefined : on("thread.turn", (e) => onTurnOver(e.thread_id, e.turn))), []);
+  useEffect(() => {
+    if (isAway()) return;
+    inBrowser.open = (url) => openLink(useWebStore.getState().state, url, web);
+    // Told whole after each time the engine was away: it keeps this in memory only.
+    const whole = () => tellPlaced(useWebStore.getState().state, true);
+    if (getEngine().state.status === "open") whole();
+    const offs = [
+      getEngine().onState((s) => s.status === "open" && whole()),
+      useWebStore.subscribe((s, had) => {
+        if (s.state !== had.state) tellPlaced(s.state);
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
   const threadId = useCurrentThreadId();
   useRegisterCommands(
     threadId

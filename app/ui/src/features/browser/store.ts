@@ -15,10 +15,13 @@ export interface Look {
   rail: boolean;
   /** The Promptly apps in the Promptly folder of the bookmarks. */
   apps: string[];
+  /** The chat is open beside the pages, and how wide it is. */
+  chat: boolean;
+  chatWidth: number;
 }
 
 const KEY = "pp.browser.look";
-const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"] };
+const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380 };
 
 function readLook(): Look {
   try {
@@ -29,6 +32,8 @@ function readLook(): Look {
       marks: had.marks !== false,
       rail: had.rail === true,
       apps: Array.isArray(had.apps) ? had.apps.filter((a) => typeof a === "string") : PLAIN.apps,
+      chat: had.chat === true,
+      chatWidth: typeof had.chatWidth === "number" && had.chatWidth >= 300 && had.chatWidth <= 720 ? had.chatWidth : PLAIN.chatWidth,
     };
   } catch {
     return PLAIN;

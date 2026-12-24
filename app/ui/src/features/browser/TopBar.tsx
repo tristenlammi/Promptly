@@ -1,11 +1,14 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Square, Star, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Sparkles, Square, Star, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { PpWebState, PpWebTab } from "@/lib/shell";
+import { useAsks } from "./chat/asks";
+import { toggleChat } from "./keys";
 import { flat, hostOf, star, useWebStore, web } from "./store";
+import { loadLock, lockEntries, useLock } from "./VaultLock";
 
-/** Moves the window by an empty part of the top row; twice makes it as large as the screen. */
+/** Moves the window by an empty part of the top row or of the tabs; twice makes it as large as the screen. */
 export const handle = {
   onMouseDown: (e: React.MouseEvent) => {
     if (e.button !== 0 || !(e.target as HTMLElement).hasAttribute("data-handle")) return;
@@ -164,6 +167,18 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
   );
 }
 
+/** Opens the chat beside the page. A dot says that it waits for the person. */
+export function ChatButton() {
+  const on = useWebStore((s) => s.look.chat);
+  const waits = useAsks((s) => s.cards.length > 0);
+  return (
+    <Icon label={on ? "Close the chat" : waits ? "Open the chat, it is waiting for you" : "Chat about this page"} hint="Ctrl+Shift+E" className={cn(on && "on")} aria-pressed={on} onClick={toggleChat}>
+      <Sparkles className="i" />
+      {waits && !on ? <span className="dot wait" /> : null}
+    </Icon>
+  );
+}
+
 const decode = (path: string) => {
   const plain = path === "/" ? "" : path;
   try {
@@ -222,10 +237,11 @@ export function Downloads({ state }: { state: PpWebState }) {
 }
 
 export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }) {
+  const lock = useLock();
   return (
     <DropdownMenu
       trigger={
-        <button type="button" className="ib" title="Menu" aria-label="Menu">
+        <button type="button" className="ib" title="Menu" aria-label="Menu" onPointerEnter={() => state.extension && void loadLock()} onFocus={() => state.extension && void loadLock()}>
           <Ellipsis className="i" />
         </button>
       }
@@ -234,6 +250,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
         {},
         { label: "Passwords and bookmarks", icon: <KeyRound />, disabled: !state.extension, onSelect: () => void web("panel", { text: "vault" }) },
+        { label: "Lock the vault", icon: <Lock />, disabled: !state.extension || !lock, items: state.extension && lock ? lockEntries(lock) : undefined },
         { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },
         {},
         { label: "Change layout", icon: <LayoutTemplate />, onSelect: () => useWebStore.setState({ choosing: true }) },

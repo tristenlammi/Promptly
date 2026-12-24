@@ -58,6 +58,7 @@ export type PageRequest =
   | { t: "sync" }
   | { t: "setAccess"; onClickOnly: boolean }
   | { t: "extSettings" }
+  | { t: "appDetails"; url: string; itemId?: string | null }
   | { t: "lockChoice" }
   | { t: "setLockChoice"; when: LockWhen; onSleep: boolean }
   | { t: "unlockWithSecret"; secret: string }
@@ -142,8 +143,8 @@ export type SaveRequest = { token: string } & ({ t: "saveAnswer"; answer: "save"
 
 /** From the background to a frame's content script. */
 export type ToContent =
-  | { t: "report"; fresh?: boolean }
-  | { t: "doFill"; values: Record<string, string>; origin: string }
+  | { t: "report"; fresh?: boolean; details?: boolean }
+  | { t: "doFill"; values: Record<string, string>; origin: string; details?: boolean }
   | { t: "pkOfferResult"; id: number; document: string; origin: string; result: Record<string, unknown> }
   | { t: "menuCheck"; itemId: string; token: string }
   | { t: "menuResize"; h: number; token: string }

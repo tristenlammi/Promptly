@@ -1,13 +1,17 @@
-import { ChevronDown, Columns2, Columns3, Copy, FolderPlus, House, KeyRound, Moon, PanelLeft, PanelRight, Pin, PinOff, Plus, Rows2, Search, Undo2, Ungroup, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Columns2, Columns3, Copy, FolderPlus, House, KeyRound, Moon, PanelLeft, PanelRight, Pin, PinOff, Plug, Plus, Rows2, Search, Sparkles, Undo2, Ungroup, Unplug, Volume2, VolumeX, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ContextMenu, Spinner, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { PpWebGroup, PpWebState, PpWebTab } from "@/lib/shell";
+import { ProjectTile } from "@/features/sidebar/ProjectTile";
+import { useProject, useProjects, useThreadSummary } from "@/stores";
+import { tie } from "./chat/chats";
 import { grab, useDrag } from "./drag";
 import { Fav } from "./Fav";
 import { askAddress } from "./keys";
 import { Shelf } from "./Marks";
 import { setLook, shown, useWebStore, web } from "./store";
+import { handle } from "./TopBar";
 
 const COLOURS = ["Clay", "Ochre", "Moss", "Teal", "Blue", "Plum"];
 
@@ -61,28 +65,28 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
 
   const target = drag.id === null ? null : drag.target;
   return (
-    <aside aria-label="Tabs" className={cn("tabs", rail && "rail", drag.id !== null && "dragging")}>
+    <aside aria-label="Tabs" data-handle {...handle} className={cn("tabs", rail && "rail", drag.id !== null && "dragging")}>
       {rail && head ? <Narrow /> : head}
       {pins.length || target ? (
-        <div className={cn("pins", target?.kind === "pin" && "aim", !pins.length && "empty")} data-pins>
+        <div className={cn("pins", target?.kind === "pin" && "aim", !pins.length && "empty")} data-pins data-handle>
           {pins.map((t) => (
             <PinTile key={t.id} tab={t} state={state} />
           ))}
           {!pins.length && !rail ? <span>Drop here to pin</span> : null}
         </div>
       ) : null}
-      <div className="tl" ref={list}>
+      <div className="tl" ref={list} data-handle>
         {lines}
         <button type="button" className="new" title="New tab (Ctrl+T)" onClick={() => void web("new")}>
           <Plus className="i" />
           <span>New tab</span>
         </button>
       </div>
-      <div className="foot">
+      <div className="foot" data-handle>
         <button type="button" className={cn("ib", state.panel === "vault" && "on")} disabled={!state.extension} aria-pressed={state.panel === "vault"} title={state.extension ? "Passwords and bookmarks" : "Passwords did not load"} aria-label="Passwords and bookmarks" onClick={() => void web("panel", { text: "vault" })}>
           <KeyRound className="i" />
         </button>
-        <span className="sp" />
+        <span className="sp" data-handle />
         {state.closed && !rail ? (
           <button type="button" className="ib" title="Open the last closed tab again (Ctrl+Shift+T)" aria-label="Open the last closed tab again" onClick={() => void web("reopen")}>
             <Undo2 className="i" />
@@ -171,6 +175,8 @@ function SplitRow({ tabs, state }: { tabs: PpWebTab[]; state: PpWebState }) {
 }
 
 function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; cell?: boolean }) {
+  const chat = useThreadSummary(tab.place);
+  const working = tab.at_work && (chat?.status === "running" || chat?.status === "needs_you");
   const menu = useTabMenu(tab, state);
   const held = useDrag((s) => s.id === tab.id);
   const on = tab.id === state.active;
@@ -182,6 +188,7 @@ function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; c
           {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} app={tab.app} />}
           <span className="n">{name}</span>
         </button>
+        {working ? <Sparkles className="i work" aria-label="The chat is using this tab" /> : null}
         <Sound tab={tab} />
         <button type="button" className="x" aria-label={cell && tab.pinned ? `Take ${name} out of the split` : `Close ${name}`} title={cell && tab.pinned ? "Take out of the split. It stays pinned" : "Close"} onPointerDown={(e) => e.stopPropagation()} onClick={() => void web("close", { id: tab.id })}>
           <X className="i" />
@@ -227,13 +234,20 @@ function PinTile({ tab, state }: { tab: PpWebTab; state: PpWebState }) {
 
 function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   // A new group has no name yet, and asks for one.
-  const [naming, setNaming] = useState(group.name === "" && tabs.length === 1);
+  const [naming, setNaming] = useState(group.name === "" && tabs.length === 1 && !group.chat);
+  const project = useProject(group.project);
+  const chat = useThreadSummary(group.project ? null : group.chat);
+  const { projects } = useProjects();
   const set = (args: Parameters<typeof web>[1]) => void web("group-set", { group: group.id, ...args });
-  const name = group.name || tabs[0]?.title || "Group";
+  const called = chat && chat.title !== "New thread" ? chat.title : undefined;
+  const name = group.name || called || tabs[0]?.title || "Group";
   const items: MenuEntry[] = [
     { label: "Rename", onSelect: () => setTimeout(() => setNaming(true), 60) },
     { label: "Colour", items: COLOURS.map((c, i) => ({ label: c, icon: <i className="swatch" style={{ background: `var(--tile-${i + 1})` }} />, onSelect: () => set({ colour: i + 1 }) })) },
     {},
+    project
+      ? { label: `Untie from ${project.name}`, icon: <Unplug />, onSelect: () => void web("tie", { group: group.id }) }
+      : { label: "Tie to a project", icon: <Plug />, disabled: !projects.length, items: projects.length ? projects.filter((p) => p.exists).map((p) => ({ label: p.name, icon: <ProjectTile project={p} size="sm" />, onSelect: () => void tie(p, group.id) })) : undefined },
     { label: "Take the group apart", icon: <Ungroup />, onSelect: () => void web("ungroup", { group: group.id }) },
     { label: "Close all its tabs", icon: <X />, onSelect: () => void web("group-close", { group: group.id }) },
   ];
@@ -264,7 +278,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   return (
     <ContextMenu items={items}>
       <button type="button" data-group={group.id} className={cn("grp", !group.open && "shut")} title={name} aria-expanded={group.open} onClick={() => set({ on: !group.open })} onDoubleClick={() => setNaming(true)}>
-        <i />
+        {project ? <ProjectTile project={project} size="sm" /> : <i />}
         <span>{name}</span>
         {group.open ? null : <em>{tabs.length}</em>}
         <ChevronDown className="i" />

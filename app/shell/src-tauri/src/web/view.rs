@@ -43,7 +43,7 @@ fn args() -> String {
     args
 }
 
-fn may_visit(app: &AppHandle, url: &Url) -> bool {
+pub fn may_visit(app: &AppHandle, url: &Url) -> bool {
     url.scheme() == "chrome-extension"
         || url.scheme() == "blob"
         || browser::may_visit(url, &app.state::<Shell>().own_origins)
@@ -91,6 +91,9 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
     .on_navigation(move |to| {
         // A link to one of the apps opens there too, whatever page it is on.
         if !own && is_promptly(&nav, to) {
+            if super::agent::takes(&nav, id, to) {
+                return false;
+            }
             let (app, to) = (nav.clone(), to.clone());
             tauri::async_runtime::spawn(async move {
                 let _ = open_tab(&app, Some(to), true).await;
@@ -99,7 +102,12 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
         }
         may_visit(&nav, to)
     })
-    .on_new_window(move |url, features| new_window(&new, url, features))
+    .on_new_window(move |url, features| {
+        if may_visit(&new, &url) && super::agent::takes(&new, id, &url) {
+            return NewWindowResponse::Deny;
+        }
+        new_window(&new, url, features)
+    })
     .on_document_title_changed(move |v, title| {
         change(v.app_handle(), id, |t| {
             t.title = crate::checks::clamp_text(&title, 200)
@@ -511,6 +519,9 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                             .and_then(|h| h.Contains(windows_core::w!("Content-Type"), &mut posts));
                         if tabs::leaves_pin(&home, &now, &to, clicked.as_bool(), posts.as_bool()) {
                             args.SetCancel(true)?;
+                            if super::agent::takes(&at, id, &to) {
+                                return Ok(());
+                            }
                             let (at, front) = (at.clone(), !in_the_back());
                             tauri::async_runtime::spawn(async move {
                                 let _ = open_tab(&at, Some(to), front).await;
@@ -602,6 +613,11 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                         args.VirtualKey(&mut vk)?;
                         if let Some(what) = shortcut(vk) {
                             args.SetHandled(true)?;
+                            if what == "chat" {
+                                if let Some(page) = window::page(&at) {
+                                    let _ = page.set_focus();
+                                }
+                            }
                             match what.strip_prefix("vault:") {
                                 Some(command) => super::bridge::command(&at, id, command),
                                 None => key(&at, &what),
@@ -636,6 +652,7 @@ fn shortcut(vk: u32) -> Option<String> {
         (0x4C, false) => "address",
         (0x44, false) => "bookmark",
         (0x4A, false) => "downloads",
+        (0x45, true) => "chat",
         // The Passwords extension's own, which a web view does not listen for.
         (0x4C, true) => "vault:fill-last",
         (0x59, true) => "vault:open-menu",

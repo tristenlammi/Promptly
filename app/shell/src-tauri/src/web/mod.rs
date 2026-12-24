@@ -10,6 +10,7 @@
 //! Windows only: the extension needs WebView2.
 
 mod address;
+mod agent;
 mod bridge;
 mod passwords;
 mod session;
@@ -35,7 +36,7 @@ use crate::state::{lock, Shell};
 use crate::window;
 use address::address;
 use stack::Area;
-use tabs::{Book, Group, Life, Split, Tab};
+use tabs::{Book, Group, Kept, Life, Split, Tab};
 use view::cdp;
 
 /// The web view of the Passwords extension's own pages. In what the page says of where things
@@ -107,6 +108,13 @@ struct Inner {
     icons: HashMap<String, String>,
     /// It is written to disk shortly.
     saving: bool,
+    /// Tabs an agent works in, and when it last did, in seconds since the app started.
+    at_work: HashMap<u32, u64>,
+    act: Option<agent::Act>,
+    /// The chats in which something of the person's own Promptly was read.
+    read_own: HashSet<String>,
+    /// Where the pages lie, for a tab at work that is not one of them.
+    room: Option<Pane>,
 }
 
 #[derive(Default)]
@@ -137,6 +145,8 @@ struct State<'a> {
     full: bool,
     /// The person's Promptly server, such as `https://home.example`.
     server: Option<String>,
+    /// Tabs of projects whose group was closed.
+    kept: &'a [Kept],
 }
 
 #[derive(Serialize)]
@@ -144,6 +154,12 @@ struct Shown<'a> {
     #[serde(flatten)]
     tab: &'a Tab,
     asleep: bool,
+    /// The chat it belongs to, by itself or with its group.
+    place: Option<String>,
+    /// An agent is using it now.
+    at_work: bool,
+    /// A part of the person's Promptly that no agent is shown.
+    private: bool,
 }
 
 fn with<T>(app: &AppHandle, f: impl FnOnce(&mut Inner) -> T) -> T {
@@ -157,7 +173,8 @@ fn now() -> u64 {
 }
 
 pub fn state(app: &AppHandle) -> Value {
-    let server = crate::promptly::at_home(app).map(|(u, _)| u.origin().ascii_serialization());
+    let home = crate::promptly::at_home(app).map(|(u, _)| u);
+    let server = (home.as_ref()).map(|u| u.origin().ascii_serialization());
     let maximised = window::main(app).is_some_and(|w| w.is_maximized().unwrap_or(false));
     with(app, |i| {
         serde_json::to_value(State {
@@ -177,6 +194,10 @@ pub fn state(app: &AppHandle) -> Value {
                 .map(|tab| Shown {
                     tab,
                     asleep: tab.life == Life::Resting && !tab.url.is_empty(),
+                    place: i.book.chat_of(tab.id),
+                    at_work: i.at_work.contains_key(&tab.id),
+                    private: !tab.url.is_empty()
+                        && agent::may_use(&tab.url, home.as_ref()).is_err(),
                 })
                 .collect(),
             groups: &i.book.groups,
@@ -188,6 +209,7 @@ pub fn state(app: &AppHandle) -> Value {
             maximised,
             full: i.full.is_some(),
             server,
+            kept: &i.book.kept,
         })
         .unwrap_or_default()
     })
@@ -358,6 +380,7 @@ pub fn arrange(app: &AppHandle) {
             }
         }
         i.visible = seen;
+        i.room = agent::room(&panes).or(i.room);
         (panes, hide, i.own.clone(), i.showing && i.full.is_none())
     });
     let view = |id: u32| match id {
@@ -382,6 +405,10 @@ pub fn arrange(app: &AppHandle) {
     }
     // Only now, so that nothing is empty in between.
     for id in hide {
+        // An agent goes on with it out of sight.
+        if with(app, |i| i.at_work.contains_key(&id)) {
+            continue;
+        }
         if let Some(v) = view(id) {
             let _ = v.hide();
         }
@@ -395,6 +422,7 @@ pub fn arrange(app: &AppHandle) {
         }
         with(app, |i| i.stacked = Some(new));
     }
+    agent::lie_below(app);
 }
 
 // ---- what the page asks -----------------------------------------------------------------------------
@@ -418,6 +446,11 @@ pub struct Args {
     back: bool,
     /// What to do with the bookmarks (`passwords::edit_marks`).
     mark: Value,
+    /// The chat of a tab or its group.
+    chat: Option<String>,
+    project: Option<String>,
+    /// What an agent wants done (`agent::run`).
+    call: Value,
 }
 
 /// The Promptly apps with an address of their own; the rest are Item Store apps.
@@ -475,6 +508,13 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         }
         "new" => {
             let url = a.text.as_deref().and_then(address);
+            // A link from a chat opens beside that chat's tabs.
+            if let (Some(chat), Some(url)) = (a.chat.as_deref(), &url) {
+                let id = with(app, |i| i.book.open_for(chat, url));
+                save(app);
+                select(app, id, true).await?;
+                return Ok(Value::Null);
+            }
             open_tab(app, url, !a.back).await?;
         }
         // One of the Promptly apps: the tab that has it, or a new one.
@@ -640,9 +680,35 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                 let of = |t: &&Tab| a.group.is_some() && t.group == a.group;
                 i.book.tabs.iter().filter(of).map(|t| t.id).collect()
             });
+            if let Some(g) = a.group {
+                with(app, |i| i.book.keep(g));
+            }
             for id in ids {
                 close_tab(app, id).await?;
             }
+        }
+        // The chat beside a tab: `chat` empty takes it away.
+        "chat" => {
+            let id = which.ok_or(NONE)?;
+            edit(&mut |b| b.set_chat(id, a.chat.clone().filter(|c| !c.is_empty())));
+        }
+        "tie" => {
+            let group = a.group.ok_or("There is no such group.")?;
+            let to = a.project.clone().zip(a.chat.clone());
+            edit(&mut |b| b.tie(group, to.clone(), a.text.clone()));
+        }
+        "project" => {
+            let (Some(project), Some(chat)) = (&a.project, &a.chat) else {
+                return Err("There is no such project.".into());
+            };
+            let name = a.text.as_deref().unwrap_or("");
+            if let Some(id) = with(app, |i| i.book.open_project(project, chat, name)) {
+                select(app, id, true).await?;
+            }
+        }
+        "agent" => {
+            let chat = a.chat.as_deref().ok_or("Which chat?")?;
+            return agent::run(app, chat, &a.call).await;
         }
         "split" => {
             let id = which.ok_or(NONE)?;
@@ -708,6 +774,9 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             tell(app);
         }
         "panel" => passwords::toggle(app, a.text.as_deref()),
+        // When the vault locks itself: asked, or chosen when `text` says so.
+        "vault-lock" => return passwords::lock_choice(app, a.text.as_deref(), a.on).await,
+        "vault-lock-now" => return passwords::lock_now(app).await,
         "bookmarks" => return passwords::bookmarks(app).await,
         "bookmark" => return passwords::bookmark(app).await,
         "mark" => return passwords::edit_marks(app, &a.mark).await,
@@ -806,6 +875,7 @@ async fn start(app: &AppHandle) -> Result<(), String> {
         tell(&app);
         loop {
             tokio::time::sleep(Duration::from_secs(30)).await;
+            agent::tidy(&app);
             save_memory(&app).await;
         }
     });
@@ -922,7 +992,10 @@ fn drop_view(app: &AppHandle, id: u32) {
         let _ = v.hide();
         let _ = v.close();
     }
-    with(app, |i| i.visible.remove(&id));
+    with(app, |i| {
+        i.visible.remove(&id);
+        i.at_work.remove(&id);
+    });
 }
 
 async fn make(app: &AppHandle, id: u32) -> Result<(), String> {
@@ -983,6 +1056,7 @@ async fn save_memory(app: &AppHandle) {
             .tabs
             .iter()
             .filter(|t| t.life != Life::Resting && !i.visible.contains(&t.id))
+            .filter(|t| !i.at_work.contains_key(&t.id))
             .filter(|t| !t.pinned && !t.sound && !t.calling && !t.loading && !busy)
             .map(|t| (t.id, t.life, at.saturating_sub(t.seen)))
             .collect()

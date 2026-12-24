@@ -1,6 +1,8 @@
-import { AtSign, Copy, FileText, MousePointerClick, Pencil, SquareTerminal } from "lucide-react";
-import { useState } from "react";
+import { AtSign, BellRing, Copy, FileText, Globe, MousePointerClick, Pencil, SquareTerminal } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { IconButton } from "@/components/ui";
+import { pageNames } from "@/features/browser/chat/page";
+import { APP_NOTE, isBrowserChat, PAGE_BLOCK } from "@/lib/browserChat";
 import { EditResendDialog } from "@/features/fork";
 import { useProvider, useRunningTurn, useThread, useTurn } from "@/stores";
 import type { InputPart, Item } from "@/protocol";
@@ -14,6 +16,7 @@ type Kind = Extract<Item["kind"], { type: "user_message" }>;
 export function userMessageText(parts: readonly InputPart[]): string {
   let out = "";
   for (const p of parts) {
+    if (p.type === "text" && (p.text.startsWith(PAGE_BLOCK) || p.text.startsWith(APP_NOTE))) continue;
     const piece = p.type === "text" ? p.text : p.type === "mention" ? `@${p.path}` : "";
     if (!piece) continue;
     // The text around a mention carries its own spaces; none is added where one is there.
@@ -39,6 +42,11 @@ function nextBlock(text: string, from: number): number {
 export function messagePieces(parts: readonly InputPart[]): { picked: boolean; text: string; mention?: string }[] {
   const out: { picked: boolean; text: string; mention?: string }[] = [];
   for (const p of parts) {
+    // What the app put in whole: a page's words may hold anything, also the other marks.
+    if (p.type === "text" && (p.text.startsWith(PAGE_BLOCK) || p.text.startsWith(APP_NOTE))) {
+      out.push({ picked: true, text: p.text });
+      continue;
+    }
     // A mention stays where it was typed, in the middle of the sentence.
     if (p.type === "mention") out.push({ picked: false, text: `@${p.path}`, mention: p.path });
     if (p.type !== "text") continue;
@@ -59,6 +67,8 @@ export function messagePieces(parts: readonly InputPart[]): { picked: boolean; t
 
 function PickedBlock({ text }: { text: string }) {
   if (text.startsWith(TERMINAL)) return <TerminalBlock text={text} />;
+  if (text.startsWith(PAGE_BLOCK)) return <AppBlock icon={<Globe />} title="With the page" name={pageNames(text)} text={text} />;
+  if (text.startsWith(APP_NOTE)) return <AppBlock icon={<BellRing />} title="From the browser" name={text.slice(text.indexOf("\n") + 1).split("\n")[0] ?? ""} text={text} />;
   const selector = /^Selector: (.*)$/m.exec(text)?.[1] ?? "element";
   return (
     <details className="mt-1.5 rounded-md border border-accent-border bg-accent-soft text-xs">
@@ -68,6 +78,20 @@ function PickedBlock({ text }: { text: string }) {
         <span className="min-w-0 truncate font-mono text-2xs text-fg-subtle">{selector}</span>
       </summary>
       <pre className="whitespace-pre-wrap break-words border-t border-accent-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{text}</pre>
+    </details>
+  );
+}
+
+/** What the app itself sent along: folded to one line. */
+function AppBlock({ icon, title, name, text }: { icon: ReactNode; title: string; name: string; text: string }) {
+  return (
+    <details className="mt-1.5 rounded-md border border-accent-border bg-accent-soft text-xs">
+      <summary className="flex cursor-pointer items-center gap-1.5 px-2 py-1 text-fg-muted focus-ring [&_svg]:size-3.5 [&_svg]:shrink-0">
+        {icon}
+        <span className="shrink-0">{title}</span>
+        <span className="min-w-0 truncate text-2xs text-fg-subtle">{name}</span>
+      </summary>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-accent-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{text}</pre>
     </details>
   );
 }
@@ -105,6 +129,15 @@ export function UserMessage({ item }: { item: Item }) {
   const written = pieces.filter((p) => !p.picked);
   const images = k.parts.filter((p): p is Extract<InputPart, { type: "image" }> => p.type === "image");
   const files = k.parts.filter((p): p is Extract<InputPart, { type: "file" }> => p.type === "file");
+  // Not the person's: what the app told the agent by itself.
+  if (pieces.length > 0 && pieces.every((p) => p.text.startsWith(APP_NOTE)))
+    return (
+      <div className="max-w-full">
+        {pieces.map((p, i) => (
+          <PickedBlock key={i} text={p.text} />
+        ))}
+      </div>
+    );
   return (
     <div className="group/row relative flex justify-end pl-10">
       <div className="min-w-0 max-w-[85%] rounded-xl bg-accent-soft px-3.5 py-2.5 text-base text-fg">
@@ -149,7 +182,7 @@ export function UserMessage({ item }: { item: Item }) {
       </div>
       <RowActions className="right-auto left-0">
         <IconButton size="xs" label="Copy message" icon={<Copy />} onClick={() => void copyText(userMessageText(k.parts), "Message copied")} />
-        {turn && !busy ? <IconButton size="xs" label="Edit and resend" icon={<Pencil />} onClick={() => setEditing(true)} /> : null}
+        {turn && !busy && !isBrowserChat(thread) ? <IconButton size="xs" label="Edit and resend" icon={<Pencil />} onClick={() => setEditing(true)} /> : null}
       </RowActions>
       {turn && editing ? (
         <EditResendDialog

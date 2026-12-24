@@ -5,7 +5,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { b64u, fromB64u, utf8 } from "../bytes";
 import { signingInput } from "../format";
 import { ed25519Public, ed25519Sign } from "../primitives";
-import { analyzePage, tokens } from "./classify";
+import { analyzePage, detailForm, tokens } from "./classify";
 import { capture, decideOffer, looksFailed, requestVerdict } from "./capture";
 import { fillField, fillFields, fillSplit } from "./fill";
 import { advance, afterFill, codeStep, flowFor, mayFillOnLoad, nextFor } from "./flow";
@@ -31,6 +31,19 @@ describe("classifier basics", () => {
     expect(best?.kind).toBe("signin");
     expect(best?.fields.map((f) => f.role)).toEqual(["username", "password"]);
     expect(best?.submit?.textContent).toBe("Log in");
+  });
+
+  it("a contact form is left alone, unless the person said their details go in it", () => {
+    set(`<form><label>Your name <input name="name"></label><label>Email <input name="email"></label><label>City <input name="city"></label><label>Message <textarea name="m"></textarea></label><button>Send message</button></form>`);
+    expect(analyzePage(document, DOM).best).toBeNull();
+    expect(detailForm(document, DOM)?.fields.map((f) => f.role)).toEqual(["full-name", "email", "city"]);
+  });
+
+  it("their details never go in a password box, or in a lone email box", () => {
+    set(`<form><input name="email" type="email"><input type="password" name="pw"><button>Join</button></form>`);
+    expect(detailForm(document, DOM)).toBeNull();
+    set(`<form><label>Name <input name="name"></label><input name="email" type="email"><input type="password" name="pw"><button>Join</button></form>`);
+    expect(detailForm(document, DOM)?.fields.map((f) => f.role)).toEqual(["full-name", "email"]);
   });
 
   it("CSS classes can't make a field something it isn't", () => {

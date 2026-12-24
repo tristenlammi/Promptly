@@ -240,13 +240,26 @@ pub struct SessionConfig {
     /// gives this session on top of the agent's own: today the tools for the preview. The
     /// file holds a secret of this thread's alone, so it is named, never read here.
     pub mcp_config: Option<PathBuf>,
-    /// A conversation and nothing else, with this file of instructions: one of the person's
-    /// own chat messages, answered in an empty folder (`pp-feed`). An adapter whose program
+    /// A conversation and nothing else, with a file of instructions: one of the person's own
+    /// chat messages, answered in an empty folder (`pp-feed`), or the chat beside the pages of
+    /// the desktop app's browser. An adapter whose program
     /// can be started without its tools, its settings and its record of the conversation
     /// does that and hands it the file; the others ignore this. Whoever starts such a
     /// session stops it at the first thing that is not talk. With an `mcp_config` too, the
     /// tools of the server [`GIVEN_TOOLS`] in it are the only ones there are, and need no yes.
-    pub talk_only: Option<PathBuf>,
+    pub talk_only: Option<TalkOnly>,
+}
+
+/// How a [`SessionConfig::talk_only`] session goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TalkOnly {
+    /// The file with what the agent goes by, in place of its own instructions.
+    pub instructions: PathBuf,
+    /// The conversation goes on later: the program keeps it, and `resume` picks it up. Not
+    /// kept, there is no trace of it afterwards.
+    pub kept: bool,
+    /// The program may search the web with its own tool.
+    pub search: bool,
 }
 
 /// What the server of tools is called that a [`SessionConfig::talk_only`] session is given.

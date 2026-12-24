@@ -42,6 +42,10 @@ pub struct Tab {
     #[serde(skip_deserializing)]
     pub sound: bool,
     pub muted: bool,
+    /// The chat beside it, while it is in no group: a group's tabs share one.
+    pub chat: Option<String>,
+    /// An agent opened it, and may close it again.
+    pub by_agent: bool,
     /// How far down its page was, for when it has to be loaded again.
     pub scroll: f64,
     #[serde(skip)]
@@ -61,6 +65,20 @@ pub struct Group {
     /// One of the app's tile colours, 1 to 6.
     pub colour: u8,
     pub open: bool,
+    /// The chat beside its tabs.
+    pub chat: Option<String>,
+    /// The project it is tied to. Its chat is that project's own then.
+    pub project: Option<String>,
+}
+
+/// The tabs of a project whose group was closed: they come back with the project.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Kept {
+    pub project: String,
+    pub name: String,
+    pub colour: u8,
+    /// Address and title.
+    pub tabs: Vec<(String, String)>,
 }
 
 /// Pages side by side, from left to right, and each one's share of the width.
@@ -88,6 +106,7 @@ pub struct Closed {
     /// The whole group: closing its last tab does away with it.
     group: Option<Group>,
     pinned: bool,
+    chat: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -98,6 +117,7 @@ pub struct Book {
     pub splits: Vec<Split>,
     pub active: Option<u32>,
     pub closed: Vec<Closed>,
+    pub kept: Vec<Kept>,
     pub next: u32,
 }
 
@@ -210,6 +230,20 @@ impl Book {
                 .copied()
         });
         self.unsplit(id);
+        // The last tab of a project's group: the group goes, and the project remembers it.
+        let group = self.tabs[at].group;
+        if self.tabs.iter().filter(|t| t.group == group).count() == 1 {
+            // Unless the whole group was kept just now.
+            let mine = |g: &&Group| Some(g.id) == group && g.project.is_some();
+            let project = (self.groups.iter())
+                .find(mine)
+                .map(|g| (g.id, g.project.clone()));
+            if let Some((g, project)) = project {
+                if !(self.kept.iter()).any(|k| Some(&k.project) == project.as_ref()) {
+                    self.keep(g);
+                }
+            }
+        }
         let gone = self.tabs.remove(at);
         if !gone.url.is_empty() {
             self.closed.push(Closed {
@@ -222,6 +256,7 @@ impl Book {
                     .find(|g| Some(g.id) == gone.group)
                     .cloned(),
                 pinned: gone.pinned,
+                chat: gone.chat,
             });
             if self.closed.len() > CLOSED_KEPT {
                 self.closed.remove(0);
@@ -255,9 +290,14 @@ impl Book {
         } else {
             was.at.clamp(pins, self.tabs.len())
         };
-        let group = was.group.map(|g| {
+        let group = was.group.map(|mut g| {
             let id = g.id;
             if !self.groups.iter().any(|x| x.id == id) {
+                let tied = |x: &Group| g.project.is_some() && x.project == g.project;
+                if self.groups.iter().any(tied) {
+                    (g.project, g.chat) = (None, None);
+                }
+                self.kept.retain(|k| Some(&k.project) != g.project.as_ref());
                 self.groups.push(g);
             }
             id
@@ -270,6 +310,7 @@ impl Book {
                 url: was.url,
                 title: was.title,
                 pinned: was.pinned,
+                chat: was.chat,
                 group,
                 ..Default::default()
             },
@@ -296,7 +337,14 @@ impl Book {
         if self.tabs[at].pinned == on || (on && self.tabs[at].url.is_empty()) {
             return;
         }
+        // Out of its group; one that was alone there keeps their chat.
+        let group = self.tabs[at].group;
+        let alone = group.is_some() && self.tabs.iter().filter(|t| t.group == group).count() == 1;
+        let chat = (self.groups.iter())
+            .find(|g| alone && Some(g.id) == group && g.project.is_none())
+            .and_then(|g| g.chat.clone());
         let mut t = self.tabs.remove(at);
+        t.chat = t.chat.or(chat);
         t.pinned = on;
         t.home = on.then(|| t.url.clone());
         t.group = None;
@@ -333,6 +381,8 @@ impl Book {
             Some(g) => g,
             None => {
                 let g = self.new_id();
+                // It takes the chat of the tab it is made from along.
+                let chat = self.chat_of(id);
                 let used: Vec<u8> = self.groups.iter().map(|g| g.colour).collect();
                 let colour = (1..=6).find(|c| !used.contains(c)).unwrap_or(1);
                 self.groups.push(Group {
@@ -340,6 +390,8 @@ impl Book {
                     name: String::new(),
                     colour,
                     open: true,
+                    chat,
+                    project: None,
                 });
                 g
             }
@@ -366,6 +418,14 @@ impl Book {
 
     /// Takes a group apart; its tabs stay.
     pub fn ungroup(&mut self, group: u32) {
+        // Its chat stays with one of them. A project's stays with the project.
+        let chat = (self.groups.iter())
+            .find(|g| g.id == group && g.project.is_none())
+            .and_then(|g| g.chat.clone());
+        let heir = self.front_of_group(group);
+        if let Some(t) = heir.and_then(|id| self.get_mut(id)) {
+            t.chat = chat;
+        }
         for t in &mut self.tabs {
             if t.group == Some(group) {
                 t.group = None;
@@ -379,6 +439,13 @@ impl Book {
         let have: Vec<u32> = self.groups.iter().map(|g| g.id).collect();
         for t in &mut self.tabs {
             t.group = t.group.filter(|g| have.contains(g) && !t.pinned);
+            // A tab that comes into a group without a chat brings its own; otherwise that one
+            // is still in the list of earlier chats.
+            if let Some(chat) = t.group.and(t.chat.take_if(|_| t.group.is_some())) {
+                if let Some(g) = self.groups.iter_mut().find(|g| Some(g.id) == t.group) {
+                    g.chat.get_or_insert(chat);
+                }
+            }
         }
         self.groups
             .retain(|g| self.tabs.iter().any(|t| t.group == Some(g.id)));
@@ -414,6 +481,208 @@ impl Book {
             }
         }
         self.splits.retain(|s| s.tabs.len() > 1);
+    }
+
+    /// The chat a tab belongs to: its group's, its own, or that of a page beside it.
+    pub fn chat_of(&self, id: u32) -> Option<String> {
+        let t = self.get(id)?;
+        if let Some(g) = t.group {
+            return self.groups.iter().find(|x| x.id == g)?.chat.clone();
+        }
+        t.chat.clone().or_else(|| {
+            let split = self.split_of(id)?;
+            (split.tabs.iter()).find_map(|t| self.get(*t).and_then(|t| t.chat.clone()))
+        })
+    }
+
+    /// Gives a tab's place a chat, or takes the one it has away.
+    pub fn set_chat(&mut self, id: u32, chat: Option<String>) {
+        let Some(group) = self.get(id).map(|t| t.group) else {
+            return;
+        };
+        if let Some(g) = self.groups.iter_mut().find(|g| Some(g.id) == group) {
+            if g.project.is_none() {
+                g.chat = chat;
+            }
+            return;
+        }
+        let beside = self.split_of(id).map_or(vec![id], |s| s.tabs.clone());
+        for t in &mut self.tabs {
+            if t.id == id {
+                t.chat = chat.clone();
+            } else if beside.contains(&t.id) {
+                t.chat = None;
+            }
+        }
+    }
+
+    /// Every tab of a chat, in the order of the list.
+    pub fn of_chat(&self, chat: &str) -> Vec<u32> {
+        (self.tabs.iter().map(|t| t.id))
+            .filter(|id| self.chat_of(*id).as_deref() == Some(chat))
+            .collect()
+    }
+
+    /// Every chat that has tabs.
+    #[cfg(test)]
+    pub fn chats(&self) -> Vec<String> {
+        let mut all: Vec<String> = (self.tabs.iter())
+            .filter_map(|t| self.chat_of(t.id))
+            .collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+
+    /// The tab of a chat that is in front, or that was last.
+    pub fn front_of(&self, chat: &str) -> Option<u32> {
+        self.latest(&self.of_chat(chat))
+    }
+
+    fn front_of_group(&self, group: u32) -> Option<u32> {
+        let of = self.tabs.iter().filter(|t| t.group == Some(group));
+        self.latest(&of.map(|t| t.id).collect::<Vec<_>>())
+    }
+
+    fn latest(&self, ids: &[u32]) -> Option<u32> {
+        self.active
+            .filter(|a| ids.contains(a))
+            .or_else(|| (ids.iter().rev().copied()).max_by_key(|id| self.get(*id).map(|t| t.seen)))
+    }
+
+    /// A new tab an agent opens in its chat's place. A lone tab becomes a group with it, so
+    /// that what belongs together lies together. It is not brought to the front.
+    pub fn open_for(&mut self, chat: &str, url: &Url) -> u32 {
+        let have = self.of_chat(chat);
+        let group = have
+            .iter()
+            .find_map(|id| self.get(*id).and_then(|t| t.group))
+            .or_else(|| {
+                let lone = have
+                    .iter()
+                    .copied()
+                    .find(|id| self.get(*id).is_some_and(|t| !t.pinned))?;
+                self.group(lone, None)
+            });
+        let was = self.active;
+        let id = self.open(None, false);
+        self.active = was;
+        if let Some(t) = self.get_mut(id) {
+            t.url = url.to_string();
+            t.title = url.host_str().unwrap_or("New tab").to_owned();
+            t.by_agent = true;
+            t.chat = Some(chat.to_owned());
+        }
+        match (group, have.is_empty()) {
+            (Some(g), _) => {
+                self.group(id, Some(g));
+            }
+            // Beside a pinned tab, which is in no group: the new ones are.
+            (None, false) => {
+                self.group(id, None);
+            }
+            (None, true) => {}
+        }
+        id
+    }
+
+    /// Shows some tabs of one place side by side, from left to right.
+    pub fn line_up(&mut self, ids: &[u32]) -> bool {
+        let group = |id: u32| self.get(id).map(|t| t.group);
+        let mut had = std::collections::HashSet::new();
+        let fine = (2..=MOST_IN_A_SPLIT).contains(&ids.len())
+            && ids.iter().all(|id| had.insert(*id))
+            && ids.iter().all(|id| self.at(*id).is_some())
+            && ids.windows(2).all(|w| group(w[0]) == group(w[1]));
+        if !fine {
+            return false;
+        }
+        for id in ids {
+            self.unsplit(*id);
+        }
+        self.gather(ids, ids[0]);
+        self.splits.push(Split::even(ids.to_vec()));
+        true
+    }
+
+    /// Ties a group to a project, whose own chat is beside it from now on; or unties it.
+    pub fn tie(&mut self, group: u32, to: Option<(String, String)>, name: Option<String>) {
+        if let Some((project, _)) = &to {
+            // One place for each project.
+            for g in &mut self.groups {
+                if g.project.as_ref() == Some(project) && g.id != group {
+                    (g.project, g.chat) = (None, None);
+                }
+            }
+            self.kept.retain(|k| k.project != *project);
+        }
+        if let Some(g) = self.groups.iter_mut().find(|g| g.id == group) {
+            (g.project, g.chat) = to.unzip();
+            if g.name.is_empty() {
+                g.name = name.unwrap_or_default();
+            }
+        }
+    }
+
+    /// Before a group that is tied to a project is closed: its tabs are kept for the project.
+    pub fn keep(&mut self, group: u32) {
+        let Some(g) = self.groups.iter().find(|g| g.id == group) else {
+            return;
+        };
+        let Some(project) = g.project.clone() else {
+            return;
+        };
+        let tabs = (self.tabs.iter())
+            .filter(|t| t.group == Some(group) && !t.url.is_empty())
+            .map(|t| (t.url.clone(), t.title.clone()))
+            .collect();
+        let kept = Kept {
+            name: g.name.clone(),
+            colour: g.colour,
+            project: project.clone(),
+            tabs,
+        };
+        self.kept.retain(|k| k.project != project);
+        if !kept.tabs.is_empty() {
+            self.kept.push(kept);
+        }
+    }
+
+    /// Brings a project's tabs to the front: its group, or the ones that were kept. Without
+    /// either, a new group with one empty tab. Says which tab is in front.
+    pub fn open_project(&mut self, project: &str, chat: &str, name: &str) -> Option<u32> {
+        let open = (self.groups.iter()).find(|g| g.project.as_deref() == Some(project));
+        if let Some(id) = open.map(|g| g.id) {
+            let front = self.front_of_group(id)?;
+            self.select(front);
+            return Some(front);
+        }
+        let kept = self.kept.iter().position(|k| k.project == project);
+        let kept = kept.map(|p| self.kept.remove(p));
+        let tabs = match &kept {
+            Some(k) => k.tabs.clone(),
+            None => vec![Default::default()],
+        };
+        let mut group = None;
+        let mut first = None;
+        for (url, title) in tabs {
+            let id = self.open(None, false);
+            if let Some(t) = self.get_mut(id) {
+                if !url.is_empty() {
+                    (t.url, t.title) = (url, title);
+                }
+            }
+            group = self.group(id, group);
+            first = first.or(Some(id));
+        }
+        let g = self.groups.iter_mut().find(|g| Some(g.id) == group)?;
+        (g.project, g.chat) = (Some(project.to_owned()), Some(chat.to_owned()));
+        g.name = name.to_owned();
+        if let Some(k) = kept {
+            (g.name, g.colour) = (k.name, k.colour);
+        }
+        self.select(first?);
+        first
     }
 
     /// May this tab be shown beside the one in front? Not when they are of different groups.
@@ -716,6 +985,123 @@ mod tests {
             b.close(id);
         }
         assert_eq!((b.active, b.shown()), (None, vec![]));
+    }
+
+    fn chat(b: &Book, id: u32) -> Option<String> {
+        b.chat_of(id)
+    }
+
+    #[test]
+    fn a_chat_belongs_to_a_tab_and_then_to_its_group() {
+        let mut b = book(4);
+        b.set_chat(1, Some("a".into()));
+        assert_eq!((chat(&b, 1), chat(&b, 2)), (Some("a".into()), None));
+        // Beside each other they share it, and apart again it is the first one's.
+        assert!(b.split(2, 1));
+        assert_eq!(chat(&b, 2), Some("a".into()));
+        b.take_apart(2);
+        assert_eq!(chat(&b, 2), None);
+        let g = b.group(1, None);
+        b.group(3, g);
+        assert_eq!(b.of_chat("a"), [1, 3]);
+        // One that comes with a chat of its own takes the group's.
+        b.set_chat(4, Some("b".into()));
+        b.group(4, g);
+        assert_eq!(b.chats(), ["a"]);
+        b.active = Some(3);
+        b.ungroup(g.unwrap());
+        assert_eq!((b.of_chat("a"), b.groups.len()), (vec![3], 0));
+        // Alone in its group and pinned, it keeps it.
+        b.group(3, None);
+        b.pin(3, true);
+        assert_eq!(b.of_chat("a"), [3]);
+        // And it is there again after the tab was closed.
+        b.close(3);
+        let back = b.reopen().unwrap();
+        assert_eq!(b.of_chat("a"), [back]);
+    }
+
+    #[test]
+    fn what_an_agent_opens_lies_with_its_tab_and_behind_the_page_in_front() {
+        let mut b = book(3);
+        b.set_chat(2, Some("a".into()));
+        let new = b.open_for("a", &url("https://x.example/p"));
+        assert_eq!((b.active, order(&b)), (Some(1), vec![1, 2, new, 3]));
+        assert_eq!(b.of_chat("a"), [2, new]);
+        assert!(b.get(new).unwrap().by_agent && !b.get(2).unwrap().by_agent);
+        assert_eq!(b.groups.len(), 1);
+        let more = b.open_for("a", &url("https://y.example/"));
+        assert_eq!(b.of_chat("a"), [2, new, more]);
+        assert!(b.line_up(&[more, 2]));
+        assert_eq!(b.split_of(2).unwrap().tabs, [more, 2]);
+        assert!(!b.line_up(&[more, 3]) && !b.line_up(&[2, 2]) && !b.line_up(&[2]));
+        assert_eq!(b.active, Some(1));
+
+        // A pinned tab is in no group; what is opened from it makes one, with the same chat.
+        let mut b = book(2);
+        b.pin(1, true);
+        b.set_chat(1, Some("p".into()));
+        let one = b.open_for("p", &url("https://x.example/"));
+        let two = b.open_for("p", &url("https://y.example/"));
+        assert_eq!(b.of_chat("p"), [1, one, two]);
+        assert_eq!(b.get(one).unwrap().group, b.get(two).unwrap().group);
+        assert!(b.get(one).unwrap().group.is_some() && b.get(1).unwrap().pinned);
+        // And when all its tabs are gone, it is a tab of its own.
+        let lone = b.open_for("gone", &url("https://z.example/"));
+        assert_eq!(
+            (b.of_chat("gone"), b.get(lone).unwrap().group),
+            (vec![lone], None)
+        );
+    }
+
+    #[test]
+    fn a_project_keeps_the_tabs_of_its_group() {
+        let mut b = book(4);
+        let g = b.group(1, None).unwrap();
+        b.group(2, Some(g));
+        b.set_chat(1, Some("a".into()));
+        b.tie(
+            g,
+            Some(("site".into(), "main".into())),
+            Some("Website".into()),
+        );
+        assert_eq!(
+            (chat(&b, 2), b.groups[0].name.as_str()),
+            (Some("main".into()), "Website")
+        );
+        // Its chat is the project's: none other can be put there.
+        b.set_chat(2, Some("x".into()));
+        assert_eq!(chat(&b, 2), Some("main".into()));
+        b.keep(g);
+        b.close(1);
+        b.close(2);
+        assert_eq!((b.groups.len(), b.kept.len()), (0, 1));
+        assert!(b.open_project("site", "main", "x").is_some());
+        assert_eq!(b.of_chat("main").len(), 2);
+        assert_eq!((b.groups[0].name.as_str(), b.kept.len()), ("Website", 0));
+        let front = b.active.unwrap();
+        assert_eq!(chat(&b, front), Some("main".into()));
+        // Open already: only brought to the front.
+        b.active = Some(3);
+        let n = b.tabs.len();
+        assert_eq!(b.open_project("site", "main", "x"), Some(front));
+        assert_eq!((b.tabs.len(), b.active), (n, Some(front)));
+        // Tied to another group it leaves this one, and a new project gets an empty tab.
+        let other = b.group(3, None).unwrap();
+        b.tie(other, Some(("site".into(), "main".into())), None);
+        assert_eq!(chat(&b, front), None);
+        let new = b.open_project("new", "n", "New one").unwrap();
+        assert_eq!(
+            (b.get(new).unwrap().url.as_str(), chat(&b, new)),
+            ("", Some("n".into()))
+        );
+        // All of it is still there when it is read from disk.
+        let text = serde_json::to_string(&b).unwrap();
+        let read = serde_json::from_str::<Book>(&text).unwrap().mend();
+        assert_eq!(
+            (read.chats(), read.groups.len()),
+            (b.chats(), b.groups.len())
+        );
     }
 
     #[test]

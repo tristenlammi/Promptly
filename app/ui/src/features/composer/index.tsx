@@ -1,8 +1,9 @@
 import { ArrowUp, CornerDownRight, FlaskConical, ListEnd, Paperclip, Square, Target } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Badge, Callout, IconButton, toast, Tooltip } from "@/components/ui";
 import { href } from "@/app/router";
 import { isAway } from "@/lib/away";
+import { isBrowserChat } from "@/lib/browserChat";
 import { cn } from "@/lib/cn";
 import { useRegisterCommands } from "@/lib/commands";
 import { call } from "@/lib/engine";
@@ -29,7 +30,7 @@ import { addMention, clearDraft, getDraft, setDraft, setDraftText, useComposerSt
 import { MessageInput } from "./MessageInput";
 import { relativeInside } from "@/lib/paths";
 import { buildParts, mentionToken } from "./parts";
-import { AccessPicker, EffortPicker, ModelPicker, ModePicker } from "./Pickers";
+import { AccessPicker, EffortPicker, ModelPicker, ModePicker, type ModelChoice } from "./Pickers";
 import { QueueChips } from "./QueueChips";
 import { StatusLine } from "./StatusLine";
 import { currentModel, providerProblem, updateThread } from "./threadSettings";
@@ -41,8 +42,18 @@ import type { SlashCommand } from "@/protocol";
  * pictures, send / queue / stop, the pickers for model, thinking, mode and access, and a
  * status line. One draft per thread, kept across switches and reloads.
  */
-export function Composer({ threadId, side = false }: { threadId: string; side?: boolean }) {
-  return <ComposerView key={threadId} threadId={threadId} side={side} />;
+export function Composer({ threadId, side = false, beside }: { threadId: string; side?: boolean; beside?: Beside }) {
+  return <ComposerView key={threadId} threadId={threadId} side={side} beside={beside} />;
+}
+
+/** The message box of the chat beside the browser's pages (`side` too). */
+export interface Beside {
+  placeholder: string;
+  /** Asked right before a message goes: text for the agent that goes with it. */
+  before: () => Promise<string | null>;
+  /** What goes with the message, over the box. */
+  row?: ReactNode;
+  models?: ModelChoice;
 }
 
 const NO_COMMANDS: SlashCommand[] = [];
@@ -53,9 +64,11 @@ const NOT_IN_A_SIDE_CHAT = ["side"];
  * of the thread's shortcuts or palette commands, and leaves out mode and access (a side chat
  * answers; anything that would change something asks first).
  */
-function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
+function ComposerView({ threadId, side, beside }: { threadId: string; side: boolean; beside?: Beside }) {
   const providers = useProviders();
+  const before = beside?.before;
   const thread = useThread(threadId);
+  const browsing = isBrowserChat(thread);
   const team = useTeam(thread);
   const provider = useProvider(thread?.provider_id);
   const providersReady = useProvidersStore((s) => s.status === "ready");
@@ -126,6 +139,9 @@ function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
     setSendError(null);
     setNotice(null);
     try {
+      // After the words of the person, which name the chat.
+      const page = await before?.();
+      if (page) parts.push({ type: "text", text: page });
       // "@helper task" with nothing attached goes straight to that helper.
       const direct = !steer && parts.length === 1 && parts[0]!.type === "text" ? handover(d.text, team) : null;
       if (direct) {
@@ -148,7 +164,7 @@ function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
         });
       setSendError(errorMessage(e));
     }
-  }, [threadId, refusal, providerName, team]);
+  }, [threadId, refusal, providerName, team, before]);
 
   const stop = useCallback(async () => {
     try {
@@ -292,7 +308,9 @@ function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
 
   const placeholder = running
     ? "Add a message; it is sent when this turn ends"
-    : side
+    : beside
+      ? beside.placeholder
+      : side
       ? "Ask about this thread…"
       : `Ask ${provider?.name ?? "the agent"}… @ for files, / for skills and commands`;
   // What Enter does while a turn runs, and what the second button does instead.
@@ -341,6 +359,11 @@ function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
         }}
         onDrop={onDrop}
       >
+        {beside?.row ? (
+          <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5" aria-label="Sent along" role="list">
+            {beside.row}
+          </div>
+        ) : null}
         <ContextRow threadId={threadId} onRemoved={focus} />
         <MessageInput
           threadId={threadId}
@@ -349,7 +372,7 @@ function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
           enterSends={enterSends}
           running={running}
           providerName={provider?.name ?? "Agent"}
-          slashCommands={slashCommands}
+          slashCommands={browsing ? NO_COMMANDS : slashCommands}
           helpers={team}
           onSlashOpen={refreshCommands}
           hideAppCommands={side ? NOT_IN_A_SIDE_CHAT : undefined}
@@ -370,7 +393,7 @@ function ComposerView({ threadId, side }: { threadId: string; side: boolean }) {
             {thread ? (
               <>
                 {thread.provider_id === "fake" ? <DemoMark /> : null}
-                <ModelPicker thread={thread} provider={provider} />
+                <ModelPicker thread={thread} provider={provider} choice={beside?.models} keep={!!beside} />
                 <EffortPicker thread={thread} provider={provider} />
                 {side ? null : <ModePicker thread={thread} provider={provider} />}
                 {side ? null : <AccessPicker thread={thread} provider={provider} />}

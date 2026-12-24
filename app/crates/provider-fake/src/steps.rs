@@ -83,7 +83,12 @@ impl Runner {
             self.tool_step(true).await?;
         }
         if self.d.given_tool {
-            self.given_tool_step().await?;
+            let query = self.d.query.clone().unwrap_or_else(|| "streaming".into());
+            self.given_tool_step(None, json!({ "query": query }))
+                .await?;
+        }
+        for (name, input) in std::mem::take(&mut self.d.uses) {
+            self.given_tool_step(Some(name), input).await?;
         }
         if self.d.todos {
             self.todos_step().await?;
@@ -386,14 +391,12 @@ impl Runner {
         Ok(())
     }
 
-    async fn given_tool_step(&mut self) -> Step {
+    async fn given_tool_step(&mut self, name: Option<String>, input: serde_json::Value) -> Step {
         let Some(file) = self.inner.given.clone() else {
             self.notes.push("I was given no tools.".into());
             return Ok(());
         };
-        let query = self.d.query.clone().unwrap_or_else(|| "streaming".into());
-        let input = json!({ "query": query });
-        match crate::given::call(&file, &input, |server, tool| {
+        match crate::given::call(&file, name.as_deref(), &input, |server, tool| {
             self.begin(
                 ItemKind::Tool {
                     name: tool.into(),

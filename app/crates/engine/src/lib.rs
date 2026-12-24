@@ -47,6 +47,7 @@ mod team;
 mod timeline;
 mod util;
 mod variants;
+mod web_chat;
 mod workspaces;
 mod worktree_tidy;
 
@@ -224,7 +225,8 @@ pub async fn start_tuned(config: EngineConfig, tuning: Tuning) -> anyhow::Result
         config.ui_dir.clone(),
         agent_preview::routes(engine.clone())
             .merge(team::routes(engine.clone()))
-            .merge(map::routes(engine.clone())),
+            .merge(map::routes(engine.clone()))
+            .merge(web_chat::routes(engine.clone())),
     );
     engine.set_port(port);
     awake::watch(&engine);

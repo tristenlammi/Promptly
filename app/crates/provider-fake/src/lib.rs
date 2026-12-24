@@ -22,6 +22,7 @@
 //! | `tool` | A `Tool` item with streamed output. |
 //! | `mcp` | A `Tool` item from the MCP server `fake-docs`. |
 //! | `given-tool` | **Really calls** the first tool of the first server in `SessionConfig::mcp_config` (over HTTP on this computer, with the `"quoted"` word as `query`), and says what came back. |
+//! | `[[use:NAME {"json": "input"}]]` | The same for the tool with that name, with that input. Several are used one after the other, and the turn does nothing else. |
 //! | `todos` | A `Todos` list that updates step by step (`ItemUpdated`), then completes. |
 //! | `subagent` | A `SubAgent` item whose children (a search, a read, a message) carry its id as `parent_id`. |
 //! | `ask` | A question with two options (`QuestionAsked`); the turn waits for `answer`, and the answer is echoed in the reply. |

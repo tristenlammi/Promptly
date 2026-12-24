@@ -186,6 +186,52 @@ async fn in_extension(app: &AppHandle, script: &str) -> Result<serde_json::Value
     Ok(v.pointer("/result/value").cloned().unwrap_or_default())
 }
 
+/// Asks the extension's worker something, as one of its own pages does.
+async fn ask_worker(app: &AppHandle, m: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let said = in_extension(app, &format!("chrome.runtime.sendMessage({m})")).await?;
+    if said["ok"] == serde_json::json!(true) {
+        return Ok(said["r"].clone());
+    }
+    let why = said["error"].as_str().unwrap_or("That did not work.");
+    Err(crate::checks::clamp_text(why, 300))
+}
+
+/// When the vault locks itself. `when`: minutes, `browser` (not while the app runs) or `never`.
+pub async fn lock_choice(
+    app: &AppHandle,
+    when: Option<&str>,
+    on_sleep: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let had = ask_worker(app, &serde_json::json!({ "t": "lockChoice" })).await?;
+    let when = match when {
+        None if on_sleep.is_none() => return Ok(had),
+        None => had["when"].clone(),
+        Some(w @ ("browser" | "never")) => w.into(),
+        Some(n) => n.parse::<u32>().map_err(|_| "That is not a time.")?.into(),
+    };
+    let on_sleep = on_sleep.map_or_else(|| had["onSleep"].clone(), Into::into);
+    ask_worker(
+        app,
+        &serde_json::json!({ "t": "setLockChoice", "when": when, "onSleep": on_sleep }),
+    )
+    .await
+}
+
+pub async fn lock_now(app: &AppHandle) -> Result<serde_json::Value, String> {
+    ask_worker(app, &serde_json::json!({ "t": "lock" })).await
+}
+
+/// The person's saved names and addresses, by title only, for the form on a page; or, with
+/// `item`, fills that one in there. What it holds goes from the extension into the page.
+pub async fn details(
+    app: &AppHandle,
+    url: &str,
+    item: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let m = serde_json::json!({ "t": "appDetails", "url": url, "itemId": item });
+    ask_worker(app, &m).await
+}
+
 /// The bookmarks bar, as the browser's profile has it (the extension keeps it as the vault's).
 pub async fn bookmarks(app: &AppHandle) -> Result<serde_json::Value, String> {
     in_extension(

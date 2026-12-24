@@ -30,6 +30,11 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: your passwords are built in. The key in the address bar shows how many logins you have for the site and opens them; it fills, saves new ones, gives 2FA codes and makes passwords. Set-up is one button, as the app already knows your server. The key at the bottom opens the whole vault in the page's place, and closes it again.
 - Desktop app, Browser: Windows Hello. After you unlock once, turn it on and your face, finger or PIN opens the vault from then on. It also confirms passkeys, which are asked for in a sheet over the page. Your master password still works.
 - Desktop app, Browser: the vault locks when the computer locks, sleeps or the app quits, and not on a timer unless you set one.
+- Desktop app, Browser: a chat beside the page (the sparkle button or Ctrl+Shift+E). It reads the page you're on, opens others, clicks, fills in forms and puts pages side by side to compare. It asks before it sends, changes or deletes anything, and leaves signing in and paying to you. It runs on your own Claude subscription through Claude Code and starts with Claude's middle model; pick another and make that the standard one. Each tab or group has its own chat, and earlier ones are in a list.
+- Desktop app, Browser: the chat can have your name and address filled in from Passwords. You choose which, they go straight into the page, and the chat is not told what they are. It cannot see your vault, Rooms, Porch or Talk.
+- Desktop app: tie a group of tabs to a project. The chat beside them is then that project's own chat, the group carries its icon, and the project can open more tabs there. In Projects, a button lists its tabs and opens them again after the group was closed.
+- Desktop app, Browser: choose when the vault locks in the menu (three dots, Lock the vault), up to never. Never also keeps it open after a restart.
+- Desktop app, Browser: move the window by any empty part of the tab list, not only by the top bar.
 - Desktop app, Browser: Bookmarks has its own place in the vault, and bookmarks are kept the same in every browser you use Promptly Passwords in.
 
 ## [0.62.0] - 2026-12-23

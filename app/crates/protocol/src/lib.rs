@@ -23,6 +23,7 @@ pub mod api {
     pub mod agents;
     pub mod app;
     pub mod brief;
+    pub mod browser;
     pub mod checkpoints;
     pub mod files;
     pub mod git;
@@ -65,6 +66,7 @@ pub fn all_methods() -> Vec<MethodInfo> {
     all.extend(api::memory::methods());
     all.extend(api::map::methods());
     all.extend(api::brief::methods());
+    all.extend(api::browser::methods());
     all.extend(api::issues::methods());
     all.extend(api::jobs::methods());
     all.extend(api::running::methods());
@@ -75,6 +77,7 @@ pub fn all_methods() -> Vec<MethodInfo> {
 pub fn all_events() -> Vec<EventInfo> {
     let mut all = Vec::new();
     all.extend(api::app::events());
+    all.extend(api::browser::events());
     all.extend(api::settings::events());
     all.extend(api::providers::events());
     all.extend(api::projects::events());
