@@ -146,6 +146,8 @@ ADMIN_ROUTES: dict[str, str] = {
     "PUT /api/passwords/admin/breach-watch": "config",
     "GET /api/passwords/admin/policy": "config",
     "PATCH /api/passwords/admin/policy": "config",
+    "GET /api/passwords/admin/join-locks": "account",  # who, and since when; nothing of the vault
+    "POST /api/passwords/admin/join-locks/{user_id}/lift": "account",  # a password reset that tells the person
     "PUT /api/items/store/admin": "config",
     "GET /api/admin/porch": "config",
     "PATCH /api/admin/porch": "config",
