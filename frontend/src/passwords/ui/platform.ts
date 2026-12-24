@@ -8,6 +8,8 @@ import { IdbStore, type LocalStore } from "../core/store";
 
 export type Platform = {
   kind: "web" | "chromium" | "firefox" | "windows";
+  /** The password manager of the desktop app's own browser: its bookmarks are the browser's. */
+  browser?: boolean;
   baseUrl: string;
   api: VaultApi;
   store: LocalStore;

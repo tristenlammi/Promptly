@@ -3765,7 +3765,9 @@ dependencies = [
  "webview2-com",
  "windows",
  "windows-core",
+ "windows-future",
  "winreg 0.56.0",
+ "zeroize",
 ]
 
 [[package]]

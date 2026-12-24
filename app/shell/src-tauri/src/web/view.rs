@@ -20,10 +20,7 @@ const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
 
 /// What every web view of the browser has in common. They must agree on it: they share one
 /// profile, and so one browser process.
-pub fn profile(
-    app: &AppHandle,
-    builder: WebviewBuilder<tauri::Wry>,
-) -> WebviewBuilder<tauri::Wry> {
+pub fn profile(app: &AppHandle, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuilder<tauri::Wry> {
     builder
         .data_directory(dir(app).join("profile"))
         .browser_extensions_enabled(true)
@@ -137,6 +134,10 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
     )?;
     let _ = view.hide();
     watch(app, &view, id, own);
+    // A new web view sets its whole profile to the computer's look.
+    if let Some(dark) = with(app, |i| i.dark) {
+        look(&view, dark);
+    }
     Ok(())
 }
 
@@ -291,6 +292,48 @@ pub async fn cdp(
         .ok()?
         .ok()??;
     serde_json::from_str(&raw).ok()
+}
+
+/// Pages that have a light and a dark look use the app's.
+pub fn theme(app: &AppHandle) {
+    let Some(dark) = with(app, |i| i.dark) else {
+        return;
+    };
+    // One of each profile: the browser's, and Promptly's, which its own apps are open in.
+    let ours = with(app, |i| {
+        let mut apps = i.book.tabs.iter().filter(|t| t.life != Life::Resting);
+        apps.find(|t| Url::parse(&t.url).is_ok_and(|u| is_promptly(app, &u)))
+            .map(|t| label(t.id))
+    });
+    for name in std::iter::once(super::PANEL.to_owned()).chain(ours) {
+        if let Some(v) = app.get_webview(&name) {
+            look(&v, dark);
+        }
+    }
+}
+
+fn look(v: &Webview, dark: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows_core::Interface;
+    let _ = v.with_webview(move |v| {
+        // SAFETY: as in `watch`.
+        let set = unsafe {
+            v.controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_13>())
+                .and_then(|c| c.Profile())
+                .and_then(|p| {
+                    p.SetPreferredColorScheme(if dark {
+                        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
+                    } else {
+                        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
+                    })
+                })
+        };
+        if let Err(e) = set {
+            tracing::warn!("pages do not follow the app's look: {e}");
+        }
+    });
 }
 
 /// Has the page do nothing until it is looked at again (WebView2 wakes it when it is shown).
@@ -448,12 +491,10 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                     &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                         let Some(args) = args else { return Ok(()) };
                         let pin = with(&at, |i| {
-                            i.book
-                                .get(id)
-                                .and_then(|t| match &t.home {
-                                    Some(home) if t.pinned => Some((home.clone(), t.url.clone())),
-                                    _ => own.then(|| (t.url.clone(), t.url.clone())),
-                                })
+                            i.book.get(id).and_then(|t| match &t.home {
+                                Some(home) if t.pinned => Some((home.clone(), t.url.clone())),
+                                _ => own.then(|| (t.url.clone(), t.url.clone())),
+                            })
                         });
                         let Some((home, now)) = pin else {
                             return Ok(());
@@ -561,7 +602,10 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                         args.VirtualKey(&mut vk)?;
                         if let Some(what) = shortcut(vk) {
                             args.SetHandled(true)?;
-                            key(&at, &what);
+                            match what.strip_prefix("vault:") {
+                                Some(command) => super::bridge::command(&at, id, command),
+                                None => key(&at, &what),
+                            }
                         }
                         Ok(())
                     })),
@@ -592,6 +636,10 @@ fn shortcut(vk: u32) -> Option<String> {
         (0x4C, false) => "address",
         (0x44, false) => "bookmark",
         (0x4A, false) => "downloads",
+        // The Passwords extension's own, which a web view does not listen for.
+        (0x4C, true) => "vault:fill-last",
+        (0x59, true) => "vault:open-menu",
+        (0x47, true) => "vault:generate",
         (0x09, false) => "next",
         (0x09, true) => "previous",
         (0x31..=0x39, false) => return Some(format!("tab-{}", vk - 0x30)),

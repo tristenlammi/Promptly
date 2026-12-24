@@ -7,9 +7,11 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { deliberateGate } from "../../../frontend/src/passwords/core/autofill/deliberate";
+import { HelloOffer, helloState, helloUnlock } from "./helloui";
 import { nativeHello, nativeHelloStatus, toB64u } from "./native";
 import { BrowseTab } from "./popup-sync";
 import { APP_BUILD, ext, type Candidate, type FillOutcome, pageHost, type StateOut } from "./rpc";
+import { toApp } from "./toapp";
 
 declare const __TEST_BUILD__: boolean;
 declare const __ENGINE__: string;
@@ -102,8 +104,10 @@ function Popup() {
     reload();
   }, [reload]);
   if (!state) return <p className="p-3 text-sm">Loading…</p>;
+  openedLocked = state.unlocked ? false : (openedLocked ?? true);
   // Typing a master password is deliberate enough, and these screens fill nothing.
   if (!state.connected || !state.hasKit || !state.unlocked) carefulness = carefulness === "unknown" ? "open" : carefulness;
+  if (APP_BUILD && (!state.connected || !state.hasKit)) return <AppSetup connected={state.connected} />;
   if (!state.connected || !state.hasKit) return <SetupView connected={state.connected} />;
   if (!state.unlocked) return <UnlockView onDone={reload} preview={state.preview} />;
   return <Open state={state} onLock={reload} />;
@@ -145,10 +149,41 @@ function SetupView({ connected }: { connected: boolean }) {
   );
 }
 
+/** The desktop app gives the panel the height these short screens need. */
+function useOwnHeight(key: unknown) {
+  useEffect(() => {
+    if (!APP_BUILD) return;
+    const root = document.getElementById("root")!;
+    const say = () => void toApp({ t: "app:size", h: root.firstElementChild?.scrollHeight ?? 300 }).catch(() => undefined);
+    const watch = new ResizeObserver(say);
+    if (root.firstElementChild) watch.observe(root.firstElementChild);
+    return () => {
+      watch.disconnect();
+      void toApp({ t: "app:size" }).catch(() => undefined);
+    };
+  }, [key]);
+}
+
+/** In the app there's nothing to install or allow: the vault's own screen does the rest. */
+function AppSetup({ connected }: { connected: boolean }) {
+  useOwnHeight(connected);
+  return (
+    <div className="flex flex-col gap-3 p-4 text-sm">
+      <div className="flex items-center gap-2">
+        <Mark />
+        <h1 className="text-base font-semibold">{connected ? "One step left" : "Your passwords, in this browser"}</h1>
+      </div>
+      <p className="text-[var(--text-muted)]">{connected ? "Open your vault here with its Secret Key and master password, or approve this browser from another device." : "Fills your logins, 2FA codes and passkeys, and saves new ones to your vault."}</p>
+      <button className="btn-primary" onClick={() => void openPage()}>{connected ? "Finish setting up" : "Set up"}</button>
+    </div>
+  );
+}
+
 function UnlockView({ onDone, preview }: { onDone: () => void; preview: boolean }) {
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useOwnHeight("unlock");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -162,7 +197,7 @@ function UnlockView({ onDone, preview }: { onDone: () => void; preview: boolean 
     }
   };
   return (
-    <form onSubmit={submit} className="flex w-[360px] flex-col gap-3 p-4 text-sm">
+    <form onSubmit={submit} className={`flex ${APP_BUILD ? "" : "w-[360px] "}flex-col gap-3 p-4 text-sm`}>
       <div className="flex items-center gap-2">
         <Mark />
         <p className="text-base font-semibold">Unlock your vault</p>
@@ -177,13 +212,33 @@ function UnlockView({ onDone, preview }: { onDone: () => void; preview: boolean 
   );
 }
 
+/** They pressed the key button and it was locked: that's asking to be let in. Not when a page's own
+ *  menu opened this, and not when it was locked while it was open. */
+const cameToUnlock = () => openedLocked === true && !new URLSearchParams(location.search).has("page") && document.visibilityState === "visible";
+let openedLocked: boolean | null = null;
+
 /** Only shows if the Windows app is there and Hello has been turned on for this browser. */
 function HelloLine({ onDone, onError }: { onDone: () => void; onError: (e: string) => void }) {
   const [on, setOn] = useState(false);
+  const inApp = async () => {
+    onError("");
+    try {
+      if (await helloUnlock()) onDone();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Windows Hello didn't work");
+    }
+  };
   useEffect(() => {
-    nativeHelloStatus().then((s) => setOn(s.available && s.enabled));
+    if (!APP_BUILD) return void nativeHelloStatus().then((s) => setOn(s.available && s.enabled));
+    helloState().then((s) => {
+      setOn(s.on);
+      if (s.on && cameToUnlock()) void inApp();
+    }).catch(() => undefined);
+    // Once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!on) return null;
+  if (APP_BUILD) return <button type="button" className="btn" onClick={() => void inApp()}>Unlock with Windows Hello</button>;
   return (
     <button
       type="button"
@@ -399,7 +454,7 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
   const rowProps = { onReprompt: (pass: () => void) => setReprompt({ pass }), setMessage };
   const searching = !!q && tab !== "bookmarks";
   return (
-    <div className="flex h-[580px] w-[360px] flex-col text-sm">
+    <div className={`flex flex-col text-sm ${APP_BUILD ? "h-screen w-full" : "h-[580px] w-[360px]"}`}>
       <header className="flex items-center gap-1 border-b border-[var(--border)] px-3 py-2">
         <Mark />
         <span className="ml-1 min-w-0 flex-1 truncate font-semibold">Passwords</span>
@@ -453,6 +508,7 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
             onCancel={() => setReprompt(null)}
           />
         )}
+        {APP_BUILD && !adding && tab === "vault" && <HelloOffer />}
         {adding && <AddLogin tab={tabInfo} onDone={() => setAdding(false)} />}
 
         {tab === "vault" && !adding && (
@@ -1212,6 +1268,8 @@ function AddLogin({ tab, onDone }: { tab: chrome.tabs.Tab | null; onDone: () => 
   );
 }
 
+// The app gives it a frame of its own size.
+if (APP_BUILD) document.body.classList.remove("w-[360px]");
 createRoot(document.getElementById("root")!).render(
   <Fragment>
     <Popup />

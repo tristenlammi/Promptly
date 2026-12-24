@@ -158,7 +158,13 @@ export interface PpDownload {
 export interface PpWebState {
   showing: boolean;
   /** Passwords is open: what it has for this site, or the whole vault. */
-  panel: "site" | "vault" | null;
+  panel: "site" | "vault" | "passkey" | null;
+  /** How high the question about a passkey is. */
+  panel_height: number | null;
+  /** The vault is open. */
+  unlocked: boolean;
+  /** How many logins there are for the page in front, `PK` for a passkey, `!` for a new device. */
+  badge: string | null;
   tabs: PpWebTab[];
   groups: PpWebGroup[];
   /** Pages side by side, from left to right, and each one's share of the width. */

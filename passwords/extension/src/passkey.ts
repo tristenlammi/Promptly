@@ -1,6 +1,7 @@
 // The window that asks: which passkey, or make one. Its own window, so a page can't
 // cover it or trick a click on it. The real origin comes from the background.
-import { ext } from "./rpc";
+import { APP_BUILD, ext } from "./rpc";
+import { toApp } from "./toapp";
 
 const root = document.getElementById("root")!;
 const id = new URLSearchParams(location.search).get("id") ?? "";
@@ -31,6 +32,23 @@ function button(text: string, onClick: () => void, primary: boolean | "quiet" = 
   }, WAKE_MS);
   b.addEventListener("click", (e) => e.isTrusted && onClick());
   return b;
+}
+
+/** Someone who'd rather type than use Windows Hello, for this one request. */
+let typeInstead = false;
+
+/** Asks Windows if it's them. True if so; otherwise says why not where the answer would go. */
+async function hello(err: HTMLElement): Promise<boolean> {
+  err.textContent = "";
+  try {
+    const r = await call({ t: "pkHello" });
+    if (r.gone) window.close();
+    else if (!r.yes) err.textContent = "Windows didn't confirm it's you. Try again, or type it instead.";
+    return r.yes === true;
+  } catch (x) {
+    err.textContent = x instanceof Error ? x.message : "Windows Hello didn't work";
+    return false;
+  }
 }
 
 /** Said once, at the top of the next screen. */
@@ -195,10 +213,21 @@ async function render() {
     root.append(n);
   }
   if (!p.unlocked) {
-    root.append(el("p", "Unlock your vault first."), unlockForm(), others());
+    root.append(el("p", "Unlock your vault first."));
+    const form = unlockForm();
+    if (p.hello) {
+      const err = el("p", "", "err");
+      root.append(button("Unlock with Windows Hello", () => void hello(err).then((yes) => (yes ? render() : undefined)), true), err);
+    }
+    root.append(form, others());
+    fit();
     return;
   }
-  const mode = p.pin === "none" ? "none" : p.pin === "choose" ? "choose" : "enter";
+  const byHello = !!p.hello && !typeInstead && p.pin !== "none";
+  const mode = p.pin === "none" || byHello ? "none" : p.pin === "choose" ? "choose" : "enter";
+  const helloErr = el("p", "", "err");
+  /** Windows first where it can ask, and then the same answer as after a PIN. */
+  const proveThen = (go: () => void) => (byHello ? void hello(helloErr).then((yes) => (yes ? go() : undefined)) : go());
   const triesLeft = Number(p.triesLeft ?? 5);
   if (p.op === "get") {
     const candidates = p.candidates as { itemId: string; credentialId: string; title: string; userName: string; again?: boolean }[];
@@ -236,7 +265,7 @@ async function render() {
       root.append(el("p", `As ${candidates[0].title}: ${candidates[0].userName}`, "who"));
     }
     const form = pinForm(mode, triesLeft, (pin) => {
-      if (chosen) void answer({ action: "use", credentialId: chosen, ...(other.checked ? { otherWay: true } : {}), ...pin });
+      if (chosen) proveThen(() => void answer({ action: "use", credentialId: chosen, ...(other.checked ? { otherWay: true } : {}), ...pin }));
     });
     root.append(form, again);
     if (candidates.length) root.append(button("Sign in", () => form.requestSubmit(), true));
@@ -249,7 +278,7 @@ async function render() {
     } else {
       // Enter saves it the first way offered.
       let attach = !!p.existing;
-      const form = pinForm(mode, triesLeft, (pin) => void answer({ action: "create", ...(attach ? { attach: true } : {}), ...pin }));
+      const form = pinForm(mode, triesLeft, (pin) => proveThen(() => void answer({ action: "create", ...(attach ? { attach: true } : {}), ...pin })));
       root.append(form);
       if (p.existing) {
         root.append(
@@ -275,14 +304,29 @@ async function render() {
       );
     }
   }
+  if (byHello) {
+    root.append(helloErr);
+    root.append(button(p.pin === "choose" ? "Use a passkey PIN instead" : "Type my passkey PIN instead", () => {
+      typeInstead = true;
+      void render();
+    }, "quiet"));
+  }
   root.append(others());
-  // The window fits what it's asking: choosing a PIN takes more room than typing one.
+  fit();
+  (pinInput as HTMLInputElement | null)?.focus();
+}
+
+// In the app the sheet grows and shrinks by itself, as when an answer turns out wrong.
+if (APP_BUILD) new ResizeObserver(() => fit()).observe(document.getElementById("root")!);
+
+/** The window fits what it's asking: choosing a PIN takes more room than typing one. */
+function fit() {
+  if (APP_BUILD) return void toApp({ t: "app:size", h: document.getElementById("root")!.scrollHeight + 38 }).catch(() => undefined);
   try {
     window.resizeTo(window.outerWidth, Math.min(640, document.documentElement.scrollHeight + (window.outerHeight - window.innerHeight)));
   } catch {
     /* a window that can't be resized just scrolls */
   }
-  (pinInput as HTMLInputElement | null)?.focus();
 }
 
 void render();

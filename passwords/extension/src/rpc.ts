@@ -9,12 +9,12 @@ export const ext: typeof chrome = (globalThis as unknown as { browser?: typeof c
 /** The build inside the desktop app's browser. Tests run the source without a build. */
 export const APP_BUILD: boolean = typeof __APP_BUILD__ !== "undefined" && __APP_BUILD__;
 
-// In the desktop app a tab the extension opens itself would be a bare window. Opened by a page of
-// ours, it becomes one of the app's tabs.
-if (APP_BUILD && typeof window !== "undefined" && location.protocol === "chrome-extension:") {
-  ext.tabs.create = (async (p: chrome.tabs.CreateProperties) => void window.open(p.url)) as unknown as typeof ext.tabs.create;
+// In the desktop app a tab the extension opens itself would be a bare window. Asked of the app
+// (toapp.ts), it's one of the app's tabs, or the vault's screen where the app shows the vault.
+if (APP_BUILD && typeof location !== "undefined" && location.protocol === "chrome-extension:") {
+  ext.tabs.create = (async (p: chrome.tabs.CreateProperties) => void (await ext.runtime.sendMessage({ t: "app:open", url: p.url }))) as unknown as typeof ext.tabs.create;
   // The panel is hidden, not ended: closed for real, its web view would be gone. The app sees the title.
-  if (location.pathname === "/popup.html") window.close = () => void (document.title = "promptly:close");
+  if (["/popup.html", "/passkey.html"].includes(location.pathname)) window.close = () => void (document.title = "promptly:close");
 }
 
 /** `menuKinds`: the kind of the form the open menu's box is in, so the menu offers what fits that box and not everything on the page. */
@@ -63,6 +63,11 @@ export type PageRequest =
   | { t: "unlockWithSecret"; secret: string }
   | { t: "setMailCodes"; on: boolean }
   | { t: "setPin"; pin: string | null }
+  /** The desktop app: opening the vault with Windows Hello. `offer`: worth asking about, now that it's open. */
+  | { t: "helloState" }
+  | { t: "helloSet"; on: boolean }
+  | { t: "helloLater" }
+  | { t: "helloUnlock" }
   | { t: "pinUnlock"; pin: string }
   | { t: "scanTabQr"; windowId?: number }
   | { t: "addTotp"; itemId: string | null; uri: string; title: string; url: string; replace?: boolean }

@@ -10,7 +10,9 @@
 //! Windows only: the extension needs WebView2.
 
 mod address;
+mod bridge;
 mod passwords;
+mod session;
 mod stack;
 mod tabs;
 mod view;
@@ -76,8 +78,17 @@ struct Pane {
 struct Inner {
     started: bool,
     showing: bool,
-    /// The extension's page that is open: `site` or `vault`.
+    /// The extension's page that is open: `site`, `vault` or `passkey`.
     panel: Option<String>,
+    /// How high the page of a passkey is, and which question it asks.
+    panel_height: Option<f64>,
+    asking: Option<String>,
+    /// The app is dark. Pages that can be either follow it.
+    dark: Option<bool>,
+    /// The vault is open, as the extension last said.
+    unlocked: bool,
+    /// What the key button says for a page, by its address.
+    badges: HashMap<String, String>,
     book: Book,
     lay: Vec<Pane>,
     /// Where the app's page takes clicks. `None`: everywhere (a menu is open, a tab is dragged).
@@ -109,6 +120,10 @@ pub struct Web {
 struct State<'a> {
     showing: bool,
     panel: &'a Option<String>,
+    panel_height: Option<f64>,
+    unlocked: bool,
+    /// What the key button says for the page in front: how many logins there are for it.
+    badge: Option<&'a String>,
     tabs: Vec<Shown<'a>>,
     groups: &'a [Group],
     splits: &'a [Split],
@@ -148,6 +163,13 @@ pub fn state(app: &AppHandle) -> Value {
         serde_json::to_value(State {
             showing: i.showing,
             panel: &i.panel,
+            panel_height: i.panel_height,
+            unlocked: i.unlocked,
+            badge: i
+                .book
+                .active
+                .and_then(|a| i.book.get(a))
+                .and_then(|t| i.badges.get(&t.url)),
             tabs: i
                 .book
                 .tabs
@@ -244,6 +266,17 @@ fn tell(app: &AppHandle) {
 pub fn resized(app: &AppHandle) {
     tell(app);
     arrange(app);
+}
+
+/// The window went elsewhere on the screen. The framework tells only its first web view; the
+/// others would go on opening their lists, and at times drawing, where the window was.
+pub fn moved(app: &AppHandle) {
+    for v in app.webviews().into_values() {
+        let _ = v.with_webview(|v| {
+            // SAFETY: on the web view's own thread.
+            let _ = unsafe { v.controller().NotifyParentWindowPositionChanged() };
+        });
+    }
 }
 
 fn key(app: &AppHandle, what: &str) {
@@ -411,6 +444,11 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             start(app).await?;
         }
         "hide" => hide(app),
+        "theme" => {
+            with(app, |i| i.dark = a.on);
+            view::theme(app);
+            return Ok(Value::Null);
+        }
         "lay" => {
             with(app, |i| (i.lay, i.own) = (a.panes, a.own));
             arrange(app);
@@ -459,7 +497,10 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                 let split = shown.len() > 1;
                 let had = had.clone().find(|id| shown.contains(id) || !split);
                 let here = i.book.active.and_then(|a| i.book.get(a));
-                (had, here.filter(|t| split || t.url.is_empty()).map(|t| t.id))
+                (
+                    had,
+                    here.filter(|t| split || t.url.is_empty()).map(|t| t.id),
+                )
             });
             match (had.filter(|_| !a.back), here.filter(|_| !a.back)) {
                 (Some(id), _) => select(app, id, true).await?,
@@ -584,10 +625,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                     if let Some(name) = &a.text {
                         g.name = crate::checks::clamp_text(name.trim(), 40);
                     }
-                    g.colour = a
-                        .colour
-                        .filter(|c| (1..=6).contains(c))
-                        .unwrap_or(g.colour);
+                    g.colour = a.colour.filter(|c| (1..=6).contains(c)).unwrap_or(g.colour);
                     g.open = a.on.unwrap_or(g.open);
                 }
             });
@@ -637,7 +675,12 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             )
             .await;
             return Ok(shot
-                .and_then(|s| Some(json!(format!("data:image/jpeg;base64,{}", s["data"].as_str()?))))
+                .and_then(|s| {
+                    Some(json!(format!(
+                        "data:image/jpeg;base64,{}",
+                        s["data"].as_str()?
+                    )))
+                })
                 .unwrap_or_default());
         }
         "icons" => return Ok(with(app, |i| json!(i.icons))),
@@ -729,6 +772,7 @@ async fn start(app: &AppHandle) -> Result<(), String> {
     })
     .await
     .map_err(|e| e.to_string())??;
+    view::theme(app);
     let ext = passwords::load_extension(app).await;
     tracing::info!(loaded = ext.is_ok(), "the Passwords extension");
     if let Err(e) = &ext {
@@ -751,6 +795,9 @@ async fn start(app: &AppHandle) -> Result<(), String> {
     drop(one);
     arrange(app);
     tell(app);
+    if let Err(e) = bridge::start(app).await {
+        tracing::warn!("the Passwords extension cannot reach the app: {e}");
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for id in pinned {
@@ -805,8 +852,7 @@ async fn load_in(app: &AppHandle, id: u32, url: Url) -> Result<u32, String> {
     // The Promptly apps and the rest of the web are in profiles of their own, and a web view
     // cannot change its profile.
     let was = with(app, |i| Url::parse(&i.book.get(id)?.url).ok());
-    let moves =
-        was.is_some_and(|w| view::is_promptly(app, &w) != view::is_promptly(app, &url));
+    let moves = was.is_some_and(|w| view::is_promptly(app, &w) != view::is_promptly(app, &url));
     let view = app.get_webview(&label(id)).filter(|_| !moves);
     if moves {
         drop_view(app, id);

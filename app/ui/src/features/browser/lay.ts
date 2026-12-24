@@ -36,7 +36,7 @@ export function useLay(state: PpWebState, area: React.RefObject<HTMLElement | nu
     // Where they would be is kept still while a tab is in hand: that is what it is aimed at.
     if (!drag || settling) [stage.area, stage.panes] = [at, all];
     const vault = state.panel === "vault";
-    const pop = state.panel === "site" ? rectOf(document.querySelector("[data-passwords]")) : null;
+    const pop = state.panel === "site" || state.panel === "passkey" ? rectOf(document.querySelector("[data-passwords]")) : null;
     const pages = vault ? [{ id: 0, area: at }] : all.filter((p) => tabs.find((t) => t.id === p.id)?.url);
     const dpr = window.devicePixelRatio;
     const pane = (p: { id: number; area: Area }): PpPane => {
@@ -46,7 +46,8 @@ export function useLay(state: PpWebState, area: React.RefObject<HTMLElement | nu
     const whole: Area = [0, 0, window.innerWidth, window.innerHeight];
     const over = drag || sizes !== null || document.querySelector(OVER) !== null;
     let kept: Area[] | null = null;
-    if (pop) kept = [...without(whole, [pop]), ...outside(pop, 12)];
+    // The corners a little rounder than they are cut: between the two would be nothing at all.
+    if (pop) kept = [...without(whole, [pop]), ...outside(pop, 14)];
     else if (!over)
       kept = [
         ...without(whole, pages.map((p) => p.area)),

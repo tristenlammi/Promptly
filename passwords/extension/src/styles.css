@@ -11,6 +11,9 @@
   --accent: #D97757;
   --accent-text: #A84B2A;
   --accent-hover: #C2613E;
+  --accent-strong: var(--accent);
+  --accent-strong-hover: var(--accent-hover);
+  --danger-fill: #B42318;
   --surface-1: #F2F0EC;
   --surface-2: #EBE8E3;
   --danger: #B42318;

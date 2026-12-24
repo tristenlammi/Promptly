@@ -14,9 +14,20 @@ mod browser;
 mod checks;
 mod commands;
 mod data_dir;
+// Windows Hello and what it keeps, shared with Promptly Passwords for Windows. One source: this
+// is what stands between a stranger at the keyboard and the vault.
+#[cfg(windows)]
+#[rustfmt::skip]
+#[path = "../../../../passwords/desktop/native/src/dpapi.rs"]
+mod dpapi;
 mod engine;
 #[cfg(test)]
 mod frontend;
+#[cfg(windows)]
+#[rustfmt::skip]
+#[path = "../../../../passwords/desktop/native/src/hello.rs"]
+#[allow(dead_code)]
+mod hello;
 mod init_script;
 mod lifecycle;
 mod limiter;
@@ -34,6 +45,18 @@ mod window_state;
 use tauri::{Manager, RunEvent};
 
 use crate::state::Shell;
+
+/// For the tests in `hello`, which come with it.
+#[cfg(test)]
+fn random_token() -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    format!(
+        "{}-{}",
+        std::process::id(),
+        LAST.fetch_add(1, Ordering::Relaxed)
+    )
+}
 
 fn main() {
     // Started by an agent as the go-between to the app's tools: no window, no engine.

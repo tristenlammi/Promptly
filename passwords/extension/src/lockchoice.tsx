@@ -1,7 +1,7 @@
 // How long this browser stays unlocked. Used by the toolbar panel and the vault page's Settings.
 import { useEffect, useState } from "react";
 
-import { ext, type LockChoice, type LockWhen } from "./rpc";
+import { APP_BUILD, ext, type LockChoice, type LockWhen } from "./rpc";
 
 const MINUTES: [number, string][] = [
   [1, "After 1 minute"],
@@ -44,7 +44,7 @@ export function LockSetting() {
   return (
     <div data-testid="lock-choice" className="flex flex-col gap-2 text-sm text-[var(--text)]">
       <label className="flex flex-col gap-1">
-        <span>Lock this browser's vault</span>
+        <span>{APP_BUILD ? "Lock the vault" : "Lock this browser's vault"}</span>
         <select
           className="input"
           value={String(choice.when)}
@@ -59,7 +59,7 @@ export function LockSetting() {
           {MINUTES.map(([m, label]) => (
             <option key={m} value={String(m)}>{label}</option>
           ))}
-          <option value="browser">When the browser closes</option>
+          <option value="browser">{APP_BUILD ? "Not while Promptly is running" : "When the browser closes"}</option>
           <option value="never">Never</option>
         </select>
       </label>
@@ -86,7 +86,7 @@ export function LockSetting() {
       ) : (
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={choice.onSleep} onChange={(e) => void save(choice.when, e.target.checked)} />
-          Also lock when the computer sleeps
+          {APP_BUILD ? "Lock with the computer, and when it sleeps" : "Also lock when the computer sleeps"}
         </label>
       )}
       {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}

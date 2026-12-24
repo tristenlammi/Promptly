@@ -13,7 +13,9 @@ import { Button, Callout, errorText, inputClass, Label, Spinner } from "../../..
 import type { Platform } from "../../../frontend/src/passwords/ui/platform";
 import { JoinDevice } from "../../../frontend/src/passwords/ui/Unlock";
 import { VaultApp } from "../../../frontend/src/passwords/ui/VaultApp";
+import { HelloOffer } from "./helloui";
 import { nativeHello } from "./native";
+import { toApp } from "./toapp";
 import { BrowserSyncSettings } from "./syncsettings";
 import { APP_BUILD, ext, type StateOut } from "./rpc";
 
@@ -35,6 +37,7 @@ let lockingHere = false;
 function deviceName(): string {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Vivaldi/.test(ua) ? "Vivaldi" : /OPR\//.test(ua) ? "Opera" : "Chrome";
+  if (APP_BUILD) return "Promptly browser on Windows";
   const os = /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
   return `${browser} extension${os ? ` on ${os}` : ""}`;
 }
@@ -56,6 +59,18 @@ function Connect({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
+  // In the desktop app it's the Promptly that's already open beside this.
+  const [known, setKnown] = useState<string | null | undefined>(APP_BUILD ? undefined : null);
+  useEffect(() => {
+    if (!APP_BUILD) return;
+    toApp<{ server: string | null }>({ t: "app:server" }).then(
+      (r) => {
+        if (r.server) setServer(r.server);
+        setKnown(r.server);
+      },
+      () => setKnown(null),
+    );
+  }, []);
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,23 +78,28 @@ function Connect({ onDone }: { onDone: () => void }) {
     const origin = normaliseServer(server);
     if (!origin) return setError("That doesn't look like a server address. It needs https, except on your own machine.");
     // Must happen inside the click: browsers refuse it otherwise.
-    const granted = await ext.permissions.request({ origins: [`${origin}/*`] });
+    const granted = APP_BUILD || (await ext.permissions.request({ origins: [`${origin}/*`] }));
     if (!granted) return setError("The browser needs permission to talk to that server.");
     try {
       const api = new VaultApi(origin, () => null);
       const started = await api.connectStart(deviceName(), engine, ["vault", "mail_codes"]);
       setCode(started.code);
       setWaiting(true);
-      await ext.tabs.create({ url: `${origin}/passwords/connect?code=${started.code}` });
+      const approve = `${origin}/passwords/connect?code=${started.code}`;
+      const tab = APP_BUILD ? await toApp<number>({ t: "app:open", url: approve }) : void (await ext.tabs.create({ url: approve }));
+      // Back to this screen when it's settled: the approval had the page to itself.
+      const back = () => (APP_BUILD ? toApp({ t: "app:panel", what: "vault", keep: true, ...(tab ? { close: tab } : {}) }).catch(() => undefined) : undefined);
       const until = Date.now() + 9 * 60 * 1000;
       while (Date.now() < until) {
         await new Promise((r) => setTimeout(r, 1500));
         const r = await api.connectPoll(started.id, started.poll_secret);
         if (r.status === "approved" && r.token) {
           await call({ t: "connected", serverUrl: origin, token: r.token, deviceId: r.device_id, userId: r.user_id });
+          await back();
           return onDone();
         }
         if (r.status === "denied") {
+          await back();
           setWaiting(false);
           return setError("That was refused on the server.");
         }
@@ -92,6 +112,20 @@ function Connect({ onDone }: { onDone: () => void }) {
     }
   };
 
+  if (known === undefined) return null;
+  if (known && !waiting) {
+    return (
+      <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
+        <h1 className="text-xl font-semibold">Your passwords, in this browser</h1>
+        <p>Promptly fills your logins, 2FA codes and passkeys here, and saves new ones to your vault. This is only set up once.</p>
+        <form onSubmit={start} className="flex flex-col gap-3">
+          {error && <Callout kind="danger">{error}</Callout>}
+          <Button kind="primary" type="submit">Connect my vault</Button>
+          <p className="text-[var(--text-muted)]">It connects to <span className="font-medium text-[var(--text)]">{new URL(known).host}</span>, and asks you there to approve this browser.</p>
+        </form>
+      </main>
+    );
+  }
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
       <h1 className="text-xl font-semibold">Connect to your Promptly</h1>
@@ -363,6 +397,7 @@ function ExtPin() {
 
 function Root() {
   const [state, setState] = useState<StateOut | null>(null);
+  const [opened, setOpened] = useState(0);
   const [step, setStep] = useState<"load" | "connect" | "noaccount" | "join" | "access" | "vault">("load");
   const [connected, setConnected] = useState<{ server: string; token: string } | null>(null);
 
@@ -433,11 +468,21 @@ function Root() {
       clipboardControls: <ExtClipboard />,
       bookmarkControls: <BookmarkSettings />,
       browserSyncControls: <BrowserSyncSettings />,
+      browser: APP_BUILD,
       // Through the desktop app's host, where it's installed and has registered this
       // extension. Otherwise it reports it's not available, and nothing's offered.
       hello: {
         ...bridge,
+        // Turned off by hand, it isn't offered again after the next unlock.
+        disable: APP_BUILD ? () => call({ t: "helloSet", on: false }).then(() => call<void>({ t: "helloLater" })) : bridge.disable,
         unlock: async () => {
+          // In the app the background asks, and this page takes its keys from there.
+          if (APP_BUILD) {
+            const { ok } = await call<{ ok: boolean }>({ t: "helloUnlock" });
+            if (!ok) return null;
+            const s = await call<{ unlock: string | null }>({ t: "session" });
+            return s.unlock ? fromB64u(s.unlock) : null;
+          }
           const secret = await bridge.unlock();
           if (secret) await call({ t: "unlockWithSecret", secret: b64u(secret) });
           return secret;
@@ -500,7 +545,12 @@ function Root() {
   }
   if (step === "join" && connected) {
     const client = new VaultClient(new VaultApi(connected.server, () => connected.token), store, engine);
-    return <JoinDevice vault={client} deviceName={deviceName()} onReady={async () => { await client.lock(); await reload(); }} />;
+    return <JoinDevice vault={client} deviceName={deviceName()} onReady={async (password) => {
+      await client.lock();
+      // They've just typed it: the background opens with it too, rather than asking again.
+      await call({ t: "unlock", password }).catch(() => undefined);
+      await reload();
+    }} />;
   }
   if (step === "access") {
     return (
@@ -512,7 +562,13 @@ function Root() {
       />
     );
   }
-  return platform ? <VaultApp platform={platform} /> : null;
+  if (!platform) return null;
+  return (
+    <>
+      <VaultApp platform={platform} onOpen={() => setOpened((n) => n + 1)} />
+      {APP_BUILD && opened > 0 && <HelloOffer key={opened} className="fixed bottom-4 right-4 z-40 w-80 shadow-lg" />}
+    </>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(<Root />);

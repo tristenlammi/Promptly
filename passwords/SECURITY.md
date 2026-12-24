@@ -134,6 +134,19 @@ If you lose both the master password and the recovery kit, the vault is gone. No
 - The app's own pages can only call the vault API on the server it's connected to, and the request path is refused if it holds anything but plain printable characters, so a path can't be bent out of the vault API after it's checked. The window only navigates to the app's own pages, on no port.
 - Not fixed, stated plainly: the DPAPI-wrapped files in `%LOCALAPPDATA%\org.promptly.passwords` have the folder's default permissions, so another program running as you, even a low-integrity one, may be able to read and unwrap them without Hello. The SSH approval box takes focus and could take a "y" typed for something else. A request forwarded from another machine looks the same as a local one in that box. Another program running as you could start a pipe with the agent's name first.
 
+## The browser in the desktop app
+
+It runs the same extension, in a build of its own (`node build.mjs chrome --app`), which is never published. The rules under "Extension" hold there too. What's different:
+
+- The extension reaches the app through one hidden page of its own, `bridge.html`. Its web view can go to no other address, and nothing on a website can speak to it: only the extension's background and its own full pages are answered (`mayAsk` in `toapp.ts`), never a frame inside a site.
+- Over it the app is told: whether the vault is open, how many logins a tab's address has, which page wants a passkey, and the unlock secret while Windows Hello is being turned on or has just been used. It isn't told a login, a password or a code.
+- Windows Hello is a gate, not a crypto boundary, exactly as in the Windows app: the unlock secret is wrapped with DPAPI in the app's folder, and another program running as you could ask Windows to unwrap it. The master password is still what the vault's keys come from. Hello is off until you turn it on, and turning it off deletes the file.
+- Hello is asked only while one of the Passwords panels is open in front of you, and starts by itself only when you pressed the key button and the vault was locked. A panel opened from a page's own menu waits for a click.
+- A yes from Hello counts as "it's really you" for one passkey, the one on screen. It's used up by the answer.
+- The passkey sheet is drawn by the app over the page, says which site asks, and opens only for a page you're looking at. A click beside it is a no.
+- It locks with the computer and when the computer sleeps, and when the app quits. It doesn't lock on a timer unless you choose one.
+- The build may read every site's address and picture (`<all_urls>`), which the published one asks for in the browser's own dialog. The app is the browser here, and it already draws every page.
+
 ## Connections to the rest of Promptly
 
 - Mail codes and security emails are read from what the server already has. The vault's sites never go to the server, because the client does the matching.

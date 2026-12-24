@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { cn } from "@/lib/cn";
 import type { PpWebState } from "@/lib/shell";
+import { useResolvedTheme } from "@/app/ThemeController";
 import { useDrag } from "./drag";
 import { Fav } from "./Fav";
 import { useBrowserKeys } from "./keys";
@@ -36,6 +37,8 @@ export function BrowserSide({ state }: { state: PpWebState }) {
   const choosing = useWebStore((s) => s.choosing);
   const tab = state.tabs.find((t) => t.id === state.active) ?? null;
   useBrowserKeys();
+  const dark = useResolvedTheme() === "dark";
+  useEffect(() => void web("theme", { on: dark }), [dark]);
 
   useEffect(() => {
     document.documentElement.dataset.browsing = "";
@@ -91,9 +94,9 @@ export function BrowserSide({ state }: { state: PpWebState }) {
           <Stage state={state} round={10} />
         </div>
       </div>
-      {state.panel === "site" ? (
-        <div className="behind" onPointerDown={() => void web("panel", { text: "site" })}>
-          <div className="passwords" data-passwords onPointerDown={(e) => e.stopPropagation()} />
+      {state.panel === "site" || state.panel === "passkey" ? (
+        <div className={cn("behind", state.panel === "passkey" && "asks")} onPointerDown={() => void web("panel", {})}>
+          <div className="passwords" data-passwords style={state.panel_height || state.panel === "passkey" ? { height: state.panel_height ?? 260 } : undefined} onPointerDown={(e) => e.stopPropagation()} />
         </div>
       ) : null}
       <Folders />

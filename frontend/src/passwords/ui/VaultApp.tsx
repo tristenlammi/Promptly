@@ -70,7 +70,7 @@ function deviceLabel(kind: Platform["kind"]): string {
   return os ? `${browser} on ${os}` : browser;
 }
 
-export function VaultApp({ platform }: { platform: Platform }) {
+export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: () => void }) {
   const vault = useMemo(() => {
     const v = new VaultClient(platform.api, platform.store, platform.kind);
     v.onRekey = platform.rekeyed;
@@ -144,6 +144,11 @@ export function VaultApp({ platform }: { platform: Platform }) {
   useEffect(() => {
     boot();
   }, [boot]);
+  const opened = useRef(onOpen);
+  opened.current = onOpen;
+  useEffect(() => {
+    if (phase === "open") opened.current?.();
+  }, [phase]);
 
   if (connectCode && phase !== "boot" && phase !== "signin") return <ConnectScreen api={platform.api} code={connectCode} />;
 
@@ -230,6 +235,9 @@ const SECTIONS: { id: string; label: string; icon: ReactNode; filter?: Filter }[
 
 /** Used now and then: these sit under More in the sidebar, so the list reads at a glance. */
 const QUIET = new Set(["aliases", "sends", "bookmarks", "browser-sync", "archive", "activity"]);
+
+/** Bookmarks have a place of their own there. */
+const QUIET_IN_BROWSER = new Set([...QUIET].filter((id) => id !== "bookmarks"));
 
 const TOOLS: { id: string; label: string; icon: ReactNode }[] = [
   { id: "codes", label: "2FA codes", icon: <ShieldCheck className="h-4 w-4" /> },
@@ -426,10 +434,11 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
     vault.vaults().then((all) => setVaultRows(all.filter((v) => (v.accepted || v.kind === "personal") && !v.hidden)));
   }, [vault, version]);
 
+  const quiet = platform.browser ? QUIET_IN_BROWSER : QUIET;
   const nav = (
     <nav aria-label="Passwords" className="flex h-full flex-col gap-1 overflow-y-auto p-2 text-sm">
       <div className="flex items-center justify-between px-2 py-1">
-        <a href="/" className="flex items-center gap-2 font-semibold text-[var(--text)]">
+        <a href={platform.kind === "web" ? "/" : "#/all"} className="flex items-center gap-2 font-semibold text-[var(--text)]">
           <img src="/item-icons/passwords-192.png" alt="" className="h-6 w-6 rounded-md" /> Passwords
         </a>
         {preview && <span data-testid="preview-badge" className="rounded bg-[var(--warning)]/20 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text)]">Preview</span>}
@@ -437,6 +446,7 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
       {SECTIONS.map((s) => (
         <NavRow key={s.id} active={route === s.id} icon={s.icon} label={s.label} onClick={() => go(s.id)} />
       ))}
+      {platform.browser && <NavRow active={route === "bookmarks"} icon={<Bookmark className="h-4 w-4" />} label="Bookmarks" onClick={() => go("bookmarks")} />}
       {vaultRows.length > 1 && <div className="mt-2 px-2 text-xs font-medium text-[var(--text-muted)]">Vaults</div>}
       {vaultRows.length > 1 &&
         vaultRows.map((v) => <NavRow key={v.id} active={route === `vault/${v.id}`} icon={<Users className="h-4 w-4" />} label={v.displayName} onClick={() => go(`vault/${v.id}`)} />)}
@@ -457,15 +467,15 @@ function Main({ platform, vault, preview, onLock }: { platform: Platform; vault:
       ))}
       <button
         type="button"
-        aria-expanded={moreOpen || QUIET.has(route)}
-        onClick={() => setMoreOpen(!(moreOpen || QUIET.has(route)))}
+        aria-expanded={moreOpen || quiet.has(route)}
+        onClick={() => setMoreOpen(!(moreOpen || quiet.has(route)))}
         className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--text)] hover:bg-[var(--surface-1)]"
       >
-        <span className="text-[var(--text-muted)]"><ChevronRight className={`h-4 w-4 transition-transform ${moreOpen || QUIET.has(route) ? "rotate-90" : ""}`} /></span>
+        <span className="text-[var(--text-muted)]"><ChevronRight className={`h-4 w-4 transition-transform ${moreOpen || quiet.has(route) ? "rotate-90" : ""}`} /></span>
         <span className="min-w-0 flex-1 truncate">More</span>
       </button>
-      {(moreOpen || QUIET.has(route)) &&
-        TOOLS.filter((s) => QUIET.has(s.id)).map((s) => <NavRow key={s.id} active={route === s.id} icon={s.icon} label={s.label} onClick={() => go(s.id)} />)}
+      {(moreOpen || quiet.has(route)) &&
+        TOOLS.filter((s) => quiet.has(s.id)).map((s) => <NavRow key={s.id} active={route === s.id} icon={s.icon} label={s.label} onClick={() => go(s.id)} />)}
       <div className="mt-auto pt-2">
         <Button className="w-full" onClick={lock}><Lock className="h-4 w-4" /> Lock</Button>
       </div>

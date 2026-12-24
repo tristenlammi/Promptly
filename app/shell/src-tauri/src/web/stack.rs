@@ -27,7 +27,8 @@ pub fn raise(view: &Webview, round: Option<[i32; 3]>) {
         unsafe {
             if v.controller().ParentWindow(&mut holder).is_ok() {
                 // The right and bottom edges are not part of a region, hence one more.
-                let cut = round.map(|[w, h, r]| CreateRoundRectRgn(0, 0, w + 1, h + 1, r * 2, r * 2));
+                let cut =
+                    round.map(|[w, h, r]| CreateRoundRectRgn(0, 0, w + 1, h + 1, r * 2, r * 2));
                 SetWindowRgn(holder, cut, true);
                 let still = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
                 let _ = SetWindowPos(holder, Some(HWND_TOP), 0, 0, 0, 0, still);

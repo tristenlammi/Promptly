@@ -204,7 +204,10 @@ impl Book {
         let Some(at) = self.at(id) else { return };
         let beside = self.split_of(id).and_then(|s| {
             let p = s.tabs.iter().position(|t| *t == id)?;
-            s.tabs.get(p + 1).or(p.checked_sub(1).and_then(|p| s.tabs.get(p))).copied()
+            s.tabs
+                .get(p + 1)
+                .or(p.checked_sub(1).and_then(|p| s.tabs.get(p)))
+                .copied()
         });
         self.unsplit(id);
         let gone = self.tabs.remove(at);
@@ -345,7 +348,10 @@ impl Book {
             self.pin(id, false);
         }
         let at = self.at(id)?;
-        let last = self.tabs.iter().rposition(|t| t.group == Some(into) && t.id != id);
+        let last = self
+            .tabs
+            .iter()
+            .rposition(|t| t.group == Some(into) && t.id != id);
         let mut t = self.tabs.remove(at);
         t.group = Some(into);
         let to = last.map_or(at, |l| if l > at { l } else { l + 1 });
@@ -454,7 +460,11 @@ impl Book {
     fn gather(&mut self, tabs: &[u32], anchor: u32) {
         let loose = |b: &Self, id: u32| b.get(id).is_some_and(|t| !t.pinned);
         let ids: Vec<u32> = tabs.iter().copied().filter(|t| loose(self, *t)).collect();
-        let anchor = if loose(self, anchor) { Some(anchor) } else { ids.first().copied() };
+        let anchor = if loose(self, anchor) {
+            Some(anchor)
+        } else {
+            ids.first().copied()
+        };
         let Some(anchor) = anchor else { return };
         let group = self.get(anchor).and_then(|t| t.group);
         self.together(&ids, anchor, group);
@@ -493,7 +503,9 @@ impl Book {
             .into_iter()
             .filter(|t| self.get(*t).is_some_and(|t| !t.pinned))
             .collect();
-        let Some(first) = ids.first().copied() else { return };
+        let Some(first) = ids.first().copied() else {
+            return;
+        };
         // On its way to another group the first one is of a different group than the rest.
         let splits = std::mem::take(&mut self.splits);
         self.place(first, before, group);
@@ -534,7 +546,10 @@ impl Book {
     pub fn step_out(&mut self, id: u32) {
         let beside = self.split_of(id).and_then(|s| {
             let p = s.tabs.iter().position(|t| *t == id)?;
-            s.tabs.get(p + 1).or(p.checked_sub(1).and_then(|p| s.tabs.get(p))).copied()
+            s.tabs
+                .get(p + 1)
+                .or(p.checked_sub(1).and_then(|p| s.tabs.get(p)))
+                .copied()
         });
         self.unsplit(id);
         if self.active == Some(id) {
@@ -611,8 +626,19 @@ fn signs_in(url: &Url) -> bool {
     let first = url.host_str().unwrap_or("").split('.').next().unwrap_or("");
     let named = matches!(
         first,
-        "accounts" | "account" | "login" | "signin" | "auth" | "sso" | "id" | "idp" | "idmsa"
-            | "appleid" | "oauth" | "secure" | "identity"
+        "accounts"
+            | "account"
+            | "login"
+            | "signin"
+            | "auth"
+            | "sso"
+            | "id"
+            | "idp"
+            | "idmsa"
+            | "appleid"
+            | "oauth"
+            | "secure"
+            | "identity"
     );
     named
         || url.query_pairs().any(|(k, _)| {
@@ -698,7 +724,10 @@ mod tests {
         b.pin(3, true);
         b.pin(2, true);
         assert_eq!(order(&b), [3, 2, 1, 4]);
-        assert_eq!(b.get(3).unwrap().home.as_deref(), Some("https://s3.example/"));
+        assert_eq!(
+            b.get(3).unwrap().home.as_deref(),
+            Some("https://s3.example/")
+        );
         // Nothing gets between them, and none gets out by being moved.
         b.place(4, Some(3), None);
         assert_eq!(order(&b), [3, 2, 4, 1]);
@@ -882,10 +911,30 @@ mod tests {
         assert!(!go("https://m.facebook.com/groups"));
         // Signing in with someone else's account, and the way back.
         assert!(!go("https://accounts.google.com/o/oauth2/v2/auth"));
-        assert!(!go("https://x.example/authorize?client_id=1&redirect_uri=y"));
-        assert!(!leaves_pin(home, "https://accounts.google.com/", &url("https://x.example"), true, false));
+        assert!(!go(
+            "https://x.example/authorize?client_id=1&redirect_uri=y"
+        ));
+        assert!(!leaves_pin(
+            home,
+            "https://accounts.google.com/",
+            &url("https://x.example"),
+            true,
+            false
+        ));
         // A script's doing, or a form that was sent, is the page's own business.
-        assert!(!leaves_pin(home, home, &url("https://pay.example"), false, false));
-        assert!(!leaves_pin(home, home, &url("https://pay.example"), true, true));
+        assert!(!leaves_pin(
+            home,
+            home,
+            &url("https://pay.example"),
+            false,
+            false
+        ));
+        assert!(!leaves_pin(
+            home,
+            home,
+            &url("https://pay.example"),
+            true,
+            true
+        ));
     }
 }

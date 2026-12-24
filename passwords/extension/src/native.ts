@@ -3,13 +3,16 @@
 // `hello: nativeHello()` is all a page needs, plus a background message to adopt the secret.
 // The host only accepts this extension if the desktop app registered its id, and the host's
 // Hello is a convenience gate, not a crypto boundary: see SECURITY.md.
-import { ext } from "./rpc";
+import { APP_BUILD, ext } from "./rpc";
+import { toApp } from "./toapp";
 
 export const NATIVE_HOST = "org.promptly.passwords";
 
 type Reply = { ok: boolean; available?: boolean; enabled?: boolean; secret?: string; error?: string; cancelled?: boolean };
 
 function send(message: Record<string, unknown>): Promise<Reply> {
+  // In the desktop app's browser there's no host: the app asks Windows itself.
+  if (APP_BUILD) return toApp<Reply>({ t: "app:hello", do: message.t as "status", ...(message.secret ? { secret: message.secret as string } : {}) });
   return ext.runtime.sendNativeMessage(NATIVE_HOST, message) as Promise<Reply>;
 }
 

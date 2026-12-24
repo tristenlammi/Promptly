@@ -87,7 +87,10 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
 
     let events_app = app.clone();
     window.on_window_event(move |event| match event {
-        WindowEvent::Moved(_) => remember(&events_app),
+        WindowEvent::Moved(_) => {
+            remember(&events_app);
+            crate::web::moved(&events_app);
+        }
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
             remember(&events_app);
             crate::promptly::arrange(&events_app);

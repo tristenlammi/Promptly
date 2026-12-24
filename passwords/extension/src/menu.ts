@@ -189,6 +189,15 @@ function askBeforeLink(m: MailRow) {
   guard.rendered();
 }
 
+/** Shown while the vault was locked. Once it's open, what it says isn't true any more. */
+let waitingForUnlock = false;
+ext.runtime.onMessage.addListener((m: { t?: string }) => {
+  if (m?.t !== "unlocked" || !waitingForUnlock) return false;
+  waitingForUnlock = false;
+  void render();
+  return false;
+});
+
 async function render() {
   root.textContent = "";
   guard.rendered();
@@ -201,6 +210,7 @@ async function render() {
     note("Your vault is locked.");
     root.appendChild(row("Open Promptly Passwords", "", () => call({ t: "menuOpenPopup" })));
     guard.rendered();
+    waitingForUnlock = true;
     return;
   }
   // A card or an address: picked here, filled from the panel after it asks (D137). The

@@ -6,7 +6,8 @@ import { type Item, type Passkey, newBody } from "../../../frontend/src/password
 import { broughtOver, getAssertion, makeCredential, otherWay, rpIdAllowed, siteCredentialId, usablePasskeys } from "../../../frontend/src/passwords/core/passkey";
 import { checkPasskeyPin, clearPinTries, makePinVerifier, type MetaStore, passkeyPinOf, PIN_TRIES, pinProblem, pinTries, savePasskeyPin } from "../../../frontend/src/passwords/core/passkeypin";
 import type { VaultClient } from "../../../frontend/src/passwords/core/vault";
-import { ext } from "./rpc";
+import { APP_BUILD, ext } from "./rpc";
+import { toApp } from "./toapp";
 
 type Req = {
   id: string;
@@ -47,7 +48,13 @@ export const REPLACE_AFTER_MS = 1500;
 function drop(r: Req) {
   pending.delete(r.id);
   r.resolve(fail("NotAllowedError", "The request wasn't allowed."));
-  if (r.windowId !== undefined) ext.windows.remove(r.windowId).catch(() => undefined);
+  closePrompt(r);
+}
+
+/** Takes away what asks. In the desktop app it's a sheet over the page, and not a window. */
+function closePrompt(r: Req) {
+  if (APP_BUILD) void toApp({ t: "app:passkey-done", id: r.id }).catch(() => undefined);
+  else if (r.windowId !== undefined) ext.windows.remove(r.windowId).catch(() => undefined);
 }
 
 /** The last window a page opened with no click behind it, per tab. */
@@ -154,9 +161,7 @@ ext.webNavigation?.onCommitted?.addListener(({ tabId, frameId }) => {
   // Nor can a window that names the page that's just gone be left open to be approved.
   for (const r of pending.values()) {
     if (r.tabId !== tabId || (frameId !== 0 && r.frameId !== frameId)) continue;
-    pending.delete(r.id);
-    r.resolve(fail("NotAllowedError", "The request wasn't allowed."));
-    if (r.windowId !== undefined) ext.windows.remove(r.windowId).catch(() => undefined);
+    drop(r);
   }
 });
 ext.tabs?.onRemoved?.addListener((tabId) => {
@@ -175,6 +180,13 @@ function fail(name: string, message: string) {
 }
 
 async function openPrompt(id: string): Promise<number | undefined> {
+  if (APP_BUILD) {
+    const req = pending.get(id);
+    // A page nobody's looking at can't ask for anything.
+    const shown = req && (await toApp<boolean>({ t: "app:passkey", id, origin: req.crossOrigin && req.topOrigin ? req.topOrigin : req.origin }).catch(() => false));
+    if (req && !shown) drop(req);
+    return undefined;
+  }
   const win = await ext.windows.create({ url: ext.runtime.getURL(`passkey.html?id=${id}`), type: "popup", width: 420, height: 440, focused: true });
   return win?.id;
 }
@@ -191,9 +203,7 @@ ext.windows?.onRemoved?.addListener((windowId) => {
 ext.tabs?.onRemoved?.addListener((tabId) => {
   for (const r of pending.values()) {
     if (r.tabId === tabId) {
-      pending.delete(r.id);
-      r.resolve(fail("NotAllowedError", "The request wasn't allowed."));
-      if (r.windowId !== undefined) ext.windows.remove(r.windowId).catch(() => undefined);
+      drop(r);
     }
   }
 });
@@ -211,7 +221,17 @@ function loginFor(client: VaultClient, rpId: string, userName: string): Item | u
 
 /** Where wrong passkey PINs are counted (the extension's own IndexedDB, which no page and no
  *  content script can reach), and what five of them do: lock the vault. */
-export type PinGuard = { store: MetaStore; lockOut: () => Promise<void>; unlock?: (password: string) => Promise<unknown> };
+export type PinGuard = { store: MetaStore; lockOut: () => Promise<void>; unlock?: (password: string) => Promise<unknown>; hello?: HelloGuard };
+
+/** The desktop app: Windows asks the person, with a face, a finger or this computer's PIN. */
+export type HelloGuard = {
+  /** Windows can ask, and whether the vault may be opened that way. */
+  state: () => Promise<{ available: boolean; unlocks: boolean }>;
+  /** True if it's them. */
+  verify: (message: string) => Promise<boolean>;
+  /** Opens the vault. False if they said no. */
+  unlock: () => Promise<boolean>;
+};
 
 /** How long a master password typed in the passkey window stands in for the PIN (D139). */
 export const PROOF_MS = 60_000;
@@ -348,6 +368,13 @@ export async function handlePasskey(
     });
   }
 
+  // The desktop app: the sheet was closed without an answer.
+  if (msg.t === "pkClosed") {
+    const r = pending.get(msg.id as string);
+    if (r && sender.url?.startsWith(ext.runtime.getURL("bridge.html"))) drop(r);
+    return { ok: true };
+  }
+
   if (!isPrompt) return null;
   const req = pending.get(msg.id as string);
   if (!req) return { gone: true };
@@ -360,6 +387,17 @@ export async function handlePasskey(
     req.provedAt = Date.now();
     return { unlocked: true };
   }
+  // The same with Windows Hello: one answer to Windows both opens the vault and is the proof.
+  if (msg.t === "pkHello") {
+    if (!guard?.hello) throw new Error("Windows Hello isn't available here");
+    const rp = req.options._rp as string;
+    req.provedAt = undefined;
+    const yes = client()?.unlocked ? await guard.hello.verify(req.op === "create" ? `Save a passkey for ${rp}` : `Sign in to ${rp} with your passkey`) : await guard.hello.unlock();
+    // It can have been called off while Windows was asking.
+    if (!pending.has(req.id)) return { gone: true };
+    if (yes) req.provedAt = Date.now();
+    return { yes };
+  }
 
   const c = client();
   // A lock ends it: whatever opens the vault next has to be typed here to count.
@@ -368,7 +406,8 @@ export async function handlePasskey(
 
   if (msg.t === "pkPrompt") {
     const rp = req.options._rp as string;
-    const base = { op: req.op, origin: req.origin, rpId: rp, unlocked: !!c?.unlocked, user: req.options.user };
+    const hello = await guard?.hello?.state().catch(() => null);
+    const base = { op: req.op, origin: req.origin, rpId: rp, unlocked: !!c?.unlocked, user: req.options.user, hello: !!hello && (c?.unlocked ? hello.available : hello.available && hello.unlocks) };
     if (!c?.unlocked) return { ...base, candidates: [] };
     // "choose" the first time, on any of this person's devices. Another device may have set one
     // that hasn't come down yet, so look again before asking for a new one.
@@ -394,7 +433,7 @@ export async function handlePasskey(
   const finish = (r: Record<string, unknown>) => {
     pending.delete(req.id);
     req.resolve(r);
-    if (req.windowId !== undefined) ext.windows.remove(req.windowId).catch(() => undefined);
+    closePrompt(req);
     return { done: true };
   };
   if (action === "cancel") return finish(fail("NotAllowedError", "The request wasn't allowed."));

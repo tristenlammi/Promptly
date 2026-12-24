@@ -86,7 +86,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
 }
 
 /** A device with no Secret Key yet: approve from another device, or use the kit. */
-export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient; deviceName: string; onReady: () => void }) {
+export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient; deviceName: string; onReady: (password: string) => void }) {
   const [mode, setMode] = useState<"choose" | "approve" | "kit">("choose");
   const [join, setJoin] = useState<DeviceJoin | null>(null);
   const [words, setWords] = useState<string[] | null>(null);
@@ -141,7 +141,7 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       const raw = await parseSecretKey(secret);
       await new Promise((r) => setTimeout(r, 30));
       await vault.unlock(password, raw);
-      onReady();
+      onReady(password);
     } catch (err) {
       setError(err instanceof WrongPasswordError ? "That master password or Secret Key isn't right." : errorText(err));
     } finally {
@@ -219,7 +219,7 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
 
 /** The submit handler for the master password after another device approved this one.
  *  A plain function, not a React hook (it used to be named like one). */
-function unlockOnSubmit(setError: (s: string) => void, setBusy: (b: boolean) => void, vault: VaultClient, password: string, onReady: () => void) {
+function unlockOnSubmit(setError: (s: string) => void, setBusy: (b: boolean) => void, vault: VaultClient, password: string, onReady: (password: string) => void) {
   return async (e: FormEvent) => {
     e.preventDefault();
     setError("");
@@ -227,7 +227,7 @@ function unlockOnSubmit(setError: (s: string) => void, setBusy: (b: boolean) => 
     try {
       await new Promise((r) => setTimeout(r, 30));
       await vault.unlock(password);
-      onReady();
+      onReady(password);
     } catch (err) {
       setError(err instanceof WrongPasswordError ? "That master password isn't right." : errorText(err));
     } finally {

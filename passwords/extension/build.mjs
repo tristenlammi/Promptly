@@ -52,7 +52,8 @@ function manifest(engine) {
     delete base.optional_permissions;
   }
   if (APP) {
-    base.host_permissions = ["https://*/*", "http://*/*"];
+    // All of them, not only the web's: a picture of the page (for a QR code) asks for this one.
+    base.host_permissions = ["<all_urls>"];
     base.permissions = [...base.permissions, "clipboardRead", "bookmarks", "tabs", "history", "notifications"];
     delete base.optional_permissions;
     delete base.optional_host_permissions;
@@ -129,13 +130,15 @@ async function buildEngine(engine) {
       passkey: path.join(here, "src/passkey.ts"),
       // Chromium's service worker has no document for the clipboard. Firefox's background does.
       ...(engine === "chrome" ? { offscreen: path.join(here, "src/offscreen.ts") } : {}),
+      // Only the desktop app has anyone at the other end.
+      ...(APP ? { bridge: path.join(here, "src/bridge.ts") } : {}),
     },
     splitting: false,
   });
   // Content scripts and the MAIN-world wrapper can't be ES modules.
   await esbuild.build({ ...common, format: "iife", outdir: dist, entryPoints: { content: path.join(here, "src/content.ts"), "passkey-main": path.join(here, "src/passkey-main.ts") } });
 
-  for (const f of ["popup.html", "vault.html", "menu.html", "save.html", "passkey.html", ...(engine === "chrome" ? ["offscreen.html"] : [])]) fs.copyFileSync(path.join(here, "src", f), path.join(dist, f));
+  for (const f of ["popup.html", "vault.html", "menu.html", "save.html", "passkey.html", ...(engine === "chrome" ? ["offscreen.html"] : []), ...(APP ? ["bridge.html"] : [])]) fs.copyFileSync(path.join(here, "src", f), path.join(dist, f));
   // A blank extension page for tests to run privileged calls in.
   if (TEST) fs.writeFileSync(path.join(dist, "test.html"), "<!doctype html><title>Test</title>");
   // The rules pack and its signature, and never the test key beside them.

@@ -1,0 +1,49 @@
+// In the desktop app's own browser (`--app` builds): asking the app for what its web view doesn't
+// give an extension. Tabs, windows of its own, Windows Hello and the computer being locked are the
+// app's. A hidden page of ours (bridge.ts) passes each question on; the app hears no other page.
+import { APP_BUILD, ext } from "./rpc";
+
+export type HelloReply = { ok: boolean; available?: boolean; enabled?: boolean; secret?: string; error?: string; cancelled?: boolean };
+
+export type ToApp =
+  /** The Promptly this app is connected to, such as https://home.example. */
+  | { t: "app:server" }
+  /** A tab in front, or one of the vault's own screens. Says which tab it is. */
+  | { t: "app:open"; url: string }
+  /** `keep`: as it was left. `close`: a tab that has done what it was opened for. */
+  | { t: "app:panel"; what: "site" | "vault" | null; keep?: boolean; close?: number }
+  /** Asks the person about a passkey, over the page that wants it. False if that page isn't in sight. */
+  | { t: "app:passkey"; id: string; origin: string }
+  | { t: "app:passkey-done"; id: string }
+  /** How high the panel is, or as high as it usually is. */
+  | { t: "app:size"; h?: number }
+  | { t: "app:hello"; do: "status" | "enable" | "unlock" | "verify" | "disable"; secret?: string; message?: string }
+  | { t: "app:badge"; url: string; text: string }
+  | { t: "app:locked"; on: boolean };
+
+/** The parts of the extension that may ask. Never a page of a site, nor what we draw inside one. */
+const MAY_ASK = ["/background.js", "/popup.html", "/vault.html", "/passkey.html"];
+
+export function mayAsk(sender: chrome.runtime.MessageSender): boolean {
+  if (sender.id !== ext.runtime.id || !sender.url?.startsWith(ext.runtime.getURL(""))) return false;
+  return MAY_ASK.includes(new URL(sender.url).pathname);
+}
+
+export async function toApp<T = unknown>(m: ToApp): Promise<T> {
+  if (!APP_BUILD) throw new Error("Only in the Promptly app");
+  const r = (await ext.runtime.sendMessage(m)) as { ok: boolean; r?: T; error?: string } | undefined;
+  if (!r?.ok) throw new Error(r?.error ?? "The app didn't answer");
+  return r.r as T;
+}
+
+/** What the app tells the background, through the same page. */
+export type FromApp =
+  /** The computer was locked, or is going to sleep. */
+  | { t: "pcLocked" }
+  /** The person closed the question about a passkey without answering. */
+  | { t: "pkClosed"; id: string }
+  | { t: "appCommand"; command: "fill-last" | "open-menu" | "generate"; url: string }
+  /** The app has only now begun to listen, and wants to know how things stand. */
+  | { t: "appReady" };
+
+export const FROM_APP: readonly string[] = ["pcLocked", "pkClosed", "appCommand", "appReady"];

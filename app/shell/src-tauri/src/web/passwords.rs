@@ -9,30 +9,45 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use url::Url;
 
-use super::{arrange, cdp, tell, with, PANEL};
+use super::{arrange, cdp, focus, tell, with, PANEL};
 use crate::state::lock;
 
 /// Opens the extension's page: `site` is what it has for the page in front, `vault` all of it.
 /// The same one again closes it.
 pub fn toggle(app: &AppHandle, what: Option<&str>) {
-    let what = match what {
-        Some("site") => Some("site"),
-        Some("vault") => Some("vault"),
-        _ => None,
-    };
+    let open = with(app, |i| i.panel.clone());
+    match what.filter(|w| ["site", "vault"].contains(w) && open.as_deref() != Some(w)) {
+        Some(what) => show(app, what, None),
+        None => close(app),
+    }
+}
+
+/// Opens one of the extension's pages. `at`: what comes after its address, such as `#/settings`.
+pub fn show(app: &AppHandle, what: &str, at: Option<&str>) {
+    unanswered(app);
     let (ext, front) = with(app, |i| {
-        i.panel = what.filter(|w| i.panel.as_deref() != Some(w)).map(str::to_owned);
+        i.panel = Some(what.to_owned());
+        i.panel_height = None;
         let front = i.book.active.and_then(|a| i.book.get(a));
         (
-            i.extension.clone().filter(|_| i.panel.is_some()),
+            i.extension.clone(),
             front.map(|t| t.url.clone()).unwrap_or_default(),
         )
     });
     if let (Some(ext), Some(view)) = (ext, app.get_webview(PANEL)) {
         // Anew each time, as a toolbar popup is: it asks which page is in front when it opens.
-        let page = if what == Some("vault") { "vault.html" } else { "popup.html" };
+        let page = match what {
+            "vault" => "vault.html",
+            "passkey" => "passkey.html",
+            _ => "popup.html",
+        };
         if let Ok(mut url) = format!("chrome-extension://{ext}/{page}").parse::<Url>() {
             url.query_pairs_mut().append_pair("front", &front);
+            match at {
+                Some(at) if at.starts_with('#') => url.set_fragment(Some(&at[1..])),
+                Some(at) => url.set_query(Some(&format!("{at}&{}", url.query().unwrap_or("")))),
+                None => {}
+            }
             let _ = view.navigate(url);
             let _ = view.set_focus();
         }
@@ -41,11 +56,31 @@ pub fn toggle(app: &AppHandle, what: Option<&str>) {
     arrange(app);
 }
 
+/// The page that is there is brought back as it was left.
+pub fn again(app: &AppHandle, what: &str) {
+    with(app, |i| i.panel = Some(what.to_owned()));
+    tell(app);
+    arrange(app);
+}
+
 /// It is closed, if it was open.
 pub fn close(app: &AppHandle) {
-    if with(app, |i| i.panel.take()).is_some() {
+    unanswered(app);
+    let front = with(app, |i| {
+        i.panel_height = None;
+        i.panel.take().and(i.book.active)
+    });
+    if let Some(front) = front {
         tell(app);
         arrange(app);
+        focus(app, front);
+    }
+}
+
+/// A question about a passkey that is taken away without an answer is a no.
+fn unanswered(app: &AppHandle) {
+    if let Some(id) = with(app, |i| i.asking.take()) {
+        super::bridge::say(app, serde_json::json!({ "t": "pkClosed", "id": id }));
     }
 }
 
@@ -123,14 +158,19 @@ pub async fn load_extension(app: &AppHandle) -> Result<String, String> {
 
 /// Runs a script in the extension's page and waits for what it promises.
 async fn in_extension(app: &AppHandle, script: &str) -> Result<serde_json::Value, String> {
-    let view = app.get_webview(PANEL).ok_or("no panel")?;
-    let ext = with(app, |i| i.extension.clone()).ok_or("The Passwords extension is not loaded.")?;
-    if !view.url().is_ok_and(|u| u.scheme() == "chrome-extension") {
-        if let Ok(url) = format!("chrome-extension://{ext}/popup.html").parse() {
-            let _ = view.navigate(url);
+    with(app, |i| i.extension.clone()).ok_or("The Passwords extension is not loaded.")?;
+    // In the page that is always there. One of the others would come to life unseen, and ask for
+    // Windows Hello as if someone had opened it.
+    let mut tries = 0;
+    let view = loop {
+        let there = app.get_webview(super::bridge::BRIDGE);
+        match there.filter(|v| v.url().is_ok_and(|u| u.scheme() == "chrome-extension")) {
+            Some(v) => break v,
+            None if tries < 50 => tries += 1,
+            None => return Err("The Passwords extension did not start.".into()),
         }
-        tokio::time::sleep(Duration::from_millis(900)).await;
-    }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    };
     let v = cdp(
         &view,
         "Runtime.evaluate",

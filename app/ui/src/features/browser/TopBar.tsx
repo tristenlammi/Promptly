@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Square, Star, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Square, Star, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -154,8 +154,9 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
         </form>
       )}
       {host ? (
-        <Icon label="Passwords for this site" className={site ? "on" : undefined} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
+        <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
           <KeyRound className="i" />
+          {state.unlocked && state.badge ? <span className={cn("n", state.badge === "!" && "new")}>{state.badge === "PK" ? <Fingerprint className="i" /> : state.badge}</span> : null}
         </Icon>
       ) : null}
       {small ? null : <StarButton tab={vault ? null : tab} ready={state.extension} />}

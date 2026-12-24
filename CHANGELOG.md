@@ -27,6 +27,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: pages side by side are one item in the tab list, with their names next to each other. Drag its handle to move them together, right-click and choose Unsplit to take them apart, or drag one page out as before. Only tabs of the same group go side by side, and a split moves into a group as a whole.
 - Desktop app, Browser: bookmarks can be dragged into any order, into a folder, or onto one another to make a folder. A folder opens when you hold something over it. Drag a tab onto the bar to keep the page. Right-click to rename, edit, open a whole folder or remove, with Undo.
 - Desktop app, Browser: a Promptly folder at the start of the bookmarks opens your Promptly apps (Rooms, Mail, Tasks and the rest) in a tab of their own, already signed in and without Promptly's sidebar. You choose which apps are in it. With pages side by side, the app opens in the one you are on.
+- Desktop app, Browser: your passwords are built in. The key in the address bar shows how many logins you have for the site and opens them; it fills, saves new ones, gives 2FA codes and makes passwords. Set-up is one button, as the app already knows your server. The key at the bottom opens the whole vault in the page's place, and closes it again.
+- Desktop app, Browser: Windows Hello. After you unlock once, turn it on and your face, finger or PIN opens the vault from then on. It also confirms passkeys, which are asked for in a sheet over the page. Your master password still works.
+- Desktop app, Browser: the vault locks when the computer locks, sleeps or the app quits, and not on a timer unless you set one.
+- Desktop app, Browser: Bookmarks has its own place in the vault, and bookmarks are kept the same in every browser you use Promptly Passwords in.
 
 ## [0.62.0] - 2026-12-23
 

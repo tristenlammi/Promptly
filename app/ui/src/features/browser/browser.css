@@ -196,7 +196,10 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
 .br.side.left .sheet { margin-left: 0; }
 .br.side.right .sheet { margin-right: 0; }
 /* Around the sheet, where the app's page has to have its colour. */
-.br.side .sheet::before { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: 0 0 0 40px var(--sidebar); clip-path: inset(-9px); pointer-events: none; }
+.br .sheet::before { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: 0 0 0 40px var(--sidebar); clip-path: inset(-1px); pointer-events: none; }
+.br.side .sheet::before { clip-path: inset(-9px); }
+.br:not(.side).left .sheet::before { border-radius: 10px 0 0 0; }
+.br:not(.side).right .sheet::before { border-radius: 0 10px 0 0; }
 .br .sheet::after { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: 0 0 0 1px var(--edge); pointer-events: none; z-index: 2; }
 .br:not(.side).left .sheet:not(.split) { margin: 1px 0 0 1px; }
 .br:not(.side).right .sheet:not(.split) { margin: 1px 1px 0 0; }
@@ -208,7 +211,7 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
 /* The pages under it have to be seen. Between them the gaps are the app's. */
 .br .sheet.split:not(.moving) { background: none; }
 .br .pane { position: absolute; overflow: visible; }
-.br .split .pane::after { content: ""; position: absolute; inset: -3px; border: 3px solid var(--sidebar); pointer-events: none; }
+.br .split .pane::after { content: ""; position: absolute; inset: -4px; border: 4px solid var(--sidebar); pointer-events: none; }
 .br .split .pane::before { content: ""; position: absolute; inset: -1px; border-radius: 9px; border: 1px solid var(--edge); pointer-events: none; z-index: 2; transition: border-color var(--duration-base); }
 .br .split:not(.moving) .pane.on::before { border-color: var(--edge-on); }
 .br .moving .pane { transition: left 280ms var(--ease-out), width 280ms var(--ease-out); }
@@ -242,7 +245,12 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
 .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
 
 .br .behind { position: fixed; inset: 0; z-index: 45; }
-.br .passwords { position: absolute; width: 372px; height: min(560px, calc(100vh - 110px)); right: 12px; top: 52px; border-radius: 12px; box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-lg); animation: dropin 170ms var(--ease-out); }
+.ib.key { position: relative; }
+.ib.key .n { position: absolute; right: 1px; top: 1px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; display: grid; place-items: center; font-size: 9.5px; font-weight: 650; line-height: 1; background: var(--accent); color: #fff; box-shadow: 0 0 0 2px var(--sidebar); pointer-events: none; }
+.ib.key .n.new { background: var(--danger, #b3261e); }
+.ib.key .n svg.i { width: 9px; height: 9px; stroke-width: 2.6; }
+.br .behind.asks { background: rgb(0 0 0 / .32); animation: fadein 160ms ease-out; }
+.br .passwords { position: absolute; background: var(--canvas); width: 372px; height: min(560px, calc(100vh - 110px)); right: 12px; top: 52px; border-radius: 12px; box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-lg); animation: dropin 170ms var(--ease-out); }
 .br.right .passwords { right: 248px; }
 .br.rows .passwords { top: 86px; }
 .br.rows.left .passwords { right: 78px; }

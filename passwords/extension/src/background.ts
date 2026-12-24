@@ -17,7 +17,9 @@ import { baseDomain, hostOf, isPrimary, lookalikeOf, matchItems, matchUrl, siteN
 import { type Item, type ItemBody, newBody, type SiteRule } from "../../../frontend/src/passwords/core/model";
 import { IdbStore } from "../../../frontend/src/passwords/core/store";
 import { totpCode } from "../../../frontend/src/passwords/core/totp";
-import { VaultClient } from "../../../frontend/src/passwords/core/vault";
+import { VaultClient, WrongPasswordError } from "../../../frontend/src/passwords/core/vault";
+import { nativeHello, nativeHelloStatus } from "./native";
+import { FROM_APP, type FromApp, toApp } from "./toapp";
 import { PIN_KEEP_AFTER_LOCK_MS, type PinRecord, UnlockPin } from "../../../frontend/src/passwords/core/unlockpin";
 import { canCheckClipboard, CLIP_ALARM, clearClipboardIfOurs, clipboardTest, watchClipboard, writeClipboard } from "./clipboard";
 import { BrowserBookmarks, VaultBookmarks } from "./bookmarks";
@@ -26,7 +28,7 @@ import { type Base, bookmarkHash, bookmarksHtml, reconcile, syncableUrl, validIt
 import { LiveChannel } from "../../../frontend/src/passwords/core/live";
 import { handlePasskey, offerRows, useOffer } from "./passkeys";
 import { packPublicKey } from "./rules-key";
-import { type Candidate, type ContentRequest, ext, type FillOutcome, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
+import { APP_BUILD, type Candidate, type ContentRequest, ext, type FillOutcome, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
 
 declare const __ENGINE__: string;
 
@@ -154,6 +156,8 @@ function startKeepAlive(fresh = false) {
   void keepAlarm(KEEPALIVE, 0.5);
   void keepAlarm(SYNC_ALARM, 1);
   live.start(fresh);
+  // A menu on a page that says it's locked looks again.
+  if (fresh) ext.runtime.sendMessage({ t: "unlocked" }).catch(() => undefined);
 }
 
 /** Creating an alarm that's already there replaces it and starts its wait again. boot() runs on
@@ -204,7 +208,8 @@ async function vaultSettings(): Promise<{ autoLockMinutes: number; lockOnSleep: 
 async function lockChoice(): Promise<LockChoice> {
   const chosen = await store.getMeta<Partial<LockChoice>>(LOCK_CHOICE);
   const before = await vaultSettings();
-  return { when: validLockWhen(chosen?.when) ? chosen!.when! : Math.min(before.autoLockMinutes, 720), onSleep: typeof chosen?.onSleep === "boolean" ? chosen.onSleep : before.lockOnSleep };
+  // In the desktop app the vault locks with the computer, unless they choose otherwise.
+  return { when: validLockWhen(chosen?.when) ? chosen!.when! : APP_BUILD ? "browser" : Math.min(before.autoLockMinutes, 720), onSleep: typeof chosen?.onSleep === "boolean" ? chosen.onSleep : before.lockOnSleep };
 }
 
 function validLockWhen(w: unknown): w is LockWhen {
@@ -241,6 +246,7 @@ async function lock() {
   // Nothing we copied should outlast the lock.
   await clearClipboardIfOurs().catch(() => undefined);
   updateBadgeAll();
+  tellLocked();
   // A vault page has its own keys in memory, and goes back to its locked screen. That's so even
   // if this worker has just restarted and holds none itself.
   ext.runtime.sendMessage({ t: "locked" }).catch(() => undefined);
@@ -315,7 +321,7 @@ async function safeSync(): Promise<boolean> {
 
 type BookmarkState = { on: boolean; at?: string; total?: number; unsynced?: number; failed?: number; away?: boolean; held?: { fromBrowser: number; fromVault: number }; error?: string };
 
-const bookmarkState = async () => ((await store.getMeta<BookmarkState>("bookmark_sync")) ?? { on: false }) as BookmarkState;
+const bookmarkState = async () => ((await store.getMeta<BookmarkState>("bookmark_sync")) ?? { on: APP_BUILD }) as BookmarkState;
 
 /** What the screens need to say what's going on, including how many this browser has. */
 async function bookmarkStateForScreen() {
@@ -883,29 +889,34 @@ async function runCodeStep(tabId: number) {
 
 // ---- Badge ---------------------------------------------------------------------------
 
+/** The desktop app draws the key button, so it's told what it says. */
+function tellLocked() {
+  if (APP_BUILD) void toApp({ t: "app:locked", on: !client?.unlocked }).catch(() => undefined);
+}
+
+async function setBadge(tabId: number, url: string, text: string, color: string, title: string) {
+  if (APP_BUILD) return void (await toApp({ t: "app:badge", url, text }).catch(() => undefined));
+  await ext.action.setBadgeText({ tabId, text }).catch(() => undefined);
+  await ext.action.setBadgeBackgroundColor({ tabId, color }).catch(() => undefined);
+  await ext.action.setTitle({ tabId, title }).catch(() => undefined);
+}
+
 async function updateBadge(tabId: number, url: string | undefined) {
   if (!url) return;
   const asking = client?.unlocked ? ((await session.get("deviceRequests")).deviceRequests ?? 0) : 0;
   if (asking) {
-    await ext.action.setBadgeText({ tabId, text: "!" }).catch(() => undefined);
-    await ext.action.setBadgeBackgroundColor({ tabId, color: "#B3261E" }).catch(() => undefined);
-    await ext.action.setTitle({ tabId, title: "Promptly Passwords: a new device is asking to join" }).catch(() => undefined);
-    return;
+    return setBadge(tabId, url, "!", "#B3261E", "Promptly Passwords: a new device is asking to join");
   }
   if ((await offerRows(tabId, client)).length) {
-    await ext.action.setBadgeText({ tabId, text: "PK" }).catch(() => undefined);
-    await ext.action.setBadgeBackgroundColor({ tabId, color: "#D97757" }).catch(() => undefined);
-    await ext.action.setTitle({ tabId, title: "Promptly Passwords: a passkey is ready for this site" }).catch(() => undefined);
-    return;
+    return setBadge(tabId, url, "PK", "#D97757", "Promptly Passwords: a passkey is ready for this site");
   }
   // Only this site's own logins: another service's on the same domain isn't one to count.
   const n = client?.unlocked ? candidatesFor(url).filter((c) => !c.other).length : 0;
-  await ext.action.setBadgeText({ tabId, text: n ? String(n) : "" }).catch(() => undefined);
-  await ext.action.setBadgeBackgroundColor({ tabId, color: "#D97757" }).catch(() => undefined);
-  await ext.action.setTitle({ tabId, title: "Promptly Passwords" }).catch(() => undefined);
+  await setBadge(tabId, url, n ? String(n) : "", "#D97757", "Promptly Passwords");
 }
 
 function updateBadgeAll() {
+  tellLocked();
   ext.tabs.query({}, (tabs) => {
     for (const t of tabs) if (t.id !== undefined) updateBadge(t.id, t.url);
   });
@@ -1352,6 +1363,27 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       await unlockPin.set(m.pin, fromB64u(unlock as string));
       return { ok: true };
     }
+    case "helloState": {
+      const h = APP_BUILD ? await nativeHelloStatus() : { available: false, enabled: false };
+      const on = h.enabled && (await store.getMeta<boolean>("hello_enabled")) === true;
+      return { available: h.available, on, offer: h.available && !on && c.unlocked && !(await store.getMeta<boolean>(HELLO_LATER)) };
+    }
+    case "helloSet": {
+      if (!m.on) await nativeHello().disable();
+      else {
+        const { unlock } = await session.get("unlock");
+        if (!unlock) throw new Error("Unlock first");
+        const secret = fromB64u(unlock as string);
+        await nativeHello().enable(secret).finally(() => secret.fill(0));
+      }
+      await store.setMeta("hello_enabled", m.on);
+      return { ok: true };
+    }
+    case "helloLater":
+      await store.setMeta(HELLO_LATER, true);
+      return { ok: true };
+    case "helloUnlock":
+      return { ok: await unlockWithHello(c) };
     case "pinUnlock": {
       // One try at a time, each counted before it's checked (unlockpin.ts).
       const secret = await unlockPin.open(String(m.pin ?? ""));
@@ -1628,6 +1660,54 @@ async function unlockWithPassword(c: VaultClient, password: string): Promise<{ o
   return { offline: r.offline };
 }
 
+/** Asked once after an unlock, and not again if they'd rather not. Settings still has it. */
+const HELLO_LATER = "hello_later";
+
+/** False if they said no to Windows. A saved secret that no longer fits is thrown away. */
+async function unlockWithHello(c: VaultClient): Promise<boolean> {
+  const secret = await nativeHello().unlock();
+  if (!secret) return false;
+  const locksBefore = locks;
+  try {
+    await c.unlockWithSecret(secret);
+  } catch (e) {
+    if (e instanceof WrongPasswordError) {
+      await nativeHello().disable().catch(() => undefined);
+      await store.setMeta("hello_enabled", false);
+      throw new Error("Your master password has changed since. Type it once, and then turn Windows Hello on again.");
+    }
+    throw e;
+  }
+  await saveSecret(secret, c.api.session, locksBefore);
+  secret.fill(0);
+  startKeepAlive(true);
+  await touchLockTimer();
+  updateBadgeAll();
+  return true;
+}
+
+/** For a passkey: one answer to Windows is the proof, and opens the vault if it's locked. */
+const helloGuard = {
+  state: async () => {
+    const h = await nativeHelloStatus();
+    return { available: h.available, unlocks: h.enabled && (await store.getMeta<boolean>("hello_enabled")) === true };
+  },
+  verify: async (message: string) => (await toApp<{ ok: boolean }>({ t: "app:hello", do: "verify", message })).ok,
+  unlock: () => unlockWithHello(client!),
+};
+
+/** What the desktop app says, through its page (bridge.ts). */
+async function handleApp(m: FromApp): Promise<unknown> {
+  await boot();
+  if (m.t === "appReady") updateBadgeAll();
+  if (m.t === "pcLocked" && (await locksOnSleep())) await lock();
+  if (m.t === "appCommand") {
+    const tab = (await ext.tabs.query({})).find((t) => t.url === m.url);
+    if (tab) await runCommand(m.command, tab);
+  }
+  return { ok: true };
+}
+
 /** Is this the person? For a passkey prompt that has to say so to a site. Five wrong PINs
  *  wipe it, as they do at the unlock screen, and a master password has no such limit. */
 async function isThePerson(c: VaultClient, typed: string): Promise<boolean> {
@@ -1845,6 +1925,7 @@ function startHandoff(tabId: number, m: { token: string; itemId?: string }): Pro
 
 async function openPanelFromPage(): Promise<boolean> {
   pageOpenedAt = Date.now();
+  if (APP_BUILD) return toApp({ t: "app:panel", what: "site" }).then(() => true, () => false);
   try {
     // Firefox 149 and later open it with no gesture (bug 1799344). Earlier ones refuse, and
     // the frame says where to click instead. It always opens in the focused window.
@@ -2144,10 +2225,13 @@ ext.runtime.onMessage.addListener((msg: { t: string }, sender, reply) => {
   if (sender.id !== ext.runtime.id) return false;
   const t = msg?.t ?? "";
   // Ours to send, not to answer: for extension pages and the offscreen page.
-  if (t === "vaultChanged" || t === "locked" || t === "offscreenClip") return false;
+  if (t === "vaultChanged" || t === "locked" || t === "offscreenClip" || t.startsWith("app:")) return false;
   let p: Promise<unknown>;
-  if (t.startsWith("pk")) {
-    p = boot().then(() => handlePasskey(msg as never, sender, () => client, isThePerson, (tabId, url) => void updateBadge(tabId, url), { store, lockOut: lock, unlock: (password) => unlockWithPassword(client!, password) }));
+  if (APP_BUILD && FROM_APP.includes(t) && t !== "pkClosed") {
+    if (!isOurPage(sender, "/bridge.html")) return false;
+    p = handleApp(msg as FromApp);
+  } else if (t.startsWith("pk")) {
+    p = boot().then(() => handlePasskey(msg as never, sender, () => client, isThePerson, (tabId, url) => void updateBadge(tabId, url), { store, lockOut: lock, unlock: (password) => unlockWithPassword(client!, password), ...(APP_BUILD ? { hello: helloGuard } : {}) }));
   } else if (t === "menuList" || t === "menuPick" || t === "menuPasskey" || t === "menuMailCode" || t === "menuMailLink" || t === "menuGenerate" || t === "menuClose" || t === "menuOpenPopup" || t === "menuHandoff" || t === "menuSize") {
     if (!isOurPage(sender, "/menu.html")) return false;
     p = handleMenu(msg as MenuRequest, sender);
@@ -2173,7 +2257,9 @@ ext.runtime.onMessage.addListener((msg: { t: string }, sender, reply) => {
   return true;
 });
 
-ext.commands.onCommand.addListener(async (command, tab) => {
+ext.commands.onCommand.addListener((command, tab) => void runCommand(command, tab));
+
+async function runCommand(command: string, tab?: chrome.tabs.Tab) {
   await boot();
   const tabId = tab?.id ?? (await ext.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   if (tabId === undefined) return;
@@ -2187,7 +2273,7 @@ ext.commands.onCommand.addListener(async (command, tab) => {
     const t = await ext.tabs.get(tabId);
     await generateInto(tabId, 0, t.url ?? "");
   }
-});
+}
 
 ext.contextMenus.onClicked.addListener(async (info, tab) => {
   await boot();
