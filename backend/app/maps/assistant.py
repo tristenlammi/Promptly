@@ -92,7 +92,7 @@ PHONE_DRIVING = """They are driving right now and can't look at a screen, so ans
 APPS = {
     "promptly": "Promptly", "photos": "Photos", "rooms": "Rooms", "calendar": "Calendar", "mail": "Mail", "maps": "Maps",
     "contacts": "Contacts", "budget": "Budget", "habits": "Habits", "journal": "Journal", "workout": "Workout",
-    "flashcards": "Cards", "boardgames": "Games", "health": "Health", "mealplan": "Meal Plan", "meals": "Macros",
+    "flashcards": "Cards", "boardgames": "Games", "health": "Health", "mealplan": "Recipes", "meals": "Macros",
     "trip": "Trips", "tasks": "Tasks", "study": "Study",
 }
 # Looking things up happens straight away.

@@ -1,14 +1,18 @@
-import { ChevronDown, Link2, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Link2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { extractError } from "@/components/files/helpers";
 import { Field, ItemButton, Segmented, Sheet, Stepper, TextArea, TextInput, safeHref } from "@/items/ui";
 import { toast } from "@/store/toastStore";
 
+import { writtenLine } from "./area";
 import { aisleFor, parseGroceryLine } from "./foods";
-import { allergenSummary, emptyRecipe, mealplanApi, recipeFromDraft } from "./helpers";
+import { allergenSummary, emptyRecipe, fmtMinutes, mealplanApi, recipeFromDraft, type DuplicateRecipe, type RecipeChoice } from "./helpers";
 import type { Ingredient, Nutrition, Recipe, RecipeDraft } from "./types";
-import { ingredientsToLines } from "./units";
+import { ingredientText, ingredientsToLines } from "./units";
+
+/** The lines to edit: each as it was written, where that still holds. */
+const editLines = (ings: Ingredient[]) => ingredientsToLines(ings, (i) => writtenLine(i) ?? ingredientText(i));
 
 const NUTRIENTS: [keyof Nutrition, string, string][] = [
   ["calories", "Calories", "kcal"],
@@ -52,7 +56,7 @@ export function RecipeEditor({
     if (!open) return;
     const base = recipe ?? emptyRecipe();
     setR(base);
-    setLines(ingredientsToLines(base.ingredients));
+    setLines(editLines(base.ingredients));
     setSteps(base.steps.join("\n\n"));
     setTags(base.tags.join(", "));
     setMore(!!(base.nutrition || base.notes || base.source_url || base.prep_ahead));
@@ -74,7 +78,7 @@ export function RecipeEditor({
     setSaving(true);
     const rawLines = lines.split("\n").map((l) => l.trim()).filter(Boolean);
     let ingredients: Ingredient[];
-    const unchanged = lines === ingredientsToLines(recipe?.ingredients ?? []);
+    const unchanged = lines === editLines(recipe?.ingredients ?? []);
     try {
       ingredients = unchanged && recipe ? recipe.ingredients : (await mealplanApi.parseLines(rawLines)).map((i, n) => ({ ...i, id: `i${n + 1}` }));
     } catch {
@@ -88,7 +92,7 @@ export function RecipeEditor({
           continue;
         }
         const p = parseGroceryLine(l);
-        ingredients.push({ id: `i${ingredients.length + 1}`, qty: p.qty, qty_max: null, unit: p.unit, item: p.name.slice(0, 200), note: p.note.slice(0, 300), optional: /\boptional\b/i.test(l), group, aisle: aisleFor(p.name) });
+        ingredients.push({ id: `i${ingredients.length + 1}`, qty: p.qty, qty_max: null, unit: p.unit, item: p.name.slice(0, 200), note: p.note.slice(0, 300), optional: /\boptional\b/i.test(l), group, aisle: aisleFor(p.name), text: l.slice(0, 400) });
       }
     }
     const stepList = steps
@@ -213,6 +217,8 @@ export function ImportSheet({
   onSave,
   onEdit,
   onAsk,
+  onOpen,
+  fileId,
   allergies = [],
 }: {
   open: boolean;
@@ -221,6 +227,9 @@ export function ImportSheet({
   onSave: (r: Recipe) => void;
   onEdit: (r: Recipe) => void;
   onAsk: (prompt: string) => void;
+  /** Open a recipe that's already here. */
+  onOpen: (id: string) => void;
+  fileId: string;
   allergies?: string[];
 }) {
   const [mode, setMode] = useState<"link" | "text">(initialMode);
@@ -229,23 +238,31 @@ export function ImportSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
+  const [choices, setChoices] = useState<RecipeChoice[] | null>(null);
+  const [already, setAlready] = useState<DuplicateRecipe | null>(null);
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
       setDraft(null);
+      setChoices(null);
+      setAlready(null);
       setError(null);
       setUrl("");
       setText("");
     }
   }, [open, initialMode]);
 
-  const go = async () => {
+  const go = async (pick?: number) => {
     setBusy(true);
     setError(null);
     try {
-      const d = await mealplanApi.importRecipe(mode === "link" ? { url: url.trim() } : { text });
-      setDraft(d);
+      const got = await mealplanApi.readRecipe({ ...(mode === "link" ? { url: url.trim() } : { text }), pick, file_id: fileId });
+      if (got.status === "draft") {
+        setDraft(got.recipe);
+        setAlready(got.duplicate);
+      } else if (got.status === "choose") setChoices(got.candidates);
+      else setError(got.message);
     } catch (e) {
       setError(extractError(e));
     } finally {
@@ -267,9 +284,13 @@ export function ImportSheet({
               Edit first
             </ItemButton>
             <ItemButton variant="primary" block onClick={() => onSave(recipeFromDraft(draft))}>
-              Save recipe
+              {already ? "Save another copy" : "Save recipe"}
             </ItemButton>
           </>
+        ) : choices ? (
+          <ItemButton block icon={<ArrowLeft className="h-4 w-4" />} onClick={() => setChoices(null)}>
+            Back
+          </ItemButton>
         ) : (
           <ItemButton variant="primary" block disabled={!ready || busy} onClick={() => void go()} icon={busy ? <Loader2 className="h-4 w-4 animate-spin" /> : undefined}>
             {busy ? "Reading…" : "Import"}
@@ -279,6 +300,14 @@ export function ImportSheet({
     >
       {draft ? (
         <div className="flex flex-col gap-3">
+          {already && (
+            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-sm text-[var(--text)]">
+              <span className="min-w-0 flex-1">{already.same === "page" ? `You already saved this page as “${already.title}”.` : `You already have a recipe called “${already.title}”.`}</span>
+              <ItemButton size="sm" onClick={() => onOpen(already.recipe_id)}>
+                Open it
+              </ItemButton>
+            </div>
+          )}
           <div className="flex items-start gap-3">
             {safeHref(draft.image_url)?.match(/^https?:/i) && <img src={safeHref(draft.image_url)} alt="" referrerPolicy="no-referrer" className="h-20 w-20 shrink-0 rounded-xl object-cover" />}
             <div className="min-w-0">
@@ -297,10 +326,28 @@ export function ImportSheet({
           )}
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-[var(--text)]">
             {draft.ingredients.slice(0, 8).map((i, n) => (
-              <li key={n}>{[i.qty !== null ? String(+i.qty.toFixed(2)) : "", i.unit, i.item].filter(Boolean).join(" ")}{i.note ? `, ${i.note}` : ""}</li>
+              <li key={n}>{i.text || <>{[i.qty !== null ? String(+i.qty.toFixed(2)) : "", i.unit, i.item].filter(Boolean).join(" ")}{i.note ? `, ${i.note}` : ""}</>}</li>
             ))}
             {draft.ingredients.length > 8 && <li className="list-none text-[var(--text-muted)]">…and {draft.ingredients.length - 8} more</li>}
           </ul>
+        </div>
+      ) : choices ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-[var(--text)]">There's more than one recipe here. Which one do you want?</p>
+          <ul className="flex flex-col divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+            {choices.map((c) => (
+              <li key={c.pick}>
+                <button type="button" disabled={busy} onClick={() => void go(c.pick)} className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-[var(--text)]">{c.title}</span>
+                    <span className="block text-xs text-[var(--text-muted)]">{[`${c.ingredients} ingredients`, `${c.steps} steps`, fmtMinutes(c.total_min)].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -313,7 +360,7 @@ export function ImportSheet({
             ]}
           />
           {mode === "link" ? (
-            <Field label="Recipe page" hint="Works with most recipe sites (they publish the recipe as structured data).">
+            <Field label="Recipe page" hint="Works with most recipe sites. If one doesn't, paste the text instead.">
               <TextInput
                 type="url"
                 inputMode="url"
@@ -337,7 +384,7 @@ export function ImportSheet({
                   <ItemButton size="sm" onClick={() => setMode("text")}>
                     Paste text instead
                   </ItemButton>
-                  <ItemButton size="sm" icon={<Link2 className="h-3.5 w-3.5" />} onClick={() => onAsk(`Save the recipe from this page to my recipe box: ${url.trim()}`)}>
+                  <ItemButton size="sm" icon={<Link2 className="h-3.5 w-3.5" />} onClick={() => onAsk(`Save the recipe from this page to my recipes: ${url.trim()}`)}>
                     Ask the assistant
                   </ItemButton>
                 </div>

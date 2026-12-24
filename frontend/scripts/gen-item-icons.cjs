@@ -20,7 +20,7 @@ const KINDS = [
   ["workout", "Dumbbell", "#E2725B"],
   ["health", "HeartPulse", "#D9506A"],
   ["meals", "Salad", "#4E9F5B"],
-  ["mealplan", "CalendarDays", "#D9902F"],
+  ["mealplan", "ChefHat", "#D9902F"], // Recipes
   ["habits", "CircleCheckBig", "#7B6CD9"],
   ["budget", "Wallet", "#2F8F83"],
   ["contacts", "Contact", "#3B7DD8"],

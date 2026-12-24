@@ -53,7 +53,7 @@ async def send_due(db) -> int:  # noqa: ANN001
             category="item_reminder",
             title=rem.title,
             body=rem.body,
-            url=await _note_url(db, rem, f) or f"/files/item/{f.id}",
+            url=await _note_url(db, rem, f) or _item_url(rem, f),
             tag=f"item:{rem.key}"[:120],
             # A Tasks reminder gets "Done" / "Snooze 1 hour" buttons.
             extra=await _buttons(db, rem, f),
@@ -61,6 +61,15 @@ async def send_due(db) -> int:  # noqa: ANN001
         n += 1
     await db.commit()
     return n
+
+
+def _item_url(rem, f) -> str:  # noqa: ANN001
+    from app.items.registry import get_spec
+    from app.items.service import kind_from_row
+
+    spec = get_spec(kind_from_row(f))
+    tab = next((t for start, t in spec.reminder_tabs.items() if rem.key.startswith(start)), None) if spec else None
+    return f"/files/item/{f.id}" + (f"?tab={tab}" if tab else "")
 
 
 async def _note_url(db, rem, f) -> str | None:  # noqa: ANN001

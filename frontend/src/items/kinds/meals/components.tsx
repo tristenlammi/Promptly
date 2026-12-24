@@ -1,10 +1,12 @@
+import { ChefHat, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 
-import { ProgressBar, ProgressRing, TextInput, fmtNum } from "@/items/ui";
+import { ItemButton, ProgressBar, ProgressRing, TextInput, fmtNum } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { MACRO_COLOR, MICROS, energy, fmtEnergy, waterOut } from "./lib";
-import type { Nutrients, Settings } from "./types";
+import type { Food, Nutrients, Settings } from "./types";
 
 /* Shared bits for the Meals & Macros views. */
 
@@ -348,6 +350,40 @@ export function EstBadge() {
     >
       est.
     </span>
+  );
+}
+
+/** Marks a food that's one of the person's recipes. */
+export function RecipeBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--surface-2)] px-1.5 py-px text-[11px] font-medium text-[var(--text-muted)]">
+      <ChefHat className="h-3 w-3" aria-hidden /> Recipe
+    </span>
+  );
+}
+
+/** A recipe with no nutrition saved: say so, and offer to work it out in
+ *  Recipes, where it's kept with the recipe. */
+export function RecipeUnknown({ food }: { food: Food }) {
+  const navigate = useNavigate();
+  const r = food.recipe!;
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      <p className="text-sm text-[var(--text)]">
+        This recipe has no nutrition saved, so it can't be logged with real numbers yet.
+        {r.can_edit ? " The assistant can estimate it from the ingredients and save it with the recipe." : " Whoever shared it can add it."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {r.can_edit && (
+          <ItemButton variant="primary" size="sm" icon={<Sparkles className="h-4 w-4" />} onClick={() => navigate(r.href, { state: { estimateNutrition: true } })}>
+            Estimate nutrition
+          </ItemButton>
+        )}
+        <ItemButton size="sm" onClick={() => navigate(r.href)}>
+          Open recipe
+        </ItemButton>
+      </div>
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@
   photo, an album, a task, a recipe or a trip, posted as a card in Rooms.
 * :mod:`.trips` — a trip's photo album, and spending in Budget tagged to a
   trip ("Spent so far").
-* :mod:`.groceries` — the Meal Planner's grocery list sent to a Tasks list.
+* :mod:`.groceries` — Recipes' grocery list sent to a Tasks list.
 
 All mounted at ``/api/crossapp`` (:mod:`.router`).
 """

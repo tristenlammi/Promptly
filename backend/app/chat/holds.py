@@ -28,6 +28,7 @@ HOLDABLE: dict[str, str] = {
     "calendar_add_event": "Add to your calendar",
     "calendar_change_event": "Change your calendar",
     "use_item": "Change an app file",
+    "save_recipe": "Save a recipe",
     "post_to_room": "Send a message in Rooms",
     "remember": "Save to memory",
     "create_note": "Make a note",
@@ -139,6 +140,11 @@ def question(name: str, args: dict[str, Any]) -> str:
             return f"Make a list{f' “{title}”' if title else ''} with {n} item{'' if n == 1 else 's'}: {_items(items)}?"
         first = next((ln.strip() for ln in str(args.get("text") or "").splitlines() if ln.strip()), "")
         return f"Make a note “{title or first[:80] or 'Untitled'}”?"
+    if name == "save_recipe":
+        r = args.get("recipe") if isinstance(args.get("recipe"), dict) else {}
+        if r.get("title"):
+            return f"Save “{_t(r.get('title'), 80)}” to Recipes?"
+        return f"Save the recipe {'from ' + _t(args.get('url'), 200) if args.get('url') else 'you pasted'} to Recipes?"
     if name == "add_to_note":
         return f"Add {_items(args.get('items')) or 'these'} to {_t(args.get('note'), 60) or 'the note'}?"
     if name == "tick_note_items":

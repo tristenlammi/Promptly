@@ -12,7 +12,7 @@ type Clock = "auto" | "12h" | "24h";
 
 /** Account → About you → Units & time: one choice for every app. New app
  *  files start with it, and changing it here updates each app's own unit
- *  settings (Trip, Body & Health, Macros, Meal Plan, Workout) and the time
+ *  settings (Trip, Body & Health, Macros, Recipes, Workout) and the time
  *  format Calendar and Trip use. */
 export function UnitsPanel() {
   const settings = useAuthStore((s) => s.user?.settings);
@@ -66,7 +66,7 @@ export function UnitsPanel() {
       </header>
       <div className="space-y-4 px-4 py-4">
         <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-          Used by every app — Trip, Body &amp; Health, Macros, Meal Plan and Workout start with these, and changing them
+          Used by every app — Trip, Body &amp; Health, Macros, Recipes and Workout start with these, and changing them
           here updates each one. You can still pick something different inside an app.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -448,6 +448,14 @@ async def builtin_endpoint(user: User = Depends(get_current_user)) -> dict:
     return {"foods": list(builtin_foods().values()), "categories": categories()}
 
 
+@router.get("/recipes")
+async def recipes_endpoint(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """The recipes this person can open, as foods (per serving, read live)."""
+    from app.items.kinds.meals.recipes import recipe_foods
+
+    return {"foods": await recipe_foods(db, user)}
+
+
 @router.get("/trends/{file_id}")
 async def trends_endpoint(
     file_id: uuid.UUID,

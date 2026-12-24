@@ -8,10 +8,31 @@ import type { Ingredient, MealPlanData, PlanEntry, Preferences, Recipe, RecipeDr
 
 /* ------------------------------------------------------------------ api */
 
+/** What ``POST …/save`` says to ``save: false`` (contract: backend save.py). */
+export type ReadRecipe =
+  | { status: "draft"; recipe: RecipeDraft; duplicate: DuplicateRecipe | null }
+  | { status: "choose"; candidates: RecipeChoice[] }
+  | { status: "none"; message: string; page_title: string };
+export interface DuplicateRecipe {
+  recipe_id: string;
+  title: string;
+  same: "page" | "title";
+}
+export interface RecipeChoice {
+  pick: number;
+  title: string;
+  ingredients: number;
+  steps: number;
+  servings: number | null;
+  total_min: number | null;
+  image_url: string;
+}
+
 export const mealplanApi = {
-  async importRecipe(body: { url?: string; text?: string }): Promise<RecipeDraft> {
-    const { data } = await apiClient.post("/items/k/mealplan/import", body, { timeout: 40_000 });
-    return data.recipe;
+  /** Read a recipe without saving it: a draft, or a list to choose from. */
+  async readRecipe(body: { url?: string; text?: string; pick?: number; file_id: string }): Promise<ReadRecipe> {
+    const { data } = await apiClient.post<ReadRecipe>("/items/k/mealplan/save", { ...body, save: false }, { timeout: 40_000 });
+    return data;
   },
   async parseLines(lines: string[]): Promise<Omit<Ingredient, "id">[]> {
     const { data } = await apiClient.post("/items/k/mealplan/parse", { lines }, { timeout: 20_000 });
@@ -86,6 +107,9 @@ export function emptyRecipe(): Recipe {
     added: todayISO(),
   };
 }
+
+/** Asked in the app's side panel; saved with set_nutrition. */
+export const estimateAsk = (r: Pick<Recipe, "title">) => `Estimate the nutrition per serving for “${r.title}” and save it.`;
 
 export function recipeFromDraft(d: RecipeDraft): Recipe {
   return {
@@ -185,6 +209,12 @@ export function detectTimers(text: string): DetectedTimer[] {
 }
 
 const fmt = (n: number) => (n === 0.5 ? "½" : String(n));
+
+/** Where cook mode opens, and a timer to start with it. */
+export interface CookStart {
+  step: number;
+  timer?: DetectedTimer;
+}
 
 /* ------------------------------------------------------------ wake lock */
 

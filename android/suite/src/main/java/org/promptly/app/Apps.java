@@ -20,7 +20,7 @@ public final class Apps {
         {"flashcards", "P Cards", "org.promptly.app.FlashcardsLauncher"},
         {"boardgames", "P Games", "org.promptly.app.BoardgamesLauncher"},
         {"health", "P Health", "org.promptly.app.HealthLauncher"},
-        {"mealplan", "P Meal Plan", "org.promptly.app.MealplanLauncher"},
+        {"mealplan", "P Recipes", "org.promptly.app.MealplanLauncher"},
         {"meals", "P Macros", "org.promptly.app.MealsLauncher"},
         {"trip", "P Trips", "org.promptly.app.TripLauncher"},
         {"tasks", "P Tasks", "org.promptly.app.TasksLauncher"},

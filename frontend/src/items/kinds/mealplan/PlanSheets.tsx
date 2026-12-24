@@ -33,7 +33,7 @@ function RecipePicker({ data, onPick }: { data: MealPlanData; onPick: (r: Recipe
         <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recipes or ingredients" className="pl-9" aria-label="Search recipes" />
       </div>
       {list.length === 0 ? (
-        <p className="px-1 py-6 text-center text-sm text-[var(--text-muted)]">{data.recipes.length ? "No recipe matches." : "Your recipe box is empty — add free text below, or import recipes first."}</p>
+        <p className="px-1 py-6 text-center text-sm text-[var(--text-muted)]">{data.recipes.length ? "No recipe matches." : "You have no recipes yet. Type a meal below, or add a recipe first."}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
           {list.map((r) => {

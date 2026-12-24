@@ -218,7 +218,30 @@ export function gramsFor(food: Food | null, amount: number, unit: Unit, servingI
   return { grams: null, label: "" };
 }
 
+export const isRecipeRef = (ref: string | null | undefined): boolean => !!ref?.startsWith("r:");
+
+/** A logged recipe as a food again, with the numbers it was logged with:
+ *  changing how many servings you had never re-reads the recipe. */
+export function recipeAsLogged(e: Portion): Food {
+  return {
+    id: e.food_ref ?? "",
+    name: e.name,
+    brand: "",
+    barcode: null,
+    servings: [],
+    default_serving: null,
+    per100: e.n,
+    liquid: false,
+    source: "recipe",
+    recipe: { known: true, servings: 1, image_url: "", href: "", from: "", can_edit: false },
+  };
+}
+
 export function portionOf(food: Food, amount: number, unit: Unit, servingId: string | null): Portion {
+  if (food.recipe) {
+    // A recipe doesn't know its weight: servings only, and no made-up grams.
+    return { name: food.name, brand: "", food_ref: food.id, amount, unit: "serving", serving_id: null, serving_label: "", grams: null, n: scaleTotals(food.per100, amount), estimate: false };
+  }
   const { grams, label } = gramsFor(food, amount, unit, servingId);
   const s = unit === "serving" ? servingOf(food, servingId) : null;
   return {
@@ -481,6 +504,7 @@ export function foodLabel(f: { name: string; brand?: string }): string {
 }
 
 export function defaultPortionText(f: Food, st?: Settings): string {
+  if (f.recipe) return [f.recipe.known ? `1 serving · ${st ? fmtEnergy(f.per100.kcal, st, true) : `${fmtNum(f.per100.kcal)} kcal`}` : "No nutrition yet", f.recipe.from].filter(Boolean).join(" · ");
   const s = servingOf(f, null);
   const e = (kcal: number) => (st ? fmtEnergy(kcal, st, true) : `${fmtNum(kcal)} kcal`);
   if (!s) return `${e(f.per100.kcal)} / 100 ${f.liquid ? "ml" : "g"}`;

@@ -165,6 +165,8 @@ async def ensure_apps_layout(db: AsyncSession, user: User) -> None:
     from app.files.system_folders import app_folder, ensure_apps_root
 
     await ensure_apps_root(db, user)
+    for spec in all_specs().values():
+        await follow_new_name(db, user, spec)
     u = await db.get(User, user.id)
     settings = dict(u.settings or {})
     if settings.get("apps_layout") == 2:
@@ -191,6 +193,37 @@ async def ensure_apps_layout(db: AsyncSession, user: User) -> None:
     settings["apps_layout"] = 2
     u.settings = settings
     flag_modified(u, "settings")
+    await db.flush()
+
+
+async def follow_new_name(db: AsyncSession, user: User, spec: ItemSpec) -> None:
+    """An app that changed its name (``spec.was``): this person's file and
+    its ``Apps`` folder take the new one, unless they'd named them
+    themselves. Nothing moves and no id changes. Flushed."""
+    if not spec.was:
+        return
+    found = await primary_file(db, user, spec.kind)
+    if found is None:
+        return
+    row, doc = found
+    if title_of(row) in spec.was:
+        row.filename = row.original_filename = filename_for(spec, spec.name)
+        row.content_text = text_for(spec, spec.name, doc.data, user)
+    from app.files.models import FileFolder
+
+    folder = await db.get(FileFolder, row.folder_id) if row.folder_id else None
+    if folder is not None and folder.user_id == user.id and folder.name in spec.was and folder.trashed_at is None:
+        from app.files.system_folders import ensure_apps_root
+
+        root = await ensure_apps_root(db, user)
+        taken = await db.scalar(
+            select(FileFolder.id).where(
+                FileFolder.user_id == user.id, FileFolder.parent_id == root.id,
+                FileFolder.name == spec.name, FileFolder.trashed_at.is_(None),
+            )
+        )
+        if folder.parent_id == root.id and taken is None:
+            folder.name = spec.name
     await db.flush()
 
 
@@ -762,6 +795,8 @@ async def open_app(db: AsyncSession, user: User, kind: str) -> tuple[UserFile, b
     await db.execute(_sql("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"item:{user.id}:{kind}"})
     found = await primary_file(db, user, kind)
     if found is not None:
+        if (spec := get_spec(kind)) is not None:
+            await follow_new_name(db, user, spec)
         return found[0], False
     await install(db, user, kind)
     try:

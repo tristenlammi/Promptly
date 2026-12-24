@@ -203,6 +203,7 @@ AUDITED_TOOLS: frozenset[str] = frozenset(
         "dial",
         "message",
         "use_item",
+        "save_recipe",
         "remember",
         "forget",
         "create_note",

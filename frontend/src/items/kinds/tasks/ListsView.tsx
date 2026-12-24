@@ -29,7 +29,7 @@ export function ListsView({ item, isPhone }: ItemViewProps<TasksData>) {
   const data = item.data;
   const [params, setParams] = useSearchParams();
   const wanted = params.get("list");
-  // A deep link can name a list (?list=<id>, e.g. Meal Planner's "Open
+  // A deep link can name a list (?list=<id>, e.g. Recipes' "Open
   // Tasks" after sending the grocery list) — open it straight away.
   const [sel, setSel] = useState<Sel | null>(() => (wanted && item.data.lists.some((l) => l.id === wanted) ? wanted : isPhone ? null : INBOX));
   const [query, setQuery] = useState("");

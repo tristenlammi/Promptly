@@ -347,7 +347,7 @@ def meals_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
                 "leftovers": bool(e.get("leftovers_of")),
             }
         )
-    return {"file_id": str(file_id), "url": item_url("mealplan", file_id), "meals": out}
+    return {"file_id": str(file_id), "url": item_url("mealplan", file_id, "?tab=plan"), "meals": out}
 
 
 async def _primary(db: AsyncSession, user: User, kind: str):  # noqa: ANN202

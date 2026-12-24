@@ -105,7 +105,7 @@ def to_text(data: dict) -> str:
 
     rs = data.get("recipes", [])
     if rs:
-        out.append(f"\nRecipe box ({len(rs)} recipes):")
+        out.append(f"\nRecipes ({len(rs)}):")
         newest = sorted(rs, key=lambda r: (r.get("last_cooked") or r.get("added") or ""), reverse=True)
         for r in newest:
             out.append("- " + _recipe_line(r))

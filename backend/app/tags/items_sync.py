@@ -1,6 +1,6 @@
 """Item Store apps' own tags ↔ the shared set.
 
-Tasks, Contacts, Journal, Recipes (Meal plan) and Budget already keep tags
+Tasks, Contacts, Journal, Recipes and Budget already keep tags
 as strings on their things, inside their JSON file. That stays the source
 of truth — nothing about their storage changes. Instead:
 
@@ -68,7 +68,7 @@ SOURCES: dict[str, Source] = {
             "journal", "journal_entry", "Journal entry", "entries",
             lambda e: e.get("title") or f"Entry {e.get('date', '')}".strip(), lambda f, e: f"/apps/journal/{f}",
         ),
-        Source("mealplan", "recipe", "Recipe", "recipes", lambda r: r.get("title") or "Recipe", lambda f, r: f"/apps/mealplan/{f}"),
+        Source("mealplan", "recipe", "Recipe", "recipes", lambda r: r.get("title") or "Recipe", lambda f, r: f"/apps/mealplan/{f}?tab=recipes&recipe={r['id']}"),
         Source(
             "budget", "transaction", "Transaction", "transactions",
             lambda t: " · ".join(x for x in (t.get("payee") or t.get("description") or "Transaction", t.get("date", "")) if x),

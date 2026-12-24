@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, ChefHat, ShoppingCart, Sparkles } from "lucide-react";
+import { BookOpen, CalendarDays, ChefHat, Refrigerator, ShoppingCart, Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import type { ItemModule, ItemViewProps } from "@/items/types";
@@ -10,13 +10,14 @@ import { KitchenView } from "./KitchenView";
 import { ChipPicker } from "./parts";
 import { PlanView } from "./PlanView";
 import { RecipesView } from "./RecipesView";
+import { useUsualUnits } from "./useArea";
 import { ALLERGIES, DIETS, SLOT_LABEL, SLOTS, type MealPlanData, type Slot } from "./types";
 
 /*
- * Meal Planner — recipe box, weekly plan, grocery list and pantry in one
- * file (replaces Mealime and Plan to Eat). Tabs: Plan (the
- * week, today first), Groceries, Recipes (box + detail + cook mode),
- * Kitchen (pantry and preferences).
+ * Recipes: your recipes, the week planned from them, its grocery list and
+ * your pantry in one file (the kind is still "mealplan", from when the app
+ * was the Meal Planner). Tabs: Recipes (list, recipe page, cook mode), This
+ * week (the plan, today first), Groceries, Kitchen (pantry and preferences).
  */
 
 function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
@@ -25,7 +26,8 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
   const [diets, setDiets] = useState<string[]>(p.diets);
   const [allergies, setAllergies] = useState<string[]>(p.allergies);
   const [slots, setSlots] = useState<Slot[]>(p.slots);
-  const [units, setUnits] = useState(p.units);
+  const usual = useUsualUnits(p.units);
+  const [units, setUnits] = useState(usual);
   const [starters, setStarters] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -33,6 +35,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
     setBusy(true);
     item.update((d) => {
       if (!skip) Object.assign(d.preferences, { household_size: household, diets, allergies, slots: slots.length ? slots : ["dinner"], units });
+      else if (d.preferences.units !== usual) d.preferences.units = usual;
       d.preferences.onboarded = true;
     });
     if (!skip && starters) {
@@ -49,7 +52,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
     <Page>
       <div className="flex flex-col gap-1 pt-2">
         <h2 className="text-2xl font-semibold text-[var(--text)]">Let's set up your kitchen</h2>
-        <p className="text-sm text-[var(--text-muted)]">A few answers and every plan, recipe and grocery list fits your household. Change them any time under Kitchen.</p>
+        <p className="text-sm text-[var(--text-muted)]">A few answers and every recipe, plan and grocery list fits your household. Change them any time under Kitchen.</p>
       </div>
       <Card className="flex flex-col gap-5">
         <div className="flex items-center justify-between gap-3">
@@ -77,8 +80,8 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
         <Field label="Allergies or intolerances" hint="Taken strictly — never planned, always flagged.">
           <ChipPicker value={allergies} onChange={setAllergies} options={ALLERGIES} tone="danger" placeholder="Another allergy…" />
         </Field>
-        <Field label="Units">
-          <Segmented value={units} onChange={setUnits} options={[{ value: "metric", label: "Metric (g, ml)" }, { value: "imperial", label: "US (cups, oz)" }]} />
+        <Field label="Measures" hint="Recipes from anywhere are shown in these. The original is always kept.">
+          <Segmented value={units} onChange={setUnits} options={[{ value: "metric", label: "Metric (°C, g, ml)" }, { value: "imperial", label: "US (°F, cups, oz)" }]} />
         </Field>
         <label className="flex min-h-[44px] items-center gap-3 text-sm text-[var(--text)]">
           <input type="checkbox" checked={starters} onChange={(e) => setStarters(e.target.checked)} className="h-5 w-5 accent-[var(--item-accent)]" />
@@ -87,13 +90,13 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
       </Card>
       <div className="flex flex-col gap-2 sm:flex-row">
         <ItemButton variant="primary" size="lg" block disabled={busy} onClick={() => void finish()}>
-          Start planning
+          Done
         </ItemButton>
         <ItemButton size="lg" block disabled={busy} onClick={() => void finish(true)}>
           Skip for now
         </ItemButton>
       </div>
-      <button type="button" onClick={() => ask("Help me set up my meal planner: ask me a few quick questions about my household, diet and schedule, then set my preferences.")} className="inline-flex items-center gap-1.5 self-center text-sm font-medium text-[var(--item-accent)]">
+      <button type="button" onClick={() => ask("Help me set up Recipes: ask me a few quick questions about my household, diet and schedule, then set my preferences.")} className="inline-flex items-center gap-1.5 self-center text-sm font-medium text-[var(--item-accent)]">
         <Sparkles className="h-4 w-4" /> Or set it up by chatting with the assistant
       </button>
     </Page>
@@ -102,17 +105,17 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
 
 const module: ItemModule<MealPlanData> = {
   kind: "mealplan",
-  icon: CalendarDays,
+  icon: ChefHat,
   tabs: [
-    { id: "plan", label: "Plan", icon: CalendarDays, View: PlanView },
-    { id: "groceries", label: "Groceries", icon: ShoppingCart, View: GroceryView },
     { id: "recipes", label: "Recipes", icon: BookOpen, View: RecipesView },
-    { id: "kitchen", label: "Kitchen", icon: ChefHat, View: KitchenView },
+    { id: "plan", label: "This week", icon: CalendarDays, View: PlanView },
+    { id: "groceries", label: "Groceries", icon: ShoppingCart, View: GroceryView },
+    { id: "kitchen", label: "Kitchen", icon: Refrigerator, View: KitchenView },
   ],
   primaryAction: (h, { ask }) =>
     h.canEdit
       ? {
-          label: "Plan with AI",
+          label: "Plan my week",
           icon: <Sparkles className="h-4 w-4" />,
           onClick: () => ask("Plan my meals for the rest of this week around my preferences, allergies and pantry, then offer to make the grocery list.", { send: false }),
         }

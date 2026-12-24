@@ -49,18 +49,32 @@ export function useTrends(fileId: string, revision: number, days: number) {
   });
 }
 
-/** Library + built-ins, one resolver for ``food_ref``s. */
+/** Recipes this person can open, as foods. Read fresh each time Macros is
+ *  opened or come back to, so an edited recipe is never stale here. */
+export function useRecipeFoods() {
+  return useQuery({
+    queryKey: ["items", "meals", "recipes"],
+    queryFn: async () => (await apiClient.get<{ foods: Food[] }>(`${BASE}/recipes`)).data.foods,
+    staleTime: 15_000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** Library + recipes + built-ins, one resolver for ``food_ref``s. */
 export function useFoodPool(data: MealsData) {
   const { data: builtin } = useBuiltins();
   const builtins = builtin?.foods;
+  const { data: recipes } = useRecipeFoods();
   const byId = useMemo(() => {
     const m = new Map<string, Food>();
     for (const f of builtins ?? []) m.set(f.id, f);
+    for (const f of recipes ?? []) m.set(f.id, f);
     for (const f of data.foods) m.set(f.id, f);
     return m;
-  }, [builtins, data.foods]);
-  const pool = useMemo(() => [...data.foods, ...(builtins ?? [])], [data.foods, builtins]);
+  }, [builtins, data.foods, recipes]);
+  const pool = useMemo(() => [...data.foods, ...(recipes ?? []), ...(builtins ?? [])], [data.foods, builtins, recipes]);
   const resolve = useCallback((ref: string | null | undefined) => (ref ? byId.get(ref) ?? null : null), [byId]);
   const favs = useMemo(() => new Set(data.favourites), [data.favourites]);
-  return { pool, resolve, favs, builtins: builtins ?? [], categories: builtin?.categories ?? [], loading: !builtin };
+  return { pool, resolve, favs, recipes: recipes ?? [], builtins: builtins ?? [], categories: builtin?.categories ?? [], loading: !builtin };
 }

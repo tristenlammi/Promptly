@@ -149,7 +149,7 @@ async def budget_trips(db: AsyncSession = Depends(get_db), user: User = Depends(
     return await trips.my_trips(db, user)
 
 
-# ================================================================== meal plan
+# ================================================================== recipes
 
 
 @router.post("/mealplan/{file_id}/to-tasks")

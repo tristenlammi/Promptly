@@ -340,7 +340,7 @@ function TodayBody({ data }: { data: TodayData }) {
 
       {!anyData ? (
         <p className="mt-6 text-center text-sm text-[var(--text-muted)]">
-          A clear day. Add events in Calendar, or apps like Tasks, Habits and Meal planner from Apps — they'll show up here.
+          A clear day. Add events in Calendar, or apps like Tasks, Habits and Recipes from Apps — they'll show up here.
         </p>
       ) : !shown.length ? (
         <p className="mt-6 text-center text-sm text-[var(--text-muted)]">Every card is hidden — use Customise to bring some back.</p>

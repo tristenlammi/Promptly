@@ -1,4 +1,4 @@
-"""The Meal Planner's grocery list → a note (N2.3, "Send to list").
+"""Recipes' grocery list → a note (N2.3, "Send to list").
 
 Where it goes: the note you pick, else your Shopping/Groceries note (the one
 "my shopping list" means in chat, ``notes/shopping.find_note``), else a new
@@ -11,7 +11,7 @@ for the items it sent — each carries ``note_items.ref`` = ``mp:<plan>:<week>:
 <item>``:
 
 * an item still on the list has its words ("Milk (2 L)") and aisle updated;
-* ticked in the Meal Plan → ticked in the note;
+* ticked in Recipes → ticked in the note;
 * no longer on the list and not ticked → removed;
 * a new week → last week's items go, ticked ones included;
 * items people typed themselves (no ``ref``) are never touched.
@@ -177,9 +177,9 @@ async def send_to_note(db: AsyncSession, user: User, mealplan_id: uuid.UUID, not
     try:
         _mrow, mdoc, _ = await items.load(db, user, mealplan_id)
     except items.ItemNotFound:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meal plan not found") from None
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That grocery list isn't there any more") from None
     if mdoc.kind != "mealplan":
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meal plan not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That grocery list isn't there any more")
     try:
         out = await send(db, user, mealplan_id, (mdoc.data or {}).get("grocery") or {}, note_id)
     except NotFound:
@@ -215,10 +215,10 @@ class SendToNote(BaseModel):
 
 
 async def send_action(ctx: ItemContext, data: dict, p: SendToNote) -> ActionOutcome:
-    """The Meal Planner's ``send_grocery_list_to_note`` action (the Groceries
+    """Recipes' ``send_grocery_list_to_note`` action (the Groceries
     tab's "Send to list", and chat through ``use_item``)."""
     if ctx.file_id is None:
-        raise ActionError("Open the meal plan first.")
+        raise ActionError("Open Recipes first.")
     nid = None
     if p.note_id:
         try:

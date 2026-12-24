@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.items.kinds.meals import science
+from app.items.kinds.meals import recipes, science
 from app.items.kinds.meals import search as food_search
 from app.items.kinds.meals.foods_db import builtin_foods
 from app.items.kinds.meals.models import DAY_RE, MACRO_KEYS, MAX_VISIBLE_SLOTS, MICROS, TIME_RE, WEEKDAYS, hydrate
@@ -140,7 +140,7 @@ class FoodLine(BaseModel):
     name: str = Field(min_length=1, max_length=120, description="What was eaten, e.g. 'Scrambled eggs'")
     food_id: str | None = Field(
         default=None,
-        description="A library food id or built-in ref ('b:egg') from search_foods. When given, nutrition is "
+        description="A library food id, built-in ref ('b:egg') or recipe ref ('r:…', servings only) from search_foods. When given, nutrition is "
         "computed from the food and the amount; leave the nutrient fields out.",
     )
     slot: str | None = Field(default=None, description="Meal (id or name); default the call's slot or the time of day")
@@ -172,7 +172,7 @@ class FoodLine(BaseModel):
     save_as_food: bool = Field(default=False, description="Also save it to the food library (needs grams)")
 
 
-def _portion(data: dict, line: FoodLine) -> dict:
+def _portion(data: dict, line: FoodLine, recipe_foods: dict[str, dict] | None = None) -> dict:
     """A portion dict (name, amount, n…) from a line."""
     if line.repeat_entry_id:
         was = next((e for day in data["days"].values() for e in day["entries"] if e["id"] == line.repeat_entry_id), None)
@@ -191,6 +191,18 @@ def _portion(data: dict, line: FoodLine) -> dict:
             "n": science.scale_totals(was["n"], k),
             "estimate": bool(was.get("estimate")),
         }
+    if recipes.is_recipe(line.food_id):
+        food = (recipe_foods or {}).get(line.food_id or "")
+        if food is None:
+            raise ActionError(f"No recipe {line.food_id!r} — use search_foods to find its id.")
+        if line.unit != "serving":
+            raise ActionError(f"“{food['name']}” is a recipe: log it in servings.")
+        if not food["recipe"]["known"]:
+            raise ActionError(
+                f"“{food['name']}” has no nutrition saved. Estimate one serving from its ingredients (read_other_item('mealplan')) and log "
+                "it as a described item with estimate=true, and say it can be saved with the recipe in Recipes (Estimate nutrition)."
+            )
+        return recipes.portion(food, line.amount)
     if line.food_id:
         food = science.resolve_food(data, line.food_id)
         if food is None:
@@ -291,13 +303,18 @@ class LogFoods(BaseModel):
     source: Literal["ai", "food", "quick", "mealplan"] = Field(default="ai", description="'mealplan' when logging a planned recipe")
 
 
-def log_foods(ctx: ItemContext, data: dict, p: LogFoods) -> ActionOutcome:
+async def _recipes_in(ctx: ItemContext, lines: list[FoodLine]) -> dict[str, dict]:
+    return await recipes.for_action(ctx) if any(recipes.is_recipe(x.food_id) for x in lines) else {}
+
+
+async def log_foods(ctx: ItemContext, data: dict, p: LogFoods) -> ActionOutcome:
     d = _day_str(ctx, p.date)
     default_slot = _slot(data, ctx, p.slot) if p.slot else None
     taken = _all_entry_ids(data)
     portions = []
+    known = await _recipes_in(ctx, p.items)
     for i, line in enumerate(p.items):
-        por = _portion(data, line)
+        por = _portion(data, line, known)
         slot = _slot(data, ctx, line.slot) if line.slot else (default_slot or _guess_slot(data, ctx))
         portions.append((line, por, slot, i))
     day = _day(data, d)
@@ -309,7 +326,7 @@ def log_foods(ctx: ItemContext, data: dict, p: LogFoods) -> ActionOutcome:
         eid = _mkid("e", taken, d, slot, por["name"], i, ctx.now.isoformat())
         source = p.source
         if por["food_ref"] and source == "ai":
-            source = "food"
+            source = "mealplan" if recipes.is_recipe(por["food_ref"]) else "food"
         entry = {
             **por,
             "id": eid,
@@ -688,8 +705,8 @@ class Favourite(BaseModel):
     on: bool = True
 
 
-def favourite_food(ctx: ItemContext, data: dict, p: Favourite) -> ActionOutcome:
-    food = science.resolve_food(data, p.food_id)
+async def favourite_food(ctx: ItemContext, data: dict, p: Favourite) -> ActionOutcome:
+    food = (await recipes.for_action(ctx)).get(p.food_id) if recipes.is_recipe(p.food_id) else science.resolve_food(data, p.food_id)
     if food is None:
         raise ActionError(f"No food {p.food_id!r}.")
     if p.on and p.food_id not in data["favourites"]:
@@ -711,12 +728,13 @@ class SaveMeal(BaseModel):
     slot: str | None = Field(default=None, description="The meal it's usually eaten at")
 
 
-def save_meal(ctx: ItemContext, data: dict, p: SaveMeal) -> ActionOutcome:
+async def save_meal(ctx: ItemContext, data: dict, p: SaveMeal) -> ActionOutcome:
     if len(data["meals"]) >= 300:
         raise ActionError("You have 300 saved meals — delete some first.")
     items: list[dict] = []
     if p.items:
-        items = [_portion(data, line) for line in p.items]
+        known = await _recipes_in(ctx, p.items)
+        items = [_portion(data, line, known) for line in p.items]
     else:
         d = _day_str(ctx, p.from_date)
         day = data["days"].get(d) or {"entries": []}
@@ -1260,8 +1278,8 @@ def _score(name: str, brand: str, q: str) -> float:
     return food_search.score(name, brand, q)
 
 
-def search_library(data: dict, q: str, limit: int) -> list[dict]:
-    pool = [*data["foods"], *builtin_foods().values()]
+def search_library(data: dict, q: str, limit: int, recipe_foods: dict[str, dict] | None = None) -> list[dict]:
+    pool = [*data["foods"], *(recipe_foods or {}).values(), *builtin_foods().values()]
     favs = set(data["favourites"])
     scored = []
     for f in pool:
@@ -1275,6 +1293,11 @@ def search_library(data: dict, q: str, limit: int) -> list[dict]:
     scored.sort(key=lambda x: -x[0])
     return [
         {
+            "food_id": f["id"], "name": f["name"], "source": "recipe", "favourite": f["id"] in favs,
+            **({"per_serving": _brief_n(f["per100"])} if f["recipe"]["known"] else {"nutrition": "not saved with the recipe"}),
+        }
+        if recipes.is_recipe(f["id"])
+        else {
             "food_id": f["id"],
             "name": _food_name(f),
             "per100": _brief_n(f["per100"]),
@@ -1323,14 +1346,15 @@ def eaten_before(data: dict, ctx: ItemContext, q: str, limit: int = 4) -> list[d
     return out
 
 
-def search_foods(ctx: ItemContext, data: dict, p: SearchFoods) -> ActionOutcome:
+async def search_foods(ctx: ItemContext, data: dict, p: SearchFoods) -> ActionOutcome:
     asked = [q.strip() for q in [p.query, *(p.queries or [])] if isinstance(q, str) and q.strip()]
     asked = list(dict.fromkeys(asked))[:12]
     if not asked:
         raise ActionError("Give a food to look for (query, or queries for several).")
+    known = await recipes.for_action(ctx)
     limit = p.limit if len(asked) == 1 else min(p.limit, 5)
     found = [
-        {"query": q, "foods": search_library(data, q, limit), "eaten_before": eaten_before(data, ctx, q)}
+        {"query": q, "foods": search_library(data, q, limit, known), "eaten_before": eaten_before(data, ctx, q)}
         for q in asked
     ]
     how = "A food here: log_foods with its food_id + amount. Something from eaten_before, again: log_foods with repeat_entry_id."
@@ -1404,7 +1428,7 @@ ACTIONS = [
     ItemAction("week_summary", "Per-day totals over a period (default the last 7 days) with averages, adherence and macro split.", WeekArg, week_summary, writes=False),
     ItemAction("estimate_tdee", "The adaptive maintenance-calorie estimate from intake and weight trend over 2–4 weeks (reads the Body & Health weigh-ins itself, or pass them), with suggested targets.", TdeeArg, estimate_tdee, writes=False),
     ItemAction("top_foods_by_nutrient", "Which foods supplied the most of a nutrient over a period (sodium, protein, sugar, fibre, iron…).", TopFoods, top_foods_by_nutrient, writes=False),
-    ItemAction("search_foods", "Find foods in the person's library and the built-in list (generic foods with reference nutrition). Use before estimating.", SearchFoods, search_foods, writes=False),
+    ItemAction("search_foods", "Find foods in the person's library, their recipes (from Recipes, per serving) and the built-in list (generic foods with reference nutrition). Use before estimating.", SearchFoods, search_foods, writes=False),
     ItemAction("search_open_food_facts", "Look up a packaged/branded product in Open Food Facts by name or barcode.", OffSearch, search_open_food_facts, writes=False),
 ]
 

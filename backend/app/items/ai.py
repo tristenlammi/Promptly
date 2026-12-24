@@ -327,13 +327,13 @@ def _locale_line(user: User) -> str:
 
 def ai_view(spec: ItemSpec, value: Any) -> Any:
     """``value`` without the kind's AI-hidden keys (at any depth)."""
-    hidden = set(spec.ai_hidden_keys)
-    if not hidden:
+    hidden, dropped = set(spec.ai_hidden_keys), set(spec.ai_dropped_keys)
+    if not hidden and not dropped:
         return value
 
     def walk(v: Any) -> Any:
         if isinstance(v, dict):
-            return {k: ("[omitted]" if k in hidden and x else walk(x)) for k, x in v.items()}
+            return {k: ("[omitted]" if k in hidden and x else walk(x)) for k, x in v.items() if k not in dropped}
         if isinstance(v, list):
             return [walk(x) for x in v]
         return v
@@ -895,7 +895,7 @@ async def _run_tool(
             body = other.to_text(data) if other else ""
         except Exception:  # noqa: BLE001
             body = ""
-        raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        raw = json.dumps(ai_view(other, data) if other else data, ensure_ascii=False, separators=(",", ":"))
         return (f"{title}:\n{body}\n\nData:\n{raw}")[:MAX_TOOL_RESULT_CHARS], True, None, working
     if name in ("web_search", "fetch_page") and spec.ai_web:
         return (*await _web(ctx, name, args), working)

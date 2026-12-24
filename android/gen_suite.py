@@ -24,7 +24,7 @@ APPS = [
     ("flashcards", "P Cards", "/app/open/flashcards", "item-icons/flashcards-maskable-512.png"),
     ("boardgames", "P Games", "/app/open/boardgames", "item-icons/boardgames-maskable-512.png"),
     ("health", "P Health", "/app/open/health", "item-icons/health-maskable-512.png"),
-    ("mealplan", "P Meal Plan", "/app/open/mealplan", "item-icons/mealplan-maskable-512.png"),
+    ("mealplan", "P Recipes", "/app/open/mealplan", "item-icons/mealplan-maskable-512.png"),
     ("meals", "P Macros", "/app/open/meals", "item-icons/meals-maskable-512.png"),
     ("trip", "P Trips", "/app/open/trip", "item-icons/trip-maskable-512.png"),
     ("tasks", "P Tasks", "/app/open/tasks", "item-icons/tasks-maskable-512.png"),

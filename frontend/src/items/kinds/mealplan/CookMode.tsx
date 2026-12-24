@@ -5,10 +5,12 @@ import { createPortal } from "react-dom";
 import { ItemButton, ProgressBar, fmtDuration } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
-import { chime, detectTimers, useWakeLock } from "./helpers";
-import { CheckDot, Stars } from "./parts";
+import { convertIngredient, convertText, sourceArea, writtenLine, type Area } from "./area";
+import { chime, detectTimers, useWakeLock, type CookStart, type DetectedTimer } from "./helpers";
+import { CheckDot, Stars, StepUses } from "./parts";
+import { cookSteps, type CookStep } from "./steps";
 import type { Recipe } from "./types";
-import { convertTemps, ingredientText, scaleIngredient, type UnitSystem } from "./units";
+import { ingredientText } from "./units";
 
 interface RunningTimer {
   id: string;
@@ -51,6 +53,17 @@ function saveTimers(recipeId: string, list: RunningTimer[]) {
   }
 }
 
+const newTimer = (t: DetectedTimer): RunningTimer => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  label: t.label,
+  total: t.seconds,
+  endsAt: Date.now() + t.seconds * 1000,
+  left: t.seconds,
+  done: false,
+});
+
+const NO_STEPS: CookStep[] = [{ heading: "", text: "This recipe has no steps yet. Follow the ingredients and your instincts.", uses: [] }];
+
 /** Keys typed into a control belong to it: Space presses a focused button,
  *  arrows move a caret. */
 function ownsKey(target: EventTarget | null, key: string): boolean {
@@ -61,51 +74,59 @@ function ownsKey(target: EventTarget | null, key: string): boolean {
 }
 
 /**
- * Full-screen, step by step: big text, the ingredient checklist, timers
- * found in the steps ("bake 25 minutes" → tap to start), the screen kept
- * awake. Arrow keys / Space / swipes move between steps (not while a button
+ * Full-screen, step by step: big text for a phone propped on the bench,
+ * the ingredient checklist, timers found in the steps ("bake 25 minutes" →
+ * tap to start), the screen kept awake. Same steps and measures as the
+ * recipe page. Arrow keys / Space / swipes move between steps (not while a button
  * or field has focus). Timers keep running if cook mode is closed.
  */
 export function CookMode({
   recipe,
   factor = 1,
-  system = "keep",
-  units,
+  area,
+  start,
   keepAwake = true,
   onClose,
   onFinish,
 }: {
   recipe: Recipe;
   factor?: number;
-  system?: UnitSystem;
-  units: "metric" | "imperial";
+  /** The measures to show (null = as written). */
+  area: Area | null;
+  start?: CookStart;
   keepAwake?: boolean;
   onClose: () => void;
   onFinish?: (rating: number) => void;
 }) {
-  const steps = recipe.steps.length ? recipe.steps : ["This recipe has no steps yet — follow the ingredients and your instincts."];
-  const [step, setStep] = useState(0);
+  const steps = useMemo(() => {
+    const s = cookSteps(recipe);
+    return s.length ? s : NO_STEPS;
+  }, [recipe]);
+  const [at, setStep] = useState(start?.step ?? 0);
+  const step = Math.min(at, steps.length - 1); // the recipe can change under us
   const [finished, setFinished] = useState(false);
   const [rating, setRating] = useState(recipe.rating || 0);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [showIngredients, setShowIngredients] = useState(false);
-  const [timers, setTimers] = useState<RunningTimer[]>(() => loadTimers(recipe.id));
+  const [timers, setTimers] = useState<RunningTimer[]>(() => (start?.timer ? [...loadTimers(recipe.id), newTimer(start.timer)] : loadTimers(recipe.id)));
   const [, tick] = useState(0);
-  const [announce, setAnnounce] = useState("");
+  const [announce, setAnnounce] = useState(() => (start?.timer ? `Timer started: ${start.timer.label}` : ""));
+  const root = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLElement>(null);
   const startX = useRef<number | null>(null);
   useWakeLock(keepAwake);
   useEffect(() => saveTimers(recipe.id, timers), [recipe.id, timers]);
 
-  const ingredients = useMemo(() => recipe.ingredients.map((i) => scaleIngredient(i, factor, system)), [recipe.ingredients, factor, system]);
-  const text = convertTemps(steps[step], units);
-  const found = useMemo(() => detectTimers(steps[step]), [steps, step]);
-  const usedHere = useMemo(() => {
-    const low = steps[step].toLowerCase();
-    return ingredients.filter((i) => {
-      const words = i.item.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
-      return words.some((w) => low.includes(w.replace(/(es|s)$/, "")));
-    });
-  }, [ingredients, steps, step]);
+  const source = useMemo(() => sourceArea(recipe), [recipe]);
+  const ingredients = useMemo(() => recipe.ingredients.map((i) => convertIngredient(i, factor, area, source)), [recipe.ingredients, factor, area, source]);
+  const say = (text: string) => convertText(text, area, source);
+  const now = steps[step];
+  const next = steps[step + 1];
+  // The section this step is in, even when it began a few steps back.
+  const section = steps.slice(0, step + 1).reduce((h, s) => s.heading || h, "");
+  const found = useMemo(() => detectTimers(now.text), [now]);
+  // One step on screen at a time: say the amount again each time it's used.
+  const uses = useMemo(() => now.uses.map((u) => ({ ...u, again: false })), [now]);
 
   const go = useCallback(
     (d: number) => {
@@ -121,10 +142,30 @@ export function CookMode({
     [steps.length],
   );
 
+  // Focus comes in with the page and goes back where it was afterwards.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    root.current?.focus({ preventScroll: true });
+    return () => before?.focus?.({ preventScroll: true });
+  }, []);
+  // A new step starts at its top.
+  useEffect(() => page.current?.scrollTo({ top: 0 }), [step, finished, showIngredients]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && root.current) {
+        const stops = [...root.current.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]")].filter((x) => x.offsetParent !== null);
+        const [first, last] = [stops[0], stops[stops.length - 1]];
+        const on = document.activeElement;
+        if (!first) return;
+        if (e.shiftKey ? on === first || on === root.current : on === last || !root.current.contains(on)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
         return;
       }
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || ownsKey(e.target, e.key)) return;
@@ -163,10 +204,9 @@ export function CookMode({
     return () => window.clearInterval(t);
   }, [running]);
 
-  const start = (label: string, seconds: number) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setTimers((list) => [...list, { id, label, total: seconds, endsAt: Date.now() + seconds * 1000, left: seconds, done: false }]);
-    setAnnounce(`Timer started: ${label}`);
+  const startTimer = (t: DetectedTimer) => {
+    setTimers((list) => [...list, newTimer(t)]);
+    setAnnounce(`Timer started: ${t.label}`);
   };
   const leftOf = (t: RunningTimer) => (t.endsAt ? Math.max(0, Math.round((t.endsAt - Date.now()) / 1000)) : t.left);
 
@@ -192,7 +232,7 @@ export function CookMode({
               className="flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-[var(--hover)]"
             >
               <CheckDot on={on} />
-              <span className={cn("text-base leading-snug text-[var(--text)]", on && "text-[var(--text-muted)] line-through")}>{ingredientText(i)}</span>
+              <span className={cn("text-base leading-snug text-[var(--text)]", on && "text-[var(--text-muted)] line-through")}>{(!area && factor === 1 && writtenLine(i)) || ingredientText(i)}</span>
             </button>
           </li>
         );
@@ -202,7 +242,9 @@ export function CookMode({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex flex-col bg-[var(--bg)] pt-safe"
+      ref={root}
+      tabIndex={-1}
+      className="fixed inset-0 z-[80] flex flex-col bg-[var(--bg)] pt-safe outline-none"
       role="dialog"
       aria-modal="true"
       aria-label={`Cooking ${recipe.title}`}
@@ -293,7 +335,7 @@ export function CookMode({
           <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Ingredients</h2>
           {ingredientList}
         </aside>
-        <main className="relative min-w-0 flex-1 overflow-y-auto">
+        <main ref={page} className="relative min-w-0 flex-1 overflow-y-auto">
           {showIngredients ? (
             <div className="p-4 md:hidden">{ingredientList}</div>
           ) : finished ? (
@@ -313,29 +355,33 @@ export function CookMode({
               </div>
             </div>
           ) : (
-            <div className="mx-auto flex max-w-3xl flex-col gap-6 px-5 py-8 md:px-10 md:py-12">
-              <p className="text-sm font-semibold uppercase tracking-wide text-[var(--item-accent)]">Step {step + 1}</p>
-              <p className="text-2xl font-medium leading-relaxed text-[var(--text)] md:text-3xl md:leading-relaxed">{text}</p>
+            <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-5 px-5 py-6 md:gap-6 md:px-10 md:py-12">
+              <div aria-live="polite" aria-atomic="true" className="flex flex-col gap-3">
+                <h2 className="text-base font-semibold text-[var(--item-accent)]">
+                  Step {step + 1}
+                  {section && <span className="text-[var(--text-muted)]"> · {say(section)}</span>}
+                </h2>
+                <p className="text-2xl font-medium leading-normal text-[var(--text)] [overflow-wrap:anywhere] md:text-3xl md:leading-relaxed">{say(now.text)}</p>
+              </div>
               {found.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {found.map((t) => (
-                    <ItemButton key={t.label} variant="secondary" size="lg" icon={<Timer className="h-5 w-5 text-[var(--item-accent)]" />} onClick={() => start(t.label, t.seconds)}>
-                      Start {t.label}
+                    <ItemButton key={t.label} variant="secondary" size="lg" icon={<Timer className="h-5 w-5 text-[var(--item-accent)]" />} onClick={() => startTimer(t)}>
+                      Start {t.label} timer
                     </ItemButton>
                   ))}
                 </div>
               )}
-              {usedHere.length > 0 && (
-                <div className="flex flex-col gap-1.5">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">In this step</p>
-                  <ul className="flex flex-wrap gap-2">
-                    {usedHere.map((i) => (
-                      <li key={i.id} className="rounded-xl bg-[var(--surface-2)] px-3 py-1.5 text-sm text-[var(--text)]">
-                        {ingredientText({ ...i, note: "" })}
-                      </li>
-                    ))}
-                  </ul>
+              {uses.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm font-medium text-[var(--text-muted)]">You need</p>
+                  <StepUses uses={uses} ingredients={ingredients} big />
                 </div>
+              )}
+              {next && (
+                <p className="mt-auto line-clamp-2 border-t border-[var(--border)] pt-3 text-sm leading-relaxed text-[var(--text-muted)]">
+                  <span className="font-medium">Next:</span> {say(next.text)}
+                </p>
               )}
             </div>
           )}
