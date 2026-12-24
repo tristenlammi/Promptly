@@ -141,7 +141,7 @@ MICRODATA = """<div itemscope itemtype="https://schema.org/Recipe"><h1 itemprop=
 
 PLAIN = """<html><head><title>Nan's scones</title></head><body><nav>Home</nav><h1>Nan's scones</h1><p>We love these.</p>
 <h2>Ingredients</h2><ul><li>2 cups self-raising flour</li><li>1 cup cream</li></ul>
-<h2>Method</h2><ol><li>Heat the oven to 200C.</li><li>Mix, cut and bake for 12 minutes.</li></ol><h2>Comments</h2><p>Yum</p></body></html>"""
+<h2>Procedure</h2><ol><li>Heat the oven to 200C.</li><li>Mix, cut and bake for 12 minutes.</li></ol><h2>Comments</h2><p>Yum</p></body></html>"""
 
 
 def test_pages_with_and_without_structured_data():

@@ -728,7 +728,7 @@ def _from_microdata(doc: Any, url: str) -> list[dict]:
 
 
 _HEAD_ING = re.compile(r"^(?:the )?ingredients?\b.{0,40}$|^(?:what )?you(?:['’]ll| will)? need\b.{0,20}$", re.I)
-_HEAD_STEPS = re.compile(r"^(?:the )?(?:method|directions?|instructions?|preparation|steps)\b.{0,30}$|^(?:how to (?:make|cook|prepare)|step[- ]by[- ]step)\b.{0,60}$", re.I)
+_HEAD_STEPS = re.compile(r"^(?:the )?(?:method|directions?|instructions?|procedure|preparation|steps)\b.{0,30}$|^(?:how to (?:make|cook|prepare)|step[- ]by[- ]step)\b.{0,60}$", re.I)
 _STOP = re.compile(r"^(?:recipe )?(?:notes?|tips?|nutrition\w*|comments?|reviews?|related|you (?:may|might) also|more recipes|storage|faqs?|equipment|video|did you make|leave a|share|print|tags?|filed under|about the|variations?|serving suggestions?|what to serve)\b", re.I)
 
 
@@ -814,7 +814,7 @@ def _section(lines: list[tuple[str, str]], level: int) -> list[tuple[bool, str]]
 # ---------------------------------------------------------------- pasted text
 
 _SECTION_ING = re.compile(r"^\s*(?:#+\s*)?(ingredients?|you(?:'ll)? need|what you need)\s*:?\s*$", re.I)
-_SECTION_STEPS = re.compile(r"^\s*(?:#+\s*)?(method|directions?|instructions?|steps|preparation|how to make( it)?)\s*:?\s*$", re.I)
+_SECTION_STEPS = re.compile(r"^\s*(?:#+\s*)?(method|directions?|instructions?|procedure|steps|preparation|how to make( it)?)\s*:?\s*$", re.I)
 _SECTION_NOTES = re.compile(r"^\s*(?:#+\s*)?(notes?|tips?|cook'?s notes?)\s*:?\s*$", re.I)
 
 
