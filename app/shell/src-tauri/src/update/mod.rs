@@ -32,7 +32,8 @@ const KEY: &str = include_str!("../../update-key.pub");
 
 /// After the app has opened, so that it does not compete with that.
 const FIRST_LOOK: Duration = Duration::from_secs(20);
-const LOOK_AGAIN: Duration = Duration::from_secs(6 * 60 * 60);
+/// A small file on the person's own server, so a new version is known of within the hour.
+const LOOK_AGAIN: Duration = Duration::from_secs(60 * 60);
 const LOOK_AGAIN_FAILED: Duration = Duration::from_secs(15 * 60);
 const MAX_INFO: usize = 64 * 1024;
 const MAX_INSTALLER: usize = 200 * 1024 * 1024;

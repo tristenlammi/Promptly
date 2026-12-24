@@ -3,13 +3,64 @@ import { useState } from "react";
 import { Button, ConfirmDialog, toast } from "@/components/ui";
 import { errorMessage } from "@/lib/engine/types";
 import { useThreadsStore } from "@/stores";
-import { updates, useUpdateStore } from "./store";
+import type { PpUpdateState } from "@/lib/shell";
+import { later, updates, useUpdateStore } from "./store";
 
 export { updates, useFollowUpdates, useUpdateStore } from "./store";
 
+/** A newer version is to be had: put in place by a restart, or by hand. */
+const newer = (s: PpUpdateState | null): s is PpUpdateState & { version: string } => s?.stage === "ready" || s?.stage === "by_hand";
+const busy = (s: ReturnType<typeof useThreadsStore.getState>) => Object.values(s.byId).filter((t) => t.status === "running" || t.status === "needs_you").length;
+
+/** How high the bar below is, in pixels. */
+export const BAR = 40;
+/** Is the bar about a new version there? "Later" puts it away for a day, or until the next start. */
+export const useUpdateBar = (): boolean => useUpdateStore((s) => newer(s.state) && s.later !== s.state.version);
+
+/**
+ * Under the row at the top, on every side of the app: a new version is ready. It takes a place of
+ * its own, as nothing can be drawn over Promptly's page, and it asks right here for the same reason.
+ */
+export function UpdateBar() {
+  const state = useUpdateStore((s) => s.state);
+  const there = useUpdateBar();
+  const working = useThreadsStore(busy);
+  const [going, setGoing] = useState(false);
+  const [wrong, setWrong] = useState("");
+  if (!there || !newer(state)) return null;
+  const byHand = state.stage === "by_hand";
+  const stops = `Restarting stops ${working === 1 ? "a chat that is" : `${working} chats that are`} in the middle of something.`;
+  const go = async () => {
+    setGoing(true);
+    setWrong("");
+    try {
+      await updates()?.install();
+      if (byHand) setGoing(false);
+    } catch (e) {
+      setGoing(false);
+      setWrong(errorMessage(e));
+    }
+  };
+  return (
+    <div role="status" aria-label="New version" className="relative z-[41] flex shrink-0 items-center gap-2 border-b border-border bg-accent-soft px-3 text-sm text-fg" style={{ height: BAR }}>
+      <ArrowUpCircle aria-hidden className="size-4 shrink-0 text-accent-text" />
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-medium">Promptly {state.version} is ready.</span>{" "}
+        <span className="text-fg-muted">{wrong || (byHand ? "Download it from your server and open it." : working > 0 ? stops : "It takes a few seconds, and everything stays as it is.")}</span>
+      </span>
+      <Button size="sm" variant="primary" loading={going} onClick={() => void go()}>
+        {byHand ? "Get it" : working > 0 ? "Stop and restart" : "Restart now"}
+      </Button>
+      <Button size="sm" variant="ghost" disabled={going} onClick={() => later(state.version)}>
+        Later
+      </Button>
+    </div>
+  );
+}
+
 /** Asks before the app closes itself for a new version, and says what that cuts off. */
 function RestartDialog({ version, auto, open, onOpenChange }: { version: string; auto: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const working = useThreadsStore((s) => Object.values(s.byId).filter((t) => t.status === "running" || t.status === "needs_you").length);
+  const working = useThreadsStore(busy);
   return (
     <ConfirmDialog
       open={open}
@@ -57,11 +108,12 @@ export function UpdateButton({ className, small }: { className?: string; small?:
   return null;
 }
 
-/** In the row at the top, where the sidebar isn't: leads to the settings, as a question asked here
+/** In the row at the top once the bar was put away, where the sidebar isn't: leads to the settings, as a question asked here
  *  would open behind Promptly's page. */
 export function UpdateHint({ onOpen }: { onOpen: () => void }) {
   const state = useUpdateStore((s) => s.state);
-  if (state?.stage !== "ready" && state?.stage !== "by_hand") return null;
+  const bar = useUpdateBar();
+  if (bar || !newer(state)) return null;
   return (
     <Button variant="ghost" size="sm" icon={<ArrowUpCircle className="text-accent-text" />} title={`Version ${state.version} is ready`} onClick={onOpen}>
       Update
@@ -69,10 +121,11 @@ export function UpdateHint({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-/** At the foot of the sidebar, only while there is a newer version to be had. */
+/** At the foot of the sidebar, only while there is a newer version to be had and the bar was put away. */
 export function UpdateNotice() {
-  const stage = useUpdateStore((s) => s.state?.stage);
-  if (stage !== "ready" && stage !== "by_hand") return null;
+  const state = useUpdateStore((s) => s.state);
+  const bar = useUpdateBar();
+  if (bar || !newer(state)) return null;
   return (
     <div className="shrink-0 px-2 pb-2">
       <UpdateButton small className="w-full" />

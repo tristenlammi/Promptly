@@ -490,7 +490,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             return Ok(Value::Null);
         }
         "strip" => {
-            if let Some(h) = a.height.filter(|h| (20.0..=80.0).contains(h)) {
+            if let Some(h) = a.height.filter(|h| (20.0..=140.0).contains(h)) {
                 crate::promptly::set_strip(app, h);
             }
             return Ok(Value::Null);

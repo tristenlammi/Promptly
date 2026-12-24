@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import type { PpPromptlyState, PpWebState } from "@/lib/shell";
 import { useThreadsStore } from "@/stores/threads";
-import { UpdateHint } from "@/features/updates";
+import { BAR, UpdateBar, UpdateHint, useUpdateBar } from "@/features/updates";
 import { openAppSettings, promptly } from "./store";
 import "@/features/browser/browser.css";
 
@@ -33,7 +33,9 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const asking = state.showing ? state.lend?.projects?.asking : null;
   const row = !!browser && layout === "row";
   const height = row ? 46 : 40;
-  useEffect(() => void web("strip", { height }), [height]);
+  const bar = useUpdateBar();
+  const whole = height + (bar ? BAR : 0);
+  useEffect(() => void web("strip", { height: whole }), [whole]);
 
   const to = (value: Side) => void (value === "browser" ? web("show") : promptly()?.show(value === "promptly"));
   const sides: { value: Side; label: React.ReactNode; icon: React.ReactNode }[] = [
@@ -69,8 +71,8 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
     <>
       {ready ? (
         <>
-      <Button variant="ghost" size="sm" title="Go to Promptly's start page" aria-label="Go to Promptly's start page" icon={<House />} onClick={() => void promptly()?.home()} />
-      <Button variant="ghost" size="sm" title="Load the page again" aria-label="Load the page again" icon={<RotateCw />} onClick={() => void promptly()?.reload()} />
+          <Button variant="ghost" size="sm" title="Go to Promptly's start page" aria-label="Go to Promptly's start page" icon={<House />} onClick={() => void promptly()?.home()} />
+          <Button variant="ghost" size="sm" title="Load the page again" aria-label="Load the page again" icon={<RotateCw />} onClick={() => void promptly()?.reload()} />
         </>
       ) : null}
       {side === "projects" ? null : <UpdateHint onOpen={() => openAppSettings("about")} />}
@@ -80,36 +82,39 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   );
   const ctl = browser ? <WindowButtons maximised={browser.maximised} /> : null;
   return (
-    <header className={cn("strip", row && "row", !browsing && "line")} style={{ height }} data-handle {...handle}>
-      {row ? (
-        <>
-          {pick}
-          <span className="gap" data-handle />
-          {browsing && browser ? (
-            <BrowserTools state={browser} />
-          ) : (
-            <>
-              <span className="half" data-handle>
-                {says}
-              </span>
-              {tools}
-            </>
-          )}
-          {ctl}
-        </>
-      ) : (
-        <>
-          <span className="half" data-handle>
-            {says}
-          </span>
-          {pick}
-          <span className="half end" data-handle>
-            {tools}
+    <>
+      <header className={cn("strip", row && "row", !browsing && "line")} style={{ height }} data-handle {...handle}>
+        {row ? (
+          <>
+            {pick}
+            <span className="gap" data-handle />
+            {browsing && browser ? (
+              <BrowserTools state={browser} />
+            ) : (
+              <>
+                <span className="half" data-handle>
+                  {says}
+                </span>
+                {tools}
+              </>
+            )}
             {ctl}
-          </span>
-        </>
-      )}
-    </header>
+          </>
+        ) : (
+          <>
+            <span className="half" data-handle>
+              {says}
+            </span>
+            {pick}
+            <span className="half end" data-handle>
+              {tools}
+              {ctl}
+            </span>
+          </>
+        )}
+      </header>
+      <UpdateBar />
+    </>
   );
 }
 

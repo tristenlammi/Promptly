@@ -44,14 +44,22 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: save from the side chat. "Save this recipe" puts the page's recipe in Recipes, and asks which one if the page has several; you can also paste a recipe as text. It can save a note, a document or the page as a PDF, and a clip for the project the tabs are tied to.
 - Desktop app, Browser: select text on a page and a small bar shows a price in your own money, a measure in the units you use, or a time on your clock. It can also translate the text, ask the chat about it, or save it to Notes, Files or the project. Turn it down or off under When text is selected in the three-dot menu, where you also choose the currency and language.
 - Desktop app, Browser: Save this page to Files, in the three-dot menu, keeps a page as a PDF.
+- Desktop app: a new version is announced in a bar at the top, whichever side you're on: "Promptly 0.5.0 is ready", with Restart now and Later. It is downloaded beforehand, so restarting takes a few seconds, and it warns you if chats are still working. It looks for one every hour.
+- Projects: links to this computer open in the app's own preview, which keeps you signed in. An agent can open a preview itself, and take pictures of a page at phone, tablet or desktop size, or of one part of it.
+- Projects: say what kind of app you're building, or let the orchestrator work it out. It starts the app for you to try, and each helper runs its own copy with its own data.
+- Projects: questions from an agent are cards with buttons that stay under "Needs you" until you answer, also after a restart. "You decide" hands the choice back.
+- Projects: a finished plan ends with a card that says what was built, what nobody tried and what is still open, with buttons to try it and to push. Plans run by themselves, or step by step with Fine-tune.
+- Projects: less use of your subscriptions, with a limit for each plan, lighter reviews and helpers that load only what they need. You can see what each project used.
+- Projects: a notice when an installed agent is out of date, with a button to update it.
 
 ### Changed
+- Projects: an agent's steps are folded into one line, helpers show as a small strip in the chat, and Full access no longer asks. After a rewind the agent is told about it, and the rewind warns you about commits made since.
 - Promptly Projects is now part of Promptly for Windows. An installed copy updates itself into the new app, with your projects, chats and settings as they were. The name and icon change to Promptly's, so pin it to the taskbar again if you had it there.
 - Install apps offers Promptly for Windows on a Windows computer. The separate icons for single apps, Passwords for Windows and the browser extension are still there under More.
 - Meal Planner is now Recipes. It opens on your recipes, with This week, Groceries and Kitchen beside them. Everything you had is still there, and old links, shares, reminders and home screen icons keep working. A file you'd named yourself keeps its name.
 - Recipes: a metric grocery list gives flour, sugar, rice and other dry goods in grams, however the recipe measured them, so "2 cups" and "100 g" of rice become one line.
 - Recipes: cook mode shows the section you're in, what the step needs and what comes next, in larger type, and works from the keyboard.
-- Android: the P Meal Plan icon is now P Recipes, with a new picture (from the next version of the Android app).
+- Android: the P Meal Plan icon is now P Recipes, with a new picture (Android app 1.20.0).
 
 ### Fixed
 - Recipes: a pasted recipe that ends with the address it is from no longer gets that address as its last step.

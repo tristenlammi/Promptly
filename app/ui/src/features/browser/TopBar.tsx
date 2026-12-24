@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -6,6 +6,7 @@ import type { PpWebState, PpWebTab } from "@/lib/shell";
 import { useAsks } from "./chat/asks";
 import { toggleChat } from "./keys";
 import { openAppSettings } from "@/features/promptly/store";
+import { useUpdateStore } from "@/features/updates/store";
 import { savable, savePage } from "./keep";
 import { pickedEntries } from "./Picked";
 import { flat, hostOf, star, useWebStore, web } from "./store";
@@ -240,6 +241,7 @@ export function Downloads({ state }: { state: PpWebState }) {
 }
 
 export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }) {
+  const update = useUpdateStore((s) => (s.later && s.later === s.state?.version ? s.later : null));
   const lock = useLock();
   const look = useWebStore((s) => s.look);
   return (
@@ -250,6 +252,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         </button>
       }
       items={[
+        ...(update ? [{ label: `Update to ${update}`, icon: <ArrowUpCircle />, onSelect: () => openAppSettings("about") }, {}] : []),
         { label: "New tab", icon: <Plus />, chord: "mod+t", onSelect: () => void web("new") },
         { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
         {},

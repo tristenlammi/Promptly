@@ -6,7 +6,7 @@ use tauri::{AppHandle, Webview, Window};
 /// The strip with the switch, in the page's pixels (`SideSwitch.tsx` draws it as high).
 pub const STRIP: f64 = 40.0;
 
-/// Its height now, in tenths: it is as high as the browser side's top row, so that the switch
+/// Its height now, in tenths, with the bar about a new version under it: it is as high as the browser side's top row, so that the switch
 /// stays where it is when the side is changed.
 static HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(400);
 

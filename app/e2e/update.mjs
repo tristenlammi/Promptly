@@ -148,7 +148,8 @@ try {
     give("9.9.0");
     await look();
     await stage("ready");
-    await press("Update to 9.9.0");
+    // The bar under the top row, over Promptly's page too.
+    await page.text("Promptly 9.9.0 is ready.");
     await press("Restart now");
     await ended();
     must(exitCode === 0, `it ended with code ${exitCode}`);

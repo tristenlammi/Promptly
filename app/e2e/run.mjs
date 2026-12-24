@@ -111,7 +111,7 @@ async function main() {
     });
 
     await step("rewind the files to before the second turn", async () => {
-      await page.click("button", "Rewind to here");
+      await page.click("button", "Rewind to before this");
       await page.waitFor("the rewind dialog", () => !!document.querySelector('[role="dialog"]'));
       await page.click("button", "Rewind");
       await page.text("Rewound");

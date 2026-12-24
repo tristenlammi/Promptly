@@ -3,13 +3,19 @@ import { create } from "zustand";
 import { getShell, type PpUpdate, type PpUpdateState } from "@/lib/shell";
 
 /** What the shell last said of new versions. Null in a browser tab, and in a shell without it. */
-export const useUpdateStore = create<{ state: PpUpdateState | null }>(() => ({ state: null }));
+export const useUpdateStore = create<{ state: PpUpdateState | null; later: string | null }>(() => ({ state: null, later: null }));
+
+/** Not now: asked again tomorrow, or at the next start, for an app that is never closed. */
+export function later(version: string): void {
+  useUpdateStore.setState({ later: version });
+  setTimeout(() => useUpdateStore.setState((s) => (s.later === version ? { later: null } : s)), 24 * 60 * 60 * 1000);
+}
 
 export function updates(): PpUpdate | null {
   return getShell()?.update ?? null;
 }
 
-/** Keeps the store with what the shell says. Mounted once, in the sidebar. */
+/** Keeps the store with what the shell says. Mounted once, in the app's page (`app/App.tsx`). */
 export function useFollowUpdates(): void {
   useEffect(() => {
     const u = updates();
