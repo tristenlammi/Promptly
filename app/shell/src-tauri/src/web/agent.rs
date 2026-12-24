@@ -15,8 +15,8 @@ use url::Url;
 
 use super::tabs::{Book, Life, Tab};
 use super::{
-    address, arrange, close_tab, drop_view, label, make, now, passwords, save, select, stack, tell,
-    view, with, Pane,
+    address, arrange, close_tab, drop_view, keep, label, make, now, passwords, save, select, stack,
+    tell, view, with, Pane,
 };
 use view::cdp;
 
@@ -146,6 +146,19 @@ pub async fn run(app: &AppHandle, chat: &str, call: &Value) -> Result<Value, Str
                 .collect();
             return beside(app, chat, &ids).await.map(say);
         }
+        // What has its words with it needs no page, but is from the one it is said to be.
+        "save" if words("what") != "pdf" => {
+            let tab = which(app, chat, number("tab"));
+            let tab = if args["tab"].is_null() {
+                tab.ok()
+            } else {
+                Some(tab?)
+            };
+            return save_words(app, words("what"), words("title"), words("text"), tab).await;
+        }
+        "save_recipe" if !words("text").trim().is_empty() => {
+            return recipe(app, args, json!({ "text": words("text").trim() })).await;
+        }
         _ => {}
     }
 
@@ -245,11 +258,60 @@ pub async fn run(app: &AppHandle, chat: &str, call: &Value) -> Result<Value, Str
                 &json!({ "why": what, "label": words("text"), "asked": true }),
             ))
         }
+        "save_recipe" => {
+            let page = driver(&v, "source", &Value::Null).await?;
+            recipe(app, args, page).await
+        }
+        "save" => {
+            let r = keep::pdf(app, id, words("title")).await?;
+            Ok(saved(app, &r, "Files"))
+        }
         "fill_details" => details(app, chat, id, &v, allowed, home.as_ref()).await,
         _ => Err("The browser does not know how to do that.".into()),
     };
     with(app, |i| i.at_work.insert(id, now()));
     result
+}
+
+async fn save_words(
+    app: &AppHandle,
+    to: &str,
+    title: &str,
+    text: &str,
+    tab: Option<u32>,
+) -> Result<Value, String> {
+    match to {
+        "note" | "document" => {
+            let r = keep::clip(app, to, title, text, tab).await?;
+            Ok(saved(app, &r, if to == "note" { "Notes" } else { "Files" }))
+        }
+        // The app's page has the engine keep it: it knows which project these tabs are tied to.
+        "project" => Ok(json!({ "clip": {
+            "title": title, "text": text, "url": keep::source(app, tab).map(|s| s.0),
+        } })),
+        _ => Err("Say where: note, document, pdf or project.".into()),
+    }
+}
+
+fn saved(app: &AppHandle, r: &Value, place: &str) -> Value {
+    let title = crate::checks::clamp_text(r["title"].as_str().unwrap_or(""), 200);
+    let link = keep::link(app, &r["href"]);
+    say(format!("Saved \"{title}\" in the person's {place}: {link}"))
+}
+
+async fn recipe(app: &AppHandle, args: &Value, mut body: Value) -> Result<Value, String> {
+    for k in ["pick", "anyway", "servings"] {
+        if !args[k].is_null() {
+            body[k] = args[k].clone();
+        }
+    }
+    let r = keep::ask(app, "recipe", &body).await?;
+    let href = match r["status"] == "duplicate" {
+        true => &r["duplicate"]["href"],
+        false => &r["href"],
+    };
+    let link = keep::link(app, href);
+    keep::recipe_told(&r, &link).map(say)
 }
 
 fn say(text: impl Into<String>) -> Value {

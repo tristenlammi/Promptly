@@ -18,10 +18,16 @@ export interface Look {
   /** The chat is open beside the pages, and how wide it is. */
   chat: boolean;
   chatWidth: number;
+  /** When the bar by selected text comes: for any text, only when it has something to tell, or never. */
+  picked: "always" | "useful" | "never";
+  /** The person's own money; "" goes by where they are. */
+  money: string;
+  /** What is translated into, by its English name; "" is the app's own language. */
+  language: string;
 }
 
 const KEY = "pp.browser.look";
-const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380 };
+const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380, picked: "always", money: "", language: "" };
 
 function readLook(): Look {
   try {
@@ -34,6 +40,9 @@ function readLook(): Look {
       apps: Array.isArray(had.apps) ? had.apps.filter((a) => typeof a === "string") : PLAIN.apps,
       chat: had.chat === true,
       chatWidth: typeof had.chatWidth === "number" && had.chatWidth >= 300 && had.chatWidth <= 720 ? had.chatWidth : PLAIN.chatWidth,
+      picked: had.picked === "useful" || had.picked === "never" ? had.picked : "always",
+      money: typeof had.money === "string" && /^[A-Z]{3}$/.test(had.money) ? had.money : "",
+      language: typeof had.language === "string" ? had.language.slice(0, 40) : "",
     };
   } catch {
     return PLAIN;

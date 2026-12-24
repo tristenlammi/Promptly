@@ -1,7 +1,7 @@
 import type { Connector, Playbook, Preference, ProjectBrief, ShelfItem, SkillInfo } from "@/protocol";
 import { fail, type HandlerContext, type HandlerGroup } from "./common";
 
-type Methods = "brief.get" | "brief.remember" | "brief.forget" | "brief.set_shelf" | "brief.set_playbooks" | "brief.set_skill" | "brief.set_connectors";
+type Methods = "brief.clip" | "brief.get" | "brief.remember" | "brief.forget" | "brief.set_shelf" | "brief.set_playbooks" | "brief.set_skill" | "brief.set_connectors";
 
 /** The skills the mock finds on its pretend computer. */
 const SKILLS: Omit<SkillInfo, "on">[] = [
@@ -34,6 +34,14 @@ export function briefHandlers(ctx: HandlerContext): HandlerGroup<Methods> {
   };
   const absolute = (path: string) => path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
   return {
+    "brief.clip": ({ project_id, title, text }) => {
+      if (!text.trim()) fail("invalid", "There is no text to save.");
+      const kept = of(project_id);
+      const folder = `/home/sam/.local/share/promptly/memory/${project_id}/clips`;
+      if (!kept.shelf.some((s) => s.path === folder)) kept.shelf.push({ path: folder, note: "Pieces of web pages, saved from the browser.", exists: true, is_dir: true, bytes: 0 });
+      const name = `${title.trim() || "Clip"}.md`;
+      return { path: `${folder}/${name}`, name };
+    },
     "brief.get": ({ project_id }) => all(project_id),
     "brief.remember": ({ project_id, text, everywhere: wide }) => {
       const words = text.trim();

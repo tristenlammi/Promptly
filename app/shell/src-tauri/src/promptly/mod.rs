@@ -35,6 +35,8 @@ use crate::state::{lock, Shell};
 use crate::{init_script, tray, update, window};
 
 /// The web view's label. The app's own page is `window::MAIN`; both are in that one window.
+pub use bridge::in_app_path;
+
 pub const PANE: &str = "promptly";
 /// How often a server that could not be reached is looked for again.
 const LOOK_AGAIN: Duration = Duration::from_secs(5);

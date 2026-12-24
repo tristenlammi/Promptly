@@ -7,7 +7,9 @@
  *    Notifications, and then under this device's own switch);
  *  - keeps the unread number on the taskbar button: what arrived for you
  *    in Rooms, Mail and Porch (the sidebar's own counts, `GET /api/badges`);
- *  - goes where a clicked toast points, without a reload.
+ *  - goes where a clicked toast points, without a reload;
+ *  - keeps things for the app's browser side, which has no sign-in of its
+ *    own (`lib/desktopKeep.ts`).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -16,6 +18,7 @@ import { useNavigate } from "react-router-dom";
 import { badgesApi } from "@/api/badges";
 import { BADGES_KEY } from "@/hooks/useNavBadges";
 import { desktopBadge, desktopInfo, onDesktopOpen } from "@/lib/desktop";
+import { offerKeeping } from "@/lib/desktopKeep";
 import { startDesktopNotifications, stopDesktopNotifications } from "@/lib/desktopNotifications";
 
 /** The apps whose numbers mean "something arrived" (Tasks' is "due today"). */
@@ -50,6 +53,8 @@ export function useDesktopApp(userId: string | undefined): void {
     if (!inApp) return;
     return onDesktopOpen((path) => navigate(path));
   }, [inApp, navigate]);
+
+  useEffect(() => (inApp && userId ? offerKeeping() : undefined), [inApp, userId]);
 
   useEffect(() => {
     if (!inApp || !userId) return;

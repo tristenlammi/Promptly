@@ -8,6 +8,7 @@ import { useBrowserKeys } from "./keys";
 import { ChatPanel } from "./chat";
 import { LayoutPicker } from "./LayoutPicker";
 import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
+import { Picked } from "./Picked";
 import { Stage } from "./Stage";
 import { loadMarks, useWebStore, web } from "./store";
 import { TabList } from "./TabList";
@@ -107,6 +108,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
       <Folders />
       <InHand state={state} />
       <MarkInHand />
+      <Picked state={state} />
       {choosing ? <LayoutPicker /> : null}
       <AskNever />
     </main>

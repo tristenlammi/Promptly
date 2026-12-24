@@ -99,3 +99,59 @@ async fn a_project_has_the_tabs_while_a_group_is_tied_to_it() {
     assert!(said(&items).contains("Your tabs"), "{items:#?}");
     running.stop().await;
 }
+
+#[tokio::test]
+async fn a_piece_of_a_page_is_kept_where_a_projects_agents_can_read_it() {
+    let dirs = Dirs::new();
+    let running = start_fake(&dirs.data(), tuning()).await;
+    let c = connect(&running).await;
+    let project = c.ok("projects.add", json!({"path": dirs.project()})).await;
+    let id = project["id"].as_str().unwrap();
+    let clip = |title: &str, text: &str, url: &str| json!({"project_id": id, "title": title, "text": text, "url": url});
+
+    let first = c
+        .ok(
+            "brief.clip",
+            clip("Kettles: a/b?", "| A | B |", "https://shop.example/x"),
+        )
+        .await;
+    let name = first["name"].as_str().unwrap();
+    assert!(name.ends_with(" Kettles a b.md"), "{name}");
+    let said = std::fs::read_to_string(first["path"].as_str().unwrap()).unwrap();
+    assert!(
+        said.starts_with("# Kettles: a/b?\n\nFrom https://shop.example/x, saved "),
+        "{said}"
+    );
+    assert!(said.ends_with("| A | B |\n"), "{said}");
+
+    // One with the same name does not take its place, and an odd address is left out.
+    let second = c
+        .ok(
+            "brief.clip",
+            clip("Kettles: a/b?", "more", "javascript:alert(1)"),
+        )
+        .await;
+    assert_ne!(first["path"], second["path"]);
+    let said = std::fs::read_to_string(second["path"].as_str().unwrap()).unwrap();
+    assert!(!said.contains("javascript"), "{said}");
+    let odd = c.ok("brief.clip", clip("../../x", "y", "")).await;
+    let folder = std::path::Path::new(first["path"].as_str().unwrap()).parent();
+    assert_eq!(
+        std::path::Path::new(odd["path"].as_str().unwrap()).parent(),
+        folder
+    );
+
+    // One folder on the shelf, however many clips.
+    let brief = c.ok("brief.get", json!({"project_id": id})).await;
+    let shelf = brief["shelf"].as_array().unwrap();
+    assert_eq!(shelf.len(), 1, "{shelf:#?}");
+    assert_eq!(shelf[0]["is_dir"], true);
+
+    for bad in [
+        clip("t", "  ", ""),
+        json!({"project_id": "none", "title": "t", "text": "x"}),
+    ] {
+        assert!(c.call("brief.clip", bad).await.is_err());
+    }
+    running.stop().await;
+}

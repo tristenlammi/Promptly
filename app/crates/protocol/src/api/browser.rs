@@ -60,6 +60,10 @@ pub enum BrowserTool {
     /// Fill in the person's details from Passwords, once they say yes. They are not told to
     /// the agent.
     FillDetails,
+    /// Save a recipe in the person's Recipes: the one on a page, or the one in `text`.
+    SaveRecipe,
+    /// Save `text` (Markdown), or the page as a PDF, to where `what` says.
+    Save,
 }
 
 /// One thing asked for. Which of the fields count depends on the tool.
@@ -88,11 +92,21 @@ pub struct BrowserArgs {
     #[serde(default)]
     pub find: Option<String>,
     /// `up`, `down`, `top` or `bottom` for scrolling; `sign_in`, `pay` or `other` for what is
-    /// handed over.
+    /// handed over; `note`, `document`, `pdf` or `project` for where something is saved.
     #[serde(default)]
     pub what: Option<String>,
     #[serde(default)]
     pub seconds: Option<u32>,
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Which of the recipes that were found.
+    #[serde(default)]
+    pub pick: Option<u32>,
+    /// Save it although it looks like one that is there.
+    #[serde(default)]
+    pub anyway: Option<bool>,
+    #[serde(default)]
+    pub servings: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

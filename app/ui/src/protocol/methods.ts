@@ -5,6 +5,8 @@ import type { AgentsListResult } from "./generated/AgentsListResult";
 import type { AgentsRemoveParams } from "./generated/AgentsRemoveParams";
 import type { AgentsSaveParams } from "./generated/AgentsSaveParams";
 import type { AppInfo } from "./generated/AppInfo";
+import type { BriefClipParams } from "./generated/BriefClipParams";
+import type { BriefClipped } from "./generated/BriefClipped";
 import type { BriefConnectorsParams } from "./generated/BriefConnectorsParams";
 import type { BriefForgetParams } from "./generated/BriefForgetParams";
 import type { BriefPlaybooksParams } from "./generated/BriefPlaybooksParams";
@@ -230,6 +232,7 @@ export interface Methods {
   "map.status": { params: MapRef; result: MapStatusResult };
   "map.refresh": { params: MapRef; result: MapRefreshResult };
   "map.forget_decision": { params: MapForgetParams; result: Empty };
+  "brief.clip": { params: BriefClipParams; result: BriefClipped };
   "brief.get": { params: BriefRef; result: ProjectBrief };
   "brief.remember": { params: BriefRememberParams; result: ProjectBrief };
   "brief.forget": { params: BriefForgetParams; result: ProjectBrief };
@@ -365,6 +368,7 @@ export const METHOD_NAMES = [
   "map.status",
   "map.refresh",
   "map.forget_decision",
+  "brief.clip",
   "brief.get",
   "brief.remember",
   "brief.forget",

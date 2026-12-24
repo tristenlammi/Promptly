@@ -40,6 +40,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Recipes: your recipes are foods in Macros. Search for one or pick the new Recipes list, then log half a serving, one or several. It always reads the recipe as it is now, while days you've already logged keep their numbers. A recipe with no nutrition offers to have it estimated.
 - Recipes: saving a recipe that's already there tells you and opens the one you have. A page with several recipes asks which one you want. Pages that don't label their recipe for other apps can often be read too.
 - Chat can save a recipe to Recipes from a link, from text you paste, or from one it wrote for you, and sets the app up if you haven't used it yet.
+- Desktop app, Browser: save from the side chat. "Save this recipe" puts the page's recipe in Recipes, and asks which one if the page has several; you can also paste a recipe as text. It can save a note, a document or the page as a PDF, and a clip for the project the tabs are tied to.
+- Desktop app, Browser: select text on a page and a small bar shows a price in your own money, a measure in the units you use, or a time on your clock. It can also translate the text, ask the chat about it, or save it to Notes, Files or the project. Turn it down or off under When text is selected in the three-dot menu, where you also choose the currency and language.
+- Desktop app, Browser: Save this page to Files, in the three-dot menu, keeps a page as a PDF.
 
 ### Changed
 - Meal Planner is now Recipes. It opens on your recipes, with This week, Groceries and Kitchen beside them. Everything you had is still there, and old links, shares, reminders and home screen icons keep working. A file you'd named yourself keeps its name.
@@ -48,6 +51,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Android: the P Meal Plan icon is now P Recipes, with a new picture (from the next version of the Android app).
 
 ### Fixed
+- Recipes: a pasted recipe that ends with the address it is from no longer gets that address as its last step.
 - "Recipes" in the Ctrl+K search opened Macros.
 
 ## [0.62.0] - 2026-12-23

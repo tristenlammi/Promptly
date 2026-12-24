@@ -564,7 +564,18 @@
     }
   }
 
+  /** The page as a recipe is read from it: what it says of itself in data, and its words. */
+  function source() {
+    const jsonld = [...document.querySelectorAll('script[type="application/ld+json" i]')].map((s) => s.textContent).filter((t) => t.length < 400_000);
+    // Read again apart from the page: nothing in it runs there.
+    const copy = new DOMParser().parseFromString(document.documentElement.outerHTML.slice(0, 5_500_000), "text/html");
+    for (const e of copy.querySelectorAll("script,style,link,svg,iframe,noscript,template,canvas,video,audio,input,textarea,select")) e.remove();
+    const url = location.href.split("#")[0];
+    return { url: url.length > 2000 ? location.origin + location.pathname.slice(0, 1500) : url, jsonld: jsonld.slice(0, 60), html: copy.documentElement.outerHTML.slice(0, 3_000_000) };
+  }
+
   globalThis.pp = {
+    source,
     read,
     news,
     click,

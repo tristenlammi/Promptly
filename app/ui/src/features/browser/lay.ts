@@ -52,7 +52,7 @@ export function useLay(state: PpWebState, area: React.RefObject<HTMLElement | nu
       kept = [
         ...without(whole, pages.map((p) => p.area)),
         ...pages.flatMap((p) => corners(p.area, split && !vault ? 8 : round)),
-        ...[...document.querySelectorAll(".br [data-grip], [data-toast]")].map(rectOf).filter((r) => r !== null),
+        ...[...document.querySelectorAll(".br [data-grip], [data-bubble], [data-toast]")].map(rectOf).filter((r) => r !== null),
       ];
     const args = { panes: [...pages.map(pane), ...(pop ? [pane({ id: 0, area: pop })] : [])], own: kept && kept.map((a) => scaled(a, dpr)) };
     const text = JSON.stringify(args);

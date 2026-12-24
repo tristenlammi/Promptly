@@ -1,0 +1,58 @@
+// What the desktop app's browser can have this page do (lib/desktopKeep.ts).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const post = vi.fn();
+const get = vi.fn();
+const upload = vi.fn();
+vi.mock("@/api/client", () => ({ apiClient: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) } }));
+vi.mock("@/api/files", () => ({ filesApi: { upload: (...a: unknown[]) => upload(...a) } }));
+
+import { keep, offerKeeping } from "./desktopKeep";
+
+beforeEach(() => {
+  for (const f of [post, get, upload]) f.mockReset();
+});
+
+describe("what the desktop app can ask for", () => {
+  it("sends each kind to its own place, and knows no others", async () => {
+    post.mockResolvedValue({ data: { status: "saved" } });
+    get.mockResolvedValue({ data: { country: "AU" } });
+    expect(await keep("recipe", { url: "u" })).toEqual({ ok: true, data: { status: "saved" } });
+    await keep("clip", { to: "note" });
+    await keep("translate", { text: "x" });
+    expect(await keep("rates", null)).toEqual({ ok: true, data: { country: "AU" } });
+    expect(post.mock.calls.map((c) => c[0])).toEqual(["/items/k/mealplan/save", "/clips", "/clips/translate"]);
+    for (const k of ["delete", "constructor", "__proto__", "", null, 3]) expect((await keep(k, {})).ok).toBe(false);
+  });
+
+  it("makes a PDF a file with a name a file can have", async () => {
+    upload.mockResolvedValue({ id: "f1", filename: "A b.pdf" });
+    const r = await keep("pdf", { data: btoa("%PDF-1.7 x"), title: 'A/ "b"?' });
+    expect(r).toEqual({ ok: true, data: { to: "pdf", id: "f1", title: "A b.pdf", href: "/files/f/f1" } });
+    const [scope, file] = upload.mock.calls[0] as [string, File];
+    expect([scope, file.name, file.type]).toEqual(["mine", "A b.pdf", "application/pdf"]);
+    expect((await keep("pdf", { data: btoa("<html>") })).ok).toBe(false);
+  });
+
+  it("says in words what went wrong", async () => {
+    const fail = (status?: number, detail?: unknown) => post.mockRejectedValueOnce({ isAxiosError: true, response: status ? { status, data: { detail } } : undefined });
+    const said = async () => ((await keep("clip", {})) as { error: string }).error;
+    fail(413, "That's too long for a note.");
+    expect(await said()).toBe("That's too long for a note.");
+    fail(404, "Not Found");
+    expect(await said()).toMatch(/doesn't have this yet/);
+    fail(422, [{ msg: "x" }]);
+    expect(await said()).toMatch(/couldn't use that/);
+    fail();
+    expect(await said()).toMatch(/didn't answer/);
+  });
+
+  it("is there only while it is offered", () => {
+    vi.stubGlobal("window", {});
+    const stop = offerKeeping();
+    expect((window as unknown as Record<string, unknown>).__promptlyDesktopKeep).toBeTypeOf("function");
+    stop();
+    expect("__promptlyDesktopKeep" in window).toBe(false);
+    vi.unstubAllGlobals();
+  });
+});

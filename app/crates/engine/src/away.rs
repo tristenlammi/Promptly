@@ -359,6 +359,7 @@ mod tests {
     const HERE: &[&str] = &[
         "agents.remove",
         "agents.save",
+        "brief.clip",
         "brief.set_connectors",
         "brief.set_playbooks",
         "brief.set_shelf",

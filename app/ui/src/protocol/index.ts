@@ -15,6 +15,8 @@ export type { ApprovalDecision } from "./generated/ApprovalDecision";
 export type { ApprovalRequest } from "./generated/ApprovalRequest";
 export type { AuthState } from "./generated/AuthState";
 export type { AuthStatus } from "./generated/AuthStatus";
+export type { BriefClipParams } from "./generated/BriefClipParams";
+export type { BriefClipped } from "./generated/BriefClipped";
 export type { BriefConnectorsParams } from "./generated/BriefConnectorsParams";
 export type { BriefForgetParams } from "./generated/BriefForgetParams";
 export type { BriefPlaybooksParams } from "./generated/BriefPlaybooksParams";

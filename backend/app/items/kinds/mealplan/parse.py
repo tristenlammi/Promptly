@@ -843,6 +843,10 @@ def recipes_from_text(text: str) -> list[dict]:
     return found
 
 
+# A line that only says where it is from.
+_FROM = re.compile(r"^(?:(?:source|from|via|recipe(?: from)?|link|url)\s*:?\s*)?<?https?://\S+$", re.I)
+
+
 def recipe_from_text(text: str) -> dict:
     """A recipe someone pasted (a note, an email, a page copy)."""
     lines = [line.rstrip() for line in (text or "").replace("\r", "").split("\n")]
@@ -856,7 +860,7 @@ def recipe_from_text(text: str) -> dict:
     urls = re.findall(r"https?://\S+", text or "")
     for line in lines:
         s = line.strip()
-        if not s:
+        if not s or _FROM.match(s):  # kept as ``source_url``
             continue
         if _SECTION_ING.match(s):
             section = "ing"

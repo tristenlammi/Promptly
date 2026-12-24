@@ -421,3 +421,10 @@ def test_title_and_page_keys():
     assert A.same_title_key("The best plain cake recipe") == A.same_title_key("Plain cake")
     assert A.same_page_key("http://www.a.example/x/?utm_source=1#c") == A.same_page_key("https://a.example/x")
     assert A.same_page_key("https://a.example/?p=1") != A.same_page_key("https://a.example/?p=2")
+
+
+def test_where_a_pasted_recipe_is_from_is_not_a_step():
+    r = parse.recipe_from_text("Tea cake\n\nIngredients\n200 g flour\n\nMethod\n1. Mix.\n2. Bake.\n\nSource: https://a.example/cake")
+    assert r["steps"] == ["Mix.", "Bake."] and r["source_url"] == "https://a.example/cake"
+    r = parse.recipe_from_text("https://a.example/cake\nTea cake\nIngredients\n200 g flour\nMethod\nMix, see https://b.example/how")
+    assert r["title"] == "Tea cake" and r["steps"] == ["Mix, see https://b.example/how"]

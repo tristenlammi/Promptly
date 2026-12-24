@@ -115,6 +115,7 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
     })
     .on_page_load(move |v, p| {
         let started = matches!(p.event(), PageLoadEvent::Started);
+        super::select::enter(&v);
         change(v.app_handle(), id, |t| {
             t.loading = started;
             if started {
@@ -142,6 +143,7 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
     )?;
     let _ = view.hide();
     watch(app, &view, id, own);
+    super::select::follow(app, &view, id);
     // A new web view sets its whole profile to the computer's look.
     if let Some(dark) = with(app, |i| i.dark) {
         look(&view, dark);
@@ -270,6 +272,16 @@ pub async fn cdp(
     method: &'static str,
     params: serde_json::Value,
 ) -> Option<serde_json::Value> {
+    cdp_within(view, method, params, 12).await
+}
+
+/// The same, for what takes longer.
+pub async fn cdp_within(
+    view: &Webview,
+    method: &'static str,
+    params: serde_json::Value,
+    seconds: u64,
+) -> Option<serde_json::Value> {
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
     use windows_core::HSTRING;
     let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
@@ -295,7 +307,7 @@ pub async fn cdp(
         }
     })
     .ok()?;
-    let raw = tokio::time::timeout(Duration::from_secs(12), rx)
+    let raw = tokio::time::timeout(Duration::from_secs(seconds), rx)
         .await
         .ok()?
         .ok()??;

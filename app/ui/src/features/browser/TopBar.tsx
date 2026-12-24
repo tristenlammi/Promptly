@@ -1,10 +1,12 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Sparkles, Square, Star, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { PpWebState, PpWebTab } from "@/lib/shell";
 import { useAsks } from "./chat/asks";
 import { toggleChat } from "./keys";
+import { savable, savePage } from "./keep";
+import { pickedEntries } from "./Picked";
 import { flat, hostOf, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
@@ -238,6 +240,7 @@ export function Downloads({ state }: { state: PpWebState }) {
 
 export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }) {
   const lock = useLock();
+  const look = useWebStore((s) => s.look);
   return (
     <DropdownMenu
       trigger={
@@ -251,8 +254,10 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         {},
         { label: "Passwords and bookmarks", icon: <KeyRound />, disabled: !state.extension, onSelect: () => void web("panel", { text: "vault" }) },
         { label: "Lock the vault", icon: <Lock />, disabled: !state.extension || !lock, items: state.extension && lock ? lockEntries(lock) : undefined },
+        { label: "Save this page to Files", icon: <FileDown />, disabled: !savable(tab), onSelect: () => void savePage() },
         { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },
         {},
+        { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },
         { label: "Change layout", icon: <LayoutTemplate />, onSelect: () => useWebStore.setState({ choosing: true }) },
       ]}
     />

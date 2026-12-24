@@ -47,6 +47,12 @@ export function browserStep(k: { server?: string | null; name: string; input: un
       return say("Waiting for you", "Asked you");
     case "fill_details":
       return say("Asking to fill in your details", "Asked to fill in your details");
+    case "save_recipe":
+      return say("Saving the recipe", /\bSaved "/.test(out) ? `Saved ${cut(/\bSaved "([^"\n]*)"/.exec(out)?.[1] || "it")} in Recipes` : "Looked for the recipe");
+    case "save": {
+      const to = { note: "Notes", document: "Files", pdf: "Files", project: "the project" }[str(i.what)] ?? "Promptly";
+      return say(`Saving to ${to}`, /\bSaved (?:"|for )/.test(out) ? `Saved to ${to}` : `Tried to save to ${to}`);
+    }
     default:
       return null;
   }

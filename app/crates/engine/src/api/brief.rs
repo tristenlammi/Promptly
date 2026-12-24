@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use pp_protocol::api::brief::{
-    BriefConnectorsParams, BriefForget, BriefForgetParams, BriefGet, BriefPlaybooksParams,
-    BriefRef, BriefRemember, BriefRememberParams, BriefSetConnectors, BriefSetPlaybooks,
-    BriefSetShelf, BriefSetSkill, BriefShelfParams, BriefSkillParams, ProjectBrief,
+    BriefClip, BriefClipParams, BriefClipped, BriefConnectorsParams, BriefForget,
+    BriefForgetParams, BriefGet, BriefPlaybooksParams, BriefRef, BriefRemember,
+    BriefRememberParams, BriefSetConnectors, BriefSetPlaybooks, BriefSetShelf, BriefSetSkill,
+    BriefShelfParams, BriefSkillParams, ProjectBrief,
 };
 use pp_protocol::ApiError;
 use pp_rpc::Router;
@@ -15,6 +16,7 @@ use crate::brief;
 use crate::core::Engine;
 
 pub fn register(router: &mut Router, engine: &Arc<Engine>) {
+    serve!(router, engine, BriefClip, clip);
     serve!(router, engine, BriefGet, get);
     serve!(router, engine, BriefRemember, remember);
     serve!(router, engine, BriefForget, forget);
@@ -22,6 +24,19 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     serve!(router, engine, BriefSetPlaybooks, set_playbooks);
     serve!(router, engine, BriefSetSkill, set_skill);
     serve!(router, engine, BriefSetConnectors, set_connectors);
+}
+
+async fn clip(engine: &Arc<Engine>, p: BriefClipParams) -> Result<BriefClipped, ApiError> {
+    engine.project(&p.project_id).await?;
+    brief::keep_clip(
+        engine,
+        &p.project_id,
+        &p.title,
+        &p.text,
+        p.url.as_deref().unwrap_or(""),
+    )
+    .await
+    .map_err(ApiError::invalid)
 }
 
 async fn get(engine: &Arc<Engine>, p: BriefRef) -> Result<ProjectBrief, ApiError> {

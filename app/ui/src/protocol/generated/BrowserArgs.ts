@@ -18,6 +18,14 @@ target?: number | null, text?: string | null, submit?: boolean | null,
 beside?: boolean | null, part?: number | null, find?: string | null, 
 /**
  * `up`, `down`, `top` or `bottom` for scrolling; `sign_in`, `pay` or `other` for what is
- * handed over.
+ * handed over; `note`, `document`, `pdf` or `project` for where something is saved.
  */
-what?: string | null, seconds?: number | null, };
+what?: string | null, seconds?: number | null, title?: string | null, 
+/**
+ * Which of the recipes that were found.
+ */
+pick?: number | null, 
+/**
+ * Save it although it looks like one that is there.
+ */
+anyway?: boolean | null, servings?: number | null, };

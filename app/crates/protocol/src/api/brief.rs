@@ -309,7 +309,30 @@ pub struct BriefPlaybooksParams {
     pub playbooks: Vec<Playbook>,
 }
 
+/// A piece of a page the person wants their project to have. It becomes a file in a "clips"
+/// folder of the app's own, which stands on the project's shelf.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields = nullable)]
+pub struct BriefClipParams {
+    pub project_id: String,
+    pub title: String,
+    /// Markdown.
+    pub text: String,
+    /// The page it is from.
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BriefClipped {
+    /// Where the file is.
+    pub path: String,
+    pub name: String,
+}
+
 methods! {
+    BriefClip = "brief.clip": BriefClipParams => BriefClipped;
     BriefGet = "brief.get": BriefRef => ProjectBrief;
     /// Write a preference down, as the person.
     BriefRemember = "brief.remember": BriefRememberParams => ProjectBrief;

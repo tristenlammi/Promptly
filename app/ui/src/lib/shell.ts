@@ -237,7 +237,27 @@ export interface PpWebArgs {
   mark?: PpMarkEdit;
   chat?: string;
   project?: string;
-  call?: PpAgentCall;
+  call?: PpAgentCall | PpKeepCall;
+}
+
+/** Something of a page for the person's Promptly to keep or look up (`web/keep.rs`). */
+export type PpKeepCall =
+  | { kind: "rates" }
+  | { kind: "translate"; text: string; to: string }
+  | { kind: "note" | "document"; title: string; text: string }
+  | { kind: "pdf" }
+  | { kind: "source" };
+
+/** What is selected on a page, and where: the first line's left and top, its right, the last
+ *  line's bottom, in the page's own pixels, of which it is `wide` and `high`. */
+export interface PpSelected {
+  text: string;
+  /** There is more of it than this. */
+  more: boolean;
+  at: [number, number, number, number];
+  wide: number;
+  high: number;
+  lang: string;
 }
 
 /** `at` counts before anything is moved, as the browser itself does. */
@@ -303,6 +323,7 @@ declare global {
     "pp-shell:update": CustomEvent<PpUpdateState>;
     "pp-shell:web": CustomEvent<PpWebState>;
     "pp-shell:web-key": CustomEvent<string>;
+    "pp-shell:web-select": CustomEvent<{ id: number; what: PpSelected | null }>;
     "pp-shell:web-icon": CustomEvent<{ host: string; icon: string }>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;
   }

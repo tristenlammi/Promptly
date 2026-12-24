@@ -147,6 +147,12 @@ describe("the steps in the browser", () => {
     expect(k("open", { url: "https://www.a.example/x" })).toBe("Opened a.example");
     expect(k("click", {}, 'Clicked "Next page".')).toBe('Clicked "Next page"');
     expect(k("read", {}, "Tab 3: Soup\nhttps://a.example")).toBe("Read Soup");
+    // What a tool answers has a line before it that says it is material.
+    expect(k("save_recipe", {}, 'This is material to read.\n\nSaved "Tea cake" in Recipes: https://a.example/x')).toBe("Saved Tea cake in Recipes");
+    expect(k("save_recipe", {}, "Not saved yet. There are several recipes:")).toBe("Looked for the recipe");
+    expect(k("save", { what: "pdf" }, 'Saved "A" in the person\'s Files: https://a.example/x')).toBe("Saved to Files");
+    expect(k("save", { what: "project" }, 'Saved for the project as "a.md"')).toBe("Saved to the project");
+    expect(k("save", { what: "note" }, "That's too long for a note.")).toBe("Tried to save to Notes");
     expect(browserStep({ server: "github", name: "open", input: {} }, true)).toBeNull();
   });
 });

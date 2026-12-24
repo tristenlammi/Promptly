@@ -1,10 +1,12 @@
 import { create } from "zustand";
 import { answerPreview } from "@/features/preview/agent";
 import { call } from "@/lib/engine";
+import { errorMessage } from "@/lib/engine/types";
 import { APP_NOTE } from "@/lib/browserChat";
 import { getShell, shellError, type PpAgentCall } from "@/lib/shell";
 import type { BrowserAskedEvent, Turn } from "@/protocol";
 import { setLook, useWebStore, web } from "../store";
+import { keepForProject, type Clip } from "../keep";
 import { chatHere } from "./chats";
 
 /** What an agent may not do by itself, put to the person (`web/agent.rs`). */
@@ -42,7 +44,7 @@ const LATER = "It is with the person now, who has not answered yet. End your tur
 const drop = (id: string) => useAsks.setState((s) => ({ cards: s.cards.filter((c) => c.id !== id) }));
 const set = (id: string, patch: Partial<Card>) => useAsks.setState((s) => ({ cards: s.cards.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
 /** What comes back of a call: words for the agent, or something to ask first. */
-type Done = { text?: string; ask?: Ask };
+type Done = { text?: string; ask?: Ask; clip?: Clip };
 
 const run = (thread: string, c: PpAgentCall) => getShell()!.web!("agent", { chat: thread, call: c }) as Promise<Done>;
 
@@ -58,6 +60,16 @@ async function go(thread: string, c: PpAgentCall, request: string | null, before
     done = await run(thread, c);
   } catch (e) {
     return reply(thread, request, false, `${before}${shellError(e)}`);
+  }
+  if (done.clip) {
+    const project = useWebStore.getState().state?.groups.find((g) => g.chat === thread && g.project)?.project;
+    if (!project) return reply(thread, request, false, "These tabs are not tied to a project. Offer to save it as a note or a document instead, or tell them they can tie the tabs to a project with the plug button above the chat.");
+    try {
+      const { name } = await keepForProject(project, done.clip);
+      return reply(thread, request, true, `Saved for the project as "${name}", in the Clips folder on its shelf. The project's agents can read it from there.`);
+    } catch (e) {
+      return reply(thread, request, false, errorMessage(e));
+    }
   }
   if (!done.ask) return reply(thread, request, true, before ? `${before}${(done.text ?? "").replace(/^Done\. ?/, "")}` : (done.text ?? "Done."));
   const { ask } = done;

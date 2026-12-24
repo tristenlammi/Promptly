@@ -12,7 +12,9 @@
 mod address;
 mod agent;
 mod bridge;
+mod keep;
 mod passwords;
+mod select;
 mod session;
 mod stack;
 mod tabs;
@@ -706,6 +708,8 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                 select(app, id, true).await?;
             }
         }
+        // Kept in the person's Promptly, or looked up there.
+        "keep" => return keep::run(app, a.id, &a.call).await,
         "agent" => {
             let chat = a.chat.as_deref().ok_or("Which chat?")?;
             return agent::run(app, chat, &a.call).await;

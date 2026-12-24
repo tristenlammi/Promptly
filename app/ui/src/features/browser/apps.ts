@@ -21,7 +21,7 @@ export const APPS: { id: string; name: string }[] = [
   { id: "workout", name: "Workout" },
   { id: "health", name: "Body & Health" },
   { id: "meals", name: "Meals & Macros" },
-  { id: "mealplan", name: "Meal Planner" },
+  { id: "mealplan", name: "Recipes" },
   { id: "trip", name: "Trip Planner" },
   { id: "flashcards", name: "Flashcards" },
   { id: "boardgames", name: "Game Night" },
