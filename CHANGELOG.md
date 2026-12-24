@@ -28,7 +28,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Promptly for Windows: downloaded from your server, it opens that server the first time by itself, with no address to type.
 
 ### Changed
-- Promptly for Windows: one vault for the whole app. Opening Passwords on Promptly's side shows the same vault as the browser, light or dark like Promptly, and it connects by itself.
+- Promptly for Windows: one vault for the whole app. Opening Passwords on Promptly's side shows the same vault as the browser, light or dark like Promptly, and it connects by itself. Signing out of Promptly locks it, and somebody else signing in never sees the last person's vault.
 
 ### Fixed
 - Promptly for Windows: the app could freeze when Promptly's page asked it for something while the window was busy.

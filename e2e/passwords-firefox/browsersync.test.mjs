@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { By } from "selenium-webdriver";
 
-import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, useKit } from "./lib.mjs";
+import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, lockAfterSetup, useKit } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -141,7 +141,7 @@ before(async () => {
   await fill(driver, labelled("Master password"), MASTER);
   await click(driver, button("Unlock"));
   await click(driver, button("On all sites (best filling)"), 60000);
-  await see(driver, byText("Your vault is locked"), 60000);
+  await lockAfterSetup(driver);
   await fill(driver, labelled("Master password"), MASTER);
   await click(driver, button("Unlock"));
   await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);

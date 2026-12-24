@@ -13,12 +13,12 @@
  *    own (`lib/desktopKeep.ts`).
  */
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { badgesApi } from "@/api/badges";
 import { BADGES_KEY } from "@/hooks/useNavBadges";
-import { desktopBadge, desktopInfo, desktopVault, onDesktopOpen } from "@/lib/desktop";
+import { desktopBadge, desktopInfo, desktopVault, desktopVaultLeft, onDesktopOpen } from "@/lib/desktop";
 import { offerKeeping } from "@/lib/desktopKeep";
 import { startDesktopNotifications, stopDesktopNotifications } from "@/lib/desktopNotifications";
 
@@ -56,6 +56,13 @@ export function useDesktopApp(userId: string | undefined): void {
   }, [inApp, navigate]);
 
   useEffect(() => (inApp && userId ? offerKeeping() : undefined), [inApp, userId]);
+
+  // Signed out, or somebody else signed in: the last one's vault doesn't stay open.
+  const last = useRef(userId);
+  useEffect(() => {
+    if (last.current && last.current !== userId) void desktopVaultLeft();
+    last.current = userId;
+  }, [userId]);
 
   // The app's vault has its place here (pages/DesktopVaultPage.tsx), once someone is signed in.
   useEffect(() => {

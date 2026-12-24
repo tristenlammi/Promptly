@@ -12,8 +12,8 @@ import { createRequire } from "node:module";
 import { expect, test } from "@playwright/test";
 import { By } from "selenium-webdriver";
 
-import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, see, signIn as ffSignIn, useKit } from "../passwords-firefox/lib.mjs";
-import { otherWaysIn, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt } from "./lib";
+import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, see, signIn as ffSignIn, lockAfterSetup as ffLockAfterSetup, useKit } from "../passwords-firefox/lib.mjs";
+import { lockAfterSetup, otherWaysIn, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt } from "./lib";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require_ = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -112,7 +112,7 @@ async function join(rig: Rig, secret: string) {
   await page.getByLabel("Secret Key").fill(secret);
   await page.getByLabel("Master password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByText("Your vault is locked")).toBeVisible({ timeout: 60_000 });
+  await lockAfterSetup(page);
   await page.close();
   await unlockExt(rig);
 }
@@ -161,7 +161,7 @@ async function joinFirefox(secret: string) {
   await fill(driver, labelled("Master password"), FF_MASTER);
   await click(driver, button("Unlock"));
   await click(driver, button("On all sites (best filling)"), 60000);
-  await see(driver, byText("Your vault is locked"), 60000);
+  await ffLockAfterSetup(driver);
   await fill(driver, labelled("Master password"), FF_MASTER);
   await click(driver, button("Unlock"));
   await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
@@ -372,10 +372,10 @@ test("the server holds no bookmark in the clear, and a copy can be saved", async
   await settle();
   const items = await testHook<{ title: string; url?: string }[]>(chrome_, "bookmarkItems");
   expect(items.some((i) => i.title.startsWith(CANARY))).toBe(true);
-  const dump = execFileSync("docker", ["exec", "PromptlyPw-Postgres", "pg_dump", "-U", "promptly", "-d", "promptly", "--inserts"], { encoding: "utf8", maxBuffer: 1 << 30 });
+  const dump = execFileSync("docker", ["exec", BACKEND.replace("-Backend", "-Postgres"), "pg_dump", "-U", "promptly", "-d", "promptly", "--inserts"], { encoding: "utf8", maxBuffer: 1 << 30 });
   expect(dump.toLowerCase()).not.toContain(CANARY.toLowerCase());
   expect(dump.toLowerCase()).not.toContain(Buffer.from(CANARY).toString("hex").toLowerCase());
-  const logs = execFileSync("docker", ["logs", "--tail", "5000", "PromptlyPw-Backend"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 });
+  const logs = execFileSync("docker", ["logs", "--tail", "5000", BACKEND], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 });
   expect(logs.toLowerCase()).not.toContain(CANARY.toLowerCase());
 
   const html = await rigEval<{ ok: boolean; r: string }>(chrome_, `return chrome.runtime.sendMessage({ t: "bookmarkExport" });`);

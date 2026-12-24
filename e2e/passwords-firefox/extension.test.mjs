@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { By, Key, until } from "selenium-webdriver";
 
-import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, useKit } from "./lib.mjs";
+import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, lockAfterSetup, useKit } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -150,7 +150,7 @@ before(async () => {
   await click(driver, button("Unlock"));
   // The real site-access question.
   await click(driver, button("On all sites (best filling)"), 60000);
-  await see(driver, byText("Your vault is locked"), 60000);
+  await lockAfterSetup(driver);
   // Unlock through the background.
   await fill(driver, labelled("Master password"), MASTER);
   await click(driver, button("Unlock"));
@@ -934,7 +934,7 @@ test("Firefox: a card in frames fills each frame's own box, after naming the oth
 });
 
 test("Firefox: a mail code from the toolbar fills the sender's own site as text", async () => {
-  execFileSync("docker", ["exec", "-i", "PromptlyPw-Backend", "python"], {
+  execFileSync("docker", ["exec", "-i", BACKEND, "python"], {
     encoding: "utf8",
     input: `
 import asyncio, uuid

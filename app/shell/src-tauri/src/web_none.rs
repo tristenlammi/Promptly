@@ -32,6 +32,10 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
 /// The vault is the Passwords extension, and so not here either: the server's page has its own.
 pub const HAS_VAULT: bool = false;
 
+pub async fn signed_out(_: &AppHandle) {}
+
+pub async fn whose_vault(_: &AppHandle) {}
+
 pub async fn vault_moved(_: &AppHandle, _: bool, _: Option<&str>) -> Result<(), String> {
     Ok(())
 }

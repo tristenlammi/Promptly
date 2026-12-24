@@ -76,6 +76,8 @@ pub struct Live {
     pub places_vault: bool,
     /// And it is there now, with this much room for the page's menus.
     pub vault: Option<bridge::Room>,
+    /// Counts what the page said about it. An answer that took a while is for the last one only.
+    pub vault_turn: u64,
 }
 
 pub struct Promptly {

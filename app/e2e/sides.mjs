@@ -58,6 +58,9 @@ const PAGE = `<!doctype html><title>Stand-in</title><style>body{font:16px sans-s
   const found = { engine: typeof window.__PP_ENGINE__, shell: typeof window.__PP_SHELL__, info: await call("desktop_info"), badge: await call("desktop_badge", { count: 3 }), refused: {} };
   for (const c of ["shell_info", "shell_quit", "shell_promptly_state", "shell_promptly_disconnect", "shell_promptly_lend", "shell_promptly_lend_end", "shell_browser_state", "shell_get_open_at_login", "shell_update_install", "shell_update_auto"]) found.refused[c] = await call(c);
   found.connect = await call("shell_promptly_connect", { address: "example.org" });
+  // Its place for the vault: wild sizes, and far too often. The app must neither obey nor hang.
+  found.vault = await Promise.all(Array.from({ length: 60 }, (_, i) => call("desktop_vault", { room: { left: 1e9, top: -5, bottom: i }, at: "#/../../x?code=1" })));
+  found.gone = await call("desktop_vault", { room: null, at: null });
   await fetch("/found", { method: "POST", body: JSON.stringify(found) });
   if (location.pathname === "/") { location.href = "http://tauri.localhost/index.html"; }
 })();
@@ -177,12 +180,15 @@ try {
     await sleep(600);
     picture(proc.pid, "3-promptly");
   });
-  await step("its page may do the four harmless things, and nothing else", async () => {
+  await step("its page may do the five harmless things, and nothing else", async () => {
     const f = server.seen.found[0];
-    must(f.info.ok?.app === "promptly-desktop" && f.info.ok.bridge === 2, `desktop_info: ${JSON.stringify(f.info)}`);
+    must(f.info.ok?.app === "promptly-desktop" && f.info.ok.bridge === 3 && f.info.ok.vault === true, `desktop_info: ${JSON.stringify(f.info)}`);
     must("ok" in f.badge, `desktop_badge: ${JSON.stringify(f.badge)}`);
     must(f.engine === "undefined" && f.shell === "undefined", `the page was given ${f.engine} / ${f.shell}`);
     for (const [c, r] of [...Object.entries(f.refused), ["shell_promptly_connect", f.connect]]) must("no" in r, `the page could call ${c}: ${JSON.stringify(r)}`);
+    const often = f.vault.filter((r) => /too often/i.test(r.no ?? "")).length;
+    must("ok" in f.vault[0] && often >= 20 && often < 60, `desktop_vault: ${often} of 60 refused, first ${JSON.stringify(f.vault[0])}`);
+    must("ok" in f.gone, `the vault can always be put away: ${JSON.stringify(f.gone)}`);
     must((await state()).unread === 3, "the unread number did not arrive");
     // It tried to go to the app's own page, and was kept where it was.
     must((await state()).status === "ready", "it went somewhere");

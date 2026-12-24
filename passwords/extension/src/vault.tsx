@@ -436,7 +436,11 @@ function Root() {
       // The app may be with another server by now, or somebody else signed in to it.
       const now = await toApp<{ server: string | null; user?: string | null }>({ t: "app:server" }).catch(() => null);
       const whose = await store.getMeta<string>("user_id");
-      if ((now?.server && now.server !== server) || (now?.user && whose && now.user !== whose)) return setStep("other");
+      if ((now?.server && now.server !== server) || (now?.user && whose && now.user !== whose)) {
+        // Only when it's open: a lock has this page start over.
+        if (s.unlocked) await call({ t: "lock" }).catch(() => undefined);
+        return setStep("other");
+      }
     }
     const token = (await store.getMeta<string>("device_token"))!;
     setConnected({ server, token });

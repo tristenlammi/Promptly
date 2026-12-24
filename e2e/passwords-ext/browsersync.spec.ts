@@ -5,7 +5,7 @@
 //   cd e2e && npx playwright test --config passwords-ext.config.ts passwords-ext/browsersync.spec.ts
 import { expect, type Page, test } from "@playwright/test";
 
-import { otherWaysIn, BASE, bg, connect, launch, makeUsers, MASTER, PORT_A, popupFor, type Rig, signIn, startSite, unlockExt } from "./lib";
+import { lockAfterSetup, otherWaysIn, BASE, bg, connect, launch, makeUsers, MASTER, PORT_A, popupFor, type Rig, signIn, startSite, unlockExt } from "./lib";
 
 let a: Rig;
 let b: Rig;
@@ -29,7 +29,7 @@ async function join(rig: Rig, secret: string) {
   await page.getByLabel("Secret Key").fill(secret);
   await page.getByLabel("Master password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByText("Your vault is locked")).toBeVisible({ timeout: 60_000 });
+  await lockAfterSetup(page);
   await page.close();
   await unlockExt(rig);
 }

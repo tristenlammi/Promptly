@@ -212,3 +212,11 @@ export async function useKit(driver) {
   if ((await driver.findElements(past)).length) await click(driver, past);
   await click(driver, kit);
 }
+
+/** Set-up ends with the vault open, since the password was only just typed. These tests start
+ *  from a locked one. */
+export async function lockAfterSetup(driver) {
+  await driver.wait(async () => (await driver.findElements(button("Lock"))).length, 60_000);
+  await click(driver, button("Lock"));
+  await see(driver, byText("Your vault is locked"), 30_000);
+}

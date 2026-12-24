@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-vault"
+description = "Enables the desktop_vault command without any pre-configured scope."
+commands.allow = ["desktop_vault"]
+
+[[permission]]
+identifier = "deny-desktop-vault"
+description = "Denies the desktop_vault command without any pre-configured scope."
+commands.deny = ["desktop_vault"]

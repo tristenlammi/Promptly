@@ -7,7 +7,7 @@
 // PW_BM_LIMIT_MS raises the limit for it.
 import { expect, type Page, test } from "@playwright/test";
 
-import { otherWaysIn, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, unlockExt } from "./lib";
+import { lockAfterSetup, otherWaysIn, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, unlockExt } from "./lib";
 
 const DIST = process.env.PW_BM_DIST || undefined;
 const LIMIT_MS = Number(process.env.PW_BM_LIMIT_MS ?? 10_000);
@@ -52,7 +52,7 @@ async function join(rig: Rig, secret: string) {
   await page.getByLabel("Secret Key").fill(secret);
   await page.getByLabel("Master password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByText("Your vault is locked")).toBeVisible({ timeout: 60_000 });
+  await lockAfterSetup(page);
   await page.close();
   await unlockExt(rig);
 }

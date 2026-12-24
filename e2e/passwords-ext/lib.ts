@@ -101,8 +101,7 @@ export async function connect(rig: Rig, user: User): Promise<string> {
   await page.getByLabel("Secret Key").fill(secret);
   await page.getByLabel("Master password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  // The kit step finishes, then the page reloads into the locked vault.
-  await expect(page.getByText("Your vault is locked")).toBeVisible({ timeout: 60_000 });
+    await lockAfterSetup(page);
   await page.close();
   return secret;
 }
@@ -247,4 +246,12 @@ export async function otherWaysIn(page: Page): Promise<void> {
   const past = page.getByRole("button", { name: "Use another device or my recovery kit" });
   await past.or(page.getByRole("button", { name: "Use my recovery kit" })).first().waitFor();
   if (await past.isVisible()) await past.click();
+}
+
+/** Set-up ends with the vault open, since the password was only just typed. These tests start
+ *  from a locked one. */
+export async function lockAfterSetup(page: Page): Promise<void> {
+  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Lock", exact: true }).click();
+  await expect(page.getByText("Your vault is locked")).toBeVisible({ timeout: 30_000 });
 }

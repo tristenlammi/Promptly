@@ -132,6 +132,11 @@ export async function desktopVault(room: VaultRoom | null, at?: string): Promise
   return (await call("desktop_vault", args)) !== null;
 }
 
+/** Whoever was signed in here no longer is: the app locks its vault. */
+export async function desktopVaultLeft(): Promise<void> {
+  if ((await desktopInfo())?.vault) await call("desktop_vault", { room: null, at: null, left: true });
+}
+
 const DEVICE_KEY = "promptly.desktop.device";
 const DEVICE_ID = /^[0-9a-f]{32}$/;
 let memoryDevice: string | null = null;

@@ -108,6 +108,10 @@ struct Inner {
     /// The tab whose page has the whole screen (a video).
     full: Option<u32>,
     extension: Option<String>,
+    /// Who was signed in to Promptly when the vault was last shown over its page, and whether
+    /// the vault's page has yet to look again because that is somebody else now.
+    person: Option<String>,
+    look_again: bool,
     downloads: Vec<Download>,
     next_download: u32,
     popups: u32,
@@ -816,6 +820,33 @@ async fn come_forward(app: &AppHandle) -> Result<(), String> {
 
 // ---- the vault over Promptly's page ------------------------------------------------------------------
 
+/// Somebody signed out of Promptly: the vault does not stay open for whoever is next.
+pub async fn signed_out(app: &AppHandle) {
+    if with(app, |i| i.extension.is_some()) {
+        if let Err(e) = passwords::lock_now(app).await {
+            tracing::warn!("the vault could not be locked at sign-out: {e}");
+        }
+    }
+}
+
+/// Asks Promptly's page who is signed in. Somebody else than last time: the vault locks, and its
+/// page starts again, where it sees that it is another account's.
+pub async fn whose_vault(app: &AppHandle) {
+    let nothing = json!({});
+    let ask = keep::ask(app, "whoami", &nothing);
+    let Ok(Ok(who)) = tokio::time::timeout(Duration::from_secs(4), ask).await else {
+        return;
+    };
+    let Some(id) = who["id"].as_str().map(str::to_owned) else {
+        return;
+    };
+    let before = with(app, |i| i.person.replace(id.clone()));
+    if before.is_some_and(|b| b != id) {
+        with(app, |i| i.look_again = true);
+        signed_out(app).await;
+    }
+}
+
 /// Promptly's page has said where the vault lies over it, or that it does not. `opened`: it was
 /// not there before; `at`: on which of its screens it opens.
 pub async fn vault_moved(app: &AppHandle, opened: bool, at: Option<&str>) -> Result<(), String> {
@@ -827,6 +858,11 @@ pub async fn vault_moved(app: &AppHandle, opened: bool, at: Option<&str>) -> Res
     vault_look(app).await;
     if opened {
         passwords::over_promptly(app, at);
+        if with(app, |i| std::mem::replace(&mut i.look_again, false)) {
+            if let Some(v) = app.get_webview(PANEL) {
+                let _ = v.eval("location.reload()");
+            }
+        }
     }
     arrange(app);
     start_bridge(app).await;

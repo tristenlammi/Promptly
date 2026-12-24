@@ -190,13 +190,14 @@ impl Room {
 }
 
 /// The page has a place for the vault, and wants it there or not (`room` empty). `at`: one of the
-/// vault's own screens, such as `#/security`.
+/// vault's own screens, such as `#/security`. `left`: the person signed out, so it locks.
 #[tauri::command]
 pub async fn desktop_vault(
     webview: Webview,
     app: AppHandle,
     room: Option<Room>,
     at: Option<String>,
+    left: Option<bool>,
 ) -> Result<(), String> {
     let shell = app.state::<Shell>();
     from_server(&webview, &shell)?;
@@ -206,9 +207,24 @@ pub async fn desktop_vault(
     if room.is_some() && !shell.promptly.may_place_vault() {
         return Err("Too often.".into());
     }
-    let opened = {
+    let (turn, new) = {
         let mut live = lock(&shell.promptly.live);
         live.places_vault = true;
+        live.vault_turn += 1;
+        (live.vault_turn, live.vault.is_none() && room.is_some())
+    };
+    if left == Some(true) {
+        crate::web::signed_out(&app).await;
+    }
+    // Before any of it is seen: somebody else may have signed in since it was last there.
+    if new {
+        crate::web::whose_vault(&app).await;
+    }
+    let opened = {
+        let mut live = lock(&shell.promptly.live);
+        if live.vault_turn != turn {
+            return Ok(());
+        }
         let before = std::mem::replace(&mut live.vault, room);
         before.is_none() && room.is_some()
     };

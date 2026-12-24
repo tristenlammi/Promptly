@@ -149,7 +149,7 @@ It runs the same extension, in a build of its own (`node build.mjs chrome --app`
 - The passkey sheet is drawn by the app over the page, says which site asks, and opens only for a page you're looking at. A click beside it is a no.
 - It locks with the computer and when the computer sleeps, and when the app quits. It doesn't lock on a timer unless you choose one.
 - On Promptly's side the app's vault lies over the server's page. That page can say how much room to leave at its edges, that it wants the vault shown or gone, which plain screen to start on, and whether it's dark. It gets nothing back, can't make the vault a sliver, and can't move it under a click: the vault takes none for half a second after it appears, and moves are counted. A hostile server could draw a false vault on its own page there, as it can in any browser.
-- The app connects its vault through the page you're signed in on, with a code the app made. If the server or the person signed in isn't the one the vault belongs to, it asks first.
+- The app connects its vault through the page you're signed in on, with a code the app made. If the server or the person signed in isn't the one the vault belongs to, it locks and asks first. It looks each time the vault is shown on Promptly's side, before any of it is seen. Signing out of Promptly in the app locks the vault too.
 - The build may read every site's address and picture (`<all_urls>`), which the published one asks for in the browser's own dialog. The app is the browser here, and it already draws every page.
 
 ## Connections to the rest of Promptly
