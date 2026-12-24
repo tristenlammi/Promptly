@@ -60,11 +60,39 @@ test("a new browser opens the vault with only the vault password", async ({ brow
   await p3.goto("/passwords");
   await expect(p3.getByRole("button", { name: "Approve from another device" })).toBeVisible();
   await expect(p3.getByTestId("join-password")).toHaveCount(0);
+  await expect(p3.getByTestId("join-how")).toBeVisible();
   // And the first browser, which has it on in memory, doesn't put it back.
   await page.reload();
   await unlock(page);
   await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Settings" }).click();
   await expect(page.getByTestId("join-panel")).toContainText("needs approving");
+  // Turned off on purpose, so nobody is nagged about it.
+  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "All items" }).click();
+  await expect(page.getByTestId("join-wanted")).toHaveCount(0);
+
+  // On again, and the new device that was waiting asks for the password without a reload.
+  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Vault password, to allow it with the password alone").fill(MASTER);
+  await page.getByRole("button", { name: "Allow the vault password alone" }).click();
+  await expect(p3.getByTestId("join-password")).toBeVisible({ timeout: 20_000 });
+  expect(await guess(p3, MASTER)).toBe(200);
+});
+
+test("a vault opened without a copy on the server says so, and typing the password makes one", async ({ browser }) => {
+  const [u] = makeUsers(["pwnone"]);
+  const ctx = await signedIn(browser, u);
+  const page = await ctx.newPage();
+  // As it was before the server knew of this: the vault is there, the copy isn't.
+  await page.route("**/api/passwords/account/join", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
+  await onboard(page);
+  await expect(page.getByTestId("join-wanted")).toBeVisible({ timeout: 20_000 });
+  await page.unroute("**/api/passwords/account/join");
+  await page.getByRole("button", { name: "Type it" }).click();
+  await page.getByLabel("Vault password, to allow it with the password alone").fill(MASTER);
+  await page.getByRole("button", { name: "Allow the vault password alone" }).click();
+  await expect(page.getByTestId("join-panel")).toContainText("needs only your vault password");
+  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "All items" }).click();
+  await expect(page.getByTestId("join-wanted")).toHaveCount(0);
 });
 
 test("ten wrong passwords lock new devices only, and an admin's new password lifts it", async ({ browser }) => {

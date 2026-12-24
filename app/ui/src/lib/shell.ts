@@ -240,9 +240,19 @@ export interface PpWebArgs {
   height?: number;
   back?: boolean;
   mark?: PpMarkEdit;
+  /** What a site asks for, for `sites-ask` and `sites-answer`. */
+  kind?: string;
   chat?: string;
   project?: string;
   call?: PpAgentCall | PpKeepCall;
+}
+
+/** What sites may ask for (`web/sites.rs`). */
+export interface PpSites {
+  /** What no site can ask for, unless it has an answer of its own. */
+  never: string[];
+  /** The sites that do. `null` while the browser has not been open. */
+  sites: { site: string; kind: string; allow: boolean }[] | null;
 }
 
 /** Something of a page for the person's Promptly to keep or look up (`web/keep.rs`). */

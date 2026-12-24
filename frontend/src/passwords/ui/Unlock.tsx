@@ -91,6 +91,8 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
   const [mode, setMode] = useState<"asking" | "password" | "choose" | "approve" | "kit">("asking");
   /** The server has a copy, but too many wrong passwords were tried. */
   const [locked, setLocked] = useState(false);
+  /** The server has none: say how to get one, and look for it now and then. */
+  const [none, setNone] = useState(false);
   const [join, setJoin] = useState<DeviceJoin | null>(null);
   const [words, setWords] = useState<string[] | null>(null);
   const [status, setStatus] = useState("");
@@ -105,6 +107,7 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       (o) => {
         if (!live) return;
         setLocked(o.locked);
+        setNone(!o.offered);
         setMode(o.offered && !o.locked ? "password" : "choose");
       },
       () => live && setMode("choose"),
@@ -113,6 +116,26 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       live = false;
     };
   }, [vault]);
+
+  useEffect(() => {
+    if (!none || mode !== "choose") return;
+    let live = true;
+    const t = setInterval(() => {
+      vault.joinOffer().then(
+        (o) => {
+          if (!live || !o.offered) return;
+          setNone(false);
+          setLocked(o.locked);
+          if (!o.locked) setMode("password");
+        },
+        () => undefined,
+      );
+    }, 5000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [vault, none, mode]);
 
   const submitPassword = async (e: FormEvent) => {
     e.preventDefault();
@@ -222,6 +245,11 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
             </Callout>
           ) : (
             <p>This device doesn't have your Secret Key yet.</p>
+          )}
+          {none && (
+            <Callout>
+              <span data-testid="join-how">To need only your vault password here: on a device you already use, open Promptly in a web browser, then Passwords, Settings, New devices, and type it there. This screen then asks for it by itself.</span>
+            </Callout>
           )}
           <Button kind="primary" onClick={start}>Approve from another device</Button>
           <Button onClick={() => setMode("kit")}>Use my recovery kit</Button>

@@ -765,6 +765,10 @@ export function MainNotices({ onNeedKit }: { onNeedKit: () => void }) {
   useEffect(() => {
     void vault.store.getMeta<boolean>("join_told").then((v) => setTold(v !== false));
   }, [vault, version]);
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    void Promise.all([vault.store.getMeta<boolean>("join_wanted"), vault.store.getMeta<boolean>("join_later")]).then(([w, later]) => setWanted(!!w && !later));
+  }, [vault, version, route]);
   const heard = () => {
     setTold(true);
     void vault.store.setMeta("join_told", true);
@@ -776,6 +780,15 @@ export function MainNotices({ onNeedKit }: { onNeedKit: () => void }) {
           <Callout>
             <span data-testid="join-notice">A new computer or browser you sign in on now needs only your vault password. Your server keeps a locked copy of your Secret Key for that.</span>{" "}
             <Button small onClick={heard}>Fine</Button> <Button small onClick={() => { heard(); go("settings"); }}>See the setting</Button>
+          </Callout>
+        </div>
+      )}
+      {wanted && route !== "settings" && (
+        <div className="p-2">
+          <Callout>
+            <span data-testid="join-wanted">A new device can't be added with only your vault password yet. Type it once to allow that.</span>{" "}
+            <Button small onClick={() => go("settings")}>Type it</Button>{" "}
+            <Button small onClick={() => { setWanted(false); void vault.store.setMeta("join_later", true); }}>Not now</Button>
           </Callout>
         </div>
       )}
@@ -878,6 +891,8 @@ export function JoinPanel() {
     await new Promise((r) => setTimeout(r, 30));
     try {
       await fn();
+      // Decided, either way: nothing left to ask on the other screens.
+      await vault.store.setMeta("join_wanted", false);
       setPw("");
       toast(done);
     } catch (e) {

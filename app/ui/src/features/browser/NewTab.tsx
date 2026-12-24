@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useState } from "react";
 import { Fav } from "./Fav";
+import { behind } from "./Marks";
 import { flat, useWebStore, web } from "./store";
 
 /** What a tab shows before it goes anywhere: a place to type, and the person's own bookmarks. */
@@ -23,7 +24,7 @@ export function NewTab({ id, narrow }: { id: number; narrow: boolean }) {
       {first.length ? (
         <div className="qs">
           {first.map((b) => (
-            <button key={b.id} type="button" title={b.url} onClick={() => void web("go", { id, text: b.url })}>
+            <button key={b.id} type="button" title={b.url} onClick={(e) => void (e.ctrlKey ? behind(b) : web("go", { id, text: b.url }))} onAuxClick={(e) => e.button === 1 && behind(b)}>
               <Fav url={b.url} size={38} />
               <span>{b.title || b.url}</span>
             </button>

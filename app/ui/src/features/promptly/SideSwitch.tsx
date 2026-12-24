@@ -6,12 +6,13 @@ import { useWebStore, web } from "@/features/browser/store";
 import { handle, WindowButtons } from "@/features/browser/TopBar";
 import { Logo, PromptlyLogo } from "@/components/Logo";
 import { Button } from "@/components/ui";
+import { useRoute } from "@/app/router";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import type { PpPromptlyState, PpWebState } from "@/lib/shell";
 import { useThreadsStore } from "@/stores/threads";
 import { BAR, UpdateBar, UpdateHint, useUpdateBar } from "@/features/updates";
-import { openAppSettings, promptly } from "./store";
+import { leaveAppSettings, openAppSettings, promptly, usePromptlyStore } from "./store";
 import "@/features/browser/browser.css";
 
 type Side = "promptly" | "projects" | "browser" | "settings";
@@ -28,7 +29,9 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const layout = useWebStore((s) => s.look.layout);
   const browsing = !!browser?.showing;
   const projects = state.projects_on ?? true;
-  const side: Side = browsing ? "browser" : state.showing ? "promptly" : projects ? "projects" : "settings";
+  const route = useRoute();
+  const alone = usePromptlyStore((s) => s.alone !== null) && route.name === "settings";
+  const side: Side = browsing ? "browser" : state.showing ? "promptly" : projects && !alone ? "projects" : "settings";
   const ready = state.showing && state.status === "ready";
   const asking = state.showing ? state.lend?.projects?.asking : null;
   const row = !!browser && layout === "row";
@@ -37,7 +40,10 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const whole = height + (bar ? BAR : 0);
   useEffect(() => void web("strip", { height: whole }), [whole]);
 
-  const to = (value: Side) => void (value === "browser" ? web("show") : promptly()?.show(value === "promptly"));
+  const to = (value: Side) => {
+    if (value === "projects") leaveAppSettings();
+    void (value === "browser" ? web("show") : promptly()?.show(value === "promptly"));
+  };
   const sides: { value: Side; label: React.ReactNode; icon: React.ReactNode }[] = [
     { value: "promptly", label: <Name text="Promptly" count={side === "promptly" ? 0 : state.unread} what="unread" />, icon: <PromptlyLogo className="size-4" /> },
   ];
@@ -77,7 +83,7 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
       ) : null}
       {side === "projects" ? null : <UpdateHint onOpen={() => openAppSettings("about")} />}
       {/* In the browser's one-row layout they are in its menu. */}
-      <Button variant="ghost" size="sm" title="The app's settings" aria-label="The app's settings" aria-pressed={side === "settings"} icon={<Settings />} onClick={() => openAppSettings()} />
+      <Button variant="ghost" size="sm" title="The app's settings" aria-label="The app's settings" aria-pressed={side === "settings"} icon={<Settings />} onClick={() => openAppSettings("general", side !== "projects")} />
     </>
   );
   const ctl = browser ? <WindowButtons maximised={browser.maximised} /> : null;

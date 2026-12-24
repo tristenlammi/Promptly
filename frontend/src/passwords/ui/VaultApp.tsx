@@ -390,6 +390,7 @@ function Main({ platform, vault, preview, typed, onLock }: { typed: { current: s
       platform.notifyChanged?.();
     };
     let live = true;
+    let asked = false;
     const tick = async () => {
       try {
         const r = await vault.sync();
@@ -403,6 +404,14 @@ function Main({ platform, vault, preview, typed, onLock }: { typed: { current: s
           if ((await vault.store.getMeta<boolean>("join_told")) === undefined) await vault.store.setMeta("join_told", false);
           if (live) bump();
         } else if (password && r.offline) typed.current = password;
+        // Opened with Windows Hello, a PIN or a passkey, or with a password that's too easy to
+        // guess, there's no copy, and a new device can't say why. So it's said here.
+        if (!asked && !r.offline) {
+          const st = await vault.joinState();
+          asked = true;
+          await vault.store.setMeta("join_wanted", st.available && st.on && !st.saved);
+          if (live) bump();
+        }
       } catch (e) {
         if (live && e instanceof ApiError && e.status === 401) {
           // The vault session ended (or was revoked): prove again.

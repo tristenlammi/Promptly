@@ -42,6 +42,12 @@ export function askAddress() {
   setTimeout(ask, 60);
 }
 
+/** Pressing the wheel means something here: a bookmark opens behind, a tab closes. In a list long
+ *  enough to scroll, the web view would take the press to begin scrolling, and no click comes. */
+export function keepMiddleClick(e: MouseEvent) {
+  if (e.button === 1 && e.target instanceof Element && e.target.closest("[data-mark], [data-tab], .folder button, .nt .qs button")) e.preventDefault();
+}
+
 export function useBrowserKeys() {
   useEffect(() => {
     const fromPage = (e: WindowEventMap["pp-shell:web-key"]) => act(e.detail);
@@ -58,7 +64,9 @@ export function useBrowserKeys() {
     };
     window.addEventListener("pp-shell:web-key", fromPage);
     window.addEventListener("keydown", here, true);
+    window.addEventListener("mousedown", keepMiddleClick, true);
     return () => {
+      window.removeEventListener("mousedown", keepMiddleClick, true);
       window.removeEventListener("pp-shell:web-key", fromPage);
       window.removeEventListener("keydown", here, true);
     };

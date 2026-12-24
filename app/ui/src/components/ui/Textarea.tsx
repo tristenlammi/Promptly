@@ -37,10 +37,16 @@ export function Textarea({
     const line = parseFloat(cs.lineHeight) || 20;
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const border = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    // It is made small for a moment to see how high the text is. What it is in keeps its height
+    // meanwhile: otherwise a list above gets longer and slips, by a pixel, at every key.
+    const around = el.parentElement;
+    const kept = around?.style.height ?? "";
+    if (around) around.style.height = getComputedStyle(around).height;
     el.style.height = "auto";
     const min = minRows * line + pad + border;
     const max = maxRows * line + pad + border;
     const want = el.scrollHeight + border;
+    if (around) around.style.height = kept;
     el.style.height = `${Math.min(max, Math.max(min, want))}px`;
     el.style.overflowY = want > max ? "auto" : "hidden";
   };

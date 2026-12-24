@@ -549,6 +549,17 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                         let Some(args) = args else { return Ok(()) };
                         let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
                         args.PermissionKind(&mut kind)?;
+                        let mut asks = windows_core::PWSTR::null();
+                        args.Uri(&mut asks)?;
+                        if super::sites::refuses(&at, &webview2_com::take_pwstr(asks), kind) {
+                            // Not kept as the site's own answer: it is only so while this is off.
+                            if let Ok(args) =
+                                args.cast::<ICoreWebView2PermissionRequestedEventArgs3>()
+                            {
+                                args.SetSavesInProfile(false)?;
+                            }
+                            return args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                        }
                         if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE
                             || kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA
                         {

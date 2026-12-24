@@ -4,7 +4,7 @@ import { navigate } from "@/app/router";
 import { Button, ConfirmDialog, DropdownMenu, EmptyState, IconButton, Popover, Spinner, type MenuEntry } from "@/components/ui";
 import { NeedsYouBar } from "@/features/approvals";
 import { Composer } from "@/features/composer";
-import { promptly, useProjectsOn } from "@/features/promptly/store";
+import { openAppSettings, promptly, useProjectsOn } from "@/features/promptly/store";
 import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { Timeline } from "@/features/timeline";
 import { BROWSER_PROJECT } from "@/lib/browserChat";
@@ -121,10 +121,7 @@ export function ChatPanel({ state }: { state: PpWebState }) {
           action={
             <Button
               variant="primary"
-              onClick={() => {
-                void promptly()?.show(false);
-                navigate({ name: "settings", section: "providers" });
-              }}
+              onClick={() => openAppSettings("providers")}
             >
               Open agent settings
             </Button>

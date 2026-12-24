@@ -7,6 +7,7 @@ import { Markdown } from "./markdown/Markdown";
 import { splitBlocks } from "./markdown/splitBlocks";
 import { Toaster, toast } from "./Toast";
 import { Button } from "./Button";
+import { Textarea } from "./Textarea";
 import { TooltipProvider } from "./Tooltip";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -73,4 +74,18 @@ describe("toast and dialogs", () => {
     render(<Button loading>Save</Button>);
     expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
   });
+});
+
+it("a text field measures itself without what it is in getting smaller", () => {
+  const seen: string[] = [];
+  const read = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+    seen.push(this.parentElement!.style.height);
+    return 40;
+  });
+  const { container } = render(<div style={{ height: 80 }}><div data-testid="around"><Textarea aria-label="Say" value="a" onChange={() => {}} /></div></div>);
+  const around = container.querySelector<HTMLElement>('[data-testid="around"]')!;
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((h) => h !== "")).toBe(true);
+  expect(around.style.height).toBe("");
+  read.mockRestore();
 });

@@ -13,7 +13,8 @@ import { promptly } from "@/features/promptly/store";
 import { loadMarks, setLook, useWebStore, web } from "./store";
 
 const go = (b: PpBookmark) => void web("go", { text: b.url });
-const behind = (b: PpBookmark) => void web("new", { text: b.url, back: true });
+/** In a new tab, which waits behind the one in front. */
+export const behind = (b: PpBookmark) => void web("new", { text: b.url, back: true });
 const pages = (b: PpBookmark): PpBookmark[] => (b.url ? [b] : (b.children ?? []).flatMap(pages));
 
 /** The bookmarks bar, then the other places that have any. */

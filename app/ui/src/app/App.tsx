@@ -42,15 +42,20 @@ export function App() {
   );
 }
 
-/** Projects, or, while it is turned off, only the app's settings. */
+/** Projects, or only the app's settings: while it is turned off, and when they were opened from another side. */
 function Page() {
   useFollowUpdates();
   const on = useProjectsOn();
   const route = useRoute();
   const waiting = usePromptlyStore((s) => s.state === null) && !!promptly();
+  const alone = usePromptlyStore((s) => s.alone !== null) && route.name === "settings";
+  // Gone somewhere else, by a notification say: the next visit is a new one.
+  useEffect(() => {
+    if (route.name !== "settings") usePromptlyStore.setState({ alone: null });
+  }, [route.name]);
   // Which of the two it is comes a moment after the page.
   if (waiting) return <Splash />;
-  if (!on)
+  if (!on || alone)
     return (
       <div className="flex h-full flex-col bg-canvas text-fg">
         <ConnectionBanner />

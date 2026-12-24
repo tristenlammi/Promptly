@@ -89,10 +89,12 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
     let events_app = app.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) => {
+            settle(&events_app);
             remember(&events_app);
             crate::web::moved(&events_app);
         }
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            settle(&events_app);
             remember(&events_app);
             crate::promptly::arrange(&events_app);
             crate::web::resized(&events_app);
@@ -110,10 +112,115 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
             // The browser window goes with the app: left open, it would keep the app running.
             crate::browser::close(&events_app);
         }
+        WindowEvent::Focused(true) => settle(&events_app),
         _ => {}
     });
+    // Something may have moved it between being shown and being listened to.
+    settle(app);
     Ok(window)
 }
+
+/// Whether a maximised window's frame leaves part of the screen's free area uncovered. What is in
+/// the window is laid over that whole area whatever the frame says, so the rest is cut off.
+/// Both are left, top, right, bottom.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn cuts_off(frame: [i32; 4], free: [i32; 4]) -> bool {
+    frame[0] > free[0] || frame[1] > free[1] || frame[2] < free[2] || frame[3] < free[3]
+}
+
+/// Puts a maximised window back over its screen. Other programs move windows (FancyZones, for
+/// one), and a maximised one moved down by a few pixels loses the top of its first row.
+/// A moment later, not at once: on its way to being maximised it passes places like that itself.
+#[cfg(windows)]
+fn settle(app: &AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WAITING: AtomicBool = AtomicBool::new(false);
+    if WAITING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        WAITING.store(false, Ordering::Release);
+        let on = app.clone();
+        let _ = app.run_on_main_thread(move || put_back(&on));
+    });
+}
+
+#[cfg(windows)]
+fn put_back(app: &AppHandle) {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, IsIconic, IsZoomed, SetWindowPos, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER,
+    };
+    /// A few tries, then a rest: a program that keeps moving it wins, rather than the two of them
+    /// going on for ever.
+    static TRIES: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
+
+    let Some(window) = main(app) else { return };
+    if window.is_fullscreen().unwrap_or(true) {
+        return;
+    }
+    let Ok(handle) = window.hwnd() else { return };
+    let handle = HWND(handle.0);
+    // SAFETY: plain questions about, and one move of, this process's own window; every pointer is
+    // to a local that outlives its call.
+    unsafe {
+        if !IsZoomed(handle).as_bool() || IsIconic(handle).as_bool() {
+            return;
+        }
+        let mut frame = RECT::default();
+        let mut screen = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let monitor = MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST);
+        if GetWindowRect(handle, &mut frame).is_err()
+            || !GetMonitorInfoW(monitor, &mut screen).as_bool()
+        {
+            return;
+        }
+        let sides = |r: RECT| [r.left, r.top, r.right, r.bottom];
+        let free = screen.rcWork;
+        if !cuts_off(sides(frame), sides(free)) {
+            return;
+        }
+        {
+            let mut tries = lock(&TRIES);
+            let (since, n) = tries
+                .filter(|(since, _)| since.elapsed() < Duration::from_secs(10))
+                .unwrap_or((Instant::now(), 0));
+            if n >= 5 {
+                return;
+            }
+            *tries = Some((since, n + 1));
+        }
+        let dpi = GetDpiForWindow(handle);
+        let edge = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi)
+            + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        tracing::info!("the maximised window was moved off its screen; putting it back");
+        // Without `SWP_FRAMECHANGED` its place is right again but the picture stays cut.
+        let _ = SetWindowPos(
+            handle,
+            None,
+            free.left - edge,
+            free.top - edge,
+            free.right - free.left + 2 * edge,
+            free.bottom - free.top + 2 * edge,
+            SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn settle(_app: &AppHandle) {}
 
 /// WebView2's own defaults (a custom list replaces them), plus a remote debugging port in a
 /// debug build when `PP_SHELL_DEBUG_PORT` asks for one. A release build never opens one.
@@ -211,5 +318,22 @@ fn restore(window: &WebviewWindow, saved: Option<WindowState>) {
     }
     if saved.maximized {
         let _ = window.maximize();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cuts_off;
+
+    #[test]
+    fn a_maximised_window_moved_down_loses_its_top_row() {
+        let free = [0, 0, 3440, 1392];
+        assert!(!cuts_off([-8, -8, 3448, 1400], free));
+        // Seen for real: fifteen pixels lower than it should be.
+        assert!(cuts_off([-8, 7, 3448, 1463], free));
+        assert!(cuts_off([12, -8, 3468, 1400], free));
+        // A screen left of the main one, with its taskbar at the top.
+        assert!(!cuts_off([-1928, 32, 8, 1088], [-1920, 40, 0, 1080]));
+        assert!(cuts_off([-1928, 48, 8, 1104], [-1920, 40, 0, 1080]));
     }
 }

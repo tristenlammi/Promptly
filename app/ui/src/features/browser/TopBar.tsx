@@ -263,7 +263,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },
         { label: "Change layout", icon: <LayoutTemplate />, onSelect: () => useWebStore.setState({ choosing: true }) },
-        { label: "Settings", icon: <Settings />, onSelect: () => openAppSettings() },
+        { label: "Settings", icon: <Settings />, onSelect: () => openAppSettings("browser") },
       ]}
     />
   );

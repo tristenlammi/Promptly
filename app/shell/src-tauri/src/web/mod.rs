@@ -16,6 +16,7 @@ mod keep;
 mod passwords;
 mod select;
 mod session;
+mod sites;
 mod stack;
 mod tabs;
 mod view;
@@ -467,6 +468,8 @@ pub struct Args {
     /// The chat of a tab or its group.
     chat: Option<String>,
     project: Option<String>,
+    /// What a site asks for (`sites.rs`).
+    kind: Option<String>,
     /// What an agent wants done (`agent::run`).
     call: Value,
 }
@@ -792,6 +795,17 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         // When the vault locks itself: asked, or chosen when `text` says so.
         "vault-lock" => return passwords::lock_choice(app, a.text.as_deref(), a.on).await,
         "vault-lock-now" => return passwords::lock_now(app).await,
+        "sites" => return Ok(sites::state(app).await),
+        // Whether sites can ask for something, or what one of them hears.
+        "sites-ask" => {
+            sites::may_ask(app, a.kind.as_deref().unwrap_or(""), a.on == Some(true))?;
+            return Ok(sites::state(app).await);
+        }
+        "sites-answer" => {
+            let (site, kind) = (a.text.unwrap_or_default(), a.kind.unwrap_or_default());
+            sites::answer(app, &site, &kind, a.on).await?;
+            return Ok(sites::state(app).await);
+        }
         "bookmarks" => return passwords::bookmarks(app).await,
         "bookmark" => return passwords::bookmark(app).await,
         "mark" => return passwords::edit_marks(app, &a.mark).await,
