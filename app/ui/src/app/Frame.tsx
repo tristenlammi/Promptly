@@ -24,9 +24,9 @@ function Center({ route }: { route: Route }) {
     case "project":
       return <ProjectView projectId={route.projectId} />;
     case "project-setup":
-      return isAway() ? <HereOnly what="A project's orchestrator, helpers and limits are chosen in Promptly Projects on your computer." /> : <ProjectSetupPage projectId={route.projectId} />;
+      return isAway() ? <HereOnly what="A project's orchestrator, helpers and limits are chosen in the Promptly app on your computer." /> : <ProjectSetupPage projectId={route.projectId} />;
     case "settings":
-      return isAway() ? <HereOnly what="Settings are changed in Promptly Projects on your computer." /> : <SettingsPage section={route.section} />;
+      return isAway() ? <HereOnly what="Settings are changed in the Promptly app on your computer." /> : <SettingsPage section={route.section} />;
     default:
       return <HomeView />;
   }

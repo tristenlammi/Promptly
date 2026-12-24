@@ -1,5 +1,5 @@
 /**
- * Promptly inside an installed desktop app (Promptly Projects shows it beside its own projects, `app/shell/`).
+ * Promptly inside an installed desktop app (Promptly for Windows, `app/shell/`).
  *
  * Inside that app this page runs in a web view that refuses the web
  * notification permission, so `Notification` and web push do nothing there.
@@ -18,7 +18,7 @@ export interface DesktopInfo {
   os: string;
   /** Goes up when the app learns new calls. 2: a toast can carry where to go. */
   bridge: number;
-  /** It is Promptly Projects, which shows Promptly beside its own projects and has the switch between them itself. */
+  /** Projects is turned on in the app, which has the switch to it itself. */
   projects: boolean;
 }
 

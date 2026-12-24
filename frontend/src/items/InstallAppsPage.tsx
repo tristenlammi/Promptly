@@ -8,12 +8,12 @@ import { TopNav } from "@/components/layout/TopNav";
 import { IosHomeScreenSteps } from "@/components/layout/WelcomeDialog";
 import { OpenInBrowserGuide } from "@/components/pwa/OpenInBrowserGuide";
 import { isStandaloneDisplay, useInstallPrompt } from "@/lib/installPrompt";
-import { ProjectsDownloadCard } from "@/projects/ProjectsDownloadCard";
 import { toast } from "@/store/toastStore";
 
 import { porchApi } from "@/api/porch";
 
 import { itemsApi } from "./api";
+import { isWindows, useWindowsApp, WindowsAppCard } from "./WindowsAppCard";
 import "./ui/items.css";
 
 /** ``/apps/install`` — every part of Promptly that installs as its own app
@@ -203,10 +203,6 @@ function isIos(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
-function isWindows(): boolean {
-  return /windows/i.test(navigator.userAgent);
-}
-
 function megabytes(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
@@ -365,6 +361,7 @@ export function InstallAppsPage() {
   const android = isAndroid();
   const device = ios ? (/ipad/i.test(navigator.userAgent) ? "iPad" : "iPhone") : android ? "phone" : "computer";
   const apkReady = !!useAndroidApk();
+  const windowsApp = useWindowsApp();
   // Inside an installed app a page just opens in the same app window, where
   // the browser won't offer an install: hand it to the browser instead.
   const [handoff, setHandoff] = useState<{ row: Installable; url: string } | null>(null);
@@ -428,54 +425,56 @@ export function InstallAppsPage() {
       <TopNav title="Install apps" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
-          <section
-            id="this-device"
-            aria-labelledby="this-device-title"
-            className="flex flex-col gap-3 rounded-2xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4"
-            data-testid="install-this-device"
-          >
-            <div className="flex items-center gap-3">
-              <img src="/pwa-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
-              <div className="min-w-0 flex-1">
-                <h2 id="this-device-title" className="text-base font-semibold text-[var(--text)]">
-                  {standalone ? "Promptly is installed" : `Install Promptly on this ${device}`}
-                </h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {standalone
-                    ? "You're using it as an app right now."
-                    : "Recommended. It opens full screen with its own icon, and can send you message alerts."}
-                </p>
+          {windowsApp ? (
+            <WindowsAppCard app={windowsApp} />
+          ) : windowsApp === undefined ? null : (
+            <section
+              id="this-device"
+              aria-labelledby="this-device-title"
+              className="flex flex-col gap-3 rounded-2xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4"
+              data-testid="install-this-device"
+            >
+              <div className="flex items-center gap-3">
+                <img src="/pwa-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
+                <div className="min-w-0 flex-1">
+                  <h2 id="this-device-title" className="text-base font-semibold text-[var(--text)]">
+                    {standalone ? "Promptly is installed" : `Install Promptly on this ${device}`}
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {standalone
+                      ? "You're using it as an app right now."
+                      : "Recommended. It opens full screen with its own icon, and can send you message alerts."}
+                  </p>
+                </div>
               </div>
-            </div>
-            {standalone ? (
-              <p className="flex items-center gap-2 text-sm text-[var(--text)]">
-                <CheckCircle2 className="h-4 w-4 text-[var(--success)]" aria-hidden /> Nothing more to do here.
-              </p>
-            ) : ios ? (
-              <IosHomeScreenSteps />
-            ) : android && apkReady ? (
-              <AndroidAppCard kinds={(apps ?? []).map((a) => a.kind)} bare />
-            ) : (
-              <div className="flex flex-col gap-2 text-sm text-[var(--text)]">
-                <button
-                  type="button"
-                  onClick={() => (install.canPrompt ? void install.prompt() : void go(CORE[0], true))}
-                  disabled={busy !== null}
-                  className={DOWNLOAD_BUTTON + " self-start disabled:opacity-60"}
-                >
-                  {busy === "promptly:i" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                  Install Promptly
-                </button>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {android
-                    ? "If nothing appears, open Chrome's ⋮ menu and choose Install app or Add to Home screen."
-                    : "If nothing appears, look for the install icon at the right of the address bar, or your browser's menu → Install Promptly."}
+              {standalone ? (
+                <p className="flex items-center gap-2 text-sm text-[var(--text)]">
+                  <CheckCircle2 className="h-4 w-4 text-[var(--success)]" aria-hidden /> Nothing more to do here.
                 </p>
-              </div>
-            )}
-          </section>
-
-          {isWindows() && <ProjectsDownloadCard />}
+              ) : ios ? (
+                <IosHomeScreenSteps />
+              ) : android && apkReady ? (
+                <AndroidAppCard kinds={(apps ?? []).map((a) => a.kind)} bare />
+              ) : (
+                <div className="flex flex-col gap-2 text-sm text-[var(--text)]">
+                  <button
+                    type="button"
+                    onClick={() => (install.canPrompt ? void install.prompt() : void go(CORE[0], true))}
+                    disabled={busy !== null}
+                    className={DOWNLOAD_BUTTON + " self-start disabled:opacity-60"}
+                  >
+                    {busy === "promptly:i" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                    Install Promptly
+                  </button>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {android
+                      ? "If nothing appears, open Chrome's ⋮ menu and choose Install app or Add to Home screen."
+                      : "If nothing appears, look for the install icon at the right of the address bar, or your browser's menu → Install Promptly."}
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
 
           <details className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)]" data-testid="install-more">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-[var(--text)] [&::-webkit-details-marker]:hidden">

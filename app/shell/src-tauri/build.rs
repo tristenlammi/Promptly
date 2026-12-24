@@ -39,6 +39,7 @@ const COMMANDS: &[&str] = &[
     "shell_promptly_lend_end",
     "shell_promptly_lend_agent",
     "shell_promptly_projects",
+    "shell_promptly_use_projects",
     "shell_promptly_device",
     "shell_promptly_device_remove",
     "desktop_info",

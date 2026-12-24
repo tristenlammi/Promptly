@@ -178,8 +178,7 @@ async fn merge(engine: &Arc<Engine>, p: IssueRef) -> Result<IssueMergeResult, Ap
                 "close".to_owned(),
                 number.to_string(),
                 "--comment".to_owned(),
-                "A fix for this was merged with Promptly Projects. It is in the next release."
-                    .to_owned(),
+                "A fix for this was merged with Promptly. It is in the next release.".to_owned(),
             ],
         )
         .await;

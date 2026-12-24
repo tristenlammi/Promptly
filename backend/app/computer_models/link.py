@@ -1,6 +1,6 @@
 """The line to each computer.
 
-The Promptly Projects app dials **out** to ``/api/computer-models/ws`` and
+The Promptly desktop app dials **out** to ``/api/computer-models/ws`` and
 keeps the socket open, so nothing is opened on the home's router. This module
 holds those sockets in this process's memory (one uvicorn worker). No database
 connection is held while one idles.

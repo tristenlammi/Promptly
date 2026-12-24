@@ -2,7 +2,8 @@
 //! the windowless engine share one database.
 //!
 //! `%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or `~/.local/share` on Linux,
-//! `~/Library/Application Support` on macOS, each with `PromptlyProjects` added.
+//! `~/Library/Application Support` on macOS, each with `PromptlyProjects` added
+//! (the app's name before it was one with Promptly's; the folder keeps it).
 //! `PP_DATA_DIR` (an absolute path) overrides it, for development and tests.
 //!
 //! The shell's own files (the window's place, the web view's profile) go in `shell/` inside it.
@@ -28,7 +29,7 @@ fn pick(var: impl Fn(&str) -> Option<PathBuf>) -> Result<PathBuf, String> {
     } else {
         var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local").join("share")))
     };
-    base.map(|b| b.join("PromptlyBrowserTest"))
+    base.map(|b| b.join("PromptlyProjects"))
         .ok_or_else(|| "There is no folder for the app's data on this computer.".to_owned())
 }
 
@@ -56,7 +57,7 @@ mod tests {
         })
         .unwrap();
         assert!(got.starts_with(&base));
-        assert!(got.ends_with("PromptlyBrowserTest"));
+        assert!(got.ends_with("PromptlyProjects"));
         assert!(pick(|_| None).is_err());
     }
 

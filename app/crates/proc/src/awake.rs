@@ -120,7 +120,7 @@ mod imp {
             let started = Command::new("systemd-inhibit")
                 .args([
                     "--what=idle",
-                    "--who=Promptly Projects",
+                    "--who=Promptly",
                     "--why=An agent is working",
                     "--mode=block",
                     "sh",

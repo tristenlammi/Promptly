@@ -5,13 +5,21 @@ import { UpdateRows } from "@/features/settings/UpdateRows";
 import type { PpUpdateState } from "@/lib/shell";
 import type { Thread } from "@/protocol";
 import { useThreadsStore } from "@/stores";
-import { UpdateNotice, useUpdateStore } from "./index";
+import { UpdateHint, UpdateNotice, useFollowUpdates, useUpdateStore } from "./index";
 
 const calls = { state: vi.fn(), look: vi.fn(), install: vi.fn(), setAuto: vi.fn() };
 const tell = (s: Partial<PpUpdateState>) => act(() => void window.dispatchEvent(new CustomEvent("pp-shell:update", { detail: { stage: "idle", auto: true, ...s } })));
+const open = vi.fn();
+/** What the app's page does, whichever side is showing (`app/App.tsx`). */
+function Follow() {
+  useFollowUpdates();
+  return null;
+}
 const show = async () => {
   render(
     <TooltipProvider>
+      <Follow />
+      <UpdateHint onOpen={open} />
       <UpdateNotice />
       <UpdateRows />
     </TooltipProvider>,
@@ -59,6 +67,15 @@ it("leads to the install page when it cannot do it itself, and says what it refu
   expect(calls.install).toHaveBeenCalledOnce();
   tell({ stage: "refused", version: "0.2.0" });
   expect(screen.getByRole("status")).toHaveTextContent("isn't signed by the maker of this app");
+});
+
+it("is told of at the top as well, where there is no sidebar", async () => {
+  await show();
+  expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+  tell({ stage: "ready", version: "0.5.0" });
+  fireEvent.click(screen.getByRole("button", { name: "Update" }));
+  expect(open).toHaveBeenCalledOnce();
+  expect(calls.install).not.toHaveBeenCalled();
 });
 
 it("shows nothing in a browser tab", async () => {

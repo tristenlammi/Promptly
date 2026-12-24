@@ -36,6 +36,7 @@
     "allow-shell-promptly-lend-end",
     "allow-shell-promptly-lend-agent",
     "allow-shell-promptly-projects",
+    "allow-shell-promptly-use-projects",
     "allow-shell-promptly-device",
     "allow-shell-promptly-device-remove"
   ]

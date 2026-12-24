@@ -22,6 +22,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Promptly for Windows: one app with your Promptly, a browser and Projects in it. Projects, for AI coding agents, is off until you turn it on in the app's settings. It stays on if you already have projects.
 - Desktop app: a Browser side beside Promptly and Projects. Three layouts, tabs on either side, pinned tabs that stay on their site, groups, up to three pages side by side by dragging a tab onto the page, and tabs that sleep to save memory.
 - Desktop app, Browser: pages side by side are one item in the tab list, with their names next to each other. Drag its handle to move them together, right-click and choose Unsplit to take them apart, or drag one page out as before. Only tabs of the same group go side by side, and a split moves into a group as a whole.
 - Desktop app, Browser: bookmarks can be dragged into any order, into a folder, or onto one another to make a folder. A folder opens when you hold something over it. Drag a tab onto the bar to keep the page. Right-click to rename, edit, open a whole folder or remove, with Undo.
@@ -45,6 +46,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: Save this page to Files, in the three-dot menu, keeps a page as a PDF.
 
 ### Changed
+- Promptly Projects is now part of Promptly for Windows. An installed copy updates itself into the new app, with your projects, chats and settings as they were. The name and icon change to Promptly's, so pin it to the taskbar again if you had it there.
+- Install apps offers Promptly for Windows on a Windows computer. The separate icons for single apps, Passwords for Windows and the browser extension are still there under More.
 - Meal Planner is now Recipes. It opens on your recipes, with This week, Groceries and Kitchen beside them. Everything you had is still there, and old links, shares, reminders and home screen icons keep working. A file you'd named yourself keeps its name.
 - Recipes: a metric grocery list gives flour, sugar, rice and other dry goods in grams, however the recipe measured them, so "2 cups" and "100 g" of rice become one line.
 - Recipes: cook mode shows the section you're in, what the step needs and what comes next, in larger type, and works from the keyboard.

@@ -1,10 +1,22 @@
-# Promptly Projects (local app)
+# Promptly for the desktop
 
-A desktop app for building software with AI coding agents. It runs entirely on this computer
-(Windows and Linux) and uses whichever agents the person has installed and signed in to:
-Claude Code, Codex, Antigravity CLI and others. No server, no account with us.
+One app, called Promptly, with three sides and a switch between them at the top:
 
-Working name. Everything for this app lives under `app/`; nothing outside it is part of it.
+- **Promptly**: the person's own server, in its own window.
+- **Browser**: tab groups, pages side by side, the Passwords vault built in, and an AI chat beside
+  the page. Windows only so far: it needs WebView2.
+- **Projects**: building software with the AI coding agents the person has installed and signed in
+  to (Claude Code, Codex, Antigravity CLI and others). It works in folders on this computer.
+  **Off until it is turned on** in Settings, General; on for people who already have projects.
+
+The engine runs whether Projects is on or not: the chat beside a page uses it too.
+
+The app was called Promptly Projects up to 0.3.0. What people never see keeps that name, so that
+installed copies update themselves and find their data: the identifier `org.promptly.projects`, the
+data folder `PromptlyProjects`, the signing key's file and the two download names.
+
+Everything for this app lives under `app/`, except the Passwords extension it carries
+(`passwords/extension`, built with `--app`).
 
 ## How it fits together
 
@@ -113,13 +125,13 @@ scripts\release.ps1 0.2.0
 **Build the installer** (a release build: slow the first time):
 
 ```
-scripts\build-installer.ps1       # Windows: target\release\bundle\nsis\Promptly Projects_<version>_x64-setup.exe
+scripts\build-installer.ps1       # Windows: target\release\bundle\nsis\Promptly_<version>_x64-setup.exe
 scripts/build-installer.sh        # Linux: .deb and AppImage under target/release/bundle/
 ```
 
 The Windows installer installs for the current user only (no administrator rights), is not
 signed (Windows SmartScreen warns about it), and puts the program in
-`%LOCALAPPDATA%\Promptly Projects`. The person's data (database, settings, logs) is in
+`%LOCALAPPDATA%\Promptly`. The person's data (database, settings, logs) is in
 `%LOCALAPPDATA%\PromptlyProjects` and the uninstaller never removes it. More in
 [`shell/README.md`](shell/README.md).
 

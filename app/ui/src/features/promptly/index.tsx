@@ -6,12 +6,12 @@ import { PromptlyPage } from "./PromptlyPage";
 import { SideSwitch } from "./SideSwitch";
 import { useFollowPromptly } from "./store";
 
-export { promptly, usePromptlyStore } from "./store";
+export { openAppSettings, promptly, projectsOn, usePromptlyStore, useProjectsOn } from "./store";
 
 /**
- * The two sides of the desktop app: the strip with the switch, over Projects (`children`) or
- * Promptly. Projects stays as it is while Promptly is showing. In a browser tab there is only
- * Projects, and no strip.
+ * The sides of the desktop app: the strip with the switch, over Promptly, the browser or the app's
+ * own page (`children`: Projects, or only the settings while that is off). That page stays as it
+ * is while another side is showing. In a browser tab there is only Projects, and no strip.
  */
 export function Sides({ children }: { children: ReactNode }) {
   const state = useFollowPromptly();

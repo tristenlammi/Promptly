@@ -231,6 +231,12 @@ pub fn shell_promptly_lend_agent(app: AppHandle, agent: String, on: bool) -> Res
     promptly::lend::agent(&app, &agent, on)
 }
 
+/// Turns Projects, the side for coding agents, on or off.
+#[tauri::command]
+pub fn shell_promptly_use_projects(app: AppHandle, on: bool) {
+    promptly::use_projects(&app, on);
+}
+
 /// Lets the person open this computer's projects from their other devices, or not.
 #[tauri::command]
 pub fn shell_promptly_projects(app: AppHandle, on: bool) {
@@ -257,7 +263,7 @@ pub fn shell_report(app: AppHandle, what: String) {
     }
 }
 
-/// The browser side: one call for all of it while this is a test (see `web::run`).
+/// The browser side: one call for all of it (see `web::run`).
 #[tauri::command]
 pub async fn shell_web(
     app: AppHandle,

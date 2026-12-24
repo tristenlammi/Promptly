@@ -136,6 +136,8 @@ pub struct Jobs {
     gauges: Mutex<HashMap<String, Vec<Gauge>>>,
     /// Whether any job is switched on: the desktop app then stays when its window is closed.
     any_on: AtomicBool,
+    /// Projects is turned off in the app: none is started.
+    pub resting: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -144,7 +146,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Jobs {
     pub fn any_on(&self) -> bool {
-        self.any_on.load(Ordering::Relaxed)
+        self.any_on.load(Ordering::Relaxed) && !self.resting.load(Ordering::Relaxed)
     }
 
     /// An agent said how much of the person's plan is used: noted for the runs being done.
@@ -480,7 +482,7 @@ pub async fn answer(
 
 /// Start what is due, one at a time.
 pub async fn start_due(engine: &Arc<Engine>, now: i64) {
-    if engine.is_stopping() {
+    if engine.is_stopping() || engine.jobs.resting.load(Ordering::Relaxed) {
         return;
     }
     let Ok(mut jobs) = engine.store.jobs(None).await else {

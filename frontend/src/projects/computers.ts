@@ -9,7 +9,7 @@ export const COMPUTERS_KEY = ["computer-models", "projects"];
 const LAST_KEY = "promptly.projects.computer";
 
 /** The person's computers whose projects can be opened now. None inside the
- *  Promptly Projects app, which has its own beside this page. */
+ *  desktop app with Projects turned on, which has its own beside this page. */
 export function useOpenComputers(): { computers: OpenComputer[]; known: boolean } {
   const signedIn = useAuthStore((s) => !!s.user);
   const [outside, setOutside] = useState(false);

@@ -1,4 +1,4 @@
-//! "Open Promptly Projects when I sign in". Off until the person turns it on.
+//! "Open Promptly when I sign in". Off until the person turns it on.
 //!
 //! * Windows: a value named after the app's id in the per-user Run list
 //!   (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), holding this program's quoted path.
@@ -44,7 +44,7 @@ pub fn desktop_entry(exe: &Path) -> Option<String> {
         return None;
     }
     Some(format!(
-        "[Desktop Entry]\nType=Application\nName=Promptly Projects\nExec=\"{text}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+        "[Desktop Entry]\nType=Application\nName=Promptly\nExec=\"{text}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
     ))
 }
 
@@ -53,6 +53,34 @@ pub fn desktop_entry(exe: &Path) -> Option<String> {
 pub fn is_our_run_command(stored: &str, exe: &Path) -> bool {
     run_command(exe).is_some_and(|c| c.eq_ignore_ascii_case(stored.trim()))
 }
+
+/// Is a stored Run value that of the app from when it was called Promptly Projects?
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_from_before(stored: &str) -> bool {
+    stored
+        .trim()
+        .trim_matches('"')
+        .to_ascii_lowercase()
+        .ends_with(r"\promptly projects\promptly-projects.exe")
+}
+
+/// The app has another name and place since 0.4: an entry for the old one goes on for this one.
+#[cfg(windows)]
+pub fn carry_over() {
+    let installed =
+        std::env::current_exe().is_ok_and(|exe| exe.with_file_name("uninstall.exe").is_file());
+    let stored = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(RUN_KEY)
+        .and_then(|run| run.get_value::<String, _>(ENTRY));
+    if installed && stored.is_ok_and(|s| is_from_before(&s)) {
+        if let Err(e) = set(true) {
+            tracing::warn!("{e}");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn carry_over() {}
 
 /// Is a stored autostart file ours, for this very program? (Its line endings may be `\r\n`.)
 #[cfg_attr(windows, allow(dead_code))]
@@ -160,9 +188,9 @@ mod tests {
     use super::*;
 
     #[cfg(windows)]
-    const EXE: &str = r"C:\Users\Sam Jones\AppData\Local\Promptly Projects\promptly-projects.exe";
+    const EXE: &str = r"C:\Users\Sam Jones\AppData\Local\Promptly\promptly.exe";
     #[cfg(not(windows))]
-    const EXE: &str = "/home/sam jones/Apps/Promptly Projects.AppImage";
+    const EXE: &str = "/home/sam jones/Apps/Promptly.AppImage";
 
     #[test]
     fn the_run_entry_is_the_quoted_path_and_nothing_else() {
@@ -171,11 +199,8 @@ mod tests {
         assert!(is_our_run_command(&format!(" \"{EXE}\" "), exe));
         assert!(!is_our_run_command(EXE, exe));
         assert!(!is_our_run_command(&format!("\"{EXE}\" --evil"), exe));
-        assert!(!is_our_run_command(
-            "\"C:\\Elsewhere\\promptly-projects.exe\"",
-            exe
-        ));
-        assert_eq!(run_command(Path::new("promptly-projects.exe")), None);
+        assert!(!is_our_run_command("\"C:\\Elsewhere\\promptly.exe\"", exe));
+        assert_eq!(run_command(Path::new("promptly.exe")), None);
         assert_eq!(run_command(Path::new("")), None);
     }
 
@@ -215,6 +240,20 @@ mod tests {
     fn odd_paths_are_refused_for_the_desktop_entry() {
         // Backslashes would need escaping in a desktop entry; it only exists on Linux.
         assert_eq!(desktop_entry(Path::new(EXE)), None);
+    }
+
+    #[test]
+    fn an_entry_from_before_the_app_was_renamed_is_known() {
+        assert!(is_from_before(
+            r#""C:\Users\Sam\AppData\Local\Promptly Projects\promptly-projects.exe""#
+        ));
+        for other in [
+            r#""C:\Users\Sam\AppData\Local\Promptly\promptly.exe""#,
+            r"C:\x\promptly-projects.exe",
+            "",
+        ] {
+            assert!(!is_from_before(other), "{other}");
+        }
     }
 
     #[test]

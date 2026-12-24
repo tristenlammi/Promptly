@@ -25,9 +25,9 @@ param([switch]$NoBuild)
 
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $PSScriptRoot
-$built = Join-Path $app 'target\debug\promptly-projects.exe'
+$built = Join-Path $app 'target\debug\promptly.exe'
 $runDir = Join-Path $app 'target\run'
-$copy = Join-Path $runDir 'promptly-projects.exe'
+$copy = Join-Path $runDir 'promptly.exe'
 
 # The app's log of each run, and of the last build, go here, where whoever works on the app can
 # read them: node scripts\logs.mjs
@@ -36,10 +36,10 @@ New-Item -ItemType Directory -Force -Path $logs | Out-Null
 $env:PP_LOG_DIR = $logs
 
 # The app allows one copy of itself at a time, and Windows will not replace a running program.
-$open = Get-Process -Name 'promptly-projects' -ErrorAction SilentlyContinue
+$open = Get-Process -Name 'promptly' -ErrorAction SilentlyContinue
 if ($open) {
   $where = ($open | ForEach-Object { $_.Path } | Select-Object -Unique) -join ', '
-  throw "Promptly Projects is open ($where). Quit it from its tray icon first, then run this again."
+  throw "Promptly is open ($where). Quit it from its tray icon first, then run this again."
 }
 
 if (-not $NoBuild) {

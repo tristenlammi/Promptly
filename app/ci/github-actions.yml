@@ -126,7 +126,7 @@ jobs:
           dpkg-deb --info "$deb"
           dpkg-deb --contents "$deb"
           mkdir -p "$RUNNER_TEMP/deb" && dpkg-deb -x "$deb" "$RUNNER_TEMP/deb"
-          ldd "$RUNNER_TEMP/deb/usr/bin/promptly-projects" | tee "$RUNNER_TEMP/ldd.txt"
+          ldd "$RUNNER_TEMP/deb/usr/bin/promptly" | tee "$RUNNER_TEMP/ldd.txt"
           if grep -q "not found" "$RUNNER_TEMP/ldd.txt"; then echo "a library is missing"; exit 1; fi
           cat "$RUNNER_TEMP"/deb/usr/share/applications/*.desktop
 

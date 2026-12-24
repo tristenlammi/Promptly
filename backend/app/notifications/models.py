@@ -181,7 +181,7 @@ class PushPreferences(Base):
     maps: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
-    # Promptly Projects (0506): news from the agents on your computer.
+    # Projects (0506): news from the agents on your computer.
     projects: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )

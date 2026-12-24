@@ -55,10 +55,10 @@ pub fn window_title(url: Option<&Url>, page_title: &str) -> String {
     let host = url.and_then(|u| u.host_str()).unwrap_or("");
     let page = checks::clamp_text(page_title, 80);
     match (host.is_empty(), page.is_empty()) {
-        (true, true) => "Browser · Promptly Projects".to_owned(),
-        (false, true) => format!("{host} · Promptly Projects browser"),
-        (true, false) => format!("{page} · Promptly Projects browser"),
-        (false, false) => format!("{host}: {page} · Promptly Projects browser"),
+        (true, true) => "Browser · Promptly".to_owned(),
+        (false, true) => format!("{host} · Promptly browser"),
+        (true, false) => format!("{page} · Promptly browser"),
+        (false, false) => format!("{host}: {page} · Promptly browser"),
     }
 }
 
@@ -389,13 +389,13 @@ mod tests {
     fn the_title_names_the_site_first() {
         assert_eq!(
             window_title(Some(&u("https://example.com/x")), "Welcome"),
-            "example.com: Welcome · Promptly Projects browser"
+            "example.com: Welcome · Promptly browser"
         );
         assert_eq!(
             window_title(Some(&u("https://example.com/x")), ""),
-            "example.com · Promptly Projects browser"
+            "example.com · Promptly browser"
         );
-        assert_eq!(window_title(None, ""), "Browser · Promptly Projects");
+        assert_eq!(window_title(None, ""), "Browser · Promptly");
         // A page cannot write a title that runs on or holds control characters.
         let long = window_title(Some(&u("https://e.com/")), &"a\n".repeat(300));
         assert!(long.chars().count() < 140 && !long.contains('\n'));

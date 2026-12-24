@@ -114,6 +114,18 @@ async fn a_nightly_job_works_alone_in_a_copy_and_its_work_waits_for_the_person()
     assert!(due > saved["created_at"].as_i64().unwrap());
 
     // Before its time nothing happens.
+    // While Projects is turned off in the app nothing starts, and there is nothing to stay for.
+    assert!(running.has_projects().await);
+    running.rest_jobs(true);
+    assert!(!running.has_jobs());
+    running.start_due_jobs(due + 1000).await;
+    assert!(
+        c.ok("jobs.list", json!({ "project_id": project })).await["runs"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    running.rest_jobs(false);
     running.start_due_jobs(due - 1000).await;
     let none = c.ok("jobs.list", json!({"project_id": project})).await;
     assert_eq!(none["runs"], json!([]));

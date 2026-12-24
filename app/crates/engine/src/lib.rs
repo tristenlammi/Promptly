@@ -116,6 +116,19 @@ impl Running {
         self.engine.jobs.any_on()
     }
 
+    /// Projects was turned off in the app, or on again: while it is off no repeat job starts.
+    pub fn rest_jobs(&self, rest: bool) {
+        self.engine
+            .jobs
+            .resting
+            .store(rest, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether the person has any project here.
+    pub async fn has_projects(&self) -> bool {
+        self.engine.projects().await.is_ok_and(|p| !p.is_empty())
+    }
+
     /// Start the repeat jobs that are due, as if it were `now` (milliseconds). The engine
     /// looks by itself all the time; tests ask for it.
     pub async fn start_due_jobs(&self, now: i64) {

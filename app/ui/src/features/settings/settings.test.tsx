@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,9 @@ import { registerCommand } from "@/lib/commands";
 import { EngineError } from "@/lib/engine";
 import { registerActions } from "@/lib/keys";
 import type { ProviderInfo } from "@/protocol";
+import { usePromptlyStore } from "@/features/promptly";
 import { useProvidersStore } from "@/stores";
+import { useThreadsStore } from "@/stores/threads";
 import { setupMockEngine } from "@/test/mockEngine";
 import { SettingsPage } from ".";
 import { compactMark } from "./GeneralSection";
@@ -488,5 +490,43 @@ describe("Privacy and About", () => {
     expect(screen.getByText("Linux")).toBeInTheDocument();
     expect(screen.getByText("~/.local/share/promptly")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /http/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Projects turned on or off", () => {
+  const calls = { state: vi.fn().mockResolvedValue(null), useProjects: vi.fn().mockResolvedValue(undefined), show: vi.fn() };
+  const tell = (on: boolean) => usePromptlyStore.setState({ state: { showing: false, status: "none", server: null, signing_in_at: null, unread: 0, projects_on: on } });
+  beforeEach(() => void Object.defineProperty(window, "__PP_SHELL__", { configurable: true, value: { promptly: calls, getOpenAtLogin: () => Promise.resolve(false) } }));
+  afterEach(() => {
+    Reflect.deleteProperty(window, "__PP_SHELL__");
+    act(() => usePromptlyStore.setState({ state: null }));
+    calls.useProjects.mockClear();
+  });
+
+  it("leaves only the app's own settings while it is off", async () => {
+    tell(false);
+    render(page("team"));
+    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["General", "Providers", "Appearance", "Privacy", "About"]);
+    const it = await screen.findByRole("switch", { name: "Projects" });
+    expect(it).not.toBeChecked();
+    expect(screen.queryByRole("heading", { name: "In Projects" })).toBeNull();
+    fireEvent.click(it);
+    await waitFor(() => expect(calls.useProjects).toHaveBeenCalledWith(true));
+  });
+
+  it("is not turned off over work that is going on", async () => {
+    tell(true);
+    render(page("general"));
+    const it = await screen.findByRole("switch", { name: "Projects" });
+    const before = useThreadsStore.getState().byId;
+    const one = Object.values(before)[0]!;
+    act(() => useThreadsStore.setState({ byId: { [one.id]: { ...one, status: "running" } } }));
+    fireEvent.click(it);
+    expect(await screen.findByText("Projects is still at work")).toBeInTheDocument();
+    expect(calls.useProjects).not.toHaveBeenCalled();
+    act(() => useThreadsStore.setState({ byId: { [one.id]: { ...one, status: "idle" } } }));
+    fireEvent.click(it);
+    await waitFor(() => expect(calls.useProjects).toHaveBeenCalledWith(false));
   });
 });

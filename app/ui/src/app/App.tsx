@@ -1,12 +1,15 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Spinner, Toaster, TooltipProvider } from "@/components/ui";
 import { CommandPalette } from "@/features/palette";
-import { Sides } from "@/features/promptly";
+import { promptly, Sides, usePromptlyStore, useProjectsOn } from "@/features/promptly";
+import { SettingsPage } from "@/features/settings";
+import { useFollowUpdates } from "@/features/updates";
 import { installKeyListener } from "@/lib/keys";
 import { useConnectionStore } from "@/stores/connection";
 import { useSettingsStore } from "@/stores/settings";
 import { AppCommands } from "./AppCommands";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Frame } from "./Frame";
 import { useRoute } from "./router";
 import { ThemeController } from "./ThemeController";
@@ -28,13 +31,39 @@ export function App() {
       ) : (
         <Sides>
           <Ready>
-            <Frame />
-            <CommandPalette />
+            <Page />
           </Ready>
         </Sides>
       )}
       <Toaster />
     </TooltipProvider>
+  );
+}
+
+/** Projects, or, while it is turned off, only the app's settings. */
+function Page() {
+  useFollowUpdates();
+  const on = useProjectsOn();
+  const route = useRoute();
+  const waiting = usePromptlyStore((s) => s.state === null) && !!promptly();
+  // Which of the two it is comes a moment after the page.
+  if (waiting) return <Splash />;
+  if (!on)
+    return (
+      <div className="flex h-full flex-col bg-canvas text-fg">
+        <ConnectionBanner />
+        <div className="min-h-0 flex-1">
+          <ErrorBoundary what="The settings" resetKey={JSON.stringify(route)}>
+            <SettingsPage section={route.name === "settings" ? route.section : "general"} />
+          </ErrorBoundary>
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <Frame />
+      <CommandPalette />
+    </>
   );
 }
 

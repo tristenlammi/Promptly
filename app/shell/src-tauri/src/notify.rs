@@ -53,7 +53,7 @@ pub fn show(app: &AppHandle, title: &str, body: &str, leads: Leads) -> Result<()
 #[cfg(not(windows))]
 pub fn show(app: &AppHandle, title: &str, body: &str, leads: Leads) -> Result<(), String> {
     let mut note = notify_rust::Notification::new();
-    note.summary(title).appname("Promptly Projects");
+    note.summary(title).appname("Promptly");
     if !body.is_empty() {
         note.body(body);
     }

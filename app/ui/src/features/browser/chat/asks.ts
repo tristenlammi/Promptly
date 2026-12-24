@@ -7,6 +7,7 @@ import { getShell, shellError, type PpAgentCall } from "@/lib/shell";
 import type { BrowserAskedEvent, Turn } from "@/protocol";
 import { setLook, useWebStore, web } from "../store";
 import { keepForProject, type Clip } from "../keep";
+import { projectsOn } from "@/features/promptly/store";
 import { chatHere } from "./chats";
 
 /** What an agent may not do by itself, put to the person (`web/agent.rs`). */
@@ -63,7 +64,7 @@ async function go(thread: string, c: PpAgentCall, request: string | null, before
   }
   if (done.clip) {
     const project = useWebStore.getState().state?.groups.find((g) => g.chat === thread && g.project)?.project;
-    if (!project) return reply(thread, request, false, "These tabs are not tied to a project. Offer to save it as a note or a document instead, or tell them they can tie the tabs to a project with the plug button above the chat.");
+    if (!project) return reply(thread, request, false, (projectsOn() ? "These tabs are not tied to a project, though they can be, with the plug button above the chat." : "Projects is turned off in this app.") + " Offer to save it as a note or a document instead.");
     try {
       const { name } = await keepForProject(project, done.clip);
       return reply(thread, request, true, `Saved for the project as "${name}", in the Clips folder on its shelf. The project's agents can read it from there.`);

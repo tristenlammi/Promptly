@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Promptly Browser Test",
-  "identifier": "org.promptly.browsertest",
-  "mainBinaryName": "promptly-browser-test",
+  "productName": "Promptly",
+  "identifier": "org.promptly.projects",
+  "mainBinaryName": "promptly",
   "build": {
     "frontendDist": "../../ui/dist",
     "devUrl": "http://localhost:5173",
@@ -29,9 +29,9 @@
     ],
     "publisher": "Promptly",
     "copyright": "Copyright (c) Promptly",
-    "category": "DeveloperTool",
-    "shortDescription": "Build software with the AI coding agents on this computer.",
-    "longDescription": "A desktop app for building software with AI coding agents (Claude Code, Codex, Antigravity CLI and others) that runs entirely on this computer.",
+    "category": "Productivity",
+    "shortDescription": "Your Promptly, a browser with your passwords built in, and projects for AI coding agents.",
+    "longDescription": "Promptly on your computer: everything on your own Promptly server, a web browser with your passwords and an AI chat beside the page and, when turned on, projects for the AI coding agents on this computer.",
     "license": "MIT",
     "createUpdaterArtifacts": false,
     "windows": {
@@ -39,6 +39,7 @@
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer-hooks.nsh",
         "displayLanguageSelector": false,
         "languages": ["English"]
       }

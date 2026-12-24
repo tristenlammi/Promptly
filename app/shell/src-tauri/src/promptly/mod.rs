@@ -35,6 +35,7 @@ use crate::state::{lock, Shell};
 use crate::{init_script, tray, update, window};
 
 /// The web view's label. The app's own page is `window::MAIN`; both are in that one window.
+#[cfg_attr(not(all(windows, feature = "browser")), allow(unused_imports))]
 pub use bridge::in_app_path;
 
 pub const PANE: &str = "promptly";
@@ -112,15 +113,17 @@ pub struct State {
     /// address bar to show it.
     pub signing_in_at: Option<String>,
     pub unread: u32,
+    /// Projects is turned on. While it is off the app's own page is only its settings.
+    pub projects_on: bool,
     /// This computer's models in the person's account there.
     pub lend: pp_feed::Status,
 }
 
 pub fn state(app: &AppHandle) -> State {
     let shell = app.state::<Shell>();
-    let (showing, server) = {
+    let (showing, server, projects_on) = {
         let s = lock(&shell.promptly.settings);
-        (s.showing, s.server.clone())
+        (s.showing, s.server.clone(), s.projects == Some(true))
     };
     let live = lock(&shell.promptly.live);
     State {
@@ -129,8 +132,47 @@ pub fn state(app: &AppHandle) -> State {
         server: server.map(|s| s.strip_prefix("https://").map(str::to_owned).unwrap_or(s)),
         signing_in_at: live.signing_in_at.clone(),
         unread: live.unread,
+        projects_on,
         lend: shell.promptly.feed.status(),
     }
+}
+
+/// At the start: settles whether Projects is on, for someone who was never asked. While it is
+/// off the app opens on Promptly, not on its settings.
+pub fn settle(app: &AppHandle, has_projects: bool) {
+    let on = {
+        let shell = app.state::<Shell>();
+        let mut s = lock(&shell.promptly.settings);
+        let on = *s.projects.get_or_insert(has_projects);
+        s.showing |= !on;
+        if let Some(engine) = lock(&shell.engine).as_ref() {
+            engine.rest_jobs(!on);
+        }
+        on
+    };
+    tracing::info!(on, "Projects");
+    save(app);
+}
+
+pub fn projects_on(app: &AppHandle) -> bool {
+    lock(&app.state::<Shell>().promptly.settings).projects == Some(true)
+}
+
+/// The person turns Projects on or off. Off, nothing of it runs by itself or can be opened
+/// from another device; the projects themselves stay as they are.
+pub fn use_projects(app: &AppHandle, on: bool) {
+    {
+        let shell = app.state::<Shell>();
+        lock(&shell.promptly.settings).projects = Some(on);
+        if let Some(engine) = lock(&shell.engine).as_ref() {
+            engine.rest_jobs(!on);
+        }
+        if !on {
+            shell.promptly.feed.open_projects(false);
+        }
+    }
+    save(app);
+    tell(app);
 }
 
 /// Tells the app's page where the Promptly side stands.
@@ -143,6 +185,7 @@ pub fn tell(app: &AppHandle) {
 /// The folder a server's cookies are kept in: letters, digits, dots and dashes only.
 /// The chosen server's address and the folder its sign-in is kept in, for the browser's tabs
 /// that show one of its apps.
+#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
 pub fn at_home(app: &AppHandle) -> Option<(Url, std::path::PathBuf)> {
     let shell = app.state::<Shell>();
     let origin = lock(&shell.promptly.settings).server.clone()?;
@@ -664,8 +707,8 @@ pub fn close_to_tray(app: &AppHandle) -> bool {
         tauri::async_runtime::spawn_blocking(move || {
             let _ = crate::notify::show(
                 &app,
-                "Promptly Projects is still running",
-                "It is in the tray, so messages still reach you, agents carry on and repeat jobs are done. To close it completely, right-click its icon there and choose Quit.",
+                "Promptly is still running",
+                "It is in the tray, so messages still reach you and agents carry on. To close it completely, right-click its icon there and choose Quit.",
                 crate::notify::Leads::Nowhere,
             );
         });

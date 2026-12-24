@@ -18,7 +18,7 @@ function line({ stage, version, auto }: PpUpdateState): string {
     case "current":
       return "You have the newest version.";
     case "absent":
-      return "Your Promptly server doesn't hand out Promptly Projects yet. Updating the server may bring it.";
+      return "Your Promptly server doesn't hand out this app yet. Updating the server may bring it.";
     case "unreachable":
       return "Couldn't get an answer from your Promptly server. It is tried again by itself.";
     case "getting":

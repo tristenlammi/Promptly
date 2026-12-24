@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-/** The app's mark, "P>": the same drawing as its icon (`app/shell/icon.svg`). */
+/** Projects' mark, "P>". */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="64 64 896 896" fill="none" strokeWidth={100} strokeLinecap="round" strokeLinejoin="round" className={cn("size-7 shrink-0", className)}>
@@ -11,7 +11,7 @@ export function Logo({ className }: { className?: string }) {
   );
 }
 
-/** Promptly's own mark, "P": the drawing of its icon (`frontend/public/promptly-icon.svg`), with round corners. */
+/** Promptly's own mark, "P": the drawing of its icon (`frontend/public/promptly-icon.svg`) and of this app's (`app/shell/icon.svg`). */
 export function PromptlyLogo({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <svg aria-hidden viewBox="0 0 512 512" style={style} className={cn("size-7 shrink-0", className)}>

@@ -1,7 +1,7 @@
 # Reporting an app's own faults
 
 An app built here can report its own crashes and errors as issues on its GitHub repository.
-Promptly Projects reads them into the project's Issues panel and proposes a fix for each.
+Promptly reads them into the project's Issues panel and proposes a fix for each.
 
 ## What a report must look like
 

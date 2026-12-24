@@ -1,4 +1,4 @@
-import { Globe, House, RotateCw } from "lucide-react";
+import { Globe, House, RotateCw, Settings } from "lucide-react";
 import { useEffect } from "react";
 import { badgeCount } from "@/app/desktop";
 import { BrowserTools } from "@/features/browser";
@@ -10,14 +10,15 @@ import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import type { PpPromptlyState, PpWebState } from "@/lib/shell";
 import { useThreadsStore } from "@/stores/threads";
-import { promptly } from "./store";
+import { UpdateHint } from "@/features/updates";
+import { openAppSettings, promptly } from "./store";
 import "@/features/browser/browser.css";
 
-type Side = "promptly" | "projects" | "browser";
+type Side = "promptly" | "projects" | "browser" | "settings";
 
 /**
  * The top row of the desktop app, which is also the window's title bar: the switch between
- * Promptly, Projects and the Browser. Over Promptly the shell lays the server's page right below
+ * Promptly, Projects when that is on, and the Browser. Over Promptly the shell lays the server's page right below
  * it, and so has to know how high it is (`promptly/layout.rs`); nothing here may open downwards
  * there. In the browser's one-row layout the address and its buttons stand here too, and the
  * switch keeps its place on every side.
@@ -26,7 +27,8 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const waiting = useThreadsStore((s) => badgeCount(Object.values(s.byId)));
   const layout = useWebStore((s) => s.look.layout);
   const browsing = !!browser?.showing;
-  const side: Side = browsing ? "browser" : state.showing ? "promptly" : "projects";
+  const projects = state.projects_on ?? true;
+  const side: Side = browsing ? "browser" : state.showing ? "promptly" : projects ? "projects" : "settings";
   const ready = state.showing && state.status === "ready";
   const asking = state.showing ? state.lend?.projects?.asking : null;
   const row = !!browser && layout === "row";
@@ -36,8 +38,8 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const to = (value: Side) => void (value === "browser" ? web("show") : promptly()?.show(value === "promptly"));
   const sides: { value: Side; label: React.ReactNode; icon: React.ReactNode }[] = [
     { value: "promptly", label: <Name text="Promptly" count={side === "promptly" ? 0 : state.unread} what="unread" />, icon: <PromptlyLogo className="size-4" /> },
-    { value: "projects", label: <Name text="Projects" count={side === "projects" ? 0 : waiting} what="waiting for you" />, icon: <Logo className="size-4" /> },
   ];
+  if (projects) sides.push({ value: "projects", label: <Name text="Projects" count={side === "projects" ? 0 : waiting} what="waiting for you" />, icon: <Logo className="size-4" /> });
   if (browser) sides.push({ value: "browser", label: "Browser", icon: <Globe className="i" /> });
   const pick = (
     <div role="radiogroup" aria-label="Which side of the app" className="switch">
@@ -63,12 +65,19 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
       ) : null}
     </div>
   );
-  const tools = ready ? (
+  const tools = (
     <>
+      {ready ? (
+        <>
       <Button variant="ghost" size="sm" title="Go to Promptly's start page" aria-label="Go to Promptly's start page" icon={<House />} onClick={() => void promptly()?.home()} />
       <Button variant="ghost" size="sm" title="Load the page again" aria-label="Load the page again" icon={<RotateCw />} onClick={() => void promptly()?.reload()} />
+        </>
+      ) : null}
+      {side === "projects" ? null : <UpdateHint onOpen={() => openAppSettings("about")} />}
+      {/* In the browser's one-row layout they are in its menu. */}
+      <Button variant="ghost" size="sm" title="The app's settings" aria-label="The app's settings" aria-pressed={side === "settings"} icon={<Settings />} onClick={() => openAppSettings()} />
     </>
-  ) : null;
+  );
   const ctl = browser ? <WindowButtons maximised={browser.maximised} /> : null;
   return (
     <header className={cn("strip", row && "row", !browsing && "line")} style={{ height }} data-handle {...handle}>

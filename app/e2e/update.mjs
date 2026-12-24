@@ -1,7 +1,7 @@
 // The app updating itself, against a stand-in Promptly server and a stand-in installer: a small
 // program that only writes down how it was started. Nothing is installed.
 //
-//   node update.mjs [path to a DEBUG build of promptly-projects.exe]
+//   node update.mjs [path to a DEBUG build of promptly.exe]
 //
 // Windows only, and needs `rustc`. A debug build, because only that takes the test key of
 // `lib/test-sign.mjs` in place of the owner's (`PP_UPDATE_KEY`). Build it with the UI built first:
@@ -19,7 +19,7 @@ import { attach } from "./lib/cdp.mjs";
 import { testKey, testSign } from "./lib/test-sign.mjs";
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const exe = resolve(process.argv[2] ?? join(appDir, "target", "debug", "promptly-projects.exe"));
+const exe = resolve(process.argv[2] ?? join(appDir, "target", "debug", "promptly.exe"));
 if (process.platform !== "win32") throw new Error("This check runs on Windows only.");
 if (!existsSync(exe)) throw new Error(`There is no program at ${exe}.`);
 
@@ -51,7 +51,8 @@ const freePort = () =>
 
 const root = mkdtempSync(join(tmpdir(), "pp-update-e2e-"));
 const dataDir = join(root, "data");
-mkdirSync(dataDir);
+mkdirSync(join(dataDir, "shell"), { recursive: true });
+writeFileSync(join(dataDir, "shell", "promptly.json"), JSON.stringify({ projects: true }));
 const ran = join(root, "ran.txt");
 const starts = () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n") : []);
 

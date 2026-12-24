@@ -1,9 +1,20 @@
 import { useEffect } from "react";
 import { create } from "zustand";
+import { navigate } from "@/app/router";
 import { getShell, type PpPromptly, type PpPromptlyState } from "@/lib/shell";
 
 /** What the shell last said of the Promptly side. Null in a browser tab, and in a shell without one. */
 export const usePromptlyStore = create<{ state: PpPromptlyState | null }>(() => ({ state: null }));
+
+/** Is Projects on? In a browser tab, and on another device, there is nothing else. */
+export const useProjectsOn = (): boolean => usePromptlyStore((s) => s.state?.projects_on ?? true);
+export const projectsOn = (): boolean => usePromptlyStore.getState().state?.projects_on ?? true;
+
+/** Shows the app's own settings, from any side. */
+export function openAppSettings(section = "general") {
+  navigate({ name: "settings", section });
+  void promptly()?.show(false);
+}
 
 /** The shell's calls for the Promptly side, when it has them. */
 export function promptly(): PpPromptly | null {

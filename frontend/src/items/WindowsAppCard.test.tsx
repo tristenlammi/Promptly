@@ -4,23 +4,29 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-const app = vi.hoisted(() => ({ info: null as { projects: boolean } | null }));
+const app = vi.hoisted(() => ({ info: null as { version: string } | null }));
 vi.mock("@/lib/desktop", () => ({ desktopInfo: async () => app.info }));
 
-import { ProjectsDownloadCard } from "./ProjectsDownloadCard";
+import { useWindowsApp, WindowsAppCard } from "./WindowsAppCard";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+function Page() {
+  const app = useWindowsApp();
+  return app ? <WindowsAppCard app={app} /> : null;
+}
+
 let host: HTMLElement;
 let root: Root;
-async function open(answer: Response) {
+async function open(answer: Response, agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)") {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
   vi.stubGlobal("fetch", vi.fn(async () => answer));
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProjectsDownloadCard />
+        <Page />
       </QueryClientProvider>,
     );
   });
@@ -33,24 +39,29 @@ afterEach(() => {
   host.remove();
   app.info = null;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-test("the button downloads this server's installer", async () => {
+test("the button downloads this server's installer, under the app's name", async () => {
   await open(ready());
   const link = host.querySelector("a");
   expect(link?.getAttribute("href")).toBe("/downloads/PromptlyProjects-Setup.exe");
-  expect(link?.hasAttribute("download")).toBe(true);
-  expect(link?.textContent).toContain("Install Promptly Projects (8.1 MB)");
+  expect(link?.getAttribute("download")).toBe("Promptly-Setup.exe");
+  expect(link?.textContent).toContain("Download (8.1 MB)");
   expect(host.textContent).toContain("Version 0.2.0");
 });
 
-test("a server without the installer shows nothing", async () => {
-  await open(new Response("", { status: 404 }));
+test("a server without the installer offers nothing, nor does one on another system", async () => {
+  await open(new Response("<!doctype html>"));
+  expect(host.textContent).toBe("");
+  act(() => root.unmount());
+  await open(ready(), "Mozilla/5.0 (X11; Linux x86_64)");
   expect(host.textContent).toBe("");
 });
 
-test("nor does the page inside Promptly Projects itself", async () => {
-  app.info = { projects: true };
+test("inside the app it says so, and offers no download", async () => {
+  app.info = { version: "0.4.0" };
   await open(ready());
-  expect(host.textContent).toBe("");
+  expect(host.textContent).toContain("You're using it right now");
+  expect(host.querySelector("a")).toBeNull();
 });

@@ -14,7 +14,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 const KEY = ["computer-models"];
 
 /** The person's own computers whose agents answer their chats, and the yes
- *  that lets a new one in. The Promptly Projects app opens this page with
+ *  that lets a new one in. The Promptly desktop app opens this page with
  *  `?computer=CODE`; the code can also be typed. */
 export function ComputersPanel() {
   const qc = useQueryClient();
@@ -75,7 +75,7 @@ export function ComputersPanel() {
           }}
         >
           <input
-            aria-label="Code from the Promptly Projects app"
+            aria-label="Code from the Promptly desktop app"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             placeholder="Code from the app"
@@ -156,7 +156,7 @@ function Asking({ code, onDone }: { code: string; onDone: () => void }) {
         Allow {who.data.name} to answer your chats?
       </p>
       <p className="mt-1 text-xs text-[var(--text-muted)]">
-        Say yes only if you just turned this on yourself, in the Promptly Projects app on that computer, and it shows this same code:
+        Say yes only if you just turned this on yourself, in the Promptly desktop app on that computer, and it shows this same code:
       </p>
       <p className="my-2 font-mono text-lg tracking-widest">{code}</p>
       <p className="text-xs text-[var(--text-muted)]">

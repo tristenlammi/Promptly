@@ -28,6 +28,7 @@ pub struct Shell {
     /// The app's browser window (see `browser`).
     pub browser: crate::browser::Browser,
     /// The browser side of the window (see `web`).
+    #[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
     pub web: crate::web::Web,
     /// The Promptly side of the window (see `promptly`).
     pub promptly: crate::promptly::Promptly,

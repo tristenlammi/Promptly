@@ -98,7 +98,7 @@ Category = Literal[
     "talk_followup",
     # P Maps: someone is sharing the trip they're driving with you.
     "maps",
-    # Promptly Projects on your computer: an agent needs you, or its work ended.
+    # Projects on your computer: an agent needs you, or its work ended.
     "projects",
     # ``test`` is reserved for the "send me a test push" button on
     # the Notifications panel and bypasses the per-category

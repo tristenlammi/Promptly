@@ -3,9 +3,9 @@ import { useState } from "react";
 import { Button, ConfirmDialog, toast } from "@/components/ui";
 import { errorMessage } from "@/lib/engine/types";
 import { useThreadsStore } from "@/stores";
-import { updates, useFollowUpdates, useUpdateStore } from "./store";
+import { updates, useUpdateStore } from "./store";
 
-export { updates, useUpdateStore } from "./store";
+export { updates, useFollowUpdates, useUpdateStore } from "./store";
 
 /** Asks before the app closes itself for a new version, and says what that cuts off. */
 function RestartDialog({ version, auto, open, onOpenChange }: { version: string; auto: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -57,9 +57,20 @@ export function UpdateButton({ className, small }: { className?: string; small?:
   return null;
 }
 
+/** In the row at the top, where the sidebar isn't: leads to the settings, as a question asked here
+ *  would open behind Promptly's page. */
+export function UpdateHint({ onOpen }: { onOpen: () => void }) {
+  const state = useUpdateStore((s) => s.state);
+  if (state?.stage !== "ready" && state?.stage !== "by_hand") return null;
+  return (
+    <Button variant="ghost" size="sm" icon={<ArrowUpCircle className="text-accent-text" />} title={`Version ${state.version} is ready`} onClick={onOpen}>
+      Update
+    </Button>
+  );
+}
+
 /** At the foot of the sidebar, only while there is a newer version to be had. */
 export function UpdateNotice() {
-  useFollowUpdates();
   const stage = useUpdateStore((s) => s.state?.stage);
   if (stage !== "ready" && stage !== "by_hand") return null;
   return (

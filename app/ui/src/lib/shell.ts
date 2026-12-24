@@ -44,6 +44,9 @@ export interface PpPromptlyState {
   /** While the side is on the sign-in provider's site: whose site that is. */
   signing_in_at: string | null;
   unread: number;
+  /** Projects is turned on. Off, the app's own page is only its settings. Missing in a shell built
+   *  before it was added, where it always is on. */
+  projects_on?: boolean;
   /** This computer's models in the person's account there. Missing in a shell built before it
    *  was added. */
   lend?: PpLend;
@@ -91,6 +94,8 @@ export interface PpPromptly {
   lendEnd?(): Promise<void>;
   /** Lends one agent's models, or stops lending them. */
   lendAgent?(agent: string, on: boolean): Promise<void>;
+  /** Turns Projects on or off. */
+  useProjects?(on: boolean): Promise<void>;
   /** Lets this computer's projects be opened from the person's Promptly, or not. */
   projects?(on: boolean): Promise<void>;
   /** The answer to the device that is `asking`. */

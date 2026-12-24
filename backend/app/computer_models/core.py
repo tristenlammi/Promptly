@@ -37,7 +37,7 @@ EFFORTS = frozenset({"low", "medium", "high"})
 NOT_A_PERSONS_TURN = "The models on your computer only answer messages you send yourself. Promptly doesn't use them for anything it does in the background."
 NOT_YOURS = "That model isn't available on this account."
 SWITCHED_OFF = "Models on your computer are switched off on this server."
-OFFLINE = "Your computer isn't connected right now, so its models can't answer. Open Promptly Projects there, then send this again."
+OFFLINE = "Your computer isn't connected right now, so its models can't answer. Open the Promptly app there, then send this again."
 
 
 def _error(message: str, **kw: Any) -> Exception:

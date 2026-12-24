@@ -10,7 +10,7 @@ they are signed in, and the app collects a key of its own.
     POST /link/collect the app: the key, once, after a yes
     GET  /             the person's computers      DELETE /{id}  take one off
     WS   /ws           where a computer dials in
-    /projects, /ui     Promptly Projects on it, from away (``projects.py``)
+    /projects, /ui     Projects on it, from away (``projects.py``)
 
 The key opens the line in ``link.py`` and nothing else: it cannot read a
 chat, a file or anything of the account.
@@ -53,7 +53,7 @@ _CODE = "promptly:computer-code:{}"  # by the hash of the code: which one is ask
 _LIMIT_APP = rate_limit(parse("60/minute"), bucket="computer_link_app")
 _LIMIT_START = rate_limit(parse("10/minute"), bucket="computer_link_start")
 _LIMIT_CODE = rate_limit(parse("10/minute"), bucket="computer_link_code")
-GONE = "That code isn't right, or it has run out. Get a new one in Promptly Projects."
+GONE = "That code isn't right, or it has run out. Get a new one in the Promptly app."
 
 
 async def _person(user: User = Depends(get_current_user)) -> User:

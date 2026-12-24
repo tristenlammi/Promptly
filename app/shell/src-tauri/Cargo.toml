@@ -1,21 +1,23 @@
 [package]
 name = "pp-shell"
-description = "Promptly Projects: the desktop shell (Tauri) around the engine and the UI."
+description = "Promptly, the desktop app: the shell (Tauri) around the engine and the UI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [[bin]]
-name = "promptly-browser-test"
+name = "promptly"
 path = "src/main.rs"
 
 [features]
 # On by default so a plain `cargo build` / `cargo run` embeds the built UI (or the fallback
 # page) and serves it from the app's own origin. Turn it off (`--no-default-features`) to load
 # the UI's dev server at `devUrl` instead. See ../README.md.
-default = ["custom-protocol"]
+default = ["custom-protocol", "browser"]
 custom-protocol = ["tauri/custom-protocol"]
+# The browser side. It is there on Windows only: elsewhere this does nothing.
+browser = []
 
 [build-dependencies]
 tauri-build = { version = "=2.7.4", features = [] }

@@ -786,7 +786,7 @@ export type ProviderType =
   // First-class Atlas Cloud. OpenAI-compatible aggregator — the tile in
   // AddProviderModal pre-fills its `api.atlascloud.ai/v1` base URL.
   | "atlascloud"
-  // The agents on the person's own computer, lent by the Promptly Projects
+  // The agents on the person's own computer, lent by the desktop app
   // app there. Only ever that person's, and for their own chat messages.
   | "computer";
 

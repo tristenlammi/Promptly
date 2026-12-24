@@ -1,6 +1,7 @@
 //! New versions of the app. They come from the person's own Promptly server, which hands out
 //! the installer on its Install apps page (`/downloads/PromptlyProjects.json` and
-//! `PromptlyProjects-Setup.exe`, put there by `app/scripts/release.ps1`).
+//! `PromptlyProjects-Setup.exe`, put there by `app/scripts/release.ps1`). Those names are from
+//! before the app was one with Promptly: apps out there look for them, so they stay.
 //!
 //! The server is asked now and then what it has. A newer version is downloaded quietly, checked
 //! against the owner's signature (`signed`) and kept (`waiting`). It is put in place when the

@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import type { PpWebGroup, PpWebState, PpWebTab } from "@/lib/shell";
 import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { useProject, useProjects, useThreadSummary } from "@/stores";
+import { useProjectsOn } from "@/features/promptly/store";
 import { tie } from "./chat/chats";
 import { grab, useDrag } from "./drag";
 import { Fav } from "./Fav";
@@ -238,6 +239,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   const project = useProject(group.project);
   const chat = useThreadSummary(group.project ? null : group.chat);
   const { projects } = useProjects();
+  const on = useProjectsOn();
   const set = (args: Parameters<typeof web>[1]) => void web("group-set", { group: group.id, ...args });
   const called = chat && chat.title !== "New thread" ? chat.title : undefined;
   const name = group.name || called || tabs[0]?.title || "Group";
@@ -245,9 +247,9 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
     { label: "Rename", onSelect: () => setTimeout(() => setNaming(true), 60) },
     { label: "Colour", items: COLOURS.map((c, i) => ({ label: c, icon: <i className="swatch" style={{ background: `var(--tile-${i + 1})` }} />, onSelect: () => set({ colour: i + 1 }) })) },
     {},
-    project
+    ...(!on ? [] : [project
       ? { label: `Untie from ${project.name}`, icon: <Unplug />, onSelect: () => void web("tie", { group: group.id }) }
-      : { label: "Tie to a project", icon: <Plug />, disabled: !projects.length, items: projects.length ? projects.filter((p) => p.exists).map((p) => ({ label: p.name, icon: <ProjectTile project={p} size="sm" />, onSelect: () => void tie(p, group.id) })) : undefined },
+      : { label: "Tie to a project", icon: <Plug />, disabled: !projects.length, items: projects.length ? projects.filter((p) => p.exists).map((p) => ({ label: p.name, icon: <ProjectTile project={p} size="sm" />, onSelect: () => void tie(p, group.id) })) : undefined }]),
     { label: "Take the group apart", icon: <Ungroup />, onSelect: () => void web("ungroup", { group: group.id }) },
     { label: "Close all its tabs", icon: <X />, onSelect: () => void web("group-close", { group: group.id }) },
   ];

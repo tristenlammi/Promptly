@@ -11,12 +11,12 @@ use crate::state::{lock, Shell};
 use crate::{lifecycle, window};
 
 const TRAY: &str = "tray";
-const NAME: &str = "Promptly Projects";
+const NAME: &str = "Promptly";
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Promptly Projects", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Promptly", true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Promptly Projects", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Promptly", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &line, &quit])?;
     let mut builder = TrayIconBuilder::with_id(TRAY)
         .tooltip(NAME)
@@ -97,8 +97,8 @@ mod tests {
 
     #[test]
     fn tooltip_says_the_count() {
-        assert_eq!(tooltip(0), "Promptly Projects");
-        assert_eq!(tooltip(1), "Promptly Projects: 1 unread");
-        assert_eq!(tooltip(42), "Promptly Projects: 42 unread");
+        assert_eq!(tooltip(0), "Promptly");
+        assert_eq!(tooltip(1), "Promptly: 1 unread");
+        assert_eq!(tooltip(42), "Promptly: 42 unread");
     }
 }

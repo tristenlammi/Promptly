@@ -33,7 +33,7 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
 
     #[allow(unused_mut)]
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-        .title("Promptly (browser test)")
+        .title("Promptly")
         .inner_size(
             window_state::DEFAULT_WIDTH as f64,
             window_state::DEFAULT_HEIGHT as f64,
@@ -42,7 +42,8 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
             window_state::MIN_WIDTH as f64,
             window_state::MIN_HEIGHT as f64,
         )
-        .decorations(false)
+        // The buttons of the window come with the browser side (`SideSwitch.tsx`).
+        .decorations(cfg!(not(all(windows, feature = "browser"))))
         .shadow(true)
         .visible(false)
         .data_directory(shell.webview_dir())

@@ -5,6 +5,7 @@ import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { getDraft, setDraftText } from "@/features/composer/draftStore";
 import { cn } from "@/lib/cn";
 import type { PpSelected, PpWebState, PpWebTab } from "@/lib/shell";
+import { useProjectsOn } from "@/features/promptly/store";
 import { useProject } from "@/stores";
 import { chatHere, readySpare } from "./chat/chats";
 import { convert, countryOf, CURRENCIES, currencyOf, foreign, type Found } from "./convert";
@@ -81,6 +82,7 @@ export function Picked({ state }: { state: PpWebState }) {
 function Bar({ state, tab, what, found, other, free, language, close }: { state: PpWebState; tab: PpWebTab; what: PpSelected; found: Found | null; other: boolean; free: boolean; language: string; close: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [words, setWords] = useState<{ text?: string; from?: string; error?: string } | null>(null);
+  const on = useProjectsOn();
   const project = useProject(state.groups.find((g) => g.id === tab.group)?.project);
 
   // By the first line, above it; under the last when there is no room.
@@ -188,9 +190,9 @@ function Bar({ state, tab, what, found, other, free, language, close }: { state:
               items={[
                 { label: "To Notes", icon: <StickyNote />, onSelect: () => save("note") },
                 { label: "To Files, as a document", icon: <FileText />, onSelect: () => save("document") },
-                project
+                ...(!on ? [] : [project
                   ? { label: `For ${project.name}`, icon: <ProjectTile project={project} size="sm" />, onSelect: () => save({ project: project.id }) }
-                  : { label: "For a project (tie these tabs to one first)", icon: <FolderKanban />, disabled: true },
+                  : { label: "For a project (tie these tabs to one first)", icon: <FolderKanban />, disabled: true }]),
               ]}
             />
           </div>

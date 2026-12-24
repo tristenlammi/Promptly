@@ -44,7 +44,7 @@ on `quit()` leaves no process behind. Windows only; needs the program built
 
 ```
 npm run test:shell                    # from app/e2e
-node shell.mjs path\to\promptly-projects.exe
+node shell.mjs path\to\promptly.exe
 ```
 
 A release build has no debugging hook, so it is driven through WebView2's own

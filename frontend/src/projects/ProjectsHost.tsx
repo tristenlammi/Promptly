@@ -24,7 +24,7 @@ const KEPT_MS = 10 * 60_000;
 const SLOW_MS = 30_000;
 
 /**
- * Projects, the other side of Promptly: what the Promptly Projects app on the
+ * Projects, the other side of Promptly: what the Promptly desktop app on the
  * person's own computer shows, in a frame that fills the window under the
  * switch. It lies over the whole app and stays as it was while Promptly is
  * showing, so going back and forth loses nothing.
@@ -288,7 +288,7 @@ function Card({ title, text, children }: { title: string; text: ReactNode; child
 
 function AskThere({ computer, code }: { computer: string; code: string }) {
   return (
-    <Card title={`Say yes on ${computer}`} text="This is the first time you open your projects on this device, so it has to be allowed there, once. Promptly Projects is asking now and shows this same code:">
+    <Card title={`Say yes on ${computer}`} text="This is the first time you open your projects on this device, so it has to be allowed there, once. The Promptly app there is asking now and shows this same code:">
       <p className="font-mono text-2xl tracking-widest">{code}</p>
       <p className="text-xs text-[var(--text-muted)]">Not at that computer? Then this can wait until you are.</p>
     </Card>
@@ -299,7 +299,7 @@ function WhichComputer({ computers, missing, onChoose }: { computers: OpenComput
   return (
     <Card
       title={missing ? "The computer you opened here isn't connected" : "Which computer?"}
-      text={missing ? "Its projects open here as soon as it is on, awake and running Promptly Projects. Or open another one, if you know it as yours:" : "Open only one you know as yours."}
+      text={missing ? "Its projects open here as soon as it is on, awake and running the Promptly app. Or open another one, if you know it as yours:" : "Open only one you know as yours."}
     >
       {computers.map((c) => (
         <Button key={c.id} size="sm" variant="secondary" onClick={() => onChoose(c.id)}>
@@ -314,7 +314,7 @@ function NoComputer() {
   return (
     <Card
       title="Your computer isn't connected"
-      text="Projects shows what Promptly Projects does on your own computer. Turn it on there: in the app, open Settings, General, connect it to your Promptly account and switch on “Open these projects in Promptly”. The computer has to be on and awake."
+      text="Projects shows what your agents do on your own computer. Turn it on there: in the Promptly app, open Settings, General, turn on Projects, connect it to your Promptly account and switch on “Open these projects in Promptly”. The computer has to be on and awake."
     />
   );
 }

@@ -1,7 +1,7 @@
-"""Projects, from away: the Promptly Projects app on a person's computer, shown
+"""Projects, from away: the Promptly desktop app on a person's computer, shown
 in their own Promptly (``/api/computer-models/projects``, ``…/ui``).
 
-Promptly Projects is its own application. This only carries it: its page, and
+Projects is a side of that app. This only carries it: its page, and
 what its page and the computer say to each other, over the line the computer
 already holds open (``link.py``). Nothing of it is read, kept or logged here.
 

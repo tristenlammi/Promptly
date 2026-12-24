@@ -7,7 +7,11 @@ import type { Access, Effort, Mode, ProviderInfo, Settings } from "@/protocol";
 import { updateSettings, updateUiSettings, useProviders, useSettings, useUiSetting } from "@/stores";
 import { CUSTOM_EDITOR, KNOWN_EDITORS, editorChoice } from "./editors";
 import { getShell } from "./shell";
-import { promptly, usePromptlyStore } from "@/features/promptly";
+import { promptly, usePromptlyStore, useProjectsOn } from "@/features/promptly";
+import { useWebStore, web } from "@/features/browser/store";
+import { isBrowserChat } from "@/lib/browserChat";
+import { plural } from "@/lib/format";
+import { useThreadsStore } from "@/stores/threads";
 import { useRunWorkspace } from "@/components/providers";
 import { LendModels } from "./LendModels";
 import { Row, SectionTitle } from "./ui";
@@ -29,10 +33,34 @@ const MODE_LINES: Record<Mode, string> = {
 export function GeneralSection() {
   const s = useSettings();
   const providers = useProviders();
+  const on = useProjectsOn();
   if (!s) return null;
   return (
     <>
       <SectionTitle title="General" intro="Changes are saved as you make them." />
+      <ProjectsSide />
+      <PromptlyServer />
+      <LendModels />
+      <OpenAtLogin />
+      <Row label="Notifications" hint="Tell me when an agent finishes or needs me while the window is in the background.">
+        <Switch aria-label="Notifications" checked={s.notifications} onChange={(v) => void updateSettings({ notifications: v })} />
+      </Row>
+      <Row
+        label="Keep the computer awake while agents work"
+        hint="The computer does not go to sleep by itself while a turn is running, so a long task is not cut off. The screen can still turn off, and closing the lid or choosing Sleep still works."
+      >
+        <Switch aria-label="Keep the computer awake while agents work" checked={s.keep_awake} onChange={(v) => void updateSettings({ keep_awake: v })} />
+      </Row>
+      {on ? <ForProjects settings={s} providers={providers} /> : null}
+    </>
+  );
+}
+
+/** How the chats and agents of the projects go about it. */
+function ForProjects({ settings: s, providers }: { settings: Settings; providers: ProviderInfo[] }) {
+  return (
+    <>
+      <h2 className="mt-8 border-b border-border pb-2 text-md font-semibold text-fg">In Projects</h2>
       <NewThreadDefaults settings={s} providers={providers} />
       <Row
         label="New threads get their own worktree"
@@ -82,20 +110,41 @@ export function GeneralSection() {
         <Switch aria-label="Agents can use the web browser" checked={s.agent_browser} onChange={(v) => void updateSettings({ agent_browser: v })} />
       </Row>
       <EditorRow settings={s} />
-      <Row label="Notifications" hint="Tell me when a turn finishes or needs me while the window is in the background.">
-        <Switch aria-label="Notifications" checked={s.notifications} onChange={(v) => void updateSettings({ notifications: v })} />
-      </Row>
-      <Row
-        label="Keep the computer awake while agents work"
-        hint="The computer does not go to sleep by itself while a turn is running, so a long task is not cut off. The screen can still turn off, and closing the lid or choosing Sleep still works."
-      >
-        <Switch aria-label="Keep the computer awake while agents work" checked={s.keep_awake} onChange={(v) => void updateSettings({ keep_awake: v })} />
-      </Row>
       <MidTurn />
-      <OpenAtLogin />
-      <PromptlyServer />
-      <LendModels />
     </>
+  );
+}
+
+/** Is an agent of one of the projects at work, or waiting for the person? */
+const atWork = () => Object.values(useThreadsStore.getState().byId).filter((t) => !isBrowserChat(t) && (t.status === "running" || t.status === "needs_you")).length;
+
+/** The switch for Projects. Desktop app only. */
+function ProjectsSide() {
+  const on = useProjectsOn();
+  const shell = promptly();
+  if (!shell?.useProjects) return null;
+  const turn = async (to: boolean) => {
+    const n = to ? 0 : atWork();
+    if (n) return void toast.error("Projects is still at work", { description: `${plural(n, "chat")} in it ${n === 1 ? "is" : "are"} still running or waiting for you. Finish or stop that first.` });
+    try {
+      await shell.useProjects?.(to);
+      // Its chat is not one for the side of a page any more; the tabs stay.
+      if (!to) for (const g of useWebStore.getState().state?.groups ?? []) if (g.project) await web("tie", { group: g.id });
+    } catch (e) {
+      toast.error("That didn't work", { description: errorMessage(e) });
+    }
+  };
+  return (
+    <Row
+      label="Projects"
+      hint={
+        on
+          ? "Build software with the AI coding agents on this computer, such as Claude Code. Turning it off hides it and stops its repeat jobs. Your projects and their chats stay where they are."
+          : "Build software with the AI coding agents on this computer, such as Claude Code. It gets a place of its own at the top, beside Promptly. It works in folders on this computer, and almost nothing of it goes to your Promptly server."
+      }
+    >
+      <Switch aria-label="Projects" checked={on} onChange={(v) => void turn(v)} />
+    </Row>
   );
 }
 
@@ -105,7 +154,7 @@ function PromptlyServer() {
   const [asking, setAsking] = useState(false);
   if (!server) return null;
   return (
-    <Row label="Promptly server" hint={`The Promptly side of the app shows ${server}. While it is connected, closing the window keeps the app in the tray, so messages still arrive and agents carry on.`}>
+    <Row label="Promptly server" hint={`The app shows ${server}. While it is connected, closing the window keeps the app in the tray, so messages still arrive.`}>
       <Button onClick={() => setAsking(true)}>Disconnect</Button>
       <ConfirmDialog
         open={asking}

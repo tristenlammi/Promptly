@@ -99,7 +99,7 @@ fn here(app: &AppHandle) -> bool {
 /// A device asks to be let in: said aloud, for the window may be behind others or away.
 pub fn someone_asks(app: &AppHandle, asking: &pp_feed::away::Asking) {
     let title = format!("{} wants to open your projects", asking.name);
-    let body = "If that is you, say yes in Promptly Projects.";
+    let body = "If that is you, say yes in the Promptly app on this computer.";
     if let Err(e) = notify::show(app, &title, body, Leads::Projects(None)) {
         tracing::warn!("a notification could not be shown: {e}");
     }

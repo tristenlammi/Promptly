@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { launch } from "./lib/cdp.mjs";
 import { engineCall, startEngine } from "./lib/engine.mjs";
@@ -86,6 +87,7 @@ async function main() {
     await step("the write turn asks first; Alt+Y approves", async () => {
       await page.text("Change a file?");
       await page.text("Written by the fake agent on turn 1.");
+      await sleep(1000); // a request that has just come takes no key
       await page.press("y", { alt: true });
       await page.text("Worked for");
       if (!existsSync(join(project, "notes.txt"))) throw new Error("notes.txt was not written");
@@ -102,6 +104,7 @@ async function main() {
       await page.type("edit notes.txt");
       await page.press("Enter");
       await page.text("Change a file?");
+      await sleep(1000);
       await page.click("button", "Approve", { first: false });
       await page.waitFor("the second turn to end", () => document.body.innerText.split("Worked for").length - 1 >= 2);
       if (!readFileSync(join(project, "notes.txt"), "utf8").includes("[edited]")) throw new Error("notes.txt was not edited");

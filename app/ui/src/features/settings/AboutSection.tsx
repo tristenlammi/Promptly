@@ -10,7 +10,7 @@ export function AboutSection() {
   const info = useAppInfo();
   return (
     <>
-      <SectionTitle title="About" intro="A desktop app for the coding agents you already use. It runs entirely on this computer." />
+      <SectionTitle title="About" intro="Promptly on your computer: your own server, a browser with your passwords and, if you turn it on, projects for AI coding agents." />
       <Row label="Version">
         <span className="text-sm text-fg-muted">{info?.version ?? "…"}</span>
       </Row>

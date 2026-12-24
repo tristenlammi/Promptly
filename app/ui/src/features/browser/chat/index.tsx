@@ -4,7 +4,7 @@ import { navigate } from "@/app/router";
 import { Button, ConfirmDialog, DropdownMenu, EmptyState, IconButton, Popover, Spinner, type MenuEntry } from "@/components/ui";
 import { NeedsYouBar } from "@/features/approvals";
 import { Composer } from "@/features/composer";
-import { promptly } from "@/features/promptly/store";
+import { promptly, useProjectsOn } from "@/features/promptly/store";
 import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { Timeline } from "@/features/timeline";
 import { BROWSER_PROJECT } from "@/lib/browserChat";
@@ -190,6 +190,7 @@ function Head({ state, thread }: { state: PpWebState; thread: Thread | undefined
   const group = groupHere(state);
   const project = useProject(group?.project);
   const { projects } = useProjects();
+  const on = useProjectsOn();
   const ties: MenuEntry[] = projects.filter((p) => p.exists && p.id !== project?.id).map((p) => ({ label: p.name, icon: <ProjectTile project={p} size="sm" />, onSelect: () => void tie(p) }));
   const items: MenuEntry[] = project
     ? [
@@ -216,15 +217,17 @@ function Head({ state, thread }: { state: PpWebState; thread: Thread | undefined
           <Earlier state={state} />
         </>
       )}
-      <DropdownMenu
-        align="end"
-        trigger={
-          <button type="button" className="ib" title={project ? "Its project" : "Tie to a project"} aria-label={project ? "Its project" : "Tie these tabs to a project"}>
-            <Plug className={cn("i", project && "text-accent-text")} />
-          </button>
-        }
-        items={items}
-      />
+      {on ? (
+        <DropdownMenu
+          align="end"
+          trigger={
+            <button type="button" className="ib" title={project ? "Its project" : "Tie to a project"} aria-label={project ? "Its project" : "Tie these tabs to a project"}>
+              <Plug className={cn("i", project && "text-accent-text")} />
+            </button>
+          }
+          items={items}
+        />
+      ) : null}
       <IconButton size="sm" label="Close the chat" icon={<X />} onClick={() => setLook({ chat: false })} />
     </header>
   );

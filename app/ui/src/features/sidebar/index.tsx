@@ -297,7 +297,7 @@ export function Sidebar() {
       <nav aria-label="Projects and threads" className="flex h-full min-w-0 flex-col bg-sidebar">
         <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-2.5 px-3">
           <Logo />
-          <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight text-fg">Promptly Projects</span>
+          <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight text-fg">Projects</span>
           <IconButton label="Hide sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />
         </div>
         <div className="flex shrink-0 flex-col gap-2 px-3 pt-1">
@@ -369,7 +369,7 @@ export function Sidebar() {
             <EmptyState
               compact
               title="No projects yet"
-              description={isAway() ? "Add one in Promptly Projects on your computer." : "Add a folder to start working with an agent in it."}
+              description={isAway() ? "Add one in the Promptly app on your computer." : "Add a folder to start working with an agent in it."}
               action={isAway() ? undefined :
                 <Button size="sm" variant="primary" icon={<FolderPlus />} onClick={() => void startAddProject()}>
                   Add a project

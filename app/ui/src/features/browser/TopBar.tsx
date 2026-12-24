@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { PpWebState, PpWebTab } from "@/lib/shell";
 import { useAsks } from "./chat/asks";
 import { toggleChat } from "./keys";
+import { openAppSettings } from "@/features/promptly/store";
 import { savable, savePage } from "./keep";
 import { pickedEntries } from "./Picked";
 import { flat, hostOf, star, useWebStore, web } from "./store";
@@ -259,6 +260,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },
         { label: "Change layout", icon: <LayoutTemplate />, onSelect: () => useWebStore.setState({ choosing: true }) },
+        { label: "Settings", icon: <Settings />, onSelect: () => openAppSettings() },
       ]}
     />
   );

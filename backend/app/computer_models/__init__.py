@@ -1,5 +1,5 @@
 """Models on your computer: a person's own AI subscriptions, lent to their
-own Promptly account by the Promptly Projects app on their PC.
+own Promptly account by the Promptly desktop app on their PC.
 
 The PC has Claude Code, Codex, Antigravity and so on, each signed in by the
 person themselves. The app there dials out to this server and answers this one

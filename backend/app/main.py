@@ -751,7 +751,7 @@ from app.home.auto_router import router as home_auto_router  # noqa: E402
 app.include_router(home_auto_router, prefix="/api/home", tags=["home"])
 app.include_router(home_admin_router, prefix="/api/admin/home", tags=["home"])
 # Models on your computer: a person's own subscriptions, from their own PC.
-# The Promptly Projects app dials in to /api/computer-models/ws.
+# The Promptly desktop app dials in to /api/computer-models/ws.
 from app.computer_models.router import router as computer_models_router  # noqa: E402
 
 app.include_router(computer_models_router, prefix="/api/computer-models", tags=["computer-models"])

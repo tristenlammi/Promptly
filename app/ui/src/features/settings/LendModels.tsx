@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Switch, toast } from "@/components/ui";
-import { promptly, usePromptlyStore } from "@/features/promptly";
+import { promptly, usePromptlyStore, useProjectsOn } from "@/features/promptly";
 import { errorMessage } from "@/lib/engine/types";
 import type { PpLend } from "@/lib/shell";
 import { ProjectsAway } from "./ProjectsAway";
@@ -31,6 +31,7 @@ export function LendModels() {
   const lend = usePromptlyStore((s) => s.state?.lend);
   const [busy, setBusy] = useState(false);
   const shell = promptly();
+  const on = useProjectsOn();
   if (!lend || !shell?.lend) return null;
 
   const run = async (what: () => Promise<void> | undefined) => {
@@ -56,7 +57,7 @@ export function LendModels() {
           <Switch aria-label={`${a.name} in Promptly`} checked={a.on} onChange={(on) => void run(() => shell.lendAgent?.(a.id, on))} />
         </Row>
       ))}
-      {lend.projects && !off ? <ProjectsAway projects={lend.projects} run={run} /> : null}
+      {lend.projects && !off && on ? <ProjectsAway projects={lend.projects} run={run} /> : null}
     </>
   );
 }

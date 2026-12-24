@@ -1,7 +1,7 @@
 # The desktop shell
 
-`app/shell/` is the Tauri 2 app around everything else: **Promptly Projects**
-(`org.promptly.projects`, program `promptly-projects`), crate `pp-shell` in `src-tauri/`.
+`app/shell/` is the Tauri 2 app around everything else: **Promptly**
+(`org.promptly.projects`, program `promptly`), crate `pp-shell` in `src-tauri/`.
 
 One process holds both halves:
 
@@ -22,7 +22,10 @@ with Open and Quit and the unread count in its tooltip; notifications sent from 
 **Closing the window quits the app**, unless a Promptly server is connected (below) or a repeat job is switched on: then it
 stays in the tray, so that Promptly's messages still arrive and the job is done, and says so the first time.
 
-**The switch at the top** shows Projects or Promptly. Promptly is a separate application on the
+**The switch at the top** shows Promptly, Projects (while it is on) or the Browser. Whether Projects
+is on is `projects` in `shell/promptly.json`, settled at the first start (`promptly::settle`): on for
+someone who has projects, off otherwise. Off, the app's own page is only its settings, repeat jobs
+rest, and the projects can't be opened from other devices. Promptly is a separate application on the
 person's own server; the app only shows its web interface, in a second web view laid over the
 app's page below the strip (`src/promptly/`). Nothing of it happens until an address is typed.
 The server's page is remote and treated as hostile: it is held to its one origin (single
@@ -158,6 +161,12 @@ file contents, tokens. The text of an error may come from an agent's program, so
 would print a whole line of an agent's output (`pp_provider::process::lines`); the shell switches
 it off (`FILTER_DEFAULT`; a test checks it never reaches the file). Anyone adding a log call: no content, ever.
 
+## The browser side
+
+`src/web/` is compiled on Windows with the feature `browser` (on by default); anywhere else
+`src/web_none.rs` stands in for it and the switch has no Browser. To check the other way:
+`cargo check -p pp-shell --no-default-features --features custom-protocol`.
+
 ## Build an installer
 
 `app/scripts/build-installer.ps1` (Windows) or `build-installer.sh` (Linux) do this; by hand,
@@ -169,7 +178,7 @@ cargo tauri build              # runs `npm run build` in app/ui first (needs `np
 ```
 
 - Windows: an NSIS installer (per-user, no admin), in
-  `app/target/release/bundle/nsis/Promptly Projects_<version>_x64-setup.exe`. The first build
+  `app/target/release/bundle/nsis/Promptly_<version>_x64-setup.exe`. The first build
   downloads NSIS (Tauri does it).
 - Linux: `.deb` and AppImage, in `app/target/release/bundle/{deb,appimage}/`.
 
@@ -179,8 +188,11 @@ takes it from the crate, and `info()`, the engine's `app.info` and the file name
 ### The Windows installer
 
 - **Per user, no elevation** (`installMode: currentUser`): installs to
-  `%LOCALAPPDATA%\Promptly Projects`, a Start menu entry "Promptly Projects", an uninstall entry
+  `%LOCALAPPDATA%\Promptly`, a Start menu entry "Promptly", an uninstall entry
   under the user's own "Installed apps". No administrator prompt.
+- **From Promptly Projects** (0.3.0 and before): `installer-hooks.nsh` finds that install, closes it
+  and, once the new one is in place, runs its uninstaller. The data folder is the same one.
+- **The Passwords extension** goes in beside the program (`installer.conf.json`).
 - **Unsigned**: Windows SmartScreen shows "Windows protected your PC"; "More info", then "Run
   anyway".
 - **The web view (WebView2)**: `downloadBootstrapper`. The installer carries a small
@@ -191,7 +203,7 @@ takes it from the crate, and `info()`, the engine's `app.info` and the file name
 - **Uninstall** removes the program, its shortcuts and its registry entries, and nothing else.
   The person's data folder, `%LOCALAPPDATA%\PromptlyProjects` (database, settings, window place,
   web view profile, logs), is never touched: it is a different folder from the install folder,
-  there are no NSIS hooks, and Tauri's own "Delete the application data" checkbox in the
+  and Tauri's own "Delete the application data" checkbox in the
   uninstaller (off by default) only deletes folders named after the app's identifier
   (`%APPDATA%\org.promptly.projects`, `%LOCALAPPDATA%\org.promptly.projects`), which this app does
   not use. To delete the data too, delete the data folder by hand.

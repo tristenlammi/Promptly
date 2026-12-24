@@ -81,3 +81,18 @@ it("asks about a device that wants the projects, also while Promptly covers the 
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Allow" })));
   expect(calls.answerDevice).toHaveBeenCalledWith("d1", true);
 });
+
+it("has no Projects while that is turned off, and its settings within reach", async () => {
+  show();
+  await screen.findByRole("radio", { name: /Promptly/ });
+  tell({ showing: true, projects_on: false });
+  expect(screen.queryByRole("radio", { name: /Projects/ })).toBeNull();
+  const gear = screen.getByRole("button", { name: "The app's settings" });
+  expect(gear).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(gear);
+  expect(calls.show).toHaveBeenLastCalledWith(false);
+  expect(window.location.hash).toBe("#/settings/general");
+  tell({ showing: false, projects_on: false });
+  expect(screen.getByRole("button", { name: "The app's settings" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("radio", { name: /Promptly/ })).toHaveAttribute("aria-checked", "false");
+});

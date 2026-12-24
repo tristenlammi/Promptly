@@ -109,6 +109,7 @@ const TEMPLATE: &str = r#"(function () {
       lend: function () { return call("shell_promptly_lend"); },
       lendEnd: function () { return call("shell_promptly_lend_end"); },
       lendAgent: function (agent, on) { return call("shell_promptly_lend_agent", { agent: String(agent), on: !!on }); },
+      useProjects: function (on) { return call("shell_promptly_use_projects", { on: !!on }); },
       projects: function (on) { return call("shell_promptly_projects", { on: !!on }); },
       answerDevice: function (id, yes) { return call("shell_promptly_device", { id: String(id), yes: yes === true }); },
       removeDevice: function (id) { return call("shell_promptly_device_remove", { id: String(id) }); }

@@ -1,7 +1,7 @@
 import { apiClient } from "./client";
 
 /** A computer of the person's own whose agents answer their chat messages
- *  (lent by the Promptly Projects app there). */
+ *  (lent by the Promptly desktop app there). */
 export interface Computer {
   id: string;
   name: string;

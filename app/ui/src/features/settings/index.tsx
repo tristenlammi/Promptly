@@ -2,6 +2,7 @@ import { BookOpenText, Keyboard, ListChecks, Palette, Plug, ShieldCheck, Info, B
 import type { ReactNode } from "react";
 import { href, navigate } from "@/app/router";
 import { registerCommand, type Command } from "@/lib/commands";
+import { useProjectsOn } from "@/features/promptly";
 import { cn } from "@/lib/cn";
 import { AboutSection } from "./AboutSection";
 import { AppearanceSection } from "./AppearanceSection";
@@ -23,6 +24,8 @@ import { ProvidersSection } from "./ProvidersSection";
 
 
 interface SectionDef {
+  /** It is about the app, not about Projects: there with that turned off as well. */
+  app?: true;
   id: string;
   label: string;
   icon: ReactNode;
@@ -30,18 +33,18 @@ interface SectionDef {
 }
 
 const SECTIONS: SectionDef[] = [
-  { id: "general", label: "General", icon: <SlidersHorizontal />, render: () => <GeneralSection /> },
-  { id: "providers", label: "Providers", icon: <Bot />, render: () => <ProvidersSection /> },
+  { app: true, id: "general", label: "General", icon: <SlidersHorizontal />, render: () => <GeneralSection /> },
+  { app: true, id: "providers", label: "Providers", icon: <Bot />, render: () => <ProvidersSection /> },
   { id: "team", label: "Team", icon: <Network />, render: () => <TeamSection /> },
   { id: "permissions", label: "Permissions", icon: <ListChecks />, render: () => <PermissionsSection /> },
   { id: "memory", label: "Memory", icon: <BookOpenText />, render: () => <MemorySection /> },
   { id: "hooks", label: "Hooks", icon: <Webhook />, render: () => <HooksSection /> },
   { id: "mcp", label: "MCP servers", icon: <Plug />, render: () => <McpSection /> },
   { id: "helpers", label: "Helper agents", icon: <Users />, render: () => <HelpersSection /> },
-  { id: "appearance", label: "Appearance", icon: <Palette />, render: () => <AppearanceSection /> },
+  { app: true, id: "appearance", label: "Appearance", icon: <Palette />, render: () => <AppearanceSection /> },
   { id: "keyboard", label: "Keyboard", icon: <Keyboard />, render: () => <KeyboardSection /> },
-  { id: "privacy", label: "Privacy", icon: <ShieldCheck />, render: () => <PrivacySection /> },
-  { id: "about", label: "About", icon: <Info />, render: () => <AboutSection /> },
+  { app: true, id: "privacy", label: "Privacy", icon: <ShieldCheck />, render: () => <PrivacySection /> },
+  { app: true, id: "about", label: "About", icon: <Info />, render: () => <AboutSection /> },
 ];
 
 const COMMANDS: Command[] = SECTIONS.map((s) => ({
@@ -62,13 +65,15 @@ for (const c of COMMANDS) registerCommand(c);
 export function SettingsPage({ section }: { section: string }) {
   // An old name from the first placeholder, and anything unknown, land somewhere sensible.
   const id = ALIASES[section] ?? section;
-  const current = SECTIONS.find((s) => s.id === id) ?? SECTIONS[0]!;
+  const on = useProjectsOn();
+  const sections = on ? SECTIONS : SECTIONS.filter((s) => s.app);
+  const current = sections.find((s) => s.id === id) ?? sections[0]!;
   return (
     <div className="flex h-full min-h-0">
       <nav aria-label="Settings sections" className="w-44 shrink-0 overflow-y-auto border-r border-border bg-sidebar p-2">
         <h2 className="px-2 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-accent-text">Settings</h2>
         <ul className="flex flex-col gap-0.5">
-          {SECTIONS.map((s) => (
+          {sections.map((s) => (
             <li key={s.id}>
               <a
                 href={href({ name: "settings", section: s.id })}

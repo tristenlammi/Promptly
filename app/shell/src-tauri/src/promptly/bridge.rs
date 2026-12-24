@@ -2,10 +2,10 @@
 //! those Promptly's web app already knows (`frontend/src/lib/desktop.ts`).
 //!
 //! The page is remote. If the server were ever taken over, its page is the attacker, so
-//! nothing here runs a command, reads a file, says anything of Projects or its engine, or
+//! nothing here runs a command, reads a file, says anything of what is in Projects, or
 //! changes a setting. The worst each can do:
 //!
-//!   desktop_info           learn the app's version
+//!   desktop_info           learn the app's version, and whether Projects is on
 //!   desktop_open_external  open a web link in the normal browser (counted)
 //!   desktop_notify         show a notification (counted, cut to size); a click leads to a
 //!                          path inside this same server and nowhere else
@@ -87,7 +87,7 @@ pub struct Info {
     os: &'static str,
     /// Goes up when calls are added. 2: a notification can carry where it leads.
     bridge: u32,
-    /// This app has projects of its own beside the page, so the page offers none.
+    /// Projects is on in this app, beside the page, so the page offers none.
     projects: bool,
 }
 
@@ -99,7 +99,7 @@ pub fn desktop_info(webview: Webview, app: AppHandle) -> Result<Info, String> {
         version: app.package_info().version.to_string(),
         os: std::env::consts::OS,
         bridge: 2,
-        projects: true,
+        projects: super::projects_on(&app),
     })
 }
 

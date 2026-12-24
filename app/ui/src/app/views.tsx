@@ -63,7 +63,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
       return <ErrorState title="This project is not here" message="It may have been removed." onRetry={() => navigate({ name: "home" })} />;
     return null;
   }
-  if (!project.setup.done && isAway()) return <HereOnly what={`${project.name} is not set up yet. Choose its orchestrator in Promptly Projects on your computer, then carry on from here.`} />;
+  if (!project.setup.done && isAway()) return <HereOnly what={`${project.name} is not set up yet. Choose its orchestrator in the Promptly app on your computer, then carry on from here.`} />;
   if (!project.setup.done) return <ProjectSetupPage projectId={projectId} />;
   return <OpenMain key={projectId} projectId={projectId} />;
 }
@@ -121,7 +121,7 @@ export function HomeView() {
       navigate({ name: "project", projectId: last.id }, { replace: true });
     }
   }, [status, settled, projects]);
-  if (status === "ready" && projects.length === 0) return isAway() ? <HereOnly what="There is no project yet. Add one in Promptly Projects on your computer." /> : <Welcome />;
+  if (status === "ready" && projects.length === 0) return isAway() ? <HereOnly what="There is no project yet. Add one in the Promptly app on your computer." /> : <Welcome />;
   if (status === "error") return <ErrorState title="Couldn't load your projects" />;
   return <EmptyState icon={<FolderOpen />} title="Loading your projects…" />;
 }

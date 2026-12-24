@@ -2,7 +2,7 @@
 // this script runs on this computer) shown over the app's page, what that server's page can and
 // cannot reach, and what happens when the server goes away and comes back.
 //
-//   node sides.mjs [path to promptly-projects(.exe)] [folder for pictures of the window]
+//   node sides.mjs [path to promptly(.exe)] [folder for pictures of the window]
 //
 // Windows only, like shell.mjs. The stand-in's page reports what it found back to the stand-in,
 // so nothing has to be let into that web view.
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { attach } from "./lib/cdp.mjs";
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const exe = resolve(process.argv[2] ?? join(appDir, "target", "release", "promptly-projects.exe"));
+const exe = resolve(process.argv[2] ?? join(appDir, "target", "release", "promptly.exe"));
 const pictures = process.argv[3] ? resolve(process.argv[3]) : null;
 if (process.platform !== "win32") throw new Error("This check drives WebView2 and runs on Windows only.");
 if (!existsSync(exe)) throw new Error(`There is no program at ${exe}.`);
@@ -132,23 +132,37 @@ async function start() {
       return false;
     }
   }, 40_000);
-  await page.waitFor("the switch", () => document.querySelectorAll('[aria-label="Promptly or Projects"] [role=radio]').length === 2, [], 30_000);
+  await page.waitFor("the switch", () => document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]').length >= 2, [], 30_000);
 }
 const state = () => page.eval(() => window.__PP_SHELL__.promptly.state());
 const status = (want) => until(`Promptly being ${want}`, async () => (await state()).status === want);
-const flip = (n) => page.eval((i) => (document.querySelectorAll('[aria-label="Promptly or Projects"] [role=radio]')[i].click(), true), n);
+const sides = () => page.eval(() => [...document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]')].map((r) => r.textContent.trim()));
+const flip = async (name) => {
+  must((await sides()).some((s) => s.startsWith(name)), `there is no ${name} at the top: ${await sides()}`);
+  await page.eval((n) => ([...document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]')].find((r) => r.textContent.trim().startsWith(n)).click(), true), name);
+};
 const connect = (a) =>
   page.eval((address) => window.__PP_SHELL__.promptly.connect(address).then(() => "ok", String), a);
 
 try {
   await start();
-  await step("the app opens on Projects, with the switch and no server", async () => {
+  await step("a new app opens on Promptly, with Projects off and no server", async () => {
     const s = await state();
-    must(s.status === "none" && !s.showing && s.server === null, JSON.stringify(s));
+    must(s.status === "none" && s.showing && s.server === null && s.projects_on === false, JSON.stringify(s));
+    must(!(await sides()).includes("Projects"), `${await sides()}`);
+    picture(proc.pid, "1-new");
+  });
+  await step("Projects is turned on in the settings, and comes to the top", async () => {
+    await page.eval(() => (document.querySelector('[aria-label="The app\'s settings"]').click(), true));
+    await page.waitFor("the switch for Projects", () => !!document.querySelector('[role=switch][aria-label="Projects"]'), [], 10_000);
+    must((await state()).showing === false, "the settings are not showing");
+    await page.eval(() => (document.querySelector('[role=switch][aria-label="Projects"]').click(), true));
+    await until("Projects at the top", async () => (await sides()).includes("Projects"));
+    must((await state()).projects_on === true, "it is not on");
     picture(proc.pid, "1-projects");
   });
   await step("the Promptly side asks for an address, and refuses what is not Promptly", async () => {
-    await flip(0);
+    await flip("Promptly");
     await page.text("Open your Promptly");
     picture(proc.pid, "2-connect");
     must((await connect("http://example.org")).includes("https"), "plain http was let through");
@@ -185,12 +199,12 @@ try {
   });
   await step("Projects is as it was after switching back", async () => {
     await page.eval(() => ((window.__kept = true), true));
-    await flip(1);
+    await flip("Projects");
     await until("Projects showing", async () => !(await state()).showing);
     must(await page.eval(() => window.__kept && !document.querySelector("[inert]")), "the page was loaded again");
     await sleep(300);
     picture(proc.pid, "4-back");
-    await flip(0);
+    await flip("Promptly");
   });
   await step("a server that goes away is said to be, and comes back by itself", async () => {
     await server.stop();
@@ -206,9 +220,9 @@ try {
     await sleep(1500);
     must(exitCode === null, "the app ended");
     const title = () => execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${proc.pid}).MainWindowTitle`], { encoding: "utf8" }).trim();
-    must(title() !== "Promptly Projects", "the window is still there");
+    must(title() !== "Promptly", "the window is still there");
     execFileSync(exe, [], { env: { ...process.env, PP_DATA_DIR: dataDir }, timeout: 15_000 });
-    await until("the window", () => title() === "Promptly Projects");
+    await until("the window", () => title() === "Promptly");
   });
   const quit = async () => {
     await page.eval(() => (window.__PP_SHELL__.quit(), true)).catch(() => {});
@@ -216,11 +230,12 @@ try {
     session = null;
     await until("the app ending", () => exitCode !== null, 30_000);
   };
-  await step("the server and the side are remembered", async () => {
+  await step("the server, the side and Projects are remembered", async () => {
     await quit();
     await start();
     await status("ready");
     must((await state()).showing, "it opened on the other side");
+    must((await state()).projects_on, "Projects was off again");
   });
   await step("disconnecting leaves nothing open", async () => {
     await page.eval(() => window.__PP_SHELL__.promptly.disconnect().then(() => true));

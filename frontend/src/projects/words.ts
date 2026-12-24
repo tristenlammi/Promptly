@@ -4,7 +4,7 @@ import type { Why } from "./connection";
 export function sayWhy(why: Why, computer: string): { title: string; text: string; again: string | null } {
   switch (why) {
     case "off":
-      return { title: `Projects are turned off on ${computer}`, text: "Turn them on there, in Promptly Projects: Settings, General.", again: "Try again" };
+      return { title: `Projects are turned off on ${computer}`, text: "Turn them on there, in the Promptly app: Settings, General.", again: "Try again" };
     case "denied":
       return { title: "The answer was no", text: `Somebody at ${computer} chose not to let this device in, or nobody answered. You can ask again in about ten minutes.`, again: "Ask again" };
     case "later":
@@ -24,6 +24,6 @@ export function sayWhy(why: Why, computer: string): { title: string; text: strin
         again: null,
       };
     default:
-      return { title: `${computer} isn't connected`, text: "Its projects open here as soon as it is on, awake and running Promptly Projects.", again: "Try again" };
+      return { title: `${computer} isn't connected`, text: "Its projects open here as soon as it is on, awake and running the Promptly app.", again: "Try again" };
   }
 }

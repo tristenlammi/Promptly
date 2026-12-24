@@ -1,6 +1,7 @@
-//! Promptly Projects: the desktop app. One process holds the window (the bundled UI, and
-//! behind a switch at the top the web interface of the person's Promptly server: see `promptly`) and the engine (`pp-engine`) of Projects, which the UI
-//! reaches over a loopback WebSocket.
+//! Promptly, the desktop app. One process holds the window and the engine (`pp-engine`). A
+//! switch at the top goes between the web interface of the person's Promptly server
+//! (`promptly`), the browser (`web`) and, for who turned it on, Projects: the bundled UI, which
+//! reaches the engine over a loopback WebSocket. The browser's side chat uses the engine too.
 //!
 //! Start: the single-instance check (a second launch brings the first forward and ends), the
 //! engine on a free port with a fresh token, the tray, then the window with the engine's
@@ -16,14 +17,14 @@ mod commands;
 mod data_dir;
 // Windows Hello and what it keeps, shared with Promptly Passwords for Windows. One source: this
 // is what stands between a stranger at the keyboard and the vault.
-#[cfg(windows)]
+#[cfg(all(windows, feature = "browser"))]
 #[rustfmt::skip]
 #[path = "../../../../passwords/desktop/native/src/dpapi.rs"]
 mod dpapi;
 mod engine;
 #[cfg(test)]
 mod frontend;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "browser"))]
 #[rustfmt::skip]
 #[path = "../../../../passwords/desktop/native/src/hello.rs"]
 #[allow(dead_code)]
@@ -38,6 +39,10 @@ mod promptly;
 mod state;
 mod tray;
 mod update;
+#[cfg(all(windows, feature = "browser"))]
+mod web;
+#[cfg(not(all(windows, feature = "browser")))]
+#[path = "web_none.rs"]
 mod web;
 mod window;
 mod window_state;
@@ -47,7 +52,7 @@ use tauri::{Manager, RunEvent};
 use crate::state::Shell;
 
 /// For the tests in `hello`, which come with it.
-#[cfg(test)]
+#[cfg(all(test, windows, feature = "browser"))]
 fn random_token() -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static LAST: AtomicU32 = AtomicU32::new(0);
@@ -117,6 +122,7 @@ fn main() {
             commands::shell_promptly_lend_end,
             commands::shell_promptly_lend_agent,
             commands::shell_promptly_projects,
+            commands::shell_promptly_use_projects,
             commands::shell_promptly_device,
             commands::shell_promptly_device_remove,
             promptly::bridge::desktop_info,
@@ -145,9 +151,10 @@ fn main() {
             let running = match engine::start(data_dir.clone(), providers.clone()) {
                 Ok(running) => running,
                 Err(e) => fatal(&format!(
-                    "Promptly Projects could not start its engine.\n\n{e:#}"
+                    "Promptly could not start its engine.\n\n{e:#}"
                 )),
             };
+            let has_projects = tauri::async_runtime::block_on(running.has_projects());
             tracing::info!(port = running.port, data_dir = %data_dir.display(), "engine started");
             let url = running.ws_url();
             let away = running.away();
@@ -165,6 +172,8 @@ fn main() {
                 nav::own_origins(dev_url.as_ref()),
                 saved,
             ));
+            promptly::settle(app.handle(), has_projects);
+            autostart::carry_over();
             promptly::away::follow(app.handle(), away);
             tray::build(app.handle())?;
             window::open(app.handle(), &url)?;
@@ -184,7 +193,7 @@ fn main() {
 
     let app = match app {
         Ok(app) => app,
-        Err(e) => fatal(&format!("Promptly Projects could not start.\n\n{e}")),
+        Err(e) => fatal(&format!("Promptly could not start.\n\n{e}")),
     };
     app.run(|app, event| {
         if let RunEvent::ExitRequested { api, .. } = &event {
@@ -200,7 +209,7 @@ fn fatal(why: &str) -> ! {
     tracing::info!("{}", logs::END);
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
-        .set_title("Promptly Projects")
+        .set_title("Promptly")
         .set_description(why)
         .set_buttons(rfd::MessageButtons::Ok)
         .show();

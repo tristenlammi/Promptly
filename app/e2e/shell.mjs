@@ -2,7 +2,7 @@
 // it opens, loads the UI, reaches its engine, runs one turn with the demo agent, writes its
 // log, and quits leaving nothing running.
 //
-//   node shell.mjs [path to promptly-projects(.exe)]      default: ../target/release/promptly-projects(.exe)
+//   node shell.mjs [path to promptly(.exe)]      default: ../target/release/promptly(.exe)
 //
 // A release build has no debugging hook of its own (PP_SHELL_DEBUG_PORT does nothing), so this
 // drives the web view the way any WebView2 program can be driven from outside: the environment
@@ -21,7 +21,7 @@ import { attach } from "./lib/cdp.mjs";
 import { engineCall } from "./lib/engine.mjs";
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const exe = resolve(process.argv[2] ?? join(appDir, "target", "release", process.platform === "win32" ? "promptly-projects.exe" : "promptly-projects"));
+const exe = resolve(process.argv[2] ?? join(appDir, "target", "release", process.platform === "win32" ? "promptly.exe" : "promptly"));
 if (process.platform !== "win32") throw new Error("This check drives WebView2 and runs on Windows only.");
 if (!existsSync(exe)) throw new Error(`There is no program at ${exe}. Build it first (scripts\\build-installer.ps1).`);
 
@@ -73,7 +73,9 @@ async function main() {
   const root = mkdtempSync(join(tmpdir(), "pp-shell-e2e-"));
   const dataDir = join(root, "data");
   const project = join(root, "project");
-  mkdirSync(dataDir);
+  // Someone with Projects turned on: off, which is how a new app starts, there is no welcome.
+  mkdirSync(join(dataDir, "shell"), { recursive: true });
+  writeFileSync(join(dataDir, "shell", "promptly.json"), JSON.stringify({ projects: true }));
   makeProject(project);
 
   const hookPort = await freePort(); // PP_SHELL_DEBUG_PORT: must do nothing in a release build
@@ -108,11 +110,11 @@ async function main() {
       }
       if (!page) throw new Error("The web view never opened.");
       let title = "";
-      for (let i = 0; i < 50 && !title.includes("Promptly Projects"); i++) {
+      for (let i = 0; i < 50 && !title.includes("Promptly"); i++) {
         title = execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${proc.pid}).MainWindowTitle`], { encoding: "utf8" });
-        if (!title.includes("Promptly Projects")) await sleep(200);
+        if (!title.includes("Promptly")) await sleep(200);
       }
-      if (!title.includes("Promptly Projects")) throw new Error(`The program's window has the title "${title.trim()}".`);
+      if (!title.includes("Promptly")) throw new Error(`The program's window has the title "${title.trim()}".`);
     });
 
     await step("it loads the bundled UI (not a dev server) and is given its engine's address", async () => {
@@ -153,6 +155,7 @@ async function main() {
       await page.click("button", "Create and send");
       await page.waitFor("the thread", () => location.hash.startsWith("#/t/"));
       await page.text("Change a file?");
+      await sleep(1000); // a request that has just come takes no key, so that typing cannot answer it
       await page.press("y", { alt: true });
       await page.text("Worked for");
       if (!existsSync(join(project, "notes.txt"))) throw new Error("notes.txt was not written");

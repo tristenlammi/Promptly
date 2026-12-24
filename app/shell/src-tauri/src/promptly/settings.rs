@@ -17,6 +17,9 @@ pub struct Settings {
     pub server: Option<String>,
     /// The Promptly side was the one showing.
     pub showing: bool,
+    /// Projects is turned on. `None` until the first start has settled it: on for someone who
+    /// has projects already, and off otherwise.
+    pub projects: Option<bool>,
     /// "It keeps running in the tray" has been said. Once is enough.
     pub tray_hint_shown: bool,
 }
@@ -53,6 +56,7 @@ mod tests {
         let s = Settings {
             server: Some("https://home.example.org".into()),
             showing: true,
+            projects: Some(true),
             tray_hint_shown: true,
         };
         save(dir.path(), &s).unwrap();

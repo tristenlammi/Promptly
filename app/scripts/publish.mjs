@@ -1,6 +1,7 @@
 // Puts the built installer where a Promptly server hands it out: `frontend/public/downloads` of
 // the Promptly source, with the version file that Promptly's Install apps page and the app's own
-// updates read. `release.ps1` runs this after the build.
+// updates read. `release.ps1` runs this after the build. Both files keep the name the app had
+// before it was one with Promptly: the copies people have look for a new version there.
 //
 //   node scripts/publish.mjs [--to <folder>]
 //
@@ -20,7 +21,7 @@ const out = resolve(at > 0 ? process.argv[at + 1] : join(app, "../frontend/publi
 if (!existsSync(out)) throw new Error(`There is no folder ${out}. Name one with --to.`);
 
 const version = /^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec(readFileSync(join(app, "Cargo.toml"), "utf8"))?.[1];
-const installer = join(app, "target/release/bundle/nsis", `Promptly Projects_${version}_x64-setup.exe`);
+const installer = join(app, "target/release/bundle/nsis", `Promptly_${version}_x64-setup.exe`);
 if (!existsSync(installer)) throw new Error(`Build it first (scripts/build-installer.ps1): there is no ${installer}`);
 const bytes = readFileSync(installer);
 
@@ -28,7 +29,7 @@ const signature = sign();
 copyFileSync(installer, join(out, "PromptlyProjects-Setup.exe"));
 const info = { version, file: "PromptlyProjects-Setup.exe", size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), ...(signature ? { signature } : {}) };
 writeFileSync(join(out, "PromptlyProjects.json"), JSON.stringify(info, null, 2) + "\n");
-console.log(`Promptly Projects ${version} is in ${out} (${(bytes.length / 1048576).toFixed(1)} MB, ${signature ? "signed" : "NOT signed: the app will not update itself to it"}).`);
+console.log(`Promptly for Windows ${version} is in ${out} (${(bytes.length / 1048576).toFixed(1)} MB, ${signature ? "signed" : "NOT signed: the app will not update itself to it"}).`);
 
 function sign() {
   const key = process.env.PP_UPDATE_PRIVATE_KEY && resolve(process.env.PP_UPDATE_PRIVATE_KEY) || join(homedir(), ".tauri", "promptly-projects.key");

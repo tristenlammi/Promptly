@@ -7,7 +7,7 @@ import { useOpenComputers } from "./computers";
 
 type Side = "promptly" | "projects";
 
-/** Promptly's mark, "P", and Promptly Projects', "P>": the drawings of their icons. */
+/** Promptly's mark, "P", and Projects', "P>": the drawings of their icons. */
 function PromptlyMark() {
   return (
     <svg aria-hidden viewBox="0 0 512 512" className="h-3.5 w-3.5 shrink-0">
@@ -28,7 +28,7 @@ export function ProjectsMark({ className = "h-3.5 w-3.5" }: { className?: string
   );
 }
 
-/** The switch between Promptly and Projects, as the Promptly Projects app has it at its top. */
+/** The switch between Promptly and Projects, as the Promptly desktop app has it at its top. */
 export function SidesSwitch({ side, className }: { side: Side; className?: string }) {
   const navigate = useNavigate();
   const one = (to: Side, label: string, mark: ReactNode) => (
