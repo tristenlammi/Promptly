@@ -112,6 +112,9 @@ class ItemContext:
     # ``reads``): ``(file_id, title, data)`` of the most recently changed one,
     # or None.
     read_item: Callable[[str], Awaitable[tuple[uuid.UUID, str, dict] | None]] | None = None
+    # An action read something another person wrote (their shared file): a
+    # chat then treats the turn as having read outside content.
+    read_shared: bool = False
 
     @property
     def today(self):  # noqa: ANN201 — datetime.date
@@ -197,9 +200,16 @@ class ItemSpec:
     # read_item) wherever they appear — bulky fields like a contact's
     # photo (base64). The data itself is untouched.
     ai_hidden_keys: tuple[str, ...] = ()
+    # The same, for small keys on many rows: left out with no "[omitted]".
+    ai_dropped_keys: tuple[str, ...] = ()
+    # Names this app used to have. A file (or its Apps folder) still called
+    # one of them, because nobody renamed it, follows to ``name``.
+    was: tuple[str, ...] = ()
     # Reminders also go to everyone the file is shared with for editing
     # (a shared trip, a household grocery list), not just the owner.
     remind_collaborators: bool = False
+    # The tab a reminder opens, by the start of its key ({"shop:": "groceries"}).
+    reminder_tabs: dict[str, str] = field(default_factory=dict)
     # Archiving older data out of a file that's filling up:
     # ``archive(data, ctx, before_day)`` → ``(kept, archived)`` — two whole
     # files' data. The framework writes ``archived`` to a new file next to

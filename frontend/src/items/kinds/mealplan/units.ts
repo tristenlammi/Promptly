@@ -8,7 +8,7 @@ import type { Amount, Ingredient } from "./types";
 type Dim = "mass" | "volume";
 type Sys = "metric" | "imperial" | "both";
 
-const UNITS: Record<string, [Dim, number, string, string, Sys]> = {
+export const UNITS: Record<string, [Dim, number, string, string, Sys]> = {
   mg: ["mass", 0.001, "mg", "mg", "metric"],
   g: ["mass", 1, "g", "g", "metric"],
   kg: ["mass", 1000, "kg", "kg", "metric"],
@@ -77,7 +77,7 @@ export function roundMetric(x: number): number {
   return Math.round(x / 50) * 50;
 }
 
-function fmtNumber(x: number): string {
+export function fmtNumber(x: number): string {
   if (Math.abs(x - Math.round(x)) < 1e-9) return String(Math.round(x));
   return String(Number(x.toFixed(2)));
 }
@@ -195,7 +195,7 @@ export function ingredientText(ing: Pick<Ingredient, "qty" | "qty_max" | "unit" 
 }
 
 /** Ingredients back to editable lines ("For the sauce:" headings included). */
-export function ingredientsToLines(ings: Pick<Ingredient, "qty" | "qty_max" | "unit" | "item" | "note" | "optional" | "group">[]): string {
+export function ingredientsToLines(ings: Pick<Ingredient, "qty" | "qty_max" | "unit" | "item" | "note" | "optional" | "group" | "text">[], line: (i: Pick<Ingredient, "qty" | "qty_max" | "unit" | "item" | "note" | "optional" | "group" | "text">) => string = ingredientText): string {
   const out: string[] = [];
   let group = "";
   for (const i of ings) {
@@ -203,17 +203,7 @@ export function ingredientsToLines(ings: Pick<Ingredient, "qty" | "qty_max" | "u
       group = i.group || "";
       if (group) out.push(`${group}:`);
     }
-    out.push(ingredientText(i));
+    out.push(line(i));
   }
   return out.join("\n");
-}
-
-/** °C ⇄ °F in step text, for the person's units. */
-export function convertTemps(text: string, units: "metric" | "imperial"): string {
-  // A step that already gives both ("200°C (400°F)") is left alone.
-  if (/°\s?F\b/.test(text) && /°\s?C\b/.test(text)) return text;
-  if (units === "imperial") {
-    return text.replace(/(\d{2,3})\s?°\s?C\b/g, (_m, c) => `${c}°C (${Math.round(((Number(c) * 9) / 5 + 32) / 5) * 5}°F)`);
-  }
-  return text.replace(/(\d{3})\s?°\s?F\b/g, (_m, f) => `${f}°F (${Math.round(((Number(f) - 32) * 5) / 9 / 5) * 5}°C)`);
 }

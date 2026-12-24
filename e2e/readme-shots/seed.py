@@ -82,11 +82,11 @@ A couple of ways to save time:
 1. Chop the onion and capsicum for both tacos and pizzas on Tuesday.
 2. Wednesday's curry freezes well, so a double batch covers a night next week.
 
-Want me to add these to the meal planner and put the shopping list in Notes?"""
+Want me to add these to Recipes and put the shopping list in Notes?"""
 DINNER_Q2 = "Yes please. And swap Friday to burgers, we had pizza on the weekend."
 DINNER_A2 = """Done. Friday is now **beef burgers with oven wedges and slaw** (30 minutes), and I've changed the list to match: the pizza bases, mozzarella and passata are off, and burger buns, 500 g more mince, a small cabbage and two carrots are on.
 
-- The five dinners are in **Meal Planner** for Monday to Friday.
+- The five dinners are in **Recipes** for Monday to Friday.
 - The shopping list is in **Notes** as *Groceries*, shared with Tom.
 
 I left Thursday's pasta at double so there's enough for lunches."""

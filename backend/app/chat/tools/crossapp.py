@@ -191,7 +191,7 @@ class MyDayTool(Tool):
         # ---- meals
         found = await _primary(ctx, "mealplan")
         if found:
-            files.append(f"Meal planner {found[0].id}")
+            files.append(f"Recipes and meal plan {found[0].id}")
             data = found[1].data or {}
             recipes = {r.get("id"): r for r in data.get("recipes", [])}
             for e in data.get("plan", []):
@@ -442,7 +442,7 @@ class SearchAppsTool(Tool):
                 r for r in (doc.data or {}).get("recipes", [])
                 if term in (r.get("title") or "").lower() or any(term in str(x).lower() for x in r.get("tags", []))
             ]
-            found += [f"- recipe: {r.get('title')} (Meal planner file {row.id}, recipe {r.get('id')})" for r in hits[:6]]
+            found += [f"- recipe: {r.get('title')} (Recipes file {row.id}, recipe {r.get('id')})" for r in hits[:6]]
         got = await search(q=q, limit=6, db=ctx.db, user=ctx.user)
         lines: list[str] = []
         for e in got.get("events", []):

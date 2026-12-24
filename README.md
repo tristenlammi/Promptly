@@ -169,7 +169,7 @@ downloads. Live traffic is optional and needs your own TomTom key.
 
 ### More apps
 
-- **Small apps** you add from the built-in store, each with an assistant: Budget, Meal Planner, Habits, Journal, Body & Health, Meals & Macros, Workout, Trip Planner, Contacts, Flashcards and Game Night.
+- **Small apps** you add from the built-in store, each with an assistant: Budget, Recipes (with a weekly meal plan and grocery list), Habits, Journal, Body & Health, Meals & Macros, Workout, Trip Planner, Contacts, Flashcards and Game Night.
 - **Forms.** Build a form or quiz, share a link, collect answers.
 - **Workspaces.** A shared space for a project: notes, boards, sheets, whiteboards and chats that know about each other.
 - **AI tasks.** Things the assistant does on a schedule or when something happens, such as a morning summary. There is a visual flow editor for bigger jobs.
@@ -177,7 +177,7 @@ downloads. Live traffic is optional and needs your own TomTom key.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/mealplan.png" alt="A week of dinners in the Meal Planner"></td>
+<td width="50%"><img src="docs/screenshots/mealplan.png" alt="A week of dinners planned in Recipes"></td>
 <td width="50%"><img src="docs/screenshots/budget.png" alt="The Budget overview: money left, goals and accounts"></td>
 </tr>
 </table>

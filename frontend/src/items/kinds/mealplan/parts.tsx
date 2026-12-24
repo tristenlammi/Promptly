@@ -4,7 +4,9 @@ import { useState, type ReactNode } from "react";
 import { Chip, TextInput, safeHref } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
-import type { Recipe } from "./types";
+import type { CookStep } from "./steps";
+import type { Ingredient, Recipe } from "./types";
+import { fmtQty } from "./units";
 
 /** A recipe's picture, or a warm initial tile when it has none. */
 export function RecipeThumb({ recipe, size = 48, className }: { recipe: Pick<Recipe, "title" | "image_url">; size?: number; className?: string }) {
@@ -28,7 +30,7 @@ export function RecipeThumb({ recipe, size = 48, className }: { recipe: Pick<Rec
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] font-semibold text-[var(--item-accent)]",
+        "flex shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] font-semibold text-[var(--accent-text)]",
         className,
       )}
       style={{ width: size, height: size, fontSize: size * 0.4 }}
@@ -172,5 +174,27 @@ export function CheckDot({ on, big }: { on: boolean; big?: boolean }) {
         </svg>
       )}
     </span>
+  );
+}
+
+/** The ingredients one step uses. One used in several steps gives its amount
+ *  once, as the total, so it doesn't read as that much each time. */
+export function StepUses({ uses, ingredients, big }: { uses: CookStep["uses"]; ingredients: Ingredient[]; big?: boolean }) {
+  if (!uses.length) return null;
+  return (
+    <ul aria-label="Ingredients in this step" className={cn("flex flex-wrap", big ? "gap-2" : "gap-1.5")}>
+      {uses.map((u) => {
+        const i = ingredients.find((x) => x.id === u.id);
+        if (!i) return null;
+        const amount = u.again ? "" : fmtQty(i.qty, i.unit, i.qty_max);
+        return (
+          <li key={u.id} className={cn("rounded-lg bg-[var(--surface-2)] text-[var(--text)]", big ? "px-3 py-1.5 text-base" : "px-2 py-1 text-[13px] leading-tight")}>
+            {amount && <span className="font-semibold tabular-nums">{amount} </span>}
+            {i.item}
+            {amount && u.total && <span className="text-[var(--text-muted)]"> in total</span>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

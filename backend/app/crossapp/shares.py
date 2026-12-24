@@ -249,7 +249,7 @@ async def _item_card(db: AsyncSession, user: User, share: dict, kind: str) -> di
             "subtitle": " · ".join(bits),
             "thumb": None,
             "image_url": r.get("image_url") or None,
-            "href": f"/apps/mealplan/{fid}?tab=recipes",
+            "href": f"/apps/mealplan/{fid}?tab=recipes&recipe={sid}",
         }
     t = next((x for x in data.get("trips", []) if x.get("id") == sid), None)
     if t is None:

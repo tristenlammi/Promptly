@@ -1,4 +1,4 @@
-/* The Meal Planner file (mirrors backend/app/items/kinds/mealplan/models.py). */
+/* The Recipes file (mirrors backend/app/items/kinds/mealplan/models.py). */
 
 export type Slot = "breakfast" | "lunch" | "dinner" | "snack";
 export const SLOTS: Slot[] = ["breakfast", "lunch", "dinner", "snack"];
@@ -40,6 +40,8 @@ export interface Ingredient {
   optional: boolean;
   group: string;
   aisle: string;
+  /** The line as the recipe had it (imported or typed); old recipes have none. */
+  text?: string;
 }
 
 export interface Nutrition {

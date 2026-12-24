@@ -22,7 +22,6 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
-
 - Desktop app: a Browser side beside Promptly and Projects. Three layouts, tabs on either side, pinned tabs that stay on their site, groups, up to three pages side by side by dragging a tab onto the page, and tabs that sleep to save memory.
 - Desktop app, Browser: pages side by side are one item in the tab list, with their names next to each other. Drag its handle to move them together, right-click and choose Unsplit to take them apart, or drag one page out as before. Only tabs of the same group go side by side, and a split moves into a group as a whole.
 - Desktop app, Browser: bookmarks can be dragged into any order, into a folder, or onto one another to make a folder. A folder opens when you hold something over it. Drag a tab onto the bar to keep the page. Right-click to rename, edit, open a whole folder or remove, with Undo.
@@ -36,6 +35,20 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: choose when the vault locks in the menu (three dots, Lock the vault), up to never. Never also keeps it open after a restart.
 - Desktop app, Browser: move the window by any empty part of the tab list, not only by the top bar.
 - Desktop app, Browser: Bookmarks has its own place in the vault, and bookmarks are kept the same in every browser you use Promptly Passwords in.
+- Recipes: a recipe page made for cooking. Long paragraphs are split into short numbered steps, each step shows the ingredients it uses, times in a step are timers you can tap, and ingredients keep the sections the recipe had.
+- Recipes: temperatures and amounts are shown for where you live: °C or °F first (with fan and gas mark where people use them), grams and ml or cups and ounces, and your own size of cup and tablespoon. The recipe keeps its original words, and "As written" shows them.
+- Recipes: your recipes are foods in Macros. Search for one or pick the new Recipes list, then log half a serving, one or several. It always reads the recipe as it is now, while days you've already logged keep their numbers. A recipe with no nutrition offers to have it estimated.
+- Recipes: saving a recipe that's already there tells you and opens the one you have. A page with several recipes asks which one you want. Pages that don't label their recipe for other apps can often be read too.
+- Chat can save a recipe to Recipes from a link, from text you paste, or from one it wrote for you, and sets the app up if you haven't used it yet.
+
+### Changed
+- Meal Planner is now Recipes. It opens on your recipes, with This week, Groceries and Kitchen beside them. Everything you had is still there, and old links, shares, reminders and home screen icons keep working. A file you'd named yourself keeps its name.
+- Recipes: a metric grocery list gives flour, sugar, rice and other dry goods in grams, however the recipe measured them, so "2 cups" and "100 g" of rice become one line.
+- Recipes: cook mode shows the section you're in, what the step needs and what comes next, in larger type, and works from the keyboard.
+- Android: the P Meal Plan icon is now P Recipes, with a new picture (from the next version of the Android app).
+
+### Fixed
+- "Recipes" in the Ctrl+K search opened Macros.
 
 ## [0.62.0] - 2026-12-23
 

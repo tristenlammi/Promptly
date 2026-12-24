@@ -1,9 +1,11 @@
-"""The Meal Planner's actions — the AI's (and chat's) hands. Deterministic
+"""Recipes' actions — the AI's (and chat's) hands. Deterministic
 for (data, args, ctx.now): ids come from titles, dates and counters."""
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -69,7 +71,7 @@ def find_recipe(data: dict, ref: str | None) -> dict | None:
 def need_recipe(data: dict, ref: str) -> dict:
     r = find_recipe(data, ref)
     if r is None:
-        raise ActionError(f"No recipe {ref!r} in the recipe box (use its id from the data).")
+        raise ActionError(f"No recipe {ref!r} in Recipes (use its id from the data).")
     return r
 
 
@@ -80,6 +82,57 @@ def new_recipe_id(data: dict, title: str, taken: set[str] | None = None) -> str:
     while rid in ids:
         rid, n = f"{base}-{n}", n + 1
     return rid
+
+
+_TRACKING = re.compile(r"^(?:utm_.*|fbclid|gclid|igshid|mc_[ce]id|ref|ref_src|cmpid|smid)$", re.I)
+
+
+def same_page_key(url: str | None) -> str:
+    """One page, however its address is written (http or https, www or the
+    phone site, a tracking tail, a #jump to the recipe)."""
+    try:
+        u = urlsplit((url or "").strip())
+    except ValueError:
+        return ""
+    if not u.hostname:
+        return ""
+    path = re.sub(r"/(?:amp|print)$", "", u.path.rstrip("/"), flags=re.I)
+    query = sorted((k, v) for k, v in parse_qsl(u.query) if not _TRACKING.match(k))
+    return parse.site_of(url or "") + path + (f"?{urlencode(query)}" if query else "")
+
+
+def same_title_key(title: str | None) -> str:
+    words = re.sub(r"[^\w\s]", " ", (title or "").lower().replace("&", " and ").replace("'", "").replace("’", "")).split()
+    return " ".join(w for w in words if w not in ("recipe", "the", "a", "best", "easy"))
+
+
+def find_duplicate(data: dict, draft: dict, *, one_per_page: bool = True) -> tuple[dict, str] | None:
+    """(the saved recipe, why) when ``draft`` is already here: from the same
+    page ("page"), or with the same name ("title"). ``one_per_page`` False:
+    the page holds several recipes, so its address alone proves nothing."""
+    page, title = same_page_key(draft.get("source_url")), same_title_key(draft.get("title"))
+    for r in data["recipes"]:
+        if one_per_page and page and same_page_key(r.get("source_url")) == page:
+            return r, "page"
+    for r in data["recipes"]:
+        if title and same_title_key(r.get("title")) == title:
+            return r, "title"
+    return None
+
+
+def put_recipe(data: dict, draft: dict, today: date) -> dict:
+    """Add a draft (from the importer or the save endpoint) to the recipes."""
+    if len(data["recipes"]) >= 1500:
+        raise ActionError("Recipes is full (1,500 recipes). Delete some first.")
+    rec = {
+        "prep_ahead": "", **draft, "id": new_recipe_id(data, draft["title"]), "rating": draft.get("rating") or 0,
+        "favorite": bool(draft.get("favorite")), "times_cooked": 0, "last_cooked": None, "added": today.isoformat(),
+    }
+    rec["ingredients"] = [{**ing, "id": f"i{n}"} for n, ing in enumerate(rec["ingredients"][:150], 1)]
+    rec["source_url"] = safe_link(rec.get("source_url"))[:1000]
+    rec["image_url"] = safe_link(rec.get("image_url"))[:2000]
+    data["recipes"].append(rec)
+    return rec
 
 
 def ingredient_texts(recipe: dict) -> list[str]:
@@ -211,7 +264,7 @@ class RecipeIn(BaseModel):
     favorite: bool = False
 
 
-def recipe_dict(p: RecipeIn, rid: str, today: date) -> dict:
+def recipe_dict(p: RecipeIn, rid: str, today: date | None) -> dict:
     total = p.total_min
     if total is None and (p.prep_min or p.cook_min):
         total = (p.prep_min or 0) + (p.cook_min or 0)
@@ -235,7 +288,7 @@ def recipe_dict(p: RecipeIn, rid: str, today: date) -> dict:
         "times_cooked": 0,
         "last_cooked": None,
         "nutrition": p.nutrition.model_dump() if p.nutrition else None,
-        "added": today.isoformat(),
+        "added": today.isoformat() if today else None,
     }
 
 
@@ -245,7 +298,7 @@ class AddRecipes(BaseModel):
 
 def add_recipes(ctx: ItemContext, data: dict, p: AddRecipes) -> ActionOutcome:
     if len(data["recipes"]) + len(p.recipes) > 1500:
-        raise ActionError("The recipe box is full (1,500 recipes). Delete some first.")
+        raise ActionError("Recipes is full (1,500 recipes). Delete some first.")
     made, warnings = [], {}
     taken: set[str] = set()
     for r in p.recipes:
@@ -262,7 +315,7 @@ def add_recipes(ctx: ItemContext, data: dict, p: AddRecipes) -> ActionOutcome:
     names = ", ".join(f"“{m['title']}”" for m in made[:3]) + (f" and {len(made) - 3} more" if len(made) > 3 else "")
     line, allergens = allergen_warnings(data, [r for r in data["recipes"] if r["id"] in taken], ctx.today)
     return ActionOutcome(
-        summary=f"Added {names} to the recipe box" + (f". {line}" if line else ""),
+        summary=f"Added {names} to Recipes" + (f". {line}" if line else ""),
         result={"added": made, "conflicts_with_preferences": warnings, "allergen_conflicts": allergens},
     )
 
@@ -341,7 +394,7 @@ def delete_recipes(ctx: ItemContext, data: dict, p: DeleteRecipes) -> ActionOutc
                 e["title"] = e.get("title") or r["title"]
         gone.append(r["title"])
     if not gone:
-        raise ActionError("None of those recipes are in the recipe box.")
+        raise ActionError("None of those recipes are in Recipes.")
     return ActionOutcome(summary=f"Deleted {', '.join(f'“{g}”' for g in gone[:3])}" + (f" and {len(gone) - 3} more" if len(gone) > 3 else ""),
                          result={"deleted": gone})
 
@@ -376,7 +429,7 @@ def add_starter_recipes(ctx: ItemContext, data: dict, p: AddStarters) -> ActionO
     have = {r["title"].lower() for r in data["recipes"]}
     todo = [RecipeIn(**s) for s in STARTERS if s["title"].lower() not in have]
     if not todo:
-        raise ActionError("The starter recipes are already in the recipe box.")
+        raise ActionError("The starter recipes are already in Recipes.")
     # Starters that contain one of the person's allergens are left out.
     allergies = data["preferences"].get("allergies", [])
     safe, skipped = [], []
@@ -975,29 +1028,38 @@ class ImportRecipeUrl(BaseModel):
     url: str = Field(min_length=8, max_length=2000, description="A recipe page (most recipe sites publish schema.org data)")
     servings: float | None = Field(None, gt=0, le=100, description="Override the servings")
     tags: list[str] = Field(default_factory=list, max_length=10)
+    pick: int | None = Field(None, ge=0, le=50, description="Which recipe, when the page has several (its number from `choose`)")
 
 
 async def import_recipe_url(ctx: ItemContext, data: dict, p: ImportRecipeUrl) -> ActionOutcome:
-    from app.items.kinds.mealplan.web import ImportFailed, fetch_recipe
+    from app.items.kinds.mealplan.web import ImportFailed, fetch_recipes
 
-    existing = next((r for r in data["recipes"] if r.get("source_url") == p.url), None)
-    if existing:
-        return ActionOutcome(summary=f"“{existing['title']}” is already in the recipe box", result={"id": existing["id"], "already_saved": True})
+    def saved_already(dup: tuple[dict, str] | None) -> ActionOutcome | None:
+        if dup is None:
+            return None
+        return ActionOutcome(summary=f"“{dup[0]['title']}” is already in Recipes", result={"id": dup[0]["id"], "already_saved": True, "same": dup[1]})
+
+    if p.pick is None and (done := saved_already(find_duplicate(data, {"source_url": p.url}))):
+        return done
     try:
-        draft = await fetch_recipe(p.url)
+        drafts = await fetch_recipes(p.url)
     except ImportFailed as e:
         raise ActionError(str(e)) from e
+    if len(drafts) > 1 and p.pick is None:
+        return ActionOutcome(summary="", result={
+            "saved": False, "choose": [{"pick": n, "title": d["title"], "ingredients": len(d["ingredients"])} for n, d in enumerate(drafts)],
+            "message": "This page has several recipes. Ask the person which they want, then call again with pick.",
+        })
+    if p.pick is not None and p.pick >= len(drafts):
+        raise ActionError(f"That page has {len(drafts)} recipe{'' if len(drafts) == 1 else 's'}; pick is out of range.")
+    draft = drafts[p.pick or 0]
+    if done := saved_already(find_duplicate(data, draft, one_per_page=len(drafts) == 1)):
+        return done
     if p.servings:
         draft["servings"] = p.servings
     draft["tags"] = list(dict.fromkeys([*draft.get("tags", []), *[t.lower() for t in p.tags]]))[:20]
-    rid = new_recipe_id(data, draft["title"])
-    rec = {**draft, "id": rid, "rating": 0, "favorite": False, "times_cooked": 0, "last_cooked": None,
-           "prep_ahead": "", "added": ctx.today.isoformat()}
-    for n, ing in enumerate(rec["ingredients"], 1):
-        ing["id"] = f"i{n}"
-    rec["source_url"] = safe_link(rec.get("source_url") or p.url)[:1000]
-    rec["image_url"] = safe_link(rec.get("image_url"))[:2000]
-    data["recipes"].append(rec)
+    rec = put_recipe(data, draft, ctx.today)
+    rid = rec["id"]
     line, allergens = allergen_warnings(data, [rec], ctx.today)
     return ActionOutcome(
         summary=f"Imported “{rec['title']}” ({len(rec['ingredients'])} ingredients, {len(rec['steps'])} steps)"

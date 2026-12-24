@@ -177,13 +177,17 @@ def build(data: dict, start: str, end: str, *, include_optional: bool = False) -
     items: list[dict] = []
     for key in order:
         acc = accs[key]
+        # Metric shops sell flour, sugar and rice by weight, not by the ml.
+        by_weight = foods.dry_density(key) if system == "metric" and not acc.spoons_only else None
+        if by_weight and "volume" in acc.base:
+            acc.base["mass"] = acc.base.get("mass", 0.0) + acc.base.pop("volume") * by_weight
         p = pantry.get(key)
         if p is not None:
             if p.get("staple", True) or p.get("qty") is None:
                 covered.append(foods.display_name(key))
                 continue
             pdk = _dim_key(p.get("unit") or "")
-            dens = foods.liquid_density(key)
+            dens = by_weight or foods.liquid_density(key)
             if pdk == "mass" and "volume" in acc.base and "mass" not in acc.base and dens:
                 # 500 g of milk in the pantry against 2 cups planned.
                 acc.base["volume"] -= units.to_base(p["qty"], p.get("unit") or "") / dens

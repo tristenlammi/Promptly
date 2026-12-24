@@ -286,6 +286,7 @@ _DONE = {
     "fetch_url": "Here's the page.",
     "remember": "Saved.",
     "use_item": "Done.",
+    "save_recipe": "Saved to Recipes.",
     # Held on a chat turn that read outside content (chat/holds.py).
     "post_to_room": "Sent.",
     "create_note": "Saved.",

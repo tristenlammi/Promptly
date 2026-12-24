@@ -1,6 +1,7 @@
 import {
   BookOpen,
   CalendarDays,
+  ChefHat,
   CircleCheckBig,
   Contact,
   Dices,
@@ -25,6 +26,7 @@ const ICONS: Record<string, LucideIcon> = {
   "heart-pulse": HeartPulse,
   salad: Salad,
   "calendar-days": CalendarDays,
+  "chef-hat": ChefHat,
   "circle-check-big": CircleCheckBig,
   wallet: Wallet,
   contact: Contact,

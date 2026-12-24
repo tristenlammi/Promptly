@@ -24,6 +24,7 @@ from app.chat.tools.files import ListMyFilesTool, ProposeFileChangesTool, ReadFi
 from app.chat.tools.generate_image import GenerateImageTool
 from app.chat.tools.generate_pdf import GeneratePdfTool
 from app.chat.tools.items import ListMyItemsTool, ReadItemTool, UseItemTool
+from app.chat.tools.recipes import SaveRecipeTool
 from app.chat.tools.memory import ForgetTool, RecallTool, RememberTool
 from app.chat.tools.past_chats import SearchPastChatsTool
 from app.chat.tools.photos import InspectPhotosTool, ProposePhotoActionTool, RefinePhotoResultsTool, SearchPhotosTool
@@ -103,6 +104,7 @@ REGISTRY: list[Tool] = [
     ListMyItemsTool(),
     ReadItemTool(),
     UseItemTool(),
+    SaveRecipeTool(),
     # Mail (category "mail"): search and read, and a draft for the person to send.
     # mail_reply is the phone's: it waits for a spoken yes, and Chat never gets it.
     MailSearchTool(),

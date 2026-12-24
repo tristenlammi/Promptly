@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { BookOpen, ClipboardPaste, Heart, Link2, Plus, Search, Sparkles, Star, UtensilsCrossed } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import type { ItemViewProps } from "@/items/types";
 import { Chip, EmptyState, Fab, ItemButton, Page, ScrollRow, Select, Sheet, TextInput, todayISO } from "@/items/ui";
@@ -8,21 +9,46 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { CookMode } from "./CookMode";
-import { allergenSummary, fmtMinutes, matchesQuery, recipeNav, recipeTime } from "./helpers";
+import { allergenSummary, estimateAsk, fmtMinutes, matchesQuery, recipeNav, recipeTime, type CookStart } from "./helpers";
 import { RecipeThumb } from "./parts";
 import { AddToPlanSheet } from "./PlanSheets";
 import { RecipeDetail } from "./RecipeDetail";
 import { ImportSheet, RecipeEditor } from "./RecipeEditor";
 import type { MealPlanData, Recipe } from "./types";
-import type { UnitSystem } from "./units";
+import { areaIn, useArea, type Measures } from "./useArea";
 import { useWidth } from "./useWidth";
 
 type Sort = "recent" | "az" | "cooked" | "rating" | "quick";
 const TIMES = [20, 30, 45, 60];
 
-export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>) {
+export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanData>) {
   const data = item.data;
-  const [selected, setSelected] = useState<string | null>(() => recipeNav.take());
+  const area = useArea(data, doc.is_owner);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const linked = params.get("recipe");
+  const [selected, setSelected] = useState<string | null>(() => recipeNav.take() ?? linked);
+  // ?recipe=<id> (search, a shared card, Macros) opens that recipe once.
+  useEffect(() => {
+    if (!linked) return;
+    setSelected(linked);
+    setParams(
+      (p) => {
+        p.delete("recipe");
+        return p;
+      },
+      { replace: true, state: location.state },
+    );
+  }, [linked, setParams, location.state]);
+  // Macros' "Estimate nutrition" lands here: ask for it, once.
+  const wantsNutrition = (location.state as { estimateNutrition?: boolean } | null)?.estimateNutrition;
+  useEffect(() => {
+    if (!wantsNutrition || linked) return;
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    const r = data.recipes.find((x) => x.id === selected);
+    if (r && item.canEdit) ask(estimateAsk(r), { send: false });
+  }, [wantsNutrition, linked, navigate, location.pathname, location.search, data.recipes, selected, item.canEdit, ask]);
   const [q, setQ] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [maxTime, setMaxTime] = useState<number | null>(null);
@@ -31,7 +57,7 @@ export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
   const [importing, setImporting] = useState<"link" | "text" | null>(null);
   const [adding, setAdding] = useState(false);
-  const [cook, setCook] = useState<{ recipe: Recipe; factor: number; system: UnitSystem } | null>(null);
+  const [cook, setCook] = useState<{ recipe: Recipe; factor: number; measures: Measures; start?: CookStart } | null>(null);
   const [planning, setPlanning] = useState<{ recipe: Recipe; servings: number } | null>(null);
 
   const tags = useMemo(() => {
@@ -101,7 +127,7 @@ export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
       <ItemButton block icon={<Plus className="h-4 w-4" />} onClick={() => { setAdding(false); setEditing("new"); }}>
         Write one
       </ItemButton>
-      <ItemButton block icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => { setAdding(false); ask("Find me a quick, reliable weeknight recipe that fits my preferences and save it to my recipe box."); }}>
+      <ItemButton block icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => { setAdding(false); ask("Find me a quick, reliable weeknight recipe that fits my preferences and save it to my recipes."); }}>
         Find one with AI
       </ItemButton>
       {data.recipes.length < 6 && (
@@ -172,6 +198,11 @@ export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
           setImporting(null);
           ask(p);
         }}
+        onOpen={(id) => {
+          setImporting(null);
+          setSelected(id);
+        }}
+        fileId={doc.file_id}
         allergies={data.preferences.allergies}
       />
       <Sheet open={adding} onClose={() => setAdding(false)} title="Add a recipe" size="sm">
@@ -182,8 +213,8 @@ export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
         <CookMode
           recipe={cook.recipe}
           factor={cook.factor}
-          system={cook.system}
-          units={data.preferences.units}
+          area={areaIn(area, cook.measures)}
+          start={cook.start}
           keepAwake={data.preferences.keep_awake}
           onClose={() => setCook(null)}
           onFinish={
@@ -215,10 +246,11 @@ export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
       key={current.id}
       item={item}
       recipe={current}
+      area={area}
       isPhone={isPhone}
       onBack={split ? undefined : () => setSelected(null)}
       onEdit={() => setEditing(current)}
-      onCook={(servings, system) => setCook({ recipe: current, factor: servings / current.servings, system })}
+      onCook={(servings, measures, start) => setCook({ recipe: current, factor: servings / current.servings, measures, start })}
       onPlan={(servings) => setPlanning({ recipe: current, servings })}
       ask={ask}
     />
@@ -229,8 +261,8 @@ export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
       <Page>
         <EmptyState
           icon={UtensilsCrossed}
-          title="Your recipe box is empty"
-          text="Import recipes from most recipe sites, paste them from a note, write your own — or let the assistant find some that fit your diet and time."
+          title="No recipes yet"
+          text="Save recipes from a link, paste them from a note, or write your own. The assistant can also find some that fit your diet and time."
           action={
             item.canEdit ? (
               <div className="flex w-full max-w-xs flex-col gap-2">{addMenu}</div>
@@ -300,7 +332,7 @@ export function RecipesView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
   );
 }
 
-/** Desktop: virtualised in its own scroller (a recipe box can hold 1,500).
+/** Desktop: virtualised in its own scroller (there can be 1,500 recipes).
  *  Phone: the page scrolls; rows come in pages of 60. */
 function RecipeList({ recipes, selected, onSelect, fill }: { recipes: Recipe[]; selected: string | null; onSelect: (id: string) => void; fill?: boolean }) {
   const parent = useRef<HTMLDivElement>(null);

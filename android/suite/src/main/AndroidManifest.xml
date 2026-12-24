@@ -318,7 +318,7 @@
         </activity>
         <activity
             android:name=".MealplanLauncher"
-            android:label="P Meal Plan"
+            android:label="P Recipes"
             android:enabled="false"
             android:icon="@mipmap/ic_mealplan"
             android:roundIcon="@mipmap/ic_mealplan"

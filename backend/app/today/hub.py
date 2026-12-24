@@ -44,7 +44,7 @@ DISCOVER = (
     ("meals", "Meals & Macros", "Calories, macros and water at a glance"),
     ("workout", "Workout", "Today's session"),
     ("budget", "Budget", "What's left this month, bills coming up"),
-    ("mealplan", "Meal Planner", "What's for dinner"),
+    ("mealplan", "Recipes", "What's for dinner"),
     ("contacts", "Contacts", "Birthdays and who to catch up with"),
     ("journal", "Journal", "Today's entry and your streak"),
     ("trip", "Trip Planner", "Countdown and what's next on your trip"),

@@ -23,13 +23,15 @@ import { allergenHits, allergenSummary, confirmAllergens, fmtDayNum, fmtMinutes,
 import { Callout, RecipeThumb } from "./parts";
 import { AssignSheet, MealSheet, addEntry } from "./PlanSheets";
 import { SLOT_LABEL, SLOTS, type MealPlanData, type PlanEntry, type Recipe, type Slot } from "./types";
+import { useArea } from "./useArea";
 import { useWidth } from "./useWidth";
 
 const longDay = new Intl.DateTimeFormat(undefined, { weekday: "long" });
 const fmtLongWeekday = (day: string) => longDay.format(new Date(day + "T12:00"));
 
-export function PlanView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlanData>) {
+export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPlanData>) {
   const data = item.data;
+  const area = useArea(data, doc.is_owner);
   const prefs = data.preferences;
   const today = todayISO();
   const [start, setStart] = useState(() => startOfWeek(today, prefs.week_start));
@@ -274,7 +276,7 @@ export function PlanView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlanDat
         <CookMode
           recipe={recipes.get(cook.recipe_id ?? "")!}
           factor={((cook.servings ?? prefs.household_size) + data.plan.filter((x) => x.leftovers_of === cook.id).reduce((n, x) => n + (x.servings ?? prefs.household_size), 0)) / recipes.get(cook.recipe_id ?? "")!.servings}
-          units={prefs.units}
+          area={area}
           keepAwake={prefs.keep_awake}
           onClose={() => setCook(null)}
           onFinish={

@@ -1,6 +1,8 @@
 """Recipe import over the web, and the kind's own endpoints
 (``/api/items/k/mealplan/…``):
 
+  ``POST /save``    a page, pasted text or a ready recipe → saved (``save.py``
+                    holds the contract)
   ``POST /import``  ``{url}`` or ``{text}`` → ``{recipe}`` (a draft, not saved)
   ``POST /parse``   ``{lines}`` → ``{ingredients}`` (the editor's save path)
 
@@ -9,6 +11,7 @@ Pages are fetched server-side through :func:`app.net.safe_fetch.safe_fetch`
 time capped)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -58,19 +61,26 @@ async def fetch_page(url: str) -> str:
         return res.content.decode("utf-8", "replace")
 
 
-async def fetch_recipe(url: str) -> dict:
-    """The recipe on ``url`` as a draft (raises :class:`ImportFailed`)."""
+async def fetch_recipes(url: str) -> list[dict]:
+    """The recipes on ``url`` as drafts, at least one (raises
+    :class:`ImportFailed`)."""
     page = await fetch_page(url)
-    draft = parse.recipe_from_html(page, url.strip())
-    if draft is None:
-        title = parse.page_title(page)
+    # Off the event loop: a page can be megabytes.
+    drafts = await asyncio.to_thread(parse.recipes_from_html, page, url.strip())
+    if not drafts:
+        title = await asyncio.to_thread(parse.page_title, page)
         raise ImportFailed(
-            f"No recipe data found on {('“' + title + '”') if title else 'that page'}. "
+            f"No recipe found on {('“' + title + '”') if title else 'that page'}. "
             "Paste the recipe text instead, or ask the assistant to read the page."
         )
-    if not draft.get("source_url"):
-        draft["source_url"] = url.strip()[:1000]
-    return draft
+    for draft in drafts:
+        if not draft.get("source_url"):
+            draft["source_url"] = url.strip()[:1000]
+    return drafts
+
+
+async def fetch_recipe(url: str) -> dict:
+    return (await fetch_recipes(url))[0]
 
 
 router = APIRouter()

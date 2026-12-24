@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Check,
+  ChefHat,
   Globe,
   History,
   Loader2,
@@ -38,7 +39,7 @@ import {
 import { toast } from "@/store/toastStore";
 
 import { lookupBarcode, searchOnline, useFoodPool } from "./api";
-import { EstBadge, NumberInput } from "./components";
+import { EstBadge, NumberInput, RecipeBadge, RecipeUnknown } from "./components";
 import { FoodEditor } from "./FoodEditor";
 import {
   HOUSEHOLD_LABEL,
@@ -51,6 +52,7 @@ import {
   fmtEnergy,
   foodLabel,
   kcalFromMacros,
+  isRecipeRef,
   makeEntry,
   meals,
   portionOf,
@@ -69,7 +71,7 @@ import { Scanner } from "./Scanner";
 import type { Entry, Food, FoundFood, MealsData, Portion, SavedMeal, Unit } from "./types";
 
 type Tab = "search" | "scan" | "quick" | "describe";
-type Browse = "recent" | "favourites" | "mine" | "meals";
+type Browse = "recent" | "favourites" | "mine" | "recipes" | "meals";
 export type Picked = { food: Food; origin: "library" | "builtin" | "online" | "barcode"; found?: FoundFood; initial?: { amount: number; unit: Unit; serving_id: string | null } };
 
 export function AddFood({
@@ -91,7 +93,7 @@ export function AddFood({
 }) {
   const data = meals(item.data);
   const s = data.settings;
-  const { pool, resolve, favs, loading } = useFoodPool(data);
+  const { pool, resolve, favs, recipes, loading } = useFoodPool(data);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [slot, setSlot] = useState(initialSlot);
   const [q, setQ] = useState("");
@@ -257,7 +259,7 @@ export function AddFood({
                   if (!d.foods.some((f) => f.id === food.id)) d.foods.push(food);
                 });
               }
-              logPortion(p, picked.origin === "barcode" ? "barcode" : picked.origin === "online" ? "online" : "food");
+              logPortion(p, picked.origin === "barcode" ? "barcode" : picked.origin === "online" ? "online" : food.recipe ? "mealplan" : "food");
               setPicked(null);
               setQ("");
             }}
@@ -338,6 +340,11 @@ export function AddFood({
                             done={flash.has(f.id)}
                             onPick={() => pickFood(f)}
                             onQuick={() => {
+                              if (f.recipe) {
+                                if (!f.recipe.known) return pickFood(f);
+                                logPortion(portionOf(f, 1, "serving", null), "mealplan");
+                                return flashRow(f.id);
+                              }
                               logPortion(portionOf(f, servingOf(f, null) ? 1 : 100, servingOf(f, null) ? "serving" : (f.liquid ? "ml" : "g"), null), "food");
                               flashRow(f.id);
                             }}
@@ -346,7 +353,7 @@ export function AddFood({
                         ))}
                       </List>
                     ) : (
-                      !loading && <p className="px-1 text-sm text-[var(--text-muted)]">Nothing in your foods or the built-in list.</p>
+                      !loading && <p className="px-1 text-sm text-[var(--text-muted)]">Nothing in your foods, your recipes or the built-in list.</p>
                     )}
                     {online?.q === q.trim() ? (
                       online.foods.length ? (
@@ -397,9 +404,10 @@ export function AddFood({
                     data={data}
                     recent={recent}
                     resolve={resolve}
+                    recipes={recipes}
                     onPick={pickFood}
                     onRelog={(p, key) => {
-                      logPortion({ ...p }, "food");
+                      logPortion({ ...p }, isRecipeRef(p.food_ref) ? "mealplan" : "food");
                       if (key) flashRow(key);
                     }}
                     flash={flash}
@@ -475,6 +483,7 @@ function FoodRow({ food, fav, done, onPick, onQuick, settings }: { food: Food; f
           <span className="flex items-center gap-1.5">
             {fav && <Star className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--item-accent)]" aria-label="Favourite" />}
             <span className="truncate">{foodLabel(food)}</span>
+            {food.recipe && <RecipeBadge />}
           </span>
         }
         subtitle={defaultPortionText(food, settings)}
@@ -490,6 +499,7 @@ function BrowseLists({
   data,
   recent,
   resolve,
+  recipes,
   onPick,
   onRelog,
   onMeal,
@@ -501,6 +511,7 @@ function BrowseLists({
   data: MealsData;
   recent: ReturnType<typeof recents>;
   resolve: (ref: string | null) => Food | null;
+  recipes: Food[];
   onPick: (f: Food, initial?: Picked["initial"]) => void;
   onRelog: (p: Portion, key?: string) => void;
   onMeal: (m: SavedMeal) => void;
@@ -520,6 +531,9 @@ function BrowseLists({
         </Chip>
         <Chip active={browse === "mine"} onClick={() => setBrowse("mine")}>
           My foods
+        </Chip>
+        <Chip active={browse === "recipes"} onClick={() => setBrowse("recipes")} icon={<ChefHat className="h-3.5 w-3.5" />}>
+          Recipes
         </Chip>
         <Chip active={browse === "meals"} onClick={() => setBrowse("meals")} icon={<UtensilsCrossed className="h-3.5 w-3.5" />}>
           Saved meals
@@ -541,11 +555,12 @@ function BrowseLists({
                     <span className="flex items-center gap-1.5">
                       <span className="truncate">{foodLabel(r.portion)}</span>
                       {r.portion.estimate && <EstBadge />}
+                      {isRecipeRef(r.portion.food_ref) && <RecipeBadge />}
                     </span>
                   }
                   subtitle={`${portionText(r.portion)} · ${fmtEnergy(r.portion.n.kcal, s, true)}${r.times > 1 ? ` · ${r.times}×` : ""}`}
                 />
-                <QuickPlus label={`Log ${r.portion.name} again`} done={flash.has(r.key)} onClick={() => onRelog(r.portion, r.key)} />
+                <QuickPlus label={`Log ${r.portion.name} again`} done={flash.has(r.key)} onClick={() => onRelog(r.food?.recipe?.known ? portionOf(r.food, r.portion.amount, "serving", null) : r.portion, r.key)} />
               </div>
             ))}
           </List>
@@ -578,6 +593,16 @@ function BrowseLists({
           </ItemButton>
         </>
       )}
+      {browse === "recipes" &&
+        (recipes.length ? (
+          <List className="max-h-[50dvh] overflow-y-auto">
+            {[...recipes].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300).map((f) => (
+              <ListRow key={f.id} onClick={() => onPick(f)} leading={<ChefHat className="h-4 w-4 text-[var(--text-muted)]" />} title={f.name} subtitle={defaultPortionText(f, s)} />
+            ))}
+          </List>
+        ) : (
+          <EmptyState icon={ChefHat} title="No recipes yet" text="Every recipe in your Recipes app shows here, ready to log by the serving." />
+        ))}
       {browse === "meals" &&
         (data.meals.length ? (
           <List>
@@ -599,6 +624,7 @@ function BrowseLists({
 }
 
 function unitOptions(food: Food) {
+  if (food.recipe) return [{ value: "serving", label: "servings" }];
   const opts: { value: string; label: string }[] = food.servings.map((x) => ({ value: `s:${x.id}`, label: `${x.label} (${fmtNum(x.grams)} ${food.liquid ? "ml" : "g"})` }));
   opts.push({ value: food.liquid ? "ml" : "g", label: food.liquid ? "ml" : "grams" });
   opts.push({ value: food.liquid ? "g" : "ml", label: food.liquid ? "grams" : "ml" });
@@ -638,8 +664,9 @@ export function PortionPicker({
   initial = initial ?? picked.initial;
   const s = meals(item.data).settings;
   const first = servingOf(food, initial?.serving_id ?? null);
-  const [amount, setAmount] = useState<number>(initial?.amount ?? (first ? 1 : 100));
+  const [amount, setAmount] = useState<number>(initial?.amount ?? (first || food.recipe ? 1 : 100));
   const [unitKey, setUnitKey] = useState<string>(() => {
+    if (food.recipe) return "serving";
     if (initial) return initial.unit === "serving" && initial.serving_id ? `s:${initial.serving_id}` : initial.unit === "serving" && first ? `s:${first.id}` : initial.unit;
     return first ? `s:${first.id}` : food.liquid ? "ml" : "g";
   });
@@ -647,7 +674,7 @@ export function PortionPicker({
   const servingId = unitKey.startsWith("s:") ? unitKey.slice(2) : null;
   const p = useMemo(() => portionOf(food, amount || 0, unit, servingId), [food, amount, unit, servingId]);
   const isFav = meals(item.data).favourites.includes(food.id);
-  const known = food.id.startsWith("b:") || meals(item.data).foods.some((f) => f.id === food.id);
+  const known = !!food.recipe?.href || food.id.startsWith("b:") || meals(item.data).foods.some((f) => f.id === food.id);
   const share = remaining > 0 ? Math.min(1, p.n.kcal / remaining) : 1;
 
   return (
@@ -657,7 +684,7 @@ export function PortionPicker({
         <div className="min-w-0 flex-1 pt-1">
           <p className="text-base font-semibold leading-snug text-[var(--text)]">{food.name}</p>
           <p className="text-xs text-[var(--text-muted)]">
-            {[food.brand, picked.origin === "builtin" ? "Built-in · USDA reference" : picked.origin === "online" || picked.origin === "barcode" ? "Open Food Facts" : "My foods"]
+            {food.recipe ? (food.recipe.from ? `Recipe · from ${food.recipe.from}` : "Recipe · from Recipes") : [food.brand, picked.origin === "builtin" ? "Built-in · USDA reference" : picked.origin === "online" || picked.origin === "barcode" ? "Open Food Facts" : "My foods"]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -677,9 +704,13 @@ export function PortionPicker({
             }}
           />
         )}
-        {onEdit && !food.id.startsWith("b:") && known && <IconButton label="Edit food" icon={Pencil} onClick={onEdit} />}
+        {onEdit && !food.recipe && !food.id.startsWith("b:") && known && <IconButton label="Edit food" icon={Pencil} onClick={onEdit} />}
       </div>
 
+      {food.recipe && !food.recipe.known ? (
+        <RecipeUnknown food={food} />
+      ) : (
+      <>
       <div className="grid grid-cols-[1fr_1.4fr] gap-2">
         <Field label="Amount">
           <NumberInput ariaLabel="Amount" value={amount} onChange={(v) => setAmount(Math.max(0, v ?? 0))} />
@@ -755,6 +786,8 @@ export function PortionPicker({
           {submitLabel}
         </ItemButton>
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -51,11 +51,13 @@ import {
   ensureDay,
   fmtEnergy,
   guessSlot,
+  isRecipeRef,
   kcalFromMacros,
   meals,
   microsCoverage,
   onAddFoodRequest,
   portionText,
+  recipeAsLogged,
   scaleTotals,
   targetsFor,
   toKcal,
@@ -506,7 +508,9 @@ function DayFooter({ item, day }: { item: ItemHandle<MealsData>; day: string }) 
 
 function EntrySheet({ entry, onClose, item, day }: { entry: Entry | null; onClose: () => void; item: ItemHandle<MealsData>; day: string }) {
   const { resolve } = useFoodPool(meals(item.data));
-  const food = entry ? resolve(entry.food_ref) : null;
+  // A recipe keeps the numbers it was logged with, whatever it says now.
+  const asRecipe = !!entry && isRecipeRef(entry.food_ref);
+  const food = !entry ? null : asRecipe ? recipeAsLogged({ ...entry, n: scaleTotals(entry.n, 1 / (entry.amount || 1)) }) : resolve(entry.food_ref);
   const [slot, setSlot] = useState(entry?.slot ?? "");
   useEffect(() => setSlot(entry?.slot ?? ""), [entry]);
   if (!entry) return null;
@@ -564,14 +568,14 @@ function EntrySheet({ entry, onClose, item, day }: { entry: Entry | null; onClos
           remaining={remaining}
           initial={{ amount: entry.amount, unit: entry.unit === "kcal" ? "serving" : entry.unit, serving_id: entry.serving_id }}
           submitLabel="Save"
-          onAdd={(p) => replace(p, { estimate: false })}
+          onAdd={(p) => replace(asRecipe ? { ...p, n: p.amount === entry.amount ? entry.n : scaleTotals(entry.n, p.amount / (entry.amount || 1)) } : p, { estimate: asRecipe && entry.estimate })}
         />
       ) : (
         <FreeEntryEditor entry={entry} item={item} slot={slot} onSlot={setSlot} onSave={(patch) => replace(null, patch)} />
       )}
       {entry.source !== "food" && (
         <p className="mt-3 text-xs text-[var(--text-muted)]">
-          {entry.source === "ai" ? "Logged by the assistant" : entry.source === "copy" ? "Copied from another day" : entry.source === "meal" ? "From a saved meal" : entry.source === "mealplan" ? "From your meal plan" : entry.source === "quick" ? "Quick add" : "From Open Food Facts"}
+          {entry.source === "ai" ? "Logged by the assistant" : entry.source === "copy" ? "Copied from another day" : entry.source === "meal" ? "From a saved meal" : entry.source === "mealplan" ? "From Recipes" : entry.source === "quick" ? "Quick add" : "From Open Food Facts"}
           {entry.estimate ? " — nutrition is an estimate." : "."}
         </p>
       )}

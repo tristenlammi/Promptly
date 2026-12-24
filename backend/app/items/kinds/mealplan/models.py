@@ -1,4 +1,4 @@
-"""The Meal Planner file: preferences, a recipe box, the plan, the grocery
+"""The Recipes file: preferences, the recipes, the plan, the grocery
 list and the pantry. Every field has a default so old files keep loading;
 every list is bounded so a file stays well under the size limit."""
 from __future__ import annotations
@@ -100,6 +100,9 @@ class Ingredient(BaseModel):
     optional: bool = False
     group: str = Field("", max_length=80)
     aisle: str = Field("", max_length=30)
+    # The line as the recipe had it. Shown amounts are worked out from the
+    # fields above; this is never changed by a conversion.
+    text: str = Field("", max_length=400)
 
     @field_validator("unit", mode="before")
     @classmethod

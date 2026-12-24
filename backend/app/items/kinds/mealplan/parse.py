@@ -1,11 +1,17 @@
-"""Parsing recipes: ingredient lines, schema.org ``Recipe`` JSON-LD, ISO-8601
-durations, and recipes pasted as plain text."""
+"""Parsing recipes: ingredient lines, schema.org ``Recipe`` data (JSON-LD or
+microdata), pages that only have headings and lists, ISO-8601 durations, and
+recipes pasted as plain text.
+
+Pages are untrusted and can be megabytes: they're read with lxml (never
+regular expressions over the whole page), nothing in them is run, and every
+field is cut to its limit."""
 from __future__ import annotations
 
 import html as htmllib
 import json
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.items.kinds.mealplan import foods, units
 
@@ -259,6 +265,12 @@ def _is_heading(line: str) -> str | None:
     return None
 
 
+def _as_written(line: str) -> str:
+    """The line as the recipe has it, minus markup and its bullet."""
+    s = " ".join(htmllib.unescape(re.sub(r"<[^<>]+>", " ", line or "")).split())
+    return re.sub(r"^[\-–—•*·▢□☐✓✔\s]+", "", s)[:400]
+
+
 def parse_ingredient_lines(lines: list[str]) -> list[dict[str, Any]]:
     """Lines → structured ingredients, with "For the sauce:" headings as
     groups. Blank lines are skipped."""
@@ -276,6 +288,7 @@ def parse_ingredient_lines(lines: list[str]) -> list[dict[str, Any]]:
             continue
         ing["group"] = group
         ing["aisle"] = foods.aisle_for(ing["item"])
+        ing["text"] = _as_written(line)
         out.append(ing)
     return out
 
@@ -323,9 +336,6 @@ def parse_duration(value: Any) -> int | None:
 
 # ----------------------------------------------------------------- JSON-LD
 
-_LD_RE = re.compile(r"<script[^>]*type\s*=\s*[\"']?application/ld\+json[\"']?[^>]*>(.*?)</script>", re.I | re.S)
-
-
 def _clean(s: Any, limit: int = 3000) -> str:
     if s is None:
         return ""
@@ -333,9 +343,9 @@ def _clean(s: Any, limit: int = 3000) -> str:
         s = " ".join(str(x) for x in s if x)
     if isinstance(s, dict):
         s = s.get("text") or s.get("name") or ""
-    t = str(s)
-    t = re.sub(r"<br\s*/?>", "\n", t, flags=re.I)
-    t = re.sub(r"<[^>]+>", " ", t)
+    t = str(s)[: limit * 4 + 2000]
+    t = re.sub(r"<br\s*/?>|</p>|</li>", "\n", t, flags=re.I)
+    t = re.sub(r"<[^<>]+>", " ", t)
     t = htmllib.unescape(htmllib.unescape(t))
     t = t.replace(" ", " ")
     t = "\n".join(" ".join(line.split()) for line in t.splitlines())
@@ -367,28 +377,46 @@ def find_recipes(obj: Any, depth: int = 0) -> list[dict]:
     return out
 
 
-def _loads_lenient(raw: str) -> Any:
+def loads_lenient(raw: str) -> Any:
     s = raw.strip()
     s = re.sub(r"^\s*(?://\s*)?<!\[CDATA\[", "", s)
     s = re.sub(r"(?://\s*)?\]\]>\s*$", "", s).strip().rstrip(";")
     try:
         return json.loads(s, strict=False)
+    except RecursionError:
+        return None
     except json.JSONDecodeError:
         pass
     # Trailing commas, a common hand-written JSON-LD mistake.
     try:
         return json.loads(re.sub(r",\s*([}\]])", r"\1", s), strict=False)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return None
 
 
-def jsonld_blocks(page: str) -> list[Any]:
+def read_page(page: str) -> Any:
+    """The page as an lxml tree (None when there's nothing to read)."""
+    from lxml import etree
+    from lxml import html as lxml_html
+
+    if not (page or "").strip():
+        return None
+    parser = lxml_html.HTMLParser(encoding="utf-8", remove_comments=True, remove_pis=True)
+    try:
+        return lxml_html.document_fromstring(page.encode("utf-8", "replace"), parser=parser)
+    except (etree.LxmlError, ValueError):
+        return None
+
+
+def jsonld_blocks(page: str | Any) -> list[Any]:
+    doc = read_page(page) if isinstance(page, str) else page
     out = []
-    for raw in _LD_RE.findall(page or ""):
-        data = _loads_lenient(raw)
-        if data is not None:
-            out.append(data)
-    return out
+    for el in doc.iter("script") if doc is not None else ():
+        if "ld+json" in (el.get("type") or "").lower() and el.text:
+            data = loads_lenient(el.text)
+            if data is not None:
+                out.append(data)
+    return out[:60]
 
 
 def _steps(instr: Any, depth: int = 0) -> list[str]:
@@ -505,7 +533,7 @@ def recipe_from_jsonld(node: dict, url: str = "") -> dict:
     lines = node.get("recipeIngredient") or node.get("ingredients") or []
     if isinstance(lines, str):
         lines = [x for x in re.split(r"\n+", lines) if x.strip()]
-    lines = [_clean(x, 400) for x in lines if x]
+    lines = [_clean(x, 400) for x in lines[:300] if x]
     cuisine = node.get("recipeCuisine")
     if isinstance(cuisine, list):
         cuisine = cuisine[0] if cuisine else ""
@@ -518,7 +546,10 @@ def recipe_from_jsonld(node: dict, url: str = "") -> dict:
     if yield_text and not re.fullmatch(r"\d+(?:\s*servings?)?", yield_text, re.I):
         made = yield_text if re.match(r"^(makes|yields?|serves)\b", yield_text, re.I) else f"Makes {yield_text}"
         notes = (f"{made.rstrip('.')}. " + notes).strip()
-    source = node.get("url") if isinstance(node.get("url"), str) and node.get("url", "").startswith("http") else url
+    # The recipe's own address when it's on the same site (a round-up page
+    # links to each); never somewhere else the page names.
+    own = node.get("url") if isinstance(node.get("url"), str) else ""
+    source = own if own.startswith("http") and (not url or site_of(own) == site_of(url)) else url
     return {
         "title": _clean(node.get("name") or node.get("headline"), 200) or "Imported recipe",
         "servings": servings if 0 < servings <= 100 else 4,
@@ -536,29 +567,280 @@ def recipe_from_jsonld(node: dict, url: str = "") -> dict:
     }
 
 
+def site_of(url: str) -> str:
+    try:
+        host = (urlsplit(url if "://" in url else f"https://{url}").hostname or "").lower()
+    except ValueError:
+        return ""
+    return host.removeprefix("www.").removeprefix("m.").removeprefix("amp.")
+
+
+MAX_CANDIDATES = 20
+
+
+def recipes_from_data(blocks: list[Any], url: str = "") -> list[dict]:
+    """Every different schema.org Recipe in parsed JSON-LD, as drafts. One
+    that's only a name and a link (a list of other pages) isn't a recipe."""
+    out: list[dict] = []
+    seen: set[tuple[str, int]] = set()
+    for block in blocks:
+        for node in find_recipes(block):
+            draft = recipe_from_jsonld(node, url)
+            key = (draft["title"].lower(), len(draft["ingredients"]))
+            if (not draft["ingredients"] and not draft["steps"]) or key in seen:
+                continue
+            seen.add(key)
+            out.append(draft)
+            if len(out) >= MAX_CANDIDATES:
+                return out
+    return out
+
+
+def recipes_from_html(page: str, url: str = "") -> list[dict]:
+    """Every recipe on a page, best source first: its recipe data (JSON-LD),
+    its microdata, else its "Ingredients" and "Method" headings."""
+    doc = read_page(page)
+    if doc is None:
+        return []
+    found = recipes_from_data(jsonld_blocks(doc), url)
+    # Data with only half the recipe loses to a page that shows all of it.
+    if any(r["ingredients"] and r["steps"] for r in found):
+        return found
+    shown = _from_microdata(doc, url) or _from_headings(doc, url)
+    return shown or found
+
+
 def recipe_from_html(page: str, url: str = "") -> dict | None:
-    """The first schema.org Recipe on a page, as a draft (None if none)."""
-    for block in jsonld_blocks(page):
-        recipes = find_recipes(block)
-        for r in recipes:
-            draft = recipe_from_jsonld(r, url)
-            if draft["ingredients"] or draft["steps"]:
-                return draft
-    return None
+    """The first recipe on a page, as a draft (None if none)."""
+    return next(iter(recipes_from_html(page, url)), None)
 
 
-def page_title(page: str) -> str:
-    m = re.search(r"<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)", page or "", re.I)
-    if not m:
-        m = re.search(r"<title[^>]*>(.*?)</title>", page or "", re.I | re.S)
-    return _clean(m.group(1), 200) if m else ""
+def _meta(doc: Any, *names: str) -> str:
+    for el in doc.iter("meta"):
+        if (el.get("property") or el.get("name") or "").lower() in names and el.get("content"):
+            return el.get("content")
+    return ""
+
+
+def page_title(page: str | Any) -> str:
+    doc = read_page(page) if isinstance(page, str) else page
+    if doc is None:
+        return ""
+    title = _meta(doc, "og:title")
+    if not title:
+        el = next(doc.iter("title"), None)
+        title = (el.text or "") if el is not None else ""
+    return _clean(title, 200)
+
+
+# ------------------------------------------------- pages without recipe data
+
+_SKIP = {"script", "style", "nav", "footer", "aside", "noscript", "svg", "button", "template", "iframe", "select", "figure"}
+_INLINE = {"a", "b", "i", "em", "strong", "span", "small", "sup", "sub", "u", "mark", "abbr", "time", "font", "label", "code", "s", "input", "img", "data", "q", "cite"}
+MAX_LINES = 20_000
+
+
+def _page_lines(root: Any) -> list[tuple[str, str]]:
+    """What the page shows, in order: (tag of the block it's in, text)."""
+    out: list[tuple[str, str]] = []
+    buf: list[str] = []
+
+    def flush(tag: str) -> None:
+        text = " ".join("".join(buf).split())
+        buf.clear()
+        if text and len(out) < MAX_LINES:
+            out.append((tag, text[:4000]))
+
+    # No recursion: a page can nest deeper than Python allows.
+    stack: list[tuple[Any, str, bool]] = [(root, "p", False)]
+    while stack:
+        el, block, done = stack.pop()
+        tag = el.tag if isinstance(el.tag, str) else ""
+        if done:
+            if tag not in _INLINE:
+                flush(block)
+            if el is not root and el.tail:
+                buf.append(el.tail)
+            continue
+        inner = tag if tag in ("li", "h1", "h2", "h3", "h4", "h5", "h6") else block
+        parent = block
+        if tag == "br":
+            flush(parent)
+        elif tag not in _INLINE:
+            flush(parent)
+        if not tag or tag in _SKIP:
+            if el is not root and el.tail:
+                buf.append(el.tail)
+            continue
+        stack.append((el, inner, True))
+        if el.text:
+            buf.append(el.text)
+        stack.extend((child, inner, False) for child in reversed(el))
+    flush("p")
+    return out
+
+
+def _props(root: Any) -> dict[str, list[Any]]:
+    out: dict[str, list[Any]] = {}
+    for el in root.iter():
+        for p in (el.get("itemprop") or "").split() if isinstance(el.tag, str) else ():
+            out.setdefault(p, []).append(el)
+    return out
+
+
+def _said(el: Any) -> str:
+    return el.get("content") or el.get("datetime") or " ".join(el.text_content().split())
+
+
+def _from_microdata(doc: Any, url: str) -> list[dict]:
+    """``itemtype="https://schema.org/Recipe"`` markup, the older way sites
+    publish the same facts."""
+    out: list[dict] = []
+    for root in doc.iter():
+        if not isinstance(root.tag, str) or not re.search(r"schema\.org/Recipe/?$", root.get("itemtype") or "", re.I):
+            continue
+        p = _props(root)
+        one = lambda k: _said(p[k][0]) if p.get(k) else None  # noqa: E731, B023
+        steps: list[str] = []
+        for el in p.get("recipeInstructions", []):
+            steps.extend(text for _tag, text in _page_lines(el))
+        img = p["image"][0] if p.get("image") else None
+        nutrition = {k: _said(p[k][0]) for k in ("calories", "proteinContent", "carbohydrateContent", "fatContent", "fiberContent", "sugarContent", "saturatedFatContent", "sodiumContent") if p.get(k)}
+        draft = recipe_from_jsonld(
+            {
+                "name": one("name"),
+                "recipeIngredient": [_said(e) for e in (p.get("recipeIngredient") or p.get("ingredients") or [])],
+                "recipeInstructions": steps,
+                "recipeYield": one("recipeYield"),
+                "prepTime": one("prepTime"), "cookTime": one("cookTime"), "totalTime": one("totalTime"),
+                "recipeCuisine": one("recipeCuisine"), "recipeCategory": one("recipeCategory"),
+                "description": one("description"),
+                "image": (img.get("src") or img.get("content") or img.get("href")) if img is not None else _meta(doc, "og:image"),
+                "nutrition": nutrition,
+            },
+            url,
+        )
+        if draft["ingredients"] and draft["steps"]:
+            out.append(draft)
+        if len(out) >= MAX_CANDIDATES:
+            break
+    return out
+
+
+_HEAD_ING = re.compile(r"^(?:the )?ingredients?\b.{0,40}$|^(?:what )?you(?:['’]ll| will)? need\b.{0,20}$", re.I)
+_HEAD_STEPS = re.compile(r"^(?:the )?(?:method|directions?|instructions?|procedure|preparation|steps)\b.{0,30}$|^(?:how to (?:make|cook|prepare)|step[- ]by[- ]step)\b.{0,60}$", re.I)
+_STOP = re.compile(r"^(?:recipe )?(?:notes?|tips?|nutrition\w*|comments?|reviews?|related|you (?:may|might) also|more recipes|storage|faqs?|equipment|video|did you make|leave a|share|print|tags?|filed under|about the|variations?|serving suggestions?|what to serve)\b", re.I)
+
+
+def _level(tag: str) -> int:
+    return int(tag[1]) if re.fullmatch(r"h[1-6]", tag) else 9
+
+
+def _from_headings(doc: Any, url: str) -> list[dict]:
+    """A page (a blog, a community cookbook) that just says "Ingredients" and
+    "Method". Reads the lists under those headings and nothing else."""
+    body = next(doc.iter("body"), doc)
+    lines = _page_lines(body)
+
+    def is_head(n: int, exact: re.Pattern[str], loose: re.Pattern[str]) -> bool:
+        tag, text = lines[n]
+        return bool(exact.match(text)) or (_level(tag) < 9 and bool(loose.match(text)))
+
+    starts = [n for n in range(len(lines)) if is_head(n, _SECTION_ING, _HEAD_ING)]
+    out: list[dict] = []
+    for k, at in enumerate(starts[: MAX_CANDIDATES * 2]):
+        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
+        method = next((n for n in range(at + 1, end) if is_head(n, _SECTION_STEPS, _HEAD_STEPS)), None)
+        if method is None:
+            continue
+        ing = _section(lines[at + 1 : method], _level(lines[at][0]))
+        steps = _section(lines[method + 1 : end], _level(lines[method][0]))
+        if sum(1 for h, _t in ing if not h) < 2 or not any(not h for h, _t in steps):
+            continue
+        said: list[str] = []
+        name = ""
+        for heading, text in steps:
+            if heading:
+                name = text.rstrip(": ")
+            elif _strip_step_number(text):
+                said.append(f"{name}: {_strip_step_number(text)}" if name else _strip_step_number(text))
+                name = ""
+        # The nearest heading above names it; a lone recipe can take the page's.
+        above = next((t for tag, t in reversed(lines[starts[k - 1] if k else 0 : at]) if _level(tag) <= 3 and not _STOP.match(t) and not _HEAD_STEPS.match(t)), "")
+        before = " \n".join(t for _tag, t in lines[max(0, at - 25) : at])
+        serves = re.search(r"\b(?:serves|servings|makes|yields?)\s*:?\s*(\d+(?:\.\d+)?)", before + " \n" + " \n".join(t for _g, t in ing[:3]), re.I)
+        times = {}
+        for word in ("prep", "cook", "total"):
+            m = re.search(rf"\b{word}(?:ping|ing|aration)?(?: time)?\s*:?\s*\n?\s*(\d[\w .]{{0,24}})", before, re.I)
+            times[f"{word}Time"] = parse_duration(m.group(1)) if m else None
+        out.append(recipe_from_jsonld(
+            {
+                "name": above or re.split(r"\s+[|–—-]\s+", page_title(doc))[0],
+                "recipeIngredient": [f"{t.rstrip(': ')}:" if h else t for h, t in ing],
+                "recipeInstructions": [{"text": s} for s in said],
+                "recipeYield": serves.group(1) if serves else None,
+                "image": _meta(doc, "og:image") if len(starts) == 1 else None,
+                **times,
+            },
+            url,
+        ))
+        if len(out) >= MAX_CANDIDATES:
+            break
+    return out
+
+
+def _section(lines: list[tuple[str, str]], level: int) -> list[tuple[bool, str]]:
+    """(is a sub-heading, text) for one section: its list when it has one
+    (so the ad between two items isn't an ingredient), else its lines."""
+    kept: list[tuple[str, str]] = []
+    for tag, text in lines[:400]:
+        lv = _level(tag)
+        if _STOP.match(text) and (lv < 9 or (tag != "li" and len(text.split()) <= 3)):
+            break
+        if lv < 9 and lv <= level and kept:
+            break  # the page has moved on
+        kept.append((tag, text))
+    listed = any(tag == "li" for tag, _t in kept)
+    out = []
+    for tag, text in kept:
+        heading = _level(tag) < 9 or (tag != "li" and len(text) <= 60 and text.endswith(":"))
+        if heading or tag == "li" or not listed:
+            out.append((heading, text))
+    while out and out[-1][0]:
+        out.pop()  # a heading with nothing under it
+    return out
 
 
 # ---------------------------------------------------------------- pasted text
 
 _SECTION_ING = re.compile(r"^\s*(?:#+\s*)?(ingredients?|you(?:'ll)? need|what you need)\s*:?\s*$", re.I)
-_SECTION_STEPS = re.compile(r"^\s*(?:#+\s*)?(method|directions?|instructions?|steps|preparation|how to make( it)?)\s*:?\s*$", re.I)
+_SECTION_STEPS = re.compile(r"^\s*(?:#+\s*)?(method|directions?|instructions?|procedure|steps|preparation|how to make( it)?)\s*:?\s*$", re.I)
 _SECTION_NOTES = re.compile(r"^\s*(?:#+\s*)?(notes?|tips?|cook'?s notes?)\s*:?\s*$", re.I)
+
+
+_META = re.compile(r"^(?:serves|servings|yield|makes|prep(?:aration)?|cook(?:ing)?|total|source|from|by)\b|^https?://", re.I)
+
+
+def recipes_from_text(text: str) -> list[dict]:
+    """The recipes in pasted text: usually one; several when it has more
+    than one "Ingredients … Method …" pair, each under its own name."""
+    lines = (text or "").replace("\r", "").split("\n")
+    starts = [n for n, x in enumerate(lines) if _SECTION_ING.match(x.strip())]
+    whole = all(any(_SECTION_STEPS.match(x.strip()) for x in lines[a:b]) for a, b in zip(starts, [*starts[1:], len(lines)], strict=True))
+    cuts = [0]
+    if len(starts) > 1 and whole:
+        for at in starts[1:]:
+            n = at - 1
+            while n > cuts[-1] and (not lines[n].strip() or _META.match(lines[n].strip())):
+                n -= 1
+            name = lines[n].strip()
+            if n > cuts[-1] and len(name) <= 90 and not name.endswith((".", "!", ",")):
+                cuts.append(n)
+            else:
+                return [recipe_from_text(text)]
+    parts = ["\n".join(lines[a:b]) for a, b in zip(cuts, [*cuts[1:], len(lines)], strict=True)]
+    found = [r for r in map(recipe_from_text, parts[:MAX_CANDIDATES]) if r["ingredients"] or r["steps"]]
+    return found
 
 
 def recipe_from_text(text: str) -> dict:

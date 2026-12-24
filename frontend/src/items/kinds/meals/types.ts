@@ -40,6 +40,21 @@ export interface Food {
   notes?: string;
   created?: string | null;
   category?: string; // built-ins
+  /** Set on a recipe from Recipes (backend: kinds/meals/recipes.py): made
+   *  live, never stored here. ``per100`` then holds one *serving*. */
+  recipe?: RecipeOf;
+}
+
+export interface RecipeOf {
+  /** False: the recipe has no nutrition saved yet. */
+  known: boolean;
+  /** How many the whole recipe makes. */
+  servings: number;
+  image_url: string;
+  href: string;
+  /** The file it's in, when that's someone else's; "" for your own. */
+  from: string;
+  can_edit: boolean;
 }
 
 export type Unit = "g" | "ml" | "oz" | "serving" | "kcal" | "cup" | "tbsp" | "tsp" | "floz";

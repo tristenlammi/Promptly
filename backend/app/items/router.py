@@ -402,6 +402,8 @@ async def get_item(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user:
         await body.seed(db, user)
     if doc.kind in shared.KINDS and row.user_id == user.id and not (user.settings or {}).get(shared.SEED_FLAG):
         await shared.seed(db, user)
+    if row.user_id == user.id and (spec := get_spec(doc.kind)) is not None:
+        await service.follow_new_name(db, user, spec)
     await db.commit()  # an upgrade of an old file sticks
     return doc_out(row, doc, access, user)
 

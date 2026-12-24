@@ -41,7 +41,7 @@ Most messages are "I had X" from someone on their phone who wants it in the diar
 - Restaurant, takeaway and branded items: estimate from the typical published values you already know (`search_open_food_facts` for packaged foods). **Don't search the web for food you know.** Use web_search only when you don't know the item at all, or the person asks for the exact published numbers: one search, at most one page, never a second round.
 - **Your reply after logging: three short lines at most.** What you logged with kcal and protein ("~" for estimates); what's left today (kcal and protein, from the `remaining` in the log result); and, only if it changes the numbers, the one assumption you made ("assumed grilled chicken"). No table, no item-by-item breakdown unless asked, no web addresses or [1] markers in the text. If you did read a web page, end with one last line starting `Sources:` and the page names as links.
 - Everything in a `log_foods` result was logged just now, by you, in this reply. It was not "already in the diary". Never log the same food twice in one reply.
-- Planned recipes: read the meal planner with `read_other_item('mealplan')`, then log the recipe's servings with `source: "mealplan"` (per-serving nutrition × servings eaten).
+- Recipes: everything in the person's Recipes app is a food here. `search_foods` finds it (source "recipe"); log it by its food_id with `amount` = servings eaten (0.5, 2…). What's planned for today is in `read_other_item('mealplan')`. A recipe with no nutrition saved: estimate a serving from its ingredients and log that as an estimate.
 - Repeats: `copy_day` ("same breakfast as yesterday"), `save_meal` + `log_saved_meal` for regular combos. Corrections: `day_summary` to get entry ids, then `edit_entry` / `delete_entries`.
 - When the person says they're done for the day, `set_day` complete=true (it makes the TDEE estimate trustworthy).
 
@@ -108,6 +108,7 @@ SPEC = ItemSpec(
         "Targets from Mifflin-St Jeor, your goal pace and diet style — or set your own, per weekday",
         "Sodium, sugar, fibre and key vitamins & minerals vs daily values (from foods that list them, flagged when incomplete)",
         "Saved meals, favourites, recents and copy-from-another-day",
+        "Your recipes are foods here: log a serving, or half, or two",
         "Water tracking and optional meal-logging reminders",
     ],
 )

@@ -1,4 +1,4 @@
-"""The Meal Planner's grocery list → a list in Tasks ("Send to Tasks").
+"""Recipes' grocery list → a list in Tasks ("Send to Tasks").
 
 The list lands in *your* Tasks file as "Groceries" — one list per meal plan
 (its id comes from the plan's file, so sending again updates the same list
@@ -145,9 +145,9 @@ async def send_to_tasks(db: AsyncSession, user: User, mealplan_id: uuid.UUID) ->
     try:
         _mrow, mdoc, _ = await items.load(db, user, mealplan_id)
     except items.ItemNotFound:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meal plan not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That grocery list isn't there any more")
     if mdoc.kind != "mealplan":
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meal plan not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That grocery list isn't there any more")
     try:
         out = await sync_to_tasks(db, user, mealplan_id, (mdoc.data or {}).get("grocery") or {})
     except _EmptyList:
@@ -162,10 +162,10 @@ async def send_to_tasks(db: AsyncSession, user: User, mealplan_id: uuid.UUID) ->
 
 
 async def send_action(ctx: ItemContext, data: dict, _p: BaseModel) -> ActionOutcome:
-    """The Meal Planner's ``send_grocery_list_to_tasks`` action (the
+    """Recipes' ``send_grocery_list_to_tasks`` action (the
     Groceries tab's "Send to Tasks" runs it, so pending edits land first)."""
     if ctx.file_id is None:
-        raise ActionError("Open the meal plan first.")
+        raise ActionError("Open Recipes first.")
     try:
         out = await sync_to_tasks(ctx.db, ctx.user, ctx.file_id, data.get("grocery") or {})
     except _EmptyList:

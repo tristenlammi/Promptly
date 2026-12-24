@@ -175,6 +175,26 @@ def liquid_density(key: str) -> float | None:
     return None
 
 
+# Dry goods a US recipe measures by the cup and a metric shop sells by weight:
+# grams in a US cup. The same weights as the web app's area.ts.
+DRY_CUP_GRAMS: dict[str, int] = {
+    **dict.fromkeys(("flour", "plain flour", "all purpose flour", "self raising flour", "self rising flour", "bread flour", "cake flour", "strong flour"), 120),
+    **dict.fromkeys(("wholemeal flour", "whole wheat flour"), 115), **dict.fromkeys(("almond flour", "almond meal", "ground almond"), 96),
+    "coconut flour": 128, "rice flour": 142, **dict.fromkeys(("cornflour", "cornstarch", "corn starch"), 112),
+    **dict.fromkeys(("sugar", "white sugar", "granulated sugar", "caster sugar", "superfine sugar"), 200),
+    **dict.fromkeys(("brown sugar", "light brown sugar", "dark brown sugar"), 213), **dict.fromkeys(("icing sugar", "powdered sugar"), 113),
+    "butter": 227, "unsalted butter": 227, **dict.fromkeys(("cocoa", "cocoa powder"), 84), **dict.fromkeys(("oat", "rolled oat", "quick oat"), 90),
+    **dict.fromkeys(("rice", "white rice", "basmati rice", "jasmine rice", "long grain rice", "arborio rice"), 190),
+    "chocolate chip": 170, **dict.fromkeys(("raisin", "sultana"), 149),
+}
+
+
+def dry_density(key: str) -> float | None:
+    """g per ml for a dry good known by the cup (None when it isn't one)."""
+    g = DRY_CUP_GRAMS.get(key)
+    return g / 236.588 if g else None
+
+
 def oz_means_fluid(key: str) -> bool:
     """"8 oz milk" is fluid ounces; "8 oz cheese" is weight."""
     if key in FLUID_OZ:

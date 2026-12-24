@@ -201,6 +201,8 @@ class UseItemTool(Tool):
             raise ToolError(str(e)) from e
         except service.ItemError as e:
             raise ToolError(str(e)) from e
+        if sctx.read_shared and ctx.turn is not None:
+            ctx.turn["untrusted"] = True  # someone else's words
         result = out.result if out.result is not None else ""
         extra = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
         where = f"{service.title_of(row)} ({spec.name})"
