@@ -5,8 +5,8 @@ import { useSearchParams } from "react-router-dom";
 /**
  * /sync?code=… — where a phone's camera lands after scanning the
  * "Add device" QR code. It needs no sign-in: the page only offers the
- * Promptly Android app download (served by this server; photo backup lives in
- * it) and a way to hand the code straight to the app if it's already
+ * Promptly Android app download (this server's address leads to the file on GitHub;
+ * photo backup lives in it) and a way to hand the code straight to the app if it's already
  * installed. Pairing itself happens in the app, which scans the same code.
  */
 

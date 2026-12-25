@@ -1,6 +1,7 @@
 {
-  "version": "1.20.0",
-  "version_code": 39,
-  "size_bytes": 44742656,
-  "sha256": "b232532e6dcb7b831def5ac64757bf4f08f2d079c6635887f11dffd3c28a92d2"
+  "version": "1.22.0",
+  "version_code": 41,
+  "size_bytes": 142849010,
+  "sha256": "eeb2c5064801610b9d80c87f48324c22922d32957891bb5e20f67192aa6c35ef",
+  "url": "https://github.com/tristenlammi/Promptly/releases/download/v0.66.0/Promptly.apk"
 }

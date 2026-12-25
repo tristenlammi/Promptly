@@ -1,7 +1,11 @@
 # Build the signed Promptly Android app (home-screen launchers + photo backup)
-# and put it where the Promptly server serves it:
-#   frontend/public/downloads/Promptly.apk   (the download)
+# and say where phones get it:
+#   android/dist/Promptly.apk                (gitignored: at ~140 MB it is over GitHub's limit for a repo)
 #   frontend/public/downloads/Promptly.json  (what the app checks for updates)
+#   frontend/nginx.spa.conf                  (/downloads/Promptly.apk leads to the GitHub release)
+#
+# -Release <version> (needed): the Promptly release it goes out with. The APK is attached to that
+# release on GitHub by scripts/publish-android.mjs, before main is pushed.
 #
 # Bump versionCode (+1) and versionName in app/build.gradle.kts first — phones
 # only offer the update when versionCode goes up. Changed the app list or the
@@ -23,12 +27,13 @@
 # frontend/public/.well-known/assetlinks.json (see docs/maps-offline-plan.md, WP-A2).
 
 #
-# -To <folder>: the APK and its .json go there instead of frontend/public, to try a build that
-# isn't released.
+# -To <folder>: the APK and its .json go there and nothing else changes, to try a build that isn't
+# released.
 
-param([switch]$Play, [string]$To)
+param([switch]$Play, [string]$To, [string]$Release)
 
 $ErrorActionPreference = "Stop"
+if (-not $Play -and -not $To -and $Release -notmatch '^v?\d+\.\d+\.\d+$') { throw "Which Promptly release is it for? -Release 0.66.0 (or -To <folder> to only try it)" }
 $root = $PSScriptRoot
 $keyDir = Join-Path $env:USERPROFILE ".promptly"
 $props = Join-Path $keyDir "keystore.properties"
@@ -90,13 +95,23 @@ try {
 $apk = Join-Path $root "app\build\outputs\apk\server\release\app-server-release.apk"
 if (-not (Test-Path $apk)) { throw "No signed APK at $apk" }
 
-$out = if ($To) { $To } else { Join-Path $root "..\frontend\public\downloads" }
+$out = if ($To) { $To } else { Join-Path $root "dist" }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item $apk (Join-Path $out "Promptly.apk") -Force
 $file = Get-Item (Join-Path $out "Promptly.apk")
 $sha = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-$json = [ordered]@{ version = $name; version_code = $code; size_bytes = $file.Length; sha256 = $sha } | ConvertTo-Json
+$about = [ordered]@{ version = $name; version_code = $code; size_bytes = $file.Length; sha256 = $sha }
 # No byte-order mark (Windows PowerShell's utf8 adds one; the app's JSON parser chokes on it).
-[System.IO.File]::WriteAllText((Join-Path $out "Promptly.json"), $json, (New-Object System.Text.UTF8Encoding $false))
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$where = if ($To) { $out } else { Join-Path $root "..\frontend\public\downloads" }
+if (-not $To) { $about.url = "https://github.com/tristenlammi/Promptly/releases/download/v$($Release.TrimStart('v'))/Promptly.apk" }
+[System.IO.File]::WriteAllText((Join-Path $where "Promptly.json"), ($about | ConvertTo-Json), $utf8)
+if (-not $To) {
+    $conf = (Resolve-Path (Join-Path $root "..\frontend\nginx.spa.conf")).Path
+    $text = [System.IO.File]::ReadAllText($conf)
+    $line = [regex]'return 302 https://github\.com/\S+/Promptly\.apk;'
+    if ($line.Matches($text).Count -ne 1) { throw "No redirect for Promptly.apk in $conf" }
+    [System.IO.File]::WriteAllText($conf, $line.Replace($text, "return 302 $($about.url);"), $utf8)
+}
 
 Write-Host "Promptly for Android $name ($code) -> $out ($([math]::Round($file.Length / 1MB, 1)) MB)" -ForegroundColor Green

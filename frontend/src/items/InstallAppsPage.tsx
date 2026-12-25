@@ -145,8 +145,9 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
             download
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3.5 font-semibold text-white"
           >
-            <Download className="h-4 w-4" /> Download ({(apk.size_bytes / 1048576).toFixed(1)} MB)
+            <Download className="h-4 w-4" /> Download ({Math.round(apk.size_bytes / 1048576)} MB)
           </a>
+          <span className="text-xs text-[var(--text-muted)]">from Promptly&apos;s page on GitHub</span>
         </li>
         <li>2. Open the download to install it. If your phone asks, allow installs from your browser.</li>
         <li className="flex flex-wrap items-center gap-2">

@@ -35,6 +35,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Promptly for Android: tabs you send from a computer arrive on your phone, you can send one back, and you can see what is open on your other devices.
 
 ### Changed
+- Promptly for Android is downloaded from Promptly's releases on GitHub now that it holds a browser (about 140 MB). The address on your own server stays the same and leads there, also for phones that update themselves.
 - Desktop app, Browser: tabs are dragged the way bookmarks are. The others slide aside to make room, and dropping a tab on another makes a group, which asks for its name. Pinned tabs make room too.
 - Desktop app, Browser: the bar by selected text shows for a single word too.
 

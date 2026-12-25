@@ -581,6 +581,30 @@ class CoreTest {
         }
     }
 
+    /** The person's own server leads to the file on GitHub (frontend/nginx.spa.conf). */
+    @Test fun updaterFollowsTheServerToAnotherHost() {
+        val body = ByteArray(1000) { 7 }
+        val sha = MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it) }
+        val away = server(body)
+        val own = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        own.createContext("/downloads/Promptly.apk") { x ->
+            x.responseHeaders.add("Location", "http://localhost:${away.address.port}/app.apk")
+            x.sendResponseHeaders(302, -1)
+            x.close()
+        }
+        own.start()
+        val dir = Files.createTempDirectory("upd").toFile()
+        try {
+            val dest = File(dir, "a.apk")
+            UpdateVerifier.download(OkHttpClient(), "http://127.0.0.1:${own.address.port}/downloads/Promptly.apk", sha, dest)
+            assertArrayEquals(body, dest.readBytes())
+        } finally {
+            own.stop(0)
+            away.stop(0)
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun updaterRefusesATamperedDownload() {
         val body = ByteArray(1000) { 1 }
         val s = server(body)

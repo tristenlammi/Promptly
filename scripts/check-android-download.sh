@@ -6,15 +6,17 @@
 # Fails when:
 #   * the version in android/app/build.gradle.kts isn't the one in
 #     frontend/public/downloads/Promptly.json,
-#   * Promptly.apk isn't the file Promptly.json describes, or
-#   * the app's source changed after the APK was last built.
-# Fix: bump versionCode/versionName, run android/build-release.ps1, commit the
-# two files in frontend/public/downloads.
+#   * /downloads/Promptly.apk (frontend/nginx.spa.conf) leads somewhere else than Promptly.json says,
+#   * android/dist/Promptly.apk, when it is here, isn't the file Promptly.json describes, or
+#   * the app's source changed after Promptly.json was last written.
+# Fix: bump versionCode/versionName, run android/build-release.ps1, commit
+# Promptly.json and nginx.spa.conf. That the file is really on GitHub is
+# checked by scripts/publish-android.mjs, which puts it there.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 gradle="android/app/build.gradle.kts"
-apk="frontend/public/downloads/Promptly.apk"
+apk="android/dist/Promptly.apk"
 json="frontend/public/downloads/Promptly.json"
 fail() { echo "error: the Android download is out of date: $1" >&2; echo "  Bump the version in $gradle, run android/build-release.ps1, then try again." >&2; exit 1; }
 
@@ -25,13 +27,17 @@ jname="$(grep -Eo '"version" *: *"[^"]+"' "$json" | sed -E 's/.*"([^"]+)"$/\1/')
 [ "$code" = "$jcode" ] && [ "$name" = "$jname" ] || fail "the source is $name ($code), the download is $jname ($jcode)."
 
 want="$(grep -Eo '"sha256" *: *"[0-9a-f]+"' "$json" | sed -E 's/.*"([0-9a-f]+)"$/\1/')"
-have="$(sha256sum "$apk" | cut -d' ' -f1)"
-[ "$want" = "$have" ] || fail "Promptly.apk isn't the file Promptly.json describes."
+if [ -f "$apk" ]; then
+  have="$(sha256sum "$apk" | cut -d' ' -f1)"
+  [ "$want" = "$have" ] || fail "$apk isn't the file Promptly.json describes."
+fi
+url="$(grep -Eo '"url" *: *"[^"]+"' "$json" | sed -E 's/.*"([^"]+)"$/\1/' || true)"
+[ -n "$url" ] && grep -Fq "return 302 $url;" frontend/nginx.spa.conf || fail "nginx.spa.conf doesn't lead to the file Promptly.json names."
 
-# A freshly built APK (not committed yet) is taken at its word.
-if [ -z "$(git status --porcelain -- "$apk")" ]; then
+# A fresh build (not committed yet) is taken at its word.
+if [ -z "$(git status --porcelain -- "$json")" ]; then
   src=(android ':(exclude)android/app/src/test' ':(exclude)android/app/src/androidTest' ':(exclude)android/*.ps1' ':(exclude)android/*.md')
-  built="$(git log -1 --format=%H -- "$apk")"
+  built="$(git log -1 --format=%H -- "$json")"
   since="$(git log --oneline "$built..HEAD" -- "${src[@]}")"
   dirty="$(git status --porcelain -- "${src[@]}")"
   if [ -n "$since$dirty" ]; then
