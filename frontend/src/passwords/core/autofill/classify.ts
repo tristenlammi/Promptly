@@ -970,6 +970,22 @@ function classifyPasswords(group: Element, visible: Scored[], passwords: Scored[
   return { kind, fields, container: group, submit: submitOf(group, fields.map((f) => f.el), dom) };
 }
 
+/** Whether a form says for itself that it's a way in. Asked before filling with nobody there:
+ *  a mail server's settings and "Add user" have a username and a password box too. ``button``:
+ *  only its own button's word counts. */
+export function saysSignIn(form: FormInfo, doc: Document, button = false): boolean {
+  const pressed = form.submit ? buttonText(form.submit) : "";
+  if (phrase(pressed, W.LOGIN_STRONG)) return !form.container || countInputs(form.container) <= 4;
+  if (button || phrase(pressed, W.SETTINGS_BUTTON) || (form.container && countInputs(form.container) > 4)) return false;
+  if (form.fields.some((f) => f.el.getAttribute("autocomplete")?.includes("current-password"))) return true;
+  const c = form.container;
+  const own = c ? `${textOf(c)} | ${headingAbove(c)} | ${["action", "id", "name", "class", "aria-label"].map((a) => c.getAttribute(a) ?? "").join(" ")}` : "";
+  return phrase(`${own} | ${doc.title} | ${doc.location?.pathname ?? ""}`, W.LOGIN_STRONG);
+}
+
+/** Boxes on the whole page that take text or a choice. */
+export const inputsOnPage = (doc: Document) => (doc.body ? countInputs(doc.body) : 0);
+
 const PRIORITY: Record<FormKind, number> = {
   signin: 9,
   "change-password": 8,

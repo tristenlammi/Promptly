@@ -77,6 +77,13 @@ export function applyRule(doc: Document, rule: SiteRule): FormInfo | null {
   return { kind, fields, container: fields[0].el.closest("form"), submit: pick(doc, rule.submit) as HTMLElement | null };
 }
 
+/** Whether a learnt rule still fits this page. It must never stand in the way of a form we can
+ *  read: one whose password box has gone, on a page with a password box we know, is out of date. */
+export function learntFits(rule: SiteRule, found: FormInfo, others: FormInfo[]): boolean {
+  if (!rule.learnt || !rule.password || found.fields.some((f) => f.role === "password")) return true;
+  return !others.some((f) => f.fields.some((x) => x.role === "password"));
+}
+
 /** A selector for an element a person clicked, as stable as the page allows. */
 export function selectorFor(el: Element): string {
   const esc = (s: string) => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&"));

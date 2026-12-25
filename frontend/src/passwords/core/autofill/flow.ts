@@ -36,25 +36,65 @@ export function codeStep(flow: TabFlow | null, hasTotp: boolean, page: { hasCode
   return "copy";
 }
 
-/** Plan 6.6: fill on load is opt-in per item, and only for an exact host match in the
- *  top frame over https. Anything looser needs a person. One match only, so a page can't
- *  pick between accounts by loading. ``allowPlainHttp`` is for test builds. */
-export function mayFillOnLoad(
-  page: { url: string; frameId: number; kinds: string[] },
-  matches: { kind: string; optedIn: boolean; reprompt: boolean; downgrade: boolean }[],
-  allowPlainHttp: (url: URL) => boolean = () => false,
-): boolean {
-  if (page.frameId !== 0 || !page.kinds.includes("signin")) return false;
+/** The steps of signing in that may be filled as a page opens, and which boxes each has.
+ *  Never a form where a password is chosen or changed. */
+const OPEN_STEPS: Record<string, string[]> = { signin: ["username", "password"], "email-first": ["username"], "password-next": ["password"] };
+
+export const openSteps = (kind: string | undefined): string[] => OPEN_STEPS[kind ?? ""] ?? [];
+
+/** An address only a home or office network has: a private IP address, a single name, or an
+ *  ending no public site can have. Nothing proves which computer answers there. */
+export function isHomeHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
+  if (ip) {
+    const [a, b] = [Number(ip[1]), Number(ip[2])];
+    return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  }
+  if (h.startsWith("[")) return h === "[::1]" || /^\[f[cd][0-9a-f]{2}:/.test(h);
+  if (/^[a-z0-9_-]+$/.test(h)) return true;
+  return /^[^.].*\.(local|lan|home|internal|home\.arpa)$/.test(h);
+}
+
+export type OpenLogin = { id: string; kind: string; optedIn: boolean; reprompt: boolean; downgrade: boolean; username?: string; usedAt?: number };
+export type OpenRules = {
+  /** The setting for every login. Off, only a login that asks for it itself is filled. */
+  everyLogin: boolean;
+  /** Plain http, on these addresses and no others. */
+  allowPlainHttp?: (url: URL) => boolean;
+  /** The step before, in this tab: the username someone typed, or the login we filled. */
+  typedUser?: string;
+  flowItem?: string;
+};
+
+/** Plan 6.6: which login goes in as a page opens, if any. Only the exact host and port, in the
+ *  top frame, over https unless the caller allows this address. Anything looser needs a person.
+ *  With several, it's the one last used here, so a page can't pick between accounts by loading.
+ *  ``lone``: a password step with nothing known about the step before it, so the page has to
+ *  say for itself that it's a way in (a settings page can hold one password box too). */
+export function loginToFillOnOpen(page: { url: string; frameId: number; kind?: string }, matches: OpenLogin[], rules: OpenRules): { id: string; lone: boolean } | null {
+  if (page.frameId !== 0 || !openSteps(page.kind).length) return null;
   let url: URL;
   try {
     url = new URL(page.url);
   } catch {
-    return false;
+    return null;
   }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && allowPlainHttp(url))) return false;
-  if (matches.length !== 1) return false;
-  const [m] = matches;
-  return m.optedIn && !m.reprompt && !m.downgrade && (m.kind === "host" || m.kind === "exact");
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && rules.allowPlainHttp?.(url))) return null;
+  // Without the setting, one login has to be the only one this page could mean.
+  if (!rules.everyLogin && (matches.length !== 1 || !matches[0].optedIn)) return null;
+  let here = matches.filter((m) => m.kind === "host" || m.kind === "exact");
+  let lone = false;
+  if (page.kind === "email-first") here = here.filter((m) => m.username);
+  if (page.kind === "password-next") {
+    if (rules.typedUser !== undefined) here = here.filter((m) => m.username === rules.typedUser);
+    else if (rules.flowItem !== undefined) here = here.filter((m) => m.id === rules.flowItem);
+    else lone = true;
+  }
+  const used = here.filter((m) => m.usedAt).sort((a, b) => b.usedAt! - a.usedAt!);
+  const m = here.length === 1 ? here[0] : used[0];
+  if (!m || m.reprompt || m.downgrade) return null;
+  return { id: m.id, lone: lone && !!m.username };
 }
 
 export type NextAction = { fill: string[]; copyOtp: boolean };
