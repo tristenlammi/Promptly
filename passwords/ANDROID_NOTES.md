@@ -412,3 +412,29 @@ Final code, on AVD `PromptlyTest` (API 36, Google Play image, x86_64) and the `:
 - Autofill on a real Chrome: a login saved for `https://nas.example:5001` isn't suggested, and Search asks first. An ordinary login still fills, including on a long form you've scrolled.
 - A banking app that signs in through its own WebView: expect the "showing a web page" question unless the site's saved on that login.
 - Turn on an overlay app (a screen dimmer, a chat head), and check the unlock and fill screens hide it or refuse the tap.
+
+## The browser in the app (2026-12)
+
+Code: `browser/`, `passwords/browser/`. Decisions D180 to D183.
+
+- The browser's own process has no vault, key or session. `VaultLink` (not exported) gives it bookmarks and tabs, nothing else.
+- Logins and passkeys go through Android like in any other browser. Our own package is trusted as a browser by name and certificate, so a debug build trusts only a debug build.
+- The tabs key is sealed by the Keystore, kept out of backups, and wiped at sign-out and on a 401. On a locked phone it can't be used, so the notification says only that a tab arrived.
+- Any page can open `promptly://browser`, and Android names only Chrome, never the page. So `core/Handed` listens only when the link carries the launcher's random key (`page_location_key`, the one P Maps uses). Without it the browser just comes forward.
+- The engine's own tracking protection runs without its "content" list: that one stops cdn.shopify.com and cdn.contentful.com, and with them a shop's pictures. uBlock Origin blocks by address there.
+- uBlock Origin's generic cosmetic filters are on by default on a phone too. On a page of 6,000 elements they cost about 90 ms of work, and no memory we could measure.
+
+### Not tested
+
+- Any real phone. All of it ran on the x86_64 emulator with software drawing.
+- The switch with real Chrome: a stand-in app played its part.
+- Picture-in-picture: the emulator itself crashes when a full screen video is left.
+- Projects with real content, and sending a tab while offline.
+
+### Real-phone checklist
+
+- The switch both ways, five times: it should feel like one app.
+- A login filled, one saved, a passkey made and used, with a fingerprint.
+- A full screen video, then Home. A call while music plays in a tab.
+- A tab sent from a computer to the locked phone.
+- Sign in with Google in a tab, and the bank's app coming back to the browser.

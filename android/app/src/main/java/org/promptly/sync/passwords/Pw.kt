@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.promptly.sync.passwords.autofill.AssetLinks
 import org.promptly.sync.passwords.autofill.AutofillIndex
+import org.promptly.sync.passwords.browser.TabPost
 import org.promptly.sync.passwords.core.Argon2Engine
 import org.promptly.sync.passwords.core.BouncyCastleArgon2
 import org.promptly.sync.passwords.core.BouncyCastleArgon2d
@@ -520,6 +521,7 @@ object Pw {
         c.onChange = {
             val ctx = appContext
             if (ctx != null && c.unlocked) AutofillIndex.rebuild(ctx, c)
+            if (ctx != null && c.unlocked) TabPost.vaultOpen(ctx, c)
             if (!c.unlocked) {
                 AutofillIndex.forgetMemory()
                 AssetLinks.forgetMemory()
@@ -584,6 +586,7 @@ object Pw {
         prefs.deviceToken = null
         prefs.alertToken = null
         appContext?.let { runCatching { AlertsCheck.cancel(it) } }
+        appContext?.let { runCatching { TabPost.forget(it) } }
         version.value = version.value + 1
     }
 
@@ -682,6 +685,7 @@ object Pw {
         if (ctx != null) {
             AutofillIndex.clear(ctx)
             runCatching { AlertsCheck.cancel(ctx) }
+            runCatching { TabPost.forget(ctx) }
         }
         unlockedFlow.value = false
         version.value = version.value + 1

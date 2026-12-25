@@ -24,6 +24,12 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [0.65.0] - 2026-12-26
 
 ### Added
+- Promptly for Android: a browser of its own, P Browser, with a switch at the top between Promptly, Projects (for people who have it) and Browser. It can be your phone's default browser.
+- Android browser: ads and trackers are blocked by uBlock Origin, which the app fetches from Mozilla's add-on store the first time you open a page. The shield beside the address shows what was blocked and turns it off for one site.
+- Android browser: tabs you can group, pin, search and bring back, private tabs that leave nothing behind, find in page, desktop site, text size, downloads, print and save as PDF, history, and Clear browsing data. The address bar is at the bottom and moves out of the way while you scroll.
+- Android browser: your bookmarks are the ones in your vault, and Promptly Passwords fills logins, offers to save new ones, and makes and uses passkeys.
+- Android browser: sites can't ask for your location or send notifications unless you allow it in the browser's settings.
+- Promptly for Android: tabs you send from a computer arrive on your phone, you can send one back, and you can see what is open on your other devices.
 - Desktop app, Browser: more than one profile, such as Personal and Work (Settings, Browser: "Use more than one profile"; off until you turn it on). Each has its own tabs, groups, sign-ins, history, bookmarks bar, chats and site permissions. Change profile from the button under your tabs, with Ctrl+Shift+M, or Ctrl+Shift+1 to 9. What you have now becomes your first profile.
 - Desktop app, Browser: all profiles use your one Passwords vault: unlock or lock it once, for all. If you have several vaults, each profile can offer only some of them, and save new logins and bookmarks in the one you choose.
 - Desktop app, Browser: private windows (menu, or Ctrl+Shift+N): a dark window of its own that keeps nothing once you close it: no history, tabs, cookies or permissions. Files you download stay. Your passwords are not filled in there, nothing can be sent from it to another device, and the AI chat can't see it. The ad blocker can't run there, so the browser's own tracker list stops most trackers and many ads instead.

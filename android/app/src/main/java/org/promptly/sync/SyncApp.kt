@@ -12,6 +12,10 @@ class SyncApp : Application() {
             org.promptly.sync.assistant.Crashes.watch(this, listenerOnly = true)
             return
         }
+        // The Browser and its engine have processes of their own (":browser", ":tab…",
+        // ":gpu…"). None of what follows is theirs, and what they were doing when one fell
+        // over could name a page: no notes.
+        if (getProcessName() != packageName) return
         org.promptly.sync.assistant.Crashes.watch(this)
         Sync.channel(this)
         Sync.upgrade(this)

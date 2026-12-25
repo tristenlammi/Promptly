@@ -56,6 +56,7 @@ SHORTCUT_KEYS += ["porch"]  # Porch (WP-P2.2): long-press → New story · New p
 NATIVE = [
     # key, label, alias class, icon
     ("passwords", "P Passwords", "org.promptly.app.PasswordsLauncher", "item-icons/passwords-maskable-512.png"),
+    ("browser", "P Browser", "org.promptly.app.BrowserLauncher", "item-icons/browser-maskable-512.png"),
 ]
 
 # Porch (WP-P1.7): launchers that are also a share target in Android's share

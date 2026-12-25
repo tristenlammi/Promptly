@@ -34,6 +34,7 @@ const KINDS = [
   ["maps", "Navigation", "#2F9E6E"],
   ["mail", "Mail", TERRACOTTA],
   ["passwords", "KeyRound", TERRACOTTA],
+  ["browser", "Globe", TERRACOTTA], // P Browser, in the Android app
   ["forms", "ClipboardList", "#7C4DCC"],
   ["notes", "Lightbulb", "#E0A526"], // Notes
   ["study", "GraduationCap", "#3F5E8C"], // Study (the AI teacher)

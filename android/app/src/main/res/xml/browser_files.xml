@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- A photo taken for a page's upload, for the camera app to write to. -->
+    <cache-path name="shots" path="browser-shots/" />
+</paths>

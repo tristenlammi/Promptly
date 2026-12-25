@@ -36,6 +36,11 @@
          asks: it opens the battery list instead (BackgroundAsk). -->
     <!-- Hides other apps' overlays over the unlock and fill screens, where Android allows it. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- The browser tells Credential Manager which site a passkey is for. Whoever holds the passkeys
+         still decides which browsers it believes. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
+    <!-- The engine asks whether there is a passkey before it opens the system sheet for one. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_QUERY_CANDIDATE_CREDENTIALS" />
     <!-- Only what Chrome's documented autofill-state provider asks of a caller. -->
     <uses-permission android:name="android.permission.READ_USER_DICTIONARY" />
     <!-- Rooms voice channels (VoiceService): the microphone and sound in the
@@ -390,6 +395,19 @@
             android:taskAffinity="org.promptly.app.passwords.fill"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Promptly's own browser asks for its bookmarks here (VaultLink). In this process, where
+             the vault is, and for this app alone. -->
+        <provider
+            android:name=".passwords.browser.VaultLink"
+            android:authorities="${applicationId}.vaultlink"
+            android:exported="false" />
+        <activity
+            android:name=".passwords.browser.VaultGateActivity"
+            android:exported="false"
+            android:label="Passwords"
+            android:taskAffinity="org.promptly.app.browser"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".passwords.PasswordsTileService"
             android:exported="true"
@@ -479,6 +497,102 @@
                 <data android:scheme="promptly" android:host="rooms" android:path="/camera" />
             </intent-filter>
         </activity>
+
+        <!-- The Browser (browser package, docs in android/ANDROID_NOTES.md). It has a process
+             of its own, so its engine is never loaded for photo backup, calls or the rest,
+             and can't take them down. Its launcher is an alias, for the Choose apps list. -->
+        <activity
+            android:name=".browser.BrowserActivity"
+            android:label="P Browser"
+            android:icon="@mipmap/ic_browser"
+            android:roundIcon="@mipmap/ic_browser"
+            android:process=":browser"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.promptly.app.browser"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|layoutDirection|locale"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:theme="@style/Theme.Promptly.Browser">
+            <!-- What makes it a browser: offered for links, and as the default one. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="application/xhtml+xml" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.WEB_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="org.promptly.app.BrowserLauncher"
+            android:targetActivity=".browser.BrowserActivity"
+            android:label="P Browser"
+            android:icon="@mipmap/ic_browser"
+            android:roundIcon="@mipmap/ic_browser"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- promptly://browser: the switch on the page (see Sides.kt). In the page's own task,
+             and nothing to see, so that no opening animation is shown. -->
+        <activity
+            android:name=".browser.SwitchActivity"
+            android:process=":browser"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.promptly.app.promptly"
+            android:theme="@style/Theme.Promptly.Invisible">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="promptly" android:host="browser" />
+            </intent-filter>
+        </activity>
+        <!-- And back: brings the page's task to the front as it was. -->
+        <activity
+            android:name=".browser.ReturnActivity"
+            android:process=":browser"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.promptly.app.promptly"
+            android:theme="@style/Theme.Promptly.Invisible" />
+        <service
+            android:name=".browser.SaveService"
+            android:process=":browser"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".browser.MediaService"
+            android:process=":browser"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <provider
+            android:name=".browser.BrowserFiles"
+            android:process=":browser"
+            android:authorities="${applicationId}.browserfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/browser_files" />
+        </provider>
 
         <!-- WorkManager's foreground service, for long backups. -->
         <service

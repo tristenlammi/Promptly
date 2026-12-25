@@ -17,6 +17,7 @@ import org.promptly.sync.passwords.core.CachedAccount
 import org.promptly.sync.passwords.core.CachedVault
 import org.promptly.sync.passwords.core.KdfParams
 import org.promptly.sync.passwords.core.Keyset
+import org.promptly.sync.passwords.core.TrustBook
 import org.promptly.sync.passwords.core.VaultClient
 import org.promptly.sync.passwords.core.b64u
 import org.promptly.sync.passwords.core.deriveRoot
@@ -72,6 +73,10 @@ object Harness {
         Pw.db.clear()
         Pw.db.putAccount(CachedAccount(accountId, userId, KdfParams.FLOOR, b64u(salt), b64u(wrapKeyset(root.unlock, accountId, keyset)), b64u(keyset.x25519Pub), b64u(keyset.ed25519Pub), true, null))
         Pw.db.putVault(CachedVault(vaultId, "personal", 0, 0, 1, sealField(vaultKey, vaultId, "name", JsonPrimitive("Personal")), "manage", b64u(grant.wrapped), b64u(grant.signature), userId, 1, true, 1))
+        // Setup pins the vault it makes as this person's own. Without that, the app rightly takes it for
+        // one the server only calls "personal", and hands its key to nobody.
+        Pw.db.setMeta("personal_vault", JsonPrimitive(vaultId))
+        Pw.db.setMeta("own_vaults", TrustBook.stringArray(listOf(vaultId)))
         val client = Pw.client()!!
         client.keeper.save(secret)
         AutofillIndex.clear(ctx)

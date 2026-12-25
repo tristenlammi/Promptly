@@ -28,5 +28,6 @@ public final class Apps {
         {"porch", "P Porch", "org.promptly.app.PorchLauncher"},
         {"study", "P Study", "org.promptly.app.StudyLauncher"},
         {"passwords", "P Passwords", "org.promptly.app.PasswordsLauncher"},
+        {"browser", "P Browser", "org.promptly.app.BrowserLauncher"},
     };
 }

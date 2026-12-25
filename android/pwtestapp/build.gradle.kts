@@ -27,6 +27,11 @@ android {
             dimension = "role"
             applicationId = "org.promptly.pwtest.browser"
         }
+        // Chrome's place on the emulator, for the Browser's switch (src/tabs).
+        create("tabs") {
+            dimension = "role"
+            applicationId = "org.promptly.pwtest.tabs"
+        }
     }
 
     compileOptions {
@@ -38,6 +43,7 @@ android {
 dependencies {
     implementation("androidx.credentials:credentials:1.6.0")
     implementation("androidx.core:core:1.19.1")
+    "tabsImplementation"("androidx.browser:browser:1.10.0")
 }
 
 // Debug only: `gradlew assembleRelease` (what build-release.ps1 runs) shouldn't build this.

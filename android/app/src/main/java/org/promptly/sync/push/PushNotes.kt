@@ -118,6 +118,7 @@ enum class PushChannel(val id: String, val label: String, val about: String, val
     REMINDERS("push_reminders", "Reminders and calendar", "Reminders you set, events and invites", true),
     MAIL("push_mail", "Mail", "New mail and the daily brief", false),
     SOCIAL("push_social", "Porch and sharing", "Porch, and things shared with you", false),
+    TABS("push_tabs", "Tabs from your other devices", "A tab you sent to this phone", true),
     OTHER("push_other", "Everything else", "Finished exports and imports, forms, security", false);
 
     companion object {
@@ -126,6 +127,7 @@ enum class PushChannel(val id: String, val label: String, val about: String, val
             "item_reminder", "calendar", "assignment" -> REMINDERS
             "mail", "email_brief", "email_action" -> MAIL
             "porch", "notes", "shared_message", "invite" -> SOCIAL
+            "sent_tab" -> TABS
             else -> OTHER
         }
     }

@@ -39,7 +39,7 @@ The owner asked for this during the build (2026-11-07): the extension keeps book
 
 ## Limits
 
-- Browsers only. Chrome on Android has no extensions, and Firefox for Android has no bookmarks API. The Android and Windows apps don't show bookmarks.
+- Browsers only. Chrome on Android has no extensions, and Firefox for Android has no bookmarks API. Promptly for Windows and Promptly for Android show them in their own browser (D180); a bookmark can't be dragged into another order on the phone yet.
 - Not in the Windows backup or the vault's export, since neither includes system items. Use "Save a copy" for a file.
 - Favicons, tags and Firefox keywords don't sync.
 

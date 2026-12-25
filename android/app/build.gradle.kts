@@ -21,7 +21,8 @@ android {
         }
     }
     namespace = "org.promptly.sync"
-    compileSdk = 37
+    // GeckoView asks for 37.2 (sdkmanager "platforms;android-37.2").
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         // The one Promptly Android app: the home-screen launchers (:suite) plus
@@ -61,6 +62,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (signingProps != null) signingConfig = signingConfigs.getByName("release")
         }
+        // -Pminified: what ships, R8 and all, but signed with the debug key. To measure and try,
+        // with no release key near it: gradlew :app:assembleServerMinified -Pminified [-PemulatorAbi]
+        if (hasProperty("minified")) create("minified") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     // Two ways the same app (same package, same versionCode) reaches a phone:
@@ -84,11 +92,20 @@ android {
 
     // A release build tried on the emulator talks to the test stack on the host. Nothing that ships.
     if (hasProperty("emulatorAbi")) sourceSets.getByName("release").res.srcDir("src/emulatorRelease/res")
+    if (hasProperty("minified")) sourceSets.getByName("minified").apply {
+        kotlin.srcDir("src/release/java")
+        if (hasProperty("emulatorAbi")) res.srcDir("src/emulatorRelease/res")
+    }
+
+    androidResources {
+        // The Browser's engine reads its own archive in place; packed twice it is only slower.
+        noCompress += "ja"
+    }
 
     packaging {
         jniLibs {
             // Compressed, for a smaller download from your server.
-            useLegacyPackaging = true
+            useLegacyPackaging = !hasProperty("libsStored")
             // "Hey Promptly" only uses the library's JNI half and ONNX Runtime.
             excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         }
@@ -234,6 +251,17 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")
     testImplementation("androidx.glance:glance-appwidget-testing:1.2.0")
+
+    // The Browser (see the browser package): the engine inside Firefox, MPL-2.0. Mozilla
+    // publishes it once per processor, with the same classes in each, so a build carries
+    // one: arm64 for phones, x86_64 for the emulator. A debug build is for the emulator
+    // unless it's asked for a phone (-PgeckoAbi=arm64-v8a).
+    val gecko = "162.0.20261218144139"
+    val emulatorGecko = "org.mozilla.geckoview:geckoview-x86_64:$gecko"
+    val phoneGecko = "org.mozilla.geckoview:geckoview-arm64-v8a:$gecko"
+    debugImplementation(if (findProperty("geckoAbi") == "arm64-v8a") phoneGecko else emulatorGecko)
+    releaseImplementation(if (hasProperty("emulatorAbi")) emulatorGecko else phoneGecko)
+    if (hasProperty("minified")) "minifiedImplementation"(if (hasProperty("emulatorAbi")) emulatorGecko else phoneGecko)
 
     // The car's rules are checked when a template is built, so build them in a test.
     testImplementation("junit:junit:4.13.2")

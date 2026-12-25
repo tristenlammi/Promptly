@@ -85,8 +85,11 @@ class VaultUiTest {
         fill("edit-title", "UI login")
         fill("edit-username", "ui-user")
         fill("edit-password", "ui-Password-1!")
-        tap("edit-add-url")
+        // Below the keyboard on this screen: scrolled to, as a person would.
+        Harness.scrollTap("edit-add-url")
+        Harness.scrollToTag("edit-url-0")
         fill("edit-url-0", "https://ui.example")
+        Harness.scrollToTag("edit-totp")
         fill("edit-totp", "JBSWY3DPEHPK3PXP")
         Harness.scrollTap("save")
         waitFor(By.res("detail-title"))

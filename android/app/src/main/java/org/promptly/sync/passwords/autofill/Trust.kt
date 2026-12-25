@@ -91,7 +91,12 @@ object TrustedBrowsers {
     }
 
     fun allowlistJson(context: Context): String = rawRelease ?: synchronized(this) {
-        rawRelease ?: withDebugBrowsers(context, releaseOnlyJson(load(context))).also { rawRelease = it }
+        rawRelease ?: withDebugBrowsers(context, withOwn(context, releaseOnlyJson(load(context)))).also { rawRelease = it }
+    }
+
+    private fun withOwn(context: Context, json: String): String {
+        val own = OwnBrowser.entry(context) ?: return json
+        return JsonObject(mapOf("apps" to JsonArray((Json.parseToJsonElement(json) as JsonObject)["apps"] as JsonArray + own))).toString()
     }
 
     /** Debug builds name their test browser, so a request can be walked through the fill screens.

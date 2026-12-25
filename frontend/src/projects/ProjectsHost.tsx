@@ -15,6 +15,8 @@ import { Bridge } from "./bridge";
 import { buildOf, COMPUTERS_KEY, lastComputer, rememberComputer, useOpenComputers } from "./computers";
 import { isFinal, type Stand } from "./connection";
 import { canHoldKey, deviceKey, deviceName } from "./device";
+import { useTyping } from "./PhoneSides";
+import { hasPhoneBrowser, useSides } from "./phoneBrowser";
 import { ProjectsMark, SidesSwitch } from "./SidesSwitch";
 import { sayWhy } from "./words";
 
@@ -30,6 +32,8 @@ const SLOW_MS = 30_000;
  * showing, so going back and forth loses nothing.
  */
 export function ProjectsHost() {
+  // Here, as this is there on every page.
+  useSides();
   const { pathname } = useLocation();
   const here = pathname === "/projects";
   const [open, setOpen] = useState(here);
@@ -49,6 +53,9 @@ function Projects({ here }: { here: boolean }) {
   const navigate = useNavigate();
   const { computers, known } = useOpenComputers();
   const keyboard = useKeyboardInset();
+  // The Android app's browser has this same switch at the same place: it takes the whole width.
+  const phone = hasPhoneBrowser();
+  const typing = useTyping();
   const params = new URLSearchParams(search);
   const asked = here ? params.get("computer") : null;
   const thread = here ? params.get("thread") : null;
@@ -87,9 +94,9 @@ function Projects({ here }: { here: boolean }) {
       className={cn("fixed inset-x-0 top-0 z-[65] flex-col bg-[var(--bg)] text-[var(--text)]", here && "flex")}
       style={{ height: keyboard ? `calc(100dvh - ${keyboard}px)` : "100dvh", paddingTop: "env(safe-area-inset-top)", paddingBottom: keyboard ? 0 : "env(safe-area-inset-bottom)" }}
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-2 py-1">
-        <SidesSwitch side="projects" className="w-full max-w-[17rem]" />
-        <span className="flex-1" />
+      <header className={cn("flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-2", phone ? "min-h-[48px]" : "py-1", phone && typing && "hidden", phone && computers.length > 1 && "flex-wrap pb-1.5 pt-[5px]")}>
+        <SidesSwitch side="projects" className={phone ? "w-full" : "w-full max-w-[17rem]"} />
+        {!phone && <span className="flex-1" />}
         {computers.length > 1 && shown ? (
           <select
             aria-label="Computer"
@@ -104,7 +111,7 @@ function Projects({ here }: { here: boolean }) {
               </option>
             ))}
           </select>
-        ) : shown ? (
+        ) : shown && !phone ? (
           <span className="min-w-0 truncate pr-2 text-xs text-[var(--text-muted)]">{shown.name}</span>
         ) : null}
       </header>

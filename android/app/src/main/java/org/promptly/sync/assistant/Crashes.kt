@@ -88,6 +88,8 @@ object Crashes {
             context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 16)
         }.getOrDefault(emptyList())
         return rows.mapNotNull { row ->
+            // The Browser's own processes stay out: what a page was doing is nobody's business.
+            if (row.processName != context.packageName && !row.processName.endsWith(":wake")) return@mapNotNull null
             val kind = when (row.reason) {
                 ApplicationExitInfo.REASON_CRASH -> "crash"
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> "native"

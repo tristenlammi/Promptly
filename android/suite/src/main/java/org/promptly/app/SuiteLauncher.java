@@ -198,8 +198,15 @@ public class SuiteLauncher extends LauncherActivity {
         }
     }
 
+    /** The Browser's switch (app module, Sides.kt): the page's own address with "#side=…" behind
+     *  it. Opened just so, the page that is there takes it as a step within itself and doesn't
+     *  load again. Only a path on the saved server, like the others. */
+    static final String EXTRA_SIDE_URL = "org.promptly.app.SIDE_URL";
+
     @Override
     protected Uri getLaunchingUrl() {
+        String side = getIntent() == null ? null : safePath(getIntent().getStringExtra(EXTRA_SIDE_URL));
+        if (side != null && side.contains("#side=")) return Uri.parse(Server.get(this) + side);
         String path = launchPath();
         String sep = path.contains("?") ? "&" : "?";
         // caps=voice: this app can hold a voice channel in the background
@@ -217,7 +224,9 @@ public class SuiteLauncher extends LauncherActivity {
         // the path already has.
         // camera: this app has the Rooms camera (promptly://rooms/camera), so the camera
         // button in a conversation opens it and not the page's own.
-        String query = sep + "source=android&caps=voice,calls,callout,sound,camera" + nativePush();
+        // browser: this app has a browser beside the page (promptly://browser), so Promptly's own
+        // window shows the switch to it.
+        String query = sep + "source=android&caps=voice,calls,callout,sound,camera,browser" + nativePush();
         String frag = "pl=" + pageLocationKey();
         int hash = path.indexOf('#');
         String url = hash < 0

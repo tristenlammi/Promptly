@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { cn } from "@/utils/cn";
 
 import { useOpenComputers } from "./computers";
+import { hasPhoneBrowser, lastPlace, openPhoneBrowser, useStrip, useSwitchOn } from "./phoneBrowser";
 
 type Side = "promptly" | "projects";
 
@@ -28,20 +29,39 @@ export function ProjectsMark({ className = "h-3.5 w-3.5" }: { className?: string
   );
 }
 
-/** The switch between Promptly and Projects, as the Promptly desktop app has it at its top. */
-export function SidesSwitch({ side, className }: { side: Side; className?: string }) {
+function BrowserMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 512 512" className="h-3.5 w-3.5 shrink-0">
+      <rect width="512" height="512" rx="119" fill="#D97757" />
+      <g fill="none" stroke="#fff" strokeWidth={34}>
+        <circle cx="256" cy="256" r="143" />
+        <ellipse cx="256" cy="256" rx="60" ry="143" />
+        <path d="M113 256h286" />
+      </g>
+    </svg>
+  );
+}
+
+/** The switch between Promptly and Projects, as the Promptly desktop app has it at its top. In
+ *  the Android app its browser is there too. */
+export function SidesSwitch({ side, projects = true, className }: { side: Side; projects?: boolean; className?: string }) {
   const navigate = useNavigate();
-  const one = (to: Side, label: string, mark: ReactNode) => (
+  const browser = useSwitchOn();
+  const phone = hasPhoneBrowser();
+  const one = (to: Side | "browser", label: string, mark: ReactNode) => (
     <button
       type="button"
       aria-pressed={side === to}
       onClick={() => {
-        if (side !== to) navigate(to === "projects" ? "/projects" : "/chat");
+        if (to === "browser") openPhoneBrowser(side, projects);
+        else if (side !== to) navigate(to === "projects" ? "/projects" : lastPlace());
       }}
       className={cn(
-        "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition [@media(pointer:coarse)]:h-9",
+        "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium",
+        // In the Android app it is drawn 36px high, and takes a finger over the 48px of its strip.
+        phone ? "relative h-[30px] before:absolute before:inset-x-0 before:-inset-y-[9px] before:content-['']" : "h-7 transition [@media(pointer:coarse)]:h-9",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-        side === to ? "bg-[var(--surface)] text-[var(--text)] shadow-sm" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+        side === to ? "bg-[var(--surface)] text-[var(--text)] shadow-sm dark:bg-[#433D35]" : "text-[var(--text-muted)] [@media(hover:hover)]:hover:text-[var(--text)]"
       )}
     >
       {mark}
@@ -49,20 +69,24 @@ export function SidesSwitch({ side, className }: { side: Side; className?: strin
     </button>
   );
   return (
-    <div role="group" aria-label="Promptly or Projects" className={cn("flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--hover)] p-0.5", className)}>
+    <div role="group" aria-label={browser ? "Promptly, Projects or Browser" : "Promptly or Projects"} className={cn("flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-0.5 dark:bg-[var(--bg)]", className)}>
       {one("promptly", "Promptly", <PromptlyMark />)}
-      {one("projects", "Projects", <ProjectsMark />)}
+      {projects && one("projects", "Projects", <ProjectsMark />)}
+      {browser && one("browser", "Browser", <BrowserMark />)}
     </div>
   );
 }
 
-/** In Promptly's sidebar: there only while one of the person's computers has its projects open to them. */
+/** In Promptly's sidebar: there while one of the person's computers has its projects open to them,
+ *  and in the Android app on the pages without the strip on top. */
 export function SidebarSides() {
   const { computers } = useOpenComputers();
-  if (computers.length === 0) return null;
+  const strip = useStrip();
+  const on = useSwitchOn();
+  if (strip || (computers.length === 0 && !on)) return null;
   return (
     <div className="px-3 pb-3">
-      <SidesSwitch side="promptly" />
+      <SidesSwitch side="promptly" projects={computers.length > 0} />
     </div>
   );
 }
