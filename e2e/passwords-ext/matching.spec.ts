@@ -113,26 +113,26 @@ test("a new login on another service is saved beside the zyx one, not over it", 
   await page.close();
 });
 
-test("ports: an address with no port fills on any port, and a saved port is its own service", async () => {
+// D152: at home (an IP address, a single name, .local, .localhost) every port is a service of its own.
+test("ports: at a home address each port is its own service, and an address with none is only the default one", async () => {
   await addItem(rig, { title: "NAS", url: "http://nas.localhost", username: "nas-admin", password: "Nas-Pw-1" });
   await addItem(rig, { title: "NAS DSM", url: "http://nas.localhost:8112", username: "dsm-admin", password: "Dsm-Pw-1" });
 
-  // :8111 has no login of its own: the no-port one is offered.
+  // :8111 has no login of its own, and the no-port one is for the page on port 80.
   const a = await rig.ctx.newPage();
   await a.goto("http://nas.localhost:8111/login.html");
-  const menuA = await openMenu(a);
-  await expect(menuA.getByRole("button", { name: "Fill NAS", exact: true })).toBeVisible();
-  await expect(menuA.getByRole("button", { name: "Fill NAS DSM" })).toHaveCount(0);
-  await menuA.getByRole("button", { name: "Fill NAS", exact: true }).click();
-  await expect.poll(() => state(a)).toEqual({ user: "nas-admin", pass: "Nas-Pw-1" });
+  const popA = await popupFor(rig, a);
+  await expect(popA.getByText("Nothing saved for this site.")).toBeVisible();
+  await expect(popA.getByRole("button", { name: /^Fill NAS/ })).toHaveCount(0);
+  await popA.close();
   await a.close();
 
-  // :8112 has its own: that's the one, and the no-port one is set apart.
+  // :8112 has its own: that's the only one.
   const b = await rig.ctx.newPage();
   await b.goto("http://nas.localhost:8112/login.html");
   const pop = await popupFor(rig, b);
   await expect(pop.getByRole("button", { name: "Fill NAS DSM" })).toBeVisible();
-  await expect(pop.getByTestId("other-logins").getByRole("button", { name: "Fill NAS", exact: true })).toBeVisible();
+  await expect(pop.getByRole("button", { name: "Fill NAS", exact: true })).toHaveCount(0);
   await pop.close();
   const menuB = await openMenu(b);
   await expect(menuB.getByRole("button", { name: "Fill NAS DSM" })).toBeVisible();
@@ -144,9 +144,31 @@ test("ports: an address with no port fills on any port, and a saved port is its 
   const ip = await rig.ctx.newPage();
   await ip.goto("http://127.0.0.1:8111/login.html");
   const pip = await popupFor(rig, ip);
-  await expect(pip.getByRole("button", { name: "Fill Loopback" })).toBeVisible();
+  await expect(pip.getByText("Nothing saved for this site.")).toBeVisible();
+  await expect(pip.getByRole("button", { name: "Fill Loopback" })).toHaveCount(0);
   await pip.close();
   await ip.close();
+
+  // The person can still say any port will do.
+  const nas = (await items()).find((i) => i.title === "NAS")!;
+  await testHook(rig, "patchItem", { id: nas.id, patch: { match: "host" } });
+  const c = await rig.ctx.newPage();
+  await c.goto("http://nas.localhost:8111/login.html");
+  const menuC = await openMenu(c);
+  await menuC.getByRole("button", { name: "Fill NAS", exact: true }).click();
+  await expect.poll(() => state(c)).toEqual({ user: "nas-admin", pass: "Nas-Pw-1" });
+  await c.close();
+  await testHook(rig, "patchItem", { id: nas.id, patch: { match: "auto" } });
+});
+
+test("ports: a public site's address with no port fills on any port", async () => {
+  await addItem(rig, { title: "Shop", url: "http://shop.test", username: "shopper", password: "Shop-Pw-1" });
+  const page = await rig.ctx.newPage();
+  await page.goto("http://shop.test:8111/login.html");
+  const menu = await openMenu(page);
+  await menu.getByRole("button", { name: "Fill Shop", exact: true }).click();
+  await expect.poll(() => state(page)).toEqual({ user: "shopper", pass: "Shop-Pw-1" });
+  await page.close();
 });
 
 test("the item's match setting, from the vault page's editor", async () => {

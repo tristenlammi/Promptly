@@ -9,6 +9,7 @@ import { checkAtClick, fieldIsClear, fieldIsFillable, type GuardState, inViewpor
 import { type OpenCare, openSteps } from "../../../frontend/src/passwords/core/autofill/flow";
 import { TypingWatch } from "../../../frontend/src/passwords/core/autofill/learn";
 import { applyRule, describeForm, learntFits, selectorFor } from "../../../frontend/src/passwords/core/autofill/rules";
+import { randomUuid } from "../../../frontend/src/passwords/core/bytes";
 import type { SiteRule } from "../../../frontend/src/passwords/core/model";
 import { ext, type FrameRect, type FrameRef, type PageReport, type ToContent } from "./rpc";
 
@@ -1125,7 +1126,8 @@ function main() {
   const pkOffered = new Set<number>();
   // This document's, and out of the page's reach. An answer has to carry it back, so one can't
   // land in a later document in this frame, on a browser that can't address a document by id.
-  const pkDocument = crypto.randomUUID();
+  // Not crypto.randomUUID: a plain http page, such as a router's, hasn't got it, and nothing here ran.
+  const pkDocument = randomUuid();
 
   /** The frame's real Permissions-Policy, from this world. A browser with no way to ask
    *  gets the conservative answer: top-level or same-origin frames only. */
