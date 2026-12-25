@@ -244,7 +244,7 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall;
+  call?: PpAgentCall | PpKeepCall | PpImportCall;
 }
 
 /** What sites may ask for (`web/sites.rs`). */
@@ -262,6 +262,43 @@ export type PpKeepCall =
   | { kind: "note" | "document"; title: string; text: string }
   | { kind: "pdf" }
   | { kind: "source" };
+
+/** Bringing things over from another browser (`web/import/`). */
+export type PpImportCall =
+  | { do: "find" | "save" | "stop" | "undo" | "passwords" }
+  | { do: "start"; from: string; bookmarks: boolean; history: boolean; place: PpImportPlace }
+  | { do: "file"; place: PpImportPlace };
+
+/** In one folder named after the browser, or each on the bar or in the other bookmarks, as it was. */
+export type PpImportPlace = "folder" | "bar";
+
+/** One profile of another browser on this computer. */
+export interface PpImportSource {
+  id: string;
+  browser: string;
+  /** Its name, where there are several. */
+  profile: string | null;
+}
+
+export interface PpImportStep {
+  step: "reading" | "bookmarks" | "history" | "vault" | "undo";
+  done: number;
+  /** 0 while it is not known. */
+  of: number;
+}
+
+export interface PpImported {
+  from: string;
+  bookmarks: {
+    added: number;
+    skipped: { already: number; scripts: number; other: number; long: number };
+    failed: number;
+    in_vault: boolean;
+  } | null;
+  history: { pages: number; visits: number; older: boolean } | null;
+  problems: string[];
+  stopped: boolean;
+}
 
 /** What is selected on a page, and where: the first line's left and top, its right, the last
  *  line's bottom, in the page's own pixels, of which it is `wide` and `high`. */
@@ -344,6 +381,7 @@ declare global {
     "pp-shell:web-key": CustomEvent<string>;
     "pp-shell:web-select": CustomEvent<{ id: number; what: PpSelected | null }>;
     "pp-shell:web-icon": CustomEvent<{ host: string; icon: string }>;
+    "pp-shell:web-import": CustomEvent<PpImportStep>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;
   }
 }

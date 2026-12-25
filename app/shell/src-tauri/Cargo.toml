@@ -66,6 +66,8 @@ windows-core = "0.62"
 windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Gdi", "Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_LibraryLoader", "Win32_System_RemoteDesktop", "Win32_System_WinRT", "Win32_Security_Cryptography", "Foundation", "Security_Credentials_UI"] }
 # Windows Hello, whose code is shared with Promptly Passwords for Windows (`hello` in main.rs).
 windows-future = "0.3"
+# Other browsers keep their history (and Firefox its bookmarks) in SQLite. The same one `pp-store` uses.
+rusqlite = { version = "0.37", features = ["bundled"] }
 zeroize = "1"
 
 [target.'cfg(not(windows))'.dependencies]

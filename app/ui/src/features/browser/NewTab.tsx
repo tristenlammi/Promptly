@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useState } from "react";
 import { Fav } from "./Fav";
+import { ImportOffer } from "./ImportOffer";
 import { behind } from "./Marks";
 import { flat, useWebStore, web } from "./store";
 
@@ -31,6 +32,7 @@ export function NewTab({ id, narrow }: { id: number; narrow: boolean }) {
           ))}
         </div>
       ) : null}
+      <ImportOffer />
     </div>
   );
 }

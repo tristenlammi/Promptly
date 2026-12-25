@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderInput, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -8,6 +8,7 @@ import { toggleChat } from "./keys";
 import { openAppSettings } from "@/features/promptly/store";
 import { useUpdateStore } from "@/features/updates/store";
 import { savable, savePage } from "./keep";
+import { openImport } from "./importing";
 import { pickedEntries } from "./Picked";
 import { flat, hostOf, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
@@ -263,6 +264,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },
         { label: "Change layout", icon: <LayoutTemplate />, onSelect: () => useWebStore.setState({ choosing: true }) },
+        { label: "Import from another browser", icon: <FolderInput />, disabled: !state.extension, onSelect: () => setTimeout(openImport, 60) },
         { label: "Settings", icon: <Settings />, onSelect: () => openAppSettings("browser") },
       ]}
     />

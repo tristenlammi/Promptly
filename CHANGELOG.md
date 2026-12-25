@@ -22,6 +22,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Desktop app, Browser: bring your bookmarks and history over from Chrome, Edge, Brave or Firefox (menu, or Settings, Browser). You choose which one, and whether the bookmarks get a folder of their own or go straight on the bar. It says what came along and what didn't, importing again doubles nothing, and Undo takes the bookmarks away again. A short guide helps you bring your passwords.
+- Desktop app, Browser: import a bookmarks file from any browser, and save your own bookmarks to one.
 - Passwords: when a new device can't be added with only your vault password yet, the devices you already use say so and ask you to type it once.
 - Desktop app, Browser: choose what sites may ask for (Settings, Browser): your location, notifications, camera, microphone and more, each "Can ask" or "Never". Location and notifications are on Never to begin with. Sites you said yes or no to are listed there to change or remove, and you can allow a single one, such as a map.
 

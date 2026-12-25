@@ -3751,6 +3751,7 @@ dependencies = [
  "pp-terminal",
  "reqwest",
  "rfd",
+ "rusqlite",
  "semver",
  "serde",
  "serde_json",
