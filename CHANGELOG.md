@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-26
+
 ### Added
 - Desktop app, Browser: more than one profile, such as Personal and Work (Settings, Browser: "Use more than one profile"; off until you turn it on). Each has its own tabs, groups, sign-ins, history, bookmarks bar, chats and site permissions. Change profile from the button under your tabs, with Ctrl+Shift+M, or Ctrl+Shift+1 to 9. What you have now becomes your first profile.
 - Desktop app, Browser: all profiles use your one Passwords vault: unlock or lock it once, for all. If you have several vaults, each profile can offer only some of them, and save new logins and bookmarks in the one you choose.
