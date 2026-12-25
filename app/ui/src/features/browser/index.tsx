@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import type { PpWebState } from "@/lib/shell";
 import { useResolvedTheme } from "@/app/ThemeController";
@@ -9,6 +9,7 @@ import { ChatPanel } from "./chat";
 import { LayoutPicker } from "./LayoutPicker";
 import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
 import { Picked } from "./Picked";
+import { useProfileChange } from "./Profiles";
 import { Stage } from "./Stage";
 import { loadMarks, useWebStore, web } from "./store";
 import { TabList } from "./TabList";
@@ -41,6 +42,8 @@ export function BrowserSide({ state }: { state: PpWebState }) {
   const choosing = useWebStore((s) => s.choosing);
   const tab = state.tabs.find((t) => t.id === state.active) ?? null;
   useBrowserKeys();
+  const body = useRef<HTMLElement>(null);
+  useProfileChange(state, body);
   const dark = useResolvedTheme() === "dark";
   useEffect(() => void web("theme", { on: dark }), [dark]);
 
@@ -65,7 +68,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
     </>
   );
   return (
-    <main className={cn("br", layout, side, state.maximised && "large")}>
+    <main ref={body} className={cn("br", layout, side, state.maximised && "large")}>
       {layout === "row" && marks ? <Marks /> : null}
       <div className="body">
         <TabList

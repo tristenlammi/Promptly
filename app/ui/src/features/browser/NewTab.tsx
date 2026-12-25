@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useState } from "react";
 import { Fav } from "./Fav";
 import { behind } from "./Marks";
+import { AboutPrivate } from "./private/About";
 import { flat, useWebStore, web } from "./store";
 
 /** What a tab shows before it goes anywhere: a place to type, and the person's own bookmarks. */
@@ -31,6 +32,7 @@ export function NewTab({ id, narrow }: { id: number; narrow: boolean }) {
           ))}
         </div>
       ) : null}
+      {window.__PP_PRIVATE__ && !narrow ? <AboutPrivate /> : null}
     </div>
   );
 }

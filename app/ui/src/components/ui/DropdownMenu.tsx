@@ -68,12 +68,15 @@ export interface DropdownMenuProps {
   items: MenuEntry[];
   align?: "start" | "center" | "end";
   side?: "top" | "bottom" | "left" | "right";
+  /** Only when something else opens it too, such as a shortcut. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** A menu opened from a button. Arrow keys move, typing jumps, Esc closes. */
-export function DropdownMenu({ trigger, items, align = "end", side = "bottom" }: DropdownMenuProps) {
+export function DropdownMenu({ trigger, items, align = "end", side = "bottom", open, onOpenChange }: DropdownMenuProps) {
   return (
-    <RM.Root>
+    <RM.Root open={open} onOpenChange={onOpenChange}>
       <RM.Trigger asChild>{trigger}</RM.Trigger>
       <RM.Portal>
         <RM.Content align={align} side={side} sideOffset={4} collisionPadding={8} className={menuContent}>

@@ -67,7 +67,7 @@ fn read(text: Option<&str>) -> Vec<&'static str> {
     }
 }
 
-fn never(app: &Space) -> Vec<&'static str> {
+pub fn never(app: &Space) -> Vec<&'static str> {
     if let Some(had) = with(app, |i| i.never.clone()) {
         return had;
     }

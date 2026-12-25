@@ -13,7 +13,10 @@ mod address;
 mod agent;
 mod bridge;
 mod keep;
+mod kin;
 mod passwords;
+mod private;
+mod profiles;
 mod select;
 mod session;
 mod sites;
@@ -127,6 +130,12 @@ struct Inner {
     read_own: HashSet<String>,
     /// Where the pages lie, for a tab at work that is not one of them.
     room: Option<Pane>,
+    /// The Passwords extension reaches the app.
+    linked: bool,
+    /// When another profile was shown in its place, in seconds since the app started.
+    left: u64,
+    /// It is deleted, or its private window is closed: nothing of it is written any more.
+    gone: bool,
     /// What no site may ask for (`sites.rs`), once it was read.
     never: Option<Vec<&'static str>>,
 }
@@ -154,6 +163,10 @@ struct State<'a> {
     server: Option<String>,
     /// Tabs of projects whose group was closed.
     kept: &'a [Kept],
+    private: bool,
+    /// The profiles, once the person has turned them on, and every chat with tabs in one of them.
+    profile: Option<Value>,
+    placed: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -180,9 +193,13 @@ fn now() -> u64 {
 }
 
 fn state(app: &Space) -> Value {
-    let home = crate::promptly::at_home(app).map(|(u, _)| u);
+    let home = crate::promptly::at_home(app)
+        .filter(|_| !app.is_private())
+        .map(|(u, _)| u);
     let server = (home.as_ref()).map(|u| u.origin().ascii_serialization());
     let maximised = window::main(app).is_some_and(|w| w.is_maximized().unwrap_or(false));
+    let profile = (!app.is_private()).then(|| profiles::state(app)).flatten();
+    let placed = profile.as_ref().map(|_| profiles::placed(app));
     with(app, |i| {
         serde_json::to_value(State {
             showing: i.showing,
@@ -217,6 +234,9 @@ fn state(app: &Space) -> Value {
             full: i.full.is_some(),
             server,
             kept: &i.book.kept,
+            private: app.is_private(),
+            profile,
+            placed,
         })
         .unwrap_or_default()
     })
@@ -254,7 +274,7 @@ pub fn flush_all(app: &AppHandle) {
 fn flush(app: &Space) {
     let (tabs, icons) = with(app, |i| {
         i.saving = false;
-        if !i.started {
+        if !i.started || i.gone {
             return (None, None);
         }
         (
@@ -399,7 +419,10 @@ fn arrange(app: &Space) {
         w: size.width as i32,
         h: size.height as i32,
     };
-    let over = crate::promptly::vault_at(app);
+    // Promptly's side is in the app's own window, with the profile that is shown there.
+    let over = (!app.is_private() && app.in_front())
+        .then(|| crate::promptly::vault_at(app))
+        .flatten();
     let (panes, hide, own, on_top) = with(app, |i| {
         let mut panes = match (i.showing, i.full) {
             // The other sides have only the vault, over Promptly's page.
@@ -461,9 +484,12 @@ fn arrange(app: &Space) {
         }
     }
     let new = (on_top, own);
-    if with(app, |i| {
-        i.stacked.as_ref() != Some(&new) || i.visible.contains(&0)
-    }) {
+    // The page over them is the shown one's to order.
+    if app.in_front()
+        && with(app, |i| {
+            i.stacked.as_ref() != Some(&new) || i.visible.contains(&0)
+        })
+    {
         if let Some(page) = window::page(app) {
             stack::set(&page, new.0, new.1.clone());
         }
@@ -509,6 +535,13 @@ const OWN_PLACE: &[&str] = &[
 
 pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
     const NONE: &str = "There is no such tab.";
+    if app.is_private() && !private::may_ask(op) {
+        return Err("That is not there in a private window.".into());
+    }
+    if op.starts_with("profile") {
+        return profiles::run(app, op, &a).await;
+    }
+    let app = &profiles::at_home(app, op, &a).await?;
     let which = a.id.or_else(|| with(app, |i| i.book.active));
     let view = which.and_then(|id| app.get_webview(&label(id)));
     // What changes the tabs and nothing else.
@@ -520,6 +553,10 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
     match op {
         "state" => {}
         "show" => come_forward(app).await?,
+        "private" => {
+            private::open(app).await?;
+            return Ok(Value::Null);
+        }
         "hide" => put_away(app),
         "theme" => {
             with(app, |i| i.dark = a.on);
@@ -734,7 +771,11 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         // The chat beside a tab: `chat` empty takes it away.
         "chat" => {
             let id = which.ok_or(NONE)?;
-            edit(&mut |b| b.set_chat(id, a.chat.clone().filter(|c| !c.is_empty())));
+            let chat = a.chat.filter(|c| !c.is_empty());
+            if let Some(chat) = &chat {
+                profiles::chat_is_of(app, chat);
+            }
+            edit(&mut |b| b.set_chat(id, chat.clone()));
         }
         "tie" => {
             let group = a.group.ok_or("There is no such group.")?;
@@ -860,6 +901,24 @@ async fn come_forward(app: &Space) -> Result<(), String> {
     start(app).await
 }
 
+/// Is a private window open?
+pub fn any_private(app: &AppHandle) -> bool {
+    private::any(app)
+}
+
+pub fn close_private(app: &AppHandle) {
+    private::close_all(app);
+}
+
+/// The app has started: what the last run left to be deleted goes. Nothing waits for it.
+pub fn sweep(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        private::sweep(&app).await;
+        profiles::sweep(&app).await;
+    });
+}
+
 // ---- the vault over Promptly's page ------------------------------------------------------------------
 
 /// Somebody signed out of Promptly: the vault does not stay open for whoever is next.
@@ -956,6 +1015,10 @@ fn put_away(app: &Space) {
 }
 
 fn focus(app: &Space, id: u32) {
+    // One out of sight does not take the keyboard.
+    if !app.in_front() {
+        return;
+    }
     if let Some(v) = app.get_webview(&label(id)) {
         let _ = v.set_focus();
     }
@@ -965,8 +1028,9 @@ fn focus(app: &Space, id: u32) {
 async fn start(app: &Space) -> Result<(), String> {
     let one = app.one().making.lock().await;
     if with(app, |i| std::mem::replace(&mut i.started, true)) {
+        drop(one);
         arrange(app);
-        return Ok(());
+        return wake(app).await;
     }
     // Before anything slow, so that the person sees their tabs at once.
     let book = load::<Book>(app, "tabs.json");
@@ -1004,7 +1068,7 @@ async fn start(app: &Space) -> Result<(), String> {
             let _ = make(&app, id).await;
         }
         tell(&app);
-        loop {
+        while !with(&app, |i| i.gone) {
             tokio::time::sleep(Duration::from_secs(30)).await;
             agent::tidy(&app);
             save_memory(&app).await;
@@ -1013,11 +1077,67 @@ async fn start(app: &Space) -> Result<(), String> {
     Ok(())
 }
 
+/// Shown again: what was taken out of memory meanwhile, and is to be seen now.
+async fn wake(app: &Space) -> Result<(), String> {
+    let gone = with(app, |i| {
+        let shown = i.book.shown();
+        let rests = |id: &u32| {
+            (i.book.get(*id)).is_some_and(|t| t.life == Life::Resting && !t.url.is_empty())
+        };
+        (shown.iter().any(rests)).then_some(shown)
+    });
+    if let Some(shown) = gone {
+        for id in shown {
+            make(app, id).await?;
+        }
+        arrange(app);
+        tell(app);
+    }
+    if !with(app, |i| i.panel_made && i.bridged) {
+        start_vault(app).await?;
+        start_bridge(app).await;
+        tell(app);
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { profiles::wake_pinned(&app).await });
+    Ok(())
+}
+
+/// Ends everything of it that is in memory. Its tabs stay in the list, and on disk.
+fn close_views(app: &Space) {
+    let ids: Vec<u32> = with(app, |i| {
+        for t in &mut i.book.tabs {
+            t.life = Life::Resting;
+            (t.back, t.forward, t.sound, t.loading, t.calling) =
+                (false, false, false, false, false);
+        }
+        (i.panel_made, i.bridged, i.unlocked) = (false, false, false);
+        i.linked = false;
+        (i.extension, i.stacked, i.panel, i.asking) = (None, None, None, None);
+        i.badges.clear();
+        i.book.tabs.iter().map(|t| t.id).collect()
+    });
+    for id in ids {
+        drop_view(app, id);
+    }
+    for v in [app.panel(), app.bridge()].into_iter().flatten() {
+        let _ = v.close();
+    }
+    with(app, |i| i.visible.clear());
+}
+
 /// The web view of the extension's pages, and the extension in it. Before any tab: a page opened
 /// earlier would not have it.
 async fn start_vault(app: &Space) -> Result<(), String> {
+    // The engine keeps what an extension keeps on disk, private or not, and shows none of its
+    // pages there: a private window goes without (D166).
+    if app.is_private() {
+        view::theme(app);
+        with(app, |i| (i.panel_made, i.bridged) = (true, true));
+        return Ok(());
+    }
     let _one = app.one().vault.lock().await;
-    if with(app, |i| i.panel_made) {
+    if with(app, |i| i.panel_made || i.gone) {
         return Ok(());
     }
     let at = app.clone();
@@ -1062,7 +1182,7 @@ async fn start_vault(app: &Space) -> Result<(), String> {
 /// The extension's way to the app.
 async fn start_bridge(app: &Space) {
     let _one = app.one().vault.lock().await;
-    if with(app, |i| std::mem::replace(&mut i.bridged, true)) {
+    if with(app, |i| i.gone || std::mem::replace(&mut i.bridged, true)) {
         return;
     }
     if let Err(e) = bridge::start(app).await {
@@ -1072,7 +1192,7 @@ async fn start_bridge(app: &Space) {
 
 async fn open_tab(app: &Space, url: Option<Url>, front: bool) -> Result<u32, String> {
     // A site's address in the vault was clicked, over there.
-    if front && crate::promptly::vault_at(app).is_some() {
+    if front && !app.is_private() && crate::promptly::vault_at(app).is_some() {
         Box::pin(come_forward(app)).await?;
     }
     let id = with(app, |i| i.book.open(url.as_ref(), front));
@@ -1191,12 +1311,21 @@ fn drop_view(app: &Space, id: u32) {
 }
 
 async fn make(app: &Space, id: u32) -> Result<(), String> {
+    // A profile that was put to rest, and an agent goes on in it.
+    if with(app, |i| i.started && !i.panel_made) {
+        start_vault(app).await?;
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { start_bridge(&app).await });
+    }
     let _one = app.one().making.lock().await;
     make_locked(app, id).await
 }
 
 async fn make_locked(app: &Space, id: u32) -> Result<(), String> {
     let what = with(app, |i| {
+        if i.gone {
+            return None;
+        }
         let t = i.book.get_mut(id)?;
         // A new tab is drawn by the app's page until it goes somewhere.
         let url = Url::parse(&t.url).ok()?;
@@ -1232,6 +1361,12 @@ async fn make_locked(app: &Space, id: u32) -> Result<(), String> {
 /// Is something half done on the page, and how far down is it read?
 const LOOK: &str = "(() => { const typed = [...document.querySelectorAll('input,textarea')].some((e) => e.type === 'checkbox' || e.type === 'radio' ? e.checked !== e.defaultChecked : e.type !== 'hidden' && e.value !== e.defaultValue && e.value !== ''); const writes = [...document.querySelectorAll('[contenteditable=\"true\"],[contenteditable=\"\"]')].some((e) => e.textContent.trim()); const plays = [...document.querySelectorAll('video,audio')].some((e) => !e.paused && !e.ended); return { busy: typed || writes || plays, y: scrollY }; })()";
 
+/// For trying it out in a debug build: a second counts as this many.
+fn hurry() -> u64 {
+    let set = cfg!(debug_assertions).then(|| std::env::var("PP_WEB_HURRY").ok());
+    set.flatten().and_then(|n| n.parse().ok()).unwrap_or(1)
+}
+
 /// Pauses the tabs nobody has looked at for a while, and later takes them out of memory.
 async fn save_memory(app: &Space) {
     let at = now();
@@ -1240,6 +1375,8 @@ async fn save_memory(app: &Space) {
     } else {
         REST_AFTER
     };
+    // A pinned tab is always there, in the profile that is shown.
+    let shown = app.in_front();
     let old: Vec<(u32, Life, u64)> = with(app, |i| {
         // Going on without being looked at is what these are for.
         let busy = i.downloads.iter().any(|d| d.done.is_none());
@@ -1248,8 +1385,8 @@ async fn save_memory(app: &Space) {
             .iter()
             .filter(|t| t.life != Life::Resting && !i.visible.contains(&t.id))
             .filter(|t| !i.at_work.contains_key(&t.id))
-            .filter(|t| !t.pinned && !t.sound && !t.calling && !t.loading && !busy)
-            .map(|t| (t.id, t.life, at.saturating_sub(t.seen)))
+            .filter(|t| !(t.pinned && shown) && !t.sound && !t.calling && !t.loading && !busy)
+            .map(|t| (t.id, t.life, at.saturating_sub(t.seen) * hurry()))
             .collect()
     });
     for (id, life, idle) in old {
@@ -1261,6 +1398,7 @@ async fn save_memory(app: &Space) {
             }
         }
     }
+    profiles::wind_down(app, rest_after);
 }
 
 /// Takes a tab out of memory, unless something on it would be lost. Its line stays.

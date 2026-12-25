@@ -770,19 +770,23 @@ pub fn open_path(app: &AppHandle, path: Option<String>) {
     }
 }
 
+/// Does the app stay in the tray without a window?
+pub fn stays(app: &AppHandle) -> bool {
+    let shell = app.state::<Shell>();
+    let jobs = lock(&shell.engine).as_ref().is_some_and(|e| e.has_jobs());
+    let server = lock(&shell.promptly.settings).server.is_some();
+    server || jobs
+}
+
 /// The window's close button. With a Promptly server or a repeat job that is switched on the
 /// app keeps running in the tray, so that messages still arrive and the job is done (said
 /// once); without either it quits, and this says false.
 pub fn close_to_tray(app: &AppHandle) -> bool {
+    if !stays(app) {
+        return false;
+    }
     let shell = app.state::<Shell>();
-    let jobs = lock(&shell.engine).as_ref().is_some_and(|e| e.has_jobs());
-    let first = {
-        let mut s = lock(&shell.promptly.settings);
-        if s.server.is_none() && !jobs {
-            return false;
-        }
-        !std::mem::replace(&mut s.tray_hint_shown, true)
-    };
+    let first = !std::mem::replace(&mut lock(&shell.promptly.settings).tray_hint_shown, true);
     if let Some(main) = window::main(app) {
         let _ = main.hide();
     }

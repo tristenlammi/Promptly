@@ -24,12 +24,13 @@ const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
 pub fn profile(app: &Space, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuilder<tauri::Wry> {
     builder
         .data_directory(app.engine_dir())
+        .incognito(app.is_private())
         .browser_extensions_enabled(true)
         .general_autofill_enabled(false)
-        .additional_browser_args(&args())
+        .additional_browser_args(&args(app))
 }
 
-fn args() -> String {
+pub fn args(app: &Space) -> String {
     #[allow(unused_mut)]
     let mut args = String::from(ARGS);
     #[cfg(debug_assertions)]
@@ -37,6 +38,11 @@ fn args() -> String {
         .ok()
         .and_then(|p| p.trim().parse::<u16>().ok())
     {
+        // Each has an engine of its own, and so a port.
+        let port = match app.no() {
+            0 => port,
+            no => 20_000 + port % 1000 * 10 + (no % 512) as u16,
+        };
         args.push_str(&format!(
             " --remote-debugging-port={port} --remote-allow-origins=http://127.0.0.1:{port}"
         ));
@@ -66,7 +72,9 @@ fn as_its_own_app(origin: &str) -> String {
 
 /// Is it a page of the person's own Promptly server?
 pub fn is_promptly(app: &Space, url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
+    // In a private window it is a site like any other: nobody is signed in there.
+    !app.is_private()
+        && matches!(url.scheme(), "http" | "https")
         && crate::promptly::at_home(app).is_some_and(|(home, _)| home.origin() == url.origin())
 }
 
@@ -117,7 +125,9 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     })
     .on_page_load(move |v, p| {
         let started = matches!(p.event(), PageLoadEvent::Started);
-        super::select::enter(&v);
+        if !loads.is_private() {
+            super::select::enter(&v);
+        }
         change(&loads, id, |t| {
             t.loading = started;
             if started {
@@ -145,7 +155,9 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     )?;
     let _ = view.hide();
     watch(app, &view, id, own);
-    super::select::follow(app, &view, id);
+    if !app.is_private() {
+        super::select::follow(app, &view, id);
+    }
     // A new web view sets its whole profile to the computer's look.
     if let Some(dark) = with(app, |i| i.dark) {
         look(&view, dark);
@@ -214,8 +226,8 @@ pub fn new_window(
     }
     static MADE: AtomicU32 = AtomicU32::new(1);
     let name = format!(
-        "{}-{}",
-        app.name("web-popup"),
+        "web-popup-{}-{}",
+        app.no(),
         MADE.fetch_add(1, Ordering::Relaxed)
     );
     let blank = match "about:blank".parse() {
@@ -228,6 +240,7 @@ pub fn new_window(
         builder = builder.inner_size(420.0, 440.0).center().focused(true);
     }
     let made = builder
+        .incognito(app.is_private())
         .browser_extensions_enabled(true)
         .general_autofill_enabled(false)
         .title(url.host_str().unwrap_or("Promptly").to_owned())
@@ -635,9 +648,9 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                         }
                         let mut vk = 0u32;
                         args.VirtualKey(&mut vk)?;
-                        if let Some(what) = shortcut(vk) {
+                        if let Some(what) = shortcut(vk).filter(|w| there(&at, w)) {
                             args.SetHandled(true)?;
-                            if what == "chat" {
+                            if what == "chat" || what == "profiles" {
                                 if let Some(page) = window::page(&at) {
                                     let _ = page.set_focus();
                                 }
@@ -658,6 +671,14 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
             tracing::warn!("a tab is not followed: {e}");
         }
     });
+}
+
+/// A key that means nothing here is the page's own.
+fn there(app: &Space, what: &str) -> bool {
+    if what.starts_with("profile") {
+        return !app.is_private() && super::profiles::on(app);
+    }
+    !(app.is_private() && (what == "chat" || what == "bookmark" || what.starts_with("vault:")))
 }
 
 /// The browser's shortcuts, wherever the keyboard is. The page's side of them is in `keys.ts`.
@@ -681,6 +702,9 @@ fn shortcut(vk: u32) -> Option<String> {
         (0x4C, true) => "vault:fill-last",
         (0x59, true) => "vault:open-menu",
         (0x47, true) => "vault:generate",
+        (0x4E, true) => "private",
+        (0x4D, true) => "profiles",
+        (0x31..=0x39, true) => return Some(format!("profile-{}", vk - 0x30)),
         (0x09, false) => "next",
         (0x09, true) => "previous",
         (0x31..=0x39, false) => return Some(format!("tab-{}", vk - 0x30)),

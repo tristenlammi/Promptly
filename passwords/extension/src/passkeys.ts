@@ -6,6 +6,7 @@ import { type Item, type Passkey, newBody } from "../../../frontend/src/password
 import { broughtOver, getAssertion, makeCredential, otherWay, rpIdAllowed, siteCredentialId, usablePasskeys } from "../../../frontend/src/passwords/core/passkey";
 import { checkPasskeyPin, clearPinTries, makePinVerifier, type MetaStore, passkeyPinOf, PIN_TRIES, pinProblem, pinTries, savePasskeyPin } from "../../../frontend/src/passwords/core/passkeypin";
 import type { VaultClient } from "../../../frontend/src/passwords/core/vault";
+import { offered, saveTo } from "./kin";
 import { APP_BUILD, ext } from "./rpc";
 import { toApp } from "./toapp";
 
@@ -171,7 +172,7 @@ ext.tabs?.onRemoved?.addListener((tabId) => {
 
 function allPasskeys(client: VaultClient): { itemId: string; passkey: Passkey; title: string }[] {
   const out: { itemId: string; passkey: Passkey; title: string }[] = [];
-  for (const i of client.allItems()) for (const p of i.body.passkeys ?? []) out.push({ itemId: i.id, passkey: p, title: i.body.title });
+  for (const i of offered(client.allItems())) for (const p of i.body.passkeys ?? []) out.push({ itemId: i.id, passkey: p, title: i.body.title });
   return out;
 }
 
@@ -209,7 +210,7 @@ ext.tabs?.onRemoved?.addListener((tabId) => {
 });
 
 function loginFor(client: VaultClient, rpId: string, userName: string): Item | undefined {
-  return client.allItems().find((i) => i.body.kind === "login" && (i.body.urls ?? []).some((u) => {
+  return offered(client.allItems()).find((i) => i.body.kind === "login" && (i.body.urls ?? []).some((u) => {
     try {
       const h = new URL(u.url.includes("://") ? u.url : `https://${u.url}`).hostname;
       return h === rpId || h.endsWith(`.${rpId}`);
@@ -504,7 +505,7 @@ export async function handlePasskey(
     if (existing) {
       await c.update(existing.id, { ...existing.body, passkeys: [...(existing.body.passkeys ?? []), made.passkey] });
     } else {
-      await c.saveNew(await c.personalVaultId(), newBody("passkey", o._rp, { username: o.user.name, urls: [{ url: `https://${o._rp}` }], passkeys: [made.passkey] }));
+      await c.saveNew(await saveTo(c), newBody("passkey", o._rp, { username: o.user.name, urls: [{ url: `https://${o._rp}` }], passkeys: [made.passkey] }));
     }
     c.sync().catch(() => undefined);
     const { passkey: _p, ...result } = made;

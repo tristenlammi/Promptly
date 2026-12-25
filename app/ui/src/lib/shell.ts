@@ -212,6 +212,40 @@ export interface PpWebState {
   /** The person's Promptly server, such as `https://home.example`. */
   server: string | null;
   kept?: PpWebKept[];
+  /** A private window: nothing of it is written down, and there is no vault and no chat. */
+  private?: boolean;
+  /** The profiles, once the person has turned them on, and which one this is. */
+  profile?: { now: number; list: PpWebProfile[] } | null;
+  /** Every chat with tabs in one of the profiles, not only this one. */
+  placed?: string[] | null;
+}
+
+/** A set of tabs with sign-ins, history and permissions of its own (`web/profiles.rs`). */
+export interface PpWebProfile {
+  no: number;
+  name: string;
+  /** One of the app's tile colours, 1 to 6. */
+  colour: number;
+  /** `user`, `work`, `home`, `school`, `heart`, `money`, `code` or `star`. */
+  icon: string;
+}
+
+/** What `profiles` and everything that changes one answer. */
+export interface PpWebProfiles {
+  on: boolean;
+  now: number;
+  /** How many there can be. */
+  most: number;
+  /** `offers`: the vaults whose logins it offers, or all. `saves`: where new ones go, or the person's own. */
+  list: (PpWebProfile & { offers: string[] | null; saves: string | null; sound: boolean })[];
+}
+
+/** A vault inside the person's vault. `mine`: nobody else has it. */
+export interface PpWebVault {
+  id: string;
+  name: string;
+  mine: boolean;
+  writes: boolean;
 }
 
 /** In the window's own pixels. */
@@ -244,7 +278,7 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall;
+  call?: PpAgentCall | PpKeepCall | { offers?: string[] | null; saves?: string | null };
 }
 
 /** What sites may ask for (`web/sites.rs`). */
@@ -336,6 +370,8 @@ declare global {
   interface Window {
     readonly __PP_ENGINE__?: PpEngineAddress;
     readonly __PP_SHELL__?: PpShell;
+    /** The page is a private window's: there is a browser, and nothing else of the app. */
+    readonly __PP_PRIVATE__?: true;
   }
   interface WindowEventMap {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;

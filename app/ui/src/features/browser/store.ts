@@ -59,9 +59,11 @@ interface Store {
   choosing: boolean;
   /** Counts up when the address box is asked for. */
   asked: number;
+  /** The list of profiles is open. */
+  profiles: boolean;
 }
 
-export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0 }));
+export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0, profiles: false }));
 
 export function setLook(look: Partial<Look>) {
   useWebStore.setState((s) => {

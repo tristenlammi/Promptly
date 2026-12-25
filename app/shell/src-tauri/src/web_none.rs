@@ -50,6 +50,11 @@ pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
 
 pub fn rearrange(_: &AppHandle) {}
 pub fn hide(_: &AppHandle) {}
+pub fn sweep(_: &AppHandle) {}
+pub fn any_private(_: &AppHandle) -> bool {
+    false
+}
+pub fn close_private(_: &AppHandle) {}
 pub fn moved(_: &AppHandle) {}
 pub fn resized(_: &AppHandle) {}
 pub fn flush_all(_: &AppHandle) {}

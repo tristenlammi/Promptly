@@ -53,6 +53,9 @@ async fn value(v: &Webview, script: &str, seconds: u64) -> Option<Value> {
 
 /// Has Promptly's page do one of the things it offers.
 pub async fn ask(app: &Space, kind: &str, body: &Value) -> Result<Value, String> {
+    if app.is_private() {
+        return Err("Not from a private window.".into());
+    }
     // Rates are looked up unasked: nobody waits for them.
     let v = promptly(app, !matches!(kind, "rates" | "whoami")).await?;
     let seconds = match kind {

@@ -53,6 +53,8 @@ export const useChatStore = create<ChatStore>(() => ({ spare: null, starting: fa
 
 /** The chat of the tab in front, if its place has one. */
 export const chatHere = (s: PpWebState | null): string | null => s?.tabs.find((t) => t.id === s.active)?.place ?? null;
+/** The chats that have tabs, in any of the profiles. */
+export const everyPlace = (s: PpWebState | null): string[] => s?.placed ?? s?.tabs.map((t) => t.place).filter((p): p is string => !!p) ?? [];
 export const groupHere = (s: PpWebState | null) => s?.groups.find((g) => g.id === s.tabs.find((t) => t.id === s.active)?.group);
 
 const unused = (t: Thread) => isBrowserChat(t) && !t.preview && t.status === "idle" && t.title === "New thread" && !t.archived;
@@ -66,7 +68,7 @@ export async function readySpare(want?: Choice): Promise<string | null> {
   useChatStore.setState({ starting: true });
   try {
     if (!useThreadsStore.getState().lists[`p:${BROWSER_PROJECT}`]) await loadThreads(BROWSER_PROJECT);
-    const placed = new Set(useWebStore.getState().state?.tabs.map((t) => t.place));
+    const placed = new Set(everyPlace(useWebStore.getState().state));
     const all = Object.values(useThreadsStore.getState().byId).filter((t) => unused(t) && !placed.has(t.id));
     let t = all.find((x) => x.provider_id === choice.provider);
     if (t && t.model !== choice.model && choice.model) {
@@ -103,7 +105,8 @@ export async function goOn(thread: Thread) {
 
 /** From a notification: shows the browser with this chat. */
 export async function openChat(id: string) {
-  await web("show");
+  // To the profile it is of.
+  await web("show", { chat: id });
   const thread = useThreadsStore.getState().byId[id];
   if (thread) await goOn(thread);
 }
@@ -171,7 +174,7 @@ let told = "";
  *  them only then. */
 export function tellPlaced(state: PpWebState | null, again = false) {
   if (!state) return;
-  const ids = [...new Set(state.tabs.map((t) => t.place).filter((p): p is string => !!p))].sort();
+  const ids = [...new Set(everyPlace(state))].sort();
   const text = ids.join();
   if (text === told && !again) return;
   told = text;

@@ -22,7 +22,7 @@ export default defineConfig({
     target: "es2022",
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
-      input: Object.fromEntries(["index", "away"].map((page) => [page, fileURLToPath(new URL(`./${page}.html`, import.meta.url))])),
+      input: Object.fromEntries(["index", "away", "private"].map((page) => [page, fileURLToPath(new URL(`./${page}.html`, import.meta.url))])),
     },
   },
   test: {

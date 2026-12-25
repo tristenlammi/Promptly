@@ -524,7 +524,6 @@ impl Book {
     }
 
     /// Every chat that has tabs.
-    #[cfg(test)]
     pub fn chats(&self) -> Vec<String> {
         let mut all: Vec<String> = (self.tabs.iter())
             .filter_map(|t| self.chat_of(t.id))

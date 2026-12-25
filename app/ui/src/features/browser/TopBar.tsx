@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -160,13 +160,13 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           />
         </form>
       )}
-      {host ? (
+      {host && !state.private ? (
         <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
           <KeyRound className="i" />
           {state.unlocked && state.badge ? <span className={cn("n", state.badge === "!" && "new")}>{state.badge === "PK" ? <Fingerprint className="i" /> : state.badge}</span> : null}
         </Icon>
       ) : null}
-      {small ? null : <StarButton tab={vault ? null : tab} ready={state.extension} />}
+      {small || state.private ? null : <StarButton tab={vault ? null : tab} ready={state.extension} />}
     </div>
   );
 }
@@ -254,6 +254,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
       items={[
         ...(update ? [{ label: `Update to ${update}`, icon: <ArrowUpCircle />, onSelect: () => openAppSettings("about") }, {}] : []),
         { label: "New tab", icon: <Plus />, chord: "mod+t", onSelect: () => void web("new") },
+        { label: "New private window", icon: <EyeOff />, chord: "mod+shift+n", onSelect: () => void web("private") },
         { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
         {},
         { label: "Passwords and bookmarks", icon: <KeyRound />, disabled: !state.extension, onSelect: () => void web("panel", { text: "vault" }) },

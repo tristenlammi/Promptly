@@ -99,6 +99,12 @@ pub fn close(app: &Space) {
     }
 }
 
+/// Another profile is shown: what is open of this one's is closed, and nothing else moves.
+pub fn leave(app: &Space) {
+    unanswered(app);
+    with(app, |i| (i.panel, i.panel_height) = (None, None));
+}
+
 /// A question about a passkey that is taken away without an answer is a no.
 fn unanswered(app: &Space) {
     if let Some(id) = with(app, |i| i.asking.take()) {
@@ -241,6 +247,10 @@ pub async fn lock_choice(
 
 pub async fn lock_now(app: &Space) -> Result<serde_json::Value, String> {
     ask_worker(app, &serde_json::json!({ "t": "lock" })).await
+}
+
+pub async fn vaults(app: &Space) -> Result<serde_json::Value, String> {
+    ask_worker(app, &serde_json::json!({ "t": "vaultNames" })).await
 }
 
 /// The person's saved names and addresses, by title only, for the form on a page; or, with

@@ -49,6 +49,7 @@ pub async fn start(app: &Space) -> Result<(), String> {
     .map_err(|e| e.to_string())??;
     super::view::theme(app);
     connect(app, &page).await?;
+    with(app, |i| i.linked = true);
     let at = tauri::AppHandle::clone(app);
     tracing::info!("the Passwords extension reaches the app");
     session::watch(move || {
@@ -266,6 +267,9 @@ async fn answer(app: &Space, m: &Value) -> Result<Value, String> {
             tell(app);
         }
         "app:hello" => return hello(app, m).await,
+        "app:kin" => return Ok(super::kin::ask(app, m["from"].as_u64()).await),
+        "app:kin-here" => super::kin::answered(app, m),
+        "app:kin-news" => super::kin::news(app, &m["news"]).await,
         _ => return Err("The app does not know that.".into()),
     }
     Ok(Value::Null)
@@ -328,7 +332,8 @@ async fn hello(app: &Space, m: &Value) -> Result<Value, String> {
         .and_then(|w| w.hwnd().ok())
         .map_or(0, |h| h.0 as isize);
     let store = HelloStore {
-        path: (super::dir(app).ok_or("Not in a private window.")?).join("hello.bin"),
+        // One for the whole app, as there is one vault.
+        path: super::profiles::dir(app, super::space::FIRST).join("hello.bin"),
         gate: Gate(gate()),
         protector: RealProtector(PURPOSE),
     };
