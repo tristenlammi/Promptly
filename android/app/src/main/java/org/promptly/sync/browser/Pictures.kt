@@ -45,13 +45,21 @@ object Pictures {
         version++
     }
 
-    fun keep(id: Long, full: Bitmap, private: Boolean, folder: File) {
+    fun keep(id: Long, full: Bitmap, private: Boolean, folder: File, empty: () -> Unit = {}) {
         Browser.io {
             val h = (full.height * (WIDTH / full.width.toFloat())).toInt().coerceIn(1, WIDTH * 3)
             val small = Bitmap.createScaledBitmap(full, WIDTH, h, true)
+            // Taken before the page had drawn: the one there was is better.
+            if (blank(small)) return@io Browser.ui(empty)
             Browser.ui { put(id, small, private) }
             if (!private) file(id, folder).outputStream().use { small.compress(Bitmap.CompressFormat.WEBP, 75, it) }
         }
+    }
+
+    private fun blank(b: Bitmap): Boolean {
+        val first = b.getPixel(0, 0)
+        for (x in 0 until 20) for (y in 0 until 20) if (b.getPixel(x * (b.width - 1) / 19, y * (b.height - 1) / 19) != first) return false
+        return true
     }
 
     fun drop(id: Long, folder: File) {

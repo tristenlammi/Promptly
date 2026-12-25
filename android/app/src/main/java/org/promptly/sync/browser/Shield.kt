@@ -32,6 +32,7 @@ object Shield {
     var open by mutableStateOf<Set<String>>(emptySet())
 
     private var addon: WebExtension? = null
+    private var own: WebExtension? = null
     private var port: WebExtension.Port? = null
     private var asked = 0
     private val waiting = HashMap<Int, (String) -> Unit>()
@@ -43,7 +44,11 @@ object Shield {
     /** After the first page is under way: blocking must not make the first one wait. */
     fun start(runtime: GeckoRuntime) {
         val c = runtime.webExtensionController
-        c.ensureBuiltIn("resource://android/assets/shield/", OURS).accept({ ext -> ext?.setMessageDelegate(messages, "promptly") }, { fail("own", it) })
+        c.ensureBuiltIn("resource://android/assets/shield/", OURS).accept({ ext ->
+            own = ext
+            ext?.setMessageDelegate(messages, "promptly")
+            Browser.everySession { hook(it) }
+        }, { fail("own", it) })
         if (!Browser.settings.block) return
         look(c)
     }
@@ -108,8 +113,17 @@ object Shield {
 
     /** Every new page's session is looked at for its count. */
     fun hook(session: GeckoSession) {
+        own?.let { session.webExtensionController.setMessageDelegate(it, icons, "icons") }
         val ext = addon ?: return
         session.webExtensionController.setActionDelegate(ext, action)
+    }
+
+    private val icons = object : WebExtension.MessageDelegate {
+        override fun onMessage(name: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
+            val page = sender.session?.let { Browser.pageOf(it) }
+            if (page != null && sender.isTopLevel && message is JSONObject) SiteIcons.told(page, message)
+            return null
+        }
     }
 
     private val action = object : WebExtension.ActionDelegate {
@@ -143,11 +157,12 @@ object Shield {
     fun allow(site: String, on: Boolean) {
         open = if (on) open + site else open - site
         Browser.io { Browser.store.open(site, on) }
-        Permits.tracking(site, on)
         tell { Browser.current?.reload() }
     }
 
     private fun tell(then: () -> Unit = {}) {
+        ask("engine", JSONArray(open).toString()) {}
+        if (addon == null) return then()
         val lines = JSONArray()
         HOME.forEach { lines.put(it) }
         open.forEach { lines.put("$it/*") }
@@ -169,7 +184,7 @@ object Shield {
             val o = JSONObject(text)
             val hosts = o.getJSONArray("hosts")
             done(o.getInt("count"), List(hosts.length()) { i -> hosts.getJSONArray(i).let { it.getString(0) to it.getInt(1) } })
-        }
+        }.onFailure { done(0, emptyList()) }
     }
 
     private fun ask(what: String, arg: String, done: (String) -> Unit) {
@@ -195,7 +210,7 @@ object Shield {
                     left.forEach { it("") }
                 }
             })
-            if (state == State.ON) tell()
+            tell()
         }
     }
 

@@ -1,7 +1,9 @@
 package org.promptly.sync.browser
 
+import android.Manifest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
@@ -73,6 +75,7 @@ class Page(val id: Long) {
     var blocked by mutableIntStateOf(0)
         private set
     private val byEngine = HashSet<String>()
+    private var engine by mutableIntStateOf(0)
 
     var permits: List<ContentPermission> = emptyList()
         private set
@@ -93,7 +96,15 @@ class Page(val id: Long) {
         }
     }
 
-    val stopped: Int get() = blocked + byEngine.size
+    /** Never the two added up: the engine also reports what uBlock Origin had stopped already. */
+    val stopped: Int get() = maxOf(blocked, engine)
+
+    /** What was stopped, by whose address: uBlock Origin's own [list], and what only the engine did. */
+    fun stopped(list: List<Pair<String, Int>>): List<Pair<String, Int>> {
+        val known = list.map { it.first }.toSet()
+        val more = byEngine.groupingBy { Address.host(it).orEmpty() }.eachCount().filterKeys { it.isNotEmpty() && it !in known }
+        return (list + more.toList()).sortedByDescending { it.second }
+    }
 
     /** Its session, started if it has none. With [go], an address to open instead of where it was. */
     fun wake(go: String? = null): GeckoSession {
@@ -336,6 +347,9 @@ class Page(val id: Long) {
             progress = 5
             trouble = null
             byEngine.clear()
+            wanted.clear()
+            told.clear()
+            engine = 0
             blocked = 0
         }
 
@@ -371,15 +385,40 @@ class Page(val id: Long) {
 
     private val blocking = object : ContentBlocking.Delegate {
         override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
-            // Counted once for each address; what uBlock stops never gets this far.
-            if (event.isBlocking && byEngine.size < 5000 && byEngine.add(event.uri)) blocked = blocked
+            // Counted once for each address.
+            if (event.isBlocking && byEngine.size < 5000 && byEngine.add(event.uri)) engine = byEngine.size
         }
     }
+
+    private companion object {
+        val SEEING = mapOf(Manifest.permission.CAMERA to Ask.CAMERA, Manifest.permission.RECORD_AUDIO to Ask.MICROPHONE)
+    }
+
+    /** What was just allowed for a site, on the way from the phone's question to the engine's. */
+    private var said: Pair<String, Set<Ask>>? = null
+
+    /** What this page asked for, also where it got no question: the shield's sheet has it to turn on. */
+    val wanted = mutableStateListOf<Ask>()
+    private val told = HashSet<Ask>()
 
     private val permission = object : GeckoSession.PermissionDelegate {
         override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<out String>?, callback: GeckoSession.PermissionDelegate.Callback) {
             val screen = Browser.screen ?: return callback.reject()
-            screen.phone(permissions?.toList() ?: emptyList()) { if (it) callback.grant() else callback.reject() }
+            val list = permissions?.toList() ?: emptyList()
+            // The engine asks for the phone's camera before the site has been asked about. Which
+            // site wants it comes first, then the phone, and then it isn't asked a second time.
+            // This one may come by way of any tab: the page in front is the one that can ask.
+            val asks = list.mapNotNull { SEEING[it] }
+            val front = Browser.current ?: return callback.reject()
+            val site = Address.site(front.url)
+            if (asks.isNotEmpty() && site != null) return front.decide(site, asks) { yes ->
+                if (!yes) return@decide callback.reject()
+                screen.phone(list) { ok ->
+                    front.said = if (ok) site to asks.toSet() else null
+                    if (ok) callback.grant() else callback.reject()
+                }
+            }
+            screen.phone(list) { if (it) callback.grant() else callback.reject() }
         }
 
         override fun onContentPermissionRequest(session: GeckoSession, perm: ContentPermission): GeckoResult<Int>? {
@@ -414,14 +453,27 @@ class Page(val id: Long) {
             if (asks.isEmpty()) return callback.reject()
             // The camera that looks at you first: calls are what this is mostly for.
             val cam = cams.firstOrNull { "front" in (it.name ?: "").lowercase() } ?: cams.firstOrNull()
-            decide(site, asks) { yes -> if (yes) callback.grant(cam, mics.firstOrNull()) else callback.reject() }
+            val done = said?.takeIf { it.first == site && it.second.containsAll(asks) } != null
+            said = null
+            if (done) return callback.grant(cam, mics.firstOrNull())
+            decide(site, asks) { yes ->
+                val screen = Browser.screen
+                if (!yes || screen == null) return@decide callback.reject()
+                screen.phone(SEEING.filterValues { it in asks }.keys.toList()) { ok -> if (ok) callback.grant(cam, mics.firstOrNull()) else callback.reject() }
+            }
         }
     }
 
     private fun decide(site: String, asks: List<Ask>, done: (Boolean) -> Unit) {
         val private = tab?.private == true
         val all = asks.map { Asks.answer(it, if (private) null else Browser.answers[site]?.get(it), Browser.settings.never) }
-        if (Answer.NO in all) return done(false)
+        for (a in asks) if (a !in wanted) wanted.add(a)
+        if (Answer.NO in all) {
+            // Someone who said no here before gets a line, not silence. What is off everywhere stays silent.
+            val own = asks.firstOrNull { !private && Browser.answers[site]?.get(it) == false }
+            if (own != null && Browser.book.current == id && told.add(own)) Browser.screen?.say("${own.title} is off for ${Address.name(site)}", "Change") { Browser.screen?.shield() }
+            return done(false)
+        }
         if (all.all { it == Answer.YES }) return done(true)
         if (Browser.book.current != id) return done(false)
         Browser.ask(Prompt.Permission(this, Address.name(site), asks, !private) { yes, always ->

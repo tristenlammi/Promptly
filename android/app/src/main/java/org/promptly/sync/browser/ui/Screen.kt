@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +27,9 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -110,7 +113,8 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
     }
     BackHandler(ui.over != null || ui.sheet != null || ui.finding) { ui.back() }
 
-    Box(Modifier.fillMaxSize()) {
+    // Beside the camera's hole when the phone lies on its side, as the page does.
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         if (ui.small) return@Box
         // The page's place: what stands in while the engine has nothing to show yet.
         Box(Modifier.fillMaxSize().graphicsLayer { translationX = ui.slide }) {

@@ -46,6 +46,8 @@ object SiteIcons {
         val site = Address.site(url) ?: return
         val list = message.optJSONArray("icons") ?: return
         val best = (0 until minOf(list.length(), 20)).mapNotNull { list.optJSONObject(it) }
+            // A page from outside can't have the app ask for something in the home.
+            .filter { Address.isHome(Address.host(url)) || !Address.isHome(Address.host(it.optString("href"))) }
             .filter { Address.ordinary(it.optString("href")) && !it.optString("href").substringBefore('?').endsWith(".svg") }
             .minByOrNull { val s = it.optInt("size", 16); if (s >= 64) s else 1000 - s }?.optString("href")
             ?: "$site/favicon.ico"

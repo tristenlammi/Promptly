@@ -108,7 +108,8 @@ class PageView(context: Context) : FrameLayout(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val moved = MotionEvent.obtain(e)
-        moved.offsetLocation(0f, -gecko.translationY)
+        // x and y have both in them: the clock's room above the page, and how far the bars moved it.
+        moved.offsetLocation(-gecko.x, -gecko.y)
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             known = false
             gecko.requestFocus()
@@ -180,12 +181,11 @@ class PageView(context: Context) : FrameLayout(context) {
 
     private fun pick(down: Boolean): Int {
         val pageTop = scrolls and PanZoomController.SCROLLABLE_FLAG_TOP == 0
-        // Something in the page took the touch (a map, a list of its own): the bars stay, or come back.
-        val mine = handled == PanZoomController.INPUT_RESULT_HANDLED || handled == PanZoomController.INPUT_RESULT_UNHANDLED
         if (down && pageTop && away == 0f && handled != PanZoomController.INPUT_RESULT_HANDLED_CONTENT && handled != PanZoomController.INPUT_RESULT_IGNORED &&
             (handled == PanZoomController.INPUT_RESULT_UNHANDLED || over and PanZoomController.OVERSCROLL_FLAG_VERTICAL != 0)
         ) return PULL
-        if (mine && handled == PanZoomController.INPUT_RESULT_HANDLED) return BARS
+        if (handled == PanZoomController.INPUT_RESULT_HANDLED) return BARS
+        // Something in the page took the touch (a map, a list of its own): the bars stay, or come back.
         return if (away > 0f && down) BARS else SIDE
     }
 

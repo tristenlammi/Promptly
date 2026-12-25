@@ -104,7 +104,9 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
                 LaunchedEffect(now, private) {
                     dark = now
                     bars()
-                    view.gecko.coverUntilFirstPaint(color(lookOf(now, private).bg))
+                    // Only before a page has drawn: over one that has, it would never go again.
+                    if (!ui.drawn) view.gecko.coverUntilFirstPaint(color(lookOf(now, private).bg))
+                    root.setBackgroundColor(color(lookOf(now, private).bg))
                 }
                 val c = LocalConfiguration.current
                 BrowserTheme(now, private) { BrowserScreen(ui, hands, wide = c.screenWidthDp >= 700) }
@@ -174,6 +176,13 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         val style = if (on) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
         enableEdgeToEdge(style, style)
         window.isNavigationBarContrastEnforced = false
+        // The theme's own light bar, for before the first drawing, stays on otherwise.
+        @Suppress("DEPRECATION")
+        window.decorView.run { systemUiVisibility = systemUiVisibility and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() }
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = !on
+            isAppearanceLightNavigationBars = !on
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -233,7 +242,6 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         val g = view.gecko
         if (g.session === s && shown === page) return
         shown?.takeIf { it !== page }?.session?.let { old ->
-            picture(shown!!)
             old.setActive(false)
             old.setFocused(false)
         }
@@ -254,8 +262,17 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     }
 
     override fun composited(page: Page) {
-        if (shown === page) ui.drawn = true
+        if (shown !== page) return
+        ui.drawn = true
+        snaps = 0
+        root.removeCallbacks(snap)
+        root.postDelayed(snap, 900)
     }
+
+    private var snaps = 0
+
+    /** Once a page stands still. When another one takes its place it's too late: its surface is gone. */
+    private val snap = Runnable { shown?.let { if (ui.over == null) picture(it) } }
 
     /** A picture of the page for the tab grid. */
     private fun picture(page: Page, then: () -> Unit = {}) {
@@ -263,7 +280,10 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         if (shown !== page || page.session == null || !ui.drawn || page.trouble != null || !g.isAttachedToWindow || g.width == 0) return then()
         runCatching {
             g.capturePixels().accept({ b ->
-                if (b != null) Browser.keepPicture(page.id, cut(b))
+                if (b != null) Browser.keepPicture(page.id, cut(b)) {
+                    // Nothing on it yet: a slow page. Once more in a while.
+                    if (shown === page && snaps++ < 4) root.postDelayed(snap, 1500)
+                }
                 then()
             }, { then() })
         }.onFailure { then() }
@@ -285,6 +305,8 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     }
 
     override fun barsBack() = view.settle(0f)
+
+    override fun shield() = hands.shield()
 
     override fun fullScreen(page: Page, on: Boolean) {
         if (shown !== page) return
@@ -417,11 +439,12 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
             val i = if (prompt.type == FilePrompt.Type.FOLDER) Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) else Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(types.singleOrNull() ?: "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, prompt.type == FilePrompt.Type.MULTIPLE)
             if (types.size > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
-            runCatching { pickOne.launch(if (picture && prompt.type != FilePrompt.Type.FOLDER) Intent.createChooser(i, null).putExtra(Intent.EXTRA_INITIAL_INTENTS, listOfNotNull(camera(false)).toTypedArray()) else i) }.onFailure { picked?.invoke(emptyList()); picked = null }
+            runCatching { pickOne.launch(if (picture && prompt.type != FilePrompt.Type.FOLDER) Intent.createChooser(i, null).putExtra(Intent.EXTRA_INITIAL_INTENTS, listOfNotNull(camera(false)).toTypedArray()) else i) }.onFailure { Log.w(Browser.TAG, "no file picker: ${it.javaClass.simpleName}"); picked?.invoke(emptyList()); picked = null }
         }
-        // Android wants the camera permission for this too, since this app has it declared.
-        if (picture || film) phone(listOf(android.Manifest.permission.CAMERA)) { ok ->
-            val c = if (ok && direct) camera(film && !picture) else null
+        // Straight to the camera only when the page asks for that. Android wants the camera
+        // permission for it, since this app has it declared; for a file nobody is asked.
+        if (direct) phone(listOf(android.Manifest.permission.CAMERA)) { ok ->
+            val c = if (ok) camera(film && !picture) else null
             if (c == null || runCatching { pickOne.launch(c) }.isFailure) files()
         } else files()
     }
@@ -484,6 +507,7 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     private val hands = object : Hands {
         override fun type() {
             ui.typed = null
+            shown?.let { picture(it) }
             ui.over = Over.TYPE
         }
 

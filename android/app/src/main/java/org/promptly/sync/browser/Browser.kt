@@ -61,6 +61,7 @@ object Browser {
         fun context(page: Page, hit: Hit)
         fun fullScreen(page: Page, on: Boolean)
         fun barsBack()
+        fun shield()
         fun composited(page: Page)
 
         /** Asks Android for the app's own permissions. */
@@ -281,7 +282,7 @@ object Browser {
 
     fun picture(id: Long): Bitmap? = Pictures.of(id, folder)
 
-    fun keepPicture(id: Long, bitmap: Bitmap) = Pictures.keep(id, bitmap, book.find(id)?.private == true, folder)
+    fun keepPicture(id: Long, bitmap: Bitmap, empty: () -> Unit) = Pictures.keep(id, bitmap, book.find(id)?.private == true, folder, empty)
 
     fun settingsFor(tab: Tab): GeckoSessionSettings = GeckoSessionSettings.Builder()
         .usePrivateMode(tab.private)

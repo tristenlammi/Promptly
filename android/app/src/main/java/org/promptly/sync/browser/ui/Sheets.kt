@@ -136,7 +136,7 @@ fun ShieldSheet(page: Page, onSites: () -> Unit, onClose: () -> Unit) = BottomSh
     // Read again while it is open: pages go on asking.
     LaunchedEffect(url, on) {
         while (on) {
-            Shield.blocked(url) { _, list -> hosts = list }
+            Shield.blocked(url) { _, list -> hosts = page.stopped(list) }
             delay(1500)
         }
         hosts = emptyList()
@@ -148,7 +148,7 @@ fun ShieldSheet(page: Page, onSites: () -> Unit, onClose: () -> Unit) = BottomSh
                 .semantics { contentDescription = "Block ads and trackers on $name"; stateDescription = if (on) "On" else "Off" }.padding(horizontal = 28.dp, vertical = 18.dp),
         ) { Icon(if (on) Icons.ShieldCheck else Icons.ShieldOff, null, Modifier.size(36.dp), tint = if (on) l.onAccent else l.muted) }
         Spacer(Modifier.height(14.dp))
-        val n = page.stopped
+        val n = if (hosts.isEmpty()) page.stopped else hosts.sumOf { it.second }
         Words(
             when {
                 home -> "Nothing is blocked at home"
@@ -196,8 +196,7 @@ fun ShieldSheet(page: Page, onSites: () -> Unit, onClose: () -> Unit) = BottomSh
     )
     val own = Browser.answers[site].orEmpty()
     for (a in Ask.entries) {
-        val had = own[a]
-        if (had != null) Flip(a.title, had, icon = iconOf(a)) { Browser.answer(site, a, it) }
+        if (a in own || a in page.wanted) Flip(a.title, own[a] == true, icon = iconOf(a)) { Browser.answer(site, a, it) }
     }
     Line("What sites may ask for", icon = Icons.Settings) { close(); onSites() }
     Line("Forget this site", icon = Icons.Trash, text = "Signs you out and deletes what it keeps here", tint = l.danger) {

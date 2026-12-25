@@ -48,6 +48,8 @@ object Engine {
         // Add-on suggestions and usage counts.
         "extensions.getAddons.cache.enabled" to false,
         "extensions.getAddons.showPane" to false,
+        // Only add-ons Mozilla signed. The engine leaves this off for apps that embed it.
+        "xpinstall.signatures.required" to true,
         "browser.region.network.url" to "",
         "browser.region.update.enabled" to false,
         "browser.translations.automaticallyPopup" to false,

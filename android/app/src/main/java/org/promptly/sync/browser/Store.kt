@@ -62,9 +62,11 @@ class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "br
         .all { Known(it.getString(0), it.getString(1), Known.From.HISTORY, it.getInt(2), it.getLong(3)) }
 
     /** The pages visited most, for the start page: one for each site. */
-    fun often(most: Int): List<Visit> = readableDatabase.rawQuery("SELECT url, title, last, visits FROM history WHERE visits > 1 ORDER BY visits DESC, last DESC LIMIT 60", null)
+    /** The sites opened most, each with the page of it opened most (its front page, when equal). */
+    fun often(most: Int): List<Visit> = readableDatabase.rawQuery("SELECT url, title, last, visits FROM history ORDER BY visits DESC, length(url) LIMIT 400", null)
         .all { Visit(it.getString(0), it.getString(1), it.getLong(2), it.getInt(3)) }
-        .distinctBy { org.promptly.sync.browser.core.Address.site(it.url) }.take(most)
+        .groupBy { org.promptly.sync.browser.core.Address.site(it.url) }.values
+        .map { all -> all.first() to all.sumOf { it.visits } }.filter { it.second > 1 }.sortedByDescending { it.second }.take(most).map { it.first }
 
     fun forget(url: String) {
         writableDatabase.delete("history", "url = ?", arrayOf(url))

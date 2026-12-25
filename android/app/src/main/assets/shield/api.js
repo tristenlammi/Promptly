@@ -1,4 +1,4 @@
-/* global ExtensionAPI, WebExtensionPolicy */
+/* global ExtensionAPI, WebExtensionPolicy, Services, Ci */
 "use strict";
 
 // uBlock Origin has no way for the browser around it to say "not on this site" or to ask what
@@ -53,6 +53,23 @@ function inside() {
 
 const SCRIPT = "data:application/javascript;charset=utf-8," + encodeURIComponent(`(${inside})()`);
 
+// The engine's own tracking protection is off on these sites too. It looks for them as https,
+// whatever the page is, which GeckoView's own call for this doesn't do.
+function leaveAlone(sites) {
+  for (const [type, id, until] of [
+    ["trackingprotection", 0, Ci.nsIPermissionManager.EXPIRE_NEVER],
+    ["trackingprotection-pb", 1, Ci.nsIPermissionManager.EXPIRE_SESSION],
+  ]) {
+    Services.perms.removeByType(type);
+    for (const site of sites) {
+      const uri = Services.io.newURI(site.replace(/^http:/, "https:"));
+      const who = Services.scriptSecurityManager.createContentPrincipal(uri, { privateBrowsingId: id });
+      Services.perms.addFromPrincipal(who, type, Services.perms.ALLOW_ACTION, until);
+    }
+  }
+  return "ok";
+}
+
 this.shield = class extends ExtensionAPI {
   getAPI() {
     let next = 1;
@@ -72,6 +89,7 @@ this.shield = class extends ExtensionAPI {
     return {
       shield: {
         async run(what, arg) {
+          if (what === "engine") return leaveAlone(JSON.parse(arg));
           const mm = page();
           if (!mm) return "";
           if (mm !== known) {

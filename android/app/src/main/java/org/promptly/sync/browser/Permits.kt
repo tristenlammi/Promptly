@@ -27,14 +27,4 @@ object Permits {
             }
         }
     }
-
-    /** The engine's own tracking protection, on one site. */
-    fun tracking(site: String, off: Boolean) {
-        val storage = Engine.ifRunning()?.storageController ?: return
-        val page = Browser.current ?: return
-        val p = page.permits.firstOrNull { it.permission == PermissionDelegate.PERMISSION_TRACKING && Address.site(it.uri) == site } ?: return
-        val value = if (off) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY
-        if (page.tab?.private == true) storage.setPrivateBrowsingPermanentPermission(p, value) else storage.setPermission(p, value)
-    }
 }
-
