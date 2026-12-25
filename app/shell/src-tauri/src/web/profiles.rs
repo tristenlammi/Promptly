@@ -565,6 +565,7 @@ async fn remove(app: &AppHandle, no: u32) -> Result<Value, String> {
         with(&space, |i| i.gone = true);
         space.close_popups();
         close_views(&space);
+        super::history::leave(&space).await;
         app.state::<Shell>().web.forget(no);
     }
     tell(&front(app));

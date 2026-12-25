@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use url::Url;
 
-use super::{arrange, cdp, focus, tell, with, Space};
+use super::{arrange, focus, tell, with, Space};
 use crate::state::lock;
 
 /// Opens the extension's page: `site` is what it has for the page in front, `vault` all of it.
@@ -186,6 +186,15 @@ pub async fn load_extension(app: &Space) -> Result<String, String> {
 
 /// Runs a script in the extension's page and waits for what it promises.
 async fn in_extension(app: &Space, script: &str) -> Result<serde_json::Value, String> {
+    in_extension_within(app, script, 12).await
+}
+
+/// The same, for what takes longer.
+pub async fn in_extension_within(
+    app: &Space,
+    script: &str,
+    seconds: u64,
+) -> Result<serde_json::Value, String> {
     with(app, |i| i.extension.clone()).ok_or("The Passwords extension is not loaded.")?;
     // In the page that is always there. One of the others would come to life unseen, and ask for
     // Windows Hello as if someone had opened it.
@@ -199,12 +208,13 @@ async fn in_extension(app: &Space, script: &str) -> Result<serde_json::Value, St
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
     };
-    let v = cdp(
+    let v = super::view::cdp_within(
         &view,
         "Runtime.evaluate",
         serde_json::json!({
             "expression": script, "awaitPromise": true, "returnByValue": true, "userGesture": true,
         }),
+        seconds,
     )
     .await
     .ok_or("The Passwords extension did not answer.")?;
@@ -216,7 +226,16 @@ async fn in_extension(app: &Space, script: &str) -> Result<serde_json::Value, St
 
 /// Asks the extension's worker something, as one of its own pages does.
 async fn ask_worker(app: &Space, m: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let said = in_extension(app, &format!("chrome.runtime.sendMessage({m})")).await?;
+    ask_worker_within(app, m, 12).await
+}
+
+pub async fn ask_worker_within(
+    app: &Space,
+    m: &serde_json::Value,
+    seconds: u64,
+) -> Result<serde_json::Value, String> {
+    let script = format!("chrome.runtime.sendMessage({m})");
+    let said = in_extension_within(app, &script, seconds).await?;
     if said["ok"] == serde_json::json!(true) {
         return Ok(said["r"].clone());
     }

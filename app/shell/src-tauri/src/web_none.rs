@@ -44,6 +44,7 @@ pub async fn whose_vault(_: &AppHandle) {}
 pub async fn vault_moved(_: &AppHandle, _: bool, _: Option<&str>) -> Result<(), String> {
     Ok(())
 }
+pub async fn end(_: &AppHandle) {}
 pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
     None
 }

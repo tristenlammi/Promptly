@@ -642,6 +642,14 @@ fn begin(app: &Space, chat: &str, tab: u32) {
     });
 }
 
+/// Did an agent do something in this tab just now?
+pub fn acts_in(app: &Space, id: u32) -> bool {
+    with(app, |i| {
+        let a = i.act.as_ref();
+        a.is_some_and(|a| a.tab == id && a.at.elapsed() < Duration::from_secs(12))
+    })
+}
+
 /// A page wants another tab. If an agent just did something on that page, it is the agent's:
 /// it goes to its place and does not come before what the person is looking at.
 pub fn takes(app: &Space, from: u32, url: &Url) -> bool {
@@ -747,6 +755,7 @@ async fn open(
 
 /// Takes a tab to an address without bringing it to the front.
 async fn go(app: &Space, id: u32, url: Url) -> Result<(), String> {
+    super::history::agents(app, id);
     let was = with(app, |i| Url::parse(&i.book.get(id)?.url).ok());
     let there = with(app, |i| {
         i.book.get(id).is_some_and(|t| t.life != Life::Resting)

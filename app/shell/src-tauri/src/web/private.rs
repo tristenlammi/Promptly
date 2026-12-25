@@ -24,6 +24,8 @@ use crate::{init_script, nav, window_state};
 const MAY_ASK: &[&str] = &[
     "state",
     "theme",
+    // Only for whether what is typed is an address: nothing is kept or shown (`history::run`).
+    "history",
     "lay",
     "win",
     "new",

@@ -5,6 +5,7 @@ import type { PpWebState, PpWebTab } from "@/lib/shell";
 import { cn } from "@/lib/cn";
 import { grab, useDrag } from "./drag";
 import { Fav } from "./Fav";
+import { HistoryPage } from "./history/HistoryPage";
 import { columns, dragged, GAP, type Area } from "./geometry";
 import { useLay } from "./lay";
 import { NewTab } from "./NewTab";
@@ -34,6 +35,7 @@ export function Stage({ state, round }: { state: PpWebState; round: number }) {
   return (
     <div ref={area} className={cn("sheet", split && !vault && "split", drag.id !== null && "moving", drag.settling && "settling")}>
       {vault ? <Corners round={round} /> : null}
+      <HistoryPage state={state} />
       {vault
         ? null
         : list.map(({ tab, held }, i) => {

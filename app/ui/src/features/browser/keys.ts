@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { openClear, toggleHistory } from "./history/open";
 import { setLook, star, useWebStore, web } from "./store";
 
 /** Does what a shortcut of the browser's says. In a page the shell sees it (`web/view.rs`). */
@@ -26,6 +27,9 @@ function act(what: string) {
     window.focus();
     useWebStore.setState((s) => ({ profiles: !s.profiles }));
   } else if (what.startsWith("profile-") && state.profile?.list[Number(what.slice(8)) - 1]) void web("profile", { at: Number(what.slice(8)) - 1 });
+  else if (state.private) return;
+  else if (what === "history") toggleHistory();
+  else if (what === "clear-data") openClear();
 }
 
 /** Opens the chat beside the page, ready to type in, or closes it. */
@@ -69,7 +73,7 @@ export function useBrowserKeys() {
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const what =
-        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? shifted(k, e.code) : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", r: "reload" }[k];
+        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? shifted(k, e.code) : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload" }[k];
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();

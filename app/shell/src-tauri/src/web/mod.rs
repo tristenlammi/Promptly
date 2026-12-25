@@ -12,6 +12,8 @@
 mod address;
 mod agent;
 mod bridge;
+mod history;
+mod import;
 mod keep;
 mod kin;
 mod passwords;
@@ -528,6 +530,17 @@ pub struct Args {
     call: Value,
 }
 
+impl Args {
+    /// Where it says to go. `kind` "search": those words are looked for, whatever they look like.
+    fn asked(&self) -> Option<Url> {
+        let text = self.text.as_deref()?;
+        match self.kind.as_deref() {
+            Some("search") => address::search(text),
+            _ => address(text),
+        }
+    }
+}
+
 /// The Promptly apps with an address of their own; the rest are Item Store apps.
 const OWN_PLACE: &[&str] = &[
     "rooms", "mail", "calendar", "notes", "files", "photos", "porch", "maps", "study",
@@ -588,7 +601,10 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             return Ok(Value::Null);
         }
         "new" => {
-            let url = a.text.as_deref().and_then(address);
+            let url = a.asked();
+            if let Some(url) = &url {
+                history::meant(app, url, a.on == Some(true));
+            }
             // A link from a chat opens beside that chat's tabs.
             if let (Some(chat), Some(url)) = (a.chat.as_deref(), &url) {
                 let id = with(app, |i| i.book.open_for(chat, url));
@@ -673,9 +689,10 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             }
         }
         "go" => {
-            let (Some(id), Some(url)) = (which, a.text.as_deref().and_then(address)) else {
+            let (Some(id), Some(url)) = (which, a.asked()) else {
                 return Ok(Value::Null);
             };
+            history::meant(app, &url, a.on == Some(true));
             load_in(app, id, url).await?;
         }
         // A pinned tab goes back to where it was pinned.
@@ -793,6 +810,7 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         }
         // Kept in the person's Promptly, or looked up there.
         "keep" => return keep::run(app, a.id, &a.call).await,
+        "import" => return import::run(app, &a.call).await,
         "agent" => {
             let chat = a.chat.as_deref().ok_or("Which chat?")?;
             return agent::run(app, chat, &a.call).await;
@@ -875,6 +893,7 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             sites::answer(app, &site, &kind, a.on).await?;
             return Ok(sites::state(app).await);
         }
+        "history" => return history::run(app, &a.call).await,
         "bookmarks" => return passwords::bookmarks(app).await,
         "bookmark" => return passwords::bookmark(app).await,
         "mark" => return passwords::edit_marks(app, &a.mark).await,
@@ -1000,6 +1019,11 @@ pub fn vault_back(app: &AppHandle) -> Option<tauri::Webview> {
     tauri::async_runtime::spawn(async move { vault_look(&at).await });
     passwords::over_promptly(app, None);
     app.panel()
+}
+
+/// The app closes.
+pub async fn end(app: &AppHandle) {
+    history::end(space::all(app)).await;
 }
 
 /// Another side is shown.
@@ -1191,6 +1215,9 @@ async fn start_bridge(app: &Space) {
 }
 
 async fn open_tab(app: &Space, url: Option<Url>, front: bool) -> Result<u32, String> {
+    if let Some(url) = &url {
+        history::meant(app, url, false);
+    }
     // A site's address in the vault was clicked, over there.
     if front && !app.is_private() && crate::promptly::vault_at(app).is_some() {
         Box::pin(come_forward(app)).await?;
@@ -1300,6 +1327,7 @@ async fn close_tab(app: &Space, id: u32) -> Result<(), String> {
 }
 
 fn drop_view(app: &Space, id: u32) {
+    history::gone(app, id);
     if let Some(v) = app.get_webview(&label(id)) {
         let _ = v.hide();
         let _ = v.close();

@@ -108,7 +108,7 @@ pub fn may_ask(app: &Space, name: &str, yes: bool) -> Result<(), String> {
 }
 
 /// Any web view of the browser's own profile, which is where the answers are kept.
-fn anyone(app: &Space) -> Option<Webview> {
+pub fn anyone(app: &Space) -> Option<Webview> {
     app.bridge().or_else(|| {
         let tabs: Vec<(u32, String)> = with(app, |i| {
             i.book.tabs.iter().map(|t| (t.id, t.url.clone())).collect()

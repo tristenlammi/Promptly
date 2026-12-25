@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useWebStore, web } from "@/features/browser/store";
 import { Button, IconButton, Input, SegmentedControl, Select } from "@/components/ui";
 import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell";
+import { HistorySettings } from "./browser/History";
+import { ImportRows } from "./browser/ImportRows";
 import { Profiles } from "./browser/Profiles";
 import { Row, SectionTitle } from "./ui";
 
@@ -52,10 +54,10 @@ export function BrowserSection() {
     <>
       <SectionTitle title="Browser" />
       <Profiles />
-      <h2 className="mb-1 mt-8 text-base font-semibold text-fg">What sites may ask you for</h2>
-      <p className="text-sm text-fg-muted">
-        Your own Promptly and its apps are not affected.{here ? ` These are the answers in "${here}", the profile you are in.` : ""}
-      </p>
+      {here ? <p className="mt-6 text-sm text-fg-muted">Everything below is for "{here}", the profile you are in.</p> : null}
+      <ImportRows />
+      <h2 className="mb-1 mt-8 text-base font-semibold text-fg">What sites may ask for</h2>
+      <p className="text-sm text-fg-muted">Your own Promptly and its apps are not affected.</p>
       {error ? (
         <p role="alert" className="mb-2 text-sm text-danger-text">
           {error}
@@ -77,6 +79,7 @@ export function BrowserSection() {
       <h2 className="mb-1 mt-8 text-base font-semibold text-fg">Sites with their own answer</h2>
       <p className="text-sm text-fg-muted">These go first, also when the rest can never ask. A site you say yes or no to is added here.</p>
       <Sites now={now} run={run} />
+      <HistorySettings key={profile?.now} />
     </>
   );
 }

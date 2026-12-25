@@ -51,6 +51,7 @@ pub fn quit_and(app: &AppHandle, installer: Option<PathBuf>) {
     let feed = shell.promptly.feed.clone();
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        crate::web::end(&handle).await;
         let in_time = engine::stop(running, feed).await;
         tracing::info!(in_time, "engine stopped; exiting");
         handle
