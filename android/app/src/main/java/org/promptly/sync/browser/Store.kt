@@ -61,7 +61,6 @@ class Store(context: Context) : SQLiteOpenHelper(context.applicationContext, "br
     fun known(): List<Known> = readableDatabase.rawQuery("SELECT url, title, visits, last FROM history ORDER BY last DESC LIMIT 3000", null)
         .all { Known(it.getString(0), it.getString(1), Known.From.HISTORY, it.getInt(2), it.getLong(3)) }
 
-    /** The pages visited most, for the start page: one for each site. */
     /** The sites opened most, each with the page of it opened most (its front page, when equal). */
     fun often(most: Int): List<Visit> = readableDatabase.rawQuery("SELECT url, title, last, visits FROM history ORDER BY visits DESC, length(url) LIMIT 400", null)
         .all { Visit(it.getString(0), it.getString(1), it.getLong(2), it.getInt(3)) }

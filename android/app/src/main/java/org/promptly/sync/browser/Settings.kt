@@ -26,6 +26,10 @@ class Settings private constructor(private val p: SharedPreferences) {
     }
 
     var barAtTop: Boolean by kept(p.getBoolean("bar_top", false)) { putBoolean("bar_top", it) }
+    var buttonsLeft: Boolean by kept(p.getBoolean("buttons_left", false)) { putBoolean("buttons_left", it) }
+
+    /** Promptly | Projects | Browser on top. */
+    var sides: Boolean by kept(p.getBoolean("sides", true)) { putBoolean("sides", it) }
     var barHides: Boolean by kept(p.getBoolean("bar_hides", true)) { putBoolean("bar_hides", it) }
     var look: Look by kept(Look.entries.firstOrNull { it.name == p.getString("look", null) } ?: Look.PHONE) { putString("look", it.name) }
     var engine: SearchEngine by kept(SearchEngine.named(p.getString("search", null))) { putString("search", it.name) }

@@ -3,7 +3,7 @@
  * page. This is the page's half of going there and back
  * (android/app/src/main/java/org/promptly/sync/browser/Sides.kt is the other).
  */
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { launchedAppKey } from "@/lib/appLaunch";
@@ -30,6 +30,52 @@ export function hasPhoneBrowser(): boolean {
   } catch {
     return false;
   }
+}
+
+const OFF = "promptly.android.switch.off";
+const heard = new Set<() => void>();
+const listen = (f: () => void) => {
+  heard.add(f);
+  return () => void heard.delete(f);
+};
+
+function switchOn(): boolean {
+  try {
+    return hasPhoneBrowser() && window.localStorage.getItem(OFF) !== "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the switch to the browser is wanted on this phone (Settings, Interface). Kept here, not
+ *  with the account: another phone may well have it. */
+export function useSwitchOn(): boolean {
+  return useSyncExternalStore(listen, switchOn);
+}
+
+export function setSwitchOn(on: boolean): void {
+  try {
+    if (on) window.localStorage.removeItem(OFF);
+    else window.localStorage.setItem(OFF, "1");
+  } catch {
+    return;
+  }
+  heard.forEach((f) => f());
+}
+
+let strips = 0;
+/** The page's own strip with the switch says it is there, so the menu needn't have one too. Pages
+ *  that fill the phone (Maps, Rooms) have none. */
+export function holdStrip(): () => void {
+  strips++;
+  heard.forEach((f) => f());
+  return () => {
+    strips--;
+    heard.forEach((f) => f());
+  };
+}
+export function useStrip(): boolean {
+  return useSyncExternalStore(listen, () => strips > 0);
 }
 
 let place = "/chat";

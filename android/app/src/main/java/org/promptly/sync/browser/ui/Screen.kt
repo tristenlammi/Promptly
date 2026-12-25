@@ -86,8 +86,8 @@ interface Hands : BarHands, MenuHands, GridHands {
     fun again()
 }
 
-/** 50dp for the switch and 1dp for the line under it, as the page has it. */
-val SWITCH = 51.dp
+/** The switch with the line under it, as the page has it (`HIGH` in PhoneSides.tsx). */
+val SWITCH = 48.dp
 val BAR = 56.dp
 
 @Composable
@@ -102,7 +102,8 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barTop = wide || s.barAtTop
-    val top = status + (if (wide) 0.dp else SWITCH) + if (barTop) BAR + 1.dp else 0.dp
+    val sides = !wide && s.sides
+    val top = status + (if (sides) SWITCH else 0.dp) + if (barTop) BAR + 1.dp else 0.dp
     val bottom = nav + if (barTop) 0.dp else BAR + 1.dp
     LaunchedEffect(top, bottom, density) {
         with(density) {
@@ -120,7 +121,7 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationX = ui.slide }) {
             val t = page?.trouble
             when {
-                start -> StartPage(tab?.private == true, top, bottom, hands::go, hands::type, hands::over)
+                start -> StartPage(tab?.private == true, top, bottom, !barTop, hands::go, hands::over)
                 t != null -> TroublePage(t, page, top, bottom, hands)
                 !ui.drawn && !ui.full -> Waiting(tab?.id ?: 0, top)
             }
@@ -133,8 +134,8 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
             Modifier.fillMaxWidth().align(Alignment.TopCenter).graphicsLayer { translationY = -(top - status).toPx() * if (start) 0f else ui.away }.background(l.surface),
         ) {
             Spacer(Modifier.fillMaxWidth().height(status).background(l.bg))
-            if (!wide) Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { SidesSwitch(Modifier.fillMaxWidth()) { hands.side(it) } }
-            if (!wide) HorizontalDivider(color = l.line)
+            if (sides) Row(Modifier.fillMaxWidth().height(SWITCH - 1.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { SidesSwitch(Modifier.fillMaxWidth()) { hands.side(it) } }
+            if (sides) HorizontalDivider(color = l.line)
             if (barTop) {
                 AddressBar(page, wide, hands) { hands.side(it) }
                 HorizontalDivider(color = l.line)

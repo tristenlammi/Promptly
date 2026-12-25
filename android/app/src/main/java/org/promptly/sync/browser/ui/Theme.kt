@@ -56,22 +56,23 @@ import org.promptly.sync.R
 @Immutable
 class Look(
     val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val hover: Color, val line: Color, val text: Color, val muted: Color,
-    val accent: Color, val accentText: Color, val onAccent: Color, val danger: Color, val good: Color, val warn: Color,
+    /** Under the switch, and the side of it that is showing: always the lighter of the two. */
+    val track: Color, val lifted: Color, val accent: Color, val accentText: Color, val onAccent: Color, val danger: Color, val good: Color, val warn: Color,
 )
 
 private val Light = Look(
-    false, Color(0xFFFAF9F7), Color(0xFFFFFFFF), Color(0xFFF2F0EC), Color(0x0F000000), Color(0x1A000000), Color(0xFF1A1A19), Color(0xFF6B7280),
-    Color(0xFFD97757), Color(0xFFA84B2A), Color.White, Color(0xFFC81E1E), Color(0xFF047857), Color(0xFFB45309),
+    false, Color(0xFFFAF9F7), Color(0xFFFFFFFF), Color(0xFFF2F0EC), Color(0x0F000000), Color(0x1A000000), Color(0xFF1A1A19), Color(0xFF5F6672),
+    Color(0xFFF2F0EC), Color.White, Color(0xFFD97757), Color(0xFFA84B2A), Color.White, Color(0xFFC81E1E), Color(0xFF047857), Color(0xFFB45309),
 )
 private val Dark = Look(
     true, Color(0xFF1C1917), Color(0xFF27231E), Color(0xFF2E2A24), Color(0x14FFFFFF), Color(0x2EA89484), Color(0xFFF5F5F4), Color(0xFFA8A29E),
-    Color(0xFFD97757), Color(0xFFD97757), Color.White, Color(0xFFF87171), Color(0xFF34D399), Color(0xFFFBBF24),
+    Color(0xFF1C1917), Color(0xFF433D35), Color(0xFFD97757), Color(0xFFD97757), Color.White, Color(0xFFF87171), Color(0xFF34D399), Color(0xFFFBBF24),
 )
 
 /** A private tab looks different at a glance, in light and dark alike. */
 private val Private = Look(
     true, Color(0xFF17151C), Color(0xFF24212D), Color(0xFF2E2A39), Color(0x14FFFFFF), Color(0x33A79FC4), Color(0xFFF4F3F7), Color(0xFFABA5BC),
-    Color(0xFFA594E0), Color(0xFFB9ABEB), Color(0xFF17151C), Color(0xFFF87171), Color(0xFF34D399), Color(0xFFFBBF24),
+    Color(0xFF17151C), Color(0xFF413B51), Color(0xFFA594E0), Color(0xFFB9ABEB), Color(0xFF17151C), Color(0xFFF87171), Color(0xFF34D399), Color(0xFFFBBF24),
 )
 
 val LocalLook = staticCompositionLocalOf { Light }

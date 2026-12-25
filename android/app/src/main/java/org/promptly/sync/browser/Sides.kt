@@ -49,7 +49,12 @@ object Sides {
         if (side == null && !activity.isTaskRoot) return null
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(activity, LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         // With no page there yet, it starts at its own beginning, or at Projects.
-        if (side != null) if (activity.isTaskRoot) { if (side.endsWith("projects")) i.putExtra(OPEN, "/projects") } else i.putExtra(PAGE, side)
+        if (side != null) if (activity.isTaskRoot) { if (side.endsWith("projects")) i.putExtra(OPEN, "/projects") } else {
+            // Not the home screen's intent: with that, Android brings the task forward and drops the rest.
+            // And with NEW_TASK, or the launcher starts itself once more to have it.
+            i.setAction(PAGE).removeCategory(Intent.CATEGORY_LAUNCHER)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(PAGE, side)
+        }
         return i
     }
 

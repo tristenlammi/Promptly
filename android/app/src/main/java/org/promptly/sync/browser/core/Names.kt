@@ -34,5 +34,16 @@ object Names {
         return if (ext == null) plain.take(MOST) else plain.take(MOST - ext.length - 1) + "." + ext
     }
 
+    /** What a site calls itself, out of a page's title: "Planting guide | Garden" is "Garden" on
+     *  garden.example. A page that never says it goes by the first part of its title. */
+    fun site(title: String, url: String): String {
+        val host = Address.name(url)
+        val parts = title.split(Regex("""\s+[|·•–—-]\s+|:\s+""")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return host
+        fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val labels = host.substringBefore(':').split('.').map(::plain).filter { it.length > 1 }
+        return parts.firstOrNull { p -> plain(p).let { it.isNotEmpty() && (it in labels || labels.any { l -> l.length > 3 && (it.startsWith(l) || l.startsWith(it) && it.length > 3) }) } } ?: parts.first()
+    }
+
     private const val MOST = 120
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -89,7 +91,14 @@ fun SidesSwitch(modifier: Modifier = Modifier, onGo: (Sides.Side) -> Unit) {
     val l = look
     val projects = Browser.settings.projects
     Row(
-        modifier.height(42.dp).clip(RoundedCornerShape(8.dp)).background(l.hover).border(1.dp, l.line, RoundedCornerShape(8.dp)).padding(3.dp),
+        // Drawn 36dp high, and takes a finger over all the 48 it stands in.
+        modifier.fillMaxHeight().drawBehind {
+            val h = 36.dp.toPx()
+            val at = Offset(0f, (size.height - h) / 2)
+            val round = CornerRadius(8.dp.toPx())
+            drawRoundRect(l.track, at, Size(size.width, h), round)
+            drawRoundRect(l.line, at, Size(size.width, h), round, Stroke(1.dp.toPx()))
+        }.padding(horizontal = 3.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
     ) {
         Side("Promptly", Marks.Promptly, false, Modifier.weight(1f)) { onGo(Sides.Side.PROMPTLY) }
@@ -101,15 +110,16 @@ fun SidesSwitch(modifier: Modifier = Modifier, onGo: (Sides.Side) -> Unit) {
 @Composable
 private fun Side(name: String, mark: ImageVector, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val l = look
-    Row(
-        modifier.fillMaxHeight().let { if (on) it.shadow(1.dp, RoundedCornerShape(6.dp)).background(l.surface, RoundedCornerShape(6.dp)) else it }
-            // No ripple: it would still be fading when you come back.
-            .clip(RoundedCornerShape(6.dp)).clickable(null, null, role = Role.Tab, onClick = onClick).semantics { selected = on },
-        Arrangement.Center, Alignment.CenterVertically,
-    ) {
-        Image(mark, null, Modifier.size(14.dp))
-        Spacer(Modifier.width(6.dp))
-        Words(name, Type.tiny, color = if (on) l.text else l.muted, lines = 1)
+    // No ripple: it would still be fading when you come back.
+    Box(modifier.fillMaxHeight().clickable(null, null, role = Role.Tab, onClick = onClick).semantics { selected = on }, Alignment.Center) {
+        Row(
+            Modifier.fillMaxWidth().height(30.dp).let { if (on) it.shadow(1.dp, RoundedCornerShape(6.dp)).background(l.lifted, RoundedCornerShape(6.dp)) else it },
+            Arrangement.Center, Alignment.CenterVertically,
+        ) {
+            Image(mark, null, Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Words(name, Type.tiny, color = if (on) l.text else l.muted, lines = 1)
+        }
     }
 }
 
@@ -140,17 +150,23 @@ fun AddressBar(page: Page?, wide: Boolean, hands: BarHands, modifier: Modifier =
     val l = look
     val tab = Browser.book.tab
     Box(modifier.fillMaxWidth().height(56.dp)) {
-        Row(Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = if (wide) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val left = Browser.settings.buttonsLeft
             if (wide) {
                 SidesSwitch(Modifier.width(if (Browser.settings.projects) 300.dp else 204.dp), onSide)
                 Spacer(Modifier.width(4.dp))
                 Press(Icons.ArrowLeft, "Back", enabled = page?.canBack == true) { page?.back() }
                 Press(Icons.ArrowRight, "Forward", enabled = page?.canForward == true) { page?.forward() }
+            } else if (left) {
+                Press(Icons.More, "Menu", onClick = hands::menu)
+                Count(Browser.book.side(tab?.private == true).size, hands::grid)
             } else Press(Icons.Plus, "New tab", onClick = hands::new)
             Pill(page, tab?.url, Modifier.weight(1f), hands)
-            if (wide) Press(Icons.Plus, "New tab", onClick = hands::new)
-            Count(Browser.book.side(tab?.private == true).size, hands::grid)
-            Press(Icons.More, "Menu", onClick = hands::menu)
+            if (wide || left) Press(Icons.Plus, "New tab", onClick = hands::new)
+            if (wide || !left) {
+                Count(Browser.book.side(tab?.private == true).size, hands::grid)
+                Press(Icons.More, "Menu", onClick = hands::menu)
+            }
         }
         val at by animateFloatAsState(if (page?.loading == true) page.progress / 100f else 0f, label = "progress")
         if (page?.loading == true) Box(

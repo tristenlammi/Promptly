@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { cn } from "@/utils/cn";
 
 import { useOpenComputers } from "./computers";
-import { hasPhoneBrowser, lastPlace, openPhoneBrowser } from "./phoneBrowser";
+import { hasPhoneBrowser, lastPlace, openPhoneBrowser, useStrip, useSwitchOn } from "./phoneBrowser";
 
 type Side = "promptly" | "projects";
 
@@ -46,7 +46,8 @@ function BrowserMark() {
  *  the Android app its browser is there too. */
 export function SidesSwitch({ side, projects = true, className }: { side: Side; projects?: boolean; className?: string }) {
   const navigate = useNavigate();
-  const browser = hasPhoneBrowser();
+  const browser = useSwitchOn();
+  const phone = hasPhoneBrowser();
   const one = (to: Side | "browser", label: string, mark: ReactNode) => (
     <button
       type="button"
@@ -56,9 +57,11 @@ export function SidesSwitch({ side, projects = true, className }: { side: Side; 
         else if (side !== to) navigate(to === "projects" ? "/projects" : lastPlace());
       }}
       className={cn(
-        "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition [@media(pointer:coarse)]:h-9",
+        "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium",
+        // In the Android app it is drawn 36px high, and takes a finger over the 48px of its strip.
+        phone ? "relative h-[30px] before:absolute before:inset-x-0 before:-inset-y-[9px] before:content-['']" : "h-7 transition [@media(pointer:coarse)]:h-9",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-        side === to ? "bg-[var(--surface)] text-[var(--text)] shadow-sm" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+        side === to ? "bg-[var(--surface)] text-[var(--text)] shadow-sm dark:bg-[#433D35]" : "text-[var(--text-muted)] [@media(hover:hover)]:hover:text-[var(--text)]"
       )}
     >
       {mark}
@@ -66,7 +69,7 @@ export function SidesSwitch({ side, projects = true, className }: { side: Side; 
     </button>
   );
   return (
-    <div role="group" aria-label={browser ? "Promptly, Projects or Browser" : "Promptly or Projects"} className={cn("flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--hover)] p-0.5", className)}>
+    <div role="group" aria-label={browser ? "Promptly, Projects or Browser" : "Promptly or Projects"} className={cn("flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-0.5 dark:bg-[var(--bg)]", className)}>
       {one("promptly", "Promptly", <PromptlyMark />)}
       {projects && one("projects", "Projects", <ProjectsMark />)}
       {browser && one("browser", "Browser", <BrowserMark />)}
@@ -74,13 +77,16 @@ export function SidesSwitch({ side, projects = true, className }: { side: Side; 
   );
 }
 
-/** In Promptly's sidebar: there only while one of the person's computers has its projects open to them. */
+/** In Promptly's sidebar: there while one of the person's computers has its projects open to them,
+ *  and in the Android app on the pages without the strip on top. */
 export function SidebarSides() {
   const { computers } = useOpenComputers();
-  if (computers.length === 0 || hasPhoneBrowser()) return null;
+  const strip = useStrip();
+  const on = useSwitchOn();
+  if (strip || (computers.length === 0 && !on)) return null;
   return (
     <div className="px-3 pb-3">
-      <SidesSwitch side="promptly" />
+      <SidesSwitch side="promptly" projects={computers.length > 0} />
     </div>
   );
 }
