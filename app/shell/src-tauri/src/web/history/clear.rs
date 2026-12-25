@@ -56,7 +56,12 @@ fn seconds_now() -> f64 {
 
 /// Clears what the web view keeps, from a moment on (milliseconds, 0 for all time).
 pub async fn clear(app: &AppHandle, since: i64, kinds: Kinds) -> Result<(), String> {
-    let to = seconds_now() + 60.0;
+    // With no end it is all there is, and the Passwords extension is told so.
+    let to = if since > 0 {
+        seconds_now() + 60.0
+    } else {
+        f64::INFINITY
+    };
     let done = between(app, since as f64 / 1000.0, to, kinds.all()).await;
     if kinds.cookies && done == Some(true) {
         site_data(app, since).await?;
@@ -215,7 +220,10 @@ async fn between(
                 .and_then(|c| c.cast::<ICoreWebView2_13>())
                 .and_then(|c| c.Profile())
                 .and_then(|p| p.cast::<ICoreWebView2Profile2>())
-                .and_then(|p| p.ClearBrowsingDataInTimeRange(kinds, from.max(0.0), to, &handler))
+                .and_then(|p| match to.is_finite() {
+                    true => p.ClearBrowsingDataInTimeRange(kinds, from.max(0.0), to, &handler),
+                    false => p.ClearBrowsingData(kinds, &handler),
+                })
         };
     });
     if asked.is_err() {
