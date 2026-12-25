@@ -3740,6 +3740,7 @@ version = "0.5.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "flate2",
  "gtk",
  "minisign-verify",
  "notify-rust",
@@ -3754,6 +3755,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",

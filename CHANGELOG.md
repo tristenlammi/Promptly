@@ -22,6 +22,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Desktop app, Browser: ads and trackers are blocked, from the start and on every site. The shield in the address bar says what was stopped on the page, turns it off for that site, or makes it lighter or stronger. Machines on your home network are left alone.
+- Desktop app, Browser: Settings, Browser has a switch for all of it, the sites where it is different, sites in other languages, and more that can be hidden: cookie notices, newsletter boxes, chat bubbles and the like. Those are off until you turn them on.
+- Desktop app, Browser: a page can no longer open windows by itself. Something you click still can, once per click. The shield shows what was stopped, opens it after all, or allows it for that site.
 - Passwords: when a new device can't be added with only your vault password yet, the devices you already use say so and ask you to type it once.
 - Desktop app, Browser: choose what sites may ask for (Settings, Browser): your location, notifications, camera, microphone and more, each "Can ask" or "Never". Location and notifications are on Never to begin with. Sites you said yes or no to are listed there to change or remove, and you can allow a single one, such as a map.
 

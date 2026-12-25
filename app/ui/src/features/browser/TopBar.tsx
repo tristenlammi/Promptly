@@ -9,6 +9,7 @@ import { openAppSettings } from "@/features/promptly/store";
 import { useUpdateStore } from "@/features/updates/store";
 import { savable, savePage } from "./keep";
 import { pickedEntries } from "./Picked";
+import { ShieldButton } from "./Shield";
 import { flat, hostOf, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
@@ -160,6 +161,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           />
         </form>
       )}
+      {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
       {host ? (
         <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
           <KeyRound className="i" />

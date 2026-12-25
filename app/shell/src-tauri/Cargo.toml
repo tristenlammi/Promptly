@@ -50,6 +50,9 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 minisign-verify = "0.3"
 base64 = "0.22"
 semver = { version = "1", features = ["serde"] }
+# The ad blocker's archive (web/shield/pack.rs). Both are in the app already, for pp-feed.
+flate2 = "1"
+sha2 = "0.10"
 
 # Notifications are sent from Rust. Not Tauri's notification plugin: it replaces the page's own
 # `window.Notification` with a shim (the older desktop app found that out). On Windows the toast

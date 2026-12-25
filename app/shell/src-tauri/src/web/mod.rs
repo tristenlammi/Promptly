@@ -16,6 +16,7 @@ mod keep;
 mod passwords;
 mod select;
 mod session;
+mod shield;
 mod sites;
 mod stack;
 mod tabs;
@@ -161,6 +162,8 @@ struct State<'a> {
     server: Option<String>,
     /// Tabs of projects whose group was closed.
     kept: &'a [Kept],
+    /// Ads and trackers on the page in front (`shield`).
+    shield: Option<shield::Front>,
 }
 
 #[derive(Serialize)]
@@ -190,6 +193,7 @@ pub fn state(app: &AppHandle) -> Value {
     let home = crate::promptly::at_home(app).map(|(u, _)| u);
     let server = (home.as_ref()).map(|u| u.origin().ascii_serialization());
     let maximised = window::main(app).is_some_and(|w| w.is_maximized().unwrap_or(false));
+    let shield = shield::front(app);
     with(app, |i| {
         serde_json::to_value(State {
             showing: i.showing,
@@ -224,6 +228,7 @@ pub fn state(app: &AppHandle) -> Value {
             full: i.full.is_some(),
             server,
             kept: &i.book.kept,
+            shield,
         })
         .unwrap_or_default()
     })
@@ -489,7 +494,7 @@ pub struct Args {
     project: Option<String>,
     /// What a site asks for (`sites.rs`).
     kind: Option<String>,
-    /// What an agent wants done (`agent::run`).
+    /// What an agent wants done (`agent::run`), or about ads and trackers (`shield::run`).
     call: Value,
 }
 
@@ -814,6 +819,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         // When the vault locks itself: asked, or chosen when `text` says so.
         "vault-lock" => return passwords::lock_choice(app, a.text.as_deref(), a.on).await,
         "vault-lock-now" => return passwords::lock_now(app).await,
+        "shield" => return shield::run(app, a.id, &a.call).await,
         "sites" => return Ok(sites::state(app).await),
         // Whether sites can ask for something, or what one of them hears.
         "sites-ask" => {
@@ -978,6 +984,7 @@ async fn start(app: &AppHandle) -> Result<(), String> {
     drop(one);
     arrange(app);
     tell(app);
+    shield::start(app);
     start_bridge(app).await;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

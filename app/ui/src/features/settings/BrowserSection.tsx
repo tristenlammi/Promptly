@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { web } from "@/features/browser/store";
 import { Button, IconButton, Input, SegmentedControl, Select } from "@/components/ui";
 import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell";
+import { ShieldSettings } from "./browser/Shield";
 import { Row, SectionTitle } from "./ui";
 
 /** What a site can ask for, in the words of someone who is asked. The shell knows them by `id`. */
@@ -46,7 +47,9 @@ export function BrowserSection() {
 
   return (
     <>
-      <SectionTitle title="Browser" intro="What sites may ask you for in the browser. Your own Promptly and its apps are not affected." />
+      <SectionTitle title="Browser" intro="Your own Promptly and its apps are not affected by any of this." />
+      <ShieldSettings />
+      <h2 className="mb-1 mt-8 text-base font-semibold text-fg">What sites may ask for</h2>
       {error ? (
         <p role="alert" className="mb-2 text-sm text-danger-text">
           {error}
