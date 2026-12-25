@@ -182,7 +182,7 @@ class BrowserE2ETest {
 
     @Test fun twoFingersMakeAPageBigger() {
         open("/zoom", "Small print")
-        waitFor(By.res("o")).pinchOpen(0.3f)
+        waitFor(By.res("o")).pinchOpen(0.7f)
         val end = System.currentTimeMillis() + 10_000
         while ("/bigger" !in asked && System.currentTimeMillis() < end) Thread.sleep(100)
         assertTrue("/bigger" in asked)
