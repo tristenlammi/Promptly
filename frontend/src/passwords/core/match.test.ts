@@ -101,8 +101,8 @@ describe("matchUrl", () => {
   });
 
   it("only addresses nobody outside can have count as private (D154)", () => {
-    for (const h of ["192.168.1.10", "10.0.0.1", "172.16.0.1", "172.31.255.1", "127.0.0.1", "169.254.7.7", "[::1]", "[fd12:3456::1]", "[fe80::1]", "nas", "nas.local", "nas.home.arpa", "localhost", "a.localhost"]) expect(isPrivateHost(h), h).toBe(true);
-    for (const h of ["8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "169.253.1.1", "100.64.0.1", "11.0.0.1", "[2001:db8::1]", "[fec0::1]", "example.org", "192.168.1.10.example.org", "local.example.org", "home"  + ".example"]) expect(isPrivateHost(h), h).toBe(false);
+    for (const h of ["192.168.1.10", "10.0.0.1", "172.16.0.1", "172.31.255.1", "127.0.0.1", "169.254.7.7", "[::1]", "[fd12:3456::1]", "[fe80::1]", "localhost", "a.localhost"]) expect(isPrivateHost(h), h).toBe(true);
+    for (const h of ["8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "169.253.1.1", "100.64.0.1", "11.0.0.1", "[2001:db8::1]", "[fec0::1]", "example.org", "192.168.1.10.example.org", "local.example.org", "nas", "nas.local", "nas.lan", "nas.home.arpa", "notlocalhost"]) expect(isPrivateHost(h), h).toBe(false);
   });
 
   it("the key of a site is its host and port, whatever the scheme", () => {

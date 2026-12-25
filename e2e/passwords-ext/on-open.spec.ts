@@ -400,6 +400,45 @@ test("what was learnt can be forgotten from the panel, and learnt again", async 
   await next.close();
 });
 
+// ---- A home server as it really is: plain http, and not a secure context ------------------------
+// Everything above is on localhost, which the browser treats as secure. lib.ts leads *.test and
+// one private address here, so nothing on the network is asked.
+
+const NAS = "http://nas.test:8112";
+const HOME_IP = "http://10.77.77.77:8112";
+
+test("a page at a real http address is learnt too", async () => {
+  await addItem(rig, { title: "nas", url: NAS, username: "ana@example.com", password: "Pw-nas-1" });
+  const page = await open(`${NAS}/odd.html`, ODD);
+  expect(await page.evaluate(() => isSecureContext)).toBe(false);
+  await settle(page);
+  await signInByHand(page, "ana@example.com", "Pw-nas-1");
+  const rules = async () => (await testHook<Rule[]>(rig, "rules")).filter((r) => r.host === "nas.test:8112");
+  await expect.poll(rules, { timeout: 10_000 }).toEqual([{ host: "nas.test:8112", username: "#a1", password: "#b2", learnt: true }]);
+  await page.close();
+});
+
+test("on opening, plain http is filled at a private address only, and only with the second setting", async () => {
+  await addItem(rig, { title: "home ip", url: HOME_IP, username: "ana@example.com", password: "Pw-ip-1" });
+  await onOpen(true, false);
+  const without = await open(`${HOME_IP}/login.html`);
+  expect(await without.evaluate(() => isSecureContext)).toBe(false);
+  await settle(without);
+  expect((await state(without)).pass).toBe("");
+  await without.close();
+
+  await onOpen(true, true);
+  const page = await open(`${HOME_IP}/login.html`);
+  await expect.poll(() => state(page), { timeout: 10_000 }).toEqual({ user: "ana@example.com", pass: "Pw-ip-1" });
+  await page.close();
+  // A name proves nothing about where it leads, so it's never filled over http.
+  const name = await open(`${NAS}/login.html`);
+  await settle(name);
+  expect((await state(name)).pass).toBe("");
+  await name.close();
+  await onOpen(true, false);
+});
+
 // ---- Pages neither worked on (D159) ------------------------------------------------------------
 
 test("how often filling failed is counted here only, sealed, and shown for this one site", async () => {

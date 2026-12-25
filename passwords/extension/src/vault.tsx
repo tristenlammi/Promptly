@@ -336,7 +336,7 @@ function ExtFilling() {
               <input type="checkbox" checked={s.fillOnOpenHome} onChange={(e) => void setOnOpen(true, e.target.checked)} />
               Also on my home network, on pages without https
             </label>
-            <p className="text-xs text-[var(--text-muted)]">For addresses like 192.168.1.10. On somebody else's network, a computer with the same address could get that password.</p>
+            <p className="text-xs text-[var(--text-muted)]">For addresses like 192.168.1.10, not names like nas.local. On somebody else's network, a computer with the same address could get that password.</p>
           </div>
         )}
       </div>

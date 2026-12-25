@@ -123,14 +123,14 @@ export function isHomeHost(host: string): boolean {
   return h.startsWith("[") || /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || !h.includes(".") || HOME_NAMES.test(h);
 }
 
-/** A home host whose address nobody outside can have. An IP address counts only if it's
- *  private, link-local or this computer itself. Asked before anything goes in over plain http
- *  with nobody there (D154). */
+/** An address nobody outside can have: private, link-local, or this computer itself. Asked before
+ *  anything goes in over plain http with nobody there (D154), so a name isn't enough, not even
+ *  nas.local: whoever runs the network decides where a name leads. */
 export function isPrivateHost(host: string): boolean {
   const h = host.toLowerCase();
   if (h.startsWith("[")) return h === "[::1]" || /^\[f(?:[cd][0-9a-f]{2}|e[89ab][0-9a-f]):/.test(h);
   const ip = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
-  if (!ip) return isHomeHost(h);
+  if (!ip) return h === "localhost" || h.endsWith(".localhost");
   const [a, b] = [Number(ip[1]), Number(ip[2])];
   return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
 }
