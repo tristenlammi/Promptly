@@ -146,6 +146,8 @@ struct Inner {
     gone: bool,
     /// What no site may ask for (`sites.rs`), once it was read.
     never: Option<Vec<&'static str>>,
+    /// The tab whose page was last pressed, and with which button (`view::pressed`).
+    pressed: Option<(u32, u8)>,
 }
 
 #[derive(Serialize)]
@@ -1216,7 +1218,7 @@ async fn start_vault(app: &Space) -> Result<(), String> {
             .ok_or("no window")?
             .add_child(
                 view::profile(&at, WebviewBuilder::new(at.name(PANEL), blank))
-                    .on_new_window(move |url, f| view::new_window(&own, url, f))
+                    .on_new_window(move |url, f| view::new_window(&own, None, url, f))
                     .on_document_title_changed(move |_, title| {
                         // The extension's popup closed itself, as one in a toolbar does.
                         if title == "promptly:close" {

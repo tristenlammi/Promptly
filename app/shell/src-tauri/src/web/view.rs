@@ -121,7 +121,7 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
         if super::shield::stops(&new, id, &url) {
             return NewWindowResponse::Deny;
         }
-        new_window(&new, url, features)
+        new_window(&new, Some(id), url, features)
     })
     .on_document_title_changed(move |_, title| {
         change(&titled, id, |t| {
@@ -133,9 +133,7 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
         if started && !own {
             super::history::there(&loads, id, p.url());
         }
-        if !loads.is_private() {
-            super::select::enter(&v);
-        }
+        super::select::enter(&loads, &v);
         change(&loads, id, |t| {
             t.loading = started;
             if started {
@@ -166,9 +164,7 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     )?;
     let _ = view.hide();
     watch(app, &view, id, own);
-    if !app.is_private() {
-        super::select::follow(app, &view, id);
-    }
+    super::select::follow(app, &view, id);
     // A new web view sets its whole profile to the computer's look.
     if let Some(dark) = with(app, |i| i.dark) {
         look(&view, dark);
@@ -220,6 +216,7 @@ fn downloaded(app: &Space, event: DownloadEvent<'_>) {
 /// knows the page it came from; anything else is a new tab.
 pub fn new_window(
     app: &Space,
+    from: Option<u32>,
     url: Url,
     features: tauri::webview::NewWindowFeatures,
 ) -> NewWindowResponse<tauri::Wry> {
@@ -229,7 +226,7 @@ pub fn new_window(
     // The extension's own prompt asks for a small window too, but its size does not come through.
     let prompt = url.scheme() == "chrome-extension" && url.path() == "/passkey.html";
     if features.size().is_none() && !prompt {
-        let (app, front) = (app.clone(), !in_the_back());
+        let (app, front) = (app.clone(), !in_the_back(app, from));
         tauri::async_runtime::spawn(async move {
             let _ = open_tab(&app, Some(url), front).await;
         });
@@ -274,21 +271,41 @@ pub fn new_window(
     }
 }
 
+/// The page of a tab says with which button it was pressed (`select.js`).
+pub fn pressed(app: &Space, id: u32, button: u8) {
+    // From here on Windows only counts what comes after this one.
+    middle_since();
+    with(app, |i| i.pressed = Some((id, button)));
+}
+
+/// Whether the middle button went down since this was last asked.
+fn middle_since() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MBUTTON};
+    // SAFETY: reads the state of a button. The lowest bit: pressed since it was last asked.
+    unsafe { GetAsyncKeyState(VK_MBUTTON.0 as i32) & 1 == 1 }
+}
+
 /// Was the link opened with Ctrl or the middle button? Then the tab opens behind this one.
-fn in_the_back() -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, VK_CONTROL, VK_LBUTTON, VK_MBUTTON, VK_SHIFT,
-    };
-    // SAFETY: reads the state of keys. The lowest bit: pressed since it was last asked.
-    let (ctrl, shift, middle, left) = unsafe {
+fn in_the_back(app: &Space, from: Option<u32>) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
+    // SAFETY: reads the state of keys: below zero while one is held.
+    let (ctrl, shift) = unsafe {
         (
-            GetAsyncKeyState(VK_CONTROL.0 as i32),
-            GetAsyncKeyState(VK_SHIFT.0 as i32),
-            GetAsyncKeyState(VK_MBUTTON.0 as i32),
-            GetAsyncKeyState(VK_LBUTTON.0 as i32),
+            GetAsyncKeyState(VK_CONTROL.0 as i32) < 0,
+            GetAsyncKeyState(VK_SHIFT.0 as i32) < 0,
         )
     };
-    shift >= 0 && (ctrl < 0 || (middle & 1 == 1 && left & 1 == 0))
+    // Counts once: a later one can be in a frame, which says nothing.
+    let said = with(app, |i| i.pressed.take())
+        .filter(|(id, _)| Some(*id) == from)
+        .map(|(_, button)| button);
+    waits_behind(ctrl, shift, said, middle_since())
+}
+
+/// `said`: the last button the page itself told of. `middle`: the middle one went down after
+/// that, which is so in a frame of another site, as nothing is heard of those.
+fn waits_behind(ctrl: bool, shift: bool, said: Option<u8>, middle: bool) -> bool {
+    !shift && (ctrl || middle || said == Some(1))
 }
 
 /// Asks the web view's own debugging interface, from inside the app (no port is open).
@@ -600,7 +617,7 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                             if super::agent::takes(&at, id, &to) {
                                 return Ok(());
                             }
-                            let (at, front) = (at.clone(), !in_the_back());
+                            let (at, front) = (at.clone(), !in_the_back(&at, Some(id)));
                             tauri::async_runtime::spawn(async move {
                                 let _ = open_tab(&at, Some(to), front).await;
                             });
@@ -767,4 +784,21 @@ fn shortcut(vk: u32) -> Option<String> {
         _ => return None,
     };
     Some(what.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::waits_behind;
+
+    #[test]
+    fn a_link_pressed_with_the_middle_button_waits_behind() {
+        assert!(waits_behind(false, false, Some(1), false));
+        assert!(waits_behind(true, false, Some(0), false));
+        // In a frame nothing is heard of.
+        assert!(waits_behind(false, false, Some(0), true));
+        assert!(!waits_behind(false, false, Some(0), false));
+        assert!(!waits_behind(false, false, None, false));
+        // Shift asks for it in front.
+        assert!(!waits_behind(true, true, Some(1), false));
+    }
 }

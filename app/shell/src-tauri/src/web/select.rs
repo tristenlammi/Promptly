@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 use tauri::Webview;
 
-use super::view::cdp;
+use super::view::{self, cdp};
 use super::{event, with, Space};
 
 const SCRIPT: &str = include_str!("select.js");
@@ -34,8 +34,12 @@ pub fn follow(app: &Space, view: &Webview, id: u32) {
                                 let Some(args) = args else { return Ok(()) };
                                 let mut text = windows_core::PWSTR::null();
                                 args.ParameterObjectAsJson(&mut text)?;
-                                if let Some(what) = said(&take_pwstr(text)) {
-                                    tell(&app, id, what);
+                                match said(&take_pwstr(text)) {
+                                    Some(Said::Pressed(button)) => view::pressed(&app, id, button),
+                                    Some(Said::Selected(what)) if !app.is_private() => {
+                                        tell(&app, id, what);
+                                    }
+                                    _ => {}
                                 }
                                 Ok(())
                             },
@@ -51,8 +55,12 @@ pub fn follow(app: &Space, view: &Webview, id: u32) {
 }
 
 /// A page has begun to load, or is there: puts the script in it, unless it is in already.
-pub fn enter(view: &Webview) {
+pub fn enter(app: &Space, view: &Webview) {
     let view = view.clone();
+    let script = match app.is_private() {
+        true => format!("globalThis.promptlyOnlyPresses = true;\n{SCRIPT}"),
+        false => SCRIPT.to_owned(),
+    };
     tauri::async_runtime::spawn(async move {
         let frames = cdp(&view, "Page.getFrameTree", json!({})).await;
         let frame = frames
@@ -72,7 +80,7 @@ pub fn enter(view: &Webview) {
         cdp(&view, "Runtime.removeBinding", name).await;
         let binding = json!({ "name": BINDING, "executionContextName": WORLD });
         cdp(&view, "Runtime.addBinding", binding).await;
-        let script = json!({ "expression": SCRIPT, "contextId": world });
+        let script = json!({ "expression": script, "contextId": world });
         cdp(&view, "Runtime.evaluate", script).await;
     });
 }
@@ -84,15 +92,26 @@ fn tell(app: &Space, id: u32, what: Value) {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum Said {
+    /// Something is selected, or no more (`null`).
+    Selected(Value),
+    /// A button of the mouse went down on the page, by its number in `PointerEvent`.
+    Pressed(u8),
+}
+
 /// What the script said, read again: it lies in the page's process.
-fn said(event: &str) -> Option<Value> {
+fn said(event: &str) -> Option<Said> {
     let event: Value = serde_json::from_str(event).ok()?;
     if event["name"] != BINDING {
         return None;
     }
     let what: Value = serde_json::from_str(event["payload"].as_str()?).ok()?;
     if what.is_null() {
-        return Some(Value::Null);
+        return Some(Said::Selected(Value::Null));
+    }
+    if let Some(button) = what.get("press") {
+        return Some(Said::Pressed(u8::try_from(button.as_u64()?).ok()?));
     }
     let at: Vec<f64> = (what["at"].as_array()?.iter())
         .filter_map(Value::as_f64)
@@ -102,10 +121,10 @@ fn said(event: &str) -> Option<Value> {
     let text = what["text"].as_str().filter(|t| t.len() < 40_000)?;
     let lang = what["lang"].as_str().unwrap_or("");
     (at.len() == 4 && wide >= 1.0 && high >= 1.0).then(|| {
-        json!({
+        Said::Selected(json!({
             "text": text, "more": what["more"] == json!(true), "at": at, "wide": wide,
             "high": high, "lang": crate::checks::clamp_text(lang, 20),
-        })
+        }))
     })
 }
 
@@ -118,9 +137,12 @@ mod tests {
         let call = |payload: &str| {
             json!({ "name": BINDING, "payload": payload, "executionContextId": 3 }).to_string()
         };
-        assert_eq!(said(&call("null")), Some(Value::Null));
+        assert_eq!(said(&call("null")), Some(Said::Selected(Value::Null)));
+        assert_eq!(said(&call(r#"{"press":1}"#)), Some(Said::Pressed(1)));
         let good = r#"{"text":"$40","at":[1,2,3,4],"wide":800,"high":600,"lang":"en-AU","x":1}"#;
-        let good = said(&call(good)).unwrap();
+        let Some(Said::Selected(good)) = said(&call(good)) else {
+            panic!("it was good");
+        };
         assert_eq!(
             (&good["text"], &good["lang"]),
             (&json!("$40"), &json!("en-AU"))
@@ -130,6 +152,9 @@ mod tests {
             "",
             "7",
             "{}",
+            r#"{"press":-1}"#,
+            r#"{"press":"1"}"#,
+            r#"{"press":999}"#,
             r#"{"text":"a","at":[1,2],"wide":800,"high":600}"#,
             r#"{"text":"a","at":[1,2,3,4],"wide":0,"high":600}"#,
             r#"{"text":5,"at":[1,2,3,4],"wide":800,"high":600}"#,

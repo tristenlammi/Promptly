@@ -1,10 +1,20 @@
 // Runs in a world of its own in every page of the browser side: says which text the person has
-// selected and where it lies, so that the app can show what goes with it over the page. The
+// selected and where it lies, so that the app can show what goes with it over the page, and with
+// which button of the mouse the page is pressed. The
 // page cannot see this script, and what it does itself is not listened to.
 (() => {
   if (window !== top || globalThis.promptlySelects) return;
   globalThis.promptlySelects = true;
   const MOST = 5000;
+
+  // With which button a link is pressed: a tab opened with the middle one waits behind the page,
+  // and the web view doesn't say which it was. Enter is as good as the left one.
+  const pressed = (button) => globalThis.promptlySelected?.(`{"press":${button}}`);
+  addEventListener("pointerdown", (e) => e.isTrusted && pressed(e.button), true);
+  addEventListener("keydown", (e) => e.isTrusted && e.key === "Enter" && pressed(0), true);
+  // A private window has no bar by what is selected.
+  if (globalThis.promptlyOnlyPresses) return;
+
   let last = "null";
 
   const say = (what) => {

@@ -35,6 +35,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: the bar by selected text shows for a single word too.
 
 ### Fixed
+- Desktop app, Browser: a link opened with the middle button sometimes came to the front. It always waits behind the page now, in private windows too.
+- Desktop app, Browser: the menu of a bookmark in a folder was hidden behind the folder.
 - Promptly for Android: on your home network each port is a service of its own, as in the other apps since 0.65.0: a login saved for 192.168.1.10 is no longer offered on 192.168.1.10:7878.
 
 ## [0.65.0] - 2026-12-26

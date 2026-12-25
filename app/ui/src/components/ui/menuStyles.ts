@@ -1,6 +1,7 @@
-/** Shared look of DropdownMenu and ContextMenu. */
+/** Shared look of DropdownMenu and ContextMenu. Above everything a menu can be opened on, such as
+ *  the browser's bookmark folders (62), and what is dragged (70) above them. */
 export const menuContent =
-  "z-50 min-w-[180px] overflow-hidden rounded-lg border border-border bg-overlay p-1 text-sm text-fg shadow-lg animate-pop-in";
+  "z-[65] min-w-[180px] overflow-hidden rounded-lg border border-border bg-overlay p-1 text-sm text-fg shadow-lg animate-pop-in";
 
 export const menuItem =
   "relative flex h-7 cursor-default select-none items-center gap-2 rounded-sm px-2 outline-none " +
