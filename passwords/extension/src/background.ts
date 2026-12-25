@@ -919,9 +919,13 @@ function tellLocked() {
 let tabsKeyGiven: string | null = null;
 
 /** The app keeps this one key, wrapped by Windows, so that a tab can come from another device
- *  while the vault is locked (core/tablink.ts). Once for each time this worker starts. */
+ *  while the vault is locked (core/tablink.ts). */
 async function giveTabsKey() {
-  if (!client?.unlocked) return;
+  if (!client?.unlocked) {
+    // The app forgets it when somebody signs out, so it's given with every unlock.
+    tabsKeyGiven = null;
+    return;
+  }
   try {
     const { raw, scope } = await client.browserTabsKey();
     const m = { key: b64u(raw), scope, device: (await store.getMeta<string>("device_id")) ?? undefined };

@@ -67,10 +67,10 @@ Ids are lowercase UUIDs with dashes. A record that doesn't open is ignored, neve
 ```json
 { "v": 1, "from": "Kitchen PC", "at": 1766600000000,
   "tabs": [ { "url": "https://example.org/", "title": "Example" } ],
-  "group": { "name": "Trip", "colour": "blue" } }
+  "group": { "name": "Trip", "colour": "5" } }
 ```
 
-`at` is milliseconds. `from` is the sender's name when it sent. 1 to 50 tabs, in order. `group` is there when a whole group was sent; a phone may ignore it. Titles at most 512 characters, addresses 4096.
+`at` is milliseconds. `from` is the sender's name when it sent. 1 to 50 tabs, in order. `group` is there when a whole group was sent; a phone may ignore it. `colour` is `"1"` to `"6"` (clay, ochre, moss, teal, blue, plum); take anything else as `"1"`. Titles at most 512 characters, addresses 4096.
 
 **Check every address before opening it**, though it came from the person's own device: `http` or `https` with a host, and nothing else (`isWebAddress`). Never `intent:`, `javascript:`, `file:`, `content:`.
 
@@ -78,7 +78,7 @@ Ids are lowercase UUIDs with dashes. A record that doesn't open is ignored, neve
 
 ```json
 { "v": 1, "name": "Kitchen PC", "at": 1766600000000,
-  "groups": [ { "name": "Trip", "colour": "blue" } ],
+  "groups": [ { "name": "Trip", "colour": "5" } ],
   "tabs": [ { "url": "…", "title": "…", "used": 1766599990000, "pinned": true, "group": 0 } ],
   "left": 12 }
 ```

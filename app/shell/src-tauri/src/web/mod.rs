@@ -879,6 +879,7 @@ async fn come_forward(app: &AppHandle) -> Result<(), String> {
 
 /// Somebody signed out of Promptly: the vault does not stay open for whoever is next.
 pub async fn signed_out(app: &AppHandle) {
+    sync::signed_out(app);
     if with(app, |i| i.extension.is_some()) {
         if let Err(e) = passwords::lock_now(app).await {
             tracing::warn!("the vault could not be locked at sign-out: {e}");

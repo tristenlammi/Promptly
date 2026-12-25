@@ -22,6 +22,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Promptly for Windows: send a tab, or a whole group, to your phone or another computer. Right-click it and choose Send to, or use the arrow beside the address. It arrives behind what you're doing, also while the vault there is locked, and waits up to 30 days for a device that is off. Your server passes it on but can't read it. The phone's side comes with a later Android version.
+- Promptly for Windows: "Keep my tabs in step on my computers" in Settings, Browser. Pinned tabs, named groups and browser settings are then the same on each computer where you turn it on, and you can see and open what else is open on the others. Off until you turn it on, and locked with your vault before it leaves the computer.
+- Promptly for Windows: a list of your devices in Settings, Browser, where you can rename and remove them.
+- A computer that was taken off your devices now says so when you open Passwords there, and can be connected again. It used to load for ever.
 - Desktop app, Browser: a history of the pages you visit, kept on this computer. Open it with Ctrl+H or from the menu: by day, with a search, and you can remove one page, several, or everything from a site.
 - Desktop app, Browser: the address box suggests as you type, from your open tabs, bookmarks, history and Promptly apps, and finishes addresses you go to. The start page's box does too. Nothing you type is sent anywhere before you press Enter.
 - Desktop app, Browser: "Clear browsing data" (Ctrl+Shift+Delete) for the last hour up to all time: history, cookies and site data, saved copies of pages, and the list of downloads. Your passwords and bookmarks stay.

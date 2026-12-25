@@ -307,6 +307,16 @@ fn take_key(app: &AppHandle, key: Option<Key>) {
     start(app);
 }
 
+/// Nobody's tabs come here until the vault is opened again. What was the same stays so, should
+/// it be the same person; for another `take_key` starts anew.
+pub fn signed_out(app: &AppHandle) {
+    forget_key(app);
+    if mem(app, |m| (m.devices = Value::Null, m.key.take()).1).is_some() {
+        start(app);
+        event(app, "web-sync", &state(app));
+    }
+}
+
 fn forget_key(app: &AppHandle) {
     if let Err(e) = std::fs::remove_file(dir(app).join(KEY_FILE)) {
         if e.kind() != std::io::ErrorKind::NotFound {
