@@ -22,10 +22,15 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Desktop app, Browser: a history of the pages you visit, kept on this computer. Open it with Ctrl+H or from the menu: by day, with a search, and you can remove one page, several, or everything from a site.
+- Desktop app, Browser: the address box suggests as you type, from your open tabs, bookmarks, history and Promptly apps, and finishes addresses you go to. The start page's box does too. Nothing you type is sent anywhere before you press Enter.
+- Desktop app, Browser: "Clear browsing data" (Ctrl+Shift+Delete) for the last hour up to all time: history, cookies and site data, saved copies of pages, and the list of downloads. Your passwords and bookmarks stay.
+- Desktop app, Browser: choose how long history is kept (Settings, Browser): not at all, 7 days, 90 days, a year, or until you clear it. It is 90 days to begin with.
 - Passwords: when a new device can't be added with only your vault password yet, the devices you already use say so and ask you to type it once.
 - Desktop app, Browser: choose what sites may ask for (Settings, Browser): your location, notifications, camera, microphone and more, each "Can ask" or "Never". Location and notifications are on Never to begin with. Sites you said yes or no to are listed there to change or remove, and you can allow a single one, such as a map.
 
 ### Changed
+- Desktop app, Browser: an address on your home network typed without its beginning, like nas:8080 or nas.local, opens with http, which is what such services use.
 - Desktop app: Settings in the browser's menu opens the browser's own settings, by themselves instead of inside Projects. Settings that are only for Projects have their own heading.
 - Passwords: the "Add this device" screen says how to need only your vault password there, and asks for it by itself as soon as that's possible.
 

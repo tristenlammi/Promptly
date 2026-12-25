@@ -244,7 +244,7 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall;
+  call?: PpAgentCall | PpKeepCall | PpHistoryCall;
 }
 
 /** What sites may ask for (`web/sites.rs`). */
@@ -262,6 +262,17 @@ export type PpKeepCall =
   | { kind: "note" | "document"; title: string; text: string }
   | { kind: "pdf" }
   | { kind: "source" };
+
+/** The browser's history (`web/history.rs`). Times are in milliseconds. */
+export type PpHistoryCall =
+  | { do: "warm" }
+  | { do: "suggest"; text: string }
+  | { do: "list"; text: string; before?: [at: number, page: number] }
+  | { do: "remove"; spans: { page: number; from: number; to: number }[] }
+  | { do: "remove-page"; page: number }
+  | { do: "remove-site"; site: string }
+  | { do: "clear"; since: number; history?: boolean; cookies?: boolean; cache?: boolean; downloads?: boolean }
+  | { do: "keep"; keep?: string };
 
 /** What is selected on a page, and where: the first line's left and top, its right, the last
  *  line's bottom, in the page's own pixels, of which it is `wide` and `high`. */
