@@ -844,7 +844,9 @@ function classifyPasswords(group: Element, visible: Scored[], passwords: Scored[
   // Not this site's own login: a Wi-Fi password, say. The form names the network it
   // sets (an SSID box, a WPA choice), or says so with no word of signing in.
   const networkForm = visible.some((s) => hits(s.signals.idOwn, W.WIFI_FIELD) > 0 || /\b(ssid|network name|wpa[23]?|wep|psk|pre-?shared key|network key|wireless (password|key))\b/i.test(`${s.signals.labelRaw} ${s.signals.placeholderRaw}`) || (s.el.tagName === "SELECT" && [...(s.el as HTMLSelectElement).options].some((o) => /\b(wpa[23]?|wep)\b/i.test(o.text))));
-  if (passwords.every((p) => notLoginField(p.signals)) || networkForm || (phrase(text, ["wi-fi", "wifi", "router", "ssid", "network settings", "wireless"]) && !phrase(text, ["sign in", "log in", "login"]))) {
+  // A router's own way in names the router too, and its button says it lets you in, in any language.
+  const letsIn = () => phrase(buttonText(submitOf(group, passwords.map((p) => p.el), dom) ?? group.ownerDocument.createElement("i")), W.LOGIN_STRONG);
+  if (networkForm || (passwords.every((p) => notLoginField(p.signals)) && !letsIn()) || (phrase(text, ["wi-fi", "wifi", "router", "ssid", "network settings", "wireless"]) && !phrase(text, ["sign in", "log in", "login"]) && !letsIn())) {
     return { kind: "none", fields: [], container: group, submit: null };
   }
 
@@ -893,7 +895,9 @@ function classifyPasswords(group: Element, visible: Scored[], passwords: Scored[
     const pwButton = pwSubmit ? buttonText(pwSubmit) : "";
     const savesSomething = !!pwButton && phrase(pwButton, W.SETTINGS_BUTTON) && !phrase(`${text} ${pwButton}`, W.LOGIN_INTENT) && !auto(passwords[0], "current-password");
     const tester = phrase(`${text} ${group.textContent?.slice(0, 600) ?? ""}`, W.PASSWORD_TESTER);
-    if (!changeWords && (tester || savesSomething)) return { kind: "none", fields: [], container: group, submit: null };
+    // One that keeps a new password isn't either, even under a heading that says Login.
+    const savesNew = !!pwButton && phrase(pwButton, W.SETTINGS_BUTTON) && !phrase(pwButton, W.LOGIN_STRONG) && says(passwords[0], W.NEW_PASSWORD);
+    if (!changeWords && (tester || savesSomething || savesNew)) return { kind: "none", fields: [], container: group, submit: null };
     kind = changeWords ? "change-password" : "password-next";
   } else {
     // Both words about: a tab page or a "no account? sign up" link. Field count decides.
@@ -968,6 +972,40 @@ function classifyPasswords(group: Element, visible: Scored[], passwords: Scored[
   const order = visible.map((s) => s.el);
   fields.sort((a, b) => order.indexOf(a.el) - order.indexOf(b.el));
   return { kind, fields, container: group, submit: submitOf(group, fields.map((f) => f.el), dom) };
+}
+
+/** A sign-in page with no button we'd know: a plain link, a label or a picture that says Log in, or
+ *  nothing but the Enter key. Asked only when nothing else on the page can be filled, and it shows
+ *  one password box and few others. The page has to say it's a way in, and one that says it saves,
+ *  changes or tries out a password isn't. */
+function plainSignIn(document: Document, rows: Scored[], dom: DomAdapter): FormInfo | null {
+  const shown = rows.filter((s) => s.visible && !s.signals.readonlyFilled);
+  const secret = shown.filter((s) => s.signals.type === "password");
+  if (secret.length !== 1 || shown.length > 4 || shown.some((s) => s.el.tagName === "TEXTAREA")) return null;
+  const [pw] = secret;
+  const of = (s: Scored) => [s.signals.idOwn, s.signals.label, s.signals.placeholder];
+  if (pw.el.getAttribute("value") || looksLikePin(pw) || notLoginField(pw.signals) || pw.signals.autocomplete.includes("new-password")) return null;
+  if (of(pw).some((t) => hits(t, W.SECRET_SETTING) > 0 || hits(t, W.NEW_PASSWORD) > 0 || hits(t, W.CONFIRM) > 0) || shown.some((s) => hits(s.signals.idOwn, W.WIFI_FIELD) > 0)) return null;
+  const buttons = [...document.querySelectorAll("button,input[type=submit],input[type=button],[role=button]")].slice(0, 30);
+  if (buttons.some((b) => phrase(buttonText(b), W.SETTINGS_BUTTON) && isVisible(b, dom))) return null;
+  const titles = `${document.title} | ${[...document.querySelectorAll("h1,h2,h3,h4,legend,[role=heading]")].slice(0, 6).map((h) => (h.textContent ?? "").slice(0, 120)).join(" | ")}`;
+  if ([W.CHANGE_INTENT, W.PASSWORD_TESTER, W.SIGNUP_INTENT].some((list) => phrase(titles, list))) return null;
+  const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  // What someone would press, after the box: short, and with nothing in it but its words.
+  const press = [...document.querySelectorAll("a,label,img[alt],button,input[type=button],[role=button],[onclick],div,span")]
+    .filter((b) => after(pw.el, b))
+    .slice(0, 80)
+    .find((b) => {
+      if (b.childElementCount > 2 || b.contains(pw.el) || b.querySelector("input,select,textarea")) return false;
+      const text = b.getAttribute("alt") ?? buttonText(b);
+      return text.length <= 30 && phrase(text, W.LOGIN_STRONG) && isVisible(b, dom);
+    });
+  if (!press && (phrase(titles, W.NOT_LOGIN_INTENT) || !phrase(`${titles} | ${document.location?.pathname ?? ""}`, W.LOGIN_STRONG))) return null;
+  const user = shown.filter((s) => s.el.tagName === "INPUT" && after(s.el, pw.el) && !isSearchField(s.signals) && !notLoginField(s.signals) && !["search", "url", "number", "range", "date", "month"].includes(s.signals.type)).pop();
+  const fields: Field[] = [...(user ? [{ el: user.el, role: "username" as const, score: 4 }] : []), { el: pw.el, role: "password", score: 6 }];
+  let container: Element | null = pw.el.parentElement;
+  while (container && user && !container.contains(user.el)) container = container.parentElement;
+  return { kind: user ? "signin" : "password-next", fields, container, submit: (press as HTMLElement | undefined) ?? null };
 }
 
 /** Whether a form says for itself that it's a way in. Asked before filling with nobody there:
@@ -1060,5 +1098,9 @@ export function analyzePage(doc: Document, dom: DomAdapter = {}): PageInfo {
   }
   const fillable = forms.filter((f) => f.fields.length > 0);
   const best = fillable.sort((a, b) => PRIORITY[b.kind] - PRIORITY[a.kind] || b.fields.length - a.fields.length)[0] ?? null;
+  if (!best) {
+    const plain = plainSignIn(doc, [...groups.values()].flat(), dom);
+    if (plain) return { forms: [plain, ...forms], best: plain };
+  }
   return { forms, best };
 }
