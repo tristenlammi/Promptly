@@ -151,7 +151,9 @@ async function buildEngine(engine) {
   for (const size of [16, 32, 48, 128]) fs.copyFileSync(path.join(here, "icons", `${size}.png`), path.join(dist, "icons", `${size}.png`));
   fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify(manifest(engine), null, 1));
 
-  if (!TEST) {
+  // The app's own build is a folder only. As a file it would take the store version's name, and
+  // it asks for everything from the start.
+  if (!TEST && !APP) {
     const files = {};
     const walk = (d) => {
       for (const name of fs.readdirSync(d)) {
