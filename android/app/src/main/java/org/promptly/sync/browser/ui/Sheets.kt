@@ -50,6 +50,7 @@ import org.promptly.sync.browser.Engine
 import org.promptly.sync.browser.Hit
 import org.promptly.sync.browser.Marks
 import org.promptly.sync.browser.Page
+import org.promptly.sync.browser.Post
 import org.promptly.sync.browser.Shield
 import org.promptly.sync.browser.core.Address
 import org.promptly.sync.browser.core.Ask
@@ -62,6 +63,7 @@ interface MenuHands {
     fun pdf()
     fun home()
     fun star()
+    fun send(tabs: List<Post.Page>)
     fun small()
 }
 
@@ -112,6 +114,7 @@ fun MenuSheet(page: Page?, hands: MenuHands, onClose: () -> Unit) = BottomSheet(
         Line("Find in page", icon = Icons.Find) { then(hands::find) }
         Flip("Desktop site", tab?.desktop == true, icon = Icons.Monitor) { page!!.desktop(it) }
         Line("Text size", icon = Icons.TextSize, end = { Words("${(Browser.settings.textSize * 100).toInt()}%", Type.small, color = look.muted) }) { hands.small() }
+        if (!tab!!.private && Post.state != Post.State.ABSENT) Line("Send to another device", icon = Icons.Smartphone) { then { hands.send(sendable(listOf(tab))) } }
         Line("Add to home screen", icon = Icons.AddHome) { then(hands::home) }
         Line("Print", icon = Icons.Printer) { then(hands::print) }
         Line("Save as PDF", icon = Icons.Pdf) { then(hands::pdf) }
@@ -119,6 +122,9 @@ fun MenuSheet(page: Page?, hands: MenuHands, onClose: () -> Unit) = BottomSheet(
     HorizontalDivider(Modifier.padding(vertical = 6.dp), color = look.line)
     Line("Bookmarks", icon = Icons.Star) { then { hands.over(Over.MARKS) } }
     Line("History", icon = Icons.History) { then { hands.over(Over.HISTORY) } }
+    if (Post.state != Post.State.ABSENT || Post.waiting.isNotEmpty()) Line("From your other devices", icon = Icons.Monitor, end = {
+        if (Post.waiting.isNotEmpty()) Words(Post.waiting.size.toString(), Type.small, color = look.accentText)
+    }) { then { hands.over(Over.OTHERS) } }
     Line("Downloads", icon = Icons.Download) { then { hands.over(Over.SAVES) } }
     Line("Settings", icon = Icons.Settings) { then { hands.over(Over.SETTINGS) } }
 }

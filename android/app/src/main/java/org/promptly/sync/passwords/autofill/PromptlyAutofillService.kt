@@ -74,7 +74,8 @@ class PromptlyAutofillService : AutofillService() {
     /** What we believe this request is for. `webDomain` from an unknown package isn't believed. */
     private fun targetOf(pkg: String, form: ParsedForm<AutofillId>): FillTarget {
         val domain = form.webDomain?.lowercase()
-        if (domain != null && TrustedBrowsers.isTrusted(this, pkg)) return FillTarget.Web(domain, form.webScheme?.lowercase() ?: "https", pkg, form.webScheme != null)
+        // Only its browser gets this far (OwnBrowser).
+        if (domain != null && (pkg == packageName || TrustedBrowsers.isTrusted(this, pkg))) return FillTarget.Web(domain, form.webScheme?.lowercase() ?: "https", pkg, form.webScheme != null)
         return FillTarget.App(pkg, signingCerts(this, pkg).singleOrNull(), domain)
     }
 
@@ -96,8 +97,11 @@ class PromptlyAutofillService : AutofillService() {
         if (!Pw.connected) return null
         val structure = request.fillContexts.last().structure
         val pkg = structure.activityComponent.packageName
-        if (pkg == packageName) return null
-        val walked = walk(structure)
+        if (OwnBrowser.other(this, structure)) return null
+        val walked = walk(structure).let { w ->
+            // In our own browser only what is on the page: its address bar is no form.
+            if (pkg == packageName) Walked(w.nodes.filter { !it.webDomain.isNullOrEmpty() }, w.values) else w
+        }
         val form = FormParser.parse(walked.nodes, manual = request.flags and FillRequest.FLAG_MANUAL_REQUEST != 0)
         if (form.isEmpty) return null
         val target = targetOf(pkg, form)
@@ -214,6 +218,7 @@ class PromptlyAutofillService : AutofillService() {
         var password: String? = null
         var target: FillTarget? = null
         for (ctx in request.fillContexts) {
+            if (OwnBrowser.other(this, ctx.structure)) continue
             val walked = walk(ctx.structure)
             val form = FormParser.parse(walked.nodes)
             val pkg = ctx.structure.activityComponent.packageName

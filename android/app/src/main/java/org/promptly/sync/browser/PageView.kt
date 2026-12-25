@@ -57,6 +57,8 @@ class PageView(context: Context) : FrameLayout(context) {
     private var run: android.animation.ValueAnimator? = null
 
     init {
+        // Said out loud, or Android leaves a view without an id out of what it tells the password manager.
+        gecko.importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
         addView(gecko, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         gecko.setAutofillEnabled(true)
     }

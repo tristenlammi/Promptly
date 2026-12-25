@@ -9,14 +9,15 @@ import org.promptly.sync.browser.Hit
 import org.promptly.sync.browser.Page
 
 /** What is over the page. */
-enum class Over { TYPE, GRID, HISTORY, MARKS, SAVES, SETTINGS, SITES, CLEAR }
+enum class Over { TYPE, GRID, HISTORY, MARKS, SAVES, SETTINGS, SITES, CLEAR, OTHERS }
 
 sealed class Sheet {
     data object Menu : Sheet()
     data object Shield : Sheet()
     data class Held(val page: Page, val hit: Hit) : Sheet()
     data object Size : Sheet()
-    data class Star(val url: String, val title: String) : Sheet()
+    data class Star(val id: String) : Sheet()
+    data class Send(val tabs: List<org.promptly.sync.browser.Post.Page>) : Sheet()
 }
 
 class Line(val text: String, val action: String?, val run: (() -> Unit)?)

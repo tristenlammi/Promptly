@@ -1669,6 +1669,13 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         }
     }
 
+    /** The vault tabs between this person's devices take their key from: theirs as this device knows
+     *  it, never as the server says. Null while that isn't known. */
+    fun tabsVault(): CachedVault? = runCatching { cachedVault(personalVaultId()) }.getOrNull()?.takeIf { it.id in ownVaultIds }
+
+    /** Opens sent tabs and lists of open tabs, and nothing else (app/docs/browser-sync.md). */
+    fun tabsKey(v: CachedVault): ByteArray = TabLink.key(vaultKey(v), v.id)
+
     fun sendRecords(): Map<String, SendRecords.Record> = SendRecords.of(allItems(includeSystem = true), personalVaultId())
 
     /** Remembered in your own vault, so the server never knows what any of them are called. */

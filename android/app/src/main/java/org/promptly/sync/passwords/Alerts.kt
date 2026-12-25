@@ -104,6 +104,7 @@ object AlertsCheck {
         Pw.init(context)
         val server = Pw.prefs.server ?: return true
         val token = Pw.prefs.alertToken ?: Pw.prefs.deviceToken ?: return true
+        runCatching { org.promptly.sync.passwords.browser.TabPost.round(context) }
         remindAboutExport(context)
         val now = try {
             VaultApi(server, { token }).alerts()

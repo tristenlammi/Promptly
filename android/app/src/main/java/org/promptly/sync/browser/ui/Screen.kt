@@ -1,5 +1,6 @@
 package org.promptly.sync.browser.ui
 
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,8 +60,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +88,8 @@ interface Hands : BarHands, MenuHands, GridHands {
     fun lock(on: Boolean)
     fun home(url: String) = go(url)
     fun again()
+    fun openVault()
+    fun setUpVault()
 }
 
 /** The switch with the line under it, as the page has it (`HIGH` in PhoneSides.tsx). */
@@ -117,8 +123,10 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
     // Beside the camera's hole when the phone lies on its side, as the page does.
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         if (ui.small) return@Box
+        // Under a room or a sheet nothing is read out (the page itself: BrowserActivity).
+        val quiet = if (ui.over != null || ui.sheet != null) Modifier.clearAndSetSemantics {} else Modifier
         // The page's place: what stands in while the engine has nothing to show yet.
-        Box(Modifier.fillMaxSize().graphicsLayer { translationX = ui.slide }) {
+        Box(quiet.fillMaxSize().graphicsLayer { translationX = ui.slide }) {
             val t = page?.trouble
             when {
                 start -> StartPage(tab?.private == true, top, bottom, !barTop, hands::go, hands::over)
@@ -131,7 +139,7 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
 
         // The bars. Moved while drawing, so scrolling costs no layout.
         Column(
-            Modifier.fillMaxWidth().align(Alignment.TopCenter).graphicsLayer { translationY = -(top - status).toPx() * if (start) 0f else ui.away }.background(l.surface),
+            quiet.fillMaxWidth().align(Alignment.TopCenter).graphicsLayer { translationY = -(top - status).toPx() * if (start) 0f else ui.away }.background(l.surface),
         ) {
             Spacer(Modifier.fillMaxWidth().height(status).background(l.bg))
             if (sides) Row(Modifier.fillMaxWidth().height(SWITCH - 1.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { SidesSwitch(Modifier.fillMaxWidth()) { hands.side(it) } }
@@ -144,7 +152,7 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
         // The clock stays readable over whatever the page is.
         Spacer(Modifier.fillMaxWidth().height(status).background(l.bg).align(Alignment.TopCenter))
         Column(
-            Modifier.fillMaxWidth().align(Alignment.BottomCenter).graphicsLayer { translationY = (bottom - nav).toPx() * if (start) 0f else ui.away }.background(l.surface),
+            quiet.fillMaxWidth().align(Alignment.BottomCenter).graphicsLayer { translationY = (bottom - nav).toPx() * if (start) 0f else ui.away }.background(l.surface),
         ) {
             if (!barTop) {
                 HorizontalDivider(color = l.line)
@@ -173,8 +181,9 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
                 when (last) {
                     Over.HISTORY -> HistoryRoom(hands::go, { ui.over = Over.CLEAR }, close)
                     Over.SAVES -> SavesRoom(hands::save, close)
-                    Over.MARKS -> MarksRoom(hands::go, close)
+                    Over.MARKS -> MarksRoom(hands::go, hands::openVault, hands::setUpVault, { ui.sheet = Sheet.Star(it) }, close)
                     Over.SETTINGS -> SettingsRoom({ ui.over = it }, { ui.sheet = Sheet.Size }, hands::lock, hands::go, close)
+                    Over.OTHERS -> OthersRoom(hands::openVault, hands::setUpVault, close)
                     Over.SITES -> SitesRoom { ui.over = Over.SETTINGS }
                     Over.CLEAR -> ClearRoom { ui.over = null }
                     else -> Unit
@@ -186,7 +195,8 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
             Sheet.Shield -> if (page != null) ShieldSheet(page, { ui.over = Over.SITES }) { ui.sheet = null }
             is Sheet.Held -> HeldSheet(sheet.page, sheet.hit, hands::save) { ui.sheet = null }
             Sheet.Size -> SizeSheet { ui.sheet = null }
-            is Sheet.Star -> StarSheet(sheet.url, sheet.title) { ui.sheet = null }
+            is Sheet.Star -> StarSheet(sheet.id) { ui.sheet = null }
+            is Sheet.Send -> SendSheet(sheet.tabs, hands::openVault, hands::setUpVault) { if (ui.sheet == sheet) ui.sheet = null }
             null -> Unit
         }
         if (ui.over == null) Asks()
@@ -249,19 +259,22 @@ private fun Pull(ui: Ui, top: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun Said(ui: Ui, modifier: Modifier) {
     val line = ui.line
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
     var last by remember { mutableStateOf<Line?>(null) }
     if (line != null) last = line
     LaunchedEffect(line) {
         if (line == null) return@LaunchedEffect
-        delay(if (line.action != null) 5000 else 2600)
+        val ms = if (line.action != null) 5000 else 2600
+        delay(manager?.getRecommendedTimeoutMillis(ms, AccessibilityManager.FLAG_CONTENT_TEXT or if (line.action != null) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)?.toLong() ?: ms.toLong())
         if (ui.line === line) ui.line = null
     }
     AnimatedVisibility(line != null, modifier.padding(horizontal = 12.dp).widthIn(max = 480.dp), enter = fadeIn(tween(120)) + slideInVertically { it / 2 }, exit = fadeOut(tween(120))) {
         val shown = last ?: return@AnimatedVisibility
         val o = lookOf(!look.dark, false)
         Surface(Modifier.fillMaxWidth(), RoundedCornerShape(14.dp), o.surface, o.text, shadowElevation = 6.dp) {
-            Row(Modifier.padding(start = 16.dp).height(52.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-                Words(shown.text, Type.body, Modifier.weight(1f), o.text, 1)
+            Row(Modifier.padding(start = 16.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Each line its own node, so that one right after another is read out too.
+                key(shown) { Words(shown.text, Type.body, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, o.text, 1) }
                 if (shown.action != null) Box(
                     Modifier.height(52.dp).clickable {
                         ui.line = null

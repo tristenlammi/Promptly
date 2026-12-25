@@ -62,7 +62,7 @@ fun TypePanel(first: String, private: Boolean, atTop: Boolean, onGo: (String) ->
     LaunchedEffect(Unit) {
         focus.requestFocus()
         val tabs = Browser.book.side(private).filter { it.url != null && it.id != Browser.book.current }.map { Known(it.url!!, it.title, Known.From.TAB, last = it.seen, tab = it.id) }
-        val marks = Marks.list.map { Known(it.url, it.title, Known.From.MARK) }
+        val marks = Marks.tree.pages.map { Known(it.url, it.title, Known.From.MARK) }
         known = tabs + marks
         Browser.io { Browser.store.known().let { h -> Browser.ui { known = tabs + marks + h } } }
     }

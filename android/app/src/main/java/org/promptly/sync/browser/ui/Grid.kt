@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.promptly.sync.browser.Browser
 import org.promptly.sync.browser.Pictures
+import org.promptly.sync.browser.Post
 import org.promptly.sync.browser.core.Address
 import org.promptly.sync.browser.core.Group
 import org.promptly.sync.browser.core.Tab
@@ -71,6 +72,7 @@ interface GridHands {
     fun side(private: Boolean)
     fun rename(group: Group)
     fun closed()
+    fun send(tabs: List<Post.Page>)
     fun unlock()
 }
 
@@ -86,7 +88,7 @@ fun TabGrid(private: Boolean, locked: Boolean, atTop: Boolean, hands: GridHands)
     val state = rememberLazyGridState(tabs.indexOfFirst { it.id == book.current }.coerceAtLeast(0).let { (it - 2).coerceAtLeast(0) })
     Column(Modifier.fillMaxSize().background(l.bg).statusBarsPadding().navigationBarsPadding()) {
         val bar = @Composable {
-            if (chosen.isEmpty()) GridBar(private, tabs.size, hands) else ChosenBar(tabs.filter { it.id in chosen }, book.groups) { chosen = emptySet() }
+            if (chosen.isEmpty()) GridBar(private, tabs.size, hands) else ChosenBar(tabs.filter { it.id in chosen }, book.groups, hands) { chosen = emptySet() }
         }
         if (atTop) bar()
         if (private && locked) {
@@ -149,7 +151,7 @@ private fun GridBar(private: Boolean, n: Int, hands: GridHands) {
             Press(Icons.More, "More") { more = true }
             DropdownMenu(more, { more = false }, containerColor = l.surface) {
                 Item("Close all ${if (private) "private " else ""}tabs", Icons.Close) { more = false; hands.closeAll(private) }
-                if (!private) Item("Closed tabs", Icons.Undo) { more = false; hands.closed() }
+                if (!private) Item("Reopen closed tab", Icons.Undo) { more = false; hands.closed() }
             }
         }
     }
@@ -161,7 +163,7 @@ fun Item(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, t
 
 /** What can be done with the tabs that were picked with a long press. */
 @Composable
-private fun ChosenBar(tabs: List<Tab>, groups: List<Group>, done: () -> Unit) {
+private fun ChosenBar(tabs: List<Tab>, groups: List<Group>, hands: GridHands, done: () -> Unit) {
     val l = look
     var into by remember { mutableStateOf(false) }
     val ids = tabs.map { it.id }
@@ -178,6 +180,8 @@ private fun ChosenBar(tabs: List<Tab>, groups: List<Group>, done: () -> Unit) {
         }
         val pinned = tabs.all { it.pinned }
         if (tabs.none { it.private }) Press(if (pinned) Icons.PinOff else Icons.Pin, if (pinned) "Unpin" else "Pin") { Browser.change { b -> ids.fold(b) { x, id -> x.pin(id, !pinned) } }; done() }
+        val out = sendable(tabs)
+        if (out.isNotEmpty() && Post.state != Post.State.ABSENT) Press(Icons.Smartphone, "Send to another device") { hands.send(out); done() }
         Press(Icons.ArrowLeft, "Move forward") { Browser.change { b -> step(b, ids, -1) } }
         Press(Icons.ArrowRight, "Move back") { Browser.change { b -> step(b, ids, 1) } }
         Press(Icons.Trash, "Close them", tint = l.danger) { ids.forEach { Browser.close(it) }; done() }
@@ -213,6 +217,8 @@ private fun GroupHead(g: Group, n: Int, hands: GridHands, modifier: Modifier) {
                         }
                     }
                 }
+                val out = sendable(Browser.book.tabs.filter { it.group == g.id })
+                if (out.isNotEmpty() && Post.state != Post.State.ABSENT) Item("Send to another device", Icons.Smartphone) { more = false; hands.send(out) }
                 Item("Take the group apart", Icons.Group) { more = false; Browser.change { b -> b.tabs.filter { it.group == g.id }.fold(b) { x, t -> x.ungroup(t.id) } } }
                 Item("Close its tabs", Icons.Close, look.danger) { more = false; Browser.book.tabs.filter { it.group == g.id }.forEach { Browser.close(it.id) } }
             }

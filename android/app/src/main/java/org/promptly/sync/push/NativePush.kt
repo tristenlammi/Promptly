@@ -149,6 +149,9 @@ object NativePush {
         }
     }
 
+    /** The same, for whoever wants this phone woken (browser/TabPost). Null when no push would be shown. */
+    fun installToWake(app: Context): String? = if (active(app) && allowed(app)) install(app).ifEmpty { null } else null
+
     /** Which phone this is, for the server to replace this phone's old row after a
      *  reinstall: 12 hex characters derived from Android's per-app device id
      *  (the same after reinstalling, different for every app and phone). */
@@ -205,7 +208,8 @@ class PromptlyPushService : PushService() {
                 // or live location should be running and isn't, start it; and one about
                 // sharing ("Sharing your location with…") means go and ask what's wanted.
                 runCatching { org.promptly.sync.maps.LocationKeeper.wake(app, ask = payload.category == "maps", force = true) }
-                PushNotes.show(app, payload)
+                if (payload.category == "sent_tab") org.promptly.sync.passwords.browser.TabPost.arrived(app, payload, JSONObject(text).optString("id"))
+                else PushNotes.show(app, payload)
             } catch (e: Exception) {
                 Log.w(NativePush.TAG, "showing a push: ${e.message}")
             }

@@ -62,6 +62,7 @@ object Browser {
         fun fullScreen(page: Page, on: Boolean)
         fun barsBack()
         fun shield()
+        fun closeRooms()
         fun composited(page: Page)
 
         /** Asks Android for the app's own permissions. */

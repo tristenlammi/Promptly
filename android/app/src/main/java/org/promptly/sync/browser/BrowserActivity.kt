@@ -48,6 +48,7 @@ import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
 import org.promptly.sync.browser.core.Address
 import org.promptly.sync.browser.core.Group
+import org.promptly.sync.browser.core.MarkTree
 import org.promptly.sync.browser.ui.BrowserScreen
 import org.promptly.sync.browser.ui.BrowserTheme
 import org.promptly.sync.browser.ui.Hands
@@ -94,6 +95,8 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
             }
         }
         val over = ComposeView(this).apply {
+            // The browser's own boxes are no form to fill in.
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             setContent {
                 val phone = isSystemInDarkTheme()
                 val now = when (Browser.settings.look) {
@@ -129,6 +132,12 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         })
         lifecycleScope.launch { snapshotFlow { Triple(ui.topBar, ui.bottomBar, ui.full || ui.small) }.collect { (t, b, full) -> if (full) view.setBars(0, 0) else view.setBars(t, b) } }
         lifecycleScope.launch { snapshotFlow { Browser.settings.barHides && Browser.book.tab?.url != null }.collect { view.hides = it } }
+        // TalkBack doesn't read the page under a room or a sheet.
+        lifecycleScope.launch {
+            snapshotFlow { ui.over != null || ui.sheet != null }.collect {
+                view.importantForAccessibility = if (it) android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            }
+        }
         lifecycleScope.launch { snapshotFlow { shown?.loading }.collect { if (it != true) ui.reloading = false } }
         lifecycleScope.launch {
             // Nothing of a private tab in screenshots or in the list of recent apps.
@@ -160,6 +169,7 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         // With only a start page there is nothing to load, but the next thing is an address:
         // the engine warms up while it is typed.
         if (Browser.book.tab?.url != null) Browser.show() else root.postDelayed({ if (!isDestroyed) Engine.start(this) }, 250)
+        root.postDelayed({ if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) { Marks.begin(); Post.begin() } }, 1500)
         root.postDelayed({ if (!isDestroyed) Shield.start(Engine.start(this)) }, 900)
     }
 
@@ -209,6 +219,7 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
             ACTION_SWITCH -> Sides.handed(i.data)
             ACTION_DOWNLOADS -> ui.over = Over.SAVES
             ACTION_TAB -> Browser.select(i.getLongExtra(EXTRA_TAB, 0).takeIf { Browser.book.find(it) != null } ?: return)
+            ACTION_SENT -> if (fresh) i.getStringExtra(EXTRA_SENT)?.let { id -> Post.take(id) { vault { Post.take(id) {} } } }
             ACTION_PRIVATE -> Browser.open(null, private = true)
             ACTION_NEW -> Browser.open(null, private = false)
             Intent.ACTION_VIEW -> if (fresh) i.dataString?.takeIf { Address.ordinary(it) }?.let { link(it) }
@@ -308,6 +319,10 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
 
     override fun shield() = hands.shield()
 
+    override fun closeRooms() {
+        ui.over = null
+    }
+
     override fun fullScreen(page: Page, on: Boolean) {
         if (shown !== page) return
         ui.full = on
@@ -342,6 +357,10 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     override fun onStart() {
         super.onStart()
         Browser.screen = this
+        if (begun) {
+            Marks.begin()
+            Post.begin()
+        }
         val away = SystemClock.elapsedRealtime() - unlockedAt
         if (Browser.settings.privateLock && Browser.book.tabs.any { it.private } && (unlockedAt == 0L || away > 30_000)) ui.locked = true
         shown?.session?.setActive(true)
@@ -364,6 +383,9 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     override fun onStop() {
         super.onStop()
         if (!ui.locked) unlockedAt = SystemClock.elapsedRealtime()
+        // Not while its own unlock screen lies over this one.
+        if (then == null) Marks.end()
+        Post.end()
         val p = shown
         if (p != null && !p.playing) p.session?.setActive(false)
     }
@@ -502,6 +524,28 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         return true
     }
 
+    // ---- The vault, for bookmarks
+
+    private var then: (() -> Unit)? = null
+    private val gate = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val run = then
+        then = null
+        Marks.read(fresh = true) { if (r.resultCode == RESULT_OK && Marks.state == Marks.State.OPEN) run?.invoke() }
+    }
+
+    /** Runs [run] with the vault open, which may take a fingerprint. */
+    private fun vault(run: () -> Unit) {
+        when (Marks.state) {
+            Marks.State.OPEN -> run()
+            Marks.State.LOCKED -> {
+                then = run
+                gate.launch(Intent(this, org.promptly.sync.passwords.browser.VaultGateActivity::class.java))
+            }
+            Marks.State.NONE -> ui.over = Over.MARKS
+            Marks.State.UNKNOWN -> Marks.read { if (Marks.state != Marks.State.UNKNOWN) vault(run) }
+        }
+    }
+
     // ---- What the screen's buttons do
 
     private val hands = object : Hands {
@@ -608,7 +652,26 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
 
         override fun star() {
             val t = Browser.book.tab ?: return
-            ui.sheet = Sheet.Star(t.url ?: return, t.title)
+            val url = t.url?.takeIf { Address.ordinary(it) } ?: return
+            vault {
+                Marks.touch()
+                val had = Marks.of(url)
+                if (had != null) ui.sheet = Sheet.Star(had.id)
+                else Marks.add(Browser.settings.markFolder.takeIf { it in Marks.tree.folders().map { f -> f.first } } ?: MarkTree.BAR, t.title.ifEmpty { Address.name(url) }, url) { id ->
+                    if (id != null) Marks.read { say("Bookmarked", "Edit") { ui.sheet = Sheet.Star(id) } }
+                }
+            }
+        }
+
+        override fun send(tabs: List<Post.Page>) {
+            if (tabs.isEmpty()) return say("Only web pages can be sent")
+            ui.sheet = Sheet.Send(tabs)
+        }
+
+        override fun openVault() = vault { Marks.touch() }
+
+        override fun setUpVault() {
+            startActivity(Intent(this@BrowserActivity, org.promptly.sync.passwords.ui.PasswordsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
         override fun small() {
@@ -694,5 +757,9 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         const val ACTION_PRIVATE = "org.promptly.app.browser.PRIVATE"
         const val ACTION_NEW = "org.promptly.app.browser.NEW"
         const val EXTRA_TAB = "tab"
+
+        /** A tab from another device, by the id of its record (Post). */
+        const val ACTION_SENT = "org.promptly.app.browser.SENT"
+        const val EXTRA_SENT = "sent"
     }
 }
