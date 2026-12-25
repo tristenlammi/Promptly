@@ -5,17 +5,17 @@
 //! is also why both are put into each page as it loads: without it nothing does that by itself.
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Webview};
+use tauri::Webview;
 
 use super::view::cdp;
-use super::{event, with};
+use super::{event, with, Space};
 
 const SCRIPT: &str = include_str!("select.js");
 const WORLD: &str = "promptly-select";
 const BINDING: &str = "promptlySelected";
 
 /// Hears what the script in a tab's pages says.
-pub fn follow(app: &AppHandle, view: &Webview, id: u32) {
+pub fn follow(app: &Space, view: &Webview, id: u32) {
     use webview2_com::{take_pwstr, DevToolsProtocolEventReceivedEventHandler};
     let app = app.clone();
     let _ = view.with_webview(move |v| {
@@ -77,7 +77,7 @@ pub fn enter(view: &Webview) {
     });
 }
 
-fn tell(app: &AppHandle, id: u32, what: Value) {
+fn tell(app: &Space, id: u32, what: Value) {
     // A page out of sight has nothing to show.
     if what.is_null() || with(app, |i| i.showing && i.visible.contains(&id)) {
         event(app, "web-select", &json!({ "id": id, "what": what }));

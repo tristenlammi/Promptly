@@ -1,6 +1,7 @@
 // In the desktop app's own browser (`--app` builds): asking the app for what its web view doesn't
 // give an extension. Tabs, windows of its own, Windows Hello and the computer being locked are the
 // app's. A hidden page of ours (bridge.ts) passes each question on; the app hears no other page.
+import type { Given, News } from "./kin";
 import { APP_BUILD, ext } from "./rpc";
 
 export type HelloReply = { ok: boolean; available?: boolean; enabled?: boolean; secret?: string; error?: string; cancelled?: boolean };
@@ -23,11 +24,15 @@ export type ToApp =
   | { t: "app:hello"; do: "status" | "enable" | "unlock" | "verify" | "disable"; secret?: string; message?: string }
   | { t: "app:badge"; url: string; text: string }
   | { t: "app:locked"; on: boolean }
+  /** Profiles (kin.ts): what this one offers, and the vault as another copy has it. `from`: that one. */
+  | { t: "app:kin"; from?: number }
+  | { t: "app:kin-here"; id: number; kin: Given | null }
+  | { t: "app:kin-news"; news: News }
   /** The key for tabs between the person's devices (core/tablink.ts), which the app keeps while
    *  the vault is locked. `key: null`: this browser isn't connected any more. */
   | { t: "app:tabs-key"; key: string | null; scope?: string; device?: string }
   /** A tab that came the older way, from a browser with the extension. */
-  | { t: "app:tab-came"; url: string; title: string; from: string };
+  | { t: "app:tab-came"; id: string; url: string; title: string; from: string };
 
 /** The parts of the extension that may ask. Never a page of a site, nor what we draw inside one. */
 const MAY_ASK = ["/background.js", "/popup.html", "/vault.html", "/passkey.html"];
@@ -51,7 +56,11 @@ export type FromApp =
   /** The person closed the question about a passkey without answering. */
   | { t: "pkClosed"; id: string }
   | { t: "appCommand"; command: "fill-last" | "open-menu" | "generate"; url: string }
+  /** Another profile's copy asks for the vault. */
+  | { t: "kinAsk"; id: number }
+  | { t: "kinNews"; from: number; news: News }
+  | { t: "vaultScope"; scope: unknown }
   /** The app has only now begun to listen, and wants to know how things stand. */
   | { t: "appReady" };
 
-export const FROM_APP: readonly string[] = ["pcLocked", "pkClosed", "appCommand", "appReady"];
+export const FROM_APP: readonly string[] = ["pcLocked", "pkClosed", "appCommand", "appReady", "kinAsk", "kinNews", "vaultScope"];

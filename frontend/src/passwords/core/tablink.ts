@@ -252,6 +252,8 @@ export class TabChannel {
 
   private async connect(): Promise<void> {
     const w = await this.where().catch(() => null);
+    // Not connected to a server yet: whoever connects it starts this again.
+    if (!w) this.on = false;
     const url = w && liveUrl(w.server);
     if (!this.on || this.ws || !w || !url) return;
     let ws: LiveSocket;

@@ -1,11 +1,12 @@
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { web } from "@/features/browser/store";
+import { useWebStore, web } from "@/features/browser/store";
 import { Button, IconButton, Input, SegmentedControl, Select } from "@/components/ui";
 import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell";
 import { HistorySettings } from "./browser/History";
 import { ImportRows } from "./browser/ImportRows";
 import { InStep } from "./browser/InStep";
+import { Profiles } from "./browser/Profiles";
 import { ShieldSettings } from "./browser/Shield";
 import { Row, SectionTitle } from "./ui";
 
@@ -40,19 +41,24 @@ export function BrowserSection() {
       return false;
     }
   }, []);
+  // With profiles each has its own.
+  const profile = useWebStore((s) => s.state?.profile);
+  const here = profile?.list.find((p) => p.no === profile.now)?.name;
   // Again when the window is come back to: a site may have been answered meanwhile.
   useEffect(() => {
     const look = () => void run("sites");
     look();
     window.addEventListener("focus", look);
     return () => window.removeEventListener("focus", look);
-  }, [run]);
+  }, [run, profile?.now]);
 
   return (
     <>
       <SectionTitle title="Browser" />
+      <Profiles />
+      {here ? <p className="mt-6 text-sm text-fg-muted">Everything below is for "{here}", the profile you are in.</p> : null}
       <ImportRows />
-      <ShieldSettings />
+      <ShieldSettings key={`shield-${profile?.now}`} />
       <h2 className="mb-1 mt-8 text-base font-semibold text-fg">What sites may ask for</h2>
       <p className="text-sm text-fg-muted">Your own Promptly and its apps are not affected.</p>
       {error ? (
@@ -77,7 +83,7 @@ export function BrowserSection() {
       <p className="text-sm text-fg-muted">These go first, also when the rest can never ask. A site you say yes or no to is added here.</p>
       <Sites now={now} run={run} />
       <InStep />
-      <HistorySettings />
+      <HistorySettings key={profile?.now} />
     </>
   );
 }

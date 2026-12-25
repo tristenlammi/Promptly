@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Checkbox, Dialog, Select, toast } from "@/components/ui";
 import { shellError } from "@/lib/shell";
+import { useWebStore } from "../store";
 import { history } from "./api";
 import { useHistory } from "./open";
 
@@ -25,6 +26,8 @@ function Ask() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const all = range === "all";
+  const profile = useWebStore((s) => s.state?.profile);
+  const here = profile?.list.find((p) => p.no === profile.now)?.name;
   const close = () => useHistory.setState({ clearing: false });
   const clear = async () => {
     setBusy(true);
@@ -44,7 +47,7 @@ function Ask() {
       open
       onOpenChange={(o) => !o && !busy && close()}
       title="Clear browsing data"
-      description="This cannot be undone. Your bookmarks, your passwords and your Promptly are not touched."
+      description={`${here ? `Only in "${here}", the profile you are in. ` : ""}This cannot be undone. Your bookmarks, your passwords and your Promptly are not touched.`}
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={close}>

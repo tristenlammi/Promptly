@@ -7,6 +7,12 @@
 //! encryption and the talking (`passwords/extension/src/bridge.ts`).
 //!
 //! The server gets nothing it can read, and nothing at all while nothing changes.
+//!
+//! **Of the browser's profiles only the first one is kept in step** (D165): what is shared does not
+//! know of profiles, and the tabs of two would be mixed, or closed. So whatever is asked here is
+//! done to the first one's tabs and files, and what happens in another is not heard of. A tab can
+//! be sent from any of them, never from a private window (`may_leave`); one that is sent here comes
+//! to the first. Whichever has its Passwords running does the talking: they are one vault.
 
 mod merge;
 mod settings;
@@ -18,11 +24,15 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use url::Url;
 
+use super::space::{all, front, numbered, FIRST};
 use super::tabs::{Book, Tab};
-use super::{arrange, dir, drop_view, event, flush, keep, make, passwords, sites, tell, with};
+use super::{
+    arrange, drop_view, flush, keep, make, passwords, profiles, read_files, sites, tell, with,
+    Space,
+};
 use crate::checks::clamp_text;
 use crate::hello::{Protector, RealProtector};
 use crate::state::lock;
@@ -147,6 +157,34 @@ pub fn computer() -> String {
     clamp_text(&std::env::var("COMPUTERNAME").unwrap_or_default(), 60)
 }
 
+/// The profile that is kept in step.
+fn first(app: &AppHandle) -> Space {
+    numbered(app, FIRST)
+}
+
+/// Its folder. The others have nothing in it, and a private window has none.
+fn dir(app: &AppHandle) -> PathBuf {
+    profiles::dir(app, FIRST)
+}
+
+/// Tells the app's page, whichever profile it shows.
+fn event(app: &AppHandle, name: &str, detail: &Value) {
+    super::event(&front(app), name, detail);
+}
+
+/// The one whose Passwords does the talking: the first one's when it is there, else that of the
+/// profile that is shown.
+fn speaker(app: &AppHandle) -> Option<Space> {
+    let mut list = all(app);
+    list.retain(|s| !s.is_private());
+    if !list.iter().any(|s| with(s, |i| i.started)) {
+        return None;
+    }
+    list.retain(|s| with(s, |i| i.bridged && !i.gone && i.extension.is_some()));
+    list.sort_by_key(|s| (s.no() != FIRST, !s.in_front()));
+    list.into_iter().next()
+}
+
 fn mem<T>(app: &AppHandle, f: impl FnOnce(&mut Mem) -> T) -> T {
     let at = dir(app);
     let mut mem = lock(&MEM);
@@ -212,7 +250,14 @@ async fn link(app: &AppHandle, what: &str, args: Value) -> Result<Value, Fail> {
     });
     // As text: DevTools hands on a large whole number as one with decimals.
     let run = format!("window.promptlyTabs({ask}).then((r) => JSON.stringify(r))");
-    let said = passwords::in_extension(app, &run)
+    let Some(by) = speaker(app) else {
+        return Err(Fail {
+            offline: true,
+            why: "Open the browser first, then try again.".into(),
+            ..Default::default()
+        });
+    };
+    let said = passwords::in_extension(&by, &run)
         .await
         .map(|text| serde_json::from_str(text.as_str().unwrap_or("")).unwrap_or(Value::Null))
         .map_err(|why| Fail {
@@ -230,8 +275,13 @@ async fn link(app: &AppHandle, what: &str, args: Value) -> Result<Value, Fail> {
     })
 }
 
-/// What the bridge page says by itself.
-pub async fn heard(app: &AppHandle, m: &Value) -> Result<Value, String> {
+/// What the bridge page says by itself, that of any profile.
+pub async fn heard(from: &Space, m: &Value) -> Result<Value, String> {
+    if from.is_private() {
+        return Err("Not from a private window.".into());
+    }
+    let app = &first(from);
+    read_files(app);
     let text = |k: &str| m[k].as_str().unwrap_or_default().to_owned();
     match m["t"].as_str() {
         Some("app:tabs-key") => {
@@ -241,6 +291,10 @@ pub async fn heard(app: &AppHandle, m: &Value) -> Result<Value, String> {
                 device: text("device"),
             });
             take_key(app, key);
+            // It may have started before it knew where the server is.
+            if from.no() != FIRST {
+                start(app);
+            }
         }
         // Something is new at the server.
         Some("app:tabs") => {
@@ -261,10 +315,13 @@ pub async fn heard(app: &AppHandle, m: &Value) -> Result<Value, String> {
         Some("app:tab-came") => {
             let tab = json!({ "url": text("url"), "title": text("title") });
             let what = json!({ "from": text("from"), "tabs": [tab] });
-            if !with(app, |i| i.started) {
+            if !with(from, |i| i.started) {
                 return Err("The browser has not been opened yet.".into());
             }
-            arrived(app, &what);
+            // With profiles each one's Passwords hears of it.
+            if new_here(app, &text("id")) {
+                arrived(app, &what);
+            }
             flush(app);
         }
         _ => {}
@@ -272,7 +329,20 @@ pub async fn heard(app: &AppHandle, m: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-fn take_key(app: &AppHandle, key: Option<Key>) {
+/// Is it one that has not come yet? It has now.
+fn new_here(app: &AppHandle, id: &str) -> bool {
+    mem(app, |m| {
+        let at = now();
+        m.kept.had.retain(|h| h.1 > at - REMEMBER);
+        let new = !m.kept.had.iter().any(|h| h.0 == id);
+        if new {
+            m.kept.had.push((id.to_owned(), at));
+        }
+        new
+    })
+}
+
+fn take_key(app: &Space, key: Option<Key>) {
     let key = key.filter(|k| !k.key.is_empty() && !k.scope.is_empty() && !k.device.is_empty());
     if mem(app, |m| m.key == key) {
         return;
@@ -329,7 +399,7 @@ fn forget_key(app: &AppHandle) {
 
 /// The browser is there, or its key is: from now on it hears of news, over one connection.
 pub fn start(app: &AppHandle) {
-    if !with(app, |i| i.started) {
+    if speaker(app).is_none() {
         return;
     }
     let (app, key) = (app.clone(), mem(app, |m| m.key.is_some()));
@@ -342,7 +412,10 @@ pub fn start(app: &AppHandle) {
 }
 
 /// Something of the tabs or settings changed. Asked with every change, so it does next to nothing.
-pub fn touched(app: &AppHandle) {
+pub fn touched(app: &Space) {
+    if app.no() != FIRST {
+        return;
+    }
     let first = mem(app, |m| {
         if !m.kept.on() || m.key.is_none() {
             return false;
@@ -355,7 +428,7 @@ pub fn touched(app: &AppHandle) {
     if !first {
         return;
     }
-    let app = app.clone();
+    let app = app.app_handle().clone();
     tauri::async_runtime::spawn(async move {
         // Until it has been quiet for a moment.
         while let Some(wait) = mem(&app, |m| {
@@ -379,9 +452,11 @@ fn wake(app: &AppHandle) {
 /// news from the server, tries again.
 async fn pass(app: &AppHandle) {
     let _one = PASS.lock().await;
-    if !with(app, |i| i.started) || mem(app, |m| m.key.is_none()) {
+    if speaker(app).is_none() || mem(app, |m| m.key.is_none()) {
         return;
     }
+    let app = &first(app);
+    read_files(app);
     let at = Instant::now();
     let done = round(app).await;
     tracing::debug!(ms = at.elapsed().as_millis() as u64, "tabs in step");
@@ -425,7 +500,7 @@ fn state(app: &AppHandle) -> Value {
 
 // ---- one round ------------------------------------------------------------------------------------
 
-async fn round(app: &AppHandle) -> Result<(), Fail> {
+async fn round(app: &Space) -> Result<(), Fail> {
     if mem(app, |m| m.kept.forget) {
         link(app, "forgetMine", json!([])).await?;
         mem(app, |m| {
@@ -475,7 +550,7 @@ async fn round(app: &AppHandle) -> Result<(), Fail> {
 
 /// The tabs here are not those that were shared: their file is gone, or an older one was put
 /// back. Then this is a new computer, which has closed nothing.
-fn lost(app: &AppHandle) {
+fn lost(app: &Space) {
     let is = with(app, |i| i.book.synced.clone());
     mem(app, |m| {
         if m.kept.tabs && (is.is_none() || is.as_ref() != Some(&m.kept.me)) {
@@ -492,7 +567,7 @@ fn anew(k: &mut Kept) {
 }
 
 /// Asks the server what is new, and takes in the tabs that were sent here.
-async fn look(app: &AppHandle) -> Result<Value, Fail> {
+async fn look(app: &Space) -> Result<Value, Fail> {
     loop {
         let since = mem(app, |m| {
             let k = &m.kept;
@@ -507,15 +582,10 @@ async fn look(app: &AppHandle) -> Result<Value, Fail> {
             if s["sent"].is_null() {
                 continue;
             }
-            if !mem(app, |m| m.kept.had.iter().any(|h| h.0 == id)) {
+            if new_here(app, &id) {
                 arrived(app, &s["sent"]);
                 // It is safe here before the server hears that it is.
                 flush(app);
-                mem(app, |m| {
-                    let at = now();
-                    m.kept.had.retain(|h| h.1 > at - REMEMBER);
-                    m.kept.had.push((id.clone(), at));
-                });
                 save(app);
             }
             link(app, "received", json!([id])).await?;
@@ -567,7 +637,7 @@ const OTHER_KEY: &str =
     "What your other computers share can't be opened here yet. Open Passwords on this computer once.";
 
 /// Answers whether somebody else wrote first, and it has to be done again.
-async fn tabs_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, Fail> {
+async fn tabs_round(app: &Space, there: Option<&Value>) -> Result<bool, Fail> {
     let Some((home, _)) = crate::promptly::at_home(app) else {
         return Ok(false);
     };
@@ -632,7 +702,10 @@ async fn tabs_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, Fail
 
 /// Browsing data was cleared: what is kept here of the tabs is what is open now, and no page
 /// from before. The server's copy follows with the next round.
-pub fn forget(app: &AppHandle) {
+pub fn forget(app: &Space) {
+    if app.no() != FIRST {
+        return;
+    }
     let Some((home, _)) = crate::promptly::at_home(app).filter(|_| mem(app, |m| m.kept.tabs))
     else {
         return;
@@ -649,7 +722,7 @@ pub fn forget(app: &AppHandle) {
 }
 
 /// Puts on the screen what a step did to the tabs.
-fn show(app: &AppHandle, done: step::Done) {
+fn show(app: &Space, done: step::Done) {
     if !done.changed {
         return;
     }
@@ -661,13 +734,16 @@ fn show(app: &AppHandle, done: step::Done) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for id in done.pins {
-            let _ = make(&app, id).await;
+            // One that is not shown gets its pinned tabs when it is (`profiles::wake_pinned`).
+            if app.in_front() && with(&app, |i| i.started) {
+                let _ = make(&app, id).await;
+            }
         }
     });
 }
 
 fn stepped(
-    app: &AppHandle,
+    app: &Space,
     book: &mut Book,
     there: Option<&Doc>,
     home: &Url,
@@ -688,7 +764,7 @@ fn stepped(
     })
 }
 
-async fn settings_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, Fail> {
+async fn settings_round(app: &Space, there: Option<&Value>) -> Result<bool, Fail> {
     let is = sites::state(app).await;
     let mut own = mem(app, |m| m.look.clone());
     // Not before all of it is known: what is missing would seem to have been changed later.
@@ -768,7 +844,7 @@ async fn settings_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, 
 }
 
 /// What is open here, for the person's other devices. Only when that changed.
-async fn put_open(app: &AppHandle) -> Result<(), Fail> {
+async fn put_open(app: &Space) -> Result<(), Fail> {
     let running = super::now();
     let (list, print) = with(app, |i| open_list(&i.book, now(), running));
     let (device, same) = mem(app, |m| {
@@ -840,18 +916,23 @@ async fn post(app: &AppHandle) -> Result<(), Fail> {
 }
 
 /// Puts what was sent here at the end of the list, and says that it came: from whom, not what.
-fn arrived(app: &AppHandle, what: &Value) {
+fn arrived(app: &Space, what: &Value) {
     let from = clamp_text(what["from"].as_str().unwrap_or(""), 60);
     let ids = with(app, |i| take_in(&mut i.book, what));
     let Some(first) = ids.first().copied() else {
         return;
     };
     super::save(app);
-    tell(app);
+    // Another profile is shown: the button that changes it says so too.
+    let place = profiles::elsewhere(app, FIRST);
+    if place.is_some() {
+        with(app, |i| i.came += ids.len());
+    }
+    tell(&front(app));
     event(
         app,
         "web-sent",
-        &json!({ "from": from, "tabs": ids.len(), "id": first }),
+        &json!({ "from": from, "tabs": ids.len(), "id": first, "place": place }),
     );
     let seen = crate::window::main(app)
         .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
@@ -954,7 +1035,12 @@ enum Ask {
 
 const NO_KEY: &str = "Open Passwords on this computer first. What you send is locked with your vault, so that only your own devices can read it.";
 
-pub async fn run(app: &AppHandle, call: &Value) -> Result<Value, String> {
+const FIRST_ONLY: &str = "Only your first profile is kept in step.";
+
+pub async fn run(app: &Space, call: &Value) -> Result<Value, String> {
+    if app.is_private() {
+        return Err("Not from a private window.".into());
+    }
     let ask = Ask::deserialize(call).map_err(|_| "The browser does not know how to do that.")?;
     match ask {
         Ask::State { fresh } => {
@@ -967,7 +1053,12 @@ pub async fn run(app: &AppHandle, call: &Value) -> Result<Value, String> {
             tabs,
             settings,
             forget,
-        } => set(app, tabs, settings, forget).await?,
+        } => {
+            if app.no() != FIRST {
+                return Err(FIRST_ONLY.into());
+            }
+            set(app, tabs, settings, forget).await?;
+        }
         Ask::Look { look } => {
             let known = ["layout", "side", "marks"];
             let look: Now = (look.into_iter())
@@ -976,7 +1067,7 @@ pub async fn run(app: &AppHandle, call: &Value) -> Result<Value, String> {
             if mem(app, |m| {
                 std::mem::replace(&mut m.look, look.clone()) != look
             }) {
-                touched(app);
+                touched(&first(app));
             }
         }
         Ask::Send {
@@ -985,6 +1076,9 @@ pub async fn run(app: &AppHandle, call: &Value) -> Result<Value, String> {
             group,
         } => return send(app, target, tabs, group).await,
         Ask::Others => {
+            if app.no() != FIRST {
+                return Err(FIRST_ONLY.into());
+            }
             let all = link(app, "others", json!([])).await?;
             return Ok(others(&all, &mem(app, |m| m.devices.clone())));
         }
@@ -1030,7 +1124,7 @@ async fn again(app: &AppHandle) {
     pass(app).await;
 }
 
-async fn set(app: &AppHandle, tabs: bool, settings: bool, forget: bool) -> Result<(), String> {
+async fn set(app: &Space, tabs: bool, settings: bool, forget: bool) -> Result<(), String> {
     if (tabs || settings) && mem(app, |m| m.key.is_none()) {
         return Err(NO_KEY.into());
     }
@@ -1068,8 +1162,9 @@ fn loosen(book: &mut Book) {
     book.groups.iter_mut().for_each(|g| g.sid = None);
 }
 
+/// `app`: the profile the tabs are in.
 async fn send(
-    app: &AppHandle,
+    app: &Space,
     target: String,
     tabs: Vec<u32>,
     group: Option<u32>,
@@ -1225,5 +1320,11 @@ mod tests {
         assert_eq!(list["tabs"][0]["used"], 4_940_000);
         b.get_mut(a).unwrap().url = "https://here.example/2".into();
         assert_ne!(open_list(&b, 5_000_000, 100).1, print);
+        // Of a private window there is nothing to list.
+        for t in &mut b.tabs {
+            t.id += crate::web::space::PRIVATE_FROM << 22;
+        }
+        let (list, _) = open_list(&b, 5_000_000, 100);
+        assert_eq!(list["tabs"], json!([]));
     }
 }

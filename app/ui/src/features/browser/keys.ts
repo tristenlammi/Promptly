@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { openClear, toggleHistory } from "./history/open";
-import { setLook, star, useWebStore, web } from "./store";
+import { openPrivate, setLook, star, useWebStore, web } from "./store";
 
 /** Does what a shortcut of the browser's says. In a page the shell sees it (`web/view.rs`). */
 function act(what: string) {
@@ -22,6 +22,12 @@ function act(what: string) {
   else if (what === "previous") step(-1);
   else if (what === "address") askAddress();
   else if (what === "chat") toggleChat();
+  else if (what === "private") openPrivate();
+  else if (what === "profiles" && state.profile) {
+    window.focus();
+    useWebStore.setState((s) => ({ profiles: !s.profiles }));
+  } else if (what.startsWith("profile-") && state.profile?.list[Number(what.slice(8)) - 1]) void web("profile", { at: Number(what.slice(8)) - 1 });
+  else if (state.private) return;
   else if (what === "history") toggleHistory();
   else if (what === "clear-data") openClear();
 }
@@ -51,6 +57,15 @@ export function keepMiddleClick(e: MouseEvent) {
   if (e.button === 1 && e.target instanceof Element && e.target.closest("[data-mark], [data-tab], .folder button, .nt .qs button")) e.preventDefault();
 }
 
+/** With Shift a digit's key is another sign, so it goes by where it is. */
+function shifted(k: string, code: string): string | undefined {
+  const profile = useWebStore.getState().state?.profile;
+  const digit = profile && /^Digit([1-9])$/.exec(code)?.[1];
+  if (digit) return `profile-${digit}`;
+  if (k === "m" && profile) return "profiles";
+  return { t: "reopen", e: "chat", n: "private" }[k];
+}
+
 export function useBrowserKeys() {
   useEffect(() => {
     const fromPage = (e: WindowEventMap["pp-shell:web-key"]) => act(e.detail);
@@ -58,7 +73,7 @@ export function useBrowserKeys() {
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const what =
-        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? { t: "reopen", e: "chat", delete: "clear-data" }[k] : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload" }[k];
+        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? shifted(k, e.code) : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload" }[k];
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();

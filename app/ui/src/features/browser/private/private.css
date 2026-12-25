@@ -1,0 +1,39 @@
+/* The colours of a private window: a dark violet that no theme of the app has, so that it is never
+   taken for the other one. The rest comes from the dark theme. */
+[data-private] {
+  --sidebar: #231d33;
+  --canvas: #1a1526;
+  --surface: #2b2440;
+  --subtle: #2f2746;
+  --muted: #392f55;
+  --overlay: #2b2440;
+  --border: #3d335a;
+  --border-strong: #53467a;
+  --border-subtle: #352c4f;
+  --hover: rgb(196 178 255 / .09);
+  --active: rgb(196 178 255 / .17);
+  --fg-muted: #c0b6d8;
+  --fg-subtle: #a198bd;
+  --accent: #a78bfa;
+  --accent-hover: #7c5ce0;
+  --accent-soft: rgb(167 139 250 / .2);
+  --accent-border: #8f74e6;
+  --accent-text: #c4b2ff;
+}
+.private .badge {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 10px; border-radius: 15px; flex: none;
+  background: #6d4fd0; color: #fff; font-size: 13px; font-weight: 600; user-select: none;
+  & svg.i { pointer-events: none; }
+}
+.private-about {
+  width: min(680px, 100%); margin-top: 34px; font-size: 13.5px; line-height: 1.5; color: var(--fg-muted);
+  & h1 { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 19px; font-weight: 600; color: var(--fg); }
+  & h1 svg { width: 22px; height: 22px; stroke: var(--accent-text); fill: none; stroke-width: 1.8; }
+  & .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 18px; }
+  & .cols > div { padding: 14px 16px; border-radius: 12px; background: var(--surface); }
+  & h2 { font-weight: 600; color: var(--fg); }
+  & ul { margin-top: 8px; display: grid; gap: 7px; }
+  & li { padding-left: 14px; position: relative; }
+  & li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-text); }
+  & > p { margin-top: 16px; text-align: center; }
+}

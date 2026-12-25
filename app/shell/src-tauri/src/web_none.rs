@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 #[derive(Default)]
 pub struct Web;
@@ -14,6 +14,11 @@ pub struct Web;
 #[serde(default)]
 pub struct Args {
     height: Option<f64>,
+}
+
+/// The page that asks: there is only one here.
+pub fn asked_by(page: &tauri::Webview) -> Result<AppHandle, String> {
+    Ok(page.app_handle().clone())
 }
 
 pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
@@ -44,9 +49,14 @@ pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
     None
 }
 
-pub fn arrange(_: &AppHandle) {}
+pub fn rearrange(_: &AppHandle) {}
 pub fn show_tab(_: &AppHandle, _: u32) {}
 pub fn hide(_: &AppHandle) {}
+pub fn sweep(_: &AppHandle) {}
+pub fn any_private(_: &AppHandle) -> bool {
+    false
+}
+pub fn close_private(_: &AppHandle) {}
 pub fn moved(_: &AppHandle) {}
 pub fn resized(_: &AppHandle) {}
-pub fn flush(_: &AppHandle) {}
+pub fn flush_all(_: &AppHandle) {}

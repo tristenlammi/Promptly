@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::webview::WebviewBuilder;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl};
+use tauri::{LogicalPosition, LogicalSize, WebviewUrl};
 use url::Url;
 
-use super::{arrange, cdp, close_tab, open_tab, passwords, session, tell, view, with};
+use super::{
+    arrange, cdp, close_tab, open_tab, passwords, session, tell, view, window, with, Space,
+};
 use crate::hello::{ConsentGate, HelloError, HelloStore, RealGate, RealProtector};
-use crate::window;
 
 pub const BRIDGE: &str = "web-bridge";
 /// What the page calls to speak to the app.
@@ -20,7 +21,7 @@ const BINDING: &str = "toPromptly";
 const PURPOSE: &str = "promptly-browser/hello/v1";
 
 /// Opens the page, and keeps it for as long as the app runs.
-pub async fn start(app: &AppHandle) -> Result<(), String> {
+pub async fn start(app: &Space) -> Result<(), String> {
     let Some(ext) = with(app, |i| i.extension.clone()) else {
         return Ok(());
     };
@@ -32,7 +33,7 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
         let v = window::main(&at)
             .ok_or("no window")?
             .add_child(
-                view::profile(&at, WebviewBuilder::new(BRIDGE, blank))
+                view::profile(&at, WebviewBuilder::new(at.name(BRIDGE), blank))
                     // It is this page and never another.
                     .on_navigation(move |u| u.as_str() == own || u.as_str() == "about:blank"),
                 LogicalPosition::new(0.0, 0.0),
@@ -48,15 +49,20 @@ pub async fn start(app: &AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())??;
     super::view::theme(app);
     connect(app, &page).await?;
-    let at = app.clone();
+    with(app, |i| i.linked = true);
+    let at = tauri::AppHandle::clone(app);
     tracing::info!("the Passwords extension reaches the app");
-    session::watch(move || say(&at, json!({ "t": "pcLocked" })));
+    session::watch(move || {
+        for space in super::space::all(&at) {
+            say(&space, json!({ "t": "pcLocked" }));
+        }
+    });
     Ok(())
 }
 
 /// Has the page's `toPromptly` come here. By DevTools: WebView2 does not pass on what an
 /// extension's page posts.
-fn listen(app: &AppHandle, v: &tauri::Webview) {
+fn listen(app: &Space, v: &tauri::Webview) {
     use webview2_com::{take_pwstr, DevToolsProtocolEventReceivedEventHandler};
     let app = app.clone();
     let _ = v.with_webview(move |v| {
@@ -101,8 +107,8 @@ fn called(event: &str) -> Option<Value> {
 }
 
 /// Once the page is there: gives it the way to speak, and says so.
-async fn connect(app: &AppHandle, page: &str) -> Result<(), String> {
-    let v = app.get_webview(BRIDGE).ok_or("no web view")?;
+async fn connect(app: &Space, page: &str) -> Result<(), String> {
+    let v = app.bridge().ok_or("no web view")?;
     for _ in 0..40 {
         let there = evaluate(&v, "location.href + (window.fromPromptly ? \"\" : \"?\")").await;
         if there.as_ref().and_then(Value::as_str) == Some(page) {
@@ -128,8 +134,8 @@ async fn evaluate(v: &tauri::Webview, script: &str) -> Option<Value> {
 
 /// Runs a script of the app's own in the page, and waits for what it promises. `None`: there is no
 /// such page, or it went wrong.
-pub async fn run(app: &AppHandle, script: String) -> Option<Value> {
-    let v = app.get_webview(BRIDGE)?;
+pub async fn run(app: &Space, script: String) -> Option<Value> {
+    let v = app.bridge()?;
     let ask = json!({ "expression": script, "returnByValue": true, "awaitPromise": true });
     let r = view::cdp_within(&v, "Runtime.evaluate", ask, 60).await?;
     if r.get("exceptionDetails").is_some() {
@@ -138,22 +144,22 @@ pub async fn run(app: &AppHandle, script: String) -> Option<Value> {
     r.pointer("/result/value").cloned()
 }
 
-fn post(app: &AppHandle, m: Value) {
+fn post(app: &Space, m: Value) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Some(v) = app.get_webview(BRIDGE) {
+        if let Some(v) = app.bridge() {
             evaluate(&v, &format!("window.fromPromptly({m})")).await;
         }
     });
 }
 
 /// Tells the extension something.
-pub fn say(app: &AppHandle, m: Value) {
+pub fn say(app: &Space, m: Value) {
     post(app, json!({ "tell": m }));
 }
 
 /// One of the extension's shortcuts was pressed in a tab.
-pub fn command(app: &AppHandle, id: u32, what: &str) {
+pub fn command(app: &Space, id: u32, what: &str) {
     if let Some(url) = with(app, |i| i.book.get(id).map(|t| t.url.clone())) {
         say(
             app,
@@ -162,7 +168,7 @@ pub fn command(app: &AppHandle, id: u32, what: &str) {
     }
 }
 
-fn heard(app: &AppHandle, m: Value) {
+fn heard(app: &Space, m: Value) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let n = m["pp"].as_u64().unwrap_or(0);
@@ -176,7 +182,7 @@ fn heard(app: &AppHandle, m: Value) {
     });
 }
 
-async fn answer(app: &AppHandle, m: &Value) -> Result<Value, String> {
+async fn answer(app: &Space, m: &Value) -> Result<Value, String> {
     let text = |k: &str| m[k].as_str().unwrap_or_default();
     match text("t") {
         "app:server" => {
@@ -276,19 +282,22 @@ async fn answer(app: &AppHandle, m: &Value) -> Result<Value, String> {
             tell(app);
         }
         "app:hello" => return hello(app, m).await,
+        "app:kin" => return Ok(super::kin::ask(app, m["from"].as_u64()).await),
+        "app:kin-here" => super::kin::answered(app, m),
+        "app:kin-news" => super::kin::news(app, &m["news"]).await,
         "app:tabs-key" | "app:tabs" | "app:tab-came" => return super::sync::heard(app, m).await,
         _ => return Err("The app does not know that.".into()),
     }
     Ok(Value::Null)
 }
 
-fn on_screen(app: &AppHandle) -> bool {
+fn on_screen(app: &Space) -> bool {
     window::main(app)
         .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
 /// The page that asks is one the person is looking at.
-fn in_sight(app: &AppHandle, origin: &str) -> bool {
+fn in_sight(app: &Space, origin: &str) -> bool {
     on_screen(app)
         && with(app, |i| {
             i.showing
@@ -332,14 +341,15 @@ impl ConsentGate for Gate {
     }
 }
 
-async fn hello(app: &AppHandle, m: &Value) -> Result<Value, String> {
+async fn hello(app: &Space, m: &Value) -> Result<Value, String> {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let window = window::main(app)
         .and_then(|w| w.hwnd().ok())
         .map_or(0, |h| h.0 as isize);
     let store = HelloStore {
-        path: super::dir(app).join("hello.bin"),
+        // One for the whole app, as there is one vault.
+        path: super::profiles::dir(app, super::space::FIRST).join("hello.bin"),
         gate: Gate(gate()),
         protector: RealProtector(PURPOSE),
     };
@@ -393,7 +403,7 @@ async fn hello(app: &AppHandle, m: &Value) -> Result<Value, String> {
     .map_err(|e| e.to_string())?;
     // Windows' own box took the keyboard; the page that asked gets it back.
     if asks && (over || with(&app, |i| i.panel.is_some())) {
-        if let Some(v) = app.get_webview(super::PANEL) {
+        if let Some(v) = app.panel() {
             let _ = v.set_focus();
         }
     }

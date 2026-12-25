@@ -104,13 +104,20 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
         WindowEvent::CloseRequested { api, .. } => {
             remember(&events_app);
             save(&events_app);
-            crate::web::flush(&events_app);
+            crate::web::flush_all(&events_app);
             if crate::promptly::close_to_tray(&events_app) {
                 api.prevent_close();
                 return;
             }
             // The browser window goes with the app: left open, it would keep the app running.
             crate::browser::close(&events_app);
+            // A private window is another matter: it is not closed behind the person's back.
+            if crate::web::any_private(&events_app) {
+                api.prevent_close();
+                if let Some(w) = main(&events_app) {
+                    let _ = w.hide();
+                }
+            }
         }
         WindowEvent::Focused(true) => settle(&events_app),
         _ => {}
@@ -240,6 +247,16 @@ fn browser_args() -> String {
         ));
     }
     args
+}
+
+/// The last private window was closed. With this one closed before it, and nothing to stay in the
+/// tray for, the app ends.
+#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+pub fn left_alone(app: &AppHandle) {
+    let seen = main(app).is_some_and(|w| w.is_visible().unwrap_or(true));
+    if !seen && !crate::web::any_private(app) && !crate::promptly::stays(app) {
+        crate::lifecycle::quit(app);
+    }
 }
 
 /// Brings the main window forward (a second launch, the tray, a notification click).
