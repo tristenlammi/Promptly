@@ -346,7 +346,7 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
           <button className="btn" onClick={async () => {
             await call({ t: "forgetLearnt", tabId });
             setLearnt(false);
-            setMessage("Forgotten. Promptly can learn this page again when you sign in.");
+            setMessage("Forgotten. Signing in by typing teaches it again.");
           }}>Forget what Promptly learnt about this page</button>
         )}
         <button className="btn" onClick={async () => {
@@ -355,7 +355,7 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
         }}>Describe this form for a bug report</button>
         {report && (
           <>
-            <p>The form's structure, and what the page itself says in it, like labels and button text. And how often filling didn't work here. No values or anything you typed. Check it before sending it to anyone.</p>
+            <p>The form's structure, what the page says in it, like labels and button text, and how often filling failed here. No values, nothing you typed. Check it before sending it.</p>
             <textarea className="input" rows={6} readOnly value={report} aria-label="Form description" />
             <button className="btn" onClick={async () => { await navigator.clipboard.writeText(report); setMessage("Copied the form description."); }}>Copy description</button>
           </>
