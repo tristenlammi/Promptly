@@ -15,8 +15,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const APP = "org.promptly.app";
-/** What the API calls internal testing. */
-const TRACK = "qa";
+/** Internal testing. Google's own page calls it "qa", but the app's list of tracks says this. */
+const TRACK = "internal";
 const HOST = "https://androidpublisher.googleapis.com";
 const TOKENS = "https://oauth2.googleapis.com/token";
 
@@ -52,9 +52,12 @@ export async function upload({ key, file, keep = true, host = HOST, tokens = TOK
   let done = false;
   try {
     const { tracks = [] } = await json("GET", `/${id}/tracks`);
-    const now = tracks.find((t) => t.track === TRACK)?.releases?.flatMap((r) => r.versionCodes ?? []).map(Number) ?? [];
+    const releases = tracks.find((t) => t.track === TRACK)?.releases ?? [];
+    const now = releases.filter((r) => r.status !== "draft").flatMap((r) => r.versionCodes ?? []).map(Number);
     say(`The testers have ${now.length ? `version code ${Math.max(...now)}` : "nothing yet"}.`);
     if (!file) return null;
+    // What is released takes the place of all that is on the track.
+    if (releases.some((r) => r.status === "draft" && (r.versionCodes?.length || r.releaseNotes?.length))) throw new Error("Somebody is preparing a release in Play Console. Finish or discard that one first.");
     say(`Uploading ${(statSync(file).size / 1e6).toFixed(0)} MB…`);
     const { versionCode } = await ask(`${host}/upload${at}/${id}/bundles?uploadType=media`, { method: "POST", headers: { ...auth, "content-type": "application/octet-stream" }, body: readFileSync(file) }, 20);
     await json("PUT", `/${id}/tracks/${TRACK}`, { track: TRACK, releases: [{ versionCodes: [String(versionCode)], status: "completed" }] });
