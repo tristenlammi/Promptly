@@ -547,6 +547,8 @@ class FinishingUiTest {
         s.answersFor("PUT /api/passwords/emergency/e1/wrap", "application/json", "{}".toByteArray())
         s.json("/emergency", "[$row]")
         client.emergencyInvite(id, 3)
+        // Without a vault of their own there is nothing to seal, and "nothing sealed" would prove nothing.
+        assertTrue(client.store.getVaults().any { client.isOwn(it.id) })
         open()
         tap("tab-more", 30_000)
         tap("open-emergency")
