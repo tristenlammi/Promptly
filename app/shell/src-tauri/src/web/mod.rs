@@ -19,6 +19,7 @@ mod kin;
 mod passwords;
 mod private;
 mod profiles;
+mod search;
 mod select;
 mod session;
 mod shield;
@@ -45,7 +46,6 @@ use tauri::{
 use url::Url;
 
 use crate::state::{lock, Shell};
-use address::address;
 pub use space::{asked_by, Web};
 use space::{front, Space};
 use stack::Area;
@@ -543,11 +543,11 @@ pub struct Args {
 
 impl Args {
     /// Where it says to go. `kind` "search": those words are looked for, whatever they look like.
-    fn asked(&self) -> Option<Url> {
+    fn asked(&self, app: &Space) -> Option<Url> {
         let text = self.text.as_deref()?;
         match self.kind.as_deref() {
-            Some("search") => address::search(text),
-            _ => address(text),
+            Some("search") => search::search(app, text),
+            _ => search::address(app, text),
         }
     }
 }
@@ -612,7 +612,7 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             return Ok(Value::Null);
         }
         "new" => {
-            let url = a.asked();
+            let url = a.asked(app);
             if let Some(url) = &url {
                 history::meant(app, url, a.on == Some(true));
             }
@@ -700,7 +700,7 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             }
         }
         "go" => {
-            let (Some(id), Some(url)) = (which, a.asked()) else {
+            let (Some(id), Some(url)) = (which, a.asked(app)) else {
                 return Ok(Value::Null);
             };
             history::meant(app, &url, a.on == Some(true));
@@ -907,6 +907,14 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             sites::answer(app, &site, &kind, a.on).await?;
             sync::touched(app);
             return Ok(sites::state(app).await);
+        }
+        // Where words are looked for, and with `text` somewhere else from now on.
+        "search" => {
+            if let Some(what) = &a.text {
+                search::choose(app, what)?;
+                sync::touched(app);
+            }
+            return Ok(search::state(app));
         }
         "history" => return history::run(app, &a.call).await,
         "bookmarks" => return passwords::bookmarks(app).await,

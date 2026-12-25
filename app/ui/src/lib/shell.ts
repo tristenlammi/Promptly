@@ -389,6 +389,15 @@ export interface PpSites {
   sites: { site: string; kind: string; allow: boolean }[] | null;
 }
 
+/** Where words are looked for (`web/search.rs`). The same for every profile. */
+export interface PpSearch {
+  /** One of `list`, or "own". */
+  engine: string;
+  /** The person's own address, with `%s` where the words go. */
+  own: string;
+  list: { id: string; name: string }[];
+}
+
 /** Something of a page for the person's Promptly to keep or look up (`web/keep.rs`). */
 export type PpKeepCall =
   | { kind: "rates" }

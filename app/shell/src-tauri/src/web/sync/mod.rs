@@ -30,8 +30,8 @@ use url::Url;
 use super::space::{all, front, numbered, FIRST};
 use super::tabs::{Book, Tab};
 use super::{
-    arrange, drop_view, flush, keep, make, passwords, profiles, read_files, sites, tell, with,
-    Space,
+    arrange, drop_view, flush, keep, make, passwords, profiles, read_files, search, sites, tell,
+    with, Space,
 };
 use crate::checks::clamp_text;
 use crate::hello::{Protector, RealProtector};
@@ -777,6 +777,10 @@ async fn settings_round(app: &Space, there: Option<&Value>) -> Result<bool, Fail
         .collect();
     never.sort_unstable();
     own.insert("never".into(), json!(never));
+    // Only when it was chosen: how it is at first is no answer to what was chosen elsewhere.
+    if let Some(engine) = search::shared(app) {
+        own.insert("search".into(), json!(engine));
+    }
     for s in is["sites"].as_array().into_iter().flatten() {
         let site = s["site"].as_str().and_then(sites::plain);
         if let (Some(site), Some(kind)) = (site, s["kind"].as_str()) {
@@ -819,6 +823,9 @@ async fn settings_round(app: &Space, there: Option<&Value>) -> Result<bool, Fail
                 let _ = sites::answer(app, site, kind, is.as_bool()).await;
             }
             (None, "never") => sites::set_never(app, &is),
+            (None, "search") => {
+                let _ = is.as_str().map(|what| search::choose(app, what));
+            }
             (None, _) => {
                 look.insert(name, is);
             }

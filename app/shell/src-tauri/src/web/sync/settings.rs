@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// By name: `layout`, `side`, `marks`, `never`, and `site|<origin>|<kind>` for what a site was
+/// By name: `layout`, `side`, `marks`, `never`, `search` (once it was chosen), and `site|<origin>|<kind>` for what a site was
 /// answered (`null`: it is to ask again).
 pub type Now = BTreeMap<String, Value>;
 
@@ -84,7 +84,7 @@ impl Sets {
         (self.set.iter())
             .filter(|(name, s)| match now.get(*name) {
                 Some(is) => *is != s.is,
-                None => !s.is.is_null() && of_site(name).is_some(),
+                None => !s.is.is_null() && (of_site(name).is_some() || *name == "search"),
             })
             .map(|(name, s)| (name.clone(), s.is.clone()))
             .collect()
@@ -126,6 +126,20 @@ mod tests {
         assert_eq!(
             a.missing(&has),
             [("site|https://a.example|camera".to_owned(), Value::Null)]
+        );
+    }
+
+    #[test]
+    fn a_search_engine_is_taken_where_none_was_chosen() {
+        let mut a = Sets::default();
+        a.record(&now(json!({ "search": "bing" })), "a", 1, false);
+        let own = now(json!({ "side": "left" }));
+        let mut b = a.clone();
+        b.record(&own, "b", 9, false);
+        assert_eq!(b.missing(&own), [("search".to_owned(), json!("bing"))]);
+        assert_eq!(
+            b.missing(&now(json!({ "side": "left", "search": "bing" }))),
+            []
         );
     }
 
