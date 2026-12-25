@@ -172,18 +172,18 @@ describe("matchItems", () => {
 });
 
 describe("Auto, across the vault", () => {
-  const zyx = login("zyx", [{ url: "https://zyx.gymserver.org" }]);
-  const abc = login("abc", [{ url: "https://abc.gymserver.org" }]);
+  const zyx = login("zyx", [{ url: "https://zyx.example.org" }]);
+  const abc = login("abc", [{ url: "https://abc.example.org" }]);
 
   it("offers each self-hosted service its own login, and lists the other apart", () => {
-    expect(offered([zyx, abc], "https://zyx.gymserver.org/login")).toEqual([["zyx", "host"], ["abc", "sibling"]]);
-    expect(offered([zyx, abc], "https://abc.gymserver.org/")).toEqual([["abc", "host"], ["zyx", "sibling"]]);
-    expect(offered([zyx, abc], "https://gymserver.org/")).toEqual([["abc", "sibling"], ["zyx", "sibling"]]);
-    expect(siteName("https://zyx.gymserver.org/login")).toBe("gymserver.org");
+    expect(offered([zyx, abc], "https://zyx.example.org/login")).toEqual([["zyx", "host"], ["abc", "sibling"]]);
+    expect(offered([zyx, abc], "https://abc.example.org/")).toEqual([["abc", "host"], ["zyx", "sibling"]]);
+    expect(offered([zyx, abc], "https://example.org/")).toEqual([["abc", "sibling"], ["zyx", "sibling"]]);
+    expect(siteName("https://zyx.example.org/login")).toBe("example.org");
   });
 
   it("with one host known, it's offered on the others as before", () => {
-    expect(offered([zyx], "https://abc.gymserver.org/")).toEqual([["zyx", "base"]]);
+    expect(offered([zyx], "https://abc.example.org/")).toEqual([["zyx", "base"]]);
   });
 
   it("a big site's sign-in host still fills across the domain", () => {
@@ -198,9 +198,9 @@ describe("Auto, across the vault", () => {
   });
 
   it("a single sign-on host stands for services with no login of their own", () => {
-    const auth = login("auth", [{ url: "https://auth.gymserver.org" }]);
-    expect(offered([auth, zyx], "https://wiki.gymserver.org/")).toEqual([["auth", "base"], ["zyx", "sibling"]]);
-    expect(offered([auth, zyx], "https://zyx.gymserver.org/")).toEqual([["zyx", "host"], ["auth", "sibling"]]);
+    const auth = login("auth", [{ url: "https://auth.example.org" }]);
+    expect(offered([auth, zyx], "https://wiki.example.org/")).toEqual([["auth", "base"], ["zyx", "sibling"]]);
+    expect(offered([auth, zyx], "https://zyx.example.org/")).toEqual([["zyx", "host"], ["auth", "sibling"]]);
   });
 
   it("a saved port is a service of its own", () => {
@@ -220,18 +220,18 @@ describe("Auto, across the vault", () => {
   });
 
   it("counts only logins that could be offered", () => {
-    const never = login("n", [{ url: "https://abc.gymserver.org" }], { match: "never" });
+    const never = login("n", [{ url: "https://abc.example.org" }], { match: "never" });
     const gone = { ...abc, deleted: true };
-    expect(offered([zyx, never], "https://abc.gymserver.org/")).toEqual([["zyx", "base"]]);
-    expect(offered([zyx, gone], "https://abc.gymserver.org/")).toEqual([["zyx", "base"]]);
+    expect(offered([zyx, never], "https://abc.example.org/")).toEqual([["zyx", "base"]]);
+    expect(offered([zyx, gone], "https://abc.example.org/")).toEqual([["zyx", "base"]]);
   });
 
   it("the context it works from", () => {
-    const entries = [{ url: "https://zyx.gymserver.org", mode: "auto" as const }, { url: "https://www.abc.gymserver.org", mode: "base" as const }, { url: "https://x.other.org", mode: "auto" as const }];
-    expect(pageContext(entries, "https://zyx.gymserver.org/")).toEqual({ exactHere: true, hostsUnderBase: 2 });
-    expect(pageContext(entries, "https://zyx.gymserver.org:8443/")).toEqual({ exactHere: false, hostsUnderBase: 2 });
-    expect(pageContext(entries, "https://abc.gymserver.org/")).toEqual({ exactHere: true, hostsUnderBase: 2 });
-    expect(pageContext([{ url: "https://zyx.gymserver.org", mode: "never" }], "https://zyx.gymserver.org/")).toEqual({ exactHere: false, hostsUnderBase: 0 });
+    const entries = [{ url: "https://zyx.example.org", mode: "auto" as const }, { url: "https://www.abc.example.org", mode: "base" as const }, { url: "https://x.other.org", mode: "auto" as const }];
+    expect(pageContext(entries, "https://zyx.example.org/")).toEqual({ exactHere: true, hostsUnderBase: 2 });
+    expect(pageContext(entries, "https://zyx.example.org:8443/")).toEqual({ exactHere: false, hostsUnderBase: 2 });
+    expect(pageContext(entries, "https://abc.example.org/")).toEqual({ exactHere: true, hostsUnderBase: 2 });
+    expect(pageContext([{ url: "https://zyx.example.org", mode: "never" }], "https://zyx.example.org/")).toEqual({ exactHere: false, hostsUnderBase: 0 });
     expect(pageContext(entries, "not a url")).toEqual({ exactHere: false, hostsUnderBase: 1 });
   });
 
@@ -254,28 +254,28 @@ describe("the item's match setting", () => {
   });
 
   it("each choice, on the item", () => {
-    const at = (match: Item["body"]["match"], page: string) => offered([login("a", [{ url: "https://zyx.gymserver.org" }], { match })], page);
-    expect(at("base", "https://abc.gymserver.org/")).toEqual([["a", "base"]]);
-    expect(at("host", "https://abc.gymserver.org/")).toEqual([]);
-    expect(at("host", "https://zyx.gymserver.org:8443/")).toEqual([["a", "anyport"]]);
-    expect(at("port", "https://zyx.gymserver.org:8443/")).toEqual([]);
-    expect(at("port", "https://zyx.gymserver.org/x")).toEqual([["a", "host"]]);
-    expect(at("prefix", "https://zyx.gymserver.org/x")).toEqual([["a", "prefix"]]);
-    expect(at("prefix", "https://zyx.gymserver.org.evil.test/")).toEqual([]);
-    expect(at("never", "https://zyx.gymserver.org/")).toEqual([]);
-    expect(at(undefined, "https://zyx.gymserver.org/")).toEqual([["a", "host"]]);
+    const at = (match: Item["body"]["match"], page: string) => offered([login("a", [{ url: "https://zyx.example.org" }], { match })], page);
+    expect(at("base", "https://abc.example.org/")).toEqual([["a", "base"]]);
+    expect(at("host", "https://abc.example.org/")).toEqual([]);
+    expect(at("host", "https://zyx.example.org:8443/")).toEqual([["a", "anyport"]]);
+    expect(at("port", "https://zyx.example.org:8443/")).toEqual([]);
+    expect(at("port", "https://zyx.example.org/x")).toEqual([["a", "host"]]);
+    expect(at("prefix", "https://zyx.example.org/x")).toEqual([["a", "prefix"]]);
+    expect(at("prefix", "https://zyx.example.org.evil.test/")).toEqual([]);
+    expect(at("never", "https://zyx.example.org/")).toEqual([]);
+    expect(at(undefined, "https://zyx.example.org/")).toEqual([["a", "host"]]);
   });
 
   it("Same domain on the item isn't set apart", () => {
-    const a = login("a", [{ url: "https://abc.gymserver.org" }], { match: "base" });
-    const b = login("b", [{ url: "https://zyx.gymserver.org" }]);
-    expect(offered([a, b], "https://zyx.gymserver.org/")).toEqual([["b", "host"], ["a", "base"]]);
+    const a = login("a", [{ url: "https://abc.example.org" }], { match: "base" });
+    const b = login("b", [{ url: "https://zyx.example.org" }]);
+    expect(offered([a, b], "https://zyx.example.org/")).toEqual([["b", "host"], ["a", "base"]]);
   });
 
   it("an address's own setting beats the item's", () => {
-    const n = login("n", [{ url: "https://zyx.gymserver.org", match: "host" }, { url: "https://abc.gymserver.org" }], { match: "never" });
-    expect(offered([n], "https://zyx.gymserver.org/")).toEqual([["n", "host"]]);
-    expect(offered([n], "https://abc.gymserver.org/")).toEqual([]);
+    const n = login("n", [{ url: "https://zyx.example.org", match: "host" }, { url: "https://abc.example.org" }], { match: "never" });
+    expect(offered([n], "https://zyx.example.org/")).toEqual([["n", "host"]]);
+    expect(offered([n], "https://abc.example.org/")).toEqual([]);
   });
 
   it("the editors' lists", () => {

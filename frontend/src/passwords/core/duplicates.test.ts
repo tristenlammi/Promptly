@@ -101,11 +101,11 @@ describe("finding duplicates", () => {
     expect(sameSite(login("a", "1", "https://www.example.com/"), login("a", "1", "https://login.example.com/"))).toBe(true);
     expect(sameSite(login("a", "1", "https://example.com/"), login("a", "1", "https://shop.example.com/"))).toBe(true);
     // Two services on one domain stay apart (D89), unless a login says Same domain.
-    const zyx = login("me", "pw", "https://zyx.gymserver.org/");
-    const abc = login("me", "pw", "https://abc.gymserver.org/");
+    const zyx = login("me", "pw", "https://zyx.example.org/");
+    const abc = login("me", "pw", "https://abc.example.org/");
     expect(sameSite(zyx, abc)).toBe(false);
     expect(findDuplicateGroups([zyx, abc])).toEqual([]);
-    const wide = login("me", "pw", "https://abc.gymserver.org/", { match: "base" as UrlMatch });
+    const wide = login("me", "pw", "https://abc.example.org/", { match: "base" as UrlMatch });
     expect(sameSite(zyx, wide)).toBe(true);
     // Exact host means just that host.
     expect(sameSite(login("a", "1", "https://www.example.com/", { match: "host" }), login("a", "1", "https://login.example.com/", { match: "host" }))).toBe(false);
