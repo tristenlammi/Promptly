@@ -130,6 +130,8 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = back()
         })
+        // What says a page didn't open can't be scrolled, so nothing else would bring the bars back.
+        lifecycleScope.launch { snapshotFlow { Browser.book.tab?.let { Browser.page(it.id).trouble } }.collect { if (it != null) view.settle(0f) } }
         lifecycleScope.launch { snapshotFlow { Triple(ui.topBar, ui.bottomBar, ui.full || ui.small) }.collect { (t, b, full) -> if (full) view.setBars(0, 0) else view.setBars(t, b) } }
         lifecycleScope.launch { snapshotFlow { Browser.settings.barHides && Browser.book.tab?.url != null }.collect { view.hides = it } }
         // TalkBack doesn't read the page under a room or a sheet.
@@ -252,6 +254,10 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     private fun put(page: Page, s: GeckoSession?) {
         val g = view.gecko
         if (g.session === s && shown === page) return
+        if (ui.full && shown !== page) {
+            shown?.session?.exitFullScreen()
+            whole(false)
+        }
         shown?.takeIf { it !== page }?.session?.let { old ->
             old.setActive(false)
             old.setFocused(false)
@@ -324,7 +330,10 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     }
 
     override fun fullScreen(page: Page, on: Boolean) {
-        if (shown !== page) return
+        if (shown === page) whole(on)
+    }
+
+    private fun whole(on: Boolean) {
         ui.full = on
         val c = WindowCompat.getInsetsController(window, root)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

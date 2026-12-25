@@ -24,6 +24,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
@@ -47,10 +50,10 @@ import org.promptly.sync.browser.Browser
 import org.promptly.sync.browser.Prompt
 import org.promptly.sync.browser.core.Ask
 
-/** The first question of the page in front, if it has one. */
+/** The first question of the page in front, if it has one and [pages] is true, or the browser's own. */
 @Composable
-fun Asks() {
-    val p = Browser.prompts.firstOrNull { it.page == null || it.page.id == Browser.book.current } ?: return
+fun Asks(pages: Boolean) {
+    val p = Browser.prompts.firstOrNull { it.page == null || pages && it.page.id == Browser.book.current } ?: return
     key(p) {
         // A tap beside a question is a slip, not an answer.
         Dialog({ p.dismiss() }, DialogProperties(dismissOnClickOutside = p is Prompt.Choice, usePlatformDefaultWidth = false)) {
@@ -97,12 +100,12 @@ private fun Question(p: Prompt.Question) {
 }
 
 @Composable
-fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Boolean = false, onChange: (String) -> Unit) {
+fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Boolean = false, focus: FocusRequester? = null, onChange: (String) -> Unit) {
     val l = look
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(l.raised).border(1.dp, l.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 14.dp)) {
         if (value.isEmpty()) Words(hint, color = l.muted, lines = 1)
         BasicTextField(
-            value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = Type.body.copy(color = l.text), singleLine = true, cursorBrush = SolidColor(l.accent),
+            value, onChange, Modifier.fillMaxWidth().let { if (focus != null) it.focusRequester(focus) else it }.semantics { contentDescription = hint }, textStyle = Type.body.copy(color = l.text), singleLine = true, cursorBrush = SolidColor(l.accent),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
         )
@@ -112,10 +115,12 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, secret: Bo
 @Composable
 private fun TextAsk(p: Prompt.Text) {
     var v by remember { mutableStateOf(p.value) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Words(p.title, Type.head)
     Said(p.text)
     Spacer(Modifier.height(14.dp))
-    Field(v, "Answer") { v = it }
+    Field(v, if (p.page == null) "Name" else "Answer", focus = focus) { v = it }
     Buttons("OK", "Cancel", onNo = { p.answer(null) }) { p.answer(v) }
 }
 

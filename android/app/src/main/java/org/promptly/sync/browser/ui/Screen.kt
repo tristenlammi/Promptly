@@ -199,7 +199,7 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
             is Sheet.Send -> SendSheet(sheet.tabs, hands::openVault, hands::setUpVault) { if (ui.sheet == sheet) ui.sheet = null }
             null -> Unit
         }
-        if (ui.over == null) Asks()
+        Asks(ui.over == null && !(tab?.private == true && ui.locked))
         Said(ui, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 8.dp))
         if (tab?.private == true && ui.locked && ui.over != Over.GRID) Locked(hands)
     }

@@ -169,7 +169,7 @@ private fun ChosenBar(tabs: List<Tab>, groups: List<Group>, hands: GridHands, do
     val ids = tabs.map { it.id }
     Row(Modifier.fillMaxWidth().height(56.dp).background(l.surface).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Press(Icons.Close, "Done", onClick = done)
-        Words("${tabs.size} chosen", Type.strong, Modifier.weight(1f))
+        Words("${tabs.size} chosen", Type.strong, Modifier.weight(1f), lines = 1)
         Box {
             Press(Icons.Group, "Put in a group") { into = true }
             DropdownMenu(into, { into = false }, containerColor = l.surface) {
@@ -203,9 +203,10 @@ private fun GroupHead(g: Group, n: Int, hands: GridHands, modifier: Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(GROUPS[g.color % GROUPS.size]))
         Spacer(Modifier.width(10.dp))
-        Words(g.name.ifEmpty { "Group" }, Type.head, Modifier.weight(1f, false).clickable(onClickLabel = "Rename") { hands.rename(g) }.padding(vertical = 10.dp), lines = 1)
-        Words("  $n", Type.small, color = look.muted)
-        Spacer(Modifier.weight(1f))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Words(g.name.ifEmpty { "Group" }, Type.head, Modifier.weight(1f, false).clickable(onClickLabel = "Rename") { hands.rename(g) }.padding(vertical = 10.dp), lines = 1)
+            Words("  $n", Type.small, color = look.muted)
+        }
         Box {
             Press(Icons.More, "Group", tint = look.muted) { more = true }
             DropdownMenu(more, { more = false }, containerColor = look.surface) {
@@ -233,7 +234,8 @@ private fun TabCard(t: Tab, front: Boolean, group: Group?, chosen: Boolean, choo
     val away = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val name = t.title.ifEmpty { if (t.url == null) "New tab" else Address.name(t.url) }
-    val edge = if (chosen || front) l.accent else group?.let { GROUPS[it.color % GROUPS.size].copy(alpha = 0.55f) } ?: l.line
+    val ring = if (choosing) chosen else front
+    val edge = if (ring) l.accent else group?.let { GROUPS[it.color % GROUPS.size].copy(alpha = 0.55f) } ?: l.line
     Column(
         modifier.graphicsLayer {
             translationX = away.value
@@ -246,14 +248,18 @@ private fun TabCard(t: Tab, front: Boolean, group: Group?, chosen: Boolean, choo
                     onClose()
                 } else away.animateTo(0f)
             },
-        ).clip(RoundedCornerShape(16.dp)).background(l.surface).border(if (front || chosen) 2.dp else 1.dp, edge, RoundedCornerShape(16.dp))
+        ).clip(RoundedCornerShape(16.dp)).background(l.surface).border(if (ring) 2.dp else 1.dp, edge, RoundedCornerShape(16.dp))
             .combinedClickable(onLongClickLabel = "Choose", onLongClick = onHold, onClick = onClick).semantics { contentDescription = name; selected = if (choosing) chosen else front },
     ) {
         Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (t.private) Icon(Icons.EyeOff, null, Modifier.size(16.dp), tint = l.accent) else SiteIcon(t.url, 16.dp)
             Spacer(Modifier.width(8.dp))
             Words(name, Type.tiny, Modifier.weight(1f), lines = 1)
-            if (t.pinned) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(Icons.Pin, "Pinned", Modifier.size(14.dp), tint = l.muted) }
+            if (choosing) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(20.dp).clip(CircleShape).background(if (chosen) l.accent else Color.Transparent).border(1.5.dp, if (chosen) l.accent else l.muted, CircleShape), contentAlignment = Alignment.Center) {
+                    if (chosen) Icon(Icons.Check, null, Modifier.size(13.dp), tint = Color.White)
+                }
+            } else if (t.pinned) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(Icons.Pin, "Pinned", Modifier.size(14.dp), tint = l.muted) }
             else Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Close $name" }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Close, null, Modifier.size(16.dp), tint = l.muted)
             }

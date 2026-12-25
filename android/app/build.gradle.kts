@@ -61,6 +61,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (signingProps != null) signingConfig = signingConfigs.getByName("release")
         }
+        // -Pminified: what ships, R8 and all, but signed with the debug key. To measure and try,
+        // with no release key near it: gradlew :app:assembleServerMinified -Pminified [-PemulatorAbi]
+        if (hasProperty("minified")) create("minified") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     // Two ways the same app (same package, same versionCode) reaches a phone:
@@ -84,6 +91,10 @@ android {
 
     // A release build tried on the emulator talks to the test stack on the host. Nothing that ships.
     if (hasProperty("emulatorAbi")) sourceSets.getByName("release").res.srcDir("src/emulatorRelease/res")
+    if (hasProperty("minified")) sourceSets.getByName("minified").apply {
+        kotlin.srcDir("src/release/java")
+        if (hasProperty("emulatorAbi")) res.srcDir("src/emulatorRelease/res")
+    }
 
     androidResources {
         // The Browser's engine reads its own archive in place; packed twice it is only slower.
@@ -93,7 +104,7 @@ android {
     packaging {
         jniLibs {
             // Compressed, for a smaller download from your server.
-            useLegacyPackaging = true
+            useLegacyPackaging = !hasProperty("libsStored")
             // "Hey Promptly" only uses the library's JNI half and ONNX Runtime.
             excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         }
@@ -254,6 +265,7 @@ dependencies {
     val phoneGecko = "org.mozilla.geckoview:geckoview-arm64-v8a:$gecko"
     debugImplementation(if (findProperty("geckoAbi") == "arm64-v8a") phoneGecko else emulatorGecko)
     releaseImplementation(if (hasProperty("emulatorAbi")) emulatorGecko else phoneGecko)
+    if (hasProperty("minified")) "minifiedImplementation"(if (hasProperty("emulatorAbi")) emulatorGecko else phoneGecko)
 
     // The car's rules are checked when a template is built, so build them in a test.
     testImplementation("junit:junit:4.13.2")
