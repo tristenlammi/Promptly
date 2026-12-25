@@ -288,6 +288,15 @@ describe("rules", () => {
     expect(ruleForHost(rules, "notexample.com")).toBeNull();
   });
 
+  it("a rule taught on a port is for that port alone", () => {
+    const rules = [{ host: "192.168.1.5", username: "#any" }, { host: "192.168.1.5:8989", username: "#son" }, { host: "tower.example:32400", username: "#plex" }];
+    expect(ruleForHost(rules, "192.168.1.5", "8989")?.username).toBe("#son");
+    expect(ruleForHost(rules, "192.168.1.5", "7878")?.username).toBe("#any");
+    expect(ruleForHost(rules, "192.168.1.5")?.username).toBe("#any");
+    expect(ruleForHost(rules, "tower.example")).toBeNull();
+    expect(ruleForHost(rules, "a.tower.example", "32400")).toBeNull();
+  });
+
   it("signed packs verify, and anything else is refused", () => {
     const seed = new Uint8Array(32).fill(9);
     const pub = ed25519Public(seed);

@@ -37,8 +37,12 @@ export function openSignedPack(signed: SignedPack, publicKey: Uint8Array, minVer
   return pack;
 }
 
-export function ruleForHost(rules: SiteRule[], host: string): SiteRule | null {
+/** ``port``: the page's, when its address names one. A home server has a different site on each,
+ *  so a rule taught on ``host:port`` is for that one alone, and goes before one for the host. */
+export function ruleForHost(rules: SiteRule[], host: string, port = ""): SiteRule | null {
   const h = host.toLowerCase();
+  const here = port ? rules.find((r) => r.host === `${h}:${port}`) : undefined;
+  if (here) return here;
   let best: SiteRule | null = null;
   for (const r of rules) {
     if (h === r.host || h.endsWith(`.${r.host}`)) {

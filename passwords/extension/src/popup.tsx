@@ -94,7 +94,8 @@ async function copySecret(text: string) {
 async function frontTabs(): Promise<chrome.tabs.Tab[]> {
   const front = APP_BUILD ? new URLSearchParams(location.search).get("front") : null;
   if (front === null) return ext.tabs.query({ active: true, currentWindow: true });
-  return (await ext.tabs.query({})).filter((t) => t.url === front);
+  const tab = await call<chrome.tabs.Tab | null>({ t: "frontTab", url: front });
+  return tab ? [tab] : [];
 }
 
 function Popup() {
@@ -433,7 +434,7 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
     }
     if (r.reason === "reprompt") return setReprompt({ pass: () => doFill(itemId, { ...extra, reprompted: true }) });
     if (r.reason.startsWith("confirm")) return setConfirm({ itemId, outcome: r, prior: extra });
-    setMessage(r.reason === "covered" ? "Something on the page, such as a cookie notice, is covering the sign-in box. Close it and try again." : r.reason === "no-fields" ? "No fields to fill on this page. If you can see one, This page below can describe it for a bug report." : r.reason === "locked" ? "Locked." : "Couldn't fill this page.");
+    setMessage(r.reason === "covered" ? "Something on the page, such as a cookie notice, is covering the sign-in box. Close it and try again." : r.reason === "no-fields" ? "No fields to fill on this page. If you can see one, choose More, This page, and show me which boxes to fill." : r.reason === "no-answer" ? "This page isn't answering. Reload it and try again." : r.reason === "locked" ? "Locked." : "Couldn't fill this page.");
   };
 
   const answer = () => {

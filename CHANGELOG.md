@@ -30,6 +30,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Passwords: the "Add this device" screen says how to need only your vault password there, and asks for it by itself as soon as that's possible.
 
 ### Fixed
+- Desktop app, Passwords: with two tabs on the same address, the panel could ask the hidden one. It said "No fields to fill", filled the hidden tab, or did nothing. It fills the tab in front now.
+- Passwords: showing it which boxes to fill now counts for that port alone, so the apps on a home server no longer share one answer. Showing it again replaces the earlier answer.
 - Desktop app: the conversation no longer jitters by a pixel while you type in the chat beside the browser.
 - Promptly for Windows: when another program moved the maximised window (PowerToys FancyZones does), the top of the row with Promptly, Projects and Browser was cut off. The window now puts itself back.
 - Desktop app, Browser: middle-clicking a bookmark in a folder long enough to scroll did nothing. It opens in a new tab now, like in a short folder. The start page's shortcuts can be middle-clicked too, and so can a tab in a long list, to close it.

@@ -51,6 +51,8 @@ export type PageRequest =
   | { t: "bookmarkTree" }
   | { t: "openBookmark"; id: string }
   | { t: "matches"; tabId: number; url?: string }
+  /** The desktop app: the tab on this address that is in front. Several can be on the same one. */
+  | { t: "frontTab"; url: string }
   | { t: "item"; id: string }
   | { t: "totp"; id: string; reprompted?: boolean }
   | { t: "fill"; tabId: number; itemId: string; confirmOrigin?: string; confirmDowngrade?: boolean; confirmLookalike?: boolean; confirmCard?: boolean; confirmFrames?: string[]; reprompted?: boolean }
@@ -100,7 +102,7 @@ export type PageRequest =
 
 export type FillOutcome =
   | { ok: true; filled: string[]; left?: string[] }
-  | { ok: false; reason: "locked" | "no-fields" | "covered" | "no-frame" | "reprompt" }
+  | { ok: false; reason: "locked" | "no-fields" | "covered" | "no-frame" | "no-answer" | "reprompt" }
   | { ok: false; reason: "confirm-origin"; origin: string; fills?: string[] }
   | { ok: false; reason: "confirm-downgrade"; origin: string; fills?: string[] }
   | { ok: false; reason: "confirm-lookalike"; origin: string; lookalike: string; fills?: string[] }
@@ -164,6 +166,7 @@ export type ToContent =
   | { t: "closeMenuFor"; from: number }
   | { t: "fillGenerated"; password: string; origin: string }
   | { t: "teachStart" }
+  | { t: "inFront" }
   | { t: "describeForm" }
   | { t: "routeChanged" }
   | { t: "notice"; text: string };

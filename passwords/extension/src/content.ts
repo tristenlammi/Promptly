@@ -121,6 +121,10 @@ function main() {
     for (let i = 0; i < 12 && !ready(); i++) await new Promise((r) => setTimeout(r, 50));
   }
 
+  // When a person was last in this page, to tell two on one address apart (the app's browser).
+  let usedAt = document.hasFocus() ? Date.now() : 0;
+  for (const kind of ["focus", "pointerdown", "keydown"]) window.addEventListener(kind, (e) => { if (e.isTrusted) usedAt = Date.now(); }, true);
+
   /** While a person's details go in that they have just said yes to (the app's browser). */
   let details = false;
 
@@ -1072,7 +1076,7 @@ function main() {
       { key: "password", say: "Click the password box. Esc to skip." },
       { key: "submit", say: "Click the sign-in button. Esc to skip." },
     ];
-    const rule: SiteRule = { host: location.hostname };
+    const rule: SiteRule = { host: location.host };
     let i = 0;
     const tip = document.createElement("div");
     tip.setAttribute("style", "all:initial;position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1A1A19;color:#fff;font:14px system-ui;padding:8px 12px;border-radius:8px");
@@ -1237,6 +1241,9 @@ function main() {
         reply(true);
         return false;
       }
+      case "inFront":
+        reply({ visible: document.visibilityState === "visible", at: usedAt });
+        return false;
       case "teachStart":
         teach();
         reply(true);

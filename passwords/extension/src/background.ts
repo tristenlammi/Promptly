@@ -620,13 +620,28 @@ async function reportOf(tabId: number, frameId: number): Promise<PageReport | un
 
 /** Puts the content script in place if site access is "on click". */
 async function ensureContent(tabId: number) {
-  const pong = await send<PageReport>(tabId, 0, { t: "report" });
+  const pong = await inTime(send<PageReport>(tabId, 0, { t: "report" }), REPORT_MS);
   if (pong) return;
-  try {
-    await ext.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] });
-  } catch {
-    /* a page the browser won't let anyone script */
-  }
+  // A page the browser won't let anyone script fails, and one that's asleep never answers.
+  await inTime(ext.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] }), 2000);
+}
+
+/** The desktop app knows the address in front, and not which of the tabs here that is. Two on one
+ *  address are common: a server's pages all go to its sign-in page once it has signed you out.
+ *  A hidden one must not be filled, or asked. Of two in a split, it's the one used last. */
+async function frontTab(url: string): Promise<chrome.tabs.Tab | null> {
+  const all = (await ext.tabs.query({})).filter((t) => t.url === url && t.id !== undefined);
+  if (all.length < 2) return all[0] ?? null;
+  const looked = await Promise.all(
+    all.map(async (tab) => {
+      const said = await inTime(send<{ visible: boolean; at: number }>(tab.id!, 0, { t: "inFront" }), 500);
+      if (said) return { tab, ...said };
+      // Open since before the extension was: it has no script of ours to answer.
+      const plain = await inTime(ext.scripting.executeScript({ target: { tabId: tab.id! }, func: () => document.visibilityState === "visible" }), 500);
+      return { tab, visible: plain?.[0]?.result === true, at: 0 };
+    }),
+  );
+  return looked.filter((x) => x.visible).sort((a, b) => b.at - a.at)[0]?.tab ?? null;
 }
 
 function originOf(url: string): string {
@@ -757,7 +772,10 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
     // An opaque origin is nobody's, whatever the address says.
     .filter((r) => r.report.origin !== "null" && r.report.origin === originOf(r.url));
   const topUrl = list.find((f) => f.frameId === 0)?.url ?? "";
-  if (!reports.length) return { ok: false, reason: asked.some(({ report }) => report?.covered) ? "covered" : "no-fields" };
+  if (!reports.length) {
+    if (asked.every(({ report }) => !report)) return { ok: false, reason: "no-answer" };
+    return { ok: false, reason: asked.some(({ report }) => report?.covered) ? "covered" : "no-fields" };
+  }
 
   const values = await valuesFor(item.body);
   // Cards and identities aren't tied to a site: they need a confirmation (the popup),
@@ -1242,6 +1260,8 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       await ext.tabs.create({ url });
       return { ok: true };
     }
+    case "frontTab":
+      return frontTab(m.url);
     case "matches": {
       const tab = await ext.tabs.get(m.tabId);
       const url = m.url ?? tab.url ?? "";
@@ -1596,7 +1616,7 @@ async function handleContent(m: ContentRequest, sender: chrome.runtime.MessageSe
     }
     case "hello": {
       const host = hostOf(m.url) ?? "";
-      const rule = await findRule(host);
+      const rule = await findRule(host, new URL(m.url).port);
       const pending = await pendingSave(tabId);
       // No menu on the vault's own pages: nothing of ours belongs in its master password,
       // Secret Key or PIN boxes, and a menu there sits over the page's own buttons.
@@ -1614,7 +1634,11 @@ async function handleContent(m: ContentRequest, sender: chrome.runtime.MessageSe
       return null;
     case "teachResult":
       if (client?.unlocked) {
-        await client.saveNew(await client.personalVaultId(), newBody("site_rule", `Rule for ${m.rule.host}`, { rule: m.rule as SiteRule }));
+        // Taught again: the new one takes the old one's place.
+        const c = client;
+        const had = c.allItems({ includeSystem: true }).find((i) => i.body.kind === "site_rule" && i.body.rule?.host === m.rule.host && c.isOwn(i.vaultId));
+        if (had) await c.update(had.id, { ...had.body, rule: m.rule as SiteRule });
+        else await c.saveNew(await c.personalVaultId(), newBody("site_rule", `Rule for ${m.rule.host}`, { rule: m.rule as SiteRule }));
         await safeSync();
       }
       return null;
@@ -1653,13 +1677,13 @@ async function shippedPack(): Promise<SiteRule[]> {
 }
 
 /** The person's own taught rule wins over anything in the pack. */
-async function findRule(host: string): Promise<SiteRule | null> {
+async function findRule(host: string, port: string): Promise<SiteRule | null> {
   if (client?.unlocked) {
     // Only from your own vault: anyone who can write to a shared vault could plant one, to stop a
     // site filling or to aim a fill at another box.
     const c = client;
     const rules = c.allItems({ includeSystem: true }).filter((i) => i.body.kind === "site_rule" && i.body.rule && c.isOwn(i.vaultId)).map((i) => i.body.rule!);
-    const taught = ruleForHost(rules, host);
+    const taught = ruleForHost(rules, host, port);
     if (taught) return taught;
   }
   return ruleForHost(await shippedPack(), host);
@@ -1727,7 +1751,7 @@ async function handleApp(m: FromApp): Promise<unknown> {
   if (m.t === "appReady") updateBadgeAll();
   if (m.t === "pcLocked" && (await locksOnSleep())) await lock();
   if (m.t === "appCommand") {
-    const tab = (await ext.tabs.query({})).find((t) => t.url === m.url);
+    const tab = await frontTab(m.url);
     if (tab) await runCommand(m.command, tab);
   }
   return { ok: true };
