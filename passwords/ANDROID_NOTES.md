@@ -420,6 +420,9 @@ Code: `browser/`, `passwords/browser/`. Decisions D180 to D183.
 - The browser's own process has no vault, key or session. `VaultLink` (not exported) gives it bookmarks and tabs, nothing else.
 - Logins and passkeys go through Android like in any other browser. Our own package is trusted as a browser by name and certificate, so a debug build trusts only a debug build.
 - The tabs key is sealed by the Keystore, kept out of backups, and wiped at sign-out and on a 401. On a locked phone it can't be used, so the notification says only that a tab arrived.
+- Any page can open `promptly://browser`, and Android names only Chrome, never the page. So `core/Handed` listens only when the link carries the launcher's random key (`page_location_key`, the one P Maps uses). Without it the browser just comes forward.
+- The engine's own tracking protection runs without its "content" list: that one stops cdn.shopify.com and cdn.contentful.com, and with them a shop's pictures. uBlock Origin blocks by address there.
+- uBlock Origin's generic cosmetic filters are on by default on a phone too. On a page of 6,000 elements they cost about 90 ms of work, and no memory we could measure.
 
 ### Not tested
 
