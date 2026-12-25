@@ -17,6 +17,7 @@ const DOES = [
   "Those agents talk to their own makers, under your own sign-in and plan. What they send is between you and them, as if you used them in a terminal.",
   "If you connect this computer to your Promptly account, your chats there with its models come to this computer and the answers go back. In them a model can use Promptly's own tools, and nothing on this computer.",
   "If you also open your projects to it, what your allowed devices look at (chats, files, changes) passes through your own Promptly server on its way to them. The server does not keep it. Your sign-ins are never sent.",
+  "The browser stops ads and trackers by lists that come with this app. Nobody is asked about the pages you open, and what was stopped is not kept.",
   "Your threads, settings and saved points are kept in one folder on this computer.",
 ];
 

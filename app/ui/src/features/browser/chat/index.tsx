@@ -254,7 +254,17 @@ function List({ state, done }: { state: PpWebState; done: () => void }) {
   const { threads, status } = useThreads(BROWSER_PROJECT);
   const [remove, setRemove] = useState<Thread | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const all = useMemo(() => threads.filter((t) => t.preview || t.title !== "New thread"), [threads]);
+  // With profiles, only this one's.
+  const [own, setOwn] = useState<{ only: string[] | null; not: string[] } | null>(null);
+  const now = state.profile?.now;
+  useEffect(() => {
+    if (now === undefined) return setOwn(null);
+    void web("profile-chats").then((o) => setOwn((o ?? { only: [], not: [] }) as { only: string[] | null; not: string[] }));
+  }, [now]);
+  const all = useMemo(
+    () => (now !== undefined && !own ? [] : threads.filter((t) => (t.preview || t.title !== "New thread") && (!own || (own.only ? own.only.includes(t.id) : !own.not.includes(t.id))))),
+    [threads, own, now],
+  );
   if (!all.length) return <p className="px-2 py-3 text-fg-muted">{status === "loading" ? "Looking…" : "Your chats show up here once you've sent something."}</p>;
   return (
     <div ref={box}>

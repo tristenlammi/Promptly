@@ -3,12 +3,15 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { DropdownMenu, toast, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { getShell, type PpDevice, type PpSync, type PpSyncCall, type PpWebTab } from "@/lib/shell";
+import { getShell, type PpDevice, type PpSync, type PpSyncCall, type PpWebState, type PpWebTab } from "@/lib/shell";
 import { openAppSettings } from "@/features/promptly/store";
 import { setLook, useWebStore, web, type Look } from "./store";
 
 /** The person's own devices, and what is kept in step with them (`web/sync` in the shell). */
 export const useSync = create<{ now: PpSync | null; elsewhere: boolean }>(() => ({ now: null, elsewhere: false }));
+
+/** With profiles only the first one is kept in step (D165), and a private window never is. */
+export const inStepHere = (state: PpWebState | null) => !state?.private && (state?.profile?.now ?? 0) === 0;
 
 /** Asks the shell. What it refuses is said in a toast. */
 export const sync = (call: PpSyncCall) => web("sync", { call });
@@ -32,7 +35,7 @@ export function useFollowSync() {
       });
     };
     const came = ({ detail: d }: WindowEventMap["pp-shell:web-sent"]) =>
-      void toast(`${d.tabs === 1 ? "A tab" : `${d.tabs} tabs`} from ${d.from || "another device"}`, {
+      void toast(`${d.tabs === 1 ? "A tab" : `${d.tabs} tabs`} from ${d.from || "another device"}${d.place ? `, in ${d.place}` : ""}`, {
         action: { label: "Show", onClick: () => void web("show").then(() => web("select", { id: d.id })) },
       });
     const unsent = (e: WindowEventMap["pp-shell:web-unsent"]) => void toast.error(e.detail.why);
@@ -78,10 +81,11 @@ export function devicesMenu(now: PpSync | null, what: What): MenuEntry[] {
   ];
 }
 
-/** "Send to" in a menu. Only pages of the web can go. */
-export function sendEntry(now: PpSync | null, what: What, label = "Send to"): MenuEntry {
+/** "Send to" in a menu. Only pages of the web can go, and nothing from a private window. */
+export function sendEntry(now: PpSync | null, what: What, label = "Send to"): MenuEntry[] {
+  if (window.__PP_PRIVATE__) return [];
   const some = !("tabs" in what) || what.tabs.some((t) => /^https?:/.test(t.url ?? ""));
-  return some ? { label, icon: <Send />, items: devicesMenu(now, what) } : { label, icon: <Send />, disabled: true };
+  return [some ? { label, icon: <Send />, items: devicesMenu(now, what) } : { label, icon: <Send />, disabled: true }];
 }
 
 /** Beside the address: the page in front goes to another device. */

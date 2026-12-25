@@ -4,6 +4,7 @@ import { Fav } from "./Fav";
 import { Omnibox } from "./history/Omnibox";
 import { ImportOffer } from "./ImportOffer";
 import { behind } from "./Marks";
+import { AboutPrivate } from "./private/About";
 import { flat, useWebStore, web } from "./store";
 
 /** What a tab shows before it goes anywhere: a place to type, and the person's own bookmarks. */
@@ -27,7 +28,8 @@ export function NewTab({ id, narrow }: { id: number; narrow: boolean }) {
           ))}
         </div>
       ) : null}
-      <ImportOffer />
+      {window.__PP_PRIVATE__ && !narrow ? <AboutPrivate /> : null}
+      {window.__PP_PRIVATE__ ? null : <ImportOffer />}
     </div>
   );
 }

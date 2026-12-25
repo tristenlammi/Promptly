@@ -7,11 +7,12 @@ import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { useProject, useProjects, useThreadSummary } from "@/stores";
 import { useProjectsOn } from "@/features/promptly/store";
 import { tie } from "./chat/chats";
-import { sendEntry, useSync } from "./devices";
+import { inStepHere, sendEntry, useSync } from "./devices";
 import { grab, useDrag } from "./drag";
 import { Fav } from "./Fav";
 import { askAddress } from "./keys";
 import { Shelf } from "./Marks";
+import { ProfileButton } from "./Profiles";
 import { setLook, shown, useWebStore, web } from "./store";
 import { handle } from "./TopBar";
 
@@ -20,7 +21,7 @@ const COLOURS = ["Clay", "Ochre", "Moss", "Teal", "Blue", "Plum"];
 /** The tabs: pinned ones as tiles, then the others from top to bottom, some of them in groups. */
 export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }) {
   const { rail, side } = useWebStore((s) => s.look);
-  const inStep = useSync((s) => s.now?.tabs);
+  const inStep = useSync((s) => s.now?.tabs) && inStepHere(state);
   const drag = useDrag();
   const list = useRef<HTMLDivElement>(null);
   useGlide(list, state);
@@ -86,9 +87,12 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
         </button>
       </div>
       <div className="foot" data-handle>
-        <button type="button" className={cn("ib", state.panel === "vault" && "on")} disabled={!state.extension} aria-pressed={state.panel === "vault"} title={state.extension ? "Passwords and bookmarks" : "Passwords did not load"} aria-label="Passwords and bookmarks" onClick={() => void web("panel", { text: "vault" })}>
-          <KeyRound className="i" />
-        </button>
+        <ProfileButton state={state} rail={rail} />
+        {state.private ? null : (
+          <button type="button" className={cn("ib", state.panel === "vault" && "on")} disabled={!state.extension} aria-pressed={state.panel === "vault"} title={state.extension ? "Passwords and bookmarks" : "Passwords did not load"} aria-label="Passwords and bookmarks" onClick={() => void web("panel", { text: "vault" })}>
+            <KeyRound className="i" />
+          </button>
+        )}
         {inStep ? (
           <button type="button" className="ib" title="Open on your other computers" aria-label="Open on your other computers" onClick={() => useSync.setState({ elsewhere: true })}>
             <Laptop className="i" />
@@ -115,6 +119,8 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
   const sync = useSync((s) => s.now);
   const split = state.splits.some((s) => s.tabs.includes(tab.id));
   const seen = now.some((t) => t.id === tab.id);
+  // A private window keeps nothing, and a pinned tab is one that is kept.
+  const pin: MenuEntry[] = state.private ? [] : [{ label: tab.pinned ? "Unpin" : "Pin", icon: tab.pinned ? <PinOff /> : <Pin />, disabled: !tab.url, onSelect: () => void web("pin", { id: tab.id, on: !tab.pinned }) }];
   const name = (g: PpWebGroup) => g.name || state.tabs.find((t) => t.group === g.id)?.title || "Group";
   return [
     ...(split
@@ -124,7 +130,7 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
           {},
         ]
       : []),
-    { label: tab.pinned ? "Unpin" : "Pin", icon: tab.pinned ? <PinOff /> : <Pin />, disabled: !tab.url, onSelect: () => void web("pin", { id: tab.id, on: !tab.pinned }) },
+    ...pin,
     ...(tab.pinned ? [{ label: "Back to where it was pinned", icon: <House />, onSelect: () => void web("home", { id: tab.id }) }] : []),
     ...(split ? [] : [{ label: "Show beside this page", icon: <Columns2 />, disabled: seen || now.length > 2 || tab.group !== state.tabs.find((t) => t.id === state.active)?.group, onSelect: () => void web("split", { id: tab.id, at: now.length }) }]),
     {
@@ -136,7 +142,7 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
         ...(tab.group !== null ? [{ label: "Take out of the group", icon: <Ungroup />, onSelect: () => void web("place", { id: tab.id, group: null, on: split }) }] : []),
       ],
     },
-    sendEntry(sync, { tabs: [tab] }),
+    ...sendEntry(sync, { tabs: [tab] }),
     {},
     { label: tab.muted ? "Turn the sound on" : "Turn the sound off", icon: tab.muted ? <Volume2 /> : <VolumeX />, onSelect: () => void web("mute", { id: tab.id, on: !tab.muted }) },
     { label: "Open again beside it", icon: <Copy />, disabled: !tab.url, onSelect: () => void web("new", { text: tab.url }) },
@@ -168,7 +174,7 @@ function SplitRow({ tabs, state }: { tabs: PpWebTab[]; state: PpWebState }) {
   const menu: MenuEntry[] = [
     { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: first.id, on: true }) },
     { label: "Same width for all", icon: <Columns2 />, disabled: !tabs.some((t) => t.id === state.active), onSelect: () => void web("sizes", { sizes: tabs.map(() => 1) }) },
-    sendEntry(sync, { tabs }, `Send all ${tabs.length} to`),
+    ...sendEntry(sync, { tabs }, `Send all ${tabs.length} to`),
     {},
     { label: `Close all ${tabs.length}`, icon: <X />, onSelect: () => void tabs.filter((t) => !t.pinned).reduce((p, t) => p.then(() => web("close", { id: t.id })), Promise.resolve<unknown>(null)) },
   ];
@@ -250,7 +256,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   const project = useProject(group.project);
   const chat = useThreadSummary(group.project ? null : group.chat);
   const { projects } = useProjects();
-  const on = useProjectsOn();
+  const on = useProjectsOn() && !window.__PP_PRIVATE__;
   const sync = useSync((s) => s.now);
   const set = (args: Parameters<typeof web>[1]) => void web("group-set", { group: group.id, ...args });
   const called = chat && chat.title !== "New thread" ? chat.title : undefined;
@@ -262,7 +268,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
     ...(!on ? [] : [project
       ? { label: `Untie from ${project.name}`, icon: <Unplug />, onSelect: () => void web("tie", { group: group.id }) }
       : { label: "Tie to a project", icon: <Plug />, disabled: !projects.length, items: projects.length ? projects.filter((p) => p.exists).map((p) => ({ label: p.name, icon: <ProjectTile project={p} size="sm" />, onSelect: () => void tie(p, group.id) })) : undefined }]),
-    sendEntry(sync, { group: group.id }, "Send the group to"),
+    ...sendEntry(sync, { group: group.id }, "Send the group to"),
     { label: "Take the group apart", icon: <Ungroup />, onSelect: () => void web("ungroup", { group: group.id }) },
     { label: "Close all its tabs", icon: <X />, onSelect: () => void web("group-close", { group: group.id }) },
   ];

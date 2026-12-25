@@ -212,6 +212,45 @@ export interface PpWebState {
   /** The person's Promptly server, such as `https://home.example`. */
   server: string | null;
   kept?: PpWebKept[];
+  /** A private window: nothing of it is written down, and there is no vault and no chat. */
+  private?: boolean;
+  /** The profiles, once the person has turned them on, and which one this is. `came`: tabs that
+   *  another device sent to the first one, not yet looked at. */
+  profile?: { now: number; list: PpWebProfile[]; came?: number } | null;
+  /** Every chat with tabs in one of the profiles, not only this one. */
+  placed?: string[] | null;
+  /** `null` where there is nothing to stop: a new tab, the person's own Promptly. */
+  shield?: PpShield | null;
+}
+
+/** A set of tabs with sign-ins, history and permissions of its own (`web/profiles.rs`). */
+export interface PpWebProfile {
+  no: number;
+  name: string;
+  /** One of the app's tile colours, 1 to 6. */
+  colour: number;
+  /** `user`, `work`, `home`, `school`, `heart`, `money`, `code` or `star`. */
+  icon: string;
+}
+
+/** What `profiles` and everything that changes one answer. */
+export interface PpWebProfiles {
+  on: boolean;
+  now: number;
+  /** How many there can be. */
+  most: number;
+  /** `offers`: the vaults whose logins it offers, or all. `saves`: where new ones go, or the person's own. */
+  list: (PpWebProfile & { offers: string[] | null; saves: string | null; sound: boolean })[];
+}
+
+/** A vault inside the person's vault. `mine`: nobody else has it. */
+export interface PpWebVault {
+  id: string;
+  name: string;
+  mine: boolean;
+  writes: boolean;
+  /** The one that new things go to when nothing was chosen. */
+  own?: boolean;
 }
 
 /** In the window's own pixels. */
@@ -244,7 +283,59 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall | PpHistoryCall | PpImportCall | PpSyncCall;
+  call?: PpAgentCall | PpKeepCall | PpShieldCall | PpHistoryCall | PpImportCall | PpSyncCall | { offers?: string[] | null; saves?: string | null };
+}
+
+/** Ads and trackers on the page in front (`web/shield`). */
+export interface PpShield {
+  /** The site's name, without `www.`. */
+  host: string;
+  /** Blocking is on at all. */
+  on: boolean;
+  /** `starting`: pages are not looked after yet, the first time or after an update. */
+  stage: "off" | "starting" | "ready" | "failed";
+  /** For this site: 0 off, 1 light, 2 normal, 3 strong. */
+  level: number;
+  /** A machine on the home network, where it is off unless it is turned on. */
+  home: boolean;
+  /** Where windows led that the page opened by itself, and that were stopped. */
+  windows: string[];
+  /** Cookie notices are hidden as well. */
+  cookies: boolean;
+  /** A private window: the ad blocker can't run there, and only windows are stopped. */
+  private?: boolean;
+}
+
+/** What to do about ads and trackers. All but `page` give back the settings. */
+export type PpShieldCall =
+  | { do: "settings" }
+  | { do: "page" }
+  | { do: "all"; on: boolean }
+  /** `reload`: the page in front is loaded again once it is done. */
+  | { do: "site"; site: string; level: number; reload?: boolean }
+  | { do: "list"; ids: string[]; on: boolean; reload?: boolean }
+  /** Whether a site may open windows by itself; or open one that was stopped, by its place. */
+  | { do: "windows"; site: string; on: boolean }
+  | { do: "window"; at: number };
+
+export interface PpShieldPage {
+  /** At least this many: what frames of other sites did is not known. */
+  count: number;
+  from: string[];
+}
+
+export interface PpShieldSettings {
+  on: boolean;
+  stage: PpShield["stage"];
+  version: string;
+  /** Sites with a level of their own. */
+  sites: Record<string, number>;
+  /** Machines on the home network where it is on. */
+  home: string[];
+  /** Sites that may open windows by themselves. */
+  windows: string[];
+  /** The lists in use, by the ad blocker's names. */
+  lists: string[];
 }
 
 /** One of the person's own devices: a phone with Promptly, or a computer with this app. */
@@ -427,6 +518,8 @@ declare global {
   interface Window {
     readonly __PP_ENGINE__?: PpEngineAddress;
     readonly __PP_SHELL__?: PpShell;
+    /** The page is a private window's: there is a browser, and nothing else of the app. */
+    readonly __PP_PRIVATE__?: true;
   }
   interface WindowEventMap {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;
@@ -438,8 +531,9 @@ declare global {
     "pp-shell:web-sync": CustomEvent<PpSync>;
     /** Another computer changed how the browser looks. */
     "pp-shell:web-look": CustomEvent<{ layout?: unknown; side?: unknown; marks?: unknown }>;
-    /** Tabs came from another device. `id`: the first one's. */
-    "pp-shell:web-sent": CustomEvent<{ from: string; tabs: number; id: number }>;
+    /** Tabs came from another device. `id`: the first one's. `place`: the profile they are in, when
+     *  another one is shown. */
+    "pp-shell:web-sent": CustomEvent<{ from: string; tabs: number; id: number; place?: string | null }>;
     "pp-shell:web-unsent": CustomEvent<{ why: string }>;
     "pp-shell:web-import": CustomEvent<PpImportStep>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;

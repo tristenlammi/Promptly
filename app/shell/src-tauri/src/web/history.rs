@@ -21,11 +21,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::AppHandle;
 use tokio::sync::oneshot;
 use url::Url;
 
-use super::{address, dir, site_of, view, with};
+use super::{address, dir, site_of, view, with, Space};
 use follow::{keepable, Follow, Kind, Note, Step, Visit as Seen};
 use index::Index;
 use store::{Span, Store};
@@ -107,14 +106,26 @@ enum Told {
     Ask(Ask, oneshot::Sender<Result<Value, String>>),
     /// The app closes.
     End(oneshot::Sender<bool>),
+    /// The profile is being deleted: its files are let go of, and nothing more is written.
+    Leave(oneshot::Sender<()>),
 }
 
-/// The thread's ear. It is started by the first who has something to say.
-fn tell(app: &AppHandle, folder: PathBuf, what: Told) {
-    static EAR: OnceLock<Sender<(PathBuf, Told)>> = OnceLock::new();
+/// Tells it about one profile. Of a private window nothing is ever told, nor of a deleted profile.
+fn tell(app: &Space, what: Told) {
+    if with(app, |i| i.gone) {
+        return;
+    }
+    if let Some(folder) = dir(app) {
+        send(app, folder, what);
+    }
+}
+
+/// The thread's ear. It is started by the first who has something to say. Each profile has a
+/// folder of its own, so what is said with one can only end up there, whichever is shown by then.
+fn send(app: &Space, folder: PathBuf, what: Told) {
+    static EAR: OnceLock<Sender<(Space, PathBuf, Told)>> = OnceLock::new();
     let ear = EAR.get_or_init(|| {
-        let (tx, rx) = channel::<(PathBuf, Told)>();
-        let app = app.clone();
+        let (tx, rx) = channel::<(Space, PathBuf, Told)>();
         let made = std::thread::Builder::new()
             .name("history".into())
             .spawn(move || {
@@ -132,9 +143,12 @@ fn tell(app: &AppHandle, folder: PathBuf, what: Told) {
                             Err(_) => return,
                         },
                     };
-                    if let Some((folder, what)) = heard {
+                    if let Some((_, folder, Told::Leave(tx))) = heard {
+                        shelves.remove(&folder);
+                        let _ = tx.send(());
+                    } else if let Some((app, folder, what)) = heard {
                         let shelf = (shelves.entry(folder))
-                            .or_insert_with_key(|at| Shelf::new(app.clone(), at.clone()));
+                            .or_insert_with_key(|at| Shelf::new(app, at.clone()));
                         shelf.hear(what);
                     }
                     shelves.values_mut().for_each(Shelf::work);
@@ -145,31 +159,31 @@ fn tell(app: &AppHandle, folder: PathBuf, what: Told) {
         }
         tx
     });
-    let _ = ear.send((folder, what));
+    let _ = ear.send((app.clone(), folder, what));
 }
 
-fn step(app: &AppHandle, id: u32, step: Step) {
-    tell(app, dir(app), Told::Step(id, step));
+fn step(app: &Space, id: u32, step: Step) {
+    tell(app, Told::Step(id, step));
 }
 
 /// The person goes to this address by the app itself. `typed`: in the address box.
-pub fn meant(app: &AppHandle, url: &Url, typed: bool) {
+pub fn meant(app: &Space, url: &Url, typed: bool) {
     let url = url.to_string();
     step(app, 0, Step::Meant { url, typed });
 }
 
 /// An agent takes a tab somewhere: that is not where the person was.
-pub fn agents(app: &AppHandle, id: u32) {
+pub fn agents(app: &Space, id: u32) {
     step(app, id, Step::Agents);
 }
 
 /// The tab's web view is gone.
-pub fn gone(app: &AppHandle, id: u32) {
+pub fn gone(app: &Space, id: u32) {
     step(app, id, Step::Gone);
 }
 
 /// A tab has begun to show a page.
-pub fn there(app: &AppHandle, id: u32, url: &Url) {
+pub fn there(app: &Space, id: u32, url: &Url) {
     // The person's own Promptly is not the web.
     if !view::is_promptly(app, url) {
         let url = url.to_string();
@@ -179,8 +193,8 @@ pub fn there(app: &AppHandle, id: u32, url: &Url) {
 
 /// Brings visits along from elsewhere. Those that are older than what is kept are left out, and
 /// what is there already is not there twice. Says how many are taken in.
-pub fn add_many(app: &AppHandle, visits: Vec<Visit>) -> usize {
-    let folder = dir(app);
+pub fn add_many(app: &Space, visits: Vec<Visit>) -> usize {
+    let Some(folder) = dir(app) else { return 0 };
     let now = now();
     let from = read_keep(&folder).from(now);
     let visits: Vec<Seen> = (visits.into_iter())
@@ -196,20 +210,39 @@ pub fn add_many(app: &AppHandle, visits: Vec<Visit>) -> usize {
         .collect();
     let taken = visits.len();
     if taken > 0 {
-        tell(app, folder, Told::Add(visits));
+        tell(app, Told::Add(visits));
     }
     taken
 }
 
 /// The app closes: what was not written down yet is, and with no history kept the web view's own
 /// notes go. Waits for it, but not for long.
-pub async fn end(app: &AppHandle) {
-    let (tx, rx) = oneshot::channel();
-    tell(app, dir(app), Told::End(tx));
-    let wait = Duration::from_secs(2);
-    if let Ok(Ok(true)) = tokio::time::timeout(wait, rx).await {
-        let _ = tokio::time::timeout(wait, clear::own_notes(app, 0)).await;
+pub async fn end(all: Vec<Space>) {
+    let mut told = Vec::new();
+    for app in all {
+        let (tx, rx) = oneshot::channel();
+        tell(&app, Told::End(tx));
+        told.push((app, rx));
     }
+    let each = told.into_iter().map(|(app, rx)| async move {
+        let wait = Duration::from_secs(2);
+        if let Ok(Ok(true)) = tokio::time::timeout(wait, rx).await {
+            let _ = tokio::time::timeout(wait, clear::own_notes(&app, 0)).await;
+        }
+    });
+    // Side by side: closing takes no longer with more profiles.
+    let each: Vec<_> = each.map(tauri::async_runtime::spawn).collect();
+    for one in each {
+        let _ = one.await;
+    }
+}
+
+/// Lets go of a deleted profile's files, so that they can be deleted.
+pub async fn leave(app: &Space) {
+    let Some(folder) = dir(app) else { return };
+    let (tx, rx) = oneshot::channel();
+    send(app, folder, Told::Leave(tx));
+    let _ = tokio::time::timeout(Duration::from_secs(5), rx).await;
 }
 
 fn read_keep(folder: &std::path::Path) -> Keep {
@@ -219,7 +252,7 @@ fn read_keep(folder: &std::path::Path) -> Keep {
 /// Follows a tab: how each load began and whether it came to anything, and what changes without
 /// one.
 pub fn follow(
-    app: &AppHandle,
+    app: &Space,
     core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
     id: u32,
 ) -> windows_core::Result<()> {
@@ -383,16 +416,25 @@ enum Ask {
     },
 }
 
-async fn ask(app: &AppHandle, what: Ask) -> Result<Value, String> {
+async fn ask(app: &Space, what: Ask) -> Result<Value, String> {
     let (tx, rx) = oneshot::channel();
-    tell(app, dir(app), Told::Ask(what, tx));
+    tell(app, Told::Ask(what, tx));
     rx.await
         .map_err(|_| "The history could not be read.".to_owned())?
 }
 
-pub async fn run(app: &AppHandle, call: &Value) -> Result<Value, String> {
+pub async fn run(app: &Space, call: &Value) -> Result<Value, String> {
     let what: Ask =
         serde_json::from_value(call.clone()).map_err(|_| "There is no such thing to do.")?;
+    // Nothing is kept of a private window, and nothing of the person's own is shown there: the
+    // address box only learns whether what is typed is an address.
+    if app.is_private() {
+        return match what {
+            Ask::Warm => Ok(Value::Null),
+            Ask::Suggest { text } => Ok(only_typed(&text)),
+            _ => Err("A private window has no history.".into()),
+        };
+    }
     if let Ask::Clear {
         since,
         history,
@@ -421,11 +463,17 @@ pub async fn run(app: &AppHandle, call: &Value) -> Result<Value, String> {
     ask(app, what).await
 }
 
+/// An answer for the address box out of nothing but what is typed.
+fn only_typed(text: &str) -> Value {
+    let typed = address::known(text).map(|u| u.to_string());
+    json!({ "typed": typed, "pages": [], "starts": [] })
+}
+
 // ---- the thread ----------------------------------------------------------------------------------------
 
 /// The history of one folder.
 struct Shelf {
-    app: AppHandle,
+    app: Space,
     folder: PathBuf,
     keep: Keep,
     store: Option<Store>,
@@ -451,7 +499,7 @@ fn cannot(e: rusqlite::Error) -> String {
 }
 
 impl Shelf {
-    fn new(app: AppHandle, folder: PathBuf) -> Self {
+    fn new(app: Space, folder: PathBuf) -> Self {
         Self {
             keep: read_keep(&folder),
             app,
@@ -545,6 +593,8 @@ impl Shelf {
                 }
                 let _ = tx.send(self.keep == Keep::Never);
             }
+            // It is taken off the shelves before it hears of it.
+            Told::Leave(_) => {}
         }
     }
 
@@ -793,10 +843,10 @@ impl Shelf {
     }
 
     fn suggest(&mut self, text: &str) -> Result<Value, String> {
-        let typed = address::known(text);
         if self.keep == Keep::Never {
-            return Ok(json!({ "typed": typed.map(|u| u.to_string()), "pages": [], "starts": [] }));
+            return Ok(only_typed(text));
         }
+        let typed = address::known(text);
         let now = now();
         let index = self.index()?;
         // With its beginning typed it is meant so; otherwise it goes as it went before.
@@ -836,7 +886,7 @@ fn plain_site(url: &str) -> Option<String> {
 }
 
 /// The tabs that can be brought back are a history too, and so is what is shared of them.
-fn forget_closed(app: &AppHandle, of: impl Fn(&str) -> bool) {
+fn forget_closed(app: &Space, of: impl Fn(&str) -> bool) {
     super::sync::forget(app);
     let fewer = with(app, |i| i.book.forget_closed(of));
     if fewer {

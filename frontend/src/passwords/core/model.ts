@@ -172,6 +172,9 @@ export type SiteRule = {
   submit?: string;
   otp?: string;
   never?: boolean;
+  /** Learnt from someone signing in, not shown by hand. In the rule and not beside it, so an
+   *  older version teaching the page by hand replaces it along with the rest. */
+  learnt?: boolean;
 };
 
 export type TrustEntry = { x25519: string; ed25519: string; firstSeen: string; verified?: boolean; username?: string };

@@ -7,10 +7,10 @@
 //!
 //! None of it is for the person's own Promptly, whose apps are in another profile.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{Manager, Webview};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
@@ -18,7 +18,7 @@ use webview2_com::{
 };
 use windows_core::{Interface, HSTRING, PWSTR};
 
-use super::{dir, label, view, with};
+use super::{dir, label, view, with, Space};
 use crate::state::lock;
 
 const KINDS: [(&str, COREWEBVIEW2_PERMISSION_KIND); 11] = [
@@ -67,48 +67,49 @@ fn read(text: Option<&str>) -> Vec<&'static str> {
     }
 }
 
-fn never(app: &AppHandle) -> &'static Mutex<Vec<&'static str>> {
-    static NEVER: OnceLock<Mutex<Vec<&'static str>>> = OnceLock::new();
-    NEVER.get_or_init(|| {
-        let text = std::fs::read_to_string(dir(app).join(FILE)).ok();
-        Mutex::new(read(text.as_deref()))
-    })
+pub fn never(app: &Space) -> Vec<&'static str> {
+    if let Some(had) = with(app, |i| i.never.clone()) {
+        return had;
+    }
+    let text = dir(app).and_then(|d| std::fs::read_to_string(d.join(FILE)).ok());
+    let now = read(text.as_deref());
+    with(app, |i| i.never.get_or_insert(now).clone())
 }
 
 /// Whether a site that asks for this gets a no, without the person hearing of it.
-pub fn refuses(app: &AppHandle, asks: &str, kind: COREWEBVIEW2_PERMISSION_KIND) -> bool {
+pub fn refuses(app: &Space, asks: &str, kind: COREWEBVIEW2_PERMISSION_KIND) -> bool {
     if Url::parse(asks).is_ok_and(|u| view::is_promptly(app, &u)) {
         return false;
     }
-    name_of(kind).is_some_and(|n| lock(never(app)).contains(&n))
+    name_of(kind).is_some_and(|n| never(app).contains(&n))
 }
 
 /// Whether sites can ask for this at all.
-pub fn may_ask(app: &AppHandle, name: &str, yes: bool) -> Result<(), String> {
+pub fn may_ask(app: &Space, name: &str, yes: bool) -> Result<(), String> {
     let name = KINDS
         .iter()
         .map(|(n, _)| *n)
         .find(|n| *n == name)
         .ok_or("There is no such thing to ask for.")?;
-    let mut never = lock(never(app));
-    let mut new = never.clone();
+    let mut new = never(app);
     new.retain(|n| *n != name);
     if !yes {
         new.push(name);
     }
-    let at = dir(app);
-    let part = at.join("sites.part");
-    std::fs::create_dir_all(&at)
-        .and_then(|()| std::fs::write(&part, json!({ "never": new }).to_string()))
-        .and_then(|()| std::fs::rename(&part, at.join(FILE)))
-        .map_err(|_| "That could not be saved.")?;
-    *never = new;
+    if let Some(at) = dir(app) {
+        let part = at.join("sites.part");
+        std::fs::create_dir_all(&at)
+            .and_then(|()| std::fs::write(&part, json!({ "never": new }).to_string()))
+            .and_then(|()| std::fs::rename(&part, at.join(FILE)))
+            .map_err(|_| "That could not be saved.")?;
+    }
+    with(app, |i| i.never = Some(new));
     Ok(())
 }
 
 /// Any web view of the browser's own profile, which is where the answers are kept.
-pub fn anyone(app: &AppHandle) -> Option<Webview> {
-    app.get_webview(super::bridge::BRIDGE).or_else(|| {
+pub fn anyone(app: &Space) -> Option<Webview> {
+    app.bridge().or_else(|| {
         let tabs: Vec<(u32, String)> = with(app, |i| {
             i.book.tabs.iter().map(|t| (t.id, t.url.clone())).collect()
         });
@@ -128,12 +129,12 @@ unsafe fn take(text: PWSTR) -> String {
 
 /// What is chosen, and the sites with an answer of their own. Those are `null` while nothing of
 /// the browser has been open yet: then there is nobody to ask.
-pub async fn state(app: &AppHandle) -> Value {
+pub async fn state(app: &Space) -> Value {
     let sites = match anyone(app) {
         Some(v) => answers(&v).await,
         None => None,
     };
-    json!({ "never": *lock(never(app)), "sites": sites })
+    json!({ "never": never(app), "sites": sites })
 }
 
 async fn answers(v: &Webview) -> Option<Vec<Value>> {
@@ -213,10 +214,10 @@ pub fn plain(name: &str) -> Option<String> {
 }
 
 /// All the kinds no site may ask for, as another computer has them.
-pub fn set_never(app: &AppHandle, names: &Value) {
+pub fn set_never(app: &Space, names: &Value) {
     let new = read(Some(&json!({ "never": names }).to_string()));
     for (name, _) in KINDS {
-        let had = lock(never(app)).contains(&name);
+        let had = never(app).contains(&name);
         if names.is_array() && had != new.contains(&name) {
             let _ = may_ask(app, name, had);
         }
@@ -225,7 +226,7 @@ pub fn set_never(app: &AppHandle, names: &Value) {
 
 /// Gives a site an answer of its own, or takes it back (`None`).
 pub async fn answer(
-    app: &AppHandle,
+    app: &Space,
     text: &str,
     kind: &str,
     allow: Option<bool>,

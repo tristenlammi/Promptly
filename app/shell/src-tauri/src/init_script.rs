@@ -15,6 +15,30 @@ pub fn script(engine_url: &str, own_origins: &[String]) -> String {
     TEMPLATE.replace("__OWN__", &own).replace("__URL__", &url)
 }
 
+/// The script for the page of a private window: only the browser's own calls, and no engine.
+#[cfg(all(windows, feature = "browser"))]
+pub fn private(own_origins: &[String]) -> String {
+    let own = serde_json::to_string(own_origins).unwrap_or_else(|_| "[]".into());
+    PRIVATE.replace("__OWN__", &own)
+}
+
+#[cfg(all(windows, feature = "browser"))]
+const PRIVATE: &str = r#"(function () {
+  "use strict";
+  var own = __OWN__;
+  if (own.indexOf(window.location.origin) < 0) return;
+  var shell = Object.freeze({
+    web: function (op, args) {
+      var tauri = window.__TAURI_INTERNALS__;
+      if (!tauri || typeof tauri.invoke !== "function") return Promise.reject(new Error("The desktop app is not available."));
+      return tauri.invoke("shell_web", { op: String(op), args: args || null });
+    }
+  });
+  Object.defineProperty(window, "__PP_PRIVATE__", { value: true, enumerable: true });
+  Object.defineProperty(window, "__PP_SHELL__", { value: shell, enumerable: true });
+})();
+"#;
+
 /// The name of the DOM event that tells the page where the Promptly side stands.
 pub const PROMPTLY_EVENT: &str = "pp-shell:promptly";
 
@@ -136,6 +160,16 @@ mod tests {
         assert!(s.contains(r#"var own = ["http://tauri.localhost"];"#));
         assert!(s.contains(r#"url: "ws://127.0.0.1:4321/ws?token=abc""#));
         assert!(!s.contains("__URL__") && !s.contains("__OWN__"));
+    }
+
+    #[cfg(all(windows, feature = "browser"))]
+    #[test]
+    fn a_private_window_is_told_of_no_engine() {
+        let s = private(&["http://tauri.localhost".into()]);
+        assert!(s.contains(r#"var own = ["http://tauri.localhost"];"#));
+        assert!(!s.contains("__PP_ENGINE__") && !s.contains("__OWN__"));
+        // One call, and the shell says which of what is asked by it a private window may have.
+        assert_eq!(s.matches("invoke(\"").count(), 1);
     }
 
     #[test]

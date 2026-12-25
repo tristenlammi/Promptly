@@ -7,6 +7,7 @@ import type { DeviceOut } from "../../../frontend/src/passwords/core/api";
 import type { IdbStore } from "../../../frontend/src/passwords/core/store";
 import type { VaultClient } from "../../../frontend/src/passwords/core/vault";
 import { forgetOwnHistory, historyChanged, historyPass, listenToHistory, searchSyncedHistory, SINCE as HISTORY_SINCE } from "./history";
+import { scoped } from "./kin";
 import { listenToReadingList, mirrorReadingList } from "./readinglist";
 import { ext } from "./rpc";
 import { addSyncMenus, deviceLabel, inboxPass, listenToNotifications, listenToTabs, publishTabs, refreshSendMenu, runQueued, sendTab, stopSharingTabs, tabsChanged } from "./tabsync";
@@ -27,6 +28,10 @@ export type SyncSettings = {
 };
 
 export const DEFAULT_SETTINGS: SyncSettings = { tabs: false, notify: false, history: false, excludes: [], mirrorReading: false };
+
+/** In another profile of the desktop app these stay off (DECISIONS D164): what is shared goes to
+ *  the one vault, and would show up in the profile it was kept apart from. */
+const APART = { tabs: false, history: false, mirrorReading: false };
 
 export type SyncHost = { boot: () => Promise<void>; client: () => VaultClient | null; store: IdbStore };
 
@@ -68,7 +73,7 @@ export async function syncClient(): Promise<{ vault: VaultClient; sync: BrowserS
 
 export async function settings(): Promise<SyncSettings> {
   const s = (await syncHost().store.getMeta<Partial<SyncSettings>>("browser_sync")) ?? {};
-  return { ...DEFAULT_SETTINGS, ...s, excludes: Array.isArray(s.excludes) ? s.excludes.filter((x) => typeof x === "string") : [] };
+  return { ...DEFAULT_SETTINGS, ...s, ...(scoped().first ? {} : APART), excludes: Array.isArray(s.excludes) ? s.excludes.filter((x) => typeof x === "string") : [] };
 }
 
 /** This browser's own PwDevice id: the server binds its tabs and history to the token, and the
@@ -178,6 +183,8 @@ export async function handleBrowserSync(m: SyncRequest): Promise<unknown> {
     } satisfies SyncStateOut;
   }
   if (m.t === "bs:set") {
+    const { tabs, history, mirrorReading } = m.settings;
+    if (!scoped().first && (tabs || history || mirrorReading)) throw new Error("Only your first profile can share this.");
     const before = await settings();
     const next: SyncSettings = { ...before, ...m.settings };
     next.excludes = (m.settings.excludes ?? before.excludes).filter((x) => typeof x === "string").slice(0, 500);

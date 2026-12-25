@@ -28,8 +28,14 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Android browser: your bookmarks are the ones in your vault, and Promptly Passwords fills logins, offers to save new ones, and makes and uses passkeys.
 - Android browser: sites can't ask for your location or send notifications unless you allow it in the browser's settings.
 - Promptly for Android: tabs you send from a computer arrive on your phone, you can send one back, and you can see what is open on your other devices.
+- Desktop app, Browser: more than one profile, such as Personal and Work (Settings, Browser: "Use more than one profile"; off until you turn it on). Each has its own tabs, groups, sign-ins, history, bookmarks bar, chats and site permissions. Change profile from the button under your tabs, with Ctrl+Shift+M, or Ctrl+Shift+1 to 9. What you have now becomes your first profile.
+- Desktop app, Browser: all profiles use your one Passwords vault: unlock or lock it once, for all. If you have several vaults, each profile can offer only some of them, and save new logins and bookmarks in the one you choose.
+- Desktop app, Browser: private windows (menu, or Ctrl+Shift+N): a dark window of its own that keeps nothing once you close it: no history, tabs, cookies or permissions. Files you download stay. Your passwords are not filled in there, nothing can be sent from it to another device, and the AI chat can't see it. The ad blocker can't run there, so the browser's own tracker list stops most trackers and many ads instead.
+- Desktop app, Browser: ads and trackers are blocked, from the start and on every site. The shield in the address bar says what was stopped on the page, turns it off for that site, or makes it lighter or stronger. Machines on your home network are left alone. Each profile has its own choices, and a new one starts with blocking on.
+- Desktop app, Browser: Settings, Browser has a switch for all of it, the sites where it is different, sites in other languages, and more that can be hidden: cookie notices, newsletter boxes, chat bubbles and the like. Those are off until you turn them on.
+- Desktop app, Browser: a page can no longer open windows by itself. Something you click still can, once per click. The shield shows what was stopped, opens it after all, or allows it for that site.
 - Promptly for Windows: send a tab, or a whole group, to your phone or another computer. Right-click it and choose Send to, or use the arrow beside the address. It arrives behind what you're doing, also while the vault there is locked, and waits up to 30 days for a device that is off. Your server passes it on but can't read it. The phone's side comes with a later Android version.
-- Promptly for Windows: "Keep my tabs in step on my computers" in Settings, Browser. Pinned tabs, named groups and browser settings are then the same on each computer where you turn it on, and you can see and open what else is open on the others. Off until you turn it on, and locked with your vault before it leaves the computer.
+- Promptly for Windows: "Keep my tabs in step on my computers" in Settings, Browser. Pinned tabs, named groups and browser settings are then the same on each computer where you turn it on, and you can see and open what else is open on the others. Off until you turn it on, and locked with your vault before it leaves the computer. With more than one profile, only the first is kept in step.
 - Promptly for Windows: a list of your devices in Settings, Browser, where you can rename and remove them.
 - A computer that was taken off your devices now says so when you open Passwords there, and can be connected again. It used to load for ever.
 - Desktop app, Browser: a history of the pages you visit, kept on this computer. Open it with Ctrl+H or from the menu: by day, with a search, and you can remove one page, several, or everything from a site.
@@ -40,6 +46,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: import a bookmarks file from any browser, and save your own bookmarks to one.
 - Passwords: when a new device can't be added with only your vault password yet, the devices you already use say so and ask you to type it once.
 - Desktop app, Browser: choose what sites may ask for (Settings, Browser): your location, notifications, camera, microphone and more, each "Can ask" or "Never". Location and notifications are on Never to begin with. Sites you said yes or no to are listed there to change or remove, and you can allow a single one, such as a map.
+- Passwords: Promptly can fill sign-in pages as they open, for every login. Off until you turn it on in Settings, on each device. With several logins for a site it uses the one you used there last. It never signs in for you.
+- Passwords: a second setting, also off, does the same on your home network, on pages without https.
+- Passwords: when Promptly can't fill a sign-in page and you sign in there by typing a login you've saved, it remembers which boxes you used and fills them next time. "Forget what Promptly learnt about this page" is in the toolbar panel, under More, This page.
 
 ### Changed
 - Desktop app, Browser: an address on your home network typed without its beginning, like nas:8080 or nas.local, opens with http, which is what such services use.
@@ -47,6 +56,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Passwords: the "Add this device" screen says how to need only your vault password there, and asks for it by itself as soon as that's possible.
 
 ### Fixed
+- Passwords: sign-in pages whose button is a plain link, a label or a picture, or that have no button at all, weren't recognised. The same went for some routers' own sign-in pages.
+- Promptly Passwords fills sign-in pages on plain http again, such as a router or server at home opened by its address. The panel said "No fields to fill on this page", or nothing at all happened.
 - Desktop app, Browser: a bookmarks folder with thousands of pages opens at once. It used to hold the app up for half a second.
 - Desktop app, Passwords: with two tabs on the same address, the panel could ask the hidden one. It said "No fields to fill", filled the hidden tab, or did nothing. It fills the tab in front now.
 - Passwords: on your home network each port is a service of its own. A login saved for 192.168.1.10 is no longer offered on 192.168.1.10:7878, and one saved with a port is for that port only. To use one login on every port, set it to "Exact host". (On the Android app from its next version.)

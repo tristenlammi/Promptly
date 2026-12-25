@@ -74,6 +74,9 @@ export class VaultClient {
   private quiet = 0;
   private changedQuietly = false;
 
+  /** Goes up whenever an item here changes, so an index of them knows when it's out of date. */
+  itemChanges = 0;
+
   private changed(): void {
     if (this.quiet > 0) this.changedQuietly = true;
     else this.onChange?.();
@@ -969,6 +972,7 @@ export class VaultClient {
     if (!merged) await this.mergeTrustBook();
     s.items.clear();
     s.search.clear();
+    this.itemChanges++;
     for (const item of fresh) this.index(item);
   }
 
@@ -981,12 +985,14 @@ export class VaultClient {
 
   private index(item: Item): void {
     const s = this.need();
+    this.itemChanges++;
     s.items.set(item.id, item);
     s.search.set(item.id, searchText(item.body));
   }
 
   private unindex(id: string): void {
     const s = this.need();
+    this.itemChanges++;
     s.items.delete(id);
     s.search.delete(id);
   }
@@ -1493,6 +1499,7 @@ export class VaultClient {
     await this.store.putItems([{ ...cached, deleted, dirty: true, baseBlob: cached.dirty ? cached.baseBlob : cached.blob }]);
     const item = this.get(id);
     if (item) item.deleted = deleted;
+    this.itemChanges++;
     this.changed();
   }
 
@@ -1688,6 +1695,14 @@ export class VaultClient {
 
   /** Fill-only members can't see secrets on screen. It's a convenience: their device still
    *  gets the password in order to fill it, and the Shared screen says so. */
+  /** Theirs, and never shared with anyone, as their own devices know it. */
+  async onlyMine(vaultId: string): Promise<boolean> {
+    const v = (await this.store.getVaults()).find((x) => x.id === vaultId);
+    if (!v) return false;
+    const { made, shared } = this.ownership;
+    return this.isOwnVault(v) || (this.selfGranted(v) && made.includes(v.id) && !shared.includes(v.id));
+  }
+
   canReveal(vaultId: string): boolean {
     return this.roles.get(vaultId) !== "fill";
   }

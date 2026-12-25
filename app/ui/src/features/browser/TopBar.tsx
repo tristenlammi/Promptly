@@ -1,10 +1,10 @@
-import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { PpWebState, PpWebTab } from "@/lib/shell";
 import { useAsks } from "./chat/asks";
-import { sendEntry, SendButton, useSync } from "./devices";
+import { inStepHere, sendEntry, SendButton, useSync } from "./devices";
 import { toggleChat } from "./keys";
 import { openAppSettings } from "@/features/promptly/store";
 import { useUpdateStore } from "@/features/updates/store";
@@ -13,7 +13,8 @@ import { toggleHistory } from "./history/open";
 import { savable, savePage } from "./keep";
 import { openImport } from "./importing";
 import { pickedEntries } from "./Picked";
-import { flat, hostOf, star, useWebStore, web } from "./store";
+import { ShieldButton } from "./Shield";
+import { flat, hostOf, openPrivate, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
 /** Moves the window by an empty part of the top row or of the tabs; twice makes it as large as the screen. */
@@ -141,14 +142,15 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           <Omnibox tab={id ?? null} start={typed} again={asked} anchor={whole} onLeave={(back) => (setTyped(null), back && void web("focus"))} />
         </div>
       )}
-      {host ? (
+      {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
+      {host && !state.private ? (
         <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
           <KeyRound className="i" />
           {state.unlocked && state.badge ? <span className={cn("n", state.badge === "!" && "new")}>{state.badge === "PK" ? <Fingerprint className="i" /> : state.badge}</span> : null}
         </Icon>
       ) : null}
-      {vault ? null : <SendButton tab={tab} />}
-      {small ? null : <StarButton tab={vault ? null : tab} ready={state.extension} />}
+      {vault || state.private ? null : <SendButton tab={tab} />}
+      {small || state.private ? null : <StarButton tab={vault ? null : tab} ready={state.extension} />}
     </div>
   );
 }
@@ -237,14 +239,15 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
       items={[
         ...(update ? [{ label: `Update to ${update}`, icon: <ArrowUpCircle />, onSelect: () => openAppSettings("about") }, {}] : []),
         { label: "New tab", icon: <Plus />, chord: "mod+t", onSelect: () => void web("new") },
+        { label: "New private window", icon: <EyeOff />, chord: "mod+shift+n", onSelect: openPrivate },
         { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
         { label: "History", icon: <History />, chord: "mod+h", onSelect: toggleHistory },
-        ...(sync?.tabs ? [{ label: "Open on your other computers", icon: <Laptop />, onSelect: () => useSync.setState({ elsewhere: true }) }] : []),
+        ...(sync?.tabs && inStepHere(state) ? [{ label: "Open on your other computers", icon: <Laptop />, onSelect: () => useSync.setState({ elsewhere: true }) }] : []),
         {},
         { label: "Passwords and bookmarks", icon: <KeyRound />, disabled: !state.extension, onSelect: () => void web("panel", { text: "vault" }) },
         { label: "Lock the vault", icon: <Lock />, disabled: !state.extension || !lock, items: state.extension && lock ? lockEntries(lock) : undefined },
         { label: "Save this page to Files", icon: <FileDown />, disabled: !savable(tab), onSelect: () => void savePage() },
-        sendEntry(sync, { tabs: tab ? [tab] : [] }, "Send this page to"),
+        ...sendEntry(sync, { tabs: tab ? [tab] : [] }, "Send this page to"),
         { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },
