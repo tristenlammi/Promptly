@@ -1,5 +1,7 @@
 // Messages between the extension's parts. Secrets only ever travel from the background
 // to a content script at fill time, and to trusted extension pages when asked.
+import type { OpenCare } from "../../../frontend/src/passwords/core/autofill/flow";
+
 declare global {
   const __APP_BUILD__: boolean;
 }
@@ -19,7 +21,8 @@ if (APP_BUILD && typeof location !== "undefined" && location.protocol === "chrom
 
 /** `menuKinds`: the kind of the form the open menu's box is in, so the menu offers what fits that box and not everything on the page. */
 /** `best`: the kind of the form a fill would go in. `passwordShown`: asked for a fill and there's no box for it, yet the page shows a password box. */
-export type PageReport = { url: string; origin: string; kinds: string[]; best?: string; passwordShown?: boolean; menuKinds?: string[]; roles: string[]; fieldCount: number; covered?: boolean; top: boolean };
+/** `analyses`: test builds only, how often this frame has been read. */
+export type PageReport = { analyses?: number; url: string; origin: string; kinds: string[]; best?: string; passwordShown?: boolean; menuKinds?: string[]; roles: string[]; fieldCount: number; covered?: boolean; top: boolean };
 
 /** `other`: a login for another service on the same domain, listed apart (match.ts, Auto). */
 export type Candidate = { id: string; title: string; username: string; hasTotp: boolean; kind: string; downgrade: boolean; reprompt: boolean; other?: boolean };
@@ -109,8 +112,6 @@ export type PageRequest =
 export type FillOutcome =
   | { ok: true; filled: string[]; left?: string[] }
   | { ok: false; reason: "locked" | "no-fields" | "covered" | "no-frame" | "no-answer" | "reprompt" }
-  /** Only as a page opens: someone is typing, or something's in the boxes already. */
-  | { ok: false; reason: "busy" }
   | { ok: false; reason: "confirm-origin"; origin: string; fills?: string[] }
   | { ok: false; reason: "confirm-downgrade"; origin: string; fills?: string[] }
   | { ok: false; reason: "confirm-lookalike"; origin: string; lookalike: string; fills?: string[] }
@@ -159,9 +160,8 @@ export type SaveRequest = { token: string } & ({ t: "saveAnswer"; answer: "save"
 /** From the background to a frame's content script. */
 export type ToContent =
   | { t: "report"; fresh?: boolean; details?: boolean }
-  /** `unasked`: as the page opens, with nobody asking. "lone" is a password step we know nothing
-   *  about the step before of. */
-  | { t: "doFill"; values: Record<string, string>; origin: string; details?: boolean; unasked?: "yes" | "lone" }
+  /** `unasked`: as the page opens, with nobody asking, and how sure the page has to make us (flow.ts). */
+  | { t: "doFill"; values: Record<string, string>; origin: string; details?: boolean; unasked?: OpenCare }
   /** Is this page on screen? If not, it reports again once it is. */
   | { t: "whenSeen" }
   /** The vault opened, or a learnt rule changed: ask again what's known about this page. */

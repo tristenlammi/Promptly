@@ -123,6 +123,18 @@ export function isHomeHost(host: string): boolean {
   return h.startsWith("[") || /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || !h.includes(".") || HOME_NAMES.test(h);
 }
 
+/** A home host whose address nobody outside can have. An IP address counts only if it's
+ *  private, link-local or this computer itself. Asked before anything goes in over plain http
+ *  with nobody there (D154). */
+export function isPrivateHost(host: string): boolean {
+  const h = host.toLowerCase();
+  if (h.startsWith("[")) return h === "[::1]" || /^\[f(?:[cd][0-9a-f]{2}|e[89ab][0-9a-f]):/.test(h);
+  const ip = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
+  if (!ip) return isHomeHost(h);
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+}
+
 /** Whether a login was saved for https. An address typed with no scheme counts as https, but
  *  not a home one: those are mostly plain http, and nobody said otherwise. */
 export function savedForHttps(url: string): boolean {
@@ -141,6 +153,13 @@ function domainWide(saved: string, page: string, base: string): boolean {
   const label = saved.slice(0, dot);
   const rest = saved.slice(dot + 1);
   return SIGN_IN.has(label) && (rest === page || page.endsWith(`.${rest}`)) && (rest === base || rest.endsWith(`.${base}`));
+}
+
+/** A site's host and port as one key. Two addresses that match by host and port ("host",
+ *  "exact") always share it, so a page whose key no login has needs no look at the vault. */
+export function siteKey(url: string): string | null {
+  const u = parseSaved(url);
+  return u && `${hostKey(u.hostname.toLowerCase())}:${u.port}`;
 }
 
 /** What the rest of the vault says about this page, for Auto. `exactHere`: some login is

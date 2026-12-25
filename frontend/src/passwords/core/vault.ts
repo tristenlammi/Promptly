@@ -73,6 +73,9 @@ export class VaultClient {
   private quiet = 0;
   private changedQuietly = false;
 
+  /** Goes up whenever an item here changes, so an index of them knows when it's out of date. */
+  itemChanges = 0;
+
   private changed(): void {
     if (this.quiet > 0) this.changedQuietly = true;
     else this.onChange?.();
@@ -968,6 +971,7 @@ export class VaultClient {
     if (!merged) await this.mergeTrustBook();
     s.items.clear();
     s.search.clear();
+    this.itemChanges++;
     for (const item of fresh) this.index(item);
   }
 
@@ -980,12 +984,14 @@ export class VaultClient {
 
   private index(item: Item): void {
     const s = this.need();
+    this.itemChanges++;
     s.items.set(item.id, item);
     s.search.set(item.id, searchText(item.body));
   }
 
   private unindex(id: string): void {
     const s = this.need();
+    this.itemChanges++;
     s.items.delete(id);
     s.search.delete(id);
   }
@@ -1477,6 +1483,7 @@ export class VaultClient {
     await this.store.putItems([{ ...cached, deleted, dirty: true, baseBlob: cached.dirty ? cached.baseBlob : cached.blob }]);
     const item = this.get(id);
     if (item) item.deleted = deleted;
+    this.itemChanges++;
     this.changed();
   }
 

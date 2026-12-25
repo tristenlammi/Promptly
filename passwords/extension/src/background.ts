@@ -9,11 +9,12 @@ import { parseOtpauth } from "../../../frontend/src/passwords/core/totp";
 import { ApiError, OfflineError, VaultApi } from "../../../frontend/src/passwords/core/api";
 import { fromB64u, b64u, randomBytes } from "../../../frontend/src/passwords/core/bytes";
 import { decideOffer, type SaveOffer } from "../../../frontend/src/passwords/core/autofill/capture";
-import { afterFill, codeStep, flowFor, mayFillOnLoad, type TabFlow } from "../../../frontend/src/passwords/core/autofill/flow";
+import { afterFill, codeStep, flowFor, loginToFillOnOpen, type OpenRules, openSteps, type TabFlow } from "../../../frontend/src/passwords/core/autofill/flow";
+import { cleanBoxes, lessonFor, type Miss, withLesson, withMiss } from "../../../frontend/src/passwords/core/autofill/learn";
 import { openSignedPack, ruleForHost } from "../../../frontend/src/passwords/core/autofill/rules";
 import { generateForSite, generatePassphrase, generatePin, generateUsername, plusAddress } from "../../../frontend/src/passwords/core/generator";
 import { aliasApi, aliasWord } from "../../../frontend/src/passwords/core/aliases";
-import { baseDomain, hostOf, isPrimary, lookalikeOf, matchItems, matchUrl, savedForHttps, siteName } from "../../../frontend/src/passwords/core/match";
+import { baseDomain, type Candidate as Match, hostOf, isExactKind, isPrimary, isPrivateHost, lookalikeOf, matchItems, matchUrl, savedForHttps, siteKey, siteName } from "../../../frontend/src/passwords/core/match";
 import { type Item, type ItemBody, newBody, type SiteRule } from "../../../frontend/src/passwords/core/model";
 import { IdbStore } from "../../../frontend/src/passwords/core/store";
 import { totpCode } from "../../../frontend/src/passwords/core/totp";
@@ -28,7 +29,7 @@ import { type Base, bookmarkHash, bookmarksHtml, reconcile, syncableUrl, validIt
 import { LiveChannel } from "../../../frontend/src/passwords/core/live";
 import { handlePasskey, offerRows, useOffer } from "./passkeys";
 import { packPublicKey } from "./rules-key";
-import { APP_BUILD, type Candidate, type ContentRequest, ext, type FillOutcome, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
+import { APP_BUILD, type Candidate, type ContentRequest, ext, type FillOutcome, type Lesson, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
 
 declare const __ENGINE__: string;
 
@@ -156,8 +157,13 @@ function startKeepAlive(fresh = false) {
   void keepAlarm(KEEPALIVE, 0.5);
   void keepAlarm(SYNC_ALARM, 1);
   live.start(fresh);
+  if (!fresh) return;
   // A menu on a page that says it's locked looks again.
-  if (fresh) ext.runtime.sendMessage({ t: "unlocked" }).catch(() => undefined);
+  ext.runtime.sendMessage({ t: "unlocked" }).catch(() => undefined);
+  // So does an open page we have a login for: it was told nothing while the vault was locked.
+  void ext.tabs.query({}).then((tabs) => {
+    for (const t of tabs) if (t.id !== undefined && t.url && savedHere(t.url)) void send(t.id, 0, { t: "again" });
+  }, () => undefined);
 }
 
 /** Creating an alarm that's already there replaces it and starts its wait again. boot() runs on
@@ -188,11 +194,12 @@ async function livePull(): Promise<void> {
   await runBookmarks();
 }
 
-type ExtSettings = { onClickOnly: boolean; neverHosts: string[]; mailCodes: boolean };
+/** `fillOnOpen`: every login's sign-in page, as it opens. `fillOnOpenHome`: plain http too, on the home network (D153, D154). */
+type ExtSettings = { onClickOnly: boolean; neverHosts: string[]; mailCodes: boolean; fillOnOpen: boolean; fillOnOpenHome: boolean };
 
 /** What only this extension has. */
 async function extSettings(): Promise<ExtSettings> {
-  return { onClickOnly: false, neverHosts: [], mailCodes: false, ...((await store.getMeta<Partial<ExtSettings>>("ext_settings")) ?? {}) };
+  return { onClickOnly: false, neverHosts: [], mailCodes: false, fillOnOpen: false, fillOnOpenHome: false, ...((await store.getMeta<Partial<ExtSettings>>("ext_settings")) ?? {}) };
 }
 
 /** The vault page's Settings screen writes these to the copy we share (kit.tsx). */
@@ -527,6 +534,48 @@ function loginItems(): Item[] {
   return client?.unlocked ? client.allItems() : [];
 }
 
+// ---- Which pages the vault has a login for -----------------------------------------------
+// Every page asks, and nearly none has one. An index answers those without a look through the
+// vault. It's made again when an item changes, and it goes with the keys at a lock.
+
+type SiteIndex = { of: VaultClient; at: number; keys: Set<string>; rules: Item[]; matches: Map<string, Match[]> };
+let siteIndex: SiteIndex | null = null;
+
+function sites(): SiteIndex | null {
+  if (!client?.unlocked) return (siteIndex = null);
+  if (siteIndex && siteIndex.of === client && siteIndex.at === client.itemChanges) return siteIndex;
+  const at = client.itemChanges;
+  const keys = new Set<string>();
+  const rules: Item[] = [];
+  for (const item of client.allItems({ includeSystem: true })) {
+    if (item.body.kind === "site_rule" && item.body.rule) rules.push(item);
+    if (item.body.kind !== "login" || item.body.archived) continue;
+    for (const u of item.body.urls ?? []) {
+      const key = siteKey(u.url);
+      if (key) keys.add(key);
+    }
+  }
+  return (siteIndex = { of: client, at, keys, rules, matches: new Map() });
+}
+
+/** Whether some login is saved for this page's own host and port. */
+function savedHere(url: string): boolean {
+  const key = siteKey(url);
+  return !!key && !!sites()?.keys.has(key);
+}
+
+/** The logins for a page that has one of its own, worked out once until the vault changes. */
+function matchesHere(url: string): Match[] {
+  const index = sites();
+  if (!index || !savedHere(url)) return [];
+  const known = index.matches.get(url);
+  if (known) return known;
+  const found = matchItems(loginItems(), url).filter((m) => isPrimary(m.kind));
+  if (index.matches.size >= 30) index.matches.clear();
+  index.matches.set(url, found);
+  return found;
+}
+
 function canReveal(item: Item): boolean {
   return client?.canReveal(item.vaultId) ?? false;
 }
@@ -585,6 +634,7 @@ async function frames(tabId: number): Promise<FrameRow[]> {
 /** To one frame. With a documentId (Chromium), to the document that was checked and no
  *  other: navigate the frame and this fails instead of reaching whatever's there now. */
 async function send<T>(tabId: number, frameId: number, msg: ToContent, documentId?: string): Promise<T | undefined> {
+  if (__TEST_BUILD__) countMessage(tabId, `to:${msg.t}`);
   const pinned = documentId && __ENGINE__ !== "firefox" && !(__TEST_BUILD__ && testFlags.noDocumentId);
   try {
     return (await ext.tabs.sendMessage(tabId, msg, pinned ? ({ documentId } as chrome.tabs.MessageSendOptions) : { frameId })) as T;
@@ -716,10 +766,8 @@ type FillOptions = {
   reprompted?: boolean;
   /** An identity, for any form with boxes for it, also one it is not offered on. */
   details?: boolean;
-  /** The menu's frame, or the top page on load: those fill there and nowhere else. */
+  /** The menu's frame: it fills there and nowhere else. */
   onlyFrame?: number;
-  /** A page caused this, not a person, so it doesn't count as using the vault. */
-  notUse?: boolean;
 };
 
 type FrameFill = { frameId: number; url: string; origin: string; documentId?: string; roles: string[] };
@@ -774,7 +822,9 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
   const topUrl = list.find((f) => f.frameId === 0)?.url ?? "";
   if (!reports.length) {
     if (asked.every(({ report }) => !report)) return { ok: false, reason: "no-answer" };
-    return { ok: false, reason: asked.some(({ report }) => report?.covered) ? "covered" : "no-fields" };
+    if (asked.some(({ report }) => report?.covered)) return { ok: false, reason: "covered" };
+    if (asked.some(({ f, report }) => f.frameId === 0 && report?.passwordShown)) void noteMiss(itemId, topUrl);
+    return { ok: false, reason: "no-fields" };
   }
 
   const values = await valuesFor(item.body);
@@ -844,15 +894,17 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
   }
   if (answers.every((a) => !a)) return { ok: false, reason: "no-frame" };
   const filled = [...new Set(answers.flatMap((a) => a?.filled ?? []))];
-  if (!filled.length) return { ok: false, reason: "no-fields" };
+  if (!filled.length) {
+    if (!siteless && targets[0].frameId === 0) void noteMiss(itemId, topUrl);
+    return { ok: false, reason: "no-fields" };
+  }
   const left = namesOf(values, answers.flatMap((a) => a?.left ?? []));
 
-  recents[itemId] = Date.now();
-  await store.setMeta("recents", recents);
+  await markUsed(itemId);
   const flows = await getFlows();
-  flows[String(tabId)] = afterFill(flows[String(tabId)], itemId, host, filled, sameSite);
+  flows[String(tabId)] = { ...afterFill(flows[String(tabId)], itemId, host, filled, sameSite), unsent: undefined };
   await session.set({ flows });
-  if (!opts.notUse) await touchLockTimer();
+  await touchLockTimer();
   return { ok: true, filled, left };
 }
 
@@ -961,6 +1013,11 @@ ext.tabs.onRemoved.addListener(async (tabId) => {
     delete typed[String(tabId)];
     await session.set({ typedUsers: typed });
   }
+  const opened = await openDone();
+  if (opened[String(tabId)]) {
+    delete opened[String(tabId)];
+    await session.set({ onLoadDone: opened });
+  }
   // A password offered for saving doesn't outlast the page it was for.
   const waiting = ((await session.get("pendingSave")).pendingSave as PendingSave[]) ?? [];
   if (waiting.some((x) => x.tabId === tabId)) await session.set({ pendingSave: waiting.filter((x) => x.tabId !== tabId) });
@@ -975,7 +1032,8 @@ ext.webNavigation.onHistoryStateUpdated.addListener(({ tabId, frameId }) => {
 // ---- Saving what someone typed --------------------------------------------------------
 
 type PendingSave = { tabId: number; frameId: number; offer: SaveOffer; submittedKind: string; at: number };
-type TypedUser = { username: string; host: string; at: number };
+/** `box`, on `site`: where it was typed, on a page we couldn't read (D155). */
+type TypedUser = { username: string; host: string; at: number; box?: string; site?: string };
 
 /** The newest live offer for a tab. Offers are kept per frame, so one frame can't replace
  *  or clear another's. */
@@ -1021,10 +1079,11 @@ async function typedUsers(): Promise<Record<string, TypedUser>> {
 }
 
 /** The username step of a sign-in spread over two pages. Kept per tab, session only. */
-async function rememberTyped(tabId: number, username: string, url: string | undefined) {
+async function rememberTyped(tabId: number, username: string, url: string | undefined, box?: string) {
   if (!client?.unlocked) return;
   const typed = await typedUsers();
-  typed[String(tabId)] = { username, host: hostOf(url ?? "") ?? "", at: Date.now() };
+  const known = box && url && savedHere(url) ? cleanBoxes({ username: box }).username : undefined;
+  typed[String(tabId)] = { username, host: hostOf(url ?? "") ?? "", at: Date.now(), ...(known ? { box: known, site: new URL(url!).host } : {}) };
   await session.set({ typedUsers: typed });
 }
 
@@ -1040,19 +1099,25 @@ function isOwnVaultPage(url: string | undefined): boolean {
   }
 }
 
-async function onCaptured(tabId: number, sender: chrome.runtime.MessageSender, c: Extract<ContentRequest, { t: "captured" }>["capture"]) {
+/** The username step before this page, if it's recent and was on this site. */
+async function typedBefore(tabId: number, url: string): Promise<TypedUser | undefined> {
+  const typed = (await typedUsers())[String(tabId)];
+  const host = hostOf(url) ?? "";
+  return typed && Date.now() - typed.at < TYPED_USER_MS && (typed.host === host || sameSite(typed.host, host)) ? typed : undefined;
+}
+
+async function onCaptured(tabId: number, sender: chrome.runtime.MessageSender, c: Extract<ContentRequest, { t: "captured" }>["capture"], lesson?: Lesson) {
   if (!client?.unlocked || !(await mayOffer(sender))) return;
   if (isOwnVaultPage(sender.url ?? c.url)) return;
+  if ((sender.frameId ?? 0) === 0 && sender.url && !c.newPassword) await learnFrom(tabId, sender.url, c, lesson);
+  if (lesson) return;
+  await noteSignIn(tabId, sender.url ?? c.url, c);
   const s = await extSettings();
   // Where it came from is the browser's word, not the message's.
   const url = sender.url ?? c.url;
   c.url = url;
   c.host = hostOf(url) ?? c.host;
-  if (!c.username) {
-    const typed = (await typedUsers())[String(tabId)];
-    const host = hostOf(url) ?? "";
-    if (typed && Date.now() - typed.at < TYPED_USER_MS && (typed.host === host || sameSite(typed.host, host))) c.username = typed.username;
-  }
+  if (!c.username) c.username = (await typedBefore(tabId, url))?.username;
   const known = matchItems(loginItems(), url).map(({ item, kind }) => ({
     kind,
     id: item.id,
@@ -1069,6 +1134,140 @@ async function onCaptured(tabId: number, sender: chrome.runtime.MessageSender, c
   // If the page has moved on already, its "hello" came too soon to know about this.
   const tab = await ext.tabs.get(tabId).catch(() => null);
   if (tab?.url && tab.url !== url) await send(tabId, 0, { t: "showSave", kind: c.kind });
+}
+
+/** Someone signed in, so this is the login last used here, and what went in as the page opened
+ *  has been sent: from now on it's a sign-in like any other. */
+async function noteSignIn(tabId: number, url: string, c: { username?: string; password?: string }) {
+  if (!c.password) return;
+  const flows = await getFlows();
+  const flow = flows[String(tabId)];
+  if (flow?.unsent && client?.get(flow.itemId)?.body.password === c.password) {
+    delete flow.unsent;
+    await session.set({ flows });
+  }
+  const username = c.username ?? (await typedBefore(tabId, url))?.username;
+  const used = matchesHere(url).filter((m) => isExactKind(m.kind) && m.item.body.password === c.password && (username === undefined || (m.item.body.username ?? "") === username));
+  if (used.length === 1) await markUsed(used[0].item.id);
+}
+
+async function markUsed(itemId: string) {
+  recents[itemId] = Date.now();
+  await store.setMeta("recents", recents);
+}
+
+// ---- Learning a page from someone signing in on it (D155 to D157) --------------------------
+
+/** The logins a page may be learnt with: this very host and port, in the person's own vault, so
+ *  someone who may only fill a shared login can't use this to try out its password. */
+function learnable(url: string): { username?: string; password?: string }[] {
+  const c = client;
+  if (!c?.unlocked) return [];
+  return matchesHere(url)
+    .filter((m) => isExactKind(m.kind) && c.isOwn(m.item.vaultId) && !m.item.body.reprompt && !m.item.body.tags?.includes(UNCONFIRMED_TAG))
+    .map((m) => ({ username: m.item.body.username, password: m.item.body.password }));
+}
+
+/** Rules from your own vault only: anyone who can write to a shared vault could plant one, to stop
+ *  a site filling or to aim a fill at another box. */
+function ownRules(): SiteRule[] {
+  const c = client;
+  return c?.unlocked ? sites()!.rules.filter((i) => c.isOwn(i.vaultId)).map((i) => i.body.rule!) : [];
+}
+
+const learntItems = (host: string): Item[] => (client?.unlocked ? sites()!.rules.filter((i) => i.body.rule!.learnt && i.body.rule!.host === host && client!.isOwn(i.vaultId)) : []);
+
+/** A page someone showed us by hand, or that a pack says to leave alone, isn't one to learn. */
+async function mayLearn(url: string): Promise<boolean> {
+  if (!learnable(url).length) return false;
+  const u = new URL(url);
+  const rule = await findRule(u.hostname, u.port);
+  return !rule || !!rule.learnt;
+}
+
+let learning: Promise<unknown> = Promise.resolve();
+
+/** One at a time: an Enter and a click are two submits. */
+function learnFrom(tabId: number, url: string, c: { username?: string; password?: string }, lesson?: Lesson): Promise<void> {
+  const run = learning.then(() => learnNow(tabId, url, { username: c.username, password: c.password }, lesson)).catch(() => undefined);
+  learning = run;
+  return run;
+}
+
+async function learnNow(tabId: number, url: string, typed: { username?: string; password?: string }, lesson?: Lesson) {
+  if (!savedHere(url)) return;
+  const host = new URL(url).host;
+  const step = await typedBefore(tabId, url);
+  const before = step?.box && step.site === host ? step : undefined;
+  if ((!lesson && !before) || !(await mayLearn(url)) || !client?.unlocked) return;
+  const boxes = lessonFor(learnable(url), { ...typed, boxes: cleanBoxes(lesson?.boxes), guess: !!lesson?.guess }, before);
+  if (!boxes) return;
+  const [had, ...spare] = learntItems(host);
+  const rule = withLesson(had?.body.rule, host, boxes);
+  if (!rule) return;
+  if (had) await client.update(had.id, { ...had.body, rule });
+  else await client.saveNew(await client.personalVaultId(), newBody("site_rule", `Rule for ${host}`, { rule }));
+  // Two devices can each have learnt it.
+  for (const i of spare) await client.trashItem(i.id);
+  await clearMiss(host);
+  void safeSync();
+  void tellLearnt(tabId, host);
+}
+
+/** Once, on whatever page the sign-in ends up on: the one it was typed in is often gone by now. */
+async function tellLearnt(tabId: number, host: string) {
+  const text = "Promptly will fill this page next time.";
+  if (__TEST_BUILD__) testLog.notices.push(text);
+  for (let i = 0; i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const url = (await ext.tabs.get(tabId).catch(() => null))?.url ?? "";
+    // Another site has nothing to do with it.
+    if (!url || !sameHostOrSite(hostOf(url) ?? "", host.replace(/:\d+$/, ""))) return;
+    if (await inTime(send<boolean>(tabId, 0, { t: "notice", text }), 1000)) return void send(tabId, 0, { t: "again" });
+  }
+}
+
+const sameHostOrSite = (a: string, b: string) => a === b || sameSite(a, b);
+
+async function forgetLearnt(tabId: number): Promise<{ ok: boolean }> {
+  const url = (await ext.tabs.get(tabId)).url ?? "";
+  if (!client?.unlocked || !siteKey(url)) return { ok: false };
+  const items = learntItems(new URL(url).host);
+  for (const i of items) await client.trashItem(i.id);
+  if (items.length) await safeSync();
+  await send(tabId, 0, { t: "again" });
+  return { ok: items.length > 0 };
+}
+
+// Pages neither filling nor learning worked on, for a bug report somebody chooses to write (D159).
+// On this device only, under its own key.
+
+const FILL_MISSES = "fill_misses";
+const misses = async () => (await client?.getDeviceSealed<Miss[]>(FILL_MISSES).catch(() => null)) ?? [];
+
+async function noteMiss(itemId: string, url: string) {
+  if (!matchesHere(url).some((m) => m.item.id === itemId && isExactKind(m.kind))) return;
+  await client?.putDeviceSealed(FILL_MISSES, withMiss(await misses(), new URL(url).host)).catch(() => undefined);
+}
+
+async function clearMiss(host: string) {
+  const list = await misses();
+  if (list.some((m) => m.host === host)) await client?.putDeviceSealed(FILL_MISSES, list.filter((m) => m.host !== host)).catch(() => undefined);
+}
+
+/** The form's description, with how often filling has failed on this one site. The other sites
+ *  are only counted: this text is written to be sent to somebody. */
+async function describeForReport(tabId: number): Promise<string | undefined> {
+  const text = await send<string>(tabId, 0, { t: "describeForm" });
+  if (!text || !client?.unlocked) return text;
+  try {
+    const host = new URL((await ext.tabs.get(tabId)).url ?? "").host;
+    const list = await misses();
+    const here = list.find((m) => m.host === host);
+    return JSON.stringify({ ...(JSON.parse(text) as object), not_filled: { here: here ? { count: here.count, last: here.last } : null, other_sites: list.length - (here ? 1 : 0) } }, null, 1);
+  } catch {
+    return text;
+  }
 }
 
 async function answerSave(tabId: number, answer: "save" | "update" | "never" | "dismiss") {
@@ -1096,6 +1295,9 @@ async function answerSave(tabId: number, answer: "save" | "update" | "never" | "
   const typed = await typedUsers();
   delete typed[String(tabId)];
   await session.set({ typedUsers: typed });
+  // They've just signed in with it.
+  const saved = it ?? matchesHere(p.offer.url).find((m) => isExactKind(m.kind) && m.item.body.password === p.offer.password && (m.item.body.username ?? "") === (p.offer.username ?? ""))?.item;
+  if (saved) await markUsed(saved.id);
   await safeSync();
   const tab = await ext.tabs.get(tabId).catch(() => null);
   updateBadge(tabId, tab?.url);
@@ -1319,7 +1521,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
     case "extSettings": {
       const s = await extSettings();
       const pin = await unlockPin.status();
-      return { onClickOnly: await fillsOnClickOnly(), mailCodes: s.mailCodes, pin: pin.has, pinShort: pin.short, clipCheck: await canCheckClipboard() };
+      return { onClickOnly: await fillsOnClickOnly(), mailCodes: s.mailCodes, fillOnOpen: s.fillOnOpen, fillOnOpenHome: s.fillOnOpenHome, pin: pin.has, pinShort: pin.short, clipCheck: await canCheckClipboard() };
     }
     case "appDetails": {
       // The app's browser, for a form its agent is filling in: it gets titles, and never what is
@@ -1398,6 +1600,9 @@ async function handlePage(m: PageRequest): Promise<unknown> {
     case "setMailCodes":
       await store.setMeta("ext_settings", { ...(await store.getMeta<object>("ext_settings")), mailCodes: m.on });
       return { ok: true };
+    case "setFillOnOpen":
+      await store.setMeta("ext_settings", { ...(await store.getMeta<object>("ext_settings")), fillOnOpen: m.on === true, fillOnOpenHome: m.home === true });
+      return { ok: true };
     case "setPin": {
       if (m.pin === null) {
         await unlockPin.clear();
@@ -1467,13 +1672,19 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       await safeSync();
       return { ok: true };
     }
+    case "learntHere": {
+      const url = (await ext.tabs.get(m.tabId)).url ?? "";
+      return { learnt: !!siteKey(url) && learntItems(new URL(url).host).length > 0 };
+    }
+    case "forgetLearnt":
+      return forgetLearnt(m.tabId);
     case "teach":
       await ensureContent(m.tabId);
       await send(m.tabId, 0, { t: "teachStart" });
       return { ok: true };
     case "reportForm":
       await ensureContent(m.tabId);
-      return send<string>(m.tabId, 0, { t: "describeForm" });
+      return describeForReport(m.tabId);
     case "connected":
       await store.setMeta("server_url", m.serverUrl);
       await store.setMeta("device_token", m.token);
@@ -1576,8 +1787,11 @@ async function handleContent(m: ContentRequest, sender: chrome.runtime.MessageSe
     case "pageReport":
       frameReports.set(`${tabId}:${sender.frameId ?? 0}`, m.report);
       if (__TEST_BUILD__) testLog.reportCount[tabId] = (testLog.reportCount[tabId] ?? 0) + 1;
-      if (senderOrigin(sender) !== "null") await maybeAutofillOnLoad(tabId, sender.frameId ?? 0, m.report.kinds ?? [], sender.url);
-      if ((await getFlows())[String(tabId)]) scheduleCodeStep(tabId);
+      if (senderOrigin(sender) !== "null") await maybeFillOnOpen(tabId, sender, m.report);
+      {
+        const flow = (await getFlows())[String(tabId)];
+        if (flow && !flow.unsent) scheduleCodeStep(tabId);
+      }
       return null;
     case "menuUp": {
       // A box in a frame too small for a menu (D137): the frame around it draws one.
@@ -1618,16 +1832,18 @@ async function handleContent(m: ContentRequest, sender: chrome.runtime.MessageSe
       const host = hostOf(m.url) ?? "";
       const rule = await findRule(host, new URL(m.url).port);
       const pending = await pendingSave(tabId);
+      const top = (sender.frameId ?? 0) === 0;
       // No menu on the vault's own pages: nothing of ours belongs in its master password,
       // Secret Key or PIN boxes, and a menu there sits over the page's own buttons.
       const ownVault = isOwnVaultPage(sender.url ?? m.url);
-      return { rule, pendingSave: !!pending && (sender.frameId ?? 0) === 0, submittedKind: pending?.submittedKind, unlocked: !!client?.unlocked, inlineMenu: !ownVault && !(await fillsOnClickOnly()) };
+      const here = top && !ownVault && !!sender.url && savedHere(sender.url);
+      return { ...(here ? { learn: await mayLearn(sender.url!), fills: await fillsHere(tabId, sender.url!) } : {}), rule, pendingSave: !!pending && top, submittedKind: pending?.submittedKind, unlocked: !!client?.unlocked, inlineMenu: !ownVault && !(await fillsOnClickOnly()) };
     }
     case "captured":
-      await onCaptured(tabId, sender, m.capture);
+      await onCaptured(tabId, sender, m.capture, m.lesson);
       return null;
     case "capturedUser":
-      if ((await mayOffer(sender)) && !isOwnVaultPage(sender.url)) await rememberTyped(tabId, m.username, sender.url);
+      if ((await mayOffer(sender)) && !isOwnVaultPage(sender.url)) await rememberTyped(tabId, m.username, sender.url, (sender.frameId ?? 0) === 0 ? m.box : undefined);
       return null;
     case "submitFailed":
       await setPending(tabId, sender.frameId ?? 0, null);
@@ -1636,9 +1852,10 @@ async function handleContent(m: ContentRequest, sender: chrome.runtime.MessageSe
       if (client?.unlocked) {
         // Taught again: the new one takes the old one's place.
         const c = client;
-        const had = c.allItems({ includeSystem: true }).find((i) => i.body.kind === "site_rule" && i.body.rule?.host === m.rule.host && c.isOwn(i.vaultId));
+        const had = sites()!.rules.find((i) => i.body.rule!.host === m.rule.host && c.isOwn(i.vaultId));
         if (had) await c.update(had.id, { ...had.body, rule: m.rule as SiteRule });
         else await c.saveNew(await c.personalVaultId(), newBody("site_rule", `Rule for ${m.rule.host}`, { rule: m.rule as SiteRule }));
+        await clearMiss(m.rule.host);
         await safeSync();
       }
       return null;
@@ -1678,14 +1895,8 @@ async function shippedPack(): Promise<SiteRule[]> {
 
 /** The person's own taught rule wins over anything in the pack. */
 async function findRule(host: string, port: string): Promise<SiteRule | null> {
-  if (client?.unlocked) {
-    // Only from your own vault: anyone who can write to a shared vault could plant one, to stop a
-    // site filling or to aim a fill at another box.
-    const c = client;
-    const rules = c.allItems({ includeSystem: true }).filter((i) => i.body.kind === "site_rule" && i.body.rule && c.isOwn(i.vaultId)).map((i) => i.body.rule!);
-    const taught = ruleForHost(rules, host, port);
-    if (taught) return taught;
-  }
+  const taught = ruleForHost(ownRules(), host, port);
+  if (taught) return taught;
   return ruleForHost(await shippedPack(), host);
 }
 
@@ -1852,22 +2063,98 @@ async function mailRows(kinds: string[], url: string | undefined): Promise<{ mai
   };
 }
 
-/** Off unless an item asks for it, and then only in the clearest case (plan 6.6). */
-async function maybeAutofillOnLoad(tabId: number, frameId: number, kinds: string[], url: string | undefined) {
-  // Every page reports, so the cheap checks go before matching against the whole vault.
-  if (!url || frameId !== 0 || !kinds.includes("signin") || !client?.unlocked) return;
-  // Another service's login on the same domain is no part of "the one clear match".
-  const matches = matchItems(loginItems(), url, recents).filter((m) => isPrimary(m.kind));
-  const local = (u: URL) => u.hostname === "localhost" || u.hostname.endsWith(".localhost");
-  const allowed = mayFillOnLoad({ url, frameId, kinds }, matches.map((m) => ({ kind: m.kind, optedIn: !!m.item.body.autofillOnLoad, reprompt: !!m.item.body.reprompt, downgrade: m.downgrade })), __TEST_BUILD__ ? local : undefined);
-  if (!allowed) return;
-  // Once per address per tab, across worker restarts: a page that blanks itself or keeps
-  // re-rendering doesn't get filled over and over.
-  const done = ((await session.get("onLoadDone")).onLoadDone as Record<string, string>) ?? {};
-  if (done[String(tabId)] === url) return;
-  done[String(tabId)] = url;
-  await session.set({ onLoadDone: done });
-  await fill(tabId, matches[0].item.id, { onlyFrame: 0, notUse: true });
+// ---- Filling as a page opens (plan 6.6, D153 and D154) --------------------------------------
+
+/** After this many tries that put nothing in, a page has had its chance. */
+const OPEN_TRIES = 6;
+/** Addresses remembered per tab. More than a sign-in ever takes. */
+const OPEN_DONE = 40;
+/** Tabs being filled right now, and the report that came in meanwhile. */
+const opening = new Map<number, (() => Promise<void>) | null>();
+const openTries = new Map<string, number>();
+
+const localTest = (u: URL) => __TEST_BUILD__ && !testFlags.noLocalHttp && (u.hostname === "localhost" || u.hostname.endsWith(".localhost"));
+
+/** The login to put in as this page opens, if any. The settings and the vault decide; whether the
+ *  page really is a way in, and shows its boxes, is for the page's side (content.ts). */
+async function openChoice(tabId: number, url: string, kind: string | undefined) {
+  const matches = matchesHere(url);
+  if (!matches.length || isOwnVaultPage(url)) return null;
+  const s = await extSettings();
+  if (!s.fillOnOpen && !matches.some((m) => m.item.body.autofillOnLoad)) return null;
+  const flow = flowFor((await getFlows())[String(tabId)], hostOf(url) ?? "", sameSite);
+  const rules: OpenRules = {
+    everyLogin: s.fillOnOpen,
+    allowPlainHttp: (u) => (s.fillOnOpen && s.fillOnOpenHome && isPrivateHost(u.hostname)) || localTest(u),
+    typedUser: (await typedBefore(tabId, url))?.username,
+    flowItem: flow?.itemId,
+  };
+  const choice = loginToFillOnOpen(
+    { url, frameId: 0, kind },
+    matches.map((m) => ({ id: m.item.id, kind: m.kind, optedIn: !!m.item.body.autofillOnLoad, reprompt: !!m.item.body.reprompt, downgrade: m.downgrade, username: m.item.body.username, usedAt: recents[m.item.id] })),
+    rules,
+  );
+  // "On click" means nothing goes in without one.
+  return choice && !(await fillsOnClickOnly()) ? choice : null;
+}
+
+const openDone = async (): Promise<Record<string, string[]>> => ((await session.get("onLoadDone")).onLoadDone as Record<string, string[]>) ?? {};
+
+/** For a page saying hello: is a fill about to come, so the menu needn't open first? */
+async function fillsHere(tabId: number, url: string): Promise<boolean> {
+  return !((await openDone())[String(tabId)] ?? []).some((d) => d.endsWith(` ${url}`)) && !!(await openChoice(tabId, url, "signin"));
+}
+
+async function maybeFillOnOpen(tabId: number, sender: chrome.runtime.MessageSender, report: PageReport) {
+  const url = sender.url;
+  // Every page reports, and nearly all of them stop on this line.
+  if (!url || sender.frameId !== 0 || !openSteps(report.best).length || !savedHere(url)) return;
+  const job = () => fillOnOpen(tabId, url, senderOrigin(sender), (sender as { documentId?: string }).documentId, report.best!);
+  if (opening.has(tabId)) return void opening.set(tabId, job);
+  let next: (() => Promise<void>) | null = job;
+  try {
+    while (next) {
+      opening.set(tabId, null);
+      await next();
+      next = opening.get(tabId) ?? null;
+    }
+  } finally {
+    opening.delete(tabId);
+  }
+}
+
+async function fillOnOpen(tabId: number, url: string, origin: string, documentId: string | undefined, kind: string) {
+  const choice = await openChoice(tabId, url, kind);
+  if (!choice) return;
+  // Once per step, per address, per tab, across worker restarts: a page that blanks itself or
+  // keeps drawing itself again doesn't get filled over and over.
+  const step = `${kind} ${url}`;
+  const mine = (await openDone())[String(tabId)] ?? [];
+  const tried = `${tabId} ${step}`;
+  if (mine.includes(step) || mine.length >= OPEN_DONE || (openTries.get(tried) ?? 0) >= OPEN_TRIES) return;
+  // Not until someone's looking. The page reports again when they are.
+  if (!(await send<boolean>(tabId, 0, { t: "whenSeen" }, documentId))) return;
+  const body = client?.unlocked ? client.get(choice.id)?.body : undefined;
+  if (!body) return;
+  if (openTries.size > 500) openTries.clear();
+  openTries.set(tried, (openTries.get(tried) ?? 0) + 1);
+  const all: Record<string, string | undefined> = { username: body.username, password: body.password };
+  const values = Object.fromEntries(openSteps(kind).flatMap((r) => (all[r] ? [[r, all[r]!]] : [])));
+  if (__TEST_BUILD__ && testFlags.fillDelayMs) await new Promise((r) => setTimeout(r, testFlags.fillDelayMs));
+  const out = await inTime(send<{ filled: string[]; done: boolean }>(tabId, 0, { t: "doFill", values, origin, unasked: choice.care }, documentId), 5000);
+  if (__TEST_BUILD__) testLog.doFills.push({ tabId, url, keys: Object.keys(values), filled: out?.filled });
+  if (!out) return;
+  if (out.done) {
+    const done = await openDone();
+    done[String(tabId)] = [...(done[String(tabId)] ?? []), step];
+    await session.set({ onLoadDone: done });
+  }
+  if (!out.filled.length) return;
+  // The next step carries on with the same login. Nobody asked for this, so it doesn't put the
+  // lock off, and it isn't a use of the login until it's sent (noteSignIn).
+  const flows = await getFlows();
+  flows[String(tabId)] = { ...afterFill(flows[String(tabId)], choice.id, hostOf(url) ?? "", out.filled, sameSite), unsent: true };
+  await session.set({ flows });
 }
 
 /** The frame holding this token, and only that one: a page can open a second menu of its
@@ -2141,13 +2428,21 @@ async function handleSave(m: SaveRequest, sender: chrome.runtime.MessageSender):
 
 // ---- Test builds only: esbuild drops all of this from a release ------------------------------
 
-const testFlags = { noDocumentId: false, fillDelayMs: 0 };
+const testFlags = { noDocumentId: false, fillDelayMs: 0, noLocalHttp: false };
 
 const testLog = {
   doFills: [] as { tabId: number; url: string; keys: string[]; filled?: string[] }[],
   notices: [] as string[],
   reportCount: {} as Record<number, number>,
+  /** Every message to and from a page, by tab and kind, to see what a page costs. */
+  messages: {} as Record<number, Record<string, number>>,
 };
+
+function countMessage(tabId: number | undefined, t: string) {
+  if (tabId === undefined) return;
+  const mine = (testLog.messages[tabId] ??= {});
+  mine[t] = (mine[t] ?? 0) + 1;
+}
 
 async function handleTest(m: { op: string; [k: string]: unknown }): Promise<unknown> {
   await boot();
@@ -2254,6 +2549,10 @@ async function handleTest(m: { op: string; [k: string]: unknown }): Promise<unkn
     case "addCard":
       await client!.saveNew(await client!.personalVaultId(), newBody("card", m.title as string, { cardNumber: m.cardNumber as string, cardCvv: m.cardCvv as string }));
       return { ok: true };
+    case "rules":
+      return client!.allItems({ includeSystem: true }).filter((i) => i.body.kind === "site_rule").map((i) => i.body.rule);
+    case "misses":
+      return { list: await misses(), stored: JSON.stringify((await store.getMeta(FILL_MISSES)) ?? null) };
     case "saveRule":
       await client!.saveNew(await client!.personalVaultId(), newBody("site_rule", "Taught", { rule: m.rule as SiteRule }));
       return { ok: true };
@@ -2288,6 +2587,7 @@ ext.runtime.onMessage.addListener((msg: { t: string }, sender, reply) => {
     if (!isOurPage(sender, "/save.html")) return false;
     p = handleSave(msg as SaveRequest, sender);
   } else if (t === "pageReport" || t === "hello" || t === "captured" || t === "capturedUser" || t === "submitFailed" || t === "teachResult" || t === "menuUp" || t === "menuUpClose") {
+    if (__TEST_BUILD__) countMessage(sender.tab?.id, t);
     p = handleContent(msg as ContentRequest, sender);
   } else if (__TEST_BUILD__ && t === "test") {
     if (!isTrustedPage(sender)) return false;

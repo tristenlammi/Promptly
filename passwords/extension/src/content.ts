@@ -6,7 +6,7 @@ import { capture, type Captured, looksFailed, requestVerdict } from "../../../fr
 import { analyzePage, detailForm, type DomAdapter, type FillableElement, type FormInfo, inputsOnPage, isVisible, saysSignIn } from "../../../frontend/src/passwords/core/autofill/classify";
 import { fillField, fillFields, type FillValues } from "../../../frontend/src/passwords/core/autofill/fill";
 import { checkAtClick, fieldIsClear, fieldIsFillable, type GuardState, inViewport, showsOnFocus, visibilityV2 } from "../../../frontend/src/passwords/core/autofill/guard";
-import { openSteps } from "../../../frontend/src/passwords/core/autofill/flow";
+import { type OpenCare, openSteps } from "../../../frontend/src/passwords/core/autofill/flow";
 import { TypingWatch } from "../../../frontend/src/passwords/core/autofill/learn";
 import { applyRule, describeForm, learntFits, selectorFor } from "../../../frontend/src/passwords/core/autofill/rules";
 import type { SiteRule } from "../../../frontend/src/passwords/core/model";
@@ -33,6 +33,9 @@ const FIELD_TAGS = ["INPUT", "SELECT", "TEXTAREA"];
 function isPassword(role: string): boolean {
   return role === "password" || role === "new-password" || role === "current-password";
 }
+
+declare const __TEST_BUILD__: boolean;
+const TEST_BUILD = typeof __TEST_BUILD__ !== "undefined" && __TEST_BUILD__;
 
 /** IntersectionObserver v2, which only Chromium has. */
 function ioSupported(): boolean {
@@ -231,6 +234,7 @@ function main() {
       // So the panel can say a cookie notice is in the way, rather than that there's nothing here.
       covered: strict && !fields.length && (best?.fields ?? []).some((f) => fieldIsFillable(f.el, { ownFade: true }).ok && inViewport(f.el) && fieldIsClear(f.el, dom.shadowRoot).reason === "covered"),
       top: window === window.top,
+      ...(TEST_BUILD ? { analyses } : {}),
     };
   }
 
@@ -329,6 +333,8 @@ function main() {
     inlineMenu = !!r?.r?.inlineMenu && !isVaultPage();
     if (!r?.r?.learn || isVaultPage()) watch = null;
     else watch ??= new TypingWatch(document);
+    // A tab nobody has looked at yet may be too small for its boxes to count as there at all.
+    if (r?.r?.fills) whenSeen();
     analyze();
     publish();
     if (again) return;
@@ -785,18 +791,22 @@ function main() {
     return false;
   }
 
-  /** Whether the person is in some other box of the page, with the keyboard. */
+  /** Whether the person is writing somewhere else on the page. A box the page itself put the
+   *  keyboard in, with nothing in it and no key pressed yet, is nobody's. Inside a frame we
+   *  can't tell. */
   function busyElsewhere(form: FormInfo): boolean {
-    const box = focusedBox(document.activeElement);
-    if (box) return !form.fields.some((f) => f.el === box);
     const a = document.activeElement as HTMLElement | null;
-    return !!a && (a.isContentEditable || a.tagName === "IFRAME" || a.tagName === "FRAME");
+    if (!a || a === document.body) return false;
+    if (a.tagName === "IFRAME" || a.tagName === "FRAME") return true;
+    const box = focusedBox(a) as HTMLInputElement | null;
+    if (box ? form.fields.some((f) => f.el === box) : !a.isContentEditable) return false;
+    return keyAt > 0 || !!box?.value;
   }
 
   /** Nobody asked for this one, so it's stricter than a fill someone picked: only a sign-in form
    *  that says so, only empty boxes in plain view, and nothing if the person has begun.
    *  ``done`` means don't try this page again. */
-  async function fillUnasked(values: FillValues, origin: string, lone: boolean): Promise<{ filled: string[]; left: string[]; done: boolean }> {
+  async function fillUnasked(values: FillValues, origin: string, care: OpenCare): Promise<{ filled: string[]; left: string[]; done: boolean }> {
     const none = (done: boolean) => ({ filled: [], left: [], done });
     if (self.origin !== origin || self.origin === "null" || window !== window.top || isVaultPage()) return none(true);
     if (!seen()) return none(false);
@@ -805,10 +815,12 @@ function main() {
     const roles = openSteps(form?.kind);
     if (!form || !roles.length || form.fields.some((f) => f.role !== "password" && isPassword(f.role))) return none(false);
     // A rule's boxes carry names a settings page may use too, so not on a page full of boxes.
-    if (form === ruled ? inputsOnPage(document) > 4 : !saysSignIn(form, document, lone)) return none(false);
+    const isWayIn = form === ruled ? inputsOnPage(document) <= 4 && (care !== "lone" || saysSignIn(form, document)) : saysSignIn(form, document, care === "lone");
+    if (care !== "asked" && !isWayIn) return none(false);
     const began = Date.now();
-    if (began - keyAt < 1000 && form.fields.some((f) => vouched.has(f.el))) return none(true);
     if (busyElsewhere(form)) return none(true);
+    // Typing right now, or typed and taken out again.
+    if (form.fields.some((f) => vouched.has(f.el) && (began - keyAt < 1000 || !(f.el as HTMLInputElement).value))) return none(true);
     const wanted: FormInfo["fields"] = [];
     for (const f of form.fields) {
       const role = f.role === "email" ? "username" : f.role;
@@ -817,7 +829,7 @@ function main() {
       const has = (f.el as HTMLInputElement).value;
       if (!has) wanted.push(f);
       // Something's there: theirs, or the site remembering them. If it isn't this login's name, this isn't its password.
-      else if (role === "password" || vouched.has(f.el) || has.trim().toLowerCase() !== value.trim().toLowerCase()) return none(true);
+      else if (role === "password" || has.trim().toLowerCase() !== value.trim().toLowerCase()) return none(true);
     }
     const before = document.activeElement as HTMLElement | null;
     const inView = (el: FillableElement) => inViewport(el) && fieldIsFillable(el).ok && fieldIsClear(el, dom.shadowRoot).ok;
@@ -875,7 +887,9 @@ function main() {
     if (!lesson || !c) return false;
     if (c.password) send({ t: "captured", capture: c, lesson: { boxes: lesson.boxes, guess: lesson.guess } });
     else if (c.username) send({ t: "capturedUser", username: c.username, box: lesson.boxes.username });
-    return true;
+    // A form we took for a sign-up may be one: then it's still offered for saving, as ever.
+    const main = lesson.form.fields[lesson.form.fields.length - 1].el;
+    return !forms.some((f) => f.fields.some((x) => x.el === main));
   }
 
   function grab(form0?: FormInfo, snapshot?: Captured) {
@@ -1260,7 +1274,7 @@ function main() {
         return false;
       case "doFill":
         if (msg.unasked) {
-          fillUnasked(msg.values, msg.origin, msg.unasked === "lone").then(reply);
+          fillUnasked(msg.values, msg.origin, msg.unasked).then(reply);
           return true;
         }
         details = !!msg.details;

@@ -2,6 +2,7 @@
 // the vault has a login for. It remembers which boxes a person typed in, never what: the
 // values stay in the page, and leave it only the way a password to save does (capture.ts).
 import type { Field, FillableElement, FormInfo } from "./classify";
+import type { SiteRule } from "../model";
 import { selectorFor } from "./rules";
 
 /** Longest selector a rule may have (rules.ts, validRule). */
@@ -109,22 +110,40 @@ export class TypingWatch {
   }
 }
 
-/** What someone typed, against one saved login. Both have to be exactly what's saved; a username
- *  that isn't leaves only the password box to learn. */
+/** What someone typed, against the logins saved for this very host and port. The password has to be
+ *  exactly one of theirs, or nothing's learnt; a username that isn't leaves only the password box.
+ *  ``before``: the username step, a page or a moment earlier, and the box it was in. */
 export function lessonFor(logins: { username?: string; password?: string }[], typed: { username?: string; password?: string; boxes: LearntBoxes; guess: boolean }, before?: { username: string; box?: string }): LearntBoxes | null {
-  if (!typed.password || !typed.boxes.password) return null;
+  if (!typed.password) return null;
   const right = logins.filter((l) => l.password && l.password === typed.password);
   const both = typed.username ? right.find((l) => l.username === typed.username) : undefined;
   if (!right.length || (typed.guess && !both)) return null;
-  const out: LearntBoxes = { password: typed.boxes.password };
+  const out: LearntBoxes = {};
+  if (typed.boxes.password) out.password = typed.boxes.password;
   if (both && typed.boxes.username) out.username = typed.boxes.username;
-  // The username step was a page or a moment earlier.
-  else if (!typed.username && before?.box && right.some((l) => l.username === before.username)) out.username = before.box;
-  return out;
+  else if (before?.box && (typed.username ?? before.username) === before.username && right.some((l) => l.username === before.username)) out.username = before.box;
+  return out.password || out.username ? out : null;
 }
 
 export type Miss = { host: string; count: number; last: string };
 export const MAX_MISSES = 50;
+
+const validBox = (s: unknown): string | undefined => (typeof s === "string" && s.length > 0 && s.length <= MAX_SELECTOR ? s : undefined);
+
+/** What a page sent, down to the two selectors it may hold. */
+export function cleanBoxes(b: unknown): LearntBoxes {
+  const x = (b && typeof b === "object" ? b : {}) as Record<string, unknown>;
+  return { ...(validBox(x.username) ? { username: validBox(x.username) } : {}), ...(validBox(x.password) ? { password: validBox(x.password) } : {}) };
+}
+
+/** The rule after a lesson, or null if it says nothing new. A step not seen this time keeps the box
+ *  it had: a sign-in over two pages is learnt one page at a time. */
+export function withLesson(had: SiteRule | undefined, host: string, boxes: LearntBoxes): SiteRule | null {
+  const username = boxes.username ?? had?.username;
+  const password = boxes.password ?? had?.password;
+  if (had && had.username === username && had.password === password) return null;
+  return { host, ...(username ? { username } : {}), ...(password ? { password } : {}), learnt: true };
+}
 
 /** Sites where neither filling nor learning worked, the latest first. */
 export function withMiss(list: Miss[], host: string, now = new Date()): Miss[] {

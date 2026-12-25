@@ -295,7 +295,7 @@ function BookmarkSettings() {
 }
 
 /** What only the extension has. Mail codes are opt-in even though the device may read them. */
-type ExtShown = { onClickOnly: boolean; mailCodes: boolean; pin: boolean; pinShort?: boolean; clipCheck: boolean };
+type ExtShown = { onClickOnly: boolean; fillOnOpen: boolean; fillOnOpenHome: boolean; mailCodes: boolean; pin: boolean; pinShort?: boolean; clipCheck: boolean };
 
 function useExtSettings() {
   const [s, setS] = useState<ExtShown | null>(null);
@@ -310,8 +310,32 @@ function ExtFilling() {
   const { s, load } = useExtSettings();
   const [error, setError] = useState("");
   if (!s) return null;
+  const setOnOpen = async (on: boolean, home: boolean) => {
+    await call({ t: "setFillOnOpen", on, home });
+    await load();
+  };
   return (
     <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={s.fillOnOpen} disabled={s.onClickOnly} onChange={(e) => void setOnOpen(e.target.checked, s.fillOnOpenHome)} />
+          Fill sign-in pages when they open
+        </label>
+        <p className="text-xs text-[var(--text-muted)]">
+          {s.onClickOnly
+            ? "Not while filling waits for a click on the toolbar button."
+            : "Only on the exact site a login was saved for, and you still press Sign in yourself. With several logins for a site, it's the one you last used. A login that asks for your master password again always waits for you."}
+        </p>
+        {s.fillOnOpen && !s.onClickOnly && (
+          <div className="mt-1 flex flex-col gap-1 pl-6">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={s.fillOnOpenHome} onChange={(e) => void setOnOpen(true, e.target.checked)} />
+              Also on my home network, on pages without https
+            </label>
+            <p className="text-xs text-[var(--text-muted)]">For addresses like 192.168.1.10. On somebody else's network, a computer with the same address could get that password.</p>
+          </div>
+        )}
+      </div>
       <div className="flex flex-col gap-1">
         <label className="flex items-center gap-2">
           <input

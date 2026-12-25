@@ -41,15 +41,18 @@ export function openSignedPack(signed: SignedPack, publicKey: Uint8Array, minVer
  *  so a rule taught on ``host:port`` is for that one alone, and goes before one for the host. */
 export function ruleForHost(rules: SiteRule[], host: string, port = ""): SiteRule | null {
   const h = host.toLowerCase();
-  const here = port ? rules.find((r) => r.host === `${h}:${port}`) : undefined;
+  const at = port ? `${h}:${port}` : h;
+  const here = port ? rules.find((r) => r.host === at && !r.learnt) : undefined;
   if (here) return here;
   let best: SiteRule | null = null;
   for (const r of rules) {
+    if (r.learnt) continue;
     if (h === r.host || h.endsWith(`.${r.host}`)) {
       if (!best || r.host.length > best.host.length) best = r;
     }
   }
-  return best;
+  // What was learnt is for that one host and port, and never stands before what a person showed.
+  return best ?? rules.find((r) => r.learnt && r.host === at) ?? null;
 }
 
 function pick(root: ParentNode, selector: string | undefined): Element | null {
@@ -78,9 +81,9 @@ export function applyRule(doc: Document, rule: SiteRule): FormInfo | null {
 }
 
 /** Whether a learnt rule still fits this page. It must never stand in the way of a form we can
- *  read: one whose password box has gone, on a page with a password box we know, is out of date. */
+ *  read: one that finds no password box, on a page with a password box we know, doesn't. */
 export function learntFits(rule: SiteRule, found: FormInfo, others: FormInfo[]): boolean {
-  if (!rule.learnt || !rule.password || found.fields.some((f) => f.role === "password")) return true;
+  if (!rule.learnt || found.fields.some((f) => f.role === "password")) return true;
   return !others.some((f) => f.fields.some((x) => x.role === "password"));
 }
 
