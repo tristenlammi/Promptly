@@ -49,7 +49,7 @@ Three things matter most:
 
 | What | Where | Decisions |
 |---|---|---|
-| **Self-hosted site matching.** `zyx.gymserver.org` and `abc.gymserver.org` each offer only their own login; the other shows under "Other logins for gymserver.org". A login saved with no port fills on any port of that host. Each login has a match setting (Auto, Same domain, Exact host, Exact host and port, Starts with, Never). IPs and single names (`http://nas`) only match themselves | Web, extension, Android | D89 to D94 |
+| **Self-hosted site matching.** `zyx.example.org` and `abc.example.org` each offer only their own login; the other shows under "Other logins for example.org". A login saved with no port fills on any port of that host. Each login has a match setting (Auto, Same domain, Exact host, Exact host and port, Starts with, Never). IPs and single names (`http://nas`) only match themselves | Web, extension, Android | D89 to D94 |
 | **Lookalike warning.** `examp1e.com` is still never offered your `example.com` login, and now says so | Extension | D93 |
 | **A passkey PIN every time.** Every passkey sign-in and every new passkey asks for a PIN, synced as a verifier. Five wrong in a row lock the vault until the master password | Extension (Chromium, Firefox), Android | D86 to D88 |
 | **Firefox inline menu.** A click on a login there opens the toolbar panel with it at the top; one more click fills | Firefox | D78, D79 |

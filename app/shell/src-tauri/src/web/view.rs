@@ -30,6 +30,7 @@ pub fn profile(app: &Space, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuild
         .additional_browser_args(&args(app))
 }
 
+#[cfg_attr(not(debug_assertions), allow(unused_variables))]
 pub fn args(app: &Space) -> String {
     #[allow(unused_mut)]
     let mut args = String::from(ARGS);

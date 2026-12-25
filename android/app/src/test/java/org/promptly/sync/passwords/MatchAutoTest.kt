@@ -69,15 +69,15 @@ class MatchAutoTest {
     }
 
     @Test fun theOwnersTwoServices() {
-        val zyx = login("zyx", LoginUrl("https://zyx.gymserver.org"))
-        val abc = login("abc", LoginUrl("https://abc.gymserver.org"))
-        val onZyx = Match.matchItems(listOf(zyx, abc), "https://zyx.gymserver.org/login")
+        val zyx = login("zyx", LoginUrl("https://zyx.example.org"))
+        val abc = login("abc", LoginUrl("https://abc.example.org"))
+        val onZyx = Match.matchItems(listOf(zyx, abc), "https://zyx.example.org/login")
         assertEquals(listOf("zyx"), Match.offered(onZyx).map { it.item.id })
         // With nothing for the page's own host, the others are what's offered, and they're named.
-        val onApex = Match.matchItems(listOf(zyx, abc), "https://gymserver.org/")
+        val onApex = Match.matchItems(listOf(zyx, abc), "https://example.org/")
         assertEquals(listOf("abc", "zyx"), Match.offered(onApex).map { it.item.id })
         assertTrue(onApex.none { Match.isPrimary(it.kind) })
-        assertEquals("gymserver.org", Match.siteName("zyx.gymserver.org"))
+        assertEquals("example.org", Match.siteName("zyx.example.org"))
         assertEquals("192.168.1.10", Match.siteName("192.168.1.10"))
     }
 
@@ -104,21 +104,21 @@ class MatchAutoTest {
     }
 
     @Test fun theItemsSettingIsKeptInTheIndex() {
-        val never = login("n", LoginUrl("https://zyx.gymserver.org"), match = "never")
-        val prefix = login("p", LoginUrl("https://zyx.gymserver.org/app"), match = "prefix")
+        val never = login("n", LoginUrl("https://zyx.example.org"), match = "never")
+        val prefix = login("p", LoginUrl("https://zyx.example.org/app"), match = "prefix")
         val e = entryOf(never)
         assertEquals("never", e.match)
         assertEquals(listOf(""), e.keys)
         assertEquals(listOf("*"), entryOf(prefix).keys)
         // An address's own setting beats the item's.
-        assertEquals(listOf("gymserver.org"), entryOf(login("o", LoginUrl("https://zyx.gymserver.org", "host"), match = "never")).keys)
+        assertEquals(listOf("example.org"), entryOf(login("o", LoginUrl("https://zyx.example.org", "host"), match = "never")).keys)
         val back = AutofillIndex.decode(AutofillIndex.encode(listOf(e, entryOf(prefix))))
         assertEquals(listOf("never", "prefix"), back.map { it.match })
-        assertTrue(AutofillIndex.matches(back, FillTarget.Web("zyx.gymserver.org", "https", "b"), emptyMap()) { false }.isEmpty())
+        assertTrue(AutofillIndex.matches(back, FillTarget.Web("zyx.example.org", "https", "b"), emptyMap()) { false }.isEmpty())
         // An index written before this setting existed reads as Auto.
-        val old = AutofillIndex.decode("""[{"i":"x","k":"login","r":false,"o":false,"l":[{"url":"https://zyx.gymserver.org"}],"b":["gymserver.org"]}]""")
+        val old = AutofillIndex.decode("""[{"i":"x","k":"login","r":false,"o":false,"l":[{"url":"https://zyx.example.org"}],"b":["example.org"]}]""")
         assertEquals(null, old.single().match)
-        assertEquals(1, AutofillIndex.matches(old, FillTarget.Web("zyx.gymserver.org", "https", "b"), emptyMap()) { false }.size)
+        assertEquals(1, AutofillIndex.matches(old, FillTarget.Web("zyx.example.org", "https", "b"), emptyMap()) { false }.size)
     }
 
     @Test fun modesAndNames() {
@@ -131,8 +131,8 @@ class MatchAutoTest {
         assertEquals(null to "As the login", Match.URL_MATCHES.first())
         assertEquals("example.com", Match.hostKey("www.example.com"))
         assertEquals("www.github.io", Match.hostKey("www.github.io"))
-        assertEquals(Match.PageContext(true, 2), Match.pageContext(listOf("https://zyx.gymserver.org" to "auto", "https://abc.gymserver.org" to "auto"), "https://zyx.gymserver.org/"))
-        assertEquals(Match.PageContext(false, 0), Match.pageContext(listOf("https://zyx.gymserver.org" to "never"), "https://zyx.gymserver.org/"))
+        assertEquals(Match.PageContext(true, 2), Match.pageContext(listOf("https://zyx.example.org" to "auto", "https://abc.example.org" to "auto"), "https://zyx.example.org/"))
+        assertEquals(Match.PageContext(false, 0), Match.pageContext(listOf("https://zyx.example.org" to "never"), "https://zyx.example.org/"))
         assertFalse(Match.isExactKind(Match.Kind.ANYPORT))
         assertTrue(Match.isExactKind(Match.Kind.HOST))
     }

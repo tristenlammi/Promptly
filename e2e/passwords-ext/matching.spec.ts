@@ -10,8 +10,8 @@ test.describe.configure({ mode: "serial", timeout: 240_000 });
 let rig: Rig;
 let site: { close: () => void };
 
-const ZYX = "http://zyx.gymserver.localhost:8111";
-const ABC = "http://abc.gymserver.localhost:8111";
+const ZYX = "http://zyx.example.localhost:8111";
+const ABC = "http://abc.example.localhost:8111";
 
 test.beforeAll(async () => {
   makeUsers(["root"], "admin");
@@ -55,7 +55,7 @@ test("each self-hosted service gets its own login, and the other is set apart", 
   const pop = await popupFor(rig, page);
   await expect(pop.getByRole("button", { name: "Fill Gym ZYX" })).toBeVisible();
   const others = pop.getByTestId("other-logins");
-  await expect(others).toContainText("Other logins for gymserver.localhost");
+  await expect(others).toContainText("Other logins for example.localhost");
   await expect(others.getByRole("button", { name: "Fill Gym ABC" })).toBeVisible();
   await expect(others.getByRole("button", { name: "Fill Gym ZYX" })).toHaveCount(0);
   await pop.close();
@@ -81,9 +81,9 @@ test("each self-hosted service gets its own login, and the other is set apart", 
 
 test("on a host of the domain with no login of its own, both are offered under their heading", async () => {
   const page = await rig.ctx.newPage();
-  await page.goto("http://gymserver.localhost:8111/login.html");
+  await page.goto("http://example.localhost:8111/login.html");
   const menu = await openMenu(page);
-  await expect(menu.getByText("Other logins for gymserver.localhost")).toBeVisible();
+  await expect(menu.getByText("Other logins for example.localhost")).toBeVisible();
   await expect(menu.getByRole("button", { name: "Fill Gym ABC" })).toBeVisible();
   await expect(menu.getByRole("button", { name: "Fill Gym ZYX" })).toBeVisible();
   await expect.poll(() => badge(page)).toBe("");
@@ -92,7 +92,7 @@ test("on a host of the domain with no login of its own, both are offered under t
 
 test("a new login on another service is saved beside the zyx one, not over it", async () => {
   const page = await rig.ctx.newPage();
-  await page.goto("http://new.gymserver.localhost:8111/login.html");
+  await page.goto("http://new.example.localhost:8111/login.html");
   // The same username as the zyx login, and another password. The box is type=email, so the
   // username has to be an address or the browser won't submit the form.
   await page.locator("#user").pressSequentially("zyx@example.com");
@@ -103,13 +103,13 @@ test("a new login on another service is saved beside the zyx one, not over it", 
   await page.waitForURL(/welcome/);
   await expect.poll(() => !!saveFrame(page), { timeout: 15_000 }).toBe(true);
   const save = saveFrame(page)!;
-  await expect(save.getByText("Save this login for new.gymserver.localhost?")).toBeVisible();
+  await expect(save.getByText("Save this login for new.example.localhost?")).toBeVisible();
   await page.waitForTimeout(LOOK_MS);
   await save.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(async () => (await items()).some((i) => i.urls.some((u) => u.url.includes("new.gymserver.localhost")))).toBe(true);
+  await expect.poll(async () => (await items()).some((i) => i.urls.some((u) => u.url.includes("new.example.localhost")))).toBe(true);
   const all = await items();
   expect(all.find((i) => i.title === "Gym ZYX")?.password).toBe("Zyx-Pw-1");
-  expect(all.find((i) => i.urls.some((u) => u.url.includes("new.gymserver.localhost")))?.password).toBe("New-Pw-1");
+  expect(all.find((i) => i.urls.some((u) => u.url.includes("new.example.localhost")))?.password).toBe("New-Pw-1");
   await page.close();
 });
 

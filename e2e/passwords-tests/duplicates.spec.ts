@@ -47,8 +47,8 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and T
   await addLogin(page, { title: "Twitch", username: "streamer.one", password: "Twitch-Same-1!", url: "https://www.twitch.tv/" });
   await addLogin(page, { title: "Twitch 2", username: "streamer.two", password: "Twitch-Same-1!", url: "https://twitch.tv/" });
   // Not duplicates: two services on one domain, and two accounts on one site.
-  await addLogin(page, { title: "Gym zyx", username: "me", password: "Gym-Same-1!", url: "https://zyx.gymserver.org/" });
-  await addLogin(page, { title: "Gym abc", username: "me", password: "Gym-Same-1!", url: "https://abc.gymserver.org/" });
+  await addLogin(page, { title: "Gym zyx", username: "me", password: "Gym-Same-1!", url: "https://zyx.example.org/" });
+  await addLogin(page, { title: "Gym abc", username: "me", password: "Gym-Same-1!", url: "https://abc.example.org/" });
   await addLogin(page, { title: "Steam main", username: "one", password: "Steam-1!", url: "https://store.steampowered.com/" });
   await addLogin(page, { title: "Steam alt", username: "two", password: "Steam-2!", url: "https://store.steampowered.com/" });
 
@@ -56,7 +56,7 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and T
   await nav(page, "Duplicates");
   await expect(page.getByTestId("dupes-sure").getByTestId("dupe-group")).toHaveCount(3);
   await expect(page.getByTestId("dupes-likely").getByTestId("dupe-group")).toHaveCount(2);
-  await expect(group(page, "gymserver.org")).toHaveCount(0);
+  await expect(group(page, "example.org")).toHaveCount(0);
   await expect(page.getByText("Steam main")).toHaveCount(0);
   // Side by side, with what each has.
   const insta = group(page, "instagram.com");
