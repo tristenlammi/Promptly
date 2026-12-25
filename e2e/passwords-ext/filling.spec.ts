@@ -78,6 +78,33 @@ async function setSettings(change: { lockMinutes?: number; clipboardSeconds?: nu
   await v.close();
 }
 
+// ---- A service at home, on plain http -----------------------------------------------------
+
+test("a plain http page that isn't localhost is read and filled, from the panel and the menu, and never by itself", async () => {
+  const nas = await saved({ title: "Nas", url: "http://nas.test:8112", username: "root", password: "Nas-Pw-1" });
+  const page = await rig.ctx.newPage();
+  await page.goto("http://nas.test:8112/login.html");
+  // What makes this page different from every other one here.
+  expect(await page.evaluate(() => [isSecureContext, typeof crypto.randomUUID])).toEqual([false, "undefined"]);
+  const pass = () => page.evaluate(() => (window as any).__state().pass);
+
+  const pop = await popupFor(rig, page);
+  await pop.getByRole("button", { name: "Fill Nas" }).click();
+  await expect.poll(pass, { timeout: 10_000 }).toBe("Nas-Pw-1");
+  await pop.close().catch(() => undefined);
+
+  await page.reload();
+  const menu = await openMenu(page, "#user");
+  await menu.getByRole("button", { name: "Fill Nas", exact: true }).click();
+  await expect.poll(pass, { timeout: 10_000 }).toBe("Nas-Pw-1");
+
+  await patch(nas.id, { autofillOnLoad: true });
+  await page.goto("http://nas.test:8112/login.html");
+  await page.waitForTimeout(1500);
+  expect(await pass()).toBe("");
+  await page.close();
+});
+
 // ---- Fill on load (plan 6.6) ------------------------------------------------------------
 
 test("fill on load: never for a base-domain match, a frame, or more than one match", async () => {
