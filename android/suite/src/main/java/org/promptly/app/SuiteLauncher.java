@@ -198,15 +198,8 @@ public class SuiteLauncher extends LauncherActivity {
         }
     }
 
-    /** The Browser's switch (app module, Sides.kt): the page's own address with "#side=…" behind
-     *  it. Opened just so, the page that is there takes it as a step within itself and doesn't
-     *  load again. Only a path on the saved server, like the others. */
-    static final String EXTRA_SIDE_URL = "org.promptly.app.SIDE_URL";
-
     @Override
     protected Uri getLaunchingUrl() {
-        String side = getIntent() == null ? null : safePath(getIntent().getStringExtra(EXTRA_SIDE_URL));
-        if (side != null && side.contains("#side=")) return Uri.parse(Server.get(this) + side);
         String path = launchPath();
         String sep = path.contains("?") ? "&" : "?";
         // caps=voice: this app can hold a voice channel in the background
@@ -224,15 +217,24 @@ public class SuiteLauncher extends LauncherActivity {
         // the path already has.
         // camera: this app has the Rooms camera (promptly://rooms/camera), so the camera
         // button in a conversation opens it and not the page's own.
-        // browser: this app has a browser beside the page (promptly://browser), so Promptly's own
-        // window shows the switch to it.
-        String query = sep + "source=android&caps=voice,calls,callout,sound,camera,browser" + nativePush();
+        // projects: P Projects has its icon on this phone, so Promptly's own pages have no
+        // switch to it.
+        String query = sep + "source=android&caps=voice,calls,callout,sound,camera" + (projectsOn() ? ",projects" : "") + nativePush();
         String frag = "pl=" + pageLocationKey();
         int hash = path.indexOf('#');
         String url = hash < 0
                 ? path + query + "#" + frag
                 : path.substring(0, hash) + query + path.substring(hash) + "&" + frag;
         return Uri.parse(Server.get(this) + url);
+    }
+
+    /** Whether P Projects is one of the icons on this phone (Choose apps can turn it off). */
+    private boolean projectsOn() {
+        try {
+            return getPackageManager().getActivityInfo(new android.content.ComponentName(this, ProjectsLauncher.class), 0).isEnabled();
+        } catch (PackageManager.NameNotFoundException off) {
+            return false; // A switched-off one isn't found.
+        }
     }
 
     /** The path on the saved server this launch opens. */

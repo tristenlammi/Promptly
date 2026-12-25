@@ -551,30 +551,6 @@
                 <category android:name="android.intent.category.APP_BROWSER" />
             </intent-filter>
         </activity-alias>
-        <!-- promptly://browser: the switch on the page (see Sides.kt). In the page's own task,
-             and nothing to see, so that no opening animation is shown. -->
-        <activity
-            android:name=".browser.SwitchActivity"
-            android:process=":browser"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:taskAffinity="org.promptly.app.promptly"
-            android:theme="@style/Theme.Promptly.Invisible">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="promptly" android:host="browser" />
-            </intent-filter>
-        </activity>
-        <!-- And back: brings the page's task to the front as it was. -->
-        <activity
-            android:name=".browser.ReturnActivity"
-            android:process=":browser"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity="org.promptly.app.promptly"
-            android:theme="@style/Theme.Promptly.Invisible" />
         <service
             android:name=".browser.SaveService"
             android:process=":browser"

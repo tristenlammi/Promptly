@@ -7,6 +7,7 @@ public final class Apps {
     private Apps() {}
 
     public static final String[][] ALL = {
+        {"projects", "P Projects", "org.promptly.app.ProjectsLauncher"},
         {"photos", "P Photos", "org.promptly.app.PhotosLauncher"},
         {"rooms", "P Rooms", "org.promptly.app.RoomsLauncher"},
         {"calendar", "P Calendar", "org.promptly.app.CalendarLauncher"},

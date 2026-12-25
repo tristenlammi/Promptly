@@ -24,7 +24,6 @@ import { FeatureVisibilityPanel } from "@/components/account/FeatureVisibilityPa
 import { ImportExportPanel } from "@/components/account/ImportExportPanel";
 import { MemoryPanel } from "@/components/account/MemoryPanel";
 import { NotificationsPanel } from "@/components/account/NotificationsPanel";
-import { PhoneSwitchPanel } from "@/projects/PhoneSwitchPanel";
 import { PersonalContextPanel } from "@/components/account/PersonalContextPanel";
 import { BodyProfilePanel } from "@/components/account/BodyProfilePanel";
 import { UnitsPanel } from "@/components/account/UnitsPanel";
@@ -86,7 +85,7 @@ export function AccountSecurityPage() {
     { id: "chat", label: "Chat defaults", icon: SlidersHorizontal, node: <ChatPreferencesPanel /> },
     { id: "memory", label: "Memory", icon: Brain, node: <MemoryPanel /> },
     { id: "data", label: "Import & export", icon: FolderInput, node: <ImportExportPanel /> },
-    { id: "interface", label: "Interface", icon: LayoutGrid, node: <><FeatureVisibilityPanel /><PhoneSwitchPanel /></> },
+    { id: "interface", label: "Interface", icon: LayoutGrid, node: <FeatureVisibilityPanel /> },
     { id: "voice", label: "Voice & video", icon: Volume2, node: <div className="space-y-4"><VoiceSettingsPanel /><TestCallsPanel /><VoicePanel /></div> },
     { id: "usage", label: "AI usage", icon: BarChart3, node: <UsagePanel /> },
     { id: "prompts", label: "Saved prompts", icon: Bookmark, node: <SavedPromptsPanel /> },

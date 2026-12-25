@@ -11,6 +11,9 @@ TERRACOTTA = "#D97757"  # Promptly's accent: every launcher icon's background
 APPS = [
     # key, label, path, icon
     ("promptly", "Promptly", "/", "pwa-maskable-512.png"),
+    # Projects: what the agents on the person's own computer do (frontend/src/projects). An app of
+    # its own on the phone; the Windows app has it behind its switch.
+    ("projects", "P Projects", "/projects", "item-icons/projects-maskable-512.png"),
     ("photos", "P Photos", "/photos", "pwa-photos-maskable-512.png"),
     ("rooms", "P Rooms", "/rooms/", "item-icons/rooms-maskable-512.png"),
     ("calendar", "P Calendar", "/calendar", "item-icons/calendar-maskable-512.png"),
@@ -145,8 +148,9 @@ for key, label, path, icon in APPS + NATIVE:
     )
     if key != "promptly":
         registry.append(f'        {{"{key}", "{label}", "org.promptly.app.{cls}"}},')
-    # Only Promptly is on out of the box; the picker turns the rest on.
-    enabled = "true" if key == "promptly" else "false"
+    # On out of the box: Promptly and Projects (and Browser and Passwords, in :app). The picker
+    # turns the rest on.
+    enabled = "true" if key in ("promptly", "projects") else "false"
     # Porch (WP-P1.7): in the share sheet too, for what this app takes.
     share = ""
     if key in SHARE_TARGETS:

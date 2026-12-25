@@ -26,7 +26,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: choose your search engine (Settings, Browser): Google, DuckDuckGo, Bing, Brave, Startpage, Ecosia, Kagi, or an address of your own. The address box, the start page and Search all use it.
 - Desktop app: Promptly can be your computer's default browser. Windows lists it under Default apps, and Settings, Browser has a button that goes there. Links from other programs, and web pages saved on your computer, then open in Promptly.
 - Desktop app, Browser: a whole tab group can be dragged by its name.
-- Promptly for Android: a browser of its own, P Browser, with a switch at the top between Promptly, Projects (for people who have it) and Browser. It can be your phone's default browser.
+- Promptly for Android: a browser, P Browser, as an app of its own with its own icon. It can be your phone's default browser.
+- Promptly for Android: Projects is an app of its own too, P Projects, and its notifications open there. Promptly on the phone no longer has the switch to it in its menu. If you don't use it, long-press Promptly and turn it off under Choose apps.
 - Android browser: ads and trackers are blocked by uBlock Origin, which the app fetches from Mozilla's add-on store the first time you open a page. The shield beside the address shows what was blocked and turns it off for one site.
 - Android browser: tabs you can group, pin, search and bring back, private tabs that leave nothing behind, find in page, desktop site, text size, downloads, print and save as PDF, history, and Clear browsing data. The address bar is at the bottom and moves out of the way while you scroll.
 - Android browser: your bookmarks are the ones in your vault, and Promptly Passwords fills logins, offers to save new ones, and makes and uses passkeys.
@@ -38,6 +39,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: the bar by selected text shows for a single word too.
 
 ### Fixed
+- Promptly for Android: connecting a phone no longer unticks P Passwords in Choose apps.
 - Desktop app, Browser: the tab you drag shows under the pointer in private windows too.
 - Desktop app, Browser: a link opened with the middle button sometimes came to the front. It always waits behind the page now, in private windows too.
 - Desktop app, Browser: the menu of a bookmark in a folder was hidden behind the folder.

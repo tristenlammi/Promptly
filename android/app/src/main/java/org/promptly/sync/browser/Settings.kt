@@ -31,8 +31,6 @@ class Settings private constructor(private val p: SharedPreferences) {
     /** Where the last bookmark went, and the next one goes. */
     var markFolder: String by kept(p.getString("mark_folder", null) ?: "root:bar") { putString("mark_folder", it) }
 
-    /** Promptly | Projects | Browser on top. */
-    var sides: Boolean by kept(p.getBoolean("sides", true)) { putBoolean("sides", it) }
     var barHides: Boolean by kept(p.getBoolean("bar_hides", true)) { putBoolean("bar_hides", it) }
     var look: Look by kept(Look.entries.firstOrNull { it.name == p.getString("look", null) } ?: Look.PHONE) { putString("look", it.name) }
     var engine: SearchEngine by kept(SearchEngine.named(p.getString("search", null))) { putString("search", it.name) }
@@ -47,9 +45,6 @@ class Settings private constructor(private val p: SharedPreferences) {
     var privateLock: Boolean by kept(p.getBoolean("private_lock", false)) { putBoolean("private_lock", it) }
     var askToSwipe: Boolean by kept(p.getBoolean("hint", true)) { putBoolean("hint", it) }
     var never: Set<Ask> by kept(Asks.read(p.getString("never", null))) { putString("never", Asks.write(it)) }
-
-    /** Which of Promptly's sides this person has, as the page last said (see [Sides]). */
-    var projects: Boolean by kept(p.getBoolean("projects", false)) { putBoolean("projects", it) }
 
     val scheme: Int
         get() = when (look) {

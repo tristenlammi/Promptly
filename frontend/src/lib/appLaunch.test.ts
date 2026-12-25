@@ -25,6 +25,7 @@ describe("appKeyFor", () => {
     ["/porch/u/1", "porch"],
     ["/porchx", "promptly"],
     ["/study", "study"],
+    ["/projects", "projects"],
     ["/study/abc/learn/1", "study"],
     ["/studying", "promptly"],
     ["/app/open/budget", "open:budget"],

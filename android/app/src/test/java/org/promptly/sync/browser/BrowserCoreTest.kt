@@ -12,7 +12,6 @@ import org.promptly.sync.browser.core.Answer
 import org.promptly.sync.browser.core.Ask
 import org.promptly.sync.browser.core.Asks
 import org.promptly.sync.browser.core.Beyond
-import org.promptly.sync.browser.core.Handed
 import org.promptly.sync.browser.core.Known
 import org.promptly.sync.browser.core.Links
 import org.promptly.sync.browser.core.Mark
@@ -23,24 +22,6 @@ import org.promptly.sync.browser.core.Suggest
 import org.promptly.sync.browser.core.TabBook
 
 class BrowserCoreTest {
-    // ---- The switch
-
-    @Test fun `only Promptly's own page says where the switch leads back to`() {
-        val key = "k".repeat(43)
-        fun said(vararg q: Pair<String, String>, own: String? = key) = Handed.of(own) { n -> q.toMap()[n] }
-        assertEquals(Handed(true, true, "/notes/3?x=1"), said("key" to key, "projects" to "1", "side" to "projects", "at" to "/notes/3?x=1"))
-        // Another site: no key, a wrong one, a longer one, or this phone has none yet.
-        assertNull(said("projects" to "1", "at" to "/logout"))
-        assertNull(said("key" to "", "at" to "/logout"))
-        assertNull(said("key" to key.dropLast(1), "at" to "/logout"))
-        assertNull(said("key" to key + "k", "at" to "/logout"))
-        assertNull(said("key" to "", "at" to "/x", own = ""))
-        assertNull(said("key" to "null", "at" to "/x", own = null))
-        // And even then, a path on your own server only.
-        for (bad in listOf("https://example.org", "//example.org", "/\\example.org", "javascript:alert(1)", "/a b", "/a\nb", "", "/" + "a".repeat(2000)))
-            assertNull(bad, said("key" to key, "at" to bad)!!.at)
-    }
-
     // ---- Addresses
 
     @Test fun `what is typed becomes an address or a search`() {

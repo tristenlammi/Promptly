@@ -186,6 +186,7 @@ object PushNotes {
         path.startsWith("/porch") -> Open.PORCH
         path.startsWith("/maps") -> Open.MAPS
         path.startsWith("/mail") -> Open.MAIL
+        path.startsWith("/projects") -> Open.PROJECTS
         else -> Open.PROMPTLY
     }
 

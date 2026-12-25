@@ -28,26 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -57,71 +46,9 @@ import androidx.compose.ui.unit.sp
 import org.promptly.sync.browser.Browser
 import org.promptly.sync.browser.Page
 import org.promptly.sync.browser.Shield
-import org.promptly.sync.browser.Sides
 import org.promptly.sync.browser.SiteIcons
 import org.promptly.sync.browser.core.Address
 import kotlin.math.abs
-
-/** The three marks, drawn as on the web (frontend/src/projects/SidesSwitch.tsx). */
-private object Marks {
-    private val Clay = Color(0xFFD97757)
-
-    private fun mark(vararg parts: Pair<String, Color>, line: String? = null, ink: Color = Clay, width: Float = 46f) = lazy(LazyThreadSafetyMode.NONE) {
-        ImageVector.Builder(defaultWidth = 14.dp, defaultHeight = 14.dp, viewportWidth = 512f, viewportHeight = 512f).apply {
-            for ((d, c) in parts) addPath(PathParser().parsePathString(d).toNodes(), fill = SolidColor(c), pathFillType = PathFillType.EvenOdd)
-            if (line != null) addPath(PathParser().parsePathString(line).toNodes(), stroke = SolidColor(ink), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-        }.build()
-    }
-
-    private const val BOX = "M119 0h274a119 119 0 0 1 119 119v274a119 119 0 0 1 -119 119h-274a119 119 0 0 1 -119 -119v-274a119 119 0 0 1 119 -119z"
-    val Promptly by mark(
-        BOX to Clay, "M178 112h24a20 20 0 0 1 20 20v248a20 20 0 0 1 -20 20h-24a20 20 0 0 1 -20 -20v-248a20 20 0 0 1 20 -20z" to Color.White,
-        "M222 124h50a90 90 0 0 1 0 180h-50v-36h50a54 54 0 0 0 0-108h-50z" to Color.White,
-    )
-    val Projects by mark(BOX to Clay, "M164 92h104a122 122 0 0 1 0 244h-32v42a46 46 0 0 1-92 0V112a20 20 0 0 1 20-20z" to Color.White, line = "M236 164l50 50-50 50")
-    val Browser by mark(
-        BOX to Clay, ink = Color.White, width = 34f,
-        line = "M113 256a143 143 0 1 0 286 0a143 143 0 1 0 -286 0 M196 256a60 143 0 1 0 120 0a60 143 0 1 0 -120 0 M113 256h286",
-    )
-}
-
-/** Promptly | Projects | Browser: the same control, in the same place and size, as the page's. */
-@Composable
-fun SidesSwitch(modifier: Modifier = Modifier, onGo: (Sides.Side) -> Unit) {
-    val l = look
-    val projects = Browser.settings.projects
-    Row(
-        // Drawn 36dp high, and takes a finger over all the 48 it stands in.
-        modifier.fillMaxHeight().drawBehind {
-            val h = 36.dp.toPx()
-            val at = Offset(0f, (size.height - h) / 2)
-            val round = CornerRadius(8.dp.toPx())
-            drawRoundRect(l.track, at, Size(size.width, h), round)
-            drawRoundRect(l.line, at, Size(size.width, h), round, Stroke(1.dp.toPx()))
-        }.padding(horizontal = 3.dp),
-        Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
-    ) {
-        Side("Promptly", Marks.Promptly, false, Modifier.weight(1f)) { onGo(Sides.Side.PROMPTLY) }
-        if (projects) Side("Projects", Marks.Projects, false, Modifier.weight(1f)) { onGo(Sides.Side.PROJECTS) }
-        Side("Browser", Marks.Browser, true, Modifier.weight(1f)) {}
-    }
-}
-
-@Composable
-private fun Side(name: String, mark: ImageVector, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val l = look
-    // No ripple: it would still be fading when you come back.
-    Box(modifier.fillMaxHeight().clickable(null, null, role = Role.Tab, onClick = onClick).semantics { selected = on }, Alignment.Center) {
-        Row(
-            Modifier.fillMaxWidth().height(30.dp).let { if (on) it.shadow(1.dp, RoundedCornerShape(6.dp)).background(l.lifted, RoundedCornerShape(6.dp)) else it },
-            Arrangement.Center, Alignment.CenterVertically,
-        ) {
-            Image(mark, null, Modifier.size(14.dp))
-            Spacer(Modifier.width(6.dp))
-            Words(name, Type.tiny, color = if (on) l.text else l.muted, lines = 1)
-        }
-    }
-}
 
 @Composable
 fun SiteIcon(url: String?, size: Dp = 20.dp, modifier: Modifier = Modifier) {
@@ -144,17 +71,15 @@ interface BarHands {
     fun held()
 }
 
-/** The bar with the address, 56dp high. [wide]: back, forward and the switch fit in it too. */
+/** The bar with the address, 56dp high. [wide]: back and forward fit in it too. */
 @Composable
-fun AddressBar(page: Page?, wide: Boolean, hands: BarHands, modifier: Modifier = Modifier, onSide: (Sides.Side) -> Unit = {}) {
+fun AddressBar(page: Page?, wide: Boolean, hands: BarHands, modifier: Modifier = Modifier) {
     val l = look
     val tab = Browser.book.tab
     Box(modifier.fillMaxWidth().height(56.dp)) {
         Row(Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val left = Browser.settings.buttonsLeft
             if (wide) {
-                SidesSwitch(Modifier.width(if (Browser.settings.projects) 300.dp else 204.dp), onSide)
-                Spacer(Modifier.width(4.dp))
                 Press(Icons.ArrowLeft, "Back", enabled = page?.canBack == true) { page?.back() }
                 Press(Icons.ArrowRight, "Forward", enabled = page?.canForward == true) { page?.forward() }
             } else if (left) {

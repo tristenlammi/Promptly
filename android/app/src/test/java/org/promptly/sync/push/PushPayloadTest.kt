@@ -117,6 +117,7 @@ class PushPayloadTest {
         assertEquals(Open.ROOMS, PushNotes.launcherFor("/rooms/r/abc"))
         assertEquals(Open.CALENDAR, PushNotes.launcherFor("/calendar?event=1"))
         assertEquals(Open.MAIL, PushNotes.launcherFor("/mail/t/9"))
+        assertEquals(Open.PROJECTS, PushNotes.launcherFor("/projects?computer=c&thread=t"))
         assertEquals(Open.PROMPTLY, PushNotes.launcherFor("/app/123/"))
         assertEquals(Open.PROMPTLY, PushNotes.launcherFor("/"))
     }

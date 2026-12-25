@@ -225,7 +225,6 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     private fun take(i: Intent?, fresh: Boolean) {
         i ?: return
         when (i.action) {
-            ACTION_SWITCH -> Sides.handed(i.data)
             ACTION_DOWNLOADS -> ui.over = Over.SAVES
             ACTION_TAB -> Browser.select(i.getLongExtra(EXTRA_TAB, 0).takeIf { Browser.book.find(it) != null } ?: return)
             ACTION_SENT -> if (fresh) i.getStringExtra(EXTRA_SENT)?.let { id -> Post.take(id) { vault { Post.take(id) {} } } }
@@ -741,8 +740,6 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
             Browser.go(url)
         }
 
-        override fun side(to: Sides.Side) = Sides.go(this@BrowserActivity, to)
-
         override fun save(url: String) {
             val p = shown
             val runtime = Engine.start(this@BrowserActivity)
@@ -767,7 +764,6 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
     }
 
     companion object {
-        const val ACTION_SWITCH = "org.promptly.app.browser.SWITCH"
         const val ACTION_DOWNLOADS = "org.promptly.app.browser.DOWNLOADS"
         const val ACTION_TAB = "org.promptly.app.browser.TAB"
         const val ACTION_PRIVATE = "org.promptly.app.browser.PRIVATE"

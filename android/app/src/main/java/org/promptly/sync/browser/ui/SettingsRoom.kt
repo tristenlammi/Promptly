@@ -78,7 +78,6 @@ fun SettingsRoom(onOver: (Over) -> Unit, onSize: () -> Unit, onLock: (Boolean) -
         Part("Look")
         Choose("Address bar", if (s.barAtTop) Icons.BarTop else Icons.BarBottom, s.barAtTop, listOf(false to "At the bottom", true to "At the top")) { s.barAtTop = it }
         Choose("Tabs and menu", Icons.Grid, s.buttonsLeft, listOf(false to "On the right", true to "On the left")) { s.buttonsLeft = it }
-        Flip("Switch to Promptly", s.sides, icon = Icons.Home, text = "Promptly and Browser on top of the page") { s.sides = it }
         Flip("Hide the bars while scrolling", s.barHides, icon = Icons.Smartphone) { s.barHides = it }
         Choose("Light or dark", if (look.dark) Icons.Moon else Icons.Sun, s.look, listOf(Settings.Look.PHONE to "Like the phone", Settings.Look.LIGHT to "Light", Settings.Look.DARK to "Dark")) {
             s.look = it

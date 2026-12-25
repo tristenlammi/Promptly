@@ -22,13 +22,13 @@ import java.util.Set;
 
 /**
  * Which apps get a home-screen icon. Promptly itself is always there; each
- * other launcher is switched on or off on the phone (they ship off). Opened
+ * other launcher is switched on or off on the phone (most ship off). Opened
  * after setup — pre-ticked with the apps you use in Promptly when the Install
  * apps page passed them ({@link #EXTRA_APPS}) — and from the Promptly icon's
  * long-press "Choose apps".
  */
 public class ChooseAppsActivity extends Activity {
-    /** Comma-separated app keys to tick (from the setup link); otherwise what's on now. */
+    /** Comma-separated app keys to tick (from the setup link), besides what's on now. */
     static final String EXTRA_APPS = "apps";
     /** Open Promptly when done (first-time setup). */
     static final String EXTRA_OPEN_AFTER = "open_after";
@@ -67,7 +67,7 @@ public class ChooseAppsActivity extends Activity {
             cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
             cb.setPadding(dp(8), dp(10), 0, dp(10));
             cb.setTag(app[2]);
-            cb.setChecked(tick != null ? tick.contains(app[0]) : isOn(pm, app[2]));
+            cb.setChecked((tick != null && tick.contains(app[0])) || isOn(pm, app[2]));
             boxes.add(cb);
             box.addView(cb);
         }
@@ -93,7 +93,7 @@ public class ChooseAppsActivity extends Activity {
         if (state != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
             return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
         }
-        // Never changed: what the manifest says (Passwords starts on, the web apps off).
+        // Never changed: what the manifest says (Passwords, Browser and Projects start on, the rest off).
         try {
             return pm.getActivityInfo(name, PackageManager.MATCH_DISABLED_COMPONENTS).enabled;
         } catch (PackageManager.NameNotFoundException e) {

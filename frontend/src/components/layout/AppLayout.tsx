@@ -18,7 +18,6 @@ import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 import { cn } from "@/utils/cn";
 
-import { PhoneSides } from "@/projects/PhoneSides";
 import { AdminNoticeBanner } from "./AdminNoticeBanner";
 import { DockFeeds } from "./dock/DockFeeds";
 import { NetworkStatusToast } from "./NetworkStatusToast";
@@ -244,7 +243,6 @@ export function AppLayout({ children }: { children?: ReactNode } = {}) {
 
       {/* The page's own content — the one "main" landmark (PH-7 a11y). */}
       <main id="main" className="flex h-full min-w-0 flex-1 flex-col">
-        <PhoneSides />
         <AdminNoticeBanner />
         {/* Route components are code-split (see App.tsx), so a first visit
             to a page fetches its chunk. The boundary sits *here* rather

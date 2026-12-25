@@ -47,6 +47,7 @@ export function appKeyFor(path: string): string {
   if (under("/porch")) return "porch";
   if (under("/study")) return "study";
   if (under("/passwords")) return "passwords";
+  if (under("/projects")) return "projects"; // P Projects, in the Android app
   // An Android launcher's fixed address for an Item Store app; it becomes
   // that person's ``/app/<file>/`` once opened (see rememberLaunchedApp).
   const open = /^\/app\/open\/([^/]+)/.exec(path);
@@ -106,6 +107,11 @@ export function launchedAppKey(): string | null {
   const launch = typeof window === "undefined" ? null : readLaunch();
   if (launch && (launch.via === "android" || isStandaloneDisplay())) return launch.key;
   return isStandaloneDisplay() ? "promptly" : null;
+}
+
+/** This window was opened by an icon of Promptly for Android. */
+export function openedByAndroidApp(): boolean {
+  return typeof window !== "undefined" && readLaunch()?.via === "android";
 }
 
 /** The launcher's address resolved to the app it opens: carry the launch

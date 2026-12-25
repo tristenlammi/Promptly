@@ -10,6 +10,7 @@
  * catch that before the router tidies the address.
  */
 import type { VoiceJoin } from "@/api/voiceChannels";
+import { openedByAndroidApp } from "@/lib/appLaunch";
 
 const KEY = "promptly.android.voice";
 const NO_APP_HASH = "#voice-no-app";
@@ -20,6 +21,7 @@ function isAndroid(): boolean {
 
 const SOUND_KEY = "promptly.android.sound";
 const CALLS_KEY = "promptly.android.calls";
+const PROJECTS_KEY = "promptly.android.projects";
 const CALLOUT_KEY = "promptly.android.callout";
 const NO_CALL_APP_HASH = "#call-no-app";
 
@@ -32,6 +34,9 @@ export function captureAppCaps(): void {
     if (caps.includes("voice")) {
       if (caps.includes("sound")) window.localStorage.setItem(SOUND_KEY, "1");
       else window.localStorage.removeItem(SOUND_KEY);
+      // P Projects has an icon of its own on this phone (older apps have none, and it can be turned off).
+      if (caps.includes("projects")) window.localStorage.setItem(PROJECTS_KEY, "1");
+      else window.localStorage.removeItem(PROJECTS_KEY);
     }
     // Calls WP-D3: the app rings DM calls itself.
     if (caps.includes("calls")) window.localStorage.setItem(CALLS_KEY, String(Date.now()));
@@ -41,6 +46,16 @@ export function captureAppCaps(): void {
     /* no storage: the page holds voice itself */
   }
   if (hasAndroidCallsApp()) tellWorker(true);
+}
+
+/** This window belongs to Promptly for Android, and Projects is an app of its own beside it. */
+export function projectsIsItsOwnApp(): boolean {
+  if (!isAndroid() || !openedByAndroidApp()) return false;
+  try {
+    return !!window.localStorage.getItem(PROJECTS_KEY);
+  } catch {
+    return false;
+  }
 }
 
 /**
