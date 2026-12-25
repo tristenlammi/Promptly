@@ -398,6 +398,10 @@ async def reset_vault(
     await db.execute(delete(PwVault).where(PwVault.id.in_(personal)))
     await db.execute(delete(PwVaultMember).where(PwVaultMember.user_id == user.id))
     await db.execute(delete(PwSession).where(PwSession.user_id == user.id))
+    # Sealed with a key that came from the vault that goes, so nobody could open them again.
+    from app.browser_sync.models import BrowserSyncRecord
+
+    await db.execute(delete(BrowserSyncRecord).where(BrowserSyncRecord.user_id == user.id))
     await db.delete(account)
     await service.activity(db, user.id, "vault_reset")
     await db.commit()
@@ -491,7 +495,14 @@ async def revoke_device(device_id: str, identity: VaultIdentity = Depends(get_va
     row.revoked_at = now()
     await db.execute(delete(PwSession).where(PwSession.device_id == row.id))
     await service.activity(db, identity.user.id, "device_removed", identity.device.id if identity.device else None)
+    # Its open tabs, and any sent to it, go too.
+    from app.browser_sync.router import forget_device, told
+
+    user_id = identity.user.id
+    tabs_rev = await forget_device(db, user_id, row.id)
     await db.commit()
+    if tabs_rev is not None:
+        await told(user_id, tabs_rev)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

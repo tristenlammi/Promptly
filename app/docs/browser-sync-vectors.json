@@ -1,0 +1,50 @@
+{
+  "about": "Test vectors for app/docs/browser-sync.md. Made by frontend/src/passwords/core/tablink.test.ts.",
+  "info": "promptly-pw/v1/browser-tabs",
+  "field": "browser-tabs",
+  "personal_vault_id": "22222222-2222-4222-8222-222222222222",
+  "personal_vault_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "tabs_key_hex": "94ea8a0dfd37b985b615d2d50d2c8c9a20d9ed556cc57d3bc787a30fb7d1cbc5",
+  "records": [
+    {
+      "what": "one tab, sent to a phone",
+      "kind": "sent",
+      "device": "5b0c1f5e-0d1b-4e4f-9a3e-1c2d3e4f5a6b",
+      "slot": "0f1e2d3c-4b5a-4968-8776-655443322110",
+      "aad_hex": "5057414401002432323232323232322d323232322d343232322d383232322d323232323232323232323232004e73656e743a35623063316635652d306431622d346534662d396133652d3163326433653466356136623a30663165326433632d346235612d343936382d383737362d363535343433333232313130000c62726f777365722d74616273",
+      "nonce_hex": "000102030405060708090a0b",
+      "json": "{\"v\":1,\"from\":\"Kitchen PC\",\"at\":1766600000000,\"tabs\":[{\"url\":\"https://example.org/a?b=1#c\",\"title\":\"Größe & 日本\"}]}",
+      "blob": "AQEAAQIDBAUGBwgJCguyRPjbKfgFm4agdM9gkd77MO69JPZUgNcOYTroZBkiZP5nfTvdn6ZZIdQxfMN1U_Pvw39u0aEv9fcs-x5PtcINm07bdq_0xrnNal5YVilkLVnu3rcg69xKL4pqcptTHhoYnbQbvu5RzJz4zxuiSEnhtSwBTg4jyBBjnI8k2i6jXtUfkK2Fta3L74cFsvOFjh2WmckWCxLXiM9sEvgHldtPbUSYuL49LErZ3MSI8dAVhdqVepxtSeJqtiDItyKIazrgbzzjbh3hHxrvmi7lF_xreJtgaSHP05R4Tb9M0JBkJDsdnQ6D2X6SmM2Pfy5yS2XxaFI8xjG6-1zL8oIKYK-VC6pCQ1APgSXBML_OnWEqsg"
+    },
+    {
+      "what": "a group, sent to a computer",
+      "kind": "sent",
+      "device": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "slot": "0f1e2d3c-4b5a-4968-8776-655443322110",
+      "aad_hex": "5057414401002432323232323232322d323232322d343232322d383232322d323232323232323232323232004e73656e743a37633965363637392d373432352d343064652d393434622d6530376663316639306165373a30663165326433632d346235612d343936382d383737362d363535343433333232313130000c62726f777365722d74616273",
+      "nonce_hex": "101112131415161718191a1b",
+      "json": "{\"v\":1,\"from\":\"Pixel\",\"at\":1766600000000,\"tabs\":[{\"url\":\"https://example.org/1\",\"title\":\"One\"},{\"url\":\"http://192.168.1.10:8080/\",\"title\":\"\"}],\"group\":{\"name\":\"Trip\",\"colour\":\"blue\"}}",
+      "blob": "AQEQERITFBUWFxgZGhuJ58n6iBI8Eiz4TCO9DGCFVYSMGrrIy03kp3P5mflwXJTrAf-KJGqbJBx8FDZNwSPGfZKAR1IngalVro8qkoYRVnKhilVDyRi5FnORG7F_jy46PQ3ZLdmPcPj6i6mDbs4YwMJ1GCFJcVxbWQAx0yFvEj_diuJukIpFYTueJwHZfahslUIc0LrFpJjTkkNkSGZOFUT7UgteTOSCrtoirGYN7uuOeybW6JRiMZQP3rOfQxmT6MYHEULssrhV1D6gDC5s7GlZD9KgL4GjU9ZLvIeIvaJ6dSdM5Q6Y3eAVrBOKmzs5ehRBX6T_jf4UpdFZSqWoF_87_y9qoohWdw_5OxXPAmaujK3RJiey4oHTBy-h7A"
+    },
+    {
+      "what": "what is open on a computer",
+      "kind": "open",
+      "device": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "slot": "",
+      "aad_hex": "5057414401002432323232323232322d323232322d343232322d383232322d323232323232323232323232002a6f70656e3a37633965363637392d373432352d343064652d393434622d6530376663316639306165373a000c62726f777365722d74616273",
+      "nonce_hex": "202122232425262728292a2b",
+      "json": "{\"v\":1,\"name\":\"Kitchen PC\",\"at\":1766600000000,\"tabs\":[{\"url\":\"https://example.org/\",\"title\":\"Example\",\"used\":1766599990000,\"pinned\":true},{\"url\":\"https://example.org/2\",\"title\":\"Two\",\"used\":1766599980000,\"group\":0}],\"groups\":[{\"name\":\"Trip\",\"colour\":\"blue\"}]}",
+      "blob": "AQEgISIjJCUmJygpKisgVQu05fffaS8DLufYdcOgdkU5arv5FQtUD8Tw0NwJQGXdBfzb0IgZdJxO46xacPGsZiReOQZxzjn1wcYnyCDw9wvW0c7a23R_biSUBCmc8NwZHIkSzTelftbj_nGOmcuSh4m1vejlY_7P4KgCuUGeYyDrUfLUy-Z8cmGldsrOyv8WzJaMT5sx3Fv1jw3kcDgHvJVQgNxgI9V_04x4osdhzRjfehcHpjrpqyxIu7MuFOTjlexjvZTrUMGPWCr20-Koc8pAHZdtykFToW-Rj8T90Gpm9UA7CP3pX5H0dSqvWCrUEzGAQBlLZO7YCcQ-9FBTFMp-pMob506wKi99BX02uEXxuINB2Q5p3v3gGnEZC-V7KLKIGwQMMBSeqLp62B8i46hfzpIzFoTFBthdCzG6QO0ciot9_Zk6vM3ko-eLyrniw_azZKg3FWokNAhg3KB-_L7Sa4dkHVLCpCCpWILzQFnB3nwejQs-EolzBRBA6pOG3I1LSLSS-vPcjJA10y3jomIn-O3QUU10fgP53oVAanRQSe53hpKB10ZkYmuHiBLOkeBIniFkFY2vQslrp7JOXlO-jcpt7La6H3bLRkXCXNYHoonV2ZYLZm4zzdReRBEU8loJXOVp9xZhASvLwhG8XUNZSw6ogh0uGmmsffZMKJN8YhiWpucQsriJKKRA1fi_soJQemx3TrdLNNx8uDA"
+    },
+    {
+      "what": "a shared part",
+      "kind": "shared",
+      "device": "",
+      "slot": "settings",
+      "aad_hex": "5057414401002432323232323232322d323232322d343232322d383232322d32323232323232323232323200107368617265643a3a73657474696e6773000c62726f777365722d74616273",
+      "nonce_hex": "303132333435363738393a3b",
+      "json": "{\"v\":1,\"anything\":true}",
+      "blob": "AQEwMTIzNDU2Nzg5Ojs1WUhaN7RBpjxvqww2cCN7CzTSgfeMlCswcGsIAxJLcqKR2-Wz6gCpremLoKnN-VLDvhZwcJ-4oeqqURnKWX9Ing_kQNz0P1HzPzkOY2fhr25w73H1NG37xcsEgVZkasjuF-aGUDoqBjmXEDtuFEOflh0mXuoC9ppvlm9qwiI77eD0qVSMbC_pDJxkXVDjwuUUM7VVyGEsGZX8H7R8oPSteIYseCTIsz0YSNUBNWaEwNn6Xryzd18Wrl4LupEtBclEGtBhYjGCWnnluvJvmR00T5_rA3m-7_E4tgXh3G93I8ghjLHkbPhHWJPEL5BWYsSCz8uMmEfwijAmkVLxtQydp3yUyx93jmk3t9SP5gm59g"
+    }
+  ]
+}

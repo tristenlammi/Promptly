@@ -12,6 +12,9 @@ use crate::{init_script, promptly, window};
 pub enum Leads {
     /// Only brings the window forward.
     Nowhere,
+    /// The browser side, at a tab.
+    #[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+    Tab(u32),
     /// The Projects side, at a thread when there is one.
     Projects(Option<String>),
     /// The Promptly side, at a path inside the server when there is one.
@@ -82,6 +85,7 @@ fn clicked(app: &AppHandle, leads: Leads) {
         window::show_front(&handle);
         match leads {
             Leads::Nowhere => {}
+            Leads::Tab(id) => crate::web::show_tab(&handle, id),
             Leads::Promptly(path) => promptly::open_path(&handle, path),
             Leads::Projects(thread) => {
                 promptly::show(&handle, false);

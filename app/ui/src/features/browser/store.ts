@@ -106,7 +106,8 @@ export const siteOf = (url: string | undefined): string => {
 
 export async function loadMarks() {
   const roots = await web("bookmarks");
-  if (Array.isArray(roots)) useWebStore.setState({ marks: roots as PpBookmark[] });
+  // Asked every few seconds: the same ones again would have thousands of bookmarks drawn anew.
+  if (Array.isArray(roots) && JSON.stringify(roots) !== JSON.stringify(useWebStore.getState().marks)) useWebStore.setState({ marks: roots as PpBookmark[] });
 }
 
 export async function star() {

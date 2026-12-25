@@ -39,11 +39,13 @@ pub async fn whose_vault(_: &AppHandle) {}
 pub async fn vault_moved(_: &AppHandle, _: bool, _: Option<&str>) -> Result<(), String> {
     Ok(())
 }
+pub async fn end(_: &AppHandle) {}
 pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
     None
 }
 
 pub fn arrange(_: &AppHandle) {}
+pub fn show_tab(_: &AppHandle, _: u32) {}
 pub fn hide(_: &AppHandle) {}
 pub fn moved(_: &AppHandle) {}
 pub fn resized(_: &AppHandle) {}
