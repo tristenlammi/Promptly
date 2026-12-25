@@ -412,3 +412,26 @@ Final code, on AVD `PromptlyTest` (API 36, Google Play image, x86_64) and the `:
 - Autofill on a real Chrome: a login saved for `https://nas.example:5001` isn't suggested, and Search asks first. An ordinary login still fills, including on a long form you've scrolled.
 - A banking app that signs in through its own WebView: expect the "showing a web page" question unless the site's saved on that login.
 - Turn on an overlay app (a screen dimmer, a chat head), and check the unlock and fill screens hide it or refuse the tap.
+
+## The browser in the app (2026-12)
+
+Code: `browser/`, `passwords/browser/`. Decisions D180 to D183.
+
+- The browser's own process has no vault, key or session. `VaultLink` (not exported) gives it bookmarks and tabs, nothing else.
+- Logins and passkeys go through Android like in any other browser. Our own package is trusted as a browser by name and certificate, so a debug build trusts only a debug build.
+- The tabs key is sealed by the Keystore, kept out of backups, and wiped at sign-out and on a 401. On a locked phone it can't be used, so the notification says only that a tab arrived.
+
+### Not tested
+
+- Any real phone. All of it ran on the x86_64 emulator with software drawing.
+- The switch with real Chrome: a stand-in app played its part.
+- Picture-in-picture: the emulator itself crashes when a full screen video is left.
+- Projects with real content, and sending a tab while offline.
+
+### Real-phone checklist
+
+- The switch both ways, five times: it should feel like one app.
+- A login filled, one saved, a passkey made and used, with a fingerprint.
+- A full screen video, then Home. A call while music plays in a tab.
+- A tab sent from a computer to the locked phone.
+- Sign in with Google in a tab, and the bank's app coming back to the browser.

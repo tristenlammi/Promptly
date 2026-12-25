@@ -62,7 +62,7 @@ fun SettingsRoom(onOver: (Over) -> Unit, onSize: () -> Unit, onLock: (Boolean) -
         Part("Ads and privacy")
         Flip("Block ads and trackers", s.block, icon = Icons.Shield, text = shieldText()) { Shield.turn(it) }
         if (Shield.state == Shield.State.ON) Shield.panel?.let { p -> Line("Block lists", icon = Icons.File, text = "uBlock Origin's own settings") { onOpen(p) } }
-        Flip("Warn about dangerous sites", s.safe, icon = Icons.Warning, text = "Checks addresses against a list on this phone") {
+        Flip("Warn about dangerous sites", s.safe, icon = Icons.Warning, text = "Checked on this phone. Only if an address may be on Google's list does Google get a scrambled piece of it.") {
             s.safe = it
             Engine.ifRunning()?.settings?.contentBlocking?.setSafeBrowsing(if (it) ContentBlocking.SafeBrowsing.DEFAULT else ContentBlocking.SafeBrowsing.NONE)
         }
@@ -92,9 +92,11 @@ fun SettingsRoom(onOver: (Over) -> Unit, onSize: () -> Unit, onLock: (Boolean) -
 
         Part("About")
         Words(
-            "The engine is Mozilla's GeckoView ${EngineBuild.MOZILLA_VERSION}. The ad blocker is uBlock Origin${Shield.version?.let { " $it" } ?: ""}, by Raymond Hill. Promptly gets no word of what you open.",
+            "The engine is Mozilla's GeckoView ${EngineBuild.MOZILLA_VERSION}. The ad blocker is uBlock Origin${Shield.version?.let { " $it" } ?: ""}, by Raymond Hill. Both fetch their lists and security updates by themselves. Nobody is told what you open: not Promptly, not Mozilla.",
             Type.small, Modifier.padding(horizontal = 20.dp), look.muted,
         )
+        Spacer(Modifier.height(8.dp))
+        Line("Licences", icon = Icons.File) { onOpen("about:license") }
         Spacer(Modifier.height(32.dp))
     }
 }

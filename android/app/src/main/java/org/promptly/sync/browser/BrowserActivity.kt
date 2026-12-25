@@ -190,7 +190,7 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         window.isNavigationBarContrastEnforced = false
         // The theme's own light bar, for before the first drawing, stays on otherwise.
         @Suppress("DEPRECATION")
-        window.decorView.run { systemUiVisibility = systemUiVisibility and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() }
+        if (on) window.decorView.run { systemUiVisibility = systemUiVisibility and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() }
         WindowCompat.getInsetsController(window, window.decorView).run {
             isAppearanceLightStatusBars = !on
             isAppearanceLightNavigationBars = !on

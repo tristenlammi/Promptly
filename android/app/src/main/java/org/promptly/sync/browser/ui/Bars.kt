@@ -179,7 +179,8 @@ fun AddressBar(page: Page?, wide: Boolean, hands: BarHands, modifier: Modifier =
 @Composable
 private fun Pill(page: Page?, url: String?, modifier: Modifier, hands: BarHands) {
     val l = look
-    val shown = Address.searched(url) ?: Address.name(url)
+    // A page that isn't on the web is never called what it calls itself: it could say anything.
+    val shown = Address.searched(url) ?: Address.name(url).ifEmpty { if (url?.startsWith("moz-extension:") == true) "Ad blocker" else url.orEmpty().take(60) }
     Row(
         modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(l.raised).swipes(hands)
             .combinedClickable(onClickLabel = "Search or type an address", onLongClickLabel = "Copy the address", onLongClick = hands::held, onClick = hands::type)
