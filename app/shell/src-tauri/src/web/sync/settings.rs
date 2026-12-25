@@ -61,6 +61,13 @@ impl Sets {
         }
     }
 
+    /// An answer that was taken back is remembered long enough for the others to hear of it, and
+    /// then no more: it names a site.
+    pub fn tidy(&mut self, now: i64) {
+        const LONG: i64 = 90 * 24 * 3600 * 1000;
+        self.set.retain(|_, s| !s.is.is_null() || s.at > now - LONG);
+    }
+
     pub fn merge(mut self, other: &Sets) -> Self {
         for (name, b) in &other.set {
             let newer = |a: &Set| (a.at, &a.by) >= (b.at, &b.by);
@@ -120,6 +127,22 @@ mod tests {
             a.missing(&has),
             [("site|https://a.example|camera".to_owned(), Value::Null)]
         );
+    }
+
+    #[test]
+    fn an_answer_taken_back_is_not_remembered_for_ever() {
+        let mut a = Sets::default();
+        a.record(
+            &now(json!({ "site|https://a.example|camera": true, "side": "left" })),
+            "a",
+            1,
+            false,
+        );
+        a.record(&now(json!({ "side": "left" })), "a", 2, false);
+        a.tidy(3);
+        assert_eq!(a.set.len(), 2);
+        a.tidy(100 * 24 * 3600 * 1000);
+        assert_eq!(a.set.len(), 1);
     }
 
     #[test]

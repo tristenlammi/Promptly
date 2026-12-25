@@ -244,7 +244,7 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall | PpSyncCall;
+  call?: PpAgentCall | PpKeepCall | PpHistoryCall | PpImportCall | PpSyncCall;
 }
 
 /** One of the person's own devices: a phone with Promptly, or a computer with this app. */
@@ -305,6 +305,54 @@ export type PpKeepCall =
   | { kind: "note" | "document"; title: string; text: string }
   | { kind: "pdf" }
   | { kind: "source" };
+
+/** The browser's history (`web/history.rs`). Times are in milliseconds. */
+export type PpHistoryCall =
+  | { do: "warm" }
+  | { do: "suggest"; text: string }
+  | { do: "list"; text: string; before?: [at: number, page: number] }
+  | { do: "remove"; spans: { page: number; from: number; to: number }[] }
+  | { do: "remove-page"; page: number }
+  | { do: "remove-site"; site: string }
+  | { do: "clear"; since: number; history?: boolean; cookies?: boolean; cache?: boolean; downloads?: boolean }
+  | { do: "keep"; keep?: string };
+
+/** Bringing things over from another browser (`web/import/`). */
+export type PpImportCall =
+  | { do: "find" | "save" | "stop" | "undo" | "passwords" }
+  | { do: "start"; from: string; bookmarks: boolean; history: boolean; place: PpImportPlace }
+  | { do: "file"; place: PpImportPlace };
+
+/** In one folder named after the browser, or each on the bar or in the other bookmarks, as it was. */
+export type PpImportPlace = "folder" | "bar";
+
+/** One profile of another browser on this computer. */
+export interface PpImportSource {
+  id: string;
+  browser: string;
+  /** Its name, where there are several. */
+  profile: string | null;
+}
+
+export interface PpImportStep {
+  step: "reading" | "bookmarks" | "history" | "vault" | "undo";
+  done: number;
+  /** 0 while it is not known. */
+  of: number;
+}
+
+export interface PpImported {
+  from: string;
+  bookmarks: {
+    added: number;
+    skipped: { already: number; scripts: number; other: number; long: number };
+    failed: number;
+    in_vault: boolean;
+  } | null;
+  history: { pages: number; visits: number; older: boolean } | null;
+  problems: string[];
+  stopped: boolean;
+}
 
 /** What is selected on a page, and where: the first line's left and top, its right, the last
  *  line's bottom, in the page's own pixels, of which it is `wide` and `high`. */
@@ -393,6 +441,7 @@ declare global {
     /** Tabs came from another device. `id`: the first one's. */
     "pp-shell:web-sent": CustomEvent<{ from: string; tabs: number; id: number }>;
     "pp-shell:web-unsent": CustomEvent<{ why: string }>;
+    "pp-shell:web-import": CustomEvent<PpImportStep>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;
   }
 }

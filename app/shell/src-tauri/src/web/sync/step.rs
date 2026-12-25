@@ -289,7 +289,8 @@ fn follow(book: &mut Book, doc: &Doc, came: &mut Cames, here: &Here, done: &mut 
             &in_use,
         );
     }
-    came.retain(|sid, _| doc.tabs.contains_key(sid));
+    // And no page of before is kept.
+    came.retain(|sid, c| (doc.tabs.get(sid)).is_some_and(|e| e.page.url == c.page));
     for g in &mut book.groups {
         g.sid.take_if(|s| !doc.groups.contains_key(s));
     }
@@ -335,6 +336,8 @@ fn one(
             group,
             app: e.page.app.clone(),
             sid: Some(sid.to_owned()),
+            // A pinned one is loaded without anybody looking.
+            unopened: !pinned,
             ..Default::default()
         });
         if pinned {
@@ -382,7 +385,7 @@ fn one(
         return;
     }
     (t.url, t.title, t.app) = (url, title, e.page.app.clone());
-    (t.scroll, t.back, t.forward) = (0.0, false, false);
+    (t.scroll, t.back, t.forward, t.unopened) = (0.0, false, false, true);
     arrived(came);
     done.changed = true;
 }

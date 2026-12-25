@@ -588,19 +588,8 @@ async fn tabs_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, Fail
         super::rest(app, id).await;
     }
     let (new, done) = with(app, |i| stepped(app, &mut i.book, doc, &home, false));
-    if done.changed {
-        for id in &done.closed {
-            drop_view(app, *id);
-        }
-        tell(app);
-        arrange(app);
-        let (app, pins) = (app.clone(), done.pins);
-        tauri::async_runtime::spawn(async move {
-            for id in pins {
-                let _ = make(&app, id).await;
-            }
-        });
-    }
+    let changed = done.changed;
+    show(app, done);
     let (same, at) = mem(app, |m| {
         if let Some((rev, there)) = &news {
             m.kept.doc_rev = *rev;
@@ -611,7 +600,7 @@ async fn tabs_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, Fail
         m.kept.doc = new.clone();
         (m.kept.doc_there, m.kept.doc_rev)
     });
-    if same && news.is_none() && !done.changed {
+    if same && news.is_none() && !changed {
         return Ok(false);
     }
     // The tabs first: were only what is shared on disk, a tab missing beside it would seem closed.
@@ -629,6 +618,42 @@ async fn tabs_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, Fail
         m.kept.doc_there = true;
     });
     Ok(false)
+}
+
+/// Browsing data was cleared: what is kept here of the tabs is what is open now, and no page
+/// from before. The server's copy follows with the next round.
+pub fn forget(app: &AppHandle) {
+    let Some((home, _)) = crate::promptly::at_home(app).filter(|_| mem(app, |m| m.kept.tabs))
+    else {
+        return;
+    };
+    let (new, done) = with(app, |i| stepped(app, &mut i.book, None, &home, false));
+    show(app, done);
+    mem(app, |m| {
+        m.kept.doc_there &= new == m.kept.doc;
+        m.kept.doc = new;
+    });
+    flush(app);
+    save(app);
+    touched(app);
+}
+
+/// Puts on the screen what a step did to the tabs.
+fn show(app: &AppHandle, done: step::Done) {
+    if !done.changed {
+        return;
+    }
+    for id in &done.closed {
+        drop_view(app, *id);
+    }
+    tell(app);
+    arrange(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for id in done.pins {
+            let _ = make(&app, id).await;
+        }
+    });
 }
 
 fn stepped(
@@ -693,6 +718,7 @@ async fn settings_round(app: &AppHandle, there: Option<&Value>) -> Result<bool, 
         sets.record(&own, &k.me, now(), new);
         if let Some((rev, there)) = &news {
             sets = sets.merge(there);
+            sets.tidy(now());
             (k.sets_rev, k.sets_there) = (*rev, sets == *there);
         } else if sets != had {
             k.sets_there = false;
@@ -854,6 +880,7 @@ fn take_in(book: &mut Book, what: &Value) -> Vec<u32> {
         let id = book.open(None, false);
         if let Some(tab) = book.get_mut(id) {
             tab.url = url.to_owned();
+            tab.unopened = true;
             tab.title = match t["title"].as_str().map(|t| clamp_text(t, 300)) {
                 Some(title) if !title.is_empty() => title,
                 _ => (Url::parse(url).ok())
