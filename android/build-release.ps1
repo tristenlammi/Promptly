@@ -22,7 +22,11 @@
 # Play re-signs with its own app-signing key: its SHA-256 goes in
 # frontend/public/.well-known/assetlinks.json (see docs/maps-offline-plan.md, WP-A2).
 
-param([switch]$Play)
+#
+# -To <folder>: the APK and its .json go there instead of frontend/public, to try a build that
+# isn't released.
+
+param([switch]$Play, [string]$To)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -71,7 +75,7 @@ if ($Play) {
     $out = Join-Path $dist "Promptly-play-$name.aab"
     Copy-Item $aab $out -Force
     Write-Host "Promptly for Android $name ($code), Play build -> android/dist/Promptly-play-$name.aab ($([math]::Round((Get-Item $out).Length / 1MB, 1)) MB)" -ForegroundColor Green
-    Write-Host "Upload it in Play Console -> Test and release -> Testing -> Internal testing -> Create new release."
+    Write-Host "To the testers: node android/play-upload.mjs android/dist/Promptly-play-$name.aab  (or by hand: Play Console -> Testing -> Internal testing)"
     exit 0
 }
 
@@ -86,7 +90,7 @@ try {
 $apk = Join-Path $root "app\build\outputs\apk\server\release\app-server-release.apk"
 if (-not (Test-Path $apk)) { throw "No signed APK at $apk" }
 
-$out = Join-Path $root "..\frontend\public\downloads"
+$out = if ($To) { $To } else { Join-Path $root "..\frontend\public\downloads" }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item $apk (Join-Path $out "Promptly.apk") -Force
 $file = Get-Item (Join-Path $out "Promptly.apk")
@@ -95,4 +99,4 @@ $json = [ordered]@{ version = $name; version_code = $code; size_bytes = $file.Le
 # No byte-order mark (Windows PowerShell's utf8 adds one; the app's JSON parser chokes on it).
 [System.IO.File]::WriteAllText((Join-Path $out "Promptly.json"), $json, (New-Object System.Text.UTF8Encoding $false))
 
-Write-Host "Promptly for Android $name ($code) -> frontend/public/downloads ($([math]::Round($file.Length / 1MB, 1)) MB)" -ForegroundColor Green
+Write-Host "Promptly for Android $name ($code) -> $out ($([math]::Round($file.Length / 1MB, 1)) MB)" -ForegroundColor Green
