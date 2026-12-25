@@ -206,6 +206,24 @@ fn site(text: &str) -> Option<String> {
     (web && (host.contains('.') || host == "localhost")).then(|| url.origin().ascii_serialization())
 }
 
+/// The site as `site` writes it, where an answer of it can be given on another computer as well.
+/// The browser puts a stroke behind it.
+pub fn plain(name: &str) -> Option<String> {
+    let name = name.strip_suffix('/').unwrap_or(name);
+    site(name).filter(|s| s == name)
+}
+
+/// All the kinds no site may ask for, as another computer has them.
+pub fn set_never(app: &Space, names: &Value) {
+    let new = read(Some(&json!({ "never": names }).to_string()));
+    for (name, _) in KINDS {
+        let had = never(app).contains(&name);
+        if names.is_array() && had != new.contains(&name) {
+            let _ = may_ask(app, name, had);
+        }
+    }
+}
+
 /// Gives a site an answer of its own, or takes it back (`None`).
 pub async fn answer(
     app: &Space,
@@ -260,6 +278,16 @@ mod tests {
             read(Some(r#"{"never":["camera","nonsense",3]}"#)),
             ["camera"]
         );
+    }
+
+    #[test]
+    fn an_answer_for_one_plain_site_can_be_given_elsewhere() {
+        assert_eq!(
+            plain("https://maps.example.org/").as_deref(),
+            Some("https://maps.example.org")
+        );
+        assert_eq!(plain("https://[*.]example.org:443"), None);
+        assert_eq!(plain("https://a.example/x"), None);
     }
 
     #[test]

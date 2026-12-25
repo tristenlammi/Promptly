@@ -185,14 +185,25 @@ pub fn first_shown(app: &AppHandle) -> u32 {
     kept(app, |k| k.front)
 }
 
+/// What it is called, for one that is not shown now.
+pub fn elsewhere(app: &AppHandle, no: u32) -> Option<String> {
+    let shown = front(app).no();
+    kept(app, |k| {
+        let mut list = k.list.iter().filter(|p| k.on && p.no != shown);
+        list.find(|p| p.no == no).map(|p| p.name.clone())
+    })
+}
+
 /// What the page is told with everything else. `None`: there is one, and it is not called a profile.
 pub fn state(app: &Space) -> Option<Value> {
+    // Tabs from another device come to the first one, whichever is shown.
+    let came = with(&numbered(app, FIRST), |i| i.came);
     kept(app, |k| {
         k.on.then(|| {
             let list: Vec<Value> = (k.list.iter())
                 .map(|p| json!({ "no": p.no, "name": p.name, "colour": p.colour, "icon": p.icon }))
                 .collect();
-            json!({ "now": app.no(), "list": list })
+            json!({ "now": app.no(), "list": list, "came": came })
         })
     })
 }
@@ -242,7 +253,7 @@ fn of_project(app: &AppHandle, project: &str) -> Option<u32> {
     let live = all(app);
     let shown = front(app).no();
     let mut found = list.into_iter().filter(|no| {
-        match (live.iter()).find(|s| s.no() == *no && with(s, |i| i.started)) {
+        match (live.iter()).find(|s| s.no() == *no && with(s, |i| i.read)) {
             Some(s) => with(s, |i| has(&i.book)),
             None => std::fs::read(dir(app, *no).join("tabs.json"))
                 .ok()
@@ -259,6 +270,15 @@ fn of_project(app: &AppHandle, project: &str) -> Option<u32> {
     })
 }
 
+/// Goes to the profile a tab is in.
+pub async fn of_tab(app: &Space, id: u32) -> Result<Space, String> {
+    let no = super::space::whose(id);
+    match no != app.no() && kept(app, |k| k.on && k.list.iter().any(|p| p.no == no)) {
+        true => go(app, no).await,
+        false => Ok(app.clone()),
+    }
+}
+
 /// Goes to the profile that what is asked for is in, before it is done there.
 pub async fn at_home(app: &Space, op: &str, a: &Args) -> Result<Space, String> {
     if app.is_private() || !kept(app, |k| k.on) {
@@ -270,11 +290,9 @@ pub async fn at_home(app: &Space, op: &str, a: &Args) -> Result<Space, String> {
             None => Ok(app.clone()),
         },
         // A tab of another one, by the chat that works in it.
-        "select" => match a.id.map(super::space::whose) {
-            Some(no) if no != app.no() && kept(app, |k| k.list.iter().any(|p| p.no == no)) => {
-                go(app, no).await
-            }
-            _ => Ok(app.clone()),
+        "select" => match a.id {
+            Some(id) => of_tab(app, id).await,
+            None => Ok(app.clone()),
         },
         "project" => match a.project.as_deref().and_then(|p| of_project(app, p)) {
             Some(no) => go(app, no).await,
@@ -312,7 +330,7 @@ pub async fn go(app: &AppHandle, no: u32) -> Result<Space, String> {
             (i.dark, std::mem::replace(&mut i.showing, false), full)
         });
         with(&new, |i| {
-            (i.dark, i.showing) = (dark, showing);
+            (i.dark, i.showing, i.came) = (dark, showing, 0);
             (i.panel, i.panel_height, i.stacked) = (None, None, None);
         });
         shell.web.show(no);
@@ -462,7 +480,7 @@ pub async fn run(app: &Space, op: &str, a: &Args) -> Result<Value, String> {
                 (k.list.iter().find(|p| p.no == no)).map(|p| p.chats.len())
             });
             let live = all(app).into_iter().find(|s| s.no() == no);
-            let book = match live.filter(|s| with(s, |i| i.started)) {
+            let book = match live.filter(|s| with(s, |i| i.read)) {
                 Some(s) => with(&s, |i| i.book.clone()),
                 None => std::fs::read(dir(app, no).join("tabs.json"))
                     .ok()

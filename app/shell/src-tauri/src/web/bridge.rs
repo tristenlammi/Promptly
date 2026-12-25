@@ -190,7 +190,10 @@ async fn answer(app: &Space, m: &Value) -> Result<Value, String> {
                 crate::promptly::at_home(app).map(|(u, _)| u.origin().ascii_serialization());
             // Who is signed in there, when it can say: the vault here is one person's.
             let who = super::keep::ask(app, "whoami", &json!({})).await.ok();
-            return Ok(json!({ "server": server, "user": who.map(|w| w["id"].clone()) }));
+            let computer = super::sync::computer();
+            return Ok(json!({
+                "server": server, "user": who.map(|w| w["id"].clone()), "computer": computer,
+            }));
         }
         // The person is signed in to Promptly in this app, and this is the app's own vault:
         // the page there lets it in, with nobody to ask.
@@ -282,6 +285,7 @@ async fn answer(app: &Space, m: &Value) -> Result<Value, String> {
         "app:kin" => return Ok(super::kin::ask(app, m["from"].as_u64()).await),
         "app:kin-here" => super::kin::answered(app, m),
         "app:kin-news" => super::kin::news(app, &m["news"]).await,
+        "app:tabs-key" | "app:tabs" | "app:tab-came" => return super::sync::heard(app, m).await,
         _ => return Err("The app does not know that.".into()),
     }
     Ok(Value::Null)

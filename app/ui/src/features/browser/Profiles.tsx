@@ -34,6 +34,8 @@ export function ProfileButton({ state, rail }: { state: PpWebState; rail: boolea
   const { profile } = state;
   const here = profile?.list.find((p) => p.no === profile.now);
   if (!profile || !here) return null;
+  const came = profile.now === 0 ? 0 : (profile.came ?? 0);
+  const news = came === 1 ? "1 new tab from another device" : `${came} new tabs from another device`;
   return (
     <DropdownMenu
       open={open}
@@ -41,8 +43,11 @@ export function ProfileButton({ state, rail }: { state: PpWebState; rail: boolea
       side="top"
       align="start"
       trigger={
-        <button type="button" className={cn("who", rail && "small")} title={`Profile: ${here.name} (Ctrl+Shift+M)`} aria-label={`Profile: ${here.name}. Change it`}>
-          <ProfileTile of={here} />
+        <button type="button" className={cn("who", rail && "small")} title={`Profile: ${here.name} (Ctrl+Shift+M)${came ? `. ${profile.list[0]?.name}: ${news}` : ""}`} aria-label={`Profile: ${here.name}. Change it${came ? `. ${profile.list[0]?.name} has ${news}` : ""}`}>
+          <span className="tile">
+            <ProfileTile of={here} />
+            {came ? <i className="dot" /> : null}
+          </span>
           {rail ? null : (
             <>
               <span className="n">{here.name}</span>
@@ -53,7 +58,7 @@ export function ProfileButton({ state, rail }: { state: PpWebState; rail: boolea
       }
       items={[
         ...profile.list.map((p, i) => ({
-          label: p.no === here.no ? <b className="font-semibold">{p.name}</b> : p.name,
+          label: p.no === here.no ? <b className="font-semibold">{p.name}</b> : p.no === 0 && came ? <>{p.name} <span className="text-fg-subtle">({came} new)</span></> : p.name,
           icon: <ProfileTile of={p} size={18} />,
           chord: i < 9 ? `mod+shift+${i + 1}` : undefined,
           onSelect: () => void web("profile", { id: p.no }),

@@ -402,6 +402,7 @@ pub async fn disconnect(app: &AppHandle) {
 }
 
 async fn leave(app: &AppHandle) {
+    crate::web::signed_out(app).await;
     let shell = app.state::<Shell>();
     let _one = shell.promptly.changing.lock().await;
     lock(&shell.promptly.settings).server = None;

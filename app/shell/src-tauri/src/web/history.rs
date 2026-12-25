@@ -885,8 +885,9 @@ fn plain_site(url: &str) -> Option<String> {
     Some(site.strip_prefix("www.").unwrap_or(&site).to_owned())
 }
 
-/// The tabs that can be brought back are a history too.
+/// The tabs that can be brought back are a history too, and so is what is shared of them.
 fn forget_closed(app: &Space, of: impl Fn(&str) -> bool) {
+    super::sync::forget(app);
     let fewer = with(app, |i| i.book.forget_closed(of));
     if fewer {
         super::save(app);

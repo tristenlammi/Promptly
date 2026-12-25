@@ -951,7 +951,31 @@ async function runCodeStep(tabId: number) {
 
 /** The desktop app draws the key button, so it's told what it says. */
 function tellLocked() {
-  if (APP_BUILD) void toApp({ t: "app:locked", on: !client?.unlocked }).catch(() => undefined);
+  if (!APP_BUILD) return;
+  void toApp({ t: "app:locked", on: !client?.unlocked }).catch(() => undefined);
+  void giveTabsKey();
+}
+
+let tabsKeyGiven: string | null = null;
+
+/** The app keeps this one key, wrapped by Windows, so that a tab can come from another device
+ *  while the vault is locked (core/tablink.ts). */
+async function giveTabsKey() {
+  if (!client?.unlocked) {
+    // The app forgets it when somebody signs out, so it's given with every unlock.
+    tabsKeyGiven = null;
+    return;
+  }
+  try {
+    const { raw, scope } = await client.browserTabsKey();
+    const m = { key: b64u(raw), scope, device: (await store.getMeta<string>("device_id")) ?? undefined };
+    raw.fill(0);
+    if (tabsKeyGiven === m.key + m.device) return;
+    await toApp({ t: "app:tabs-key", ...m });
+    tabsKeyGiven = m.key + m.device;
+  } catch {
+    /* The first sync hasn't been yet, or the app isn't listening: with the next one. */
+  }
 }
 
 async function setBadge(tabId: number, url: string, text: string, color: string, title: string) {
@@ -1250,7 +1274,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       return { ok: true };
     case "vaultNames":
       if (!APP_BUILD || !c.unlocked) return [];
-      return Promise.all((await c.vaults()).filter((v) => !v.hidden).map(async (v) => ({ id: v.id, name: v.displayName, mine: await c.onlyMine(v.id), own: v.id === c.personalVaultId(), writes: v.role === "manage" || v.role === "edit" })));
+      return Promise.all((await c.vaults()).filter((v) => !v.hidden).map(async (v) => ({ id: v.id, name: v.displayName, mine: await c.onlyMine(v.id), own: v.id === (await c.personalVaultId()), writes: v.role === "manage" || v.role === "edit" })));
     case "session": {
       const s = await session.get(["unlock", "vaultSession"]);
       return { unlock: s.unlock ?? null, session: s.vaultSession ?? null };
@@ -1882,6 +1906,8 @@ async function forget(): Promise<void> {
   const { many, first } = scoped();
   await store.clear();
   await setScope(store, { many, first });
+  tabsKeyGiven = null;
+  await toApp({ t: "app:tabs-key", key: null }).catch(() => undefined);
   booted = null;
   await boot();
 }

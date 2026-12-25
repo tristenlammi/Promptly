@@ -185,7 +185,7 @@ pub async fn load_extension(app: &Space) -> Result<String, String> {
 }
 
 /// Runs a script in the extension's page and waits for what it promises.
-async fn in_extension(app: &Space, script: &str) -> Result<serde_json::Value, String> {
+pub async fn in_extension(app: &Space, script: &str) -> Result<serde_json::Value, String> {
     in_extension_within(app, script, 12).await
 }
 
@@ -225,7 +225,7 @@ pub async fn in_extension_within(
 }
 
 /// Asks the extension's worker something, as one of its own pages does.
-async fn ask_worker(app: &Space, m: &serde_json::Value) -> Result<serde_json::Value, String> {
+pub async fn ask_worker(app: &Space, m: &serde_json::Value) -> Result<serde_json::Value, String> {
     ask_worker_within(app, m, 12).await
 }
 

@@ -1,9 +1,10 @@
-import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { PpWebState, PpWebTab } from "@/lib/shell";
 import { useAsks } from "./chat/asks";
+import { inStepHere, sendEntry, SendButton, useSync } from "./devices";
 import { toggleChat } from "./keys";
 import { openAppSettings } from "@/features/promptly/store";
 import { useUpdateStore } from "@/features/updates/store";
@@ -146,6 +147,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           {state.unlocked && state.badge ? <span className={cn("n", state.badge === "!" && "new")}>{state.badge === "PK" ? <Fingerprint className="i" /> : state.badge}</span> : null}
         </Icon>
       ) : null}
+      {vault || state.private ? null : <SendButton tab={tab} />}
       {small || state.private ? null : <StarButton tab={vault ? null : tab} ready={state.extension} />}
     </div>
   );
@@ -224,6 +226,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
   const update = useUpdateStore((s) => (s.later && s.later === s.state?.version ? s.later : null));
   const lock = useLock();
   const look = useWebStore((s) => s.look);
+  const sync = useSync((s) => s.now);
   return (
     <DropdownMenu
       trigger={
@@ -237,10 +240,12 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         { label: "New private window", icon: <EyeOff />, chord: "mod+shift+n", onSelect: () => void web("private") },
         { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
         { label: "History", icon: <History />, chord: "mod+h", onSelect: toggleHistory },
+        ...(sync?.tabs && inStepHere(state) ? [{ label: "Open on your other computers", icon: <Laptop />, onSelect: () => useSync.setState({ elsewhere: true }) }] : []),
         {},
         { label: "Passwords and bookmarks", icon: <KeyRound />, disabled: !state.extension, onSelect: () => void web("panel", { text: "vault" }) },
         { label: "Lock the vault", icon: <Lock />, disabled: !state.extension || !lock, items: state.extension && lock ? lockEntries(lock) : undefined },
         { label: "Save this page to Files", icon: <FileDown />, disabled: !savable(tab), onSelect: () => void savePage() },
+        ...sendEntry(sync, { tabs: tab ? [tab] : [] }, "Send this page to"),
         { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },

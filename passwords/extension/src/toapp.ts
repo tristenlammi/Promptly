@@ -27,7 +27,12 @@ export type ToApp =
   /** Profiles (kin.ts): what this one offers, and the vault as another copy has it. `from`: that one. */
   | { t: "app:kin"; from?: number }
   | { t: "app:kin-here"; id: number; kin: Given | null }
-  | { t: "app:kin-news"; news: News };
+  | { t: "app:kin-news"; news: News }
+  /** The key for tabs between the person's devices (core/tablink.ts), which the app keeps while
+   *  the vault is locked. `key: null`: this browser isn't connected any more. */
+  | { t: "app:tabs-key"; key: string | null; scope?: string; device?: string }
+  /** A tab that came the older way, from a browser with the extension. */
+  | { t: "app:tab-came"; id: string; url: string; title: string; from: string };
 
 /** The parts of the extension that may ask. Never a page of a site, nor what we draw inside one. */
 const MAY_ASK = ["/background.js", "/popup.html", "/vault.html", "/passkey.html"];

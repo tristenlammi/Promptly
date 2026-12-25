@@ -24,6 +24,7 @@ mod session;
 mod sites;
 mod space;
 mod stack;
+mod sync;
 mod tabs;
 mod view;
 mod window;
@@ -91,6 +92,8 @@ struct Pane {
 #[derive(Default)]
 struct Inner {
     started: bool,
+    /// Its tabs were read from disk. They can be wanted before anybody opens it (`sync`).
+    read: bool,
     /// The extension is loaded, or was tried; and the page that speaks for it is there.
     panel_made: bool,
     bridged: bool,
@@ -136,6 +139,8 @@ struct Inner {
     linked: bool,
     /// When another profile was shown in its place, in seconds since the app started.
     left: u64,
+    /// Tabs that another device sent while another profile was shown.
+    came: usize,
     /// It is deleted, or its private window is closed: nothing of it is written any more.
     gone: bool,
     /// What no site may ask for (`sites.rs`), once it was read.
@@ -257,6 +262,7 @@ fn dir(app: &Space) -> Option<PathBuf> {
 
 /// Writes the tabs down soon. Pages change their titles many times a second.
 fn save(app: &Space) {
+    sync::touched(app);
     if with(app, |i| std::mem::replace(&mut i.saving, true)) {
         return;
     }
@@ -276,7 +282,7 @@ pub fn flush_all(app: &AppHandle) {
 fn flush(app: &Space) {
     let (tabs, icons) = with(app, |i| {
         i.saving = false;
-        if !i.started || i.gone {
+        if !i.read || i.gone {
             return (None, None);
         }
         (
@@ -808,6 +814,7 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
                 select(app, id, true).await?;
             }
         }
+        "sync" => return sync::run(app, &a.call).await,
         // Kept in the person's Promptly, or looked up there.
         "keep" => return keep::run(app, a.id, &a.call).await,
         "import" => return import::run(app, &a.call).await,
@@ -886,11 +893,13 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         // Whether sites can ask for something, or what one of them hears.
         "sites-ask" => {
             sites::may_ask(app, a.kind.as_deref().unwrap_or(""), a.on == Some(true))?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
         "sites-answer" => {
             let (site, kind) = (a.text.unwrap_or_default(), a.kind.unwrap_or_default());
             sites::answer(app, &site, &kind, a.on).await?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
         "history" => return history::run(app, &a.call).await,
@@ -942,6 +951,7 @@ pub fn sweep(app: &AppHandle) {
 
 /// Somebody signed out of Promptly: the vault does not stay open for whoever is next.
 pub async fn signed_out(app: &AppHandle) {
+    sync::signed_out(app);
     for app in &space::all(app) {
         if with(app, |i| i.extension.is_some()) {
             if let Err(e) = passwords::lock_now(app).await {
@@ -1048,6 +1058,23 @@ fn focus(app: &Space, id: u32) {
     }
 }
 
+/// Its tabs and icons, as they are on disk. Once.
+fn read_files(app: &Space) {
+    if with(app, |i| i.read) {
+        return;
+    }
+    let book = load::<Book>(app, "tabs.json");
+    let icons = load(app, "site-icons.json").or_else(|| load(app, "icons.json").map(old_icons));
+    with(app, |i| {
+        if std::mem::replace(&mut i.read, true) {
+            return;
+        }
+        i.book = book.unwrap_or_default().mend();
+        i.book.next = i.book.next.max(app.before_first_tab());
+        i.icons = icons.unwrap_or_default();
+    });
+}
+
 /// The first time the side is shown: the extension, then the tabs from last time.
 async fn start(app: &Space) -> Result<(), String> {
     let one = app.one().making.lock().await;
@@ -1057,12 +1084,8 @@ async fn start(app: &Space) -> Result<(), String> {
         return wake(app).await;
     }
     // Before anything slow, so that the person sees their tabs at once.
-    let book = load::<Book>(app, "tabs.json");
-    let icons = load(app, "site-icons.json").or_else(|| load(app, "icons.json").map(old_icons));
+    read_files(app);
     with(app, |i| {
-        i.book = book.unwrap_or_default().mend();
-        i.book.next = i.book.next.max(app.before_first_tab());
-        i.icons = icons.unwrap_or_default();
         if i.book.tabs.is_empty() {
             i.book.open(None, true);
         }
@@ -1086,6 +1109,7 @@ async fn start(app: &Space) -> Result<(), String> {
     arrange(app);
     tell(app);
     start_bridge(app).await;
+    sync::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for id in pinned {
@@ -1120,6 +1144,7 @@ async fn wake(app: &Space) -> Result<(), String> {
     if !with(app, |i| i.panel_made && i.bridged) {
         start_vault(app).await?;
         start_bridge(app).await;
+        sync::start(app);
         tell(app);
     }
     let app = app.clone();
@@ -1148,6 +1173,8 @@ fn close_views(app: &Space) {
         let _ = v.close();
     }
     with(app, |i| i.visible.clear());
+    // It may have been the one that hears from the server.
+    sync::start(app);
 }
 
 /// The web view of the extension's pages, and the extension in it. Before any tab: a page opened
@@ -1212,6 +1239,18 @@ async fn start_bridge(app: &Space) {
     if let Err(e) = bridge::start(app).await {
         tracing::warn!("the Passwords extension cannot reach the app: {e}");
     }
+}
+
+/// A notification about a tab was clicked. Its profile may not be the one that is shown.
+pub fn show_tab(app: &AppHandle, id: u32) {
+    let app = front(app);
+    tauri::async_runtime::spawn(async move {
+        if come_forward(&app).await.is_ok() {
+            if let Ok(home) = profiles::of_tab(&app, id).await {
+                let _ = select(&home, id, true).await;
+            }
+        }
+    });
 }
 
 async fn open_tab(app: &Space, url: Option<Url>, front: bool) -> Result<u32, String> {
@@ -1357,11 +1396,16 @@ async fn make_locked(app: &Space, id: u32) -> Result<(), String> {
         let t = i.book.get_mut(id)?;
         // A new tab is drawn by the app's page until it goes somewhere.
         let url = Url::parse(&t.url).ok()?;
-        (t.life == Life::Resting).then_some((url, t.scroll, t.muted))
+        let first = std::mem::take(&mut t.unopened);
+        (t.life == Life::Resting).then_some((url, t.scroll, t.muted, first))
     });
-    let Some((url, scroll, muted)) = what else {
+    let Some((url, scroll, muted, first)) = what else {
         return Ok(());
     };
+    // What another device sent is a visit now, and not when it came.
+    if first {
+        history::meant(app, &url, false);
+    }
     let at = app.clone();
     tauri::async_runtime::spawn_blocking(move || view::add(&at, id, url, scroll))
         .await

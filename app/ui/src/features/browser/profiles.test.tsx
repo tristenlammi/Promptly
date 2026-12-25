@@ -117,3 +117,11 @@ it("lets a profile offer some vaults, and all again is all", async () => {
   await act(async () => void fireEvent.click(family));
   expect(web).toHaveBeenCalledWith("profile-set", { id: 4, call: { offers: null } });
 });
+
+it("shows on its button that tabs came to the first one while another is shown", () => {
+  const at = (now: number) => state({ profile: { now, list: two.list, came: 2 } });
+  const { rerender } = render(<TooltipProvider><ProfileButton state={at(4)} rail={false} /></TooltipProvider>);
+  expect(screen.getByRole("button", { name: "Profile: Work. Change it. Personal has 2 new tabs from another device" })).toBeTruthy();
+  rerender(<TooltipProvider><ProfileButton state={at(0)} rail={false} /></TooltipProvider>);
+  expect(screen.getByRole("button", { name: "Profile: Personal. Change it" })).toBeTruthy();
+});

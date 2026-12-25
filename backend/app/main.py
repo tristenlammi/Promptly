@@ -796,6 +796,10 @@ from app.passwords.join import router as passwords_join_router  # noqa: E402
 from app.passwords.live import router as passwords_live_router  # noqa: E402
 
 app.include_router(passwords_live_router, prefix="/api/passwords", tags=["passwords"])
+# Tabs between a person's own devices (app/browser_sync).
+from app.browser_sync.router import router as browser_sync_router  # noqa: E402
+
+app.include_router(browser_sync_router, prefix="/api/browser-sync", tags=["browser-sync"])
 
 app.include_router(passwords_join_router, prefix="/api/passwords", tags=["passwords"])
 app.include_router(passwords_join_admin_router, prefix="/api/passwords", tags=["passwords"])
