@@ -573,7 +573,7 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         "state" => {}
         "show" => come_forward(app).await?,
         "private" => {
-            private::open(app).await?;
+            private::open(app, a.kind.as_deref() == Some("left")).await?;
             return Ok(Value::Null);
         }
         "hide" => put_away(app),

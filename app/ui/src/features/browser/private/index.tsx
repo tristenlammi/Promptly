@@ -5,7 +5,7 @@ import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { cn } from "@/lib/cn";
 import { useBrowserKeys } from "../keys";
 import { Stage } from "../Stage";
-import { useFollowWeb, web } from "../store";
+import { useFollowWeb, useWebStore, web } from "../store";
 import { TabList } from "../TabList";
 import { Address, Downloads, handle, Nav, WindowButtons } from "../TopBar";
 import "../browser.css";
@@ -14,6 +14,7 @@ import "./private.css";
 /** A private window: the browser alone, in one layout, always dark and with its mark in the corner. */
 export function PrivateWindow() {
   const state = useFollowWeb();
+  const side = useWebStore((s) => s.look.side);
   useBrowserKeys();
   useEffect(() => {
     document.documentElement.dataset.browsing = "";
@@ -44,7 +45,7 @@ export function PrivateWindow() {
             <WindowButtons maximised={state?.maximised ?? false} />
           </header>
           {state ? (
-            <main className={cn("br", "row", "right", state.maximised && "large")}>
+            <main className={cn("br", "row", side, state.maximised && "large")}>
               <div className="body">
                 <TabList state={state} />
                 <div className="main">

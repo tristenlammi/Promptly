@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { openClear, toggleHistory } from "./history/open";
-import { setLook, star, useWebStore, web } from "./store";
+import { openPrivate, setLook, star, useWebStore, web } from "./store";
 
 /** Does what a shortcut of the browser's says. In a page the shell sees it (`web/view.rs`). */
 function act(what: string) {
@@ -22,7 +22,7 @@ function act(what: string) {
   else if (what === "previous") step(-1);
   else if (what === "address") askAddress();
   else if (what === "chat") toggleChat();
-  else if (what === "private") void web("private");
+  else if (what === "private") openPrivate();
   else if (what === "profiles" && state.profile) {
     window.focus();
     useWebStore.setState((s) => ({ profiles: !s.profiles }));

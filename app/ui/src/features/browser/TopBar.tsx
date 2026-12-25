@@ -13,7 +13,7 @@ import { toggleHistory } from "./history/open";
 import { savable, savePage } from "./keep";
 import { openImport } from "./importing";
 import { pickedEntries } from "./Picked";
-import { flat, hostOf, star, useWebStore, web } from "./store";
+import { flat, hostOf, openPrivate, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
 /** Moves the window by an empty part of the top row or of the tabs; twice makes it as large as the screen. */
@@ -237,7 +237,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
       items={[
         ...(update ? [{ label: `Update to ${update}`, icon: <ArrowUpCircle />, onSelect: () => openAppSettings("about") }, {}] : []),
         { label: "New tab", icon: <Plus />, chord: "mod+t", onSelect: () => void web("new") },
-        { label: "New private window", icon: <EyeOff />, chord: "mod+shift+n", onSelect: () => void web("private") },
+        { label: "New private window", icon: <EyeOff />, chord: "mod+shift+n", onSelect: openPrivate },
         { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
         { label: "History", icon: <History />, chord: "mod+h", onSelect: toggleHistory },
         ...(sync?.tabs && inStepHere(state) ? [{ label: "Open on your other computers", icon: <Laptop />, onSelect: () => useSync.setState({ elsewhere: true }) }] : []),

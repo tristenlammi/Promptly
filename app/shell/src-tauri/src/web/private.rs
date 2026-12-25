@@ -131,8 +131,8 @@ pub fn close_all(app: &AppHandle) {
     }
 }
 
-/// Opens one.
-pub async fn open(from: &Space) -> Result<(), String> {
+/// Opens one. `left`: the side the tabs are on, as in the window it is opened from.
+pub async fn open(from: &Space, left: bool) -> Result<(), String> {
     static LAST: AtomicU32 = AtomicU32::new(PRIVATE_FROM);
     let no = LAST.fetch_add(1, Ordering::Relaxed);
     if no >= PRIVATE_FROM * 2 {
@@ -145,10 +145,11 @@ pub async fn open(from: &Space) -> Result<(), String> {
         (i.showing, i.dark, i.never) = (true, dark, Some(never));
     });
     let at = app.clone();
-    let made = tauri::async_runtime::spawn_blocking(move || show(&at).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())
-        .and_then(|r| r);
+    let made =
+        tauri::async_runtime::spawn_blocking(move || show(&at, left).map_err(|e| e.to_string()))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
     if let Err(e) = made {
         tracing::warn!("a private window could not be opened: {e}");
         closed(&app);
@@ -158,13 +159,20 @@ pub async fn open(from: &Space) -> Result<(), String> {
     Ok(())
 }
 
-fn show(app: &Space) -> tauri::Result<()> {
+fn show(app: &Space, left: bool) -> tauri::Result<()> {
     let own = app.state::<Shell>().own_origins.clone();
     let script = init_script::private(&own);
     let window = WebviewWindowBuilder::new(
         &**app,
         app.window_name(),
-        WebviewUrl::App("private.html".into()),
+        WebviewUrl::App(
+            if left {
+                "private.html?left"
+            } else {
+                "private.html"
+            }
+            .into(),
+        ),
     )
     .title("Private window")
     .inner_size(1180.0, 800.0)

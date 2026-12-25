@@ -80,7 +80,7 @@ it("a private window has no history, no chat and no offer to import", () => {
   expect(screen.getByText("This window is private")).toBeTruthy();
   expect(screen.queryByText(/from another browser/)).toBeNull();
   press("n", { shiftKey: true });
-  expect(web).toHaveBeenCalledWith("private", undefined);
+  expect(web).toHaveBeenCalledWith("private", { kind: "right" });
 });
 
 it("shows only the switch until it is on", async () => {
