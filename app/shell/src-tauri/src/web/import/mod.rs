@@ -389,9 +389,18 @@ async fn undo(app: &AppHandle) -> Result<Value, String> {
     let waits = waits.map_or(true, |s| !s["held"].is_null());
     ids.reverse();
     let mut gone = 0;
-    for some in ids.chunks(AT_ONCE) {
+    for (n, some) in ids.chunks(AT_ONCE).enumerate() {
         let script = format!("{UNMAKE}({})", json!(some));
-        let n = passwords::in_extension_within(app, &script, 60).await?;
+        let n = match passwords::in_extension_within(app, &script, 60).await {
+            Ok(n) => n,
+            Err(e) => {
+                // What is left can be tried again.
+                let mut rest = ids.split_off(n * AT_ONCE);
+                rest.reverse();
+                *lock(&MADE) = rest;
+                return Err(e);
+            }
+        };
         gone += n.as_u64().unwrap_or(0);
         say(app, "undo", gone as usize, all as usize);
     }
