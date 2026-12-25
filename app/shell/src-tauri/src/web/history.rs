@@ -32,7 +32,6 @@ use store::{Span, Store};
 
 /// A page that was visited, such as one brought along from another browser.
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // Made by what brings them along.
 pub struct Visit {
     pub url: String,
     pub title: String,
@@ -102,7 +101,6 @@ impl Keep {
 
 // ---- what the app says -------------------------------------------------------------------------------
 
-#[allow(dead_code)]
 enum Told {
     Step(u32, Step),
     Add(Vec<Seen>),
@@ -181,7 +179,6 @@ pub fn there(app: &AppHandle, id: u32, url: &Url) {
 
 /// Brings visits along from elsewhere. Those that are older than what is kept are left out, and
 /// what is there already is not there twice. Says how many are taken in.
-#[allow(dead_code)]
 pub fn add_many(app: &AppHandle, visits: Vec<Visit>) -> usize {
     let folder = dir(app);
     let now = now();
