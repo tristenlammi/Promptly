@@ -22,6 +22,16 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Promptly for Windows: send a tab, or a whole group, to your phone or another computer. Right-click it and choose Send to, or use the arrow beside the address. It arrives behind what you're doing, also while the vault there is locked, and waits up to 30 days for a device that is off. Your server passes it on but can't read it. The phone's side comes with a later Android version.
+- Promptly for Windows: "Keep my tabs in step on my computers" in Settings, Browser. Pinned tabs, named groups and browser settings are then the same on each computer where you turn it on, and you can see and open what else is open on the others. Off until you turn it on, and locked with your vault before it leaves the computer.
+- Promptly for Windows: a list of your devices in Settings, Browser, where you can rename and remove them.
+- A computer that was taken off your devices now says so when you open Passwords there, and can be connected again. It used to load for ever.
+- Desktop app, Browser: a history of the pages you visit, kept on this computer. Open it with Ctrl+H or from the menu: by day, with a search, and you can remove one page, several, or everything from a site.
+- Desktop app, Browser: the address box suggests as you type, from your open tabs, bookmarks, history and Promptly apps, and finishes addresses you go to. The start page's box does too. Nothing you type is sent anywhere before you press Enter.
+- Desktop app, Browser: "Clear browsing data" (Ctrl+Shift+Delete) for the last hour up to all time: history, cookies and site data, saved copies of pages, and the list of downloads. Your passwords and bookmarks stay.
+- Desktop app, Browser: choose how long history is kept (Settings, Browser): not at all, 7 days, 90 days, a year, or until you clear it. It is 90 days to begin with.
+- Desktop app, Browser: bring your bookmarks and history over from Chrome, Edge, Brave or Firefox (menu, or Settings, Browser). You choose which one, and whether the bookmarks get a folder of their own or go straight on the bar. It says what came along and what didn't, importing again doubles nothing, and Undo takes the bookmarks away again. A short guide helps you bring your passwords.
+- Desktop app, Browser: import a bookmarks file from any browser, and save your own bookmarks to one.
 - Passwords: when a new device can't be added with only your vault password yet, the devices you already use say so and ask you to type it once.
 - Desktop app, Browser: choose what sites may ask for (Settings, Browser): your location, notifications, camera, microphone and more, each "Can ask" or "Never". Location and notifications are on Never to begin with. Sites you said yes or no to are listed there to change or remove, and you can allow a single one, such as a map.
 - Passwords: Promptly can fill sign-in pages as they open, for every login. Off until you turn it on in Settings, on each device. With several logins for a site it uses the one you used there last. It never signs in for you.
@@ -29,6 +39,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Passwords: when Promptly can't fill a sign-in page and you sign in there by typing a login you've saved, it remembers which boxes you used and fills them next time. "Forget what Promptly learnt about this page" is in the toolbar panel, under More, This page.
 
 ### Changed
+- Desktop app, Browser: an address on your home network typed without its beginning, like nas:8080 or nas.local, opens with http, which is what such services use.
 - Desktop app: Settings in the browser's menu opens the browser's own settings, by themselves instead of inside Projects. Settings that are only for Projects have their own heading.
 - Passwords: the "Add this device" screen says how to need only your vault password there, and asks for it by itself as soon as that's possible.
 

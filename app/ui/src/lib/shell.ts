@@ -244,8 +244,51 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall;
+  call?: PpAgentCall | PpKeepCall | PpHistoryCall | PpImportCall | PpSyncCall;
 }
+
+/** One of the person's own devices: a phone with Promptly, or a computer with this app. */
+export interface PpDevice {
+  id: string;
+  name: string;
+  kind: "phone" | "computer" | "browser";
+  /** It can open what is sent to it, also while its vault is locked. */
+  ready: boolean;
+  last_seen_at: string | null;
+  current: boolean;
+}
+
+/** What is kept in step with the other computers (`web/sync`). */
+export interface PpSync {
+  /** The vault has given this computer the key. */
+  ready: boolean;
+  tabs: boolean;
+  settings: boolean;
+  /** `null` until the server was asked. */
+  devices: PpDevice[] | null;
+  problem: string | null;
+  /** Sent, but the server could not be reached yet. */
+  waiting: number;
+}
+
+/** What is open on one of the person's other computers. */
+export interface PpElsewhere {
+  device: string;
+  name: string;
+  at: number;
+  groups: { name: string; colour: string }[];
+  /** `group`: its place in `groups`. */
+  tabs: { url: string; title: string; used?: number; pinned?: boolean; group?: number }[];
+}
+
+export type PpSyncCall =
+  | { do: "state"; fresh?: boolean }
+  | { do: "set"; tabs: boolean; settings: boolean; forget: boolean }
+  | { do: "look"; look: { layout: string; side: string; marks: boolean } }
+  | { do: "send"; target: string; tabs?: number[]; group?: number }
+  | { do: "others" }
+  | { do: "rename"; id: string; name: string }
+  | { do: "remove"; id: string };
 
 /** What sites may ask for (`web/sites.rs`). */
 export interface PpSites {
@@ -262,6 +305,54 @@ export type PpKeepCall =
   | { kind: "note" | "document"; title: string; text: string }
   | { kind: "pdf" }
   | { kind: "source" };
+
+/** The browser's history (`web/history.rs`). Times are in milliseconds. */
+export type PpHistoryCall =
+  | { do: "warm" }
+  | { do: "suggest"; text: string }
+  | { do: "list"; text: string; before?: [at: number, page: number] }
+  | { do: "remove"; spans: { page: number; from: number; to: number }[] }
+  | { do: "remove-page"; page: number }
+  | { do: "remove-site"; site: string }
+  | { do: "clear"; since: number; history?: boolean; cookies?: boolean; cache?: boolean; downloads?: boolean }
+  | { do: "keep"; keep?: string };
+
+/** Bringing things over from another browser (`web/import/`). */
+export type PpImportCall =
+  | { do: "find" | "save" | "stop" | "undo" | "passwords" }
+  | { do: "start"; from: string; bookmarks: boolean; history: boolean; place: PpImportPlace }
+  | { do: "file"; place: PpImportPlace };
+
+/** In one folder named after the browser, or each on the bar or in the other bookmarks, as it was. */
+export type PpImportPlace = "folder" | "bar";
+
+/** One profile of another browser on this computer. */
+export interface PpImportSource {
+  id: string;
+  browser: string;
+  /** Its name, where there are several. */
+  profile: string | null;
+}
+
+export interface PpImportStep {
+  step: "reading" | "bookmarks" | "history" | "vault" | "undo";
+  done: number;
+  /** 0 while it is not known. */
+  of: number;
+}
+
+export interface PpImported {
+  from: string;
+  bookmarks: {
+    added: number;
+    skipped: { already: number; scripts: number; other: number; long: number };
+    failed: number;
+    in_vault: boolean;
+  } | null;
+  history: { pages: number; visits: number; older: boolean } | null;
+  problems: string[];
+  stopped: boolean;
+}
 
 /** What is selected on a page, and where: the first line's left and top, its right, the last
  *  line's bottom, in the page's own pixels, of which it is `wide` and `high`. */
@@ -344,6 +435,13 @@ declare global {
     "pp-shell:web-key": CustomEvent<string>;
     "pp-shell:web-select": CustomEvent<{ id: number; what: PpSelected | null }>;
     "pp-shell:web-icon": CustomEvent<{ host: string; icon: string }>;
+    "pp-shell:web-sync": CustomEvent<PpSync>;
+    /** Another computer changed how the browser looks. */
+    "pp-shell:web-look": CustomEvent<{ layout?: unknown; side?: unknown; marks?: unknown }>;
+    /** Tabs came from another device. `id`: the first one's. */
+    "pp-shell:web-sent": CustomEvent<{ from: string; tabs: number; id: number }>;
+    "pp-shell:web-unsent": CustomEvent<{ why: string }>;
+    "pp-shell:web-import": CustomEvent<PpImportStep>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;
   }
 }

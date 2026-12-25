@@ -12,12 +12,15 @@
 mod address;
 mod agent;
 mod bridge;
+mod history;
+mod import;
 mod keep;
 mod passwords;
 mod select;
 mod session;
 mod sites;
 mod stack;
+mod sync;
 mod tabs;
 mod view;
 
@@ -241,6 +244,7 @@ fn dir(app: &AppHandle) -> PathBuf {
 
 /// Writes the tabs down soon. Pages change their titles many times a second.
 fn save(app: &AppHandle) {
+    sync::touched(app);
     if with(app, |i| std::mem::replace(&mut i.saving, true)) {
         return;
     }
@@ -493,6 +497,17 @@ pub struct Args {
     call: Value,
 }
 
+impl Args {
+    /// Where it says to go. `kind` "search": those words are looked for, whatever they look like.
+    fn asked(&self) -> Option<Url> {
+        let text = self.text.as_deref()?;
+        match self.kind.as_deref() {
+            Some("search") => address::search(text),
+            _ => address(text),
+        }
+    }
+}
+
 /// The Promptly apps with an address of their own; the rest are Item Store apps.
 const OWN_PLACE: &[&str] = &[
     "rooms", "mail", "calendar", "notes", "files", "photos", "porch", "maps", "study",
@@ -542,7 +557,10 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             return Ok(Value::Null);
         }
         "new" => {
-            let url = a.text.as_deref().and_then(address);
+            let url = a.asked();
+            if let Some(url) = &url {
+                history::meant(app, url, a.on == Some(true));
+            }
             // A link from a chat opens beside that chat's tabs.
             if let (Some(chat), Some(url)) = (a.chat.as_deref(), &url) {
                 let id = with(app, |i| i.book.open_for(chat, url));
@@ -627,9 +645,10 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
             }
         }
         "go" => {
-            let (Some(id), Some(url)) = (which, a.text.as_deref().and_then(address)) else {
+            let (Some(id), Some(url)) = (which, a.asked()) else {
                 return Ok(Value::Null);
             };
+            history::meant(app, &url, a.on == Some(true));
             load_in(app, id, url).await?;
         }
         // A pinned tab goes back to where it was pinned.
@@ -741,8 +760,10 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                 select(app, id, true).await?;
             }
         }
+        "sync" => return sync::run(app, &a.call).await,
         // Kept in the person's Promptly, or looked up there.
         "keep" => return keep::run(app, a.id, &a.call).await,
+        "import" => return import::run(app, &a.call).await,
         "agent" => {
             let chat = a.chat.as_deref().ok_or("Which chat?")?;
             return agent::run(app, chat, &a.call).await;
@@ -818,13 +839,16 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         // Whether sites can ask for something, or what one of them hears.
         "sites-ask" => {
             sites::may_ask(app, a.kind.as_deref().unwrap_or(""), a.on == Some(true))?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
         "sites-answer" => {
             let (site, kind) = (a.text.unwrap_or_default(), a.kind.unwrap_or_default());
             sites::answer(app, &site, &kind, a.on).await?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
+        "history" => return history::run(app, &a.call).await,
         "bookmarks" => return passwords::bookmarks(app).await,
         "bookmark" => return passwords::bookmark(app).await,
         "mark" => return passwords::edit_marks(app, &a.mark).await,
@@ -855,6 +879,7 @@ async fn come_forward(app: &AppHandle) -> Result<(), String> {
 
 /// Somebody signed out of Promptly: the vault does not stay open for whoever is next.
 pub async fn signed_out(app: &AppHandle) {
+    sync::signed_out(app);
     if with(app, |i| i.extension.is_some()) {
         if let Err(e) = passwords::lock_now(app).await {
             tracing::warn!("the vault could not be locked at sign-out: {e}");
@@ -928,6 +953,11 @@ pub fn vault_back(app: &AppHandle) -> Option<tauri::Webview> {
     app.get_webview(PANEL)
 }
 
+/// The app closes.
+pub async fn end(app: &AppHandle) {
+    history::end(app).await;
+}
+
 /// Another side is shown.
 pub fn hide(app: &AppHandle) {
     if with(app, |i| std::mem::replace(&mut i.showing, false)) {
@@ -979,6 +1009,7 @@ async fn start(app: &AppHandle) -> Result<(), String> {
     arrange(app);
     tell(app);
     start_bridge(app).await;
+    sync::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for id in pinned {
@@ -1053,7 +1084,20 @@ async fn start_bridge(app: &AppHandle) {
     }
 }
 
+/// A notification about a tab was clicked.
+pub fn show_tab(app: &AppHandle, id: u32) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if come_forward(&app).await.is_ok() {
+            let _ = select(&app, id, true).await;
+        }
+    });
+}
+
 pub async fn open_tab(app: &AppHandle, url: Option<Url>, front: bool) -> Result<u32, String> {
+    if let Some(url) = &url {
+        history::meant(app, url, false);
+    }
     // A site's address in the vault was clicked, over there.
     if front && crate::promptly::vault_at(app).is_some() {
         Box::pin(come_forward(app)).await?;
@@ -1163,6 +1207,7 @@ async fn close_tab(app: &AppHandle, id: u32) -> Result<(), String> {
 }
 
 fn drop_view(app: &AppHandle, id: u32) {
+    history::gone(app, id);
     if let Some(v) = app.get_webview(&label(id)) {
         let _ = v.hide();
         let _ = v.close();
@@ -1184,11 +1229,16 @@ async fn make_locked(app: &AppHandle, id: u32) -> Result<(), String> {
         let t = i.book.get_mut(id)?;
         // A new tab is drawn by the app's page until it goes somewhere.
         let url = Url::parse(&t.url).ok()?;
-        (t.life == Life::Resting).then_some((url, t.scroll, t.muted))
+        let first = std::mem::take(&mut t.unopened);
+        (t.life == Life::Resting).then_some((url, t.scroll, t.muted, first))
     });
-    let Some((url, scroll, muted)) = what else {
+    let Some((url, scroll, muted, first)) = what else {
         return Ok(());
     };
+    // What another device sent is a visit now, and not when it came.
+    if first {
+        history::meant(app, &url, false);
+    }
     let at = app.clone();
     tauri::async_runtime::spawn_blocking(move || view::add(&at, id, url, scroll))
         .await

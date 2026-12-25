@@ -49,6 +49,10 @@ Each is turned on or off in the extension's Settings, under "Sync with this brow
 - **Firefox** has no reading list API for extensions, so there ours is the list.
 - Up to 5,000 entries.
 
+## In the desktop app
+
+Promptly for Windows has its own way for tabs (D170 to D179), as it is the browser itself: a tab can be sent to and from it while the vault is locked, a group can go at once, and pinned tabs, named groups and settings can be the same on every computer. It talks to `/api/browser-sync` with a key of its own. The contract, also for the phone, is `app/docs/browser-sync.md`. To a browser with the extension it still sends the way described above, which needs the vault open.
+
 ## Limits
 
 - Browsers with the extension, and Android for receiving a sent tab. The Android app doesn't share its own tabs or history, and can't send. The Windows app and the web page show what's synced but don't share anything themselves, since they aren't browsers.

@@ -35,10 +35,13 @@ const store = new IdbStore("promptly-vault");
 let changedTimer: ReturnType<typeof setTimeout> | null = null;
 let lockingHere = false;
 
+/** What this computer is called, as the desktop app says. */
+let computer = "";
+
 function deviceName(): string {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Vivaldi/.test(ua) ? "Vivaldi" : /OPR\//.test(ua) ? "Opera" : "Chrome";
-  if (APP_BUILD) return "Promptly browser on Windows";
+  if (APP_BUILD) return computer || "Promptly browser on Windows";
   const os = /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
   return `${browser} extension${os ? ` on ${os}` : ""}`;
 }
@@ -64,8 +67,9 @@ function Connect({ onDone }: { onDone: () => void }) {
   const [known, setKnown] = useState<string | null | undefined>(APP_BUILD ? undefined : null);
   useEffect(() => {
     if (!APP_BUILD) return;
-    toApp<{ server: string | null }>({ t: "app:server" }).then(
+    toApp<{ server: string | null; computer?: string }>({ t: "app:server" }).then(
       (r) => {
+        computer = r.computer ?? "";
         if (r.server) setServer(r.server);
         setKnown(r.server);
       },
@@ -448,7 +452,7 @@ function ExtPin() {
 function Root() {
   const [state, setState] = useState<StateOut | null>(null);
   const [opened, setOpened] = useState(0);
-  const [step, setStep] = useState<"load" | "connect" | "other" | "noaccount" | "join" | "access" | "vault">("load");
+  const [step, setStep] = useState<"load" | "connect" | "other" | "noaccount" | "join" | "access" | "vault" | "removed">("load");
   const [connected, setConnected] = useState<{ server: string; token: string } | null>(null);
 
   const reload = async () => {
@@ -458,7 +462,8 @@ function Root() {
     const server = (await store.getMeta<string>("server_url"))!;
     if (APP_BUILD) {
       // The app may be with another server by now, or somebody else signed in to it.
-      const now = await toApp<{ server: string | null; user?: string | null }>({ t: "app:server" }).catch(() => null);
+      const now = await toApp<{ server: string | null; user?: string | null; computer?: string }>({ t: "app:server" }).catch(() => null);
+      computer = now?.computer ?? "";
       const whose = await store.getMeta<string>("user_id");
       if ((now?.server && now.server !== server) || (now?.user && whose && now.user !== whose)) {
         // Only when it's open: a lock has this page start over.
@@ -529,6 +534,8 @@ function Root() {
       bookmarkControls: <BookmarkSettings />,
       browserSyncControls: <BrowserSyncSettings />,
       browser: APP_BUILD,
+      // The server no longer knows this computer: it was taken off the person's devices.
+      signIn: APP_BUILD ? () => setStep("removed") : undefined,
       // Through the desktop app's host, where it's installed and has registered this
       // extension. Otherwise it reports it's not available, and nothing's offered.
       hello: {
@@ -600,6 +607,16 @@ function Root() {
         <p>This app has the vault of a different Promptly account than the one signed in now. To see that one, sign in to Promptly with it again.</p>
         <Button kind="primary" onClick={() => void call({ t: "forget" }).then(reload)}>Use the vault of the account signed in now</Button>
         <p className="text-[var(--text-muted)]">The other vault stays on its server. Only this computer's copy is removed, with anything saved here while offline.</p>
+      </main>
+    );
+  }
+  if (step === "removed") {
+    return (
+      <main data-testid="removed" className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
+        <h1 className="text-xl font-semibold">This computer was removed</h1>
+        <p>It's no longer on your list of devices, so your server doesn't let it into your vault. If that was you, you can connect it again.</p>
+        <Button kind="primary" onClick={() => void call({ t: "forget" }).then(reload)}>Connect again</Button>
+        <p className="text-[var(--text-muted)]">Your vault stays on your server. Only this computer's copy is replaced, and anything saved here while offline is lost.</p>
       </main>
     );
   }

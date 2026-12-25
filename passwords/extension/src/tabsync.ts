@@ -4,11 +4,12 @@
 // tab switch alone doesn't count as a change. Private windows and anything that isn't a web page
 // stay out (core collectTabs). A tab sent here opens in the background, or shows a notification
 // that names only the device it came from.
-import { type BrowserWindowLike, collectTabs, type DeviceTabs, isWebUrl, REFRESH_MS, tabsFingerprint } from "../../../frontend/src/passwords/core/browsersync";
+import { type BrowserWindowLike, collectTabs, type DeviceTabs, isWebUrl, REFRESH_MS, type SentPayload, tabsFingerprint } from "../../../frontend/src/passwords/core/browsersync";
 import { hex, utf8 } from "../../../frontend/src/passwords/core/bytes";
 import { sha256 } from "../../../frontend/src/passwords/core/primitives";
 import { devices, hasPermission, ownDeviceId, sendTargets, settings, type SyncSettings, syncClient } from "./browsersync";
-import { ext } from "./rpc";
+import { APP_BUILD, ext } from "./rpc";
+import { toApp } from "./toapp";
 
 declare const __ENGINE__: string;
 
@@ -122,7 +123,7 @@ export async function inboxPass(c: Client, s: SyncSettings): Promise<void> {
   const handled = new Set(((await session.get("bsHandled")).bsHandled as Handled | undefined) ?? []);
   for (const i of items.sort((a, b) => a.value.at - b.value.at)) {
     if (!handled.has(i.id)) {
-      await deliver(i.id, i.value.url, i.value.from, s);
+      await deliver(i.id, i.value, s);
       handled.add(i.id);
       await session.set({ bsHandled: [...handled].slice(-500) });
     }
@@ -130,8 +131,10 @@ export async function inboxPass(c: Client, s: SyncSettings): Promise<void> {
   }
 }
 
-async function deliver(id: string, url: string, from: string, s: SyncSettings): Promise<void> {
+async function deliver(id: string, { url, title, from }: SentPayload, s: SyncSettings): Promise<void> {
   if (!isWebUrl(url)) return;
+  // The app has the tabs there, and its own way of saying that one came.
+  if (APP_BUILD) return void (await toApp({ t: "app:tab-came", url, title, from }));
   if (s.notify && ext.notifications && (await hasPermission("notifications"))) {
     // Only the device's name: a notification can end up on a lock screen or in a log.
     await session.set({ [`bsNote:${id}`]: url });

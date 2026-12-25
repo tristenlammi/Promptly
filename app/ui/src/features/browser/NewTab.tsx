@@ -1,26 +1,22 @@
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useRef } from "react";
 import { Fav } from "./Fav";
+import { Omnibox } from "./history/Omnibox";
+import { ImportOffer } from "./ImportOffer";
 import { behind } from "./Marks";
 import { flat, useWebStore, web } from "./store";
 
 /** What a tab shows before it goes anywhere: a place to type, and the person's own bookmarks. */
 export function NewTab({ id, narrow }: { id: number; narrow: boolean }) {
-  const [text, setText] = useState("");
+  const box = useRef<HTMLDivElement>(null);
   const marks = useWebStore((s) => s.marks);
   const first = flat(marks).filter((b) => b.url).slice(0, narrow ? 6 : 12);
   return (
     <div className="nt">
-      <form
-        className="q"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void web("go", { id, text });
-        }}
-      >
+      <div ref={box} className="q">
         <Search className="i" />
-        <input autoFocus aria-label="Search or type an address" placeholder="Search or type an address" spellCheck={false} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
-      </form>
+        <Omnibox tab={id} anchor={box} />
+      </div>
       {first.length ? (
         <div className="qs">
           {first.map((b) => (
@@ -31,6 +27,7 @@ export function NewTab({ id, narrow }: { id: number; narrow: boolean }) {
           ))}
         </div>
       ) : null}
+      <ImportOffer />
     </div>
   );
 }

@@ -271,3 +271,14 @@ blob     = symmetric(sync_key, pad(json(record)), aad(personal_vault_id, kind ||
 - `kind` is `tabs`, `history`, `reading` or `sent`. `device` is the device id the server stores with the record (the publishing browser for tabs and history, the receiving device for sent), or empty for the reading list. `slot` is empty for tabs, `YYYY-MM-DD` for a history day, and the record's own id for reading and sent.
 - Records are JSON with `"v": 1`; readers check the shape and refuse anything else, and only `http` and `https` addresses are used.
 - `frontend/src/passwords/core/browsersync.test.ts` and the Android `BrowserSyncTest.kt` open the same fixed sent-tab blob.
+
+### Tabs between devices
+
+Newer, for the desktop app and the phone (D170). Again an addition. The key differs only in its label, and unlike `sync_key` a device keeps it while the vault is locked. Format, endpoints and what a dishonest server could do: `app/docs/browser-sync.md`; vectors: `app/docs/browser-sync-vectors.json`.
+
+```
+tabs_key = HKDF(personal_vault_key, utf8(personal_vault_id), "promptly-pw/v1/browser-tabs", 32)
+blob     = symmetric(tabs_key, pad(json(record)), aad(personal_vault_id, kind || ":" || device || ":" || slot, "browser-tabs"))
+```
+
+`kind` is `sent` (device: the one it's for; slot: the record's id), `open` (device: whose tabs) or `shared` (slot: `tabs` or `settings`).
