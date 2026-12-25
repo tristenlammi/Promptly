@@ -246,6 +246,8 @@ export interface PpWebVault {
   name: string;
   mine: boolean;
   writes: boolean;
+  /** The one that new things go to when nothing was chosen. */
+  own?: boolean;
 }
 
 /** In the window's own pixels. */

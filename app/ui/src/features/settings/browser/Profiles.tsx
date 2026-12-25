@@ -51,7 +51,7 @@ export function Profiles() {
 
   return (
     <>
-      <Row label="Use more than one profile" hint="Work apart from the rest, say. Each profile has its own tabs, sign-ins, history and site permissions." htmlFor="profiles-on">
+      <Row label="Use more than one profile" hint="To keep work apart from home, for example. Each profile has its own tabs, sign-ins, history and site permissions." htmlFor="profiles-on">
         <Switch id="profiles-on" aria-label="Use more than one profile" checked={on} onChange={(v) => void run("profiles-on", { on: v })} />
       </Row>
       {on ? (
@@ -75,7 +75,7 @@ export function Profiles() {
         title={`Delete the profile "${remove?.name ?? ""}"?`}
         description={
           <>
-            Gone for good: {plural(remove?.tabs ?? 0, "open tab")}, its history, closed tabs, site icons and site permissions, {plural(remove?.chats ?? 0, "chat")}, and you are signed out of every site there.
+            Gone for good: {remove?.tabs ? `${plural(remove.tabs, "open tab")}, ` : ""}its history, closed tabs, site icons and site permissions{remove?.chats ? `, and ${plural(remove.chats, "chat")} you had there` : ""}. You are signed out of every site there.
             <br />
             <br />
             Kept: files you downloaded, your passwords, and the bookmarks in your vault.
@@ -101,7 +101,8 @@ function Entry({ profile: p, vaults, run, onRemove }: { profile: One; vaults: Pp
   const set = (args: PpWebArgs) => void run("profile-set", { id: p.no, ...args });
   const many = (vaults?.length ?? 0) > 1;
   const writes = vaults?.filter((v) => v.writes) ?? [];
-  const saves = writes.find((v) => v.id === p.saves);
+  const own = writes.find((v) => v.own);
+  const saves = writes.find((v) => v.id === p.saves) ?? own;
   return (
     <li className="border-b border-border-subtle py-3">
       <div className="flex items-center gap-2">
@@ -155,7 +156,7 @@ function Entry({ profile: p, vaults, run, onRemove }: { profile: One; vaults: Pp
           </div>
           <div>
             <p className="mb-1.5 text-xs text-fg-subtle">New logins and bookmarks go to</p>
-            <Select aria-label={`Where new logins of ${p.name} go`} value={saves?.id ?? ""} onChange={(v) => set({ call: { saves: v || null } })} options={[{ value: "", label: "Your own vault" }, ...writes.map((v) => ({ value: v.id, label: v.name }))]} className="w-48" />
+            <Select aria-label={`Where new logins of ${p.name} go`} value={saves?.id} onChange={(v) => set({ call: { saves: v === own?.id ? null : v } })} options={writes.map((v) => ({ value: v.id, label: v.name }))} className="w-48" />
             {saves && !saves.mine ? <p className="mt-1.5 text-xs text-fg-subtle">You share this vault, so bookmarks stay in your own.</p> : null}
           </div>
         </div>

@@ -23,7 +23,7 @@ export function ProfileTile({ of, size = 20 }: { of: Pick<PpWebProfile, "colour"
   const Icon = (PROFILE_ICONS[of.icon] ?? PROFILE_ICONS.user!).icon;
   return (
     <span aria-hidden className="grid shrink-0 place-items-center text-white" style={{ width: size, height: size, borderRadius: size * 0.3, background: `var(--tile-${of.colour})` }}>
-      <Icon style={{ width: size * 0.6, height: size * 0.6 }} strokeWidth={2} />
+      <Icon style={{ width: size * 0.6, height: size * 0.6, color: "#fff" }} strokeWidth={2} />
     </span>
   );
 }

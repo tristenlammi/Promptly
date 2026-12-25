@@ -1250,7 +1250,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       return { ok: true };
     case "vaultNames":
       if (!APP_BUILD || !c.unlocked) return [];
-      return Promise.all((await c.vaults()).filter((v) => !v.hidden).map(async (v) => ({ id: v.id, name: v.displayName, mine: await c.onlyMine(v.id), writes: v.role === "manage" || v.role === "edit" })));
+      return Promise.all((await c.vaults()).filter((v) => !v.hidden).map(async (v) => ({ id: v.id, name: v.displayName, mine: await c.onlyMine(v.id), own: v.id === c.personalVaultId(), writes: v.role === "manage" || v.role === "edit" })));
     case "session": {
       const s = await session.get(["unlock", "vaultSession"]);
       return { unlock: s.unlock ?? null, session: s.vaultSession ?? null };

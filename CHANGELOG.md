@@ -22,6 +22,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Desktop app, Browser: more than one profile, such as Personal and Work (Settings, Browser: "Use more than one profile"; off until you turn it on). Each has its own tabs, groups, sign-ins, history, bookmarks bar, chats and site permissions. Change profile from the button under your tabs, with Ctrl+Shift+M, or Ctrl+Shift+1 to 9. What you have now becomes your first profile.
+- Desktop app, Browser: all profiles use your one Passwords vault: unlock or lock it once, for all. If you have several vaults, each profile can offer only some of them, and save new logins and bookmarks in the one you choose.
+- Desktop app, Browser: private windows (menu, or Ctrl+Shift+N): a dark window of its own that keeps nothing once you close it: no history, tabs, cookies or permissions. Files you download stay. Your passwords are not filled in there and the AI chat can't see it.
 - Desktop app, Browser: a history of the pages you visit, kept on this computer. Open it with Ctrl+H or from the menu: by day, with a search, and you can remove one page, several, or everything from a site.
 - Desktop app, Browser: the address box suggests as you type, from your open tabs, bookmarks, history and Promptly apps, and finishes addresses you go to. The start page's box does too. Nothing you type is sent anywhere before you press Enter.
 - Desktop app, Browser: "Clear browsing data" (Ctrl+Shift+Delete) for the last hour up to all time: history, cookies and site data, saved copies of pages, and the list of downloads. Your passwords and bookmarks stay.

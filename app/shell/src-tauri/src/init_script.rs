@@ -16,11 +16,13 @@ pub fn script(engine_url: &str, own_origins: &[String]) -> String {
 }
 
 /// The script for the page of a private window: only the browser's own calls, and no engine.
+#[cfg(all(windows, feature = "browser"))]
 pub fn private(own_origins: &[String]) -> String {
     let own = serde_json::to_string(own_origins).unwrap_or_else(|_| "[]".into());
     PRIVATE.replace("__OWN__", &own)
 }
 
+#[cfg(all(windows, feature = "browser"))]
 const PRIVATE: &str = r#"(function () {
   "use strict";
   var own = __OWN__;
@@ -160,6 +162,7 @@ mod tests {
         assert!(!s.contains("__URL__") && !s.contains("__OWN__"));
     }
 
+    #[cfg(all(windows, feature = "browser"))]
     #[test]
     fn a_private_window_is_told_of_no_engine() {
         let s = private(&["http://tauri.localhost".into()]);
