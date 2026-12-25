@@ -104,7 +104,7 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
         WindowEvent::CloseRequested { api, .. } => {
             remember(&events_app);
             save(&events_app);
-            crate::web::flush(&events_app);
+            crate::web::flush_all(&events_app);
             if crate::promptly::close_to_tray(&events_app) {
                 api.prevent_close();
                 return;

@@ -6,15 +6,14 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
 use url::Url;
 
-use super::{arrange, cdp, focus, tell, with, PANEL};
+use super::{arrange, cdp, focus, tell, with, Space};
 use crate::state::lock;
 
 /// Opens the extension's page: `site` is what it has for the page in front, `vault` all of it.
 /// The same one again closes it.
-pub fn toggle(app: &AppHandle, what: Option<&str>) {
+pub fn toggle(app: &Space, what: Option<&str>) {
     let open = with(app, |i| i.panel.clone());
     match what.filter(|w| ["site", "vault"].contains(w) && open.as_deref() != Some(w)) {
         Some(what) => show(app, what, None),
@@ -23,7 +22,7 @@ pub fn toggle(app: &AppHandle, what: Option<&str>) {
 }
 
 /// Opens one of the extension's pages. `at`: what comes after its address, such as `#/settings`.
-pub fn show(app: &AppHandle, what: &str, at: Option<&str>) {
+pub fn show(app: &Space, what: &str, at: Option<&str>) {
     unanswered(app);
     let (ext, front) = with(app, |i| {
         i.panel = Some(what.to_owned());
@@ -34,7 +33,7 @@ pub fn show(app: &AppHandle, what: &str, at: Option<&str>) {
             front.map(|t| t.url.clone()).unwrap_or_default(),
         )
     });
-    if let (Some(ext), Some(view)) = (ext, app.get_webview(PANEL)) {
+    if let (Some(ext), Some(view)) = (ext, app.panel()) {
         // Anew each time, as a toolbar popup is: it asks which page is in front when it opens.
         let page = match what {
             "vault" => "vault.html",
@@ -58,13 +57,13 @@ pub fn show(app: &AppHandle, what: &str, at: Option<&str>) {
 
 /// The vault lies over Promptly's page now. It stays as it was left there, unless one of its
 /// screens is asked for.
-pub fn over_promptly(app: &AppHandle, at: Option<&str>) {
+pub fn over_promptly(app: &Space, at: Option<&str>) {
     unanswered(app);
     let ext = with(app, |i| {
         i.panel_height = None;
         i.extension.clone()
     });
-    let (Some(ext), Some(view)) = (ext, app.get_webview(PANEL)) else {
+    let (Some(ext), Some(view)) = (ext, app.panel()) else {
         return;
     };
     // A click that was meant for the page under it does nothing in it.
@@ -80,14 +79,14 @@ pub fn over_promptly(app: &AppHandle, at: Option<&str>) {
 }
 
 /// The page that is there is brought back as it was left.
-pub fn again(app: &AppHandle, what: &str) {
+pub fn again(app: &Space, what: &str) {
     with(app, |i| i.panel = Some(what.to_owned()));
     tell(app);
     arrange(app);
 }
 
 /// It is closed, if it was open.
-pub fn close(app: &AppHandle) {
+pub fn close(app: &Space) {
     unanswered(app);
     let front = with(app, |i| {
         i.panel_height = None;
@@ -101,7 +100,7 @@ pub fn close(app: &AppHandle) {
 }
 
 /// A question about a passkey that is taken away without an answer is a no.
-fn unanswered(app: &AppHandle) {
+fn unanswered(app: &Space) {
     if let Some(id) = with(app, |i| i.asking.take()) {
         super::bridge::say(app, serde_json::json!({ "t": "pkClosed", "id": id }));
     }
@@ -122,7 +121,7 @@ fn extension_dir() -> Option<PathBuf> {
 }
 
 /// Loads the Passwords extension into the browser's profile, and says its id.
-pub async fn load_extension(app: &AppHandle) -> Result<String, String> {
+pub async fn load_extension(app: &Space) -> Result<String, String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::{take_pwstr, ProfileAddBrowserExtensionCompletedHandler};
     use windows_core::{Interface, HSTRING, PWSTR};
@@ -133,7 +132,7 @@ pub async fn load_extension(app: &AppHandle) -> Result<String, String> {
         .to_string_lossy()
         .trim_start_matches(r"\\?\")
         .to_owned();
-    let view = app.get_webview(PANEL).ok_or("no web view")?;
+    let view = app.panel().ok_or("no web view")?;
     let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
     view.with_webview(move |v| {
         let tx = std::sync::Arc::new(Mutex::new(Some(tx)));
@@ -180,13 +179,13 @@ pub async fn load_extension(app: &AppHandle) -> Result<String, String> {
 }
 
 /// Runs a script in the extension's page and waits for what it promises.
-async fn in_extension(app: &AppHandle, script: &str) -> Result<serde_json::Value, String> {
+async fn in_extension(app: &Space, script: &str) -> Result<serde_json::Value, String> {
     with(app, |i| i.extension.clone()).ok_or("The Passwords extension is not loaded.")?;
     // In the page that is always there. One of the others would come to life unseen, and ask for
     // Windows Hello as if someone had opened it.
     let mut tries = 0;
     let view = loop {
-        let there = app.get_webview(super::bridge::BRIDGE);
+        let there = app.bridge();
         match there.filter(|v| v.url().is_ok_and(|u| u.scheme() == "chrome-extension")) {
             Some(v) => break v,
             None if tries < 50 => tries += 1,
@@ -210,7 +209,7 @@ async fn in_extension(app: &AppHandle, script: &str) -> Result<serde_json::Value
 }
 
 /// Asks the extension's worker something, as one of its own pages does.
-async fn ask_worker(app: &AppHandle, m: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn ask_worker(app: &Space, m: &serde_json::Value) -> Result<serde_json::Value, String> {
     let said = in_extension(app, &format!("chrome.runtime.sendMessage({m})")).await?;
     if said["ok"] == serde_json::json!(true) {
         return Ok(said["r"].clone());
@@ -221,7 +220,7 @@ async fn ask_worker(app: &AppHandle, m: &serde_json::Value) -> Result<serde_json
 
 /// When the vault locks itself. `when`: minutes, `browser` (not while the app runs) or `never`.
 pub async fn lock_choice(
-    app: &AppHandle,
+    app: &Space,
     when: Option<&str>,
     on_sleep: Option<bool>,
 ) -> Result<serde_json::Value, String> {
@@ -240,14 +239,14 @@ pub async fn lock_choice(
     .await
 }
 
-pub async fn lock_now(app: &AppHandle) -> Result<serde_json::Value, String> {
+pub async fn lock_now(app: &Space) -> Result<serde_json::Value, String> {
     ask_worker(app, &serde_json::json!({ "t": "lock" })).await
 }
 
 /// The person's saved names and addresses, by title only, for the form on a page; or, with
 /// `item`, fills that one in there. What it holds goes from the extension into the page.
 pub async fn details(
-    app: &AppHandle,
+    app: &Space,
     url: &str,
     item: Option<&str>,
 ) -> Result<serde_json::Value, String> {
@@ -256,7 +255,7 @@ pub async fn details(
 }
 
 /// The bookmarks bar, as the browser's profile has it (the extension keeps it as the vault's).
-pub async fn bookmarks(app: &AppHandle) -> Result<serde_json::Value, String> {
+pub async fn bookmarks(app: &Space) -> Result<serde_json::Value, String> {
     in_extension(
         app,
         "chrome.bookmarks.getTree().then(([t]) => { const slim = (n) => ({ id: n.id, title: n.title, url: n.url, children: n.children && n.children.map(slim) }); return t.children.map(slim); })",
@@ -265,7 +264,7 @@ pub async fn bookmarks(app: &AppHandle) -> Result<serde_json::Value, String> {
 }
 
 /// Puts the page in front on the bookmarks bar, or takes it off again.
-pub async fn bookmark(app: &AppHandle) -> Result<serde_json::Value, String> {
+pub async fn bookmark(app: &Space) -> Result<serde_json::Value, String> {
     let page = with(app, |i| {
         i.book
             .active
@@ -309,7 +308,7 @@ const EDIT: &str = r#"(async (a) => {
 })"#;
 
 pub async fn edit_marks(
-    app: &AppHandle,
+    app: &Space,
     what: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     // Only what a page can be: never a script that would run in the page in front.

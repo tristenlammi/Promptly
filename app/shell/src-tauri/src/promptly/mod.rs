@@ -308,7 +308,7 @@ pub fn arrange(app: &AppHandle) {
         layout::place(&main, &pane, covers(app));
     }
     // What lies over it goes with it.
-    crate::web::arrange(app);
+    crate::web::rearrange(app);
 }
 
 /// Whether the server's page around the vault is dark.

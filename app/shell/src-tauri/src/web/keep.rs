@@ -9,11 +9,11 @@
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{Manager, Webview};
 use url::Url;
 
 use super::view::cdp_within;
-use super::{agent, label, with};
+use super::{agent, label, with, Space};
 use crate::checks::clamp_text;
 
 const HOOK: &str = "__promptlyDesktopKeep";
@@ -22,7 +22,7 @@ const NO_SERVER: &str =
 const NOT_READY: &str = "Your Promptly didn't answer. Open the Promptly side and check that you're signed in, and that your server is up to date.";
 
 /// Promptly's page, once somebody is signed in there.
-async fn promptly(app: &AppHandle, patient: bool) -> Result<Webview, String> {
+async fn promptly(app: &Space, patient: bool) -> Result<Webview, String> {
     let (home, _) = crate::promptly::at_home(app).ok_or(NO_SERVER)?;
     crate::promptly::open(app).await?;
     let script = format!("typeof window.{HOOK} === \"function\"");
@@ -52,7 +52,7 @@ async fn value(v: &Webview, script: &str, seconds: u64) -> Option<Value> {
 }
 
 /// Has Promptly's page do one of the things it offers.
-pub async fn ask(app: &AppHandle, kind: &str, body: &Value) -> Result<Value, String> {
+pub async fn ask(app: &Space, kind: &str, body: &Value) -> Result<Value, String> {
     // Rates are looked up unasked: nobody waits for them.
     let v = promptly(app, !matches!(kind, "rates" | "whoami")).await?;
     let seconds = match kind {
@@ -78,7 +78,7 @@ pub async fn ask(app: &AppHandle, kind: &str, body: &Value) -> Result<Value, Str
 
 /// The address and title of a tab's page, for the line that says where something is from.
 /// Nothing for a page of the person's own Promptly, or one that is not on the web.
-pub fn source(app: &AppHandle, tab: Option<u32>) -> Option<(String, String)> {
+pub fn source(app: &Space, tab: Option<u32>) -> Option<(String, String)> {
     let home = crate::promptly::at_home(app).map(|(u, _)| u);
     let (url, title) = with(app, |i| {
         let t = i.book.get(tab.or(i.book.active)?)?;
@@ -92,7 +92,7 @@ pub fn source(app: &AppHandle, tab: Option<u32>) -> Option<(String, String)> {
 
 /// A note or a document. Answers what it became.
 pub async fn clip(
-    app: &AppHandle,
+    app: &Space,
     to: &str,
     title: &str,
     text: &str,
@@ -108,7 +108,7 @@ pub async fn clip(
 }
 
 /// The page as it would be printed, as a file in the person's Files.
-pub async fn pdf(app: &AppHandle, tab: u32, title: &str) -> Result<Value, String> {
+pub async fn pdf(app: &Space, tab: u32, title: &str) -> Result<Value, String> {
     let v = (app.get_webview(&label(tab))).ok_or("That tab is not open.")?;
     let printed = cdp_within(
         &v,
@@ -125,7 +125,7 @@ pub async fn pdf(app: &AppHandle, tab: u32, title: &str) -> Result<Value, String
 }
 
 /// What the browser's own page wants kept or looked up, as the person asked for it.
-pub async fn run(app: &AppHandle, tab: Option<u32>, call: &Value) -> Result<Value, String> {
+pub async fn run(app: &Space, tab: Option<u32>, call: &Value) -> Result<Value, String> {
     let words = |k: &str| call[k].as_str().unwrap_or("");
     let kind = words("kind");
     if kind == "rates" {
@@ -153,7 +153,7 @@ pub async fn run(app: &AppHandle, tab: Option<u32>, call: &Value) -> Result<Valu
 }
 
 /// An address at the person's Promptly, to open what was kept.
-pub fn link(app: &AppHandle, href: &Value) -> String {
+pub fn link(app: &Space, href: &Value) -> String {
     let home = crate::promptly::at_home(app).map(|(u, _)| u);
     href.as_str()
         .and_then(crate::promptly::in_app_path)

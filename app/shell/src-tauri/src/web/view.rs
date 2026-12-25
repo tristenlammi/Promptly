@@ -1,28 +1,29 @@
 //! The web views of the tabs: how one is made, what it may do, and what is followed in it.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use base64::Engine as _;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
-use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, WebviewWindowBuilder,
-};
+use tauri::{LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 
 use super::tabs::{self, Life};
-use super::{arrange, change, close_tab, dir, key, label, open_tab, select, tell, with, Download};
+use super::{
+    arrange, change, close_tab, key, label, open_tab, select, tell, window, with, Download, Space,
+};
+use crate::browser;
 use crate::state::{lock, Shell};
-use crate::{browser, window};
 
 /// Pages every tab gets the same browser arguments as: one profile has one browser process.
 const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
 
 /// What every web view of the browser has in common. They must agree on it: they share one
 /// profile, and so one browser process.
-pub fn profile(app: &AppHandle, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuilder<tauri::Wry> {
+pub fn profile(app: &Space, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuilder<tauri::Wry> {
     builder
-        .data_directory(dir(app).join("profile"))
+        .data_directory(app.engine_dir())
         .browser_extensions_enabled(true)
         .general_autofill_enabled(false)
         .additional_browser_args(&args())
@@ -43,7 +44,7 @@ fn args() -> String {
     args
 }
 
-pub fn may_visit(app: &AppHandle, url: &Url) -> bool {
+pub fn may_visit(app: &Space, url: &Url) -> bool {
     url.scheme() == "chrome-extension"
         || url.scheme() == "blob"
         || browser::may_visit(url, &app.state::<Shell>().own_origins)
@@ -64,15 +65,16 @@ fn as_its_own_app(origin: &str) -> String {
 }
 
 /// Is it a page of the person's own Promptly server?
-pub fn is_promptly(app: &AppHandle, url: &Url) -> bool {
+pub fn is_promptly(app: &Space, url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
         && crate::promptly::at_home(app).is_some_and(|(home, _)| home.origin() == url.origin())
 }
 
 /// Makes a tab's web view, out of sight.
-pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
+pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     let main = window::main(app).ok_or(tauri::Error::WindowNotFound)?;
     let (nav, new) = (app.clone(), app.clone());
+    let (titled, loads, saves) = (app.clone(), app.clone(), app.clone());
     // One of the person's own Promptly apps: it is opened with the sign-in of the Promptly side,
     // in that one's profile. It is a page like any other all the same; what the Promptly side
     // may ask of this computer goes by the web view's name, and this one has another.
@@ -108,23 +110,23 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
         }
         new_window(&new, url, features)
     })
-    .on_document_title_changed(move |v, title| {
-        change(v.app_handle(), id, |t| {
+    .on_document_title_changed(move |_, title| {
+        change(&titled, id, |t| {
             t.title = crate::checks::clamp_text(&title, 200)
         });
     })
     .on_page_load(move |v, p| {
         let started = matches!(p.event(), PageLoadEvent::Started);
         super::select::enter(&v);
-        change(v.app_handle(), id, |t| {
+        change(&loads, id, |t| {
             t.loading = started;
             if started {
                 t.calling = false;
             }
         });
     })
-    .on_download(|v, event| {
-        downloaded(v.app_handle(), event);
+    .on_download(move |_, event| {
+        downloaded(&saves, event);
         true
     });
     if own {
@@ -151,7 +153,7 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
     Ok(())
 }
 
-fn downloaded(app: &AppHandle, event: DownloadEvent<'_>) {
+fn downloaded(app: &Space, event: DownloadEvent<'_>) {
     let name = |p: &std::path::Path| {
         p.file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -194,7 +196,7 @@ fn downloaded(app: &AppHandle, event: DownloadEvent<'_>) {
 /// A page wants a window. A small one (a sign-in, a payment) is a window of its own that still
 /// knows the page it came from; anything else is a new tab.
 pub fn new_window(
-    app: &AppHandle,
+    app: &Space,
     url: Url,
     features: tauri::webview::NewWindowFeatures,
 ) -> NewWindowResponse<tauri::Wry> {
@@ -210,18 +212,17 @@ pub fn new_window(
         });
         return NewWindowResponse::Deny;
     }
+    static MADE: AtomicU32 = AtomicU32::new(1);
     let name = format!(
-        "web-popup-{}",
-        with(app, |i| {
-            i.popups += 1;
-            i.popups
-        })
+        "{}-{}",
+        app.name("web-popup"),
+        MADE.fetch_add(1, Ordering::Relaxed)
     );
     let blank = match "about:blank".parse() {
         Ok(b) => b,
         Err(_) => return NewWindowResponse::Deny,
     };
-    let mut builder = WebviewWindowBuilder::new(app, &name, WebviewUrl::External(blank))
+    let mut builder = WebviewWindowBuilder::new(&**app, &name, WebviewUrl::External(blank))
         .window_features(features);
     if prompt {
         builder = builder.inner_size(420.0, 440.0).center().focused(true);
@@ -315,7 +316,7 @@ pub async fn cdp_within(
 }
 
 /// Pages that have a light and a dark look use the app's.
-pub fn theme(app: &AppHandle) {
+pub fn theme(app: &Space) {
     let Some(dark) = with(app, |i| i.dark) else {
         return;
     };
@@ -325,7 +326,7 @@ pub fn theme(app: &AppHandle) {
         apps.find(|t| Url::parse(&t.url).is_ok_and(|u| is_promptly(app, &u)))
             .map(|t| label(t.id))
     });
-    for name in std::iter::once(super::PANEL.to_owned()).chain(ours) {
+    for name in std::iter::once(app.name(super::PANEL)).chain(ours) {
         if let Some(v) = app.get_webview(&name) {
             look(&v, dark);
         }
@@ -357,7 +358,7 @@ fn look(v: &Webview, dark: bool) {
 }
 
 /// Has the page do nothing until it is looked at again (WebView2 wakes it when it is shown).
-pub fn pause(app: &AppHandle, view: &Webview, id: u32) {
+pub fn pause(app: &Space, view: &Webview, id: u32) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::TrySuspendCompletedHandler;
     use windows_core::Interface;
@@ -405,7 +406,7 @@ pub fn mute(view: &Webview, on: bool) {
 
 /// Follows what Tauri does not pass on: the address without a load, back and forward, the
 /// site's icon, the browser's shortcuts, and a page that closes itself.
-fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
+fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::*;
     use windows_core::{Interface, BOOL, PWSTR};
