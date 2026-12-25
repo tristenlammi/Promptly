@@ -22,6 +22,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Desktop app, Browser: ads and trackers are blocked, from the start and on every site. The shield in the address bar says what was stopped on the page, turns it off for that site, or makes it lighter or stronger. Machines on your home network are left alone.
+- Desktop app, Browser: Settings, Browser has a switch for all of it, the sites where it is different, sites in other languages, and more that can be hidden: cookie notices, newsletter boxes, chat bubbles and the like. Those are off until you turn them on.
+- Desktop app, Browser: a page can no longer open windows by itself. Something you click still can, once per click. The shield shows what was stopped, opens it after all, or allows it for that site.
 - Promptly for Windows: send a tab, or a whole group, to your phone or another computer. Right-click it and choose Send to, or use the arrow beside the address. It arrives behind what you're doing, also while the vault there is locked, and waits up to 30 days for a device that is off. Your server passes it on but can't read it. The phone's side comes with a later Android version.
 - Promptly for Windows: "Keep my tabs in step on my computers" in Settings, Browser. Pinned tabs, named groups and browser settings are then the same on each computer where you turn it on, and you can see and open what else is open on the others. Off until you turn it on, and locked with your vault before it leaves the computer.
 - Promptly for Windows: a list of your devices in Settings, Browser, where you can rename and remove them.

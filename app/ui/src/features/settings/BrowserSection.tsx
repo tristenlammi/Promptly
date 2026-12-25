@@ -6,6 +6,7 @@ import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell"
 import { HistorySettings } from "./browser/History";
 import { ImportRows } from "./browser/ImportRows";
 import { InStep } from "./browser/InStep";
+import { ShieldSettings } from "./browser/Shield";
 import { Row, SectionTitle } from "./ui";
 
 /** What a site can ask for, in the words of someone who is asked. The shell knows them by `id`. */
@@ -51,6 +52,7 @@ export function BrowserSection() {
     <>
       <SectionTitle title="Browser" />
       <ImportRows />
+      <ShieldSettings />
       <h2 className="mb-1 mt-8 text-base font-semibold text-fg">What sites may ask for</h2>
       <p className="text-sm text-fg-muted">Your own Promptly and its apps are not affected.</p>
       {error ? (

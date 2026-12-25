@@ -1,7 +1,8 @@
 {
   "bundle": {
     "resources": {
-      "../../../passwords/extension/dist/chrome-app/": "passwords-extension/"
+      "../../../passwords/extension/dist/chrome-app/": "passwords-extension/",
+      "../shield/": "shield/"
     }
   }
 }
