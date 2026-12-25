@@ -121,6 +121,7 @@ from app.breach_watch.models import (  # noqa: F401
     BreachWatch,
 )
 from app.passwords.sync_models import PwSyncRecord, PwSyncState  # noqa: F401
+from app.browser_sync.models import BrowserSyncDevice, BrowserSyncRecord, BrowserSyncState  # noqa: F401
 from app.maps.models import (  # noqa: F401
     MapLiveLocation,
     MapOfflineArea,
