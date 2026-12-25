@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Browser's colours before it has drawn anything: no white flash, day or night. -->
+    <color name="browser_bg">#FAF9F7</color>
+    <style name="Theme.Promptly.Browser" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/browser_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#D97757</item>
+    </style>
+</resources>

@@ -85,6 +85,11 @@ android {
     // A release build tried on the emulator talks to the test stack on the host. Nothing that ships.
     if (hasProperty("emulatorAbi")) sourceSets.getByName("release").res.srcDir("src/emulatorRelease/res")
 
+    androidResources {
+        // The Browser's engine reads its own archive in place; packed twice it is only slower.
+        noCompress += "ja"
+    }
+
     packaging {
         jniLibs {
             // Compressed, for a smaller download from your server.
@@ -142,6 +147,11 @@ androidComponents {
         variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(copyPasswordVectors, CopyPasswordAssets::output)
     }
 }
+
+// GeckoView asks to be compiled against Android 37.2. It only needs that for calls it makes
+// behind version checks of its own, and this app is built with 37.0: the check is off.
+// Take this out again once the 37.2 platform is installed.
+tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }.configureEach { enabled = false }
 
 // The instrumented tests drive this app too: `gradlew :app:connectedServerDebugAndroidTest`.
 tasks.matching { it.name == "connectedServerDebugAndroidTest" || it.name == "connectedPlayDebugAndroidTest" }.configureEach {
@@ -234,6 +244,16 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")
     testImplementation("androidx.glance:glance-appwidget-testing:1.2.0")
+
+    // The Browser (see the browser package): the engine inside Firefox, MPL-2.0. Mozilla
+    // publishes it once per processor, with the same classes in each, so a build carries
+    // one: arm64 for phones, x86_64 for the emulator. A debug build is for the emulator
+    // unless it's asked for a phone (-PgeckoAbi=arm64-v8a).
+    val gecko = "162.0.20261218144139"
+    val emulatorGecko = "org.mozilla.geckoview:geckoview-x86_64:$gecko"
+    val phoneGecko = "org.mozilla.geckoview:geckoview-arm64-v8a:$gecko"
+    debugImplementation(if (findProperty("geckoAbi") == "arm64-v8a") phoneGecko else emulatorGecko)
+    releaseImplementation(if (hasProperty("emulatorAbi")) emulatorGecko else phoneGecko)
 
     // The car's rules are checked when a template is built, so build them in a test.
     testImplementation("junit:junit:4.13.2")

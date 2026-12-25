@@ -1,0 +1,16 @@
+[
+  {
+    "namespace": "shield",
+    "functions": [
+      {
+        "name": "run",
+        "type": "function",
+        "async": true,
+        "parameters": [
+          { "name": "what", "type": "string" },
+          { "name": "arg", "type": "string" }
+        ]
+      }
+    ]
+  }
+]

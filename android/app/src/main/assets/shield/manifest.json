@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "Promptly shield",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "shield@promptly" } },
+  "background": { "scripts": ["background.js"] },
+  "permissions": ["mozillaAddons", "nativeMessaging", "geckoViewAddons"],
+  "experiment_apis": {
+    "shield": {
+      "schema": "schema.json",
+      "parent": { "scopes": ["addon_parent"], "script": "api.js", "paths": [["shield"]] }
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { Bridge } from "./bridge";
 import { buildOf, COMPUTERS_KEY, lastComputer, rememberComputer, useOpenComputers } from "./computers";
 import { isFinal, type Stand } from "./connection";
 import { canHoldKey, deviceKey, deviceName } from "./device";
+import { hasPhoneBrowser } from "./phoneBrowser";
 import { ProjectsMark, SidesSwitch } from "./SidesSwitch";
 import { sayWhy } from "./words";
 
@@ -49,6 +50,8 @@ function Projects({ here }: { here: boolean }) {
   const navigate = useNavigate();
   const { computers, known } = useOpenComputers();
   const keyboard = useKeyboardInset();
+  // The Android app's browser has this same switch at the same place: it takes the whole width.
+  const phone = hasPhoneBrowser();
   const params = new URLSearchParams(search);
   const asked = here ? params.get("computer") : null;
   const thread = here ? params.get("thread") : null;
@@ -87,9 +90,9 @@ function Projects({ here }: { here: boolean }) {
       className={cn("fixed inset-x-0 top-0 z-[65] flex-col bg-[var(--bg)] text-[var(--text)]", here && "flex")}
       style={{ height: keyboard ? `calc(100dvh - ${keyboard}px)` : "100dvh", paddingTop: "env(safe-area-inset-top)", paddingBottom: keyboard ? 0 : "env(safe-area-inset-bottom)" }}
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-2 py-1">
-        <SidesSwitch side="projects" className="w-full max-w-[17rem]" />
-        <span className="flex-1" />
+      <header className={cn("flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-2 py-1", phone && computers.length > 1 && "flex-wrap")}>
+        <SidesSwitch side="projects" className={phone ? "w-full" : "w-full max-w-[17rem]"} />
+        {!phone && <span className="flex-1" />}
         {computers.length > 1 && shown ? (
           <select
             aria-label="Computer"
@@ -104,7 +107,7 @@ function Projects({ here }: { here: boolean }) {
               </option>
             ))}
           </select>
-        ) : shown ? (
+        ) : shown && !phone ? (
           <span className="min-w-0 truncate pr-2 text-xs text-[var(--text-muted)]">{shown.name}</span>
         ) : null}
       </header>
