@@ -213,6 +213,10 @@ fn show(app: &Space, left: bool) -> tauri::Result<()> {
     .build()?;
     // As for the app's own window: the resizing edges of one without a frame.
     let _ = window.set_resizable(true);
+    // Its tabs are in the same profile, and none of them is there yet.
+    if let Some(page) = app.get_webview(&app.window_name()) {
+        view::stop_trackers(&page);
+    }
     let _ = window.show();
     let _ = window.set_focus();
     let at = app.clone();

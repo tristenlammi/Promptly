@@ -45,10 +45,10 @@ it("says in words how it stands", () => {
   expect(told({ ...here, on: false })).toBe("Ads and trackers are not blocked");
 });
 
-it("says in a private window that ads are not blocked there, and offers only the windows", async () => {
+it("says in a private window what is stopped there, and offers only the windows", async () => {
   const { web } = shell();
   const state: PpShield = { ...here, on: false, private: true, windows: ["https://pop.example/"] };
-  expect(told(state)).toBe("Ads and trackers are not blocked in a private window");
+  expect(told(state)).toBe("Most trackers are stopped, and many ads with them");
   show(state);
   await open();
   expect(screen.queryByRole("switch")).toBeNull();

@@ -23,7 +23,7 @@ export function AboutPrivate() {
             <li>The sites you visit still see you, and know you if you sign in</li>
             <li>Your internet provider, employer or school can see which sites you go to</li>
             <li>Files you download stay in your Downloads folder</li>
-            <li>Ads and trackers: the ad blocker can&apos;t run in a private window, so pages show their ads here</li>
+            <li>Some ads: most trackers are stopped, but the ad blocker itself can&apos;t run in a private window</li>
           </ul>
         </div>
       </div>

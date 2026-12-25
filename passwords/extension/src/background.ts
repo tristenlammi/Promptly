@@ -1848,17 +1848,23 @@ async function giveKin(): Promise<Given | null> {
 let adopting: Promise<void> = Promise.resolve();
 function adoptKin(from?: number): Promise<void> {
   adopting = adopting.then(async () => {
+    // Locked while the answer was on its way: then what it brings is no longer to be opened.
+    const locksBefore = locks;
     const said = await askKin(from).catch(() => null);
     if (!said) return;
     await setScope(store, said.scope);
-    if (said.kin) await takeGiven(said.kin);
+    if (said.kin) await takeGiven(said.kin, locksBefore);
   }).catch(() => undefined);
   return adopting;
 }
 
-async function takeGiven(kin: Given): Promise<void> {
+async function takeGiven(kin: Given, locksBefore: number): Promise<void> {
   if (token !== kin.token || userId !== kin.userId || serverUrl !== kin.serverUrl) {
-    if (client?.unlocked) await lock(true);
+    if (client?.unlocked) {
+      await lock(true);
+      // This one is our own.
+      locksBefore++;
+    }
     const mine = scoped();
     if (await takeKin(client!, store, kin)) {
       // Asked and answered in the copy this came from.
@@ -1873,9 +1879,8 @@ async function takeGiven(kin: Given): Promise<void> {
   }
   await store.setMeta(LOCK_CHOICE, kin.lock);
   await store.setMeta("hello_enabled", kin.hello);
-  if (!kin.unlock || client?.unlocked) return;
+  if (!kin.unlock || client?.unlocked || locks !== locksBefore) return;
   const secret = fromB64u(kin.unlock);
-  const locksBefore = locks;
   await client!.unlockWithSecret(secret);
   await saveSecret(secret, client!.api.session, locksBefore, true);
   secret.fill(0);

@@ -8,7 +8,7 @@ import { COOKIES, LEVELS, shield, stoppedOn } from "./shieldStore";
 
 /** What the shield in the address bar says: one line, for the eye and for a screen reader. */
 export function told(s: PpShield): string {
-  if (s.private) return "Ads and trackers are not blocked in a private window";
+  if (s.private) return "Most trackers are stopped, and many ads with them";
   if (!s.on) return "Ads and trackers are not blocked";
   if (s.stage === "failed") return "Ads and trackers are not blocked: the blocker did not start";
   if (s.level === 0) return s.home ? "Not used on your home network" : "Ads and trackers are not blocked here";
@@ -65,7 +65,7 @@ function Panel({ tab, state, close }: { tab: PpWebTab; state: PpShield; close: (
       </div>
 
       {state.private ? (
-        <p className="border-t border-border px-4 py-3 text-xs text-fg-muted">The ad blocker can't run in a private window, so pages show their ads here. A page still can't open windows by itself.</p>
+        <p className="border-t border-border px-4 py-3 text-xs text-fg-muted">The ad blocker itself can't run in a private window, so some ads show here. The browser's own list of trackers is used instead, at its strictest. A page can't open windows by itself.</p>
       ) : !state.on || state.stage === "failed" ? (
         <div className="border-t border-border px-4 py-3">
           <p className="mb-2.5 text-xs text-fg-muted">{state.on ? "It could not be started. Pages work as usual, with their ads." : "It is turned off for every site."}</p>

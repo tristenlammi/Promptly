@@ -356,6 +356,31 @@ pub fn theme(app: &Space) {
     }
 }
 
+/// The engine's own list of trackers, at its strictest, for the profile this web view is in. It is
+/// what a private window has: the ad blocker cannot run there (D166).
+pub fn stop_trackers(v: &Webview) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows_core::Interface;
+    let _ = v.with_webview(move |v| {
+        // SAFETY: as in `watch`.
+        let set = unsafe {
+            v.controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_13>())
+                .and_then(|c| c.Profile())
+                .and_then(|p| p.cast::<ICoreWebView2Profile3>())
+                .and_then(|p| {
+                    p.SetPreferredTrackingPreventionLevel(
+                        COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT,
+                    )
+                })
+        };
+        if let Err(e) = set {
+            tracing::warn!("trackers are not stopped in a private window: {e}");
+        }
+    });
+}
+
 fn look(v: &Webview, dark: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use windows_core::Interface;
