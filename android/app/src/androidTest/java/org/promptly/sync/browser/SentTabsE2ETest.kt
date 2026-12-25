@@ -159,6 +159,8 @@ class SentTabsE2ETest {
         assertEquals("http://10.0.2.2:9847/two.html", r.tabs.single().url)
 
         // One that comes while the browser is on the screen is said there.
+        // (UI Automator now and then keeps the old line when a new one takes its place.)
+        Harness.gone(By.text("Sent to Kitchen PC"), 10_000)
         val live = randomUuid()
         api.send(live, phoneId, seal(live, "http://10.0.2.2:9847/index.html", "Came just now"))
         push(live)
