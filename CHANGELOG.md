@@ -41,6 +41,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Passwords: the "Add this device" screen says how to need only your vault password there, and asks for it by itself as soon as that's possible.
 
 ### Fixed
+- Desktop app, Browser: a bookmarks folder with thousands of pages opens at once. It used to hold the app up for half a second.
 - Desktop app, Passwords: with two tabs on the same address, the panel could ask the hidden one. It said "No fields to fill", filled the hidden tab, or did nothing. It fills the tab in front now.
 - Passwords: on your home network each port is a service of its own. A login saved for 192.168.1.10 is no longer offered on 192.168.1.10:7878, and one saved with a port is for that port only. To use one login on every port, set it to "Exact host". (On the Android app from its next version.)
 - Passwords: filling a login saved as a bare home address, like 192.168.1.10, no longer warns that the page isn't https.

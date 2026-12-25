@@ -1,5 +1,5 @@
 import { Check, ChevronRight, ExternalLink, Folder, FolderOpen, FolderPlus, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, ContextMenu, Dialog, Field, Input, toast, type MenuEntry } from "@/components/ui";
 import { PromptlyLogo } from "@/components/Logo";
@@ -32,14 +32,22 @@ export function shift(parent: string, at: number, held: Held | null, aim: Aim | 
   return aim?.parent === parent && place >= aim.at ? back + size : back;
 }
 
-/** The bookmarks of one folder, in a row or a column, that can be put in another order. */
+/** How many of them are drawn at once: more than any screen shows. */
+const SCREEN = 120;
+
+/** The bookmarks of one folder, in a row or a column, that can be put in another order. A folder of
+ *  thousands is there at once too: what is out of sight follows, a part at a time. */
 function Sorted({ parent, list, way }: { parent: string; list: PpBookmark[]; way: "row" | "col" }) {
   const { held, aim } = useMarkDrag();
+  const [drawn, setDrawn] = useState(SCREEN);
   const row = way === "row";
+  useEffect(() => {
+    if (drawn < list.length) startTransition(() => setDrawn(drawn + SCREEN));
+  }, [drawn, list.length]);
   const size = !held ? 0 : row ? (held.from?.parent === parent ? held.width : Math.min(190, 44 + held.title.length * 6.4)) + 1 : 32;
   return (
     <>
-      {list.map((b, i) => {
+      {list.slice(0, drawn).map((b, i) => {
         const by = b.id === held?.id ? 0 : shift(parent, i, held, aim, size);
         return <Mark key={b.id} mark={b} tall={!row} held={b.id === held?.id} into={aim?.into === b.id} style={held && by ? { transform: row ? `translateX(${by}px)` : `translateY(${by}px)` } : undefined} />;
       })}
@@ -129,7 +137,7 @@ function useMarkMenu(mark: PpBookmark, change: () => void): MenuEntry[] {
   ];
 }
 
-function Mark({ mark, tall, held, into, style }: { mark: PpBookmark; tall: boolean; held: boolean; into: boolean; style?: React.CSSProperties }) {
+const Mark = memo(function Mark({ mark, tall, held, into, style }: { mark: PpBookmark; tall: boolean; held: boolean; into: boolean; style?: React.CSSProperties }) {
   const open = useFolders((s) => s.open.includes(mark.id));
   const naming = useFolders((s) => s.naming === mark.id);
   const [editing, setEditing] = useState(false);
@@ -179,7 +187,7 @@ function Mark({ mark, tall, held, into, style }: { mark: PpBookmark; tall: boole
       {editing ? <Edit mark={mark} onDone={() => setEditing(false)} /> : null}
     </>
   );
-}
+});
 
 const shut = (id: string) => useFolders.setState((s) => ({ open: s.open.slice(0, Math.max(0, s.open.indexOf(id))) }));
 
