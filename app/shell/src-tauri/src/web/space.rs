@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use tauri::{AppHandle, Manager, Webview, WebviewWindow};
 
-use super::{kin, profiles, Inner};
+use super::{kin, profiles, shield, Inner};
 use crate::state::{lock, Shell};
 
 /// The number of the first one, which is there for everybody. What is its own has the names and
@@ -40,6 +40,8 @@ pub(super) struct One {
     pub making: tokio::sync::Mutex<()>,
     /// The same for the vault's, which can be wanted before the first tab.
     pub vault: tokio::sync::Mutex<()>,
+    /// Ads and trackers: what goes for this one, and how far its ad blocker is.
+    pub shield: shield::Own,
 }
 
 /// The browser side, as the shell keeps it.

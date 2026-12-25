@@ -219,6 +219,8 @@ export interface PpWebState {
   profile?: { now: number; list: PpWebProfile[]; came?: number } | null;
   /** Every chat with tabs in one of the profiles, not only this one. */
   placed?: string[] | null;
+  /** `null` where there is nothing to stop: a new tab, the person's own Promptly. */
+  shield?: PpShield | null;
 }
 
 /** A set of tabs with sign-ins, history and permissions of its own (`web/profiles.rs`). */
@@ -281,7 +283,59 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall | PpHistoryCall | PpImportCall | PpSyncCall | { offers?: string[] | null; saves?: string | null };
+  call?: PpAgentCall | PpKeepCall | PpShieldCall | PpHistoryCall | PpImportCall | PpSyncCall | { offers?: string[] | null; saves?: string | null };
+}
+
+/** Ads and trackers on the page in front (`web/shield`). */
+export interface PpShield {
+  /** The site's name, without `www.`. */
+  host: string;
+  /** Blocking is on at all. */
+  on: boolean;
+  /** `starting`: pages are not looked after yet, the first time or after an update. */
+  stage: "off" | "starting" | "ready" | "failed";
+  /** For this site: 0 off, 1 light, 2 normal, 3 strong. */
+  level: number;
+  /** A machine on the home network, where it is off unless it is turned on. */
+  home: boolean;
+  /** Where windows led that the page opened by itself, and that were stopped. */
+  windows: string[];
+  /** Cookie notices are hidden as well. */
+  cookies: boolean;
+  /** A private window: the ad blocker can't run there, and only windows are stopped. */
+  private?: boolean;
+}
+
+/** What to do about ads and trackers. All but `page` give back the settings. */
+export type PpShieldCall =
+  | { do: "settings" }
+  | { do: "page" }
+  | { do: "all"; on: boolean }
+  /** `reload`: the page in front is loaded again once it is done. */
+  | { do: "site"; site: string; level: number; reload?: boolean }
+  | { do: "list"; ids: string[]; on: boolean; reload?: boolean }
+  /** Whether a site may open windows by itself; or open one that was stopped, by its place. */
+  | { do: "windows"; site: string; on: boolean }
+  | { do: "window"; at: number };
+
+export interface PpShieldPage {
+  /** At least this many: what frames of other sites did is not known. */
+  count: number;
+  from: string[];
+}
+
+export interface PpShieldSettings {
+  on: boolean;
+  stage: PpShield["stage"];
+  version: string;
+  /** Sites with a level of their own. */
+  sites: Record<string, number>;
+  /** Machines on the home network where it is on. */
+  home: string[];
+  /** Sites that may open windows by themselves. */
+  windows: string[];
+  /** The lists in use, by the ad blocker's names. */
+  lists: string[];
 }
 
 /** One of the person's own devices: a phone with Promptly, or a computer with this app. */

@@ -15,7 +15,7 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use super::space::{all, numbered, PRIVATE_FROM};
-use super::{arrange, close_views, sites, tell, view, window, with, Space};
+use super::{arrange, close_views, shield, sites, tell, view, window, with, Space};
 use crate::state::Shell;
 use crate::{init_script, nav, window_state};
 
@@ -56,6 +56,8 @@ const MAY_ASK: &[&str] = &[
     "download-open",
     "downloads-clear",
     "private",
+    // Only for the windows a page opens by itself (`shield::in_private`): no ad blocker runs here.
+    "shield",
 ];
 
 pub fn may_ask(op: &str) -> bool {
@@ -131,6 +133,21 @@ pub fn close_all(app: &AppHandle) {
     }
 }
 
+/// The app ends: the folders of the windows that were just closed are waited for, but not long.
+/// What is still there then goes at the next start.
+pub async fn ended(app: &AppHandle) {
+    let (root, own) = (root(app), format!("{}-", run()));
+    for _ in 0..40 {
+        let left = std::fs::read_dir(&root).is_ok_and(|all| {
+            (all.flatten()).any(|f| f.file_name().to_string_lossy().starts_with(&own))
+        });
+        if !left {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// Opens one. `left`: the side the tabs are on, as in the window it is opened from.
 pub async fn open(from: &Space, left: bool) -> Result<(), String> {
     static LAST: AtomicU32 = AtomicU32::new(PRIVATE_FROM);
@@ -144,6 +161,7 @@ pub async fn open(from: &Space, left: bool) -> Result<(), String> {
     with(&app, |i| {
         (i.showing, i.dark, i.never) = (true, dark, Some(never));
     });
+    shield::as_in(&app, from);
     let at = app.clone();
     let made =
         tauri::async_runtime::spawn_blocking(move || show(&at, left).map_err(|e| e.to_string()))

@@ -7,6 +7,7 @@ import { HistorySettings } from "./browser/History";
 import { ImportRows } from "./browser/ImportRows";
 import { InStep } from "./browser/InStep";
 import { Profiles } from "./browser/Profiles";
+import { ShieldSettings } from "./browser/Shield";
 import { Row, SectionTitle } from "./ui";
 
 /** What a site can ask for, in the words of someone who is asked. The shell knows them by `id`. */
@@ -57,6 +58,7 @@ export function BrowserSection() {
       <Profiles />
       {here ? <p className="mt-6 text-sm text-fg-muted">Everything below is for "{here}", the profile you are in.</p> : null}
       <ImportRows />
+      <ShieldSettings key={`shield-${profile?.now}`} />
       <h2 className="mb-1 mt-8 text-base font-semibold text-fg">What sites may ask for</h2>
       <p className="text-sm text-fg-muted">Your own Promptly and its apps are not affected.</p>
       {error ? (

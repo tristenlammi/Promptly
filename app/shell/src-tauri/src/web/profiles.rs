@@ -153,6 +153,12 @@ pub fn dir(app: &AppHandle, no: u32) -> PathBuf {
     }
 }
 
+/// Where the files of each one are, also of those that are not open.
+pub fn places(app: &AppHandle) -> Vec<PathBuf> {
+    let all: Vec<u32> = kept(app, |k| k.list.iter().map(|p| p.no).collect());
+    all.into_iter().map(|no| dir(app, no)).collect()
+}
+
 /// Which there are. Read from disk the first time it is asked.
 fn kept<T>(app: &AppHandle, f: impl FnOnce(&mut Kept) -> T) -> T {
     let shell = app.state::<Shell>();

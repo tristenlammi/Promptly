@@ -21,6 +21,7 @@ mod private;
 mod profiles;
 mod select;
 mod session;
+mod shield;
 mod sites;
 mod space;
 mod stack;
@@ -174,6 +175,8 @@ struct State<'a> {
     /// The profiles, once the person has turned them on, and every chat with tabs in one of them.
     profile: Option<Value>,
     placed: Option<Vec<String>>,
+    /// Ads and trackers on the page in front (`shield`).
+    shield: Option<shield::Front>,
 }
 
 #[derive(Serialize)]
@@ -207,6 +210,7 @@ fn state(app: &Space) -> Value {
     let maximised = window::main(app).is_some_and(|w| w.is_maximized().unwrap_or(false));
     let profile = (!app.is_private()).then(|| profiles::state(app)).flatten();
     let placed = profile.as_ref().map(|_| profiles::placed(app));
+    let shield = shield::front(app);
     with(app, |i| {
         serde_json::to_value(State {
             showing: i.showing,
@@ -244,6 +248,7 @@ fn state(app: &Space) -> Value {
             private: app.is_private(),
             profile,
             placed,
+            shield,
         })
         .unwrap_or_default()
     })
@@ -532,7 +537,7 @@ pub struct Args {
     project: Option<String>,
     /// What a site asks for (`sites.rs`).
     kind: Option<String>,
-    /// What an agent wants done (`agent::run`).
+    /// What an agent wants done (`agent::run`), or about ads and trackers (`shield::run`).
     call: Value,
 }
 
@@ -889,6 +894,7 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         // When the vault locks itself: asked, or chosen when `text` says so.
         "vault-lock" => return passwords::lock_choice(app, a.text.as_deref(), a.on).await,
         "vault-lock-now" => return passwords::lock_now(app).await,
+        "shield" => return shield::run(app, a.id, &a.call).await,
         "sites" => return Ok(sites::state(app).await),
         // Whether sites can ask for something, or what one of them hears.
         "sites-ask" => {
@@ -1034,6 +1040,7 @@ pub fn vault_back(app: &AppHandle) -> Option<tauri::Webview> {
 /// The app closes.
 pub async fn end(app: &AppHandle) {
     history::end(space::all(app)).await;
+    private::ended(app).await;
 }
 
 /// Another side is shown.
@@ -1108,6 +1115,7 @@ async fn start(app: &Space) -> Result<(), String> {
     drop(one);
     arrange(app);
     tell(app);
+    shield::start(app);
     start_bridge(app).await;
     sync::start(app);
     let app = app.clone();
@@ -1145,6 +1153,7 @@ async fn wake(app: &Space) -> Result<(), String> {
         start_vault(app).await?;
         start_bridge(app).await;
         sync::start(app);
+        shield::start(app);
         tell(app);
     }
     let app = app.clone();

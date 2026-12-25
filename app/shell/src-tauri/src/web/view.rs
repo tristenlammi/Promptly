@@ -41,7 +41,8 @@ pub fn args(app: &Space) -> String {
         // Each has an engine of its own, and so a port.
         let port = match app.no() {
             0 => port,
-            no => 20_000 + port % 1000 * 10 + (no % 512) as u16,
+            no if app.is_private() => 20_100 + port % 1000 * 10 + (no % 512) as u16,
+            no => 20_000 + port % 1000 * 10 + no as u16,
         };
         args.push_str(&format!(
             " --remote-debugging-port={port} --remote-allow-origins=http://127.0.0.1:{port}"
@@ -116,6 +117,9 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
         if may_visit(&new, &url) && super::agent::takes(&new, id, &url) {
             return NewWindowResponse::Deny;
         }
+        if super::shield::stops(&new, id, &url) {
+            return NewWindowResponse::Deny;
+        }
         new_window(&new, url, features)
     })
     .on_document_title_changed(move |_, title| {
@@ -137,6 +141,9 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
                 t.calling = false;
             }
         });
+        if started {
+            super::shield::new_page(&loads, id);
+        }
     })
     .on_download(move |_, event| {
         downloaded(&saves, event);
@@ -444,7 +451,7 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                         let Some(core) = core else { return Ok(()) };
                         let mut s = PWSTR::null();
                         core.Source(&mut s)?;
-                        let url = take_pwstr(s);
+                        let url = super::shield::plain(take_pwstr(s));
                         if url != "about:blank" {
                             change(&at, id, |t| t.url = url);
                         }
@@ -462,6 +469,19 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                         change(&at, id, |t| {
                             (t.back, t.forward) = (b.as_bool(), f.as_bool())
                         });
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                // Whether somebody clicked for a window is not passed on.
+                let at = app.clone();
+                core.add_NewWindowRequested(
+                    &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let (mut clicked, mut s) = (BOOL::default(), PWSTR::null());
+                        args.IsUserInitiated(&mut clicked)?;
+                        args.Uri(&mut s)?;
+                        super::shield::window_asked(&at, id, take_pwstr(s), clicked.as_bool());
                         Ok(())
                     })),
                     &mut token,

@@ -13,6 +13,7 @@ import { toggleHistory } from "./history/open";
 import { savable, savePage } from "./keep";
 import { openImport } from "./importing";
 import { pickedEntries } from "./Picked";
+import { ShieldButton } from "./Shield";
 import { flat, hostOf, openPrivate, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
@@ -141,6 +142,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           <Omnibox tab={id ?? null} start={typed} again={asked} anchor={whole} onLeave={(back) => (setTyped(null), back && void web("focus"))} />
         </div>
       )}
+      {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
       {host && !state.private ? (
         <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
           <KeyRound className="i" />
