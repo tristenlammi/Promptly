@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use tauri::{AppHandle, Manager, Webview, WebviewWindow};
 
-use super::{kin, profiles, shield, Inner};
+use super::{kin, profiles, search, shield, Inner};
 use crate::state::{lock, Shell};
 
 /// The number of the first one, which is there for everybody. What is its own has the names and
@@ -55,6 +55,8 @@ pub struct Web {
     /// Another profile is being shown.
     pub(super) going: tokio::sync::Mutex<()>,
     pub(super) profiles: Mutex<Option<profiles::Kept>>,
+    /// Where words are looked for, once it was read.
+    pub(super) search: Mutex<Option<search::Choice>>,
     /// What one profile's vault asked another's.
     pub(super) asked: kin::Asked,
     /// Who was signed in to Promptly when the vault was last shown over its page.

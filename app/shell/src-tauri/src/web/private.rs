@@ -299,6 +299,7 @@ mod tests {
             "sites",
             "sites-ask",
             "sites-answer",
+            "search",
             "strip",
             "show",
             "hide",

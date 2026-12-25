@@ -15,7 +15,7 @@ use url::Url;
 
 use super::tabs::{Book, Life, Tab};
 use super::{
-    address, arrange, close_tab, drop_view, keep, label, make, now, passwords, save, select, stack,
+    arrange, close_tab, drop_view, keep, label, make, now, passwords, save, search, select, stack,
     tell, view, with, Pane, Space,
 };
 use view::cdp;
@@ -685,7 +685,7 @@ async fn open(
     home: Option<&Url>,
 ) -> Result<Value, String> {
     let typed = args["url"].as_str().unwrap_or("");
-    let url = address(typed).ok_or("That is no address.")?;
+    let url = search::address(app, typed).ok_or("That is no address.")?;
     if !view::may_visit(app, &url) {
         return Err("That address cannot be opened.".into());
     }

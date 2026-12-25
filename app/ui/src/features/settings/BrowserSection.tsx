@@ -7,6 +7,7 @@ import { HistorySettings } from "./browser/History";
 import { ImportRows } from "./browser/ImportRows";
 import { InStep } from "./browser/InStep";
 import { Profiles } from "./browser/Profiles";
+import { SearchEngine } from "./browser/SearchEngine";
 import { ShieldSettings } from "./browser/Shield";
 import { Row, SectionTitle } from "./ui";
 
@@ -55,6 +56,7 @@ export function BrowserSection() {
   return (
     <>
       <SectionTitle title="Browser" />
+      <SearchEngine />
       <Profiles />
       {here ? <p className="mt-6 text-sm text-fg-muted">Everything below is for "{here}", the profile you are in.</p> : null}
       <ImportRows />

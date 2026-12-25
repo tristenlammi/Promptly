@@ -1,4 +1,4 @@
-import { Check, Copy, FileText, FolderKanban, Languages, Save, Sparkles, StickyNote } from "lucide-react";
+import { Check, Copy, FileText, FolderKanban, Languages, Save, Search, Sparkles, StickyNote } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DropdownMenu, Spinner, type MenuEntry } from "@/components/ui";
 import { ProjectTile } from "@/features/sidebar/ProjectTile";
@@ -11,7 +11,7 @@ import { chatHere, readySpare } from "./chat/chats";
 import { convert, countryOf, CURRENCIES, currencyOf, foreign, type Found } from "./convert";
 import { stage, useDrag } from "./drag";
 import { ratesNow, savable, saveText, translate } from "./keep";
-import { hostOf, setLook, shown, useWebStore, type Look } from "./store";
+import { hostOf, setLook, shown, useWebStore, web, type Look } from "./store";
 
 const LANGUAGES: [code: string, name: string][] = [
   ["en", "English"], ["ar", "Arabic"], ["zh", "Chinese (Simplified)"], ["cs", "Czech"], ["da", "Danish"], ["nl", "Dutch"], ["fi", "Finnish"], ["fr", "French"], ["de", "German"], ["el", "Greek"], ["he", "Hebrew"], ["hi", "Hindi"], ["id", "Indonesian"], ["it", "Italian"],
@@ -37,11 +37,19 @@ export function pickedEntries({ picked, money, language }: Look): MenuEntry[] {
   ];
 }
 
-/** Should the bar come for this at all? One word alone is mostly a slip, or the start of a longer pick. */
+/** The words to look for: a search takes a sentence or two, not a page. */
+export function sought(text: string): string {
+  const all = text.replace(/\s+/g, " ").trim();
+  if (all.length <= 300) return all;
+  const cut = all.slice(0, 300);
+  return cut.slice(0, cut.lastIndexOf(" ") > 200 ? cut.lastIndexOf(" ") : 300);
+}
+
+/** Should the bar come for this at all? One word will do, to look it up; a lone sign is a slip. */
 export function worth(when: Look["picked"], text: string, found: Found | null, other: boolean): boolean {
   if (when === "never") return false;
   if (found || other) return true;
-  return when === "always" && /\S\s+\S/.test(text);
+  return when === "always" && text.trim().length > 1 && /[\p{L}\p{N}]/u.test(text);
 }
 
 /** The bar by the text that is selected on a page: what it is in the person's own measure, and what can be done with it. */
@@ -125,6 +133,10 @@ function Bar({ state, tab, what, found, other, free, language, close }: { state:
       input?.setSelectionRange(input.value.length, input.value.length);
     }, 140);
   };
+  const search = (back: boolean) => {
+    close();
+    void web("new", { text: sought(what.text), kind: "search", back });
+  };
   const save = (to: Parameters<typeof saveText>[2]) => {
     close();
     void saveText(tab, what.text, to);
@@ -174,6 +186,9 @@ function Bar({ state, tab, what, found, other, free, language, close }: { state:
             ) : null}
             <button type="button" onClick={() => void talk()}>
               <Sparkles /> Ask
+            </button>
+            <button type="button" title="Search the web, in a new tab" onClick={(e) => search(e.ctrlKey)} onAuxClick={(e) => e.button === 1 && search(true)}>
+              <Search /> Search
             </button>
             {!other && (!words || words.error) && !found ? (
               <button type="button" onClick={() => void turn()} title={`Translate into ${language}`}>
