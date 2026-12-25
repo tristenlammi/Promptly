@@ -4,6 +4,7 @@ import { ApiError, type JoinStatus, OfflineError, type SessionOut, type VaultApi
 import { b64u, fromB64u, hex, randomBytes, randomUuid, utf8, fromUtf8 } from "./bytes";
 import { aad, openSealed, sealTo } from "./format";
 import { deriveSyncKey, type SyncKey } from "./browsersync";
+import { deriveTabsKey } from "./tablink";
 import {
   decryptItem,
   deriveJoin,
@@ -1395,6 +1396,21 @@ export class VaultClient {
   }
 
   private syncKeys = new WeakMap<object, SyncKey>();
+
+  /** The key for tabs between this person's devices (tablink.ts). Unlike the one above, a device
+   *  may keep it when the vault locks: it opens tabs and nothing else. */
+  async browserTabsKey(): Promise<{ raw: Uint8Array; scope: string }> {
+    this.need();
+    const id = await this.personalVaultId();
+    // As above: a shared vault passed off as the person's own would give others this key.
+    if (!this.isOwn(id)) throw new Error("This device hasn't confirmed your own vault yet.");
+    const raw = await this.rawVaultKey(await this.cachedVault(id));
+    try {
+      return { raw: await deriveTabsKey(raw, id), scope: id };
+    } finally {
+      raw.fill(0);
+    }
+  }
 
   /** Whether the live channel's revisions (core/live.ts) say a sync would bring something: a vault
    *  this device opens that has moved past what it pulled, or one it's never seen. A vault it

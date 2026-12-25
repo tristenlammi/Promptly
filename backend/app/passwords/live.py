@@ -16,6 +16,10 @@ count of anything: the device fetches what changed through the normal, checked
   ``{"t": "ping"}`` every 25 s. A message both ways is what keeps a Chromium
   extension's service worker awake (Chrome 116+), and tells either end the
   other is still there.
+* **Tabs** (``app/browser_sync``). ``{"t": "tabs", "rev"}`` when something about the
+  person's tabs changed, and ``"tabs": rev`` in the hello. A device may sign in for
+  these alone, with ``{"token", "tabs": true}`` and no session: its vault can be
+  locked, and it hears nothing of any vault. Never a bearer without a device.
 * **Ending.** The session is checked again every 5 minutes without moving its
   idle expiry on, so an open socket never keeps a session alive by itself;
   locked, revoked or expired closes it with 4401.
@@ -38,7 +42,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import SessionLocal
-from app.passwords.deps import SCOPE_VAULT, VaultSession, identity_for, policy, session_for
+from app.passwords.deps import SCOPE_VAULT, identity_for, policy, session_for
 from app.passwords.models import PwVault, PwVaultMember
 
 logger = logging.getLogger(__name__)
@@ -86,15 +90,19 @@ async def _revisions(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]:
     return {str(vid): int(rev) for vid, rev in rows}
 
 
-async def _check(token: str, session_token: str, *, touch: bool) -> VaultSession:
-    """Raises HTTPException as the HTTP API would."""
+async def _check(token: str, session_token: str | None, *, touch: bool) -> User:
+    """Who it is. Raises HTTPException as the HTTP API would. No session: for tabs only."""
     async with SessionLocal() as db:
         if not (await policy(db)).enabled:
             raise HTTPException(403, "Passwords is turned off on this server.")
         identity = await identity_for(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
         if identity.device is not None and SCOPE_VAULT not in (identity.device.scopes or []):
             raise HTTPException(403, "This device can't reach the vault.")
-        return await session_for(identity, session_token, db, touch=touch)
+        if session_token is None:
+            if identity.device is None:
+                raise HTTPException(401, "vault_locked")
+            return identity.user
+        return (await session_for(identity, session_token, db, touch=touch)).user
 
 
 async def _close(ws: WebSocket, code: int) -> None:
@@ -114,18 +122,17 @@ async def live(ws: WebSocket) -> None:
         return
     token = first.get("token") if isinstance(first, dict) else None
     session_token = first.get("session") if isinstance(first, dict) else None
-    if not isinstance(token, str) or not isinstance(session_token, str) or len(token) > 4096 or len(session_token) > 256:
+    tabs_only = isinstance(first, dict) and first.get("tabs") is True and session_token is None
+    if not isinstance(token, str) or not (tabs_only or isinstance(session_token, str)) or len(token) > 4096 or len(session_token or "") > 256:
         await _close(ws, CLOSE_UNAUTHORIZED)
         return
     try:
-        vs = await _check(token, session_token, touch=True)
-        async with SessionLocal() as db:
-            vaults = await _revisions(db, vs.user.id)
+        user_id = (await _check(token, session_token, touch=True)).id
     except HTTPException as e:
         await _close(ws, CLOSE_FORBIDDEN if e.status_code == 403 else CLOSE_UNAUTHORIZED)
         return
-    user_id = vs.user.id
 
+    from app.browser_sync.router import current_rev
     from app.redis_client import redis
 
     pubsub = redis.pubsub()
@@ -134,9 +141,13 @@ async def live(ws: WebSocket) -> None:
     # disconnect is noticed.
     reader = asyncio.create_task(_drain(ws))
     try:
-        # Subscribed before the hello, so nothing committed after it can be missed.
+        # Subscribed before the revisions are read, so nothing committed after them can be missed.
         await pubsub.subscribe(ch)
-        await ws.send_json({"t": "hello", "vaults": vaults})
+        async with SessionLocal() as db:
+            hello = {"t": "hello", "tabs": await current_rev(db, user_id)}
+            if not tabs_only:
+                hello["vaults"] = await _revisions(db, user_id)
+        await ws.send_json(hello)
         checked = time.monotonic()
         while not reader.done():
             message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=PING_SECONDS)
@@ -155,7 +166,7 @@ async def live(ws: WebSocket) -> None:
             data = message.get("data")
             if isinstance(data, bytes):
                 data = data.decode("utf-8", errors="replace")
-            if isinstance(data, str) and data:
+            if isinstance(data, str) and data and not (tabs_only and _kind(data) != "tabs"):
                 await ws.send_text(data)
     except (WebSocketDisconnect, RuntimeError, asyncio.CancelledError):
         return
@@ -170,6 +181,13 @@ async def live(ws: WebSocket) -> None:
             await closer()
         except Exception:  # noqa: BLE001
             pass
+
+
+def _kind(data: str) -> str | None:
+    try:
+        return json.loads(data).get("t")
+    except (ValueError, AttributeError):
+        return None
 
 
 async def _drain(ws: WebSocket) -> None:

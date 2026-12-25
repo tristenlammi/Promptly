@@ -5,6 +5,7 @@ import { Button, IconButton, Input, SegmentedControl, Select } from "@/component
 import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell";
 import { HistorySettings } from "./browser/History";
 import { ImportRows } from "./browser/ImportRows";
+import { InStep } from "./browser/InStep";
 import { Row, SectionTitle } from "./ui";
 
 /** What a site can ask for, in the words of someone who is asked. The shell knows them by `id`. */
@@ -73,6 +74,7 @@ export function BrowserSection() {
       <h2 className="mb-1 mt-8 text-base font-semibold text-fg">Sites with their own answer</h2>
       <p className="text-sm text-fg-muted">These go first, also when the rest can never ask. A site you say yes or no to is added here.</p>
       <Sites now={now} run={run} />
+      <InStep />
       <HistorySettings />
     </>
   );

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { BrowserSide } from "@/features/browser";
+import { useFollowSync } from "@/features/browser/devices";
 import { useFollowWeb } from "@/features/browser/store";
 import { DeviceAsk } from "./DeviceAsk";
 import { PromptlyPage } from "./PromptlyPage";
@@ -16,6 +17,7 @@ export { openAppSettings, promptly, projectsOn, usePromptlyStore, useProjectsOn 
 export function Sides({ children }: { children: ReactNode }) {
   const state = useFollowPromptly();
   const web = useFollowWeb();
+  useFollowSync();
   const asking = state?.lend?.projects?.asking;
   // The strip comes and goes around the children, which must not start over with it.
   return (

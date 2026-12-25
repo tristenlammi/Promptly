@@ -235,6 +235,9 @@ async def sweep(db: AsyncSession) -> dict[str, int]:
     from app.passwords.browsersync import sweep as sweep_browser_sync
 
     out.update({f"browser_{k}": v for k, v in (await sweep_browser_sync(db)).items()})
+    from app.browser_sync.router import sweep as sweep_app_tabs
+
+    out.update(await sweep_app_tabs(db))
 
     # Attachment folders with no vault row left.
     root = attachment_root()
