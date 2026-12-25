@@ -43,6 +43,7 @@ pub fn quit_and(app: &AppHandle, installer: Option<PathBuf>) {
     window::remember(app);
     window::save(app);
     crate::browser::close(app);
+    crate::web::close_private(app);
     if let Some(main) = window::main(app) {
         let _ = main.hide();
     }

@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "private",
+  "description": "The app's own page in a private window may call the browser, and nothing else of the shell's: which of what it asks there is answered is up to `web::private::may_ask`. Named by web view, as in main.json: the tabs in that window must get none of this.",
+  "local": true,
+  "webviews": [
+    "private-*"
+  ],
+  "permissions": [
+    "allow-shell-web"
+  ]
+}

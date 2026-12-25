@@ -20,11 +20,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::AppHandle;
 
-use super::{come_forward, event, history, passwords};
+use super::{come_forward, event, history, passwords, window, Space};
 use crate::state::lock;
-use crate::window;
 use find::{Roots, Source};
 use plan::{Make, Mark, Parent, Skipped};
 use read::Found;
@@ -100,8 +98,9 @@ struct Past {
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
-/// What the last import made, by the browser's own numbers, until the app closes.
-static MADE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// What the last import made, by the browser's own numbers, until the app closes, and in which
+/// profile: another has bookmarks with the same numbers.
+static MADE: Mutex<(u32, Vec<String>)> = Mutex::new((0, Vec::new()));
 
 /// One at a time.
 struct Turn;
@@ -126,7 +125,7 @@ fn stopped() -> bool {
     STOP.load(Ordering::SeqCst)
 }
 
-pub async fn run(app: &AppHandle, call: &Value) -> Result<Value, String> {
+pub async fn run(app: &Space, call: &Value) -> Result<Value, String> {
     let ask = Ask::deserialize(call).map_err(|_| "The browser does not know how to do that.")?;
     match ask {
         Ask::Find => Ok(json!(sources().await)),
@@ -195,18 +194,20 @@ async fn sources() -> Vec<Source> {
 }
 
 /// Says how far it is.
-fn say(app: &AppHandle, step: &str, done: usize, of: usize) {
+fn say(app: &Space, step: &str, done: usize, of: usize) {
     let detail = json!({ "step": step, "done": done, "of": of });
     event(app, "web-import", &detail);
 }
 
 /// One that fails does not keep the other from coming.
-async fn bring(app: &AppHandle, from: Source, what: &Start) -> Done {
+async fn bring(app: &Space, from: Source, what: &Start) -> Done {
     let mut done = Done {
         from: from.name(),
         ..Done::default()
     };
-    let work: PathBuf = super::dir(app).join("import");
+    let Some(work) = super::dir(app).map(|at| at.join("import")) else {
+        return done;
+    };
     let browser = from.browser;
     let folder = (what.place == Place::Folder).then(|| from.name());
     if what.bookmarks {
@@ -237,7 +238,7 @@ async fn bring(app: &AppHandle, from: Source, what: &Start) -> Done {
     done
 }
 
-async fn remember(app: &AppHandle, visits: Vec<history::Visit>, mut older: bool) -> Past {
+async fn remember(app: &Space, visits: Vec<history::Visit>, mut older: bool) -> Past {
     let of = visits.len();
     let mut pages = std::collections::HashSet::new();
     let (mut n, mut tried, mut rest) = (0, 0, visits.into_iter());
@@ -307,7 +308,7 @@ fn told(run: &[Make], start: usize, ids: &[Option<String>]) -> Value {
     run.iter().map(one).collect()
 }
 
-async fn put(app: &AppHandle, found: Found, folder: Option<&str>) -> Result<Brought, String> {
+async fn put(app: &Space, found: Found, folder: Option<&str>) -> Result<Brought, String> {
     let had: Vec<Mark> = serde_json::from_value(passwords::bookmarks(app).await?)
         .map_err(|_| "Your bookmarks could not be read.")?;
     let folder = folder.map(str::to_owned);
@@ -317,7 +318,7 @@ async fn put(app: &AppHandle, found: Found, folder: Option<&str>) -> Result<Brou
         ..Brought::default()
     };
     if make.is_empty() {
-        lock(&MADE).clear();
+        lock(&MADE).1.clear();
         done.in_vault = true;
         return Ok(done);
     }
@@ -353,7 +354,7 @@ async fn put(app: &AppHandle, found: Found, folder: Option<&str>) -> Result<Brou
     (done.added, done.failed) = (pages(true), pages(false));
     let made: Vec<String> = ids.iter().flatten().cloned().collect();
     let any = !made.is_empty();
-    *lock(&MADE) = made;
+    *lock(&MADE) = (app.no(), made);
     match wrong {
         Some(e) if !any => return Err(e),
         // They are counted as what would not go.
@@ -370,7 +371,7 @@ async fn put(app: &AppHandle, found: Found, folder: Option<&str>) -> Result<Brou
 
 /// Has the extension bring the vault up to date, which it would also do by itself in a moment.
 /// Says how that stands, or nothing when the vault is locked.
-async fn to_vault(app: &AppHandle) -> Option<Value> {
+async fn to_vault(app: &Space) -> Option<Value> {
     if !super::with(app, |i| i.unlocked) {
         return None;
     }
@@ -380,8 +381,14 @@ async fn to_vault(app: &AppHandle) -> Option<Value> {
         .ok()
 }
 
-async fn undo(app: &AppHandle) -> Result<Value, String> {
-    let mut ids = std::mem::take(&mut *lock(&MADE));
+async fn undo(app: &Space) -> Result<Value, String> {
+    let mut ids = {
+        let mut made = lock(&MADE);
+        if !made.1.is_empty() && made.0 != app.no() {
+            return Err("That import was in another profile. Go back to it to undo it.".into());
+        }
+        std::mem::take(&mut made.1)
+    };
     let all = ids.len() as u64;
     // The vault may be waiting for an answer about something else: that stays the person's.
     let m = json!({ "t": "bookmarkState" });
@@ -397,7 +404,7 @@ async fn undo(app: &AppHandle) -> Result<Value, String> {
                 // What is left can be tried again.
                 let mut rest = ids.split_off(n * AT_ONCE);
                 rest.reverse();
-                *lock(&MADE) = rest;
+                lock(&MADE).1 = rest;
                 return Err(e);
             }
         };
@@ -422,7 +429,7 @@ async fn undo(app: &AppHandle) -> Result<Value, String> {
 // ---- files -----------------------------------------------------------------------------------------
 
 /// Asks for a bookmarks file, or with `save` for where to put one.
-async fn pick(app: &AppHandle, save: Option<&'static str>) -> Result<Option<PathBuf>, String> {
+async fn pick(app: &Space, save: Option<&'static str>) -> Result<Option<PathBuf>, String> {
     // A debug build can be told the answer, for a test with nobody there.
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("PP_IMPORT_PICK") {

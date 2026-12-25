@@ -4,8 +4,11 @@
 
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 
 use sha2::{Digest, Sha256};
+
+use crate::state::lock;
 
 /// The version, and the checksum its makers gave for the archive. Change both together, and the
 /// archive's name in `installer.conf.json`.
@@ -33,6 +36,7 @@ pub fn archive() -> Option<PathBuf> {
 
 /// The folder of this version under `root`, unpacked if it is not there yet. Slow the first time.
 pub fn folder(root: &Path) -> Result<PathBuf, String> {
+    let _one = lock(&TURN);
     let to = root.join(VERSION);
     // Written last: a folder without it was left half done.
     let done = root.join(format!("{VERSION}.ok"));
@@ -54,6 +58,9 @@ pub fn folder(root: &Path) -> Result<PathBuf, String> {
     Ok(to)
 }
 
+/// Two profiles that start together both want the files: one unpacks them, the other waits.
+static TURN: Mutex<()> = Mutex::new(());
+
 /// Removes a folder this module made, by its exact path.
 fn clear(folder: &Path) -> io::Result<()> {
     match std::fs::remove_dir_all(folder) {
@@ -62,8 +69,10 @@ fn clear(folder: &Path) -> io::Result<()> {
     }
 }
 
-/// Removes the folders of versions before this one. Only once no profile has them loaded.
-pub fn tidy(root: &Path) {
+/// Removes the folders of versions before this one. `loaded`: a profile still has the one with
+/// this id, and would start without any if its files were gone.
+pub fn tidy(root: &Path, loaded: impl Fn(&str) -> bool) {
+    let _one = lock(&TURN);
     let Ok(all) = std::fs::read_dir(root) else {
         return;
     };
@@ -72,6 +81,9 @@ pub fn tidy(root: &Path) {
         let old = name.strip_suffix(".ok").unwrap_or(&name);
         let ours = !old.is_empty() && old.bytes().all(|b| b.is_ascii_digit() || b == b'.');
         if !ours || old == VERSION || old.starts_with('.') || old.contains("..") {
+            continue;
+        }
+        if loaded(&id_in(&root.join(old))) {
             continue;
         }
         let gone = match one.file_type() {
@@ -87,6 +99,21 @@ pub fn tidy(root: &Path) {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A folder's path as the engine writes it, or the id would be another. WebView2 does not take the
+/// `\\?\` form.
+pub fn written(folder: &Path) -> String {
+    std::fs::canonicalize(folder)
+        .unwrap_or_else(|_| folder.to_owned())
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_owned()
+}
+
+/// The id it has when it is loaded from this folder.
+pub fn id_in(folder: &Path) -> String {
+    id_of(&written(folder))
 }
 
 /// The id the engine gives an unpacked extension: it comes from the folder's path.
@@ -212,6 +239,20 @@ mod tests {
     }
 
     #[test]
+    fn profiles_that_start_together_all_get_it() {
+        let root = tempfile::tempdir().unwrap();
+        // Left half done, as after a crash: then it is cleared away first.
+        std::fs::create_dir_all(root.path().join(VERSION).join("js")).unwrap();
+        std::thread::scope(|s| {
+            let all: Vec<_> = (0..4).map(|_| s.spawn(|| folder(root.path()))).collect();
+            for one in all {
+                let at = one.join().unwrap().unwrap();
+                assert!(at.join("manifest.json").is_file());
+            }
+        });
+    }
+
+    #[test]
     fn only_old_versions_are_cleared_away() {
         let root = tempfile::tempdir().unwrap();
         for dir in ["2025.1.2", VERSION, "profile", "..."] {
@@ -220,7 +261,11 @@ mod tests {
         }
         std::fs::write(root.path().join("2025.1.2.ok"), "").unwrap();
         std::fs::write(root.path().join("shield.json"), "").unwrap();
-        tidy(root.path());
+        // A resting profile has it still.
+        let old = id_in(&root.path().join("2025.1.2"));
+        tidy(root.path(), |id| id == old);
+        assert!(root.path().join("2025.1.2").is_dir() && root.path().join("2025.1.2.ok").is_file());
+        tidy(root.path(), |_| false);
         let there = |n: &str| root.path().join(n).exists();
         assert!(!there("2025.1.2") && !there("2025.1.2.ok"));
         assert!(there(VERSION) && there("profile") && there("shield.json"));

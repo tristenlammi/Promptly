@@ -1,9 +1,9 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ConfirmDialog, Dialog, IconButton, Input, Switch } from "@/components/ui";
-import { DeviceIcon, sync, useSync } from "@/features/browser/devices";
+import { DeviceIcon, inStepHere, sync, useSync } from "@/features/browser/devices";
 import { since } from "@/features/browser/Elsewhere";
-import { web } from "@/features/browser/store";
+import { useWebStore, web } from "@/features/browser/store";
 import type { PpDevice } from "@/lib/shell";
 import { Row } from "../ui";
 
@@ -12,7 +12,10 @@ export function InStep() {
   const now = useSync((s) => s.now);
   const [off, setOff] = useState<{ tabs: boolean; settings: boolean } | null>(null);
   useEffect(() => void sync({ do: "state", fresh: true }).then((s) => s && useSync.setState({ now: s as never })), []);
+  const state = useWebStore((s) => s.state);
   if (!now) return null;
+  const first = state?.profile?.list.find((p) => p.no === 0)?.name;
+  const here = inStepHere(state);
   const { tabs, settings, ready } = now;
   const set = async (to: { tabs: boolean; settings: boolean }, forget = false) => {
     const s = await sync({ do: "set", ...to, forget });
@@ -28,7 +31,8 @@ export function InStep() {
       <p className="text-sm text-fg-muted">
         Turn this on here and on each other computer that should join in. It is locked with your vault before it leaves this computer: your Promptly server passes it on, but nobody there can read it.
       </p>
-      {ready ? null : (
+      {first ? <p className="mt-2 text-sm text-fg-muted">{here ? `Only "${first}", your first profile, is kept in step. Your other profiles stay on this computer.` : `Only "${first}", your first profile, can be kept in step. Tabs sent to this computer arrive there.`}</p> : null}
+      {ready || !here ? null : (
         <Row label="Open Passwords on this computer first." hint="Your vault holds the key. Once is enough.">
           <Button size="sm" onClick={() => void web("panel", { text: "vault" })}>
             Open Passwords
@@ -41,10 +45,10 @@ export function InStep() {
         </p>
       ) : null}
       <Row label="Tabs" hint="Pinned tabs and named groups are the same on every computer. Your other tabs stay where they are, and show in a list on the others.">
-        <Switch aria-label="Tabs" checked={tabs} disabled={!ready} onChange={(on) => ask({ tabs: on, settings })} />
+        <Switch aria-label="Tabs" checked={tabs} disabled={!ready || !here} onChange={(on) => ask({ tabs: on, settings })} />
       </Row>
       <Row label="Browser settings" hint="The layout, the side of the tabs, the bookmarks bar, and what sites may ask for.">
-        <Switch aria-label="Browser settings" checked={settings} disabled={!ready} onChange={(on) => ask({ tabs, settings: on })} />
+        <Switch aria-label="Browser settings" checked={settings} disabled={!ready || !here} onChange={(on) => ask({ tabs, settings: on })} />
       </Row>
       {now.devices ? <Devices devices={now.devices} /> : null}
       <Dialog

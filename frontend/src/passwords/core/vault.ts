@@ -1695,6 +1695,14 @@ export class VaultClient {
 
   /** Fill-only members can't see secrets on screen. It's a convenience: their device still
    *  gets the password in order to fill it, and the Shared screen says so. */
+  /** Theirs, and never shared with anyone, as their own devices know it. */
+  async onlyMine(vaultId: string): Promise<boolean> {
+    const v = (await this.store.getVaults()).find((x) => x.id === vaultId);
+    if (!v) return false;
+    const { made, shared } = this.ownership;
+    return this.isOwnVault(v) || (this.selfGranted(v) && made.includes(v.id) && !shared.includes(v.id));
+  }
+
   canReveal(vaultId: string): boolean {
     return this.roles.get(vaultId) !== "fill";
   }

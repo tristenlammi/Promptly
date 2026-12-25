@@ -1,5 +1,6 @@
 //! "Clear browsing data": what the web view keeps of the web. It is asked of the browser's own
-//! profile, so the person's Promptly and its apps, which are in another, stay as they are.
+//! profile, so the person's Promptly and its apps, which are in another, stay as they are. So do
+//! the person's other profiles: each has an engine of its own, and only the one asked is cleared.
 //!
 //! The vault is in this profile too: it is the Passwords extension's, and to the web view an
 //! extension is one more site. "All site data" would empty it. So besides cookies, which it has
@@ -11,13 +12,12 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager};
 use url::Url;
 use webview2_com::ClearBrowsingDataCompletedHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows_core::Interface;
 
-use super::super::{bridge, dir, passwords, save, site_of, sites, view, with};
+use super::super::{bridge, passwords, save, site_of, sites, view, with, Space};
 use crate::state::lock;
 
 #[derive(Debug, Clone, Copy)]
@@ -55,7 +55,7 @@ fn seconds_now() -> f64 {
 }
 
 /// Clears what the web view keeps, from a moment on (milliseconds, 0 for all time).
-pub async fn clear(app: &AppHandle, since: i64, kinds: Kinds) -> Result<(), String> {
+pub async fn clear(app: &Space, since: i64, kinds: Kinds) -> Result<(), String> {
     // With no end it is all there is, and the Passwords extension is told so.
     let to = if since > 0 {
         seconds_now() + 60.0
@@ -76,12 +76,12 @@ pub async fn clear(app: &AppHandle, since: i64, kinds: Kinds) -> Result<(), Stri
 }
 
 /// What sites keep besides cookies, of those that kept something since then.
-async fn site_data(app: &AppHandle, since: i64) -> Result<(), String> {
+async fn site_data(app: &Space, since: i64) -> Result<(), String> {
     const FAILED: &str = "The browser could not clear everything. Try again.";
     const KINDS: &str =
         "file_systems,indexeddb,websql,service_workers,cache_storage,storage_buckets";
     let v = sites::anyone(app).ok_or(FAILED)?;
-    let folder = dir(app).join("profile/EBWebView/Default/WebStorage");
+    let folder = (app.engine_dir()).join("EBWebView/Default/WebStorage");
     let mut keys = tauri::async_runtime::spawn_blocking(move || keepers(&folder, since))
         .await
         .map_err(|_| FAILED)?
@@ -105,7 +105,7 @@ async fn site_data(app: &AppHandle, since: i64) -> Result<(), String> {
     // back: how its menu was folded, and light or dark.
     let own = bridge::run(app, "JSON.stringify(localStorage)".into()).await;
     let own = own.as_ref().and_then(Value::as_str).map(str::to_owned);
-    if own.is_none() && app.get_webview(bridge::BRIDGE).is_some() {
+    if own.is_none() && app.bridge().is_some() {
         return Err(FAILED.into());
     }
     let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_LOCAL_STORAGE];
@@ -159,8 +159,8 @@ pub struct Gone {
 /// Takes the same out of the notes the web view makes for itself, and no more than that: the
 /// Passwords extension may sync them (`passwords/SYNC.md`), and forgets there what goes here. Of a
 /// site also goes what the history never had, such as an address passed through.
-pub async fn notes_of(app: &AppHandle, gone: Gone) {
-    if app.get_webview(bridge::BRIDGE).is_none() {
+pub async fn notes_of(app: &Space, gone: Gone) {
+    if app.bridge().is_none() {
         // Without the extension nobody else reads them.
         return own_notes(app, 0).await;
     }
@@ -176,7 +176,7 @@ pub async fn notes_of(app: &AppHandle, gone: Gone) {
 }
 
 /// The notes the web view makes of every page for itself. Nothing in the app reads them.
-pub async fn own_notes(app: &AppHandle, since: i64) {
+pub async fn own_notes(app: &Space, since: i64) {
     let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];
     let to = seconds_now() + 60.0;
     if between(app, since as f64 / 1000.0, to, kinds).await == Some(false) {
@@ -184,7 +184,7 @@ pub async fn own_notes(app: &AppHandle, since: i64) {
     }
 }
 
-pub async fn own_notes_before(app: &AppHandle, before: i64) {
+pub async fn own_notes_before(app: &Space, before: i64) {
     let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];
     let to = (before as f64 / 1000.0).min(seconds_now() + 60.0);
     if between(app, 0.0, to, kinds).await == Some(false) {
@@ -194,7 +194,7 @@ pub async fn own_notes_before(app: &AppHandle, before: i64) {
 
 /// `None`: nothing of the browser is open, so there is nobody to ask.
 async fn between(
-    app: &AppHandle,
+    app: &Space,
     from: f64,
     to: f64,
     kinds: Vec<COREWEBVIEW2_BROWSING_DATA_KINDS>,
@@ -235,7 +235,7 @@ async fn between(
 
 /// Forgets the icons of sites that are not in the history (`sites`), in a tab or a bookmark: by
 /// themselves they would still tell where somebody was.
-pub async fn icons(app: &AppHandle, mut sites: HashSet<String>) {
+pub async fn icons(app: &Space, mut sites: HashSet<String>) {
     fn marks(all: &serde_json::Value, sites: &mut HashSet<String>) {
         for m in all.as_array().into_iter().flatten() {
             let url = m["url"].as_str().and_then(|u| Url::parse(u).ok());

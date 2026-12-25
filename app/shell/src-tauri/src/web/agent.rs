@@ -10,13 +10,13 @@
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Rect, Webview};
+use tauri::{Manager, PhysicalPosition, PhysicalSize, Rect, Webview};
 use url::Url;
 
 use super::tabs::{Book, Life, Tab};
 use super::{
     address, arrange, close_tab, drop_view, keep, label, make, now, passwords, save, select, stack,
-    tell, view, with, Pane,
+    tell, view, with, Pane, Space,
 };
 use view::cdp;
 
@@ -85,7 +85,7 @@ fn carries(url: &Url) -> bool {
     said > 80 || longest.max().unwrap_or(0) > 90 || url.host_str().is_some_and(|h| h.len() > 70)
 }
 
-fn home(app: &AppHandle) -> Option<Url> {
+fn home(app: &Space) -> Option<Url> {
     crate::promptly::at_home(app).map(|(u, _)| u)
 }
 
@@ -129,7 +129,7 @@ fn listed(b: &Book, chat: &str, home: Option<&Url>) -> String {
     out
 }
 
-pub async fn run(app: &AppHandle, chat: &str, call: &Value) -> Result<Value, String> {
+pub async fn run(app: &Space, chat: &str, call: &Value) -> Result<Value, String> {
     let args = &call["args"];
     let number = |k: &str| args[k].as_u64().and_then(|n| u32::try_from(n).ok());
     let words = |k: &str| args[k].as_str().unwrap_or("");
@@ -274,7 +274,7 @@ pub async fn run(app: &AppHandle, chat: &str, call: &Value) -> Result<Value, Str
 }
 
 async fn save_words(
-    app: &AppHandle,
+    app: &Space,
     to: &str,
     title: &str,
     text: &str,
@@ -293,13 +293,13 @@ async fn save_words(
     }
 }
 
-fn saved(app: &AppHandle, r: &Value, place: &str) -> Value {
+fn saved(app: &Space, r: &Value, place: &str) -> Value {
     let title = crate::checks::clamp_text(r["title"].as_str().unwrap_or(""), 200);
     let link = keep::link(app, &r["href"]);
     say(format!("Saved \"{title}\" in the person's {place}: {link}"))
 }
 
-async fn recipe(app: &AppHandle, args: &Value, mut body: Value) -> Result<Value, String> {
+async fn recipe(app: &Space, args: &Value, mut body: Value) -> Result<Value, String> {
     for k in ["pick", "anyway", "servings"] {
         if !args[k].is_null() {
             body[k] = args[k].clone();
@@ -319,7 +319,7 @@ fn say(text: impl Into<String>) -> Value {
 }
 
 /// What has to be put to the person, and about which page.
-fn ask(app: &AppHandle, id: u32, r: &Value) -> Value {
+fn ask(app: &Space, id: u32, r: &Value) -> Value {
     let (url, title) = with(app, |i| {
         let t = i.book.get(id);
         t.map(|t| (t.url.clone(), t.title.clone()))
@@ -334,7 +334,7 @@ fn ask(app: &AppHandle, id: u32, r: &Value) -> Value {
 }
 
 /// The tab a call is about: one of the chat's own, the one in front when none is named.
-fn which(app: &AppHandle, chat: &str, tab: Option<u32>) -> Result<u32, String> {
+fn which(app: &Space, chat: &str, tab: Option<u32>) -> Result<u32, String> {
     with(app, |i| match tab {
         Some(id) if i.book.of_chat(chat).contains(&id) => Ok(id),
         Some(id) => Err(format!(
@@ -345,7 +345,7 @@ fn which(app: &AppHandle, chat: &str, tab: Option<u32>) -> Result<u32, String> {
 }
 
 /// Loads the tab if it sleeps, and gives it room to work in when it is not in sight.
-async fn ready(app: &AppHandle, id: u32, home: Option<&Url>) -> Result<Webview, String> {
+async fn ready(app: &Space, id: u32, home: Option<&Url>) -> Result<Webview, String> {
     let url = with(app, |i| i.book.get(id).map(|t| t.url.clone())).unwrap_or_default();
     may_use(&url, home)?;
     let rested = with(app, |i| {
@@ -367,8 +367,8 @@ async fn ready(app: &AppHandle, id: u32, home: Option<&Url>) -> Result<Webview, 
 
 /// Puts the tabs an agent works in under everything else, as large as the pages are: a page that
 /// is hidden loads and draws only half. Called at the end of `arrange`.
-pub fn lie_below(app: &AppHandle) {
-    let Some(main) = crate::window::main(app) else {
+pub fn lie_below(app: &Space) {
+    let Some(main) = super::window::main(app) else {
         return;
     };
     let at = now();
@@ -427,7 +427,7 @@ pub fn lie_below(app: &AppHandle) {
 }
 
 /// Now and then: tabs no agent has used for a while are put out of sight again.
-pub fn tidy(app: &AppHandle) {
+pub fn tidy(app: &Space) {
     if with(app, |i| !i.at_work.is_empty()) {
         arrange(app);
     }
@@ -480,7 +480,7 @@ async fn driver(v: &Webview, what: &str, args: &Value) -> Result<Value, String> 
 }
 
 /// Waits until the page is there and nothing on it has changed for a moment.
-async fn settled(app: &AppHandle, id: u32, v: &Webview) {
+async fn settled(app: &Space, id: u32, v: &Webview) {
     let until = Instant::now() + SETTLES;
     let mut early = 0;
     while Instant::now() < until {
@@ -526,7 +526,7 @@ fn page(id: u32, r: &Value, find: Option<&str>) -> String {
 
 /// What is told after something was done: what is new on the page, or the page it led to.
 async fn after(
-    app: &AppHandle,
+    app: &Space,
     chat: &str,
     id: u32,
     v: &Webview,
@@ -583,7 +583,7 @@ async fn after(
 }
 
 /// Something of the person's own was read in this chat: see `carries`.
-fn remember(app: &AppHandle, chat: &str, id: u32, home: Option<&Url>) {
+fn remember(app: &Space, chat: &str, id: u32, home: Option<&Url>) {
     with(app, |i| {
         let own = |t: &Tab| {
             Url::parse(&t.url).is_ok_and(|u| home.is_some_and(|h| h.origin() == u.origin()))
@@ -631,7 +631,7 @@ async fn picture(v: &Webview) -> Result<String, String> {
 
 // ---- opening ----------------------------------------------------------------------------------------
 
-fn begin(app: &AppHandle, chat: &str, tab: u32) {
+fn begin(app: &Space, chat: &str, tab: u32) {
     with(app, |i| {
         i.act = Some(Act {
             tab,
@@ -643,7 +643,7 @@ fn begin(app: &AppHandle, chat: &str, tab: u32) {
 }
 
 /// Did an agent do something in this tab just now?
-pub fn acts_in(app: &AppHandle, id: u32) -> bool {
+pub fn acts_in(app: &Space, id: u32) -> bool {
     with(app, |i| {
         let a = i.act.as_ref();
         a.is_some_and(|a| a.tab == id && a.at.elapsed() < Duration::from_secs(12))
@@ -652,7 +652,7 @@ pub fn acts_in(app: &AppHandle, id: u32) -> bool {
 
 /// A page wants another tab. If an agent just did something on that page, it is the agent's:
 /// it goes to its place and does not come before what the person is looking at.
-pub fn takes(app: &AppHandle, from: u32, url: &Url) -> bool {
+pub fn takes(app: &Space, from: u32, url: &Url) -> bool {
     let chat = with(app, |i| {
         let a = i.act.as_ref()?;
         (a.tab == from && a.at.elapsed() < Duration::from_secs(12)).then(|| a.chat.clone())
@@ -678,7 +678,7 @@ pub fn takes(app: &AppHandle, from: u32, url: &Url) -> bool {
 }
 
 async fn open(
-    app: &AppHandle,
+    app: &Space,
     chat: &str,
     args: &Value,
     allowed: bool,
@@ -754,7 +754,7 @@ async fn open(
 }
 
 /// Takes a tab to an address without bringing it to the front.
-async fn go(app: &AppHandle, id: u32, url: Url) -> Result<(), String> {
+async fn go(app: &Space, id: u32, url: Url) -> Result<(), String> {
     super::history::agents(app, id);
     let was = with(app, |i| Url::parse(&i.book.get(id)?.url).ok());
     let there = with(app, |i| {
@@ -785,7 +785,7 @@ async fn go(app: &AppHandle, id: u32, url: Url) -> Result<(), String> {
     }
 }
 
-async fn beside(app: &AppHandle, chat: &str, ids: &[u32]) -> Result<String, String> {
+async fn beside(app: &Space, chat: &str, ids: &[u32]) -> Result<String, String> {
     let done = with(app, |i| {
         let own = i.book.of_chat(chat);
         ids.iter().all(|id| own.contains(id)) && i.book.line_up(ids)
@@ -811,7 +811,7 @@ async fn beside(app: &AppHandle, chat: &str, ids: &[u32]) -> Result<String, Stri
 
 /// `item`: which of the saved identities the person chose, once they said yes.
 async fn details(
-    app: &AppHandle,
+    app: &Space,
     chat: &str,
     id: u32,
     v: &Webview,

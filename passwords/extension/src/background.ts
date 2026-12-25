@@ -20,6 +20,8 @@ import { IdbStore } from "../../../frontend/src/passwords/core/store";
 import { totpCode } from "../../../frontend/src/passwords/core/totp";
 import { VaultClient, WrongPasswordError } from "../../../frontend/src/passwords/core/vault";
 import { nativeHello, nativeHelloStatus } from "./native";
+import { packKin, takeKin } from "../../../frontend/src/passwords/core/kin";
+import { askKin, type FillChoice, type Given, kinSay, marksIn, type News, offered, readScope, saveTo, type Scope, scoped, setScope } from "./kin";
 import { FROM_APP, type FromApp, toApp } from "./toapp";
 import { PIN_KEEP_AFTER_LOCK_MS, type PinRecord, UnlockPin } from "../../../frontend/src/passwords/core/unlockpin";
 import { canCheckClipboard, CLIP_ALARM, clearClipboardIfOurs, clipboardTest, watchClipboard, writeClipboard } from "./clipboard";
@@ -67,19 +69,21 @@ const session = ext.storage.session;
 /** Goes up at every lock, so work begun before one can't put a secret back after it. */
 let locks = 0;
 
-async function saveSecret(secret: Uint8Array, sessionToken: string | null, locksBefore: number): Promise<void> {
+async function saveSecret(secret: Uint8Array, sessionToken: string | null, locksBefore: number, told = false): Promise<void> {
   await session.set({ unlock: b64u(secret), vaultSession: sessionToken });
   // If it can't be kept, this browser asks for the password after a restart. That's all.
   await keepSecretIfChosen((await lockChoice()).when).catch(() => undefined);
   if (locks !== locksBefore) {
     await session.remove(["unlock", "vaultSession"]);
     await store.deleteMeta(KEPT_UNLOCK);
-  }
+  } else if (!told) kinSay({ what: "open" });
 }
 
 /** With "Never" the secret outlasts the browser, and with anything else it's not on the disk. */
 async function keepSecretIfChosen(when: LockWhen): Promise<void> {
-  if (when !== "never") return store.deleteMeta(KEPT_UNLOCK);
+  // Of the app's profiles only the first keeps it. The others ask that one, so that a lock has
+  // one place to take it from, also while they aren't running.
+  if (when !== "never" || !scoped().first) return store.deleteMeta(KEPT_UNLOCK);
   const locksBefore = locks;
   const { unlock } = await session.get("unlock");
   if (!unlock) return;
@@ -93,6 +97,7 @@ async function boot(): Promise<void> {
     token = (await store.getMeta<string>("device_token")) ?? null;
     userId = (await store.getMeta<string>("user_id")) ?? null;
     recents = (await store.getMeta<Record<string, number>>("recents")) ?? {};
+    await readScope(store);
     client = makeClient();
     let s = await session.get(["unlock", "vaultSession"]);
     let afterRestart = false;
@@ -202,6 +207,11 @@ async function extSettings(): Promise<ExtSettings> {
   return { onClickOnly: false, neverHosts: [], mailCodes: false, fillOnOpen: false, fillOnOpenHome: false, ...((await store.getMeta<Partial<ExtSettings>>("ext_settings")) ?? {}) };
 }
 
+async function setFillChoice(to: FillChoice | undefined): Promise<void> {
+  if (!to) return;
+  await store.setMeta("ext_settings", { ...(await store.getMeta<object>("ext_settings")), fillOnOpen: to.on === true, fillOnOpenHome: to.home === true });
+}
+
 /** The vault page's Settings screen writes these to the copy we share (kit.tsx). */
 async function vaultSettings(): Promise<{ autoLockMinutes: number; lockOnSleep: boolean; clipboardSeconds: number }> {
   const s = (await store.getMeta<{ autoLockMinutes?: unknown; lockOnSleep?: unknown; clipboardSeconds?: unknown }>("settings")) ?? {};
@@ -228,15 +238,17 @@ async function locksOnSleep(): Promise<boolean> {
   return c.when !== "never" && c.onSleep;
 }
 
-async function touchLockTimer() {
+async function touchLockTimer(told = false) {
   const { when } = await lockChoice();
+  if (!told && typeof when === "number") kinSay({ what: "used" });
   if (typeof when === "number") ext.alarms.create(LOCK_ALARM, { delayInMinutes: when });
   else await ext.alarms.clear(LOCK_ALARM);
 }
 
-async function lock() {
+async function lock(told = false) {
   // First, so nothing later can leave the way back in behind.
   locks++;
+  if (!told) void lockChoice().then((c) => kinSay({ what: "locked", kept: c.when === "never" }));
   await store.deleteMeta(KEPT_UNLOCK).catch(() => undefined);
   // The keys go at once. Only telling the server waits, and it may not answer.
   const ending = client?.lock().catch(() => undefined);
@@ -384,7 +396,7 @@ async function bookmarkPass(allowUpTo: number | undefined) {
   }
   try {
     if (__TEST_BUILD__ && bookmarkFailure) throw new Error(bookmarkFailure);
-    const vaultId = await client.personalVaultId();
+    const vaultId = await marksIn(client);
     // In travel mode this vault's items are off the device on purpose. That isn't a deletion.
     if ((await store.getVaults()).find((v) => v.id === vaultId)?.hidden) return;
     let salt = await store.getMeta<string>("bookmark_salt");
@@ -393,6 +405,7 @@ async function bookmarkPass(allowUpTo: number | undefined) {
       await store.setMeta("bookmark_salt", salt);
     }
     const browser = new BrowserBookmarks();
+    if (APP_BUILD && !(await moveMarks(browser, vaultId, state, salt, allowUpTo))) return;
     const base = (await store.getMeta<Base>("bookmark_base")) ?? {};
     const now = Date.now();
     const recent = ((await store.getMeta<{ at: number; n: number }[]>("bookmark_deletes")) ?? []).filter((d) => now - d.at < DELETION_WINDOW_MS);
@@ -419,6 +432,38 @@ async function bookmarkPass(allowUpTo: number | undefined) {
     if (!(await bookmarkState()).on) return;
     await store.setMeta("bookmark_sync", { ...state, error: e instanceof Error ? e.message : "Couldn't sync bookmarks" });
   }
+}
+
+/** This profile's bookmarks are in another vault from now on (D163). What changed here goes to the
+ *  one before, then its bookmarks go from this browser, and the new one's come. Nothing is moved
+ *  between the vaults. False: not now. */
+async function moveMarks(browser: BrowserBookmarks, to: string, state: BookmarkState, salt: string, allowUpTo: number | undefined): Promise<boolean> {
+  const from = (await store.getMeta<string>("bookmark_vault")) ?? (await client!.personalVaultId());
+  const base = (await store.getMeta<Base>("bookmark_base")) ?? {};
+  if (from !== to && Object.keys(base).length) {
+    const old = (await store.getVaults()).find((v) => v.id === from);
+    if (old?.hidden) return false;
+    if (old) {
+      const r = await reconcile(browser, new VaultBookmarks(client!, from), base, { hash: bookmarkHash(salt), newId: () => crypto.randomUUID(), deletedLately: 0, allowUpTo });
+      if (r.status === "held") {
+        await store.setMeta("bookmark_sync", { ...state, held: { fromBrowser: r.fromBrowser, fromVault: r.fromVault } });
+        updateBadgeAll();
+        return false;
+      }
+    }
+    // In this order: with the comparison begun afresh, an empty browser deletes nothing anywhere.
+    await store.setMeta("bookmark_base", {});
+    await store.setMeta("bookmark_deletes", []);
+    // A vault that is gone took its copies along. What is here stays, and goes to the new one.
+    if (old) await store.setMeta("bookmark_clear", true);
+  }
+  if (await store.getMeta<boolean>("bookmark_clear")) {
+    // The inner ones first: a folder goes when it's empty, and stays if something else is in it.
+    for (const n of (await browser.read()).reverse()) await browser.remove(n.node).catch(() => undefined);
+    await store.setMeta("bookmark_clear", false);
+  }
+  if (from !== to || !(await store.getMeta<string>("bookmark_vault"))) await store.setMeta("bookmark_vault", to);
+  return true;
 }
 
 let bookmarkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -531,31 +576,33 @@ ext.runtime.onStartup?.addListener(() => {
 // ---- Fill -----------------------------------------------------------------------------
 
 function loginItems(): Item[] {
-  return client?.unlocked ? client.allItems() : [];
+  return client?.unlocked ? offered(client.allItems()) : [];
 }
 
 // ---- Which pages the vault has a login for -----------------------------------------------
 // Every page asks, and nearly none has one. An index answers those without a look through the
-// vault. It's made again when an item changes, and it goes with the keys at a lock.
+// vault. It's made again when an item changes, or which vaults this profile offers (D162), and it
+// goes with the keys at a lock.
 
-type SiteIndex = { of: VaultClient; at: number; keys: Set<string>; rules: Item[]; matches: Map<string, Match[]> };
+type SiteIndex = { of: VaultClient; at: number; scope: Scope; keys: Set<string>; rules: Item[]; matches: Map<string, Match[]> };
 let siteIndex: SiteIndex | null = null;
 
 function sites(): SiteIndex | null {
   if (!client?.unlocked) return (siteIndex = null);
-  if (siteIndex && siteIndex.of === client && siteIndex.at === client.itemChanges) return siteIndex;
+  if (siteIndex && siteIndex.of === client && siteIndex.at === client.itemChanges && siteIndex.scope === scoped()) return siteIndex;
   const at = client.itemChanges;
   const keys = new Set<string>();
-  const rules: Item[] = [];
-  for (const item of client.allItems({ includeSystem: true })) {
-    if (item.body.kind === "site_rule" && item.body.rule) rules.push(item);
+  const all = client.allItems({ includeSystem: true });
+  // Which boxes a page has is the same in every profile. Only the logins are offered or not.
+  const rules = all.filter((i) => i.body.kind === "site_rule" && i.body.rule);
+  for (const item of offered(all)) {
     if (item.body.kind !== "login" || item.body.archived) continue;
     for (const u of item.body.urls ?? []) {
       const key = siteKey(u.url);
       if (key) keys.add(key);
     }
   }
-  return (siteIndex = { of: client, at, keys, rules, matches: new Map() });
+  return (siteIndex = { of: client, at, scope: scoped(), keys, rules, matches: new Map() });
 }
 
 /** Whether some login is saved for this page's own host and port. */
@@ -1314,7 +1361,7 @@ async function answerSave(tabId: number, answer: "save" | "update" | "never" | "
   } else if (p.offer.kind === "update" && it) {
     await client.update(it.id, { ...it.body, password: p.offer.password, username: p.offer.username ?? it.body.username });
   } else {
-    await client.saveNew(await client.personalVaultId(), newBody("login", p.offer.host.replace(/^www\./, ""), { username: p.offer.username, password: p.offer.password, urls: [{ url: originOf(p.offer.url) }] }));
+    await client.saveNew(await saveTo(client), newBody("login", p.offer.host.replace(/^www\./, ""), { username: p.offer.username, password: p.offer.password, urls: [{ url: originOf(p.offer.url) }] }));
   }
   const typed = await typedUsers();
   delete typed[String(tabId)];
@@ -1354,7 +1401,7 @@ async function generateInto(tabId: number, frameId: number, url: string, chosen?
     const origin = originOf(url);
     const waiting = loginItems().find((i) => i.body.tags?.includes(UNCONFIRMED_TAG) && !i.body.username && (i.body.urls ?? []).some((u) => originOf(u.url) === origin));
     if (waiting) await c.update(waiting.id, { ...waiting.body, password });
-    else await c.saveNew(await c.personalVaultId(), newBody("login", host?.replace(/^www\./, "") ?? "New login", { password, urls: url ? [{ url: origin }] : [], tags: [UNCONFIRMED_TAG] }));
+    else await c.saveNew(await saveTo(c), newBody("login", host?.replace(/^www\./, "") ?? "New login", { password, urls: url ? [{ url: origin }] : [], tags: [UNCONFIRMED_TAG] }));
   }
   await safeSync();
   await send(tabId, frameId, { t: "fillGenerated", password, origin: originOf(url) });
@@ -1431,12 +1478,12 @@ async function handlePage(m: PageRequest): Promise<unknown> {
     case "forget":
       if (!APP_BUILD) return { ok: false };
       await lock();
-      await store.clear();
-      tabsKeyGiven = null;
-      await toApp({ t: "app:tabs-key", key: null }).catch(() => undefined);
-      booted = null;
-      await boot();
+      await forget();
+      kinSay({ what: "forgot" });
       return { ok: true };
+    case "vaultNames":
+      if (!APP_BUILD || !c.unlocked) return [];
+      return Promise.all((await c.vaults()).filter((v) => !v.hidden).map(async (v) => ({ id: v.id, name: v.displayName, mine: await c.onlyMine(v.id), own: v.id === (await c.personalVaultId()), writes: v.role === "manage" || v.role === "edit" })));
     case "session": {
       const s = await session.get(["unlock", "vaultSession"]);
       return { unlock: s.unlock ?? null, session: s.vaultSession ?? null };
@@ -1478,11 +1525,11 @@ async function handlePage(m: PageRequest): Promise<unknown> {
     }
     case "bookmarkTree": {
       if (!c.unlocked) return [];
-      return (await new VaultBookmarks(c, await c.personalVaultId()).read()).filter(validItem);
+      return (await new VaultBookmarks(c, await marksIn(c)).read()).filter(validItem);
     }
     case "openBookmark": {
       const it = c.unlocked ? c.get(m.id) : undefined;
-      const url = it?.body.kind === "bookmark" && it.vaultId === (await c.personalVaultId()) ? it.body.bookmark?.url : undefined;
+      const url = it?.body.kind === "bookmark" && it.vaultId === (await marksIn(c)) ? it.body.bookmark?.url : undefined;
       // A folder has no address, and the sync's rule on what's an address applies here too.
       if (!url || !syncableUrl(url)) return { ok: false };
       await ext.tabs.create({ url });
@@ -1517,7 +1564,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
     case "mailLinkOpen":
       return c.unlocked ? mailLinkFromPopup(m.tabId, m.id, m.confirmed === true) : { ok: false };
     case "addLogin": {
-      const it = await c.saveNew(await c.personalVaultId(), newBody("login", m.title, { username: m.username, password: m.password, urls: m.url ? [{ url: m.url }] : [] }));
+      const it = await c.saveNew(await saveTo(c), newBody("login", m.title, { username: m.username, password: m.password, urls: m.url ? [{ url: m.url }] : [] }));
       await safeSync();
       return { id: it.id };
     }
@@ -1571,6 +1618,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       // Keep the secret first: if that can't be done, nothing has changed.
       await keepSecretIfChosen(m.when);
       await store.setMeta(LOCK_CHOICE, { when: m.when, onSleep: m.onSleep });
+      kinSay({ what: "choice", choice: { when: m.when, onSleep: m.onSleep } });
       if (c.unlocked) await touchLockTimer();
       return lockChoice();
     }
@@ -1627,7 +1675,8 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       await store.setMeta("ext_settings", { ...(await store.getMeta<object>("ext_settings")), mailCodes: m.on });
       return { ok: true };
     case "setFillOnOpen":
-      await store.setMeta("ext_settings", { ...(await store.getMeta<object>("ext_settings")), fillOnOpen: m.on === true, fillOnOpenHome: m.home === true });
+      await setFillChoice(m);
+      kinSay({ what: "choice", fill: { on: m.on, home: m.home } });
       return { ok: true };
     case "setPin": {
       if (m.pin === null) {
@@ -1653,6 +1702,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
         await nativeHello().enable(secret).finally(() => secret.fill(0));
       }
       await store.setMeta("hello_enabled", m.on);
+      kinSay({ what: "hello", on: m.on });
       return { ok: true };
     }
     case "helloLater":
@@ -1693,7 +1743,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
         const kept = before?.secret && before.secret !== totp.secret ? [{ name: `Earlier 2FA secret (replaced ${new Date().toISOString().slice(0, 10)})`, value: before.secret, type: "hidden" as const }] : [];
         await c.update(m.itemId, { ...item.body, totp, fields: [...(item.body.fields ?? []), ...kept] });
       } else {
-        await c.saveNew(await c.personalVaultId(), newBody("totp", m.title, { totp, urls: m.url ? [{ url: m.url }] : [] }));
+        await c.saveNew(await saveTo(c), newBody("totp", m.title, { totp, urls: m.url ? [{ url: m.url }] : [] }));
       }
       await safeSync();
       return { ok: true };
@@ -1780,7 +1830,7 @@ async function aliasInto(tabId: number, domainId?: string, custom?: string): Pro
   if (waiting) {
     await c.update(waiting.id, { ...waiting.body, username: alias.address });
   } else {
-    const made = await c.saveNew(await c.personalVaultId(), newBody("login", host?.replace(/^www\./, "") ?? "New login", { username: alias.address, urls: url ? [{ url: origin }] : [], tags: [UNCONFIRMED_TAG] }));
+    const made = await c.saveNew(await saveTo(c), newBody("login", host?.replace(/^www\./, "") ?? "New login", { username: alias.address, urls: url ? [{ url: origin }] : [], tags: [UNCONFIRMED_TAG] }));
     await api.edit(alias.id, { item_id: made.id }).catch(() => undefined);
   }
   await safeSync();
@@ -1985,13 +2035,112 @@ const helloGuard = {
 /** What the desktop app says, through its page (bridge.ts). */
 async function handleApp(m: FromApp): Promise<unknown> {
   await boot();
-  if (m.t === "appReady") updateBadgeAll();
+  if (m.t === "appReady") {
+    updateBadgeAll();
+    await adoptKin();
+  }
+  if (m.t === "vaultScope") {
+    await setScope(store, m.scope);
+    updateBadgeAll();
+    void runBookmarks();
+  }
+  if (m.t === "kinAsk") await toApp({ t: "app:kin-here", id: m.id, kin: await giveKin() });
+  if (m.t === "kinNews") await hearKin(m.from, m.news);
   if (m.t === "pcLocked" && (await locksOnSleep())) await lock();
   if (m.t === "appCommand") {
     const tab = await frontTab(m.url);
     if (tab) await runCommand(m.command, tab);
   }
   return { ok: true };
+}
+
+// ---- The other profiles' copies of this (kin.ts) ------------------------------------------
+
+async function fillChoice(): Promise<FillChoice> {
+  const s = await extSettings();
+  return { on: s.fillOnOpen, home: s.fillOnOpenHome };
+}
+
+async function giveKin(): Promise<Given | null> {
+  const kin = client ? await packKin(client, store) : null;
+  if (!kin) return null;
+  const { unlock } = await session.get("unlock");
+  return { ...kin, unlock: (unlock as string) ?? null, lock: await lockChoice(), fill: await fillChoice(), hello: (await store.getMeta<boolean>("hello_enabled")) === true };
+}
+
+/** One at a time: two would each write half of it. */
+let adopting: Promise<void> = Promise.resolve();
+function adoptKin(from?: number): Promise<void> {
+  adopting = adopting.then(async () => {
+    // Locked while the answer was on its way: then what it brings is no longer to be opened.
+    const locksBefore = locks;
+    const said = await askKin(from).catch(() => null);
+    if (!said) return;
+    await setScope(store, said.scope);
+    if (said.kin) await takeGiven(said.kin, locksBefore);
+  }).catch(() => undefined);
+  return adopting;
+}
+
+async function takeGiven(kin: Given, locksBefore: number): Promise<void> {
+  if (token !== kin.token || userId !== kin.userId || serverUrl !== kin.serverUrl) {
+    if (client?.unlocked) {
+      await lock(true);
+      // This one is our own.
+      locksBefore++;
+    }
+    const mine = scoped();
+    if (await takeKin(client!, store, kin)) {
+      // Asked and answered in the copy this came from.
+      await store.setMeta("access_asked", true);
+      await setScope(store, mine);
+      booted = null;
+      await boot();
+      await applySiteAccess().catch(() => undefined);
+      // A vault page that's open here starts over.
+      ext.runtime.sendMessage({ t: "locked" }).catch(() => undefined);
+    }
+  }
+  await store.setMeta(LOCK_CHOICE, kin.lock);
+  await setFillChoice(kin.fill);
+  await store.setMeta("hello_enabled", kin.hello);
+  if (!kin.unlock || client?.unlocked || locks !== locksBefore) return;
+  const secret = fromB64u(kin.unlock);
+  await client!.unlockWithSecret(secret);
+  await saveSecret(secret, client!.api.session, locksBefore, true);
+  secret.fill(0);
+  startKeepAlive(true);
+  await touchLockTimer(true);
+  updateBadgeAll();
+  void runBookmarks();
+}
+
+async function hearKin(from: number, news: News): Promise<void> {
+  if (news.what === "open") await adoptKin(from);
+  if (news.what === "locked") await lock(true);
+  if (news.what === "used" && client?.unlocked) await touchLockTimer(true);
+  if (news.what === "choice" && validLockWhen(news.choice?.when)) {
+    await keepSecretIfChosen(news.choice.when);
+    await store.setMeta(LOCK_CHOICE, { when: news.choice.when, onSleep: news.choice.onSleep !== false });
+    if (client?.unlocked) await touchLockTimer(true);
+  }
+  if (news.what === "choice") await setFillChoice(news.fill);
+  if (news.what === "hello") await store.setMeta("hello_enabled", news.on === true);
+  if (news.what === "forgot") {
+    await lock(true);
+    await forget();
+  }
+}
+
+/** What this browser has of the vault goes. Which vaults the profile offers were that vault's. */
+async function forget(): Promise<void> {
+  const { many, first } = scoped();
+  await store.clear();
+  await setScope(store, { many, first });
+  tabsKeyGiven = null;
+  await toApp({ t: "app:tabs-key", key: null }).catch(() => undefined);
+  booted = null;
+  await boot();
 }
 
 /** Is this the person? For a passkey prompt that has to say so to a site. Five wrong PINs
@@ -2239,8 +2388,7 @@ function sitelessRows(kinds: string[]): Candidate[] {
   if (!c?.unlocked) return [];
   const want = new Set<string>(kinds.filter((k) => k === "card" || k === "identity"));
   if (!want.size) return [];
-  return c
-    .search("")
+  return offered(c.search(""))
     .filter((i) => want.has(i.body.kind) && !i.body.archived)
     .slice(0, 6)
     .map(sitelessRow);
@@ -2577,6 +2725,13 @@ async function handleTest(m: { op: string; [k: string]: unknown }): Promise<unkn
       return { ok: true };
     case "rules":
       return client!.allItems({ includeSystem: true }).filter((i) => i.body.kind === "site_rule").map((i) => i.body.rule);
+    // The desktop app's profiles, which no plain browser has.
+    case "scope":
+      await setScope(store, m.scope);
+      return scoped();
+    case "hear":
+      await hearKin(2, m.news as News);
+      return fillChoice();
     case "misses":
       return { list: await misses(), stored: JSON.stringify((await store.getMeta(FILL_MISSES)) ?? null) };
     case "saveRule":

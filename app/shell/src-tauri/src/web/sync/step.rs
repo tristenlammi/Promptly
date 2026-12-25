@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::super::space::{whose, PRIVATE_FROM};
 use super::super::tabs::{Book, Group, Life, Tab};
 use super::merge::{Doc, Entry, Group as Named, Seen, View};
 use crate::checks::clamp_text;
@@ -16,9 +17,10 @@ use crate::checks::clamp_text;
 const OWN: &str = "promptly:/";
 
 /// **Whether a tab may leave this computer**: be sent, be shared, be listed on another one. The
-/// one place that says so. Anything that is to stay here (a private window) has to say it here.
+/// one place that says so. Anything that is to stay here has to say it here. A tab of a private
+/// window never may; its number says that it is one.
 pub fn may_leave(t: &Tab) -> bool {
-    !t.by_agent && web(&t.url)
+    whose(t.id) < PRIVATE_FROM && !t.by_agent && web(&t.url)
 }
 
 /// A page of the web, and an address with no password in it.
@@ -549,6 +551,30 @@ mod tests {
             ..at("https://example.org/")
         };
         assert!(!may_leave(&agent));
+    }
+
+    #[test]
+    fn nothing_of_a_private_window_may_leave() {
+        let mut t = Tab {
+            url: "https://example.org/".into(),
+            ..Tab::default()
+        };
+        // The first private window's first tab has this number, and later windows higher ones.
+        for id in [PRIVATE_FROM << 22, (PRIVATE_FROM << 22) + 1, u32::MAX] {
+            t.id = id;
+            assert!(!may_leave(&t), "{id}");
+        }
+        // The last tab that any profile could have.
+        t.id = (PRIVATE_FROM << 22) - 1;
+        assert!(may_leave(&t));
+        // Not even pinned, or in a named group: such a book shares nothing.
+        let mut pc = Pc::new("a");
+        pc.book.next = PRIVATE_FROM << 22;
+        pc.pin("https://secret.example/");
+        pc.group("Trip", &["https://secret.example/2"]);
+        let mut server = Server::default();
+        pc.meet(&mut server);
+        assert!(!format!("{:?}", server.doc).contains("secret"));
     }
 
     #[test]

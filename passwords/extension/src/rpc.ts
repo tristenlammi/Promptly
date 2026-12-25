@@ -48,6 +48,8 @@ export type PageRequest =
   | { t: "unlock"; password: string }
   | { t: "lock" }
   | { t: "forget" }
+  /** The desktop app: the vaults in here by name, to choose which of them a profile offers. */
+  | { t: "vaultNames" }
   | { t: "session" }
   | { t: "list"; query?: string; kind?: string; favorite?: boolean; totp?: boolean }
   | { t: "counts" }

@@ -34,7 +34,8 @@ function readLook(): Look {
     const had = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Look>;
     return {
       layout: had.layout === "rows" || had.layout === "side" ? had.layout : "row",
-      side: had.side === "left" ? "left" : "right",
+      // A private window starts with nothing kept, and is told (`openPrivate`).
+      side: had.side === "left" || (window.__PP_PRIVATE__ && location.search === "?left") ? "left" : "right",
       marks: had.marks !== false,
       rail: had.rail === true,
       apps: Array.isArray(had.apps) ? had.apps.filter((a) => typeof a === "string") : PLAIN.apps,
@@ -59,9 +60,11 @@ interface Store {
   choosing: boolean;
   /** Counts up when the address box is asked for. */
   asked: number;
+  /** The list of profiles is open. */
+  profiles: boolean;
 }
 
-export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0 }));
+export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0, profiles: false }));
 
 export function setLook(look: Partial<Look>) {
   useWebStore.setState((s) => {
@@ -85,6 +88,9 @@ export async function web(op: string, args?: PpWebArgs): Promise<unknown> {
     return undefined;
   }
 }
+
+/** A private window, with its tabs on the side they are on here. */
+export const openPrivate = () => void web("private", { kind: useWebStore.getState().look.side });
 
 export const hostOf = (url: string | undefined): string => {
   try {

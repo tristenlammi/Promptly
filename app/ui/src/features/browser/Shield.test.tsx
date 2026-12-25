@@ -45,6 +45,20 @@ it("says in words how it stands", () => {
   expect(told({ ...here, on: false })).toBe("Ads and trackers are not blocked");
 });
 
+it("says in a private window what is stopped there, and offers only the windows", async () => {
+  const { web } = shell();
+  const state: PpShield = { ...here, on: false, private: true, windows: ["https://pop.example/"] };
+  expect(told(state)).toBe("Most trackers are stopped, and many ads with them");
+  show(state);
+  await open();
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Turn it on" })).toBeNull();
+  expect(web).not.toHaveBeenCalledWith("shield", expect.objectContaining({ call: { do: "page" } }));
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Allow on this site in this window" })));
+  expect(web).toHaveBeenCalledWith("shield", { call: { do: "windows", site: "example.org", on: true }, id: 7 });
+});
+
 it("turns it off for the site in front, and loads the page again", async () => {
   const { web } = shell();
   show(here);

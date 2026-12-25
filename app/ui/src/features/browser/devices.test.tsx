@@ -2,12 +2,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import { Toaster, TooltipProvider } from "@/components/ui";
 import { InStep } from "@/features/settings/browser/InStep";
-import type { PpDevice, PpSync, PpSyncCall, PpWebArgs, PpWebTab } from "@/lib/shell";
+import type { PpDevice, PpSync, PpSyncCall, PpWebArgs, PpWebState, PpWebTab } from "@/lib/shell";
 import { devicesMenu, sendEntry, useFollowSync, useSync } from "./devices";
 import { Elsewhere, since } from "./Elsewhere";
 import { setLook, useWebStore } from "./store";
 
-const w = window as unknown as { __PP_SHELL__?: unknown };
+const w = window as unknown as { __PP_SHELL__?: unknown; __PP_PRIVATE__?: boolean };
+const profiles = (now: number) => ({ tabs: [], private: false, profile: { now, list: [{ no: 0, name: "Personal", colour: 1, icon: "user" }, { no: 1, name: "Work", colour: 2, icon: "work" }] } }) as unknown as PpWebState;
 const device = (id: string, name: string, more: Partial<PpDevice> = {}): PpDevice => ({ id, name, kind: "computer", ready: true, last_seen_at: null, current: false, ...more });
 const plain: PpSync = { ready: true, tabs: false, settings: false, devices: [device("a", "STUDY", { current: true }), device("b", "Phone", { kind: "phone" })], problem: null, waiting: 0 };
 const tab = (id: number, url: string) => ({ id, url, title: "" }) as PpWebTab;
@@ -20,6 +21,8 @@ function shell(answer: (call: PpSyncCall) => unknown = () => plain) {
 
 afterEach(() => {
   delete w.__PP_SHELL__;
+  delete w.__PP_PRIVATE__;
+  useWebStore.setState({ state: null });
   useSync.setState({ now: null, elsewhere: false });
 });
 
@@ -29,9 +32,33 @@ it("offers the other devices, and only for pages of the web", async () => {
   expect(menu.map((m) => m.label)).toEqual(["Phone", undefined, "Your devices"]);
   menu[0]!.onSelect!();
   await waitFor(() => expect(web).toHaveBeenCalledWith("sync", { call: { do: "send", target: "b", tabs: [4] } }));
-  expect(sendEntry(plain, { tabs: [tab(4, "")] }).disabled).toBe(true);
-  expect(sendEntry(plain, { group: 2 }).items).toHaveLength(3);
+  expect(sendEntry(plain, { tabs: [tab(4, "")] })[0]!.disabled).toBe(true);
+  expect(sendEntry(plain, { group: 2 })[0]!.items).toHaveLength(3);
   expect(devicesMenu({ ...plain, ready: false }, { group: 2 })[0]!.label).toBe("Open Passwords first");
+});
+
+it("sends nothing from a private window", () => {
+  w.__PP_PRIVATE__ = true;
+  expect(sendEntry(plain, { tabs: [tab(4, "https://example.org/")] })).toEqual([]);
+  expect(sendEntry(plain, { group: 2 })).toEqual([]);
+});
+
+it("keeps only the first profile in step, and says so in each", async () => {
+  const web = shell(() => ({ ...plain, tabs: true }));
+  useSync.setState({ now: { ...plain, tabs: true } });
+  useWebStore.setState({ state: profiles(1) });
+  render(<TooltipProvider><InStep /></TooltipProvider>);
+  await act(async () => undefined);
+  expect(screen.getByText(/^Only "Personal", your first profile, can be kept in step\./)).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Tabs" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("switch", { name: "Browser settings" }).hasAttribute("disabled")).toBe(true);
+  act(() => useWebStore.setState({ state: profiles(0) }));
+  expect(screen.getByText(/Your other profiles stay on this computer\./)).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Tabs" }).hasAttribute("disabled")).toBe(false);
+  // With one profile nobody hears of profiles.
+  act(() => useWebStore.setState({ state: { ...profiles(0), profile: null } }));
+  expect(screen.queryByText(/profile/)).toBeNull();
+  expect(web).not.toHaveBeenCalledWith("sync", { call: expect.objectContaining({ do: "set" }) });
 });
 
 it("says that a tab came, and follows the look of the other computers without telling it back", async () => {
@@ -43,6 +70,9 @@ it("says that a tab came, and follows the look of the other computers without te
   expect(await screen.findByText("A tab from Phone")).toBeTruthy();
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Show" })));
   expect(web).toHaveBeenLastCalledWith("select", { id: 9 });
+  // Another profile is shown than the one it came to.
+  act(() => void window.dispatchEvent(new CustomEvent("pp-shell:web-sent", { detail: { from: "Phone", tabs: 2, id: 9, place: "Personal" } })));
+  expect(await screen.findByText("2 tabs from Phone, in Personal")).toBeTruthy();
   act(() => void window.dispatchEvent(new CustomEvent("pp-shell:web-look", { detail: { side: "left", layout: "nonsense" } })));
   expect(useWebStore.getState().look).toMatchObject({ side: "left", layout: "row" });
   const looks = () => web.mock.calls.filter(([, a]) => (a?.call as PpSyncCall | undefined)?.do === "look").length;

@@ -439,6 +439,44 @@ test("on opening, plain http is filled at a private address only, and only with 
   await onOpen(true, false);
 });
 
+// ---- Profiles in the desktop app (D160 to D162) ---------------------------------------------------
+
+test("a profile that doesn't offer a login neither fills with it nor learns from it", async () => {
+  const { username, password } = await login("work");
+  const scope = (offers: string[] | null) => testHook(rig, "scope", { scope: { offers, saves: null, many: offers !== null, first: true } });
+  await scope(["another-vault"]);
+  try {
+    const page = await open(at("work", "login.html"));
+    await settle(page);
+    expect((await state(page)).pass).toBe("");
+    await page.close();
+    const odd = await open(at("work", "odd.html"), ODD);
+    await settle(odd);
+    await signInByHand(odd, username, password);
+    await settle(odd);
+    expect(await rulesFor("work")).toEqual([]);
+    await odd.close();
+  } finally {
+    await scope(null);
+  }
+  // Offered again, at once.
+  const page = await open(at("work", "login.html"));
+  await expect.poll(async () => (await state(page)).pass, { timeout: 10_000 }).toBe(password);
+  await page.close();
+});
+
+test("the switches follow from one profile to the others, and news of something else leaves them", async () => {
+  const hear = (news: unknown) => testHook(rig, "hear", { news });
+  expect(await hear({ what: "choice", fill: { on: false, home: false } })).toEqual({ on: false, home: false });
+  const off = await open(at("work", "login.html"));
+  await settle(off);
+  expect((await state(off)).pass).toBe("");
+  await off.close();
+  expect(await hear({ what: "choice", fill: { on: true, home: true } })).toEqual({ on: true, home: true });
+  expect(await hear({ what: "choice", choice: { when: 15, onSleep: true } })).toEqual({ on: true, home: true });
+  await onOpen(true);
+});
+
 // ---- Pages neither worked on (D159) ------------------------------------------------------------
 
 test("how often filling failed is counted here only, sealed, and shown for this one site", async () => {

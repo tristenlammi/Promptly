@@ -133,8 +133,9 @@ export async function inboxPass(c: Client, s: SyncSettings): Promise<void> {
 
 async function deliver(id: string, { url, title, from }: SentPayload, s: SyncSettings): Promise<void> {
   if (!isWebUrl(url)) return;
-  // The app has the tabs there, and its own way of saying that one came.
-  if (APP_BUILD) return void (await toApp({ t: "app:tab-came", url, title, from }));
+  // The app has the tabs there, and its own way of saying that one came. `id`: with profiles
+  // there is more than one copy of us, and each hears of it.
+  if (APP_BUILD) return void (await toApp({ t: "app:tab-came", id, url, title, from }));
   if (s.notify && ext.notifications && (await hasPermission("notifications"))) {
     // Only the device's name: a notification can end up on a lock screen or in a log.
     await session.set({ [`bsNote:${id}`]: url });

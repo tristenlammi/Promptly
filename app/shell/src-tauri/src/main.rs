@@ -178,6 +178,7 @@ fn main() {
             promptly::settle(app.handle(), has_projects);
             autostart::carry_over();
             promptly::away::follow(app.handle(), away);
+            web::sweep(app.handle());
             tray::build(app.handle())?;
             window::open(app.handle(), &url)?;
             tracing::info!("window opened");

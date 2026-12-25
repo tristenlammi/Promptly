@@ -8,6 +8,7 @@ import { COOKIES, LEVELS, shield, stoppedOn } from "./shieldStore";
 
 /** What the shield in the address bar says: one line, for the eye and for a screen reader. */
 export function told(s: PpShield): string {
+  if (s.private) return "Most trackers are stopped, and many ads with them";
   if (!s.on) return "Ads and trackers are not blocked";
   if (s.stage === "failed") return "Ads and trackers are not blocked: the blocker did not start";
   if (s.level === 0) return s.home ? "Not used on your home network" : "Ads and trackers are not blocked here";
@@ -63,7 +64,9 @@ function Panel({ tab, state, close }: { tab: PpWebTab; state: PpShield; close: (
         {busy || (state.on && state.stage === "starting") ? <Spinner size="sm" label="One moment" /> : null}
       </div>
 
-      {!state.on || state.stage === "failed" ? (
+      {state.private ? (
+        <p className="border-t border-border px-4 py-3 text-xs text-fg-muted">The ad blocker itself can't run in a private window, so some ads show here. The browser's own list of trackers is used instead, at its strictest. A page can't open windows by itself.</p>
+      ) : !state.on || state.stage === "failed" ? (
         <div className="border-t border-border px-4 py-3">
           <p className="mb-2.5 text-xs text-fg-muted">{state.on ? "It could not be started. Pages work as usual, with their ads." : "It is turned off for every site."}</p>
           <Button size="sm" loading={busy} onClick={() => void run({ do: "all", on: true })}>
@@ -106,11 +109,13 @@ function Panel({ tab, state, close }: { tab: PpWebTab; state: PpShield; close: (
         </div>
       ) : null}
 
-      <div className="flex justify-end border-t border-border px-2.5 py-2">
-        <Button variant="ghost" size="sm" icon={<Settings />} onClick={() => (close(), openAppSettings("browser"))}>
-          Settings
-        </Button>
-      </div>
+      {state.private ? null : (
+        <div className="flex justify-end border-t border-border px-2.5 py-2">
+          <Button variant="ghost" size="sm" icon={<Settings />} onClick={() => (close(), openAppSettings("browser"))}>
+            Settings
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -179,7 +184,7 @@ function Windows({ state, run, close }: { state: PpShield; run: (call: PpShieldC
         ))}
       </ul>
       <Button size="sm" className="mt-1.5" onClick={() => void run({ do: "windows", site: state.host, on: true })}>
-        Always allow on this site
+        {state.private ? "Allow on this site in this window" : "Always allow on this site"}
       </Button>
     </div>
   );

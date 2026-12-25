@@ -114,6 +114,12 @@
   & .in { margin-left: 13px; padding-left: 5px; border-left: 2px solid color-mix(in srgb, var(--group) 55%, transparent); }
   & .new { display: flex; align-items: center; gap: 9px; height: 34px; padding-left: 9px; border-radius: 8px; color: var(--fg-muted); width: 100%; }
   & button.new:hover { background: var(--hover); color: var(--fg); }
+  & .who { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 7px 0 5px; border-radius: 8px; color: var(--fg-muted); min-width: 0; max-width: 150px; font-weight: 500; font-size: 13px; }
+  & .who.small { padding: 5px; }
+  & .who:hover, & .who[data-state=open] { background: var(--hover); color: var(--fg); }
+  & .who .tile { position: relative; flex: none; }
+  & .who .dot { position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+  & .who svg.i { width: 13px; height: 13px; color: var(--fg-subtle); }
   & .foot { display: flex; gap: 2px; padding-top: 6px; flex: none; }
   & .line { position: absolute; left: 12px; right: 12px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; margin-top: -1px; }
   & .line.inner { left: 30px; }

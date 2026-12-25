@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::webview::WebviewBuilder;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
+use tauri::{LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
@@ -21,12 +21,12 @@ use webview2_com::{
 use windows_core::{Interface, BOOL, HSTRING, PWSTR};
 
 use super::super::view::{self, cdp_within};
+use super::super::{window, Space};
 use super::pack;
 use crate::state::lock;
-use crate::window;
 
 const NAME: &str = "uBlock Origin Lite";
-/// The web view that talks to it. There only while there is something to say.
+/// The web view that talks to it, one in each profile. There only while there is something to say.
 const PAGE: &str = "web-shield";
 
 /// How it came to be in the profile.
@@ -51,12 +51,7 @@ fn say(to: &Answer, what: Result<Loaded, String>) {
 /// engine keeps it from one start of the app to the next, so mostly there is nothing to do.
 /// `None`: it is off, and is not there either.
 pub async fn load(view: &Webview, folder: &Path, on: bool) -> Result<Option<Loaded>, String> {
-    // As the engine writes it, or the id would be another. WebView2 does not take the `\\?\` form.
-    let path = std::fs::canonicalize(folder)
-        .unwrap_or_else(|_| folder.to_owned())
-        .to_string_lossy()
-        .trim_start_matches(r"\\?\")
-        .to_owned();
+    let path = pack::written(folder);
     let id = pack::id_of(&path);
     let (tx, rx) = tokio::sync::oneshot::channel();
     let tx: Answer = Arc::new(Mutex::new(Some(tx)));
@@ -184,8 +179,8 @@ unsafe fn settle(
 // ---- talking to it ---------------------------------------------------------------------------------
 
 /// Runs a script in its page and gives back what it promises. The page is made when it is not
-/// there. Callers take turns (`super::turn`).
-pub async fn run(app: &AppHandle, id: &str, script: &str) -> Result<Value, String> {
+/// there. Callers take turns (`super::Own`).
+pub async fn run(app: &Space, id: &str, script: &str) -> Result<Value, String> {
     let v = page(app, id).await?;
     let said = cdp_within(
         &v,
@@ -201,13 +196,13 @@ pub async fn run(app: &AppHandle, id: &str, script: &str) -> Result<Value, Strin
     Ok(said.pointer("/result/value").cloned().unwrap_or_default())
 }
 
-async fn page(app: &AppHandle, id: &str) -> Result<Webview, String> {
+async fn page(app: &Space, id: &str) -> Result<Webview, String> {
     let own: Url = format!("chrome-extension://{id}/web_accessible_resources/noop.html")
         .parse()
         .map_err(|_| "no address")?;
-    let v = match app.get_webview(PAGE) {
+    let v = match app.get_webview(&app.name(PAGE)) {
         Some(v) if v.url().is_ok_and(|u| u == own) => return Ok(v),
-        // Of another version, or of another profile.
+        // Of another version.
         Some(old) => {
             let _ = old.close();
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -236,18 +231,21 @@ async fn page(app: &AppHandle, id: &str) -> Result<Webview, String> {
     Err("the ad blocker's page did not open".into())
 }
 
-async fn make(app: &AppHandle, own: Url) -> Result<Webview, String> {
+async fn make(app: &Space, own: Url) -> Result<Webview, String> {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let only = own.clone();
         let v = window::main(&app)
             .ok_or("no window")?
             .add_child(
-                view::profile(&app, WebviewBuilder::new(PAGE, WebviewUrl::External(own)))
-                    // The person is typing somewhere, or in our panel.
-                    .focused(false)
-                    // It is this page and never another.
-                    .on_navigation(move |u| *u == only),
+                view::profile(
+                    &app,
+                    WebviewBuilder::new(app.name(PAGE), WebviewUrl::External(own)),
+                )
+                // The person is typing somewhere, or in our panel.
+                .focused(false)
+                // It is this page and never another.
+                .on_navigation(move |u| *u == only),
                 LogicalPosition::new(0.0, 0.0),
                 LogicalSize::new(1.0, 1.0),
             )
@@ -260,8 +258,8 @@ async fn make(app: &AppHandle, own: Url) -> Result<Webview, String> {
 }
 
 /// Takes its page away again, and the memory it uses.
-pub fn close(app: &AppHandle) {
-    if let Some(v) = app.get_webview(PAGE) {
+pub fn close(app: &Space) {
+    if let Some(v) = app.get_webview(&app.name(PAGE)) {
         let _ = v.close();
     }
 }

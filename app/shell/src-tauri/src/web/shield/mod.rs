@@ -1,27 +1,32 @@
 //! Ads and trackers are stopped in the browser side, by uBlock Origin Lite, which the app carries
-//! unchanged (`shell/shield`). It is loaded into the browser's own profile, so the person's
-//! Promptly and its apps, which have another, never meet it. The engine does the stopping by its
+//! unchanged (`shell/shield`). It is loaded into the browser's own profiles, so the person's
+//! Promptly and its apps, which have another, never meet it. Each profile has choices of its own;
+//! the files of the ad blocker are the same for all. The engine does the stopping by its
 //! rules; the app only says for which sites (`record`), and shows it in its own way.
 //!
 //! Windows that a page opens without a click are stopped here, by the shell.
+//!
+//! **Not in a private window** (tried with engine 159): an extension can be put in there and runs,
+//! but in the ordinary profile beside the private one, and its rules do not count for the pages.
+//! For that it would have to be allowed in private mode, and WebView2 has nothing that does so.
+//! Its page says so. Windows without a click are stopped there too.
 
 mod engine;
 mod pack;
 mod record;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::path::Path;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{Manager, Webview};
 use url::Url;
 
 use super::tabs::Life;
-use super::{cdp, dir, label, open_tab, tell, view, with, LOOK, PANEL};
+use super::{cdp, dir, label, open_tab, profiles, tell, view, with, Space, LOOK};
 use crate::state::{lock, Shell};
 use record::{Given, Record};
 
@@ -43,52 +48,64 @@ enum Stage {
     Failed,
 }
 
-/// One browser profile.
+/// What there is of it for one space.
 #[derive(Default)]
-struct Profile {
-    record: Record,
-    stage: Stage,
-    /// Its id in the engine, once it is loaded.
-    id: Option<String>,
+pub struct Own {
+    now: Mutex<Profile>,
+    /// One at a time: loading it, and talking to it.
+    turn: tokio::sync::Mutex<()>,
 }
 
 #[derive(Default)]
-struct All {
-    /// By the folder a profile keeps its files in.
-    profiles: HashMap<PathBuf, Profile>,
+struct Profile {
+    /// What was chosen, once it was read.
+    record: Option<Record>,
+    stage: Stage,
+    /// Its id in the engine, once it is loaded.
+    id: Option<String>,
+    /// How often its page was needed.
+    used: u64,
     /// Windows asked for without a click, until the shell is asked to open them.
     unasked: Vec<(u32, String)>,
     /// The ones that were stopped: by tab, on which page, and where they led.
     windows: HashMap<u32, (String, Vec<String>)>,
 }
 
-fn all() -> &'static Mutex<All> {
-    static ALL: OnceLock<Mutex<All>> = OnceLock::new();
-    ALL.get_or_init(Default::default)
+/// As a profile's own record, or as at first.
+fn read(at: &Path) -> Record {
+    std::fs::read(at.join(FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
 }
 
-/// The profile the browser is in now. Not to be asked for inside `with`.
-fn profile<T>(app: &AppHandle, f: impl FnOnce(&mut Profile) -> T) -> T {
-    let at = dir(app);
-    let mut all = lock(all());
-    let one = all.profiles.entry(at).or_insert_with_key(|at| Profile {
-        record: std::fs::read(at.join(FILE))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default(),
-        ..Default::default()
-    });
-    f(one)
+fn now<T>(app: &Space, f: impl FnOnce(&mut Profile) -> T) -> T {
+    f(&mut lock(&app.one().shield.now))
+}
+
+fn record<T>(app: &Space, f: impl FnOnce(&mut Record) -> T) -> T {
+    now(app, |p| {
+        f((p.record).get_or_insert_with(|| dir(app).map(|at| read(&at)).unwrap_or_default()))
+    })
+}
+
+/// A private window starts with the choices of the window it is opened from: they say which sites
+/// may open windows. What is changed in it is written nowhere, and goes with it.
+pub fn as_in(app: &Space, from: &Space) {
+    let mut mine = record(from, |r| r.clone());
+    mine.given = None;
+    now(app, |p| p.record = Some(mine));
 }
 
 /// Changes what the person chose, and writes it down.
-async fn choose(app: &AppHandle, f: impl FnOnce(&mut Record)) -> Result<(), String> {
-    let bytes = profile(app, |p| {
-        f(&mut p.record);
-        serde_json::to_vec(&p.record)
+async fn choose(app: &Space, f: impl FnOnce(&mut Record)) -> Result<(), String> {
+    let bytes = record(app, |r| {
+        f(r);
+        serde_json::to_vec(r)
     })
     .map_err(|e| e.to_string())?;
-    let at = dir(app);
+    // A private window's go with it.
+    let Some(at) = dir(app) else { return Ok(()) };
     tauri::async_runtime::spawn_blocking(move || {
         let part = at.join("shield.part");
         std::fs::create_dir_all(&at)
@@ -98,12 +115,6 @@ async fn choose(app: &AppHandle, f: impl FnOnce(&mut Record)) -> Result<(), Stri
     .await
     .map_err(|e| e.to_string())?
     .map_err(|_| "That could not be saved.".to_owned())
-}
-
-/// One at a time: loading it, and talking to it.
-fn turn() -> &'static tokio::sync::Mutex<()> {
-    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    &TURN
 }
 
 // ---- for the rest of the browser ------------------------------------------------------------------
@@ -123,12 +134,14 @@ pub struct Front {
     windows: Vec<String>,
     /// Cookie notices are hidden as well.
     cookies: bool,
+    /// It is a private window, where nothing but windows can be stopped.
+    private: bool,
 }
 
 const COOKIES: &str = "annoyances-cookies";
 
 /// `None` where there is nothing to stop: a new tab, or a page of the person's own Promptly.
-pub fn front(app: &AppHandle) -> Option<Front> {
+pub fn front(app: &Space) -> Option<Front> {
     let (id, url) = with(app, |i| {
         let t = i.book.active.and_then(|a| i.book.get(a))?;
         Some((t.id, t.url.clone()))
@@ -138,17 +151,17 @@ pub fn front(app: &AppHandle) -> Option<Front> {
         return None;
     }
     let host = record::site_of(&url)?;
-    let windows = {
-        let all = lock(all());
-        let on = all.windows.get(&id).filter(|(page, _)| *page == url);
-        on.map(|(_, to)| to.clone()).unwrap_or_default()
-    };
-    Some(profile(app, |p| Front {
-        level: p.record.level(&host),
+    let (stage, windows) = now(app, |p| {
+        let on = p.windows.get(&id).filter(|(page, _)| *page == url);
+        (p.stage, on.map(|(_, to)| to.clone()).unwrap_or_default())
+    });
+    Some(record(app, |r| Front {
+        level: r.level(&host),
         home: record::is_home(&host),
-        on: !p.record.off,
-        stage: p.stage,
-        cookies: p.record.lists.get(COOKIES) == Some(&true),
+        on: !r.off && !app.is_private(),
+        private: app.is_private(),
+        stage,
+        cookies: r.lists.get(COOKIES) == Some(&true),
         host,
         windows,
     }))
@@ -157,7 +170,10 @@ pub fn front(app: &AppHandle) -> Option<Front> {
 /// The browser is open, with its first pages on their way. Those are not kept waiting: the engine
 /// has the ad blocker from last time and goes by its rules at once. Only the first time, and with
 /// a new version, it comes after them, and they are loaded again.
-pub fn start(app: &AppHandle) {
+pub fn start(app: &Space) {
+    if app.is_private() {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         settle(&app).await;
@@ -177,29 +193,29 @@ pub fn plain(url: String) -> String {
 
 /// A page asks for a window; `clicked`: the person did something for it just now. Heard before the
 /// shell is asked to open it (`stops`).
-pub fn window_asked(id: u32, url: String, clicked: bool) {
+pub fn window_asked(app: &Space, id: u32, url: String, clicked: bool) {
     if !clicked {
-        let mut all = lock(all());
-        if all.unasked.len() < 200 {
-            all.unasked.push((id, url));
-        }
+        now(app, |p| {
+            if p.unasked.len() < 200 {
+                p.unasked.push((id, url));
+            }
+        });
     }
 }
 
 /// A page is coming in. What the one before it wanted to open goes with that.
-pub fn new_page(id: u32) {
-    lock(all()).windows.remove(&id);
+pub fn new_page(app: &Space, id: u32) {
+    now(app, |p| p.windows.remove(&id));
 }
 
 /// Whether a window is not to be opened: nobody clicked for it, and the site may not do that.
-pub fn stops(app: &AppHandle, id: u32, url: &Url) -> bool {
-    let unasked = {
-        let mut all = lock(all());
-        let at = all.unasked.iter().position(|(tab, to)| {
+pub fn stops(app: &Space, id: u32, url: &Url) -> bool {
+    let unasked = now(app, |p| {
+        let at = p.unasked.iter().position(|(tab, to)| {
             *tab == id && Url::parse(to).map_or(to == url.as_str(), |to| to == *url)
         });
-        at.map(|at| all.unasked.remove(at)).is_some()
-    };
+        at.map(|at| p.unasked.remove(at)).is_some()
+    });
     if !unasked {
         return false;
     }
@@ -208,22 +224,21 @@ pub fn stops(app: &AppHandle, id: u32, url: &Url) -> bool {
     let Some(host) = record::site_of(&page).filter(|_| !own) else {
         return false;
     };
-    if profile(app, |p| p.record.opens_windows(&host)) {
+    if record(app, |r| r.opens_windows(&host)) {
         return false;
     }
-    {
-        let mut all = lock(all());
-        // Only of tabs there are, and of the page a tab shows.
-        let open: Vec<u32> = with(app, |i| i.book.tabs.iter().map(|t| t.id).collect());
-        all.windows.retain(|tab, _| open.contains(tab));
-        let had = all.windows.entry(id).or_default();
+    // Only of tabs there are, and of the page a tab shows.
+    let open: Vec<u32> = with(app, |i| i.book.tabs.iter().map(|t| t.id).collect());
+    now(app, |p| {
+        p.windows.retain(|tab, _| open.contains(tab));
+        let had = p.windows.entry(id).or_default();
         if had.0 != page {
             *had = (page, Vec::new());
         }
         if had.1.len() < WINDOWS_KEPT {
             had.1.push(url.to_string());
         }
-    }
+    });
     tell(app);
     true
 }
@@ -231,20 +246,21 @@ pub fn stops(app: &AppHandle, id: u32, url: &Url) -> bool {
 // ---- loading it, and giving it what was chosen -----------------------------------------------------
 
 /// Has the engine as the person chose, and loads the pages again that were there before it.
-async fn settle(app: &AppHandle) {
-    let _one = turn().lock().await;
-    let on = profile(app, |p| {
-        p.stage = if p.record.off {
-            Stage::Off
-        } else {
-            Stage::Starting
+async fn settle(app: &Space) {
+    let _one = app.one().shield.turn.lock().await;
+    let on = record(app, |r| !r.off);
+    now(app, |p| {
+        p.stage = match on {
+            false => Stage::Off,
+            // Its engine had ended, and has it from before.
+            true if p.stage == Stage::Ready => Stage::Ready,
+            true => Stage::Starting,
         };
-        !p.record.off
     });
     tell(app);
     match load(app, on).await {
         Ok(new) => {
-            profile(app, |p| {
+            now(app, |p| {
                 p.stage = if on { Stage::Ready } else { Stage::Off }
             });
             tell(app);
@@ -254,14 +270,14 @@ async fn settle(app: &AppHandle) {
         }
         Err(e) => {
             tracing::warn!("ads and trackers are not blocked: {e}");
-            profile(app, |p| p.stage = Stage::Failed);
+            now(app, |p| p.stage = Stage::Failed);
             tell(app);
         }
     }
 }
 
 /// Says whether it is new to the pages that are open.
-async fn load(app: &AppHandle, on: bool) -> Result<bool, String> {
+async fn load(app: &Space, on: bool) -> Result<bool, String> {
     let root = app.state::<Shell>().shell_dir.join("shield");
     let began = std::time::Instant::now();
     let folder = if on {
@@ -274,15 +290,18 @@ async fn load(app: &AppHandle, on: bool) -> Result<bool, String> {
     };
     let unpacked = began.elapsed();
     // Any web view of the profile will do, and this one is always there.
-    let any = app.get_webview(PANEL).ok_or("the browser is not open")?;
+    let any = app.panel().ok_or("the browser is not open")?;
     let loaded = engine::load(&any, &folder, on).await?;
     let new = loaded.as_ref().is_some_and(|l| l.new);
-    profile(app, |p| {
-        if loaded.as_ref().is_some_and(|l| l.bare) {
-            p.record.given = None;
-        }
-        p.id = loaded.map(|l| l.id);
-    });
+    let bare = loaded.as_ref().is_some_and(|l| l.bare);
+    now(app, |p| p.id = loaded.map(|l| l.id));
+    // What an earlier version was given is no longer so, and that one is not loaded any more.
+    let id = pack::id_in(&folder);
+    if record(app, |r| {
+        r.given.as_ref().is_some_and(|g| bare || g.id != id)
+    }) {
+        choose(app, |r| r.given = None).await?;
+    }
     if on {
         give(app).await?;
     }
@@ -293,18 +312,26 @@ async fn load(app: &AppHandle, on: bool) -> Result<bool, String> {
         ms = began.elapsed().as_millis() as u64,
         "ad blocker"
     );
-    if new {
-        tauri::async_runtime::spawn_blocking(move || pack::tidy(&root));
-    }
+    let places = profiles::places(app);
+    tauri::async_runtime::spawn_blocking(move || {
+        // A profile that has not been open since the update has the old one until it is.
+        pack::tidy(&root, |id| {
+            let mut given = places.iter().filter_map(|at| read(at).given);
+            given.any(|g| g.id == id)
+        });
+    });
     Ok(new)
 }
 
-/// Gives the ad blocker what the person chose, unless it has that already. In one's `turn`.
-async fn give(app: &AppHandle) -> Result<(), String> {
-    let (id, want, given) = profile(app, |p| {
-        (p.id.clone(), p.record.want(), p.record.given.clone())
-    });
-    let Some(id) = id else { return Ok(()) };
+/// Its id, while it is loaded.
+fn loaded(app: &Space) -> Option<String> {
+    now(app, |p| p.id.clone())
+}
+
+/// Gives the ad blocker what the person chose, unless it has that already. In its `turn`.
+async fn give(app: &Space) -> Result<(), String> {
+    let Some(id) = loaded(app) else { return Ok(()) };
+    let (want, given) = record(app, |r| (r.want(), r.given.clone()));
     if given.is_some_and(|g| g.id == id && g.want == want) {
         return Ok(());
     }
@@ -316,21 +343,23 @@ async fn give(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Closes its page, if nothing more comes soon.
-fn leave_page(app: &AppHandle) {
-    static USED: AtomicU64 = AtomicU64::new(0);
-    let mine = USED.fetch_add(1, Ordering::Relaxed) + 1;
+fn leave_page(app: &Space) {
+    let mine = now(app, |p| {
+        p.used += 1;
+        p.used
+    });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(PAGE_STAYS).await;
-        let _one = turn().lock().await;
-        if USED.load(Ordering::Relaxed) == mine {
+        let _one = app.one().shield.turn.lock().await;
+        if now(&app, |p| p.used == mine) {
             engine::close(&app);
         }
     });
 }
 
 /// Loads the open pages again, except where something of the person's would be lost.
-async fn again(app: &AppHandle) {
+async fn again(app: &Space) {
     let open: Vec<(u32, String)> = with(app, |i| {
         let live = i.book.tabs.iter().filter(|t| t.life == Life::Live);
         live.filter(|t| !i.at_work.contains_key(&t.id) && !t.calling)
@@ -344,7 +373,7 @@ async fn again(app: &AppHandle) {
         let (Some(host), Some(v)) = (host, app.get_webview(&label(id))) else {
             continue;
         };
-        if profile(app, |p| p.record.level(&host)) == record::OFF {
+        if record(app, |r| r.level(&host)) == record::OFF {
             continue;
         }
         let look = cdp(
@@ -362,8 +391,16 @@ async fn again(app: &AppHandle) {
 
 // ---- what the page asks ------------------------------------------------------------------------------
 
+/// What can be asked in a private window: that has no ad blocker, but stops windows.
+fn in_private(what: &str) -> bool {
+    matches!(what, "window" | "windows")
+}
+
 /// `what["do"]` says which. Each gives back the settings, but for `page`.
-pub async fn run(app: &AppHandle, id: Option<u32>, what: &Value) -> Result<Value, String> {
+pub async fn run(app: &Space, id: Option<u32>, what: &Value) -> Result<Value, String> {
+    if app.is_private() && !in_private(what["do"].as_str().unwrap_or_default()) {
+        return Err("Ads and trackers can't be blocked in a private window.".into());
+    }
     let on = what["on"].as_bool();
     let site = || {
         let text = what["site"].as_str().unwrap_or_default();
@@ -377,9 +414,9 @@ pub async fn run(app: &AppHandle, id: Option<u32>, what: &Value) -> Result<Value
         "page" => return Ok(page(app, tab).await),
         "all" => {
             choose(app, |r| r.off = on == Some(false)).await?;
-            if app.get_webview(PANEL).is_some() {
+            if app.panel().is_some() {
                 settle(app).await;
-                if profile(app, |p| p.stage == Stage::Failed) {
+                if now(app, |p| p.stage == Stage::Failed) {
                     return Err("The ad blocker did not start. Try again in a moment.".into());
                 }
             }
@@ -436,9 +473,9 @@ pub async fn run(app: &AppHandle, id: Option<u32>, what: &Value) -> Result<Value
 }
 
 /// After a choice: the ad blocker has it before this comes back.
-async fn changed(app: &AppHandle) -> Result<(), String> {
-    let _one = turn().lock().await;
-    let done = if profile(app, |p| p.record.off) {
+async fn changed(app: &Space) -> Result<(), String> {
+    let _one = app.one().shield.turn.lock().await;
+    let done = if record(app, |r| r.off) {
         Ok(())
     } else {
         give(app).await
@@ -450,15 +487,15 @@ async fn changed(app: &AppHandle) -> Result<(), String> {
     })
 }
 
-async fn page(app: &AppHandle, tab: Option<Webview>) -> Value {
+async fn page(app: &Space, tab: Option<Webview>) -> Value {
     let from = match tab {
         Some(v) => engine::stopped(&v).await,
         None => Vec::new(),
     };
     let at = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _one = turn().lock().await;
-        if let Some(id) = profile(&at, |p| p.id.clone().filter(|_| !p.record.off)) {
+        let _one = at.one().shield.turn.lock().await;
+        if let Some(id) = loaded(&at).filter(|_| record(&at, |r| !r.off)) {
             let _ = engine::run(&at, &id, "1").await;
             leave_page(&at);
         }
@@ -472,9 +509,9 @@ async fn page(app: &AppHandle, tab: Option<Webview>) -> Value {
     json!({ "count": from.len(), "from": hosts })
 }
 
-fn settings(app: &AppHandle) -> Value {
-    profile(app, |p| {
-        let r = &p.record;
+fn settings(app: &Space) -> Value {
+    let stage = now(app, |p| p.stage);
+    record(app, |r| {
         // Until it was first loaded, which ones there are at first is not known.
         let mut lists: Vec<&str> = (r.given.iter().flat_map(|g| &g.lists))
             .map(String::as_str)
@@ -486,7 +523,7 @@ fn settings(app: &AppHandle) -> Value {
             }
         }
         json!({
-            "on": !r.off, "stage": p.stage, "version": pack::VERSION,
+            "on": !r.off, "stage": stage, "version": pack::VERSION,
             "sites": r.sites, "home": r.home, "windows": r.popups, "lists": lists,
         })
     })
@@ -506,6 +543,14 @@ mod tests {
             "chrome-extension://abcd/strictblock.html#javascript:1",
         ] {
             assert_eq!(plain(other.into()), other);
+        }
+    }
+
+    #[test]
+    fn a_private_window_only_speaks_of_windows() {
+        assert!(in_private("window") && in_private("windows"));
+        for not in ["settings", "page", "all", "site", "list", ""] {
+            assert!(!in_private(not), "{not}");
         }
     }
 
