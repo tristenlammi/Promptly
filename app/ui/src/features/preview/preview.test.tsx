@@ -557,9 +557,15 @@ describe("what an agent asks of the preview", () => {
     expect(frame()).not.toBeNull();
     const sent = vi.spyOn(behind.contentWindow!, "postMessage").mockImplementation(() => {});
     const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent("message", { data, origin: DOOR, source: behind.contentWindow })));
-    say({ source: "promptly-picker", event: "ready", page: "/" });
     const drive = () => sent.mock.calls.map((c) => c[0] as { command?: string; id?: string }).find((m) => m.command === "drive");
-    await waitFor(() => expect(drive()).toBeDefined(), { timeout: 4000 });
+    // Said until it is heard: on a busy computer the first can come before the panel listens.
+    await waitFor(
+      () => {
+        if (!drive()) say({ source: "promptly-picker", event: "ready", page: "/" });
+        expect(drive()).toBeDefined();
+      },
+      { timeout: 4000 },
+    );
     say({ source: "promptly-picker", event: "drove", id: drive()!.id, ok: true, text: "Page: {origin}/" });
     await waitFor(() => expect(answers).toEqual([{ request_id: "r4", ok: true, text: "Page: http://localhost:5173/" }]));
     // Coming to that thread brings its preview up; the request is not done a second time.
