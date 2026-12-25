@@ -70,7 +70,9 @@ object Engine {
         val blocking = ContentBlocking.Settings.Builder()
             .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
             .enhancedTrackingProtectionCategory(ContentBlocking.EtpCategory.STRICT)
-            .antiTracking(ContentBlocking.AntiTracking.STRICT)
+            // All of strict but its "content" list: that one stops the hosts shops and newspapers keep
+            // their pictures on (cdn.shopify.com). What tracks on them, uBlock Origin stops by its address.
+            .antiTracking(ContentBlocking.AntiTracking.STRICT and ContentBlocking.AntiTracking.CONTENT.inv())
             .strictSocialTrackingProtection(true)
             .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
             .cookieBehaviorPrivateMode(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)

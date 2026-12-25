@@ -104,6 +104,7 @@ object Shield {
     private fun ready(c: WebExtensionController, ext: WebExtension) {
         addon = ext
         state = State.ON
+        findPanel(c, ext)
         ext.setActionDelegate(action)
         Browser.everySession { hook(it) }
         if (!ext.metaData.enabled) c.enable(ext, WebExtensionController.EnableSource.USER)
@@ -215,7 +216,15 @@ object Shield {
     }
 
     /** uBlock's own settings: its lists and rules, for who wants them. */
-    val panel: String? get() = addon?.metaData?.optionsPageUrl
+    var panel by mutableStateOf<String?>(null)
+        private set
+
+    /** Just after it was fetched the engine doesn't know that page's address yet. */
+    private fun findPanel(c: WebExtensionController, ext: WebExtension, left: Int = 5) {
+        panel = ext.metaData.optionsPageUrl?.let { "$it#3p-filters.html" }
+        if (panel != null || left == 0) return
+        Browser.later(3000) { c.list().accept({ all -> all?.firstOrNull { it.id == ID }?.let { findPanel(c, it, left - 1) } }, { fail("list", it) }) }
+    }
 
     private fun fail(what: String, e: Throwable?) {
         Log.w(Browser.TAG, "shield $what: ${e?.javaClass?.simpleName} ${(e as? WebExtension.InstallException)?.code ?: ""}")
