@@ -3,6 +3,7 @@ import { cn } from "@/lib/cn";
 import type { PpWebState } from "@/lib/shell";
 import { useResolvedTheme } from "@/app/ThemeController";
 import { useDrag } from "./drag";
+import { Elsewhere } from "./Elsewhere";
 import { Fav } from "./Fav";
 import { useBrowserKeys } from "./keys";
 import { ChatPanel } from "./chat";
@@ -111,6 +112,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
       <Picked state={state} />
       {choosing ? <LayoutPicker /> : null}
       <AskNever />
+      <Elsewhere />
     </main>
   );
 }

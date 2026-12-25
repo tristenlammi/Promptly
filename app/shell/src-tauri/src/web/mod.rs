@@ -18,6 +18,7 @@ mod select;
 mod session;
 mod sites;
 mod stack;
+mod sync;
 mod tabs;
 mod view;
 
@@ -241,6 +242,7 @@ fn dir(app: &AppHandle) -> PathBuf {
 
 /// Writes the tabs down soon. Pages change their titles many times a second.
 fn save(app: &AppHandle) {
+    sync::touched(app);
     if with(app, |i| std::mem::replace(&mut i.saving, true)) {
         return;
     }
@@ -741,6 +743,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                 select(app, id, true).await?;
             }
         }
+        "sync" => return sync::run(app, &a.call).await,
         // Kept in the person's Promptly, or looked up there.
         "keep" => return keep::run(app, a.id, &a.call).await,
         "agent" => {
@@ -818,11 +821,13 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         // Whether sites can ask for something, or what one of them hears.
         "sites-ask" => {
             sites::may_ask(app, a.kind.as_deref().unwrap_or(""), a.on == Some(true))?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
         "sites-answer" => {
             let (site, kind) = (a.text.unwrap_or_default(), a.kind.unwrap_or_default());
             sites::answer(app, &site, &kind, a.on).await?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
         "bookmarks" => return passwords::bookmarks(app).await,
@@ -979,6 +984,7 @@ async fn start(app: &AppHandle) -> Result<(), String> {
     arrange(app);
     tell(app);
     start_bridge(app).await;
+    sync::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for id in pinned {
@@ -1051,6 +1057,16 @@ async fn start_bridge(app: &AppHandle) {
     if let Err(e) = bridge::start(app).await {
         tracing::warn!("the Passwords extension cannot reach the app: {e}");
     }
+}
+
+/// A notification about a tab was clicked.
+pub fn show_tab(app: &AppHandle, id: u32) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if come_forward(&app).await.is_ok() {
+            let _ = select(&app, id, true).await;
+        }
+    });
 }
 
 pub async fn open_tab(app: &AppHandle, url: Option<Url>, front: bool) -> Result<u32, String> {

@@ -180,7 +180,7 @@ pub async fn load_extension(app: &AppHandle) -> Result<String, String> {
 }
 
 /// Runs a script in the extension's page and waits for what it promises.
-async fn in_extension(app: &AppHandle, script: &str) -> Result<serde_json::Value, String> {
+pub async fn in_extension(app: &AppHandle, script: &str) -> Result<serde_json::Value, String> {
     with(app, |i| i.extension.clone()).ok_or("The Passwords extension is not loaded.")?;
     // In the page that is always there. One of the others would come to life unseen, and ask for
     // Windows Hello as if someone had opened it.
@@ -210,7 +210,10 @@ async fn in_extension(app: &AppHandle, script: &str) -> Result<serde_json::Value
 }
 
 /// Asks the extension's worker something, as one of its own pages does.
-async fn ask_worker(app: &AppHandle, m: &serde_json::Value) -> Result<serde_json::Value, String> {
+pub async fn ask_worker(
+    app: &AppHandle,
+    m: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let said = in_extension(app, &format!("chrome.runtime.sendMessage({m})")).await?;
     if said["ok"] == serde_json::json!(true) {
         return Ok(said["r"].clone());

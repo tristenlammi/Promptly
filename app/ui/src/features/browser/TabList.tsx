@@ -1,4 +1,4 @@
-import { ChevronDown, Columns2, Columns3, Copy, FolderPlus, House, KeyRound, Moon, PanelLeft, PanelRight, Pin, PinOff, Plug, Plus, Rows2, Search, Sparkles, Undo2, Ungroup, Unplug, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Columns2, Columns3, Copy, FolderPlus, House, KeyRound, Laptop, Moon, PanelLeft, PanelRight, Pin, PinOff, Plug, Plus, Rows2, Search, Sparkles, Undo2, Ungroup, Unplug, Volume2, VolumeX, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ContextMenu, Spinner, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -7,6 +7,7 @@ import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { useProject, useProjects, useThreadSummary } from "@/stores";
 import { useProjectsOn } from "@/features/promptly/store";
 import { tie } from "./chat/chats";
+import { sendEntry, useSync } from "./devices";
 import { grab, useDrag } from "./drag";
 import { Fav } from "./Fav";
 import { askAddress } from "./keys";
@@ -19,6 +20,7 @@ const COLOURS = ["Clay", "Ochre", "Moss", "Teal", "Blue", "Plum"];
 /** The tabs: pinned ones as tiles, then the others from top to bottom, some of them in groups. */
 export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }) {
   const { rail, side } = useWebStore((s) => s.look);
+  const inStep = useSync((s) => s.now?.tabs);
   const drag = useDrag();
   const list = useRef<HTMLDivElement>(null);
   useGlide(list, state);
@@ -87,6 +89,11 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
         <button type="button" className={cn("ib", state.panel === "vault" && "on")} disabled={!state.extension} aria-pressed={state.panel === "vault"} title={state.extension ? "Passwords and bookmarks" : "Passwords did not load"} aria-label="Passwords and bookmarks" onClick={() => void web("panel", { text: "vault" })}>
           <KeyRound className="i" />
         </button>
+        {inStep ? (
+          <button type="button" className="ib" title="Open on your other computers" aria-label="Open on your other computers" onClick={() => useSync.setState({ elsewhere: true })}>
+            <Laptop className="i" />
+          </button>
+        ) : null}
         <span className="sp" data-handle />
         {state.closed && !rail ? (
           <button type="button" className="ib" title="Open the last closed tab again (Ctrl+Shift+T)" aria-label="Open the last closed tab again" onClick={() => void web("reopen")}>
@@ -105,6 +112,7 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
 /** What can be done with a tab. The same from its line and its tile. */
 function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
   const now = shown(state).tabs;
+  const sync = useSync((s) => s.now);
   const split = state.splits.some((s) => s.tabs.includes(tab.id));
   const seen = now.some((t) => t.id === tab.id);
   const name = (g: PpWebGroup) => g.name || state.tabs.find((t) => t.group === g.id)?.title || "Group";
@@ -128,6 +136,7 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
         ...(tab.group !== null ? [{ label: "Take out of the group", icon: <Ungroup />, onSelect: () => void web("place", { id: tab.id, group: null, on: split }) }] : []),
       ],
     },
+    sendEntry(sync, { tabs: [tab] }),
     {},
     { label: tab.muted ? "Turn the sound on" : "Turn the sound off", icon: tab.muted ? <Volume2 /> : <VolumeX />, onSelect: () => void web("mute", { id: tab.id, on: !tab.muted }) },
     { label: "Open again beside it", icon: <Copy />, disabled: !tab.url, onSelect: () => void web("new", { text: tab.url }) },
@@ -155,9 +164,11 @@ function Narrow() {
 function SplitRow({ tabs, state }: { tabs: PpWebTab[]; state: PpWebState }) {
   const first = tabs[0]!;
   const held = useDrag((s) => s.whole && s.id === first.id);
+  const sync = useSync((s) => s.now);
   const menu: MenuEntry[] = [
     { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: first.id, on: true }) },
     { label: "Same width for all", icon: <Columns2 />, disabled: !tabs.some((t) => t.id === state.active), onSelect: () => void web("sizes", { sizes: tabs.map(() => 1) }) },
+    sendEntry(sync, { tabs }, `Send all ${tabs.length} to`),
     {},
     { label: `Close all ${tabs.length}`, icon: <X />, onSelect: () => void tabs.filter((t) => !t.pinned).reduce((p, t) => p.then(() => web("close", { id: t.id })), Promise.resolve<unknown>(null)) },
   ];
@@ -240,6 +251,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   const chat = useThreadSummary(group.project ? null : group.chat);
   const { projects } = useProjects();
   const on = useProjectsOn();
+  const sync = useSync((s) => s.now);
   const set = (args: Parameters<typeof web>[1]) => void web("group-set", { group: group.id, ...args });
   const called = chat && chat.title !== "New thread" ? chat.title : undefined;
   const name = group.name || called || tabs[0]?.title || "Group";
@@ -250,6 +262,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
     ...(!on ? [] : [project
       ? { label: `Untie from ${project.name}`, icon: <Unplug />, onSelect: () => void web("tie", { group: group.id }) }
       : { label: "Tie to a project", icon: <Plug />, disabled: !projects.length, items: projects.length ? projects.filter((p) => p.exists).map((p) => ({ label: p.name, icon: <ProjectTile project={p} size="sm" />, onSelect: () => void tie(p, group.id) })) : undefined }]),
+    sendEntry(sync, { group: group.id }, "Send the group to"),
     { label: "Take the group apart", icon: <Ungroup />, onSelect: () => void web("ungroup", { group: group.id }) },
     { label: "Close all its tabs", icon: <X />, onSelect: () => void web("group-close", { group: group.id }) },
   ];

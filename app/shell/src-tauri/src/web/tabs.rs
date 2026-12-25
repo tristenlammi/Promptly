@@ -48,6 +48,8 @@ pub struct Tab {
     pub by_agent: bool,
     /// How far down its page was, for when it has to be loaded again.
     pub scroll: f64,
+    /// What it is called on every computer, when it is kept in step (`sync`).
+    pub sid: Option<String>,
     #[serde(skip)]
     pub life: Life,
     /// It was let use the microphone, the camera or the screen since it was loaded.
@@ -69,6 +71,9 @@ pub struct Group {
     pub chat: Option<String>,
     /// The project it is tied to. Its chat is that project's own then.
     pub project: Option<String>,
+    /// As a tab's.
+    #[serde(default)]
+    pub sid: Option<String>,
 }
 
 /// The tabs of a project whose group was closed: they come back with the project.
@@ -119,6 +124,8 @@ pub struct Book {
     pub closed: Vec<Closed>,
     pub kept: Vec<Kept>,
     pub next: u32,
+    /// Which copy of what the computers share these tabs belong to (`sync`).
+    pub synced: Option<String>,
 }
 
 impl Book {
@@ -169,7 +176,7 @@ impl Book {
         self.tabs.iter().filter(|t| t.pinned).count()
     }
 
-    fn new_id(&mut self) -> u32 {
+    pub fn new_id(&mut self) -> u32 {
         self.next += 1;
         self.next
     }
@@ -392,6 +399,7 @@ impl Book {
                     open: true,
                     chat,
                     project: None,
+                    sid: None,
                 });
                 g
             }
@@ -431,6 +439,12 @@ impl Book {
                 t.group = None;
             }
         }
+        self.tidy_groups();
+    }
+
+    /// After tabs were changed from outside (`sync`): pins first, groups together.
+    pub fn settle(&mut self) {
+        self.tabs.sort_by_key(|t| !t.pinned);
         self.tidy_groups();
     }
 

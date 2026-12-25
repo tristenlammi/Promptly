@@ -10,7 +10,7 @@ import { b64u, fromB64u, fromUtf8, utf8 } from "./bytes";
 import { isWebUrl, MAX_TITLE } from "./browsersync";
 import { aad, bucketFor, open, pad, seal, unpad } from "./format";
 import { liveUrl, type LiveSocket } from "./live";
-import { aesKey, hkdf } from "./primitives";
+import { hkdf } from "./primitives";
 
 export type TabKind = "sent" | "open" | "shared";
 export type TabKey = { key: CryptoKey; scope: string };

@@ -35,10 +35,13 @@ const store = new IdbStore("promptly-vault");
 let changedTimer: ReturnType<typeof setTimeout> | null = null;
 let lockingHere = false;
 
+/** What this computer is called, as the desktop app says. */
+let computer = "";
+
 function deviceName(): string {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Vivaldi/.test(ua) ? "Vivaldi" : /OPR\//.test(ua) ? "Opera" : "Chrome";
-  if (APP_BUILD) return "Promptly browser on Windows";
+  if (APP_BUILD) return computer || "Promptly browser on Windows";
   const os = /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
   return `${browser} extension${os ? ` on ${os}` : ""}`;
 }
@@ -64,8 +67,9 @@ function Connect({ onDone }: { onDone: () => void }) {
   const [known, setKnown] = useState<string | null | undefined>(APP_BUILD ? undefined : null);
   useEffect(() => {
     if (!APP_BUILD) return;
-    toApp<{ server: string | null }>({ t: "app:server" }).then(
+    toApp<{ server: string | null; computer?: string }>({ t: "app:server" }).then(
       (r) => {
+        computer = r.computer ?? "";
         if (r.server) setServer(r.server);
         setKnown(r.server);
       },
@@ -434,7 +438,8 @@ function Root() {
     const server = (await store.getMeta<string>("server_url"))!;
     if (APP_BUILD) {
       // The app may be with another server by now, or somebody else signed in to it.
-      const now = await toApp<{ server: string | null; user?: string | null }>({ t: "app:server" }).catch(() => null);
+      const now = await toApp<{ server: string | null; user?: string | null; computer?: string }>({ t: "app:server" }).catch(() => null);
+      computer = now?.computer ?? "";
       const whose = await store.getMeta<string>("user_id");
       if ((now?.server && now.server !== server) || (now?.user && whose && now.user !== whose)) {
         // Only when it's open: a lock has this page start over.
