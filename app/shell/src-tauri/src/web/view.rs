@@ -106,6 +106,9 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
         if may_visit(&new, &url) && super::agent::takes(&new, id, &url) {
             return NewWindowResponse::Deny;
         }
+        if super::shield::stops(&new, id, &url) {
+            return NewWindowResponse::Deny;
+        }
         new_window(&new, url, features)
     })
     .on_document_title_changed(move |v, title| {
@@ -125,6 +128,9 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
                 t.calling = false;
             }
         });
+        if started {
+            super::shield::new_page(id);
+        }
     })
     .on_download(|v, event| {
         downloaded(v.app_handle(), event);
@@ -430,7 +436,7 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                         let Some(core) = core else { return Ok(()) };
                         let mut s = PWSTR::null();
                         core.Source(&mut s)?;
-                        let url = take_pwstr(s);
+                        let url = super::shield::plain(take_pwstr(s));
                         if url != "about:blank" {
                             change(&at, id, |t| t.url = url);
                         }
@@ -448,6 +454,18 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                         change(&at, id, |t| {
                             (t.back, t.forward) = (b.as_bool(), f.as_bool())
                         });
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                // Whether somebody clicked for a window is not passed on.
+                core.add_NewWindowRequested(
+                    &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let (mut clicked, mut s) = (BOOL::default(), PWSTR::null());
+                        args.IsUserInitiated(&mut clicked)?;
+                        args.Uri(&mut s)?;
+                        super::shield::window_asked(id, take_pwstr(s), clicked.as_bool());
                         Ok(())
                     })),
                     &mut token,

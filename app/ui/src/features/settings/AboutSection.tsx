@@ -1,6 +1,8 @@
 import { tildePath } from "@/lib/format";
+import { getShell } from "@/lib/shell";
 import { useAppInfo } from "@/stores";
 import { CopyButton } from "@/components/providers";
+import { AdBlockerRow } from "./browser/Shield";
 import { Row, SectionTitle } from "./ui";
 import { UpdateRows } from "./UpdateRows";
 
@@ -26,6 +28,7 @@ export function AboutSection() {
           {info ? <CopyButton text={info.data_dir} label="Copy the data folder's path" /> : null}
         </span>
       </Row>
+      {getShell()?.web ? <AdBlockerRow /> : null}
     </>
   );
 }
