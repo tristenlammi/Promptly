@@ -241,3 +241,24 @@ neg({
   title: 'Arcwave - Wireless',
   main: `<form class="narrow box" onsubmit="return false"><h1>Wireless</h1><p class="muted">2.4 GHz band</p><div class="row"><label for="w-name">Network Name</label><input id="w-name" name="ssid_24" value="Arcwave-7F21"></div><div class="row"><label for="w-sec">Security</label><select id="w-sec" name="security"><option>WPA2-PSK</option><option>WPA3-SAE</option><option>None</option></select></div><div class="row"><label for="w-key">Password</label><input id="w-key" name="wpa_key" type="password" autocomplete="off"></div><button>Save</button></form>`,
 });
+
+neg({
+  id: 'negative-secret-02', brand: 'Tidepool', theme: 'slate', header: 'none', footer: 'none', fields: ['#set-pw'],
+  description: 'Settings screen with one masked box and no button (it saves as you go), under a heading that says nothing about signing in.',
+  title: 'Tidepool - Mail alerts',
+  main: `<div class="narrow box"><h1>Mail alerts</h1><p>Sent through your own mail server.</p><div class="row"><label for="set-pw">Password</label><input id="set-pw" type="password" autocomplete="off"></div><p class="muted">Changes are kept as you type.</p></div>`,
+});
+
+neg({
+  id: 'negative-secret-03', brand: 'Tidepool', theme: 'slate', header: 'none', footer: 'none', fields: ['#login-pw'],
+  description: 'Settings screen for the login itself: a heading that says Login, one masked box for the new password, and an Apply link dressed as a button.',
+  title: 'Tidepool - Settings',
+  main: `<div class="narrow box"><h1>Login</h1><p>The password this app asks for.</p><div class="row"><label for="login-pw">New password</label><input id="login-pw" type="password" autocomplete="off"></div><span role="button" tabindex="0">Apply</span></div>`,
+});
+
+neg({
+  id: 'negative-wifi-04', brand: 'Arcwave', theme: 'corp', header: 'none', footer: 'none', fields: ['#share-key'],
+  description: 'Router page to set the guest Wi-Fi password: one masked box and Apply. The menu beside it has a Log out link.',
+  title: 'Arcwave - Guest Wi-Fi',
+  main: `<p><a href="#">Status</a> <a href="#">Log out</a></p><form class="narrow box" onsubmit="return false"><h1>Guest Wi-Fi</h1><div class="row"><label for="share-key">Password</label><input id="share-key" name="guest_pwd" type="password" autocomplete="off"></div><button>Apply</button></form>`,
+});

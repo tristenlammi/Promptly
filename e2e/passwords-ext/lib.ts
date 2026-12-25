@@ -58,7 +58,8 @@ export async function launch(dist: string = EXT, opts: { executablePath?: string
     ignoreDefaultArgs: ["--disable-extensions"],
     viewport: { width: 1280, height: 860 },
     // localhost counts as secure and hides what a plain http page lacks: http://nas.test doesn't.
-    args: ["--host-resolver-rules=MAP *.test 127.0.0.1", "--enable-unsafe-extension-debugging", "--disable-features=DisableLoadExtensionCommandLineSwitch"],
+    // One private address too, for what goes by the address and not the name (D154).
+    args: ["--host-resolver-rules=MAP *.test 127.0.0.1, MAP 10.77.77.77 127.0.0.1", "--enable-unsafe-extension-debugging", "--disable-features=DisableLoadExtensionCommandLineSwitch"],
   });
   const browser = ctx.browser();
   if (!browser) throw new Error("No browser object for the persistent context");

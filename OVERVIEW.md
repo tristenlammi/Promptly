@@ -154,6 +154,8 @@ Promptly/
 
 **Passwords with only the vault password** (D150, migration `0507_pw_joins`, `backend/app/passwords/join.py`): a locked copy of the Secret Key per vault in `pw_joins`, locked again with `data/pw-join/join.key`, which must stay out of every backup. Ten wrong passwords lock it; an admin lifts that with a new account password (`JoinLocks` in Admin, Passwords).
 
+**Passwords, filling as a page opens and learning pages** (D153 to D159, `passwords/extension/src/background.ts`, `frontend/src/passwords/core/autofill/flow.ts` and `learn.ts`): two settings per device in `ext_settings`, both off, let sign-in pages fill themselves, and a page the classifier can't read is learnt as a `site_rule` with `learnt: true` when its owner signs in by typing a saved login. Pages with no login stop at one lookup in the site index.
+
 Backend feature modules follow a consistent shape: `router.py` (endpoints), `models.py` (ORM), `schemas.py` (Pydantic DTOs), `service.py` (logic). `db_models.py` is a pure aggregator that imports every ORM class so Alembic sees complete metadata.
 
 ---

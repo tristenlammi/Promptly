@@ -1,5 +1,7 @@
 // Messages between the extension's parts. Secrets only ever travel from the background
 // to a content script at fill time, and to trusted extension pages when asked.
+import type { OpenCare } from "../../../frontend/src/passwords/core/autofill/flow";
+
 declare global {
   const __APP_BUILD__: boolean;
 }
@@ -18,7 +20,9 @@ if (APP_BUILD && typeof location !== "undefined" && location.protocol === "chrom
 }
 
 /** `menuKinds`: the kind of the form the open menu's box is in, so the menu offers what fits that box and not everything on the page. */
-export type PageReport = { url: string; origin: string; kinds: string[]; menuKinds?: string[]; roles: string[]; fieldCount: number; covered?: boolean; top: boolean };
+/** `best`: the kind of the form a fill would go in. `passwordShown`: asked for a fill and there's no box for it, yet the page shows a password box. */
+/** `analyses`: test builds only, how often this frame has been read. */
+export type PageReport = { analyses?: number; url: string; origin: string; kinds: string[]; best?: string; passwordShown?: boolean; menuKinds?: string[]; roles: string[]; fieldCount: number; covered?: boolean; top: boolean };
 
 /** `other`: a login for another service on the same domain, listed apart (match.ts, Auto). */
 export type Candidate = { id: string; title: string; username: string; hasTotp: boolean; kind: string; downgrade: boolean; reprompt: boolean; other?: boolean };
@@ -62,6 +66,8 @@ export type PageRequest =
   | { t: "check"; password: string }
   | { t: "sync" }
   | { t: "setAccess"; onClickOnly: boolean }
+  /** Fill sign-in pages as they open, and also over plain http on the home network. */
+  | { t: "setFillOnOpen"; on: boolean; home: boolean }
   | { t: "extSettings" }
   | { t: "appDetails"; url: string; itemId?: string | null }
   | { t: "lockChoice" }
@@ -81,6 +87,9 @@ export type PageRequest =
   | { t: "saveAnswerFor"; tabId: number; answer: "save" | "update" | "never" | "dismiss" }
   | { t: "teach"; tabId: number }
   | { t: "reportForm"; tabId: number }
+  /** Boxes learnt from someone signing in on this page's site. */
+  | { t: "learntHere"; tabId: number }
+  | { t: "forgetLearnt"; tabId: number }
   | { t: "connected"; serverUrl: string; token: string; deviceId: string; userId: string }
   | { t: "activity" }
   | { t: "generate"; host?: string | null; mode?: "password" | "passphrase" | "pin" | "username" }
@@ -110,12 +119,16 @@ export type FillOutcome =
   | { ok: false; reason: "confirm-lookalike"; origin: string; lookalike: string; fills?: string[] }
   | { ok: false; reason: "confirm-card"; frames: string[]; fills?: string[] };
 
+/** Selectors for the boxes someone just typed that capture in, on a page we couldn't fill. It's
+ *  compared with what's saved and nothing else: no offer to save comes of it (learn.ts). */
+export type Lesson = { boxes: { username?: string; password?: string }; guess: boolean };
+
 /** What a content script may ask. Never a secret back, only titles for its own tab. */
 export type ContentRequest =
   | { t: "pageReport"; report: PageReport }
   | { t: "hello"; url: string }
-  | { t: "captured"; capture: { kind: string; username?: string; password?: string; newPassword?: string; host: string; url: string; at: number } }
-  | { t: "capturedUser"; username: string }
+  | { t: "captured"; capture: { kind: string; username?: string; password?: string; newPassword?: string; host: string; url: string; at: number }; lesson?: Lesson }
+  | { t: "capturedUser"; username: string; box?: string }
   | { t: "submitFailed" }
   | { t: "teachResult"; rule: { host: string; username?: string; password?: string; submit?: string; otp?: string } }
   /** This frame is too small to show its own menu (a hosted card box): the frame around it
@@ -149,7 +162,12 @@ export type SaveRequest = { token: string } & ({ t: "saveAnswer"; answer: "save"
 /** From the background to a frame's content script. */
 export type ToContent =
   | { t: "report"; fresh?: boolean; details?: boolean }
-  | { t: "doFill"; values: Record<string, string>; origin: string; details?: boolean }
+  /** `unasked`: as the page opens, with nobody asking, and how sure the page has to make us (flow.ts). */
+  | { t: "doFill"; values: Record<string, string>; origin: string; details?: boolean; unasked?: OpenCare }
+  /** Is this page on screen? If not, it reports again once it is. */
+  | { t: "whenSeen" }
+  /** The vault opened, or a learnt rule changed: ask again what's known about this page. */
+  | { t: "again" }
   | { t: "pkOfferResult"; id: number; document: string; origin: string; result: Record<string, unknown> }
   | { t: "menuCheck"; itemId: string; token: string }
   | { t: "menuResize"; h: number; token: string }

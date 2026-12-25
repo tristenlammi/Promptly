@@ -256,3 +256,45 @@ document.getElementById('gk-form').addEventListener('submit',function(){if(!S.us
     { kind: 'otp', wait: '#gk-otp[data-ready="1"]', expected: [0, 1, 2, 3, 4, 5].map((k) => ({ selector: `#otp-${k}`, role: 'otp-digit' })) },
   ],
 });
+
+// ------------------------------------------------------------ pages with no button to go by (D157)
+
+fx({
+  id: 'selfhosted-router-03', category: cat, brand: 'Arcwave', host: '127.0.0.1', theme: 'corp', header: 'none', footer: 'none',
+  description: 'Router admin page: one masked box and a label element with class loginBtn standing in for the button. No form, no button, no heading.',
+  title: 'Arcwave AW-900',
+  bare: true,
+  main: `<div style="max-width:300px;margin:120px auto;text-align:center"><p>Arcwave AW-900</p><div><input id="pcPassword" type="password" maxlength="15" style="width:100%"></div><label id="loginBtn" class="loginBtn" style="display:inline-block;padding:8px 24px;cursor:pointer">Log in</label></div>`,
+  state: { password: '#pcPassword' },
+  steps: [{ kind: 'password-next', expected: [p('#pcPassword')] }],
+});
+
+fx({
+  id: 'selfhosted-router-04', category: cat, brand: 'Funkhaus', host: '127.0.0.1', theme: 'paper', header: 'none', footer: 'none', lang: 'de',
+  description: 'Router admin page in German: the heading says WLAN Router, one box labelled Kennwort, and an Anmelden button.',
+  title: 'WLAN Router',
+  bare: true,
+  main: `<form style="max-width:320px;margin:90px auto" onsubmit="return false"><h1>Funkhaus WLAN Router</h1><label for="uiPass">Kennwort</label><input id="uiPass" name="router_pwd" type="password"><p><button type="submit">Anmelden</button></p></form>`,
+  state: { password: '#uiPass' },
+  steps: [{ kind: 'password-next', expected: [p('#uiPass')] }],
+});
+
+fx({
+  id: 'selfhosted-camera-01', category: cat, brand: 'Watchpost', host: '127.0.0.1', theme: 'night', header: 'none', footer: 'none',
+  description: 'Camera recorder page: two boxes with a plain, undressed link that says Login after them. No form and no button.',
+  title: 'Watchpost NVR',
+  bare: true,
+  main: `<table style="margin:110px auto"><tr><td>User</td><td><div><input id="nvr_u"></div></td></tr><tr><td>Password</td><td><div><input id="nvr_p" type="password"></div></td></tr><tr><td></td><td><a href="#" id="nvr_go">Login</a></td></tr></table>`,
+  state: { username: '#nvr_u', password: '#nvr_p' },
+  steps: [{ kind: 'signin', expected: [u('#nvr_u'), p('#nvr_p')] }],
+});
+
+fx({
+  id: 'selfhosted-enter-01', category: cat, brand: 'Tidepool', host: '127.0.0.1', theme: 'slate', header: 'none', footer: 'none',
+  description: 'Download manager page: a Login heading and one password box, sent with the Enter key. No button of any kind.',
+  title: 'Tidepool',
+  bare: true,
+  main: `<div style="max-width:300px;margin:120px auto"><h2>Login</h2><input id="tp" type="password" placeholder="Password" style="width:100%"></div>`,
+  state: { password: '#tp' },
+  steps: [{ kind: 'password-next', expected: [p('#tp')] }],
+});

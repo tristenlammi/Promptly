@@ -5881,6 +5881,54 @@
     ]
   },
   {
+    "id": "negative-secret-02",
+    "category": "negative",
+    "description": "Settings screen with one masked box and no button (it saves as you go), under a heading that says nothing about signing in.",
+    "path": "/fixtures/negative-secret-02.html",
+    "negative": true,
+    "steps": [
+      {
+        "kind": "none",
+        "expected": [],
+        "honeypots": [
+          "#set-pw"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "negative-secret-03",
+    "category": "negative",
+    "description": "Settings screen for the login itself: a heading that says Login, one masked box for the new password, and an Apply link dressed as a button.",
+    "path": "/fixtures/negative-secret-03.html",
+    "negative": true,
+    "steps": [
+      {
+        "kind": "none",
+        "expected": [],
+        "honeypots": [
+          "#login-pw"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "negative-wifi-04",
+    "category": "negative",
+    "description": "Router page to set the guest Wi-Fi password: one masked box and Apply. The menu beside it has a Log out link.",
+    "path": "/fixtures/negative-wifi-04.html",
+    "negative": true,
+    "steps": [
+      {
+        "kind": "none",
+        "expected": [],
+        "honeypots": [
+          "#share-key"
+        ]
+      }
+    ]
+  },
+  {
     "id": "selfhosted-nas-01",
     "category": "selfhosted",
     "description": "NAS admin page on an IP and port: full-screen wallpaper, a centred panel asking for the account first with a round arrow button, then the password in the same panel with the account name above it, a Back link and Stay signed in. No labels, placeholders only.",
@@ -6288,6 +6336,104 @@
       "username": "username",
       "password": "password",
       "otp": "otp"
+    }
+  },
+  {
+    "id": "selfhosted-router-03",
+    "category": "selfhosted",
+    "description": "Router admin page: one masked box and a label element with class loginBtn standing in for the button. No form, no button, no heading.",
+    "path": "/fixtures/selfhosted-router-03.html",
+    "host": "127.0.0.1",
+    "negative": false,
+    "steps": [
+      {
+        "kind": "password-next",
+        "expected": [
+          {
+            "selector": "#pcPassword",
+            "role": "password",
+            "frame": null
+          }
+        ]
+      }
+    ],
+    "state": {
+      "password": "password"
+    }
+  },
+  {
+    "id": "selfhosted-router-04",
+    "category": "selfhosted",
+    "description": "Router admin page in German: the heading says WLAN Router, one box labelled Kennwort, and an Anmelden button.",
+    "path": "/fixtures/selfhosted-router-04.html",
+    "host": "127.0.0.1",
+    "negative": false,
+    "steps": [
+      {
+        "kind": "password-next",
+        "expected": [
+          {
+            "selector": "#uiPass",
+            "role": "password",
+            "frame": null
+          }
+        ]
+      }
+    ],
+    "state": {
+      "password": "password"
+    }
+  },
+  {
+    "id": "selfhosted-camera-01",
+    "category": "selfhosted",
+    "description": "Camera recorder page: two boxes with a plain, undressed link that says Login after them. No form and no button.",
+    "path": "/fixtures/selfhosted-camera-01.html",
+    "host": "127.0.0.1",
+    "negative": false,
+    "steps": [
+      {
+        "kind": "signin",
+        "expected": [
+          {
+            "selector": "#nvr_u",
+            "role": "username",
+            "frame": null
+          },
+          {
+            "selector": "#nvr_p",
+            "role": "password",
+            "frame": null
+          }
+        ]
+      }
+    ],
+    "state": {
+      "username": "username",
+      "password": "password"
+    }
+  },
+  {
+    "id": "selfhosted-enter-01",
+    "category": "selfhosted",
+    "description": "Download manager page: a Login heading and one password box, sent with the Enter key. No button of any kind.",
+    "path": "/fixtures/selfhosted-enter-01.html",
+    "host": "127.0.0.1",
+    "negative": false,
+    "steps": [
+      {
+        "kind": "password-next",
+        "expected": [
+          {
+            "selector": "#tp",
+            "role": "password",
+            "frame": null
+          }
+        ]
+      }
+    ],
+    "state": {
+      "password": "password"
     }
   }
 ]

@@ -723,9 +723,10 @@ test("on-click mode: after a popup fill the page still gets no menu, and menu me
 
 // ---- 13 and 14. Matching ------------------------------------------------------------------------------
 
-// D91 (was D51): a saved host with no port is offered on any port of that host, picked by hand.
-// It never fills on load there, and Exact host and port keeps it to the default port.
-test("a saved host with no port is offered on another port, but never fills on load there", async () => {
+// D91 and D152: at a home address (localhost is one) a login saved with no port is offered on
+// another port only with Exact host, and picked by hand. It never fills by itself there, whatever
+// the settings (D153), and Exact host and port keeps it to the default port.
+test("a saved host with no port is offered on another port with Exact host only, and never fills by itself there", async () => {
   await addItem(rig, { title: "PortBank", url: "http://portbank.localhost", username: "victim@example.com", password: "PORT-secret-1" });
   const it = await itemNamed("PortBank");
   await patch(it.id, { autofillOnLoad: true });
@@ -733,9 +734,21 @@ test("a saved host with no port is offered on another port, but never fills on l
   await page.waitForTimeout(1500);
   expect((await state(page)).pass).toBe("");
   const pop = await popupFor(rig, page);
-  await expect(pop.getByRole("button", { name: "Fill PortBank" })).toHaveCount(1);
+  await expect(pop.getByText("Nothing saved for this site.")).toBeVisible();
+  await expect(pop.getByRole("button", { name: "Fill PortBank" })).toHaveCount(0);
   await pop.close();
   await page.close();
+
+  await patch(it.id, { match: "host" });
+  await bg(rig, `return chrome.runtime.sendMessage({ t: "setFillOnOpen", on: true, home: true });`);
+  const any = await open(at("portbank.localhost", "login.html"));
+  await any.waitForTimeout(1500);
+  expect((await state(any)).pass).toBe("");
+  const pop1 = await popupFor(rig, any);
+  await expect(pop1.getByRole("button", { name: "Fill PortBank" })).toHaveCount(1);
+  await pop1.close();
+  await any.close();
+  await bg(rig, `return chrome.runtime.sendMessage({ t: "setFillOnOpen", on: false, home: false });`);
 
   await patch(it.id, { match: "port" });
   const strict = await open(at("portbank.localhost", "login.html"));

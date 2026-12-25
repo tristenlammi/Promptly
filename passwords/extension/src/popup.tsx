@@ -299,10 +299,13 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
   const [report, setReport] = useState("");
   const [uri, setUri] = useState<string | null>(null);
   const [replacing, setReplacing] = useState(false);
+  const [learnt, setLearnt] = useState(false);
   if (tab?.id === undefined) return null;
   const tabId = tab.id;
   return (
-    <details className="text-xs">
+    <details className="text-xs" onToggle={(e) => {
+      if (e.currentTarget.open) void call<{ learnt: boolean }>({ t: "learntHere", tabId }).then((r) => setLearnt(r.learnt)).catch(() => undefined);
+    }}>
       <summary className="cursor-pointer">This page</summary>
       <div className="mt-1 flex flex-col gap-1">
         <button className="btn" onClick={async () => {
@@ -339,13 +342,20 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
           await call({ t: "teach", tabId });
           window.close();
         }}>Show me which boxes to fill here</button>
+        {learnt && (
+          <button className="btn" onClick={async () => {
+            await call({ t: "forgetLearnt", tabId });
+            setLearnt(false);
+            setMessage("Forgotten. Signing in by typing teaches it again.");
+          }}>Forget what Promptly learnt about this page</button>
+        )}
         <button className="btn" onClick={async () => {
           const r = await call<string>({ t: "reportForm", tabId });
           setReport(r ?? "");
         }}>Describe this form for a bug report</button>
         {report && (
           <>
-            <p>The form's structure, and what the page itself says in it, like labels and button text. No values or anything you typed. Check it before sending it to anyone.</p>
+            <p>The form's structure, what the page says in it, like labels and button text, and how often filling failed here. No values, nothing you typed. Check it before sending it.</p>
             <textarea className="input" rows={6} readOnly value={report} aria-label="Form description" />
             <button className="btn" onClick={async () => { await navigator.clipboard.writeText(report); setMessage("Copied the form description."); }}>Copy description</button>
           </>

@@ -5,12 +5,12 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { b64u, fromB64u, utf8 } from "../bytes";
 import { signingInput } from "../format";
 import { ed25519Public, ed25519Sign } from "../primitives";
-import { analyzePage, detailForm, tokens } from "./classify";
+import { analyzePage, detailForm, saysSignIn, tokens } from "./classify";
 import { capture, decideOffer, looksFailed, requestVerdict } from "./capture";
 import { fillField, fillFields, fillSplit } from "./fill";
-import { advance, afterFill, codeStep, flowFor, mayFillOnLoad, nextFor } from "./flow";
+import { advance, afterFill, codeStep, flowFor, loginToFillOnOpen, nextFor, type OpenLogin, type OpenRules } from "./flow";
 import { checkAtClick, visibilityV2 } from "./guard";
-import { applyRule, describeForm, openSignedPack, ruleForHost, selectorFor } from "./rules";
+import { applyRule, describeForm, learntFits, openSignedPack, ruleForHost, selectorFor } from "./rules";
 
 const DOM = { noLayout: true };
 const set = (html: string) => {
@@ -297,6 +297,26 @@ describe("rules", () => {
     expect(ruleForHost(rules, "a.tower.example", "32400")).toBeNull();
   });
 
+  it("a learnt rule is for its own port alone, and gives way to a taught one", () => {
+    const learnt = { host: "192.168.1.5:8080", username: "#l", learnt: true };
+    expect(ruleForHost([learnt], "192.168.1.5", "8080")?.username).toBe("#l");
+    expect(ruleForHost([learnt], "192.168.1.5", "8081")).toBeNull();
+    expect(ruleForHost([{ host: "example.com", username: "#l", learnt: true }], "www.login.example.com")).toBeNull();
+    expect(ruleForHost([learnt, { host: "192.168.1.5:8080", username: "#t" }], "192.168.1.5", "8080")?.username).toBe("#t");
+    expect(ruleForHost([learnt, { host: "192.168.1.5", username: "#any" }], "192.168.1.5", "8080")?.username).toBe("#any");
+  });
+
+  it("a learnt rule that finds no password box gives way to a form that has one", () => {
+    set(`<input id="u"><form><h1>Sign in</h1><input name="username"><input id="p" type="password"><button>Sign in</button></form>`);
+    const forms = analyzePage(document, DOM).forms;
+    const rule = { host: "example.com", username: "#u", password: "#gone", learnt: true };
+    const found = applyRule(document, rule)!;
+    expect(learntFits(rule, found, forms)).toBe(false);
+    expect(learntFits({ ...rule, learnt: undefined }, found, forms)).toBe(true);
+    expect(learntFits(rule, found, [])).toBe(true);
+    expect(learntFits(rule, applyRule(document, { ...rule, password: "#p" })!, forms)).toBe(true);
+  });
+
   it("signed packs verify, and anything else is refused", () => {
     const seed = new Uint8Array(32).fill(9);
     const pub = ed25519Public(seed);
@@ -410,42 +430,95 @@ describe("flows across pages", () => {
     expect(codeStep({ ...past, filled: ["password", "otp"] }, true, page(false, false))).toBe("none");
     expect(codeStep(past, false, page(false, false))).toBe("none");
     expect(codeStep(null, true, page(false, false))).toBe("none");
+    // Filled as the page opened, and nobody has signed in with it.
+    expect(codeStep({ ...past, unsent: true }, true, page(false, false))).toBe("none");
   });
 });
 
-describe("fill on load (plan 6.6)", () => {
-  const signin = { url: "https://site.test/login", frameId: 0, kinds: ["signin"] };
-  const ok = { kind: "host", optedIn: true, reprompt: false, downgrade: false };
+describe("filling as a page opens (plan 6.6, D153)", () => {
+  const signin = { url: "https://site.test/login", frameId: 0, kind: "signin" };
+  const ok: OpenLogin = { id: "a", kind: "host", optedIn: true, reprompt: false, downgrade: false, username: "ana" };
+  const plain = { ...ok, optedIn: false };
+  const pick = (page: Partial<typeof signin>, list: OpenLogin[], rules: Partial<OpenRules> = {}) => loginToFillOnOpen({ ...signin, ...page }, list, { everyLogin: false, ...rules })?.id ?? null;
+  const all = { everyLogin: true };
 
-  it("exact host, top frame, https, opted in", () => {
-    expect(mayFillOnLoad(signin, [ok])).toBe(true);
-    expect(mayFillOnLoad(signin, [{ ...ok, kind: "exact" }])).toBe(true);
+  it("one login's own setting: exact host, top frame, https, the only match", () => {
+    expect(pick({}, [ok])).toBe("a");
+    expect(pick({}, [{ ...ok, kind: "exact" }])).toBe("a");
+    expect(pick({}, [plain])).toBeNull();
+    expect(pick({}, [ok, { ...ok, id: "b" }])).toBeNull();
+    expect(pick({}, [ok, { ...plain, id: "b", kind: "base" }])).toBeNull();
+    expect(pick({}, [])).toBeNull();
   });
 
-  it("never for a looser match", () => {
-    for (const kind of ["base", "shared", "regex", "prefix"]) expect(mayFillOnLoad(signin, [{ ...ok, kind }]), kind).toBe(false);
+  it("every login: the same limits, whatever the setting", () => {
+    for (const rules of [{}, all]) {
+      for (const kind of ["base", "shared", "regex", "prefix", "anyport", "sibling"]) expect(pick({}, [{ ...ok, kind }], rules), kind).toBeNull();
+      expect(pick({ frameId: 4 }, [ok], rules)).toBeNull();
+      expect(pick({ url: "http://site.test/login" }, [ok], rules)).toBeNull();
+      expect(pick({ url: "nonsense" }, [ok], rules)).toBeNull();
+      for (const kind of ["signup", "change-password", "otp", "card", "identity", undefined]) expect(pick({ kind: kind as string }, [ok], rules), kind).toBeNull();
+      expect(pick({}, [{ ...ok, reprompt: true }], rules)).toBeNull();
+      expect(pick({}, [{ ...ok, downgrade: true }], rules)).toBeNull();
+    }
+    expect(pick({}, [plain], all)).toBe("a");
   });
 
-  it("never in a frame, over http, without a sign-in form, or for a page that isn't a URL", () => {
-    expect(mayFillOnLoad({ ...signin, frameId: 4 }, [ok])).toBe(false);
-    expect(mayFillOnLoad({ ...signin, url: "http://site.test/login" }, [ok])).toBe(false);
-    expect(mayFillOnLoad({ ...signin, kinds: ["signup"] }, [ok])).toBe(false);
-    expect(mayFillOnLoad({ ...signin, url: "nonsense" }, [ok])).toBe(false);
+  it("several logins: the one last used here, or none", () => {
+    const two = [plain, { ...plain, id: "b", username: "bob" }];
+    expect(pick({}, two, all)).toBeNull();
+    expect(pick({}, [{ ...two[0], usedAt: 5 }, { ...two[1], usedAt: 9 }], all)).toBe("b");
+    expect(pick({}, [two[0], { ...two[1], usedAt: 9 }], all)).toBe("b");
+    // The last used one asks for the master password again: not another one in its place.
+    expect(pick({}, [{ ...two[0], usedAt: 5 }, { ...two[1], usedAt: 9, reprompt: true }], all)).toBeNull();
+    // One that only matches loosely doesn't count, however lately it was used.
+    expect(pick({}, [two[0], { ...two[1], kind: "base", usedAt: 9 }], all)).toBe("a");
   });
 
-  it("only if opted in, with no reprompt, no downgrade, and only one match", () => {
-    expect(mayFillOnLoad(signin, [{ ...ok, optedIn: false }])).toBe(false);
-    expect(mayFillOnLoad(signin, [{ ...ok, reprompt: true }])).toBe(false);
-    expect(mayFillOnLoad(signin, [{ ...ok, downgrade: true }])).toBe(false);
-    expect(mayFillOnLoad(signin, [ok, ok])).toBe(false);
-    expect(mayFillOnLoad(signin, [])).toBe(false);
+  it("the password step carries on with whoever the step before was for", () => {
+    const two = [{ ...plain, usedAt: 9 }, { ...plain, id: "b", username: "Bob" }];
+    const next = { kind: "password-next" };
+    expect(pick(next, two, { ...all, typedUser: "bob" })).toBe("b");
+    expect(pick(next, two, { ...all, typedUser: "carol", flowItem: "a" })).toBeNull();
+    expect(pick(next, two, { ...all, flowItem: "b" })).toBe("b");
+    expect(pick({ kind: "email-first" }, [{ ...plain, username: undefined }], all)).toBeNull();
+    // Nothing known about the step before: the page has to say more for itself.
+    expect(loginToFillOnOpen({ ...signin, ...next }, [plain], all)).toEqual({ id: "a", care: "lone" });
+    expect(loginToFillOnOpen({ ...signin, ...next }, [{ ...plain, username: undefined }], all)?.care).toBe("page");
+    expect(loginToFillOnOpen(signin, [ok], all)?.care).toBe("asked");
+    expect(loginToFillOnOpen(signin, [plain], all)?.care).toBe("page");
   });
 
   it("plain http only where the caller allows, and hostile look-alikes of localhost don't pass", () => {
-    const local = (u: URL) => u.hostname === "localhost" || u.hostname.endsWith(".localhost");
-    expect(mayFillOnLoad({ ...signin, url: "http://localhost:8111/login" }, [ok], local)).toBe(true);
-    expect(mayFillOnLoad({ ...signin, url: "http://localhost.evil.test/login" }, [ok], local)).toBe(false);
-    expect(mayFillOnLoad({ ...signin, url: "http://localhost@evil.test/login" }, [ok], local)).toBe(false);
+    const allowPlainHttp = (u: URL) => u.hostname === "localhost" || u.hostname.endsWith(".localhost");
+    expect(pick({ url: "http://localhost:8111/login" }, [ok], { allowPlainHttp })).toBe("a");
+    expect(pick({ url: "http://localhost.evil.test/login" }, [ok], { allowPlainHttp })).toBeNull();
+    expect(pick({ url: "http://localhost@evil.test/login" }, [ok], { allowPlainHttp })).toBeNull();
+    expect(pick({ url: "ftp://localhost/login" }, [ok], { allowPlainHttp: () => true })).toBeNull();
+  });
+});
+
+describe("a form that says it's a way in", () => {
+  const says = (html: string, button = false) => {
+    set(html);
+    document.title = "";
+    const { best } = analyzePage(document, DOM);
+    return best ? saysSignIn(best, document, button) : null;
+  };
+
+  it("its button, its heading or its autocomplete", () => {
+    expect(says(`<form><input name="user"><input type="password" name="pw"><button>Log in</button></form>`)).toBe(true);
+    expect(says(`<form><input name="user"><input type="password" name="pw"><button>Anmelden</button></form>`)).toBe(true);
+    expect(says(`<form><h2>Sign in</h2><input name="user"><input type="password" name="pw"><button>Go</button></form>`)).toBe(true);
+    expect(says(`<form><input name="user"><input type="password" name="pw" autocomplete="current-password"><button>OK</button></form>`)).toBe(true);
+  });
+
+  it("not a mail server's settings, a new user, or a lone box that only saves", () => {
+    expect(says(`<form><h2>Mail server</h2><input name="user"><input type="password" name="pw"><button>Save</button></form>`)).toBe(false);
+    expect(says(`<form><h2>Users</h2><input name="user"><input type="password" name="pw"><button>Add user</button></form>`)).toBe(false);
+    expect(says(`<form><h2>Sign in</h2><input name="user"><input type="password" name="pw"><button>Save</button></form>`)).toBe(false);
+    expect(says(`<form><h2>Sign in settings</h2><input type="password" name="password"><button>Confirm</button></form>`, true)).toBe(false);
+    expect(says(`<form><input type="password" name="password"><button>Log in</button></form>`, true)).toBe(true);
   });
 });
 

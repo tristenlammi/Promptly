@@ -13,7 +13,10 @@ import { toApp } from "./toapp";
 export type Scope = { offers: string[] | null; saves: string | null; many: boolean; first: boolean };
 
 /** What another copy is given: this device, and the open vault if it's open here. */
-export type Given = Kin & { unlock: string | null; lock: LockChoice; hello: boolean };
+export type Given = Kin & { unlock: string | null; lock: LockChoice; fill: FillChoice; hello: boolean };
+
+/** Filling as a page opens, and at home over plain http too (D153, D154). One choice for the device. */
+export type FillChoice = { on: boolean; home: boolean };
 
 export type News =
   /** Connected, or unlocked, here: come and ask for it. */
@@ -22,7 +25,8 @@ export type News =
   | { what: "locked"; kept: boolean }
   /** In use, so an idle copy's timer waits. */
   | { what: "used" }
-  | { what: "choice"; choice: LockChoice }
+  /** When it locks, or what fills by itself. The app starts the first one for this. */
+  | { what: "choice"; choice?: LockChoice; fill?: FillChoice }
   | { what: "hello"; on: boolean }
   | { what: "forgot" };
 

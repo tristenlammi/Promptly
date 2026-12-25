@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 // Site matching and lookalike checks, including the origin-confusion cases in 13.5.
 import { describe, expect, it } from "vitest";
 
-import { baseDomain, editDistance, hostKey, hostOf, ITEM_MATCHES, lookalikeOf, matchItems, matchUrl, modeOf, pageContext, savedForHttps, sharedWith, siteName, skeleton, URL_MATCHES } from "./match";
+import { baseDomain, editDistance, hostKey, hostOf, isPrivateHost, ITEM_MATCHES, lookalikeOf, matchItems, matchUrl, modeOf, pageContext, savedForHttps, sharedWith, siteKey, siteName, skeleton, URL_MATCHES } from "./match";
 import { type Item, newBody } from "./model";
 
 const login = (id: string, urls: Item["body"]["urls"], extra: Partial<Item["body"]> = {}): Item => ({ id, vaultId: "v", revision: 1, deleted: false, updatedAt: "", body: newBody("login", id, { urls, username: "u", password: "p", ...extra }) });
@@ -98,6 +98,19 @@ describe("matchUrl", () => {
     expect(savedForHttps("https://192.168.1.10")).toBe(true);
     expect(savedForHttps("bank.example")).toBe(true);
     expect(savedForHttps("http://bank.example")).toBe(false);
+  });
+
+  it("only addresses nobody outside can have count as private (D154)", () => {
+    for (const h of ["192.168.1.10", "10.0.0.1", "172.16.0.1", "172.31.255.1", "127.0.0.1", "169.254.7.7", "[::1]", "[fd12:3456::1]", "[fe80::1]", "localhost", "a.localhost"]) expect(isPrivateHost(h), h).toBe(true);
+    for (const h of ["8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "169.253.1.1", "100.64.0.1", "11.0.0.1", "[2001:db8::1]", "[fec0::1]", "example.org", "192.168.1.10.example.org", "local.example.org", "nas", "nas.local", "nas.lan", "nas.home.arpa", "notlocalhost"]) expect(isPrivateHost(h), h).toBe(false);
+  });
+
+  it("the key of a site is its host and port, whatever the scheme", () => {
+    expect(siteKey("https://www.example.org/login")).toBe(siteKey("example.org"));
+    expect(siteKey("http://192.168.1.10:8080/a")).toBe("192.168.1.10:8080");
+    expect(siteKey("http://192.168.1.10:8080")).not.toBe(siteKey("http://192.168.1.10"));
+    expect(siteKey("android://com.example")).toBeNull();
+    expect(siteKey("about:blank")).toBeNull();
   });
 
   it("names on a home network stay apart", () => {

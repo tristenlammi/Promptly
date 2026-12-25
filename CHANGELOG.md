@@ -40,6 +40,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: import a bookmarks file from any browser, and save your own bookmarks to one.
 - Passwords: when a new device can't be added with only your vault password yet, the devices you already use say so and ask you to type it once.
 - Desktop app, Browser: choose what sites may ask for (Settings, Browser): your location, notifications, camera, microphone and more, each "Can ask" or "Never". Location and notifications are on Never to begin with. Sites you said yes or no to are listed there to change or remove, and you can allow a single one, such as a map.
+- Passwords: Promptly can fill sign-in pages as they open, for every login. Off until you turn it on in Settings, on each device. With several logins for a site it uses the one you used there last. It never signs in for you.
+- Passwords: a second setting, also off, does the same on your home network, on pages without https.
+- Passwords: when Promptly can't fill a sign-in page and you sign in there by typing a login you've saved, it remembers which boxes you used and fills them next time. "Forget what Promptly learnt about this page" is in the toolbar panel, under More, This page.
 
 ### Changed
 - Desktop app, Browser: an address on your home network typed without its beginning, like nas:8080 or nas.local, opens with http, which is what such services use.
@@ -47,6 +50,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Passwords: the "Add this device" screen says how to need only your vault password there, and asks for it by itself as soon as that's possible.
 
 ### Fixed
+- Passwords: sign-in pages whose button is a plain link, a label or a picture, or that have no button at all, weren't recognised. The same went for some routers' own sign-in pages.
 - Promptly Passwords fills sign-in pages on plain http again, such as a router or server at home opened by its address. The panel said "No fields to fill on this page", or nothing at all happened.
 - Desktop app, Browser: a bookmarks folder with thousands of pages opens at once. It used to hold the app up for half a second.
 - Desktop app, Passwords: with two tabs on the same address, the panel could ask the hidden one. It said "No fields to fill", filled the hidden tab, or did nothing. It fills the tab in front now.
