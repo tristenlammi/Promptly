@@ -33,6 +33,7 @@ mod hello;
 mod init_script;
 mod lifecycle;
 mod limiter;
+mod links;
 mod logs;
 mod nav;
 mod notify;
@@ -90,6 +91,9 @@ fn main() {
             }
             tracing::info!("a second launch: bringing this window forward");
             window::show_front(app);
+            if let Some(url) = links::asked(&args) {
+                web::open_link(app, url);
+            }
         }));
     }
     let app = builder
@@ -182,6 +186,9 @@ fn main() {
             tray::build(app.handle())?;
             window::open(app.handle(), &url)?;
             tracing::info!("window opened");
+            if let Some(url) = links::asked(&std::env::args().collect::<Vec<_>>()) {
+                web::open_link(app.handle(), url);
+            }
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 promptly::first_start(&handle).await;

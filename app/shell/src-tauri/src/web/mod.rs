@@ -786,6 +786,11 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
                 edit(&mut |b| b.ungroup(g));
             }
         }
+        "group-place" => {
+            if let Some(g) = a.group {
+                edit(&mut |b| b.place_group(g, a.before));
+            }
+        }
         "group-close" => {
             let ids: Vec<u32> = with(app, |i| {
                 let of = |t: &&Tab| a.group.is_some() && t.group == a.group;
@@ -911,6 +916,13 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             return Ok(sites::state(app).await);
         }
         // Where words are looked for, and with `text` somewhere else from now on.
+        // Is it the computer's browser? `on`: opens Windows' settings, where that is chosen.
+        "default" => {
+            if a.on == Some(true) {
+                crate::links::choose()?;
+            }
+            return Ok(json!(crate::links::is_default()));
+        }
         "search" => {
             if let Some(what) = &a.text {
                 search::choose(app, what)?;
@@ -1268,6 +1280,27 @@ pub fn show_tab(app: &AppHandle, id: u32) {
             if let Ok(home) = profiles::of_tab(&app, id).await {
                 let _ = select(&home, id, true).await;
             }
+        }
+    });
+}
+
+/// A link from another program, or the page the app was started with. An empty tab takes it.
+pub fn open_link(app: &AppHandle, url: Url) {
+    let app = front(app);
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = come_forward(&app).await {
+            tracing::warn!("the browser could not come forward for a link: {e}");
+        }
+        let empty = with(&app, |i| {
+            let t = i.book.active.and_then(|a| i.book.get(a));
+            t.filter(|t| t.url.is_empty()).map(|t| t.id)
+        });
+        let done = match empty {
+            Some(id) => load_in(&app, id, url).await,
+            None => open_tab(&app, Some(url), true).await,
+        };
+        if let Err(e) = done {
+            tracing::warn!("a link could not be opened: {e}");
         }
     });
 }

@@ -2,12 +2,11 @@ import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import type { PpWebState } from "@/lib/shell";
 import { useResolvedTheme } from "@/app/ThemeController";
-import { useDrag } from "./drag";
 import { Elsewhere } from "./Elsewhere";
-import { Fav } from "./Fav";
 import { useBrowserKeys } from "./keys";
 import { ChatPanel } from "./chat";
 import { ImportDialog } from "./Import";
+import { InHand } from "./InHand";
 import { LayoutPicker } from "./LayoutPicker";
 import { ClearData } from "./history/ClearData";
 import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
@@ -121,21 +120,5 @@ export function BrowserSide({ state }: { state: PpWebState }) {
       <ImportDialog state={state} />
       <Elsewhere />
     </main>
-  );
-}
-
-/** The tab that is being dragged, under the pointer. */
-function InHand({ state }: { state: PpWebState }) {
-  const { id, whole, x, y, settling } = useDrag();
-  const tab = state.tabs.find((t) => t.id === id);
-  if (!tab || settling) return null;
-  const all = whole ? (state.splits.find((s) => s.tabs.includes(tab.id))?.tabs ?? []).map((t) => state.tabs.find((x) => x.id === t)).filter((t) => t !== undefined) : [tab];
-  return (
-    <div className="hand" aria-hidden style={{ transform: `translate(${x + 10}px, ${y + 8}px)` }}>
-      {all.map((t) => (
-        <Fav key={t.id} url={t.url} app={t.app} />
-      ))}
-      <span className="n">{all.length > 1 ? `${all.length} pages` : tab.title || "New tab"}</span>
-    </div>
   );
 }

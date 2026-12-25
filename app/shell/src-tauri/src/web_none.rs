@@ -51,6 +51,7 @@ pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
 
 pub fn rearrange(_: &AppHandle) {}
 pub fn show_tab(_: &AppHandle, _: u32) {}
+pub fn open_link(_: &AppHandle, _: url::Url) {}
 pub fn hide(_: &AppHandle) {}
 pub fn sweep(_: &AppHandle) {}
 pub fn any_private(_: &AppHandle) -> bool {

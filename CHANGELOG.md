@@ -24,6 +24,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ### Added
 - Desktop app, Browser: Search, in the bar that shows when you select text. It looks up what you selected in a new tab beside the page; with the middle button or Ctrl it waits behind it.
 - Desktop app, Browser: choose your search engine (Settings, Browser): Google, DuckDuckGo, Bing, Brave, Startpage, Ecosia, Kagi, or an address of your own. The address box, the start page and Search all use it.
+- Desktop app: Promptly can be your computer's default browser. Windows lists it under Default apps, and Settings, Browser has a button that goes there. Links from other programs, and web pages saved on your computer, then open in Promptly.
+- Desktop app, Browser: a whole tab group can be dragged by its name.
 - Promptly for Android: a browser of its own, P Browser, with a switch at the top between Promptly, Projects (for people who have it) and Browser. It can be your phone's default browser.
 - Android browser: ads and trackers are blocked by uBlock Origin, which the app fetches from Mozilla's add-on store the first time you open a page. The shield beside the address shows what was blocked and turns it off for one site.
 - Android browser: tabs you can group, pin, search and bring back, private tabs that leave nothing behind, find in page, desktop site, text size, downloads, print and save as PDF, history, and Clear browsing data. The address bar is at the bottom and moves out of the way while you scroll.
@@ -32,9 +34,11 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Promptly for Android: tabs you send from a computer arrive on your phone, you can send one back, and you can see what is open on your other devices.
 
 ### Changed
+- Desktop app, Browser: tabs are dragged the way bookmarks are. The others slide aside to make room, and dropping a tab on another makes a group, which asks for its name. Pinned tabs make room too.
 - Desktop app, Browser: the bar by selected text shows for a single word too.
 
 ### Fixed
+- Desktop app, Browser: the tab you drag shows under the pointer in private windows too.
 - Desktop app, Browser: a link opened with the middle button sometimes came to the front. It always waits behind the page now, in private windows too.
 - Desktop app, Browser: the menu of a bookmark in a folder was hidden behind the folder.
 - Promptly for Android: on your home network each port is a service of its own, as in the other apps since 0.65.0: a login saved for 192.168.1.10 is no longer offered on 192.168.1.10:7878.

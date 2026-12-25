@@ -6,6 +6,59 @@
   !define BEFORE_EXE "promptly-projects.exe"
 !endif
 
+; What Windows' settings show Promptly with among the browsers one can choose from, and what its
+; pages open with. The names are also in src/links.rs. Choosing is only possible there, by hand.
+!ifndef AS_BROWSER
+  !define AS_BROWSER "Promptly"
+  !define AS_PAGES "PromptlyHTML"
+!endif
+
+!macro TELL_WINDOWS_OF_BROWSERS
+  ; SHCNE_ASSOCCHANGED
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
+!macro REGISTER_BROWSER
+  Push $R2
+  Push $R3
+  ; Named here, as this file is read before the name is there.
+  StrCpy $R3 "$INSTDIR\${MAINBINARYNAME}.exe"
+  StrCpy $R2 "Software\Clients\StartMenuInternet\${AS_BROWSER}"
+  WriteRegStr HKCU "$R2" "" "${AS_BROWSER}"
+  WriteRegStr HKCU "$R2\DefaultIcon" "" "$R3,0"
+  WriteRegStr HKCU "$R2\shell\open\command" "" '"$R3"'
+  WriteRegStr HKCU "$R2\Capabilities" "ApplicationName" "${AS_BROWSER}"
+  WriteRegStr HKCU "$R2\Capabilities" "ApplicationIcon" "$R3,0"
+  WriteRegStr HKCU "$R2\Capabilities" "ApplicationDescription" "Your Promptly, and a browser with your passwords built in."
+  WriteRegStr HKCU "$R2\Capabilities\StartMenu" "StartMenuInternet" "${AS_BROWSER}"
+  WriteRegStr HKCU "$R2\Capabilities\URLAssociations" "http" "${AS_PAGES}"
+  WriteRegStr HKCU "$R2\Capabilities\URLAssociations" "https" "${AS_PAGES}"
+  WriteRegStr HKCU "$R2\Capabilities\FileAssociations" ".htm" "${AS_PAGES}"
+  WriteRegStr HKCU "$R2\Capabilities\FileAssociations" ".html" "${AS_PAGES}"
+  WriteRegStr HKCU "Software\RegisteredApplications" "${AS_BROWSER}" "$R2\Capabilities"
+  StrCpy $R2 "Software\Classes\${AS_PAGES}"
+  WriteRegStr HKCU "$R2" "" "${AS_BROWSER} page"
+  WriteRegStr HKCU "$R2" "URL Protocol" ""
+  WriteRegStr HKCU "$R2\DefaultIcon" "" "$R3,0"
+  WriteRegStr HKCU "$R2\Application" "ApplicationName" "${AS_BROWSER}"
+  WriteRegStr HKCU "$R2\Application" "ApplicationIcon" "$R3,0"
+  WriteRegStr HKCU "$R2\shell\open\command" "" '"$R3" "%1"'
+  WriteRegStr HKCU "Software\Classes\.htm\OpenWithProgids" "${AS_PAGES}" ""
+  WriteRegStr HKCU "Software\Classes\.html\OpenWithProgids" "${AS_PAGES}" ""
+  Pop $R3
+  Pop $R2
+  !insertmacro TELL_WINDOWS_OF_BROWSERS
+!macroend
+
+!macro UNREGISTER_BROWSER
+  DeleteRegKey HKCU "Software\Clients\StartMenuInternet\${AS_BROWSER}"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "${AS_BROWSER}"
+  DeleteRegKey HKCU "Software\Classes\${AS_PAGES}"
+  DeleteRegValue HKCU "Software\Classes\.htm\OpenWithProgids" "${AS_PAGES}"
+  DeleteRegValue HKCU "Software\Classes\.html\OpenWithProgids" "${AS_PAGES}"
+  !insertmacro TELL_WINDOWS_OF_BROWSERS
+!macroend
+
 Var WasBefore
 
 !macro NSIS_HOOK_PREINSTALL
@@ -29,6 +82,8 @@ Var WasBefore
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; At an update too: the versions before this one did not say so.
+  !insertmacro REGISTER_BROWSER
   ; The download's name has the address of the person's Promptly in it, as in
   ; "Promptly-Setup (home.example.org).exe". The app reads it once, checks it, and opens that
   ; one without asking (src/promptly/from_setup.rs).
@@ -57,5 +112,6 @@ Var WasBefore
   RMDir "$INSTDIR"
   ${If} $UpdateMode <> 1
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${BUNDLEID}"
+    !insertmacro UNREGISTER_BROWSER
   ${EndIf}
 !macroend

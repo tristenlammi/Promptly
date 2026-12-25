@@ -112,6 +112,11 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
             });
             return false;
         }
+        // A page of this computer is not for a site to open.
+        if to.scheme() == "file" {
+            let from = with(&nav, |i| i.book.get(id).map(|t| t.url.starts_with("file:")));
+            return from == Some(true) && crate::links::is_saved_page(to);
+        }
         may_visit(&nav, to)
     })
     .on_new_window(move |url, features| {

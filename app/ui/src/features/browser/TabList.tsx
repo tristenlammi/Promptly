@@ -8,7 +8,7 @@ import { useProject, useProjects, useThreadSummary } from "@/stores";
 import { useProjectsOn } from "@/features/promptly/store";
 import { tie } from "./chat/chats";
 import { inStepHere, sendEntry, useSync } from "./devices";
-import { grab, useDrag } from "./drag";
+import { grab, grabGroup, lineInHand, useDrag, useNaming } from "./drag";
 import { Fav } from "./Fav";
 import { askAddress } from "./keys";
 import { Shelf } from "./Marks";
@@ -24,67 +24,85 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
   const inStep = useSync((s) => s.now?.tabs) && inStepHere(state);
   const drag = useDrag();
   const list = useRef<HTMLDivElement>(null);
-  useGlide(list, state);
+  const tiles = useRef<HTMLDivElement>(null);
   const pins = state.tabs.filter((t) => t.pinned);
+  const inHand = lineInHand(drag);
+  const held = inHand !== null || drag.id !== null;
+  const target = held ? drag.target : null;
+  // Where the tile that is in hand would lie. Over nothing in particular, where it was.
+  const others = pins.filter((t) => t.id !== drag.id);
+  const before = target?.kind === "pin" ? others.findIndex((t) => t.id === target.before) : -1;
+  const hole = target?.kind === "pin" ? (before < 0 ? others.length : before) : pins.findIndex((t) => t.id === drag.id);
+  const order = state.tabs.map((t) => `${t.id}.${t.group ?? ""}${t.pinned ? "p" : ""}`).join() + state.groups.map((g) => g.open).join();
+  // The gaps have made their way already; only a group folds up to be moved, and opens again.
+  useGlide(list, "[data-line], .new", `${order} ${drag.group}`, held && drag.group === null);
+  useGlide(tiles, ".pin", `${others.map((t) => t.id).join()} ${hole}`, false);
   const rest = state.tabs.filter((t) => !t.pinned);
 
   // A group's tabs lie together; a split's are one line, where its first tab is.
-  const lines: ReactNode[] = [];
+  const lines: Line[] = [];
   const done = new Set<number>();
-  const line = (t: PpWebTab): ReactNode => {
-    if (done.has(t.id)) return null;
+  const line = (t: PpWebTab): Line[] => {
+    if (done.has(t.id)) return [];
     // A pinned page keeps its tile, and stands in the line of its split as well.
     const split = state.splits.find((s) => s.tabs.includes(t.id));
     const cells = split?.tabs.map((id) => state.tabs.find((x) => x.id === id)).filter((x) => x !== undefined) ?? [t];
     cells.forEach((c) => done.add(c.id));
-    if (cells.length < 2) return <Row key={t.id} tab={t} state={state} />;
-    return <SplitRow key={`s${cells.map((c) => c.id).join("-")}`} tabs={cells} state={state} />;
+    if (cells.length < 2) return [{ key: `t${t.id}`, node: <Row tab={t} state={state} /> }];
+    return [{ key: `s${cells[0]!.id}`, node: <SplitRow tabs={cells} state={state} /> }];
   };
   for (const t of rest) {
     if (done.has(t.id)) continue;
     const group = state.groups.find((g) => g.id === t.group);
     if (!group) {
-      lines.push(line(t));
+      lines.push(...line(t));
       continue;
     }
     const own = rest.filter((x) => x.group === group.id);
-    lines.push(
-      <div key={`g${group.id}`} style={{ "--group": `var(--tile-${group.colour})` } as React.CSSProperties}>
-        <GroupHead group={group} tabs={own} />
-        {group.open ? (
-          <div className="in" data-of={group.id}>
-            {own.map(line)}
-          </div>
-        ) : null}
-      </div>,
-    );
+    lines.push({
+      key: `g${group.id}`,
+      node: (
+        <div data-line={`g${group.id}`} data-first={own[0]?.id} style={{ "--group": `var(--tile-${group.colour})` } as React.CSSProperties}>
+          <GroupHead group={group} tabs={own} />
+          {group.open && drag.group !== group.id ? (
+            <div className="in">
+              <Lane of={group.id} lines={own.flatMap(line)} />
+            </div>
+          ) : null}
+        </div>
+      ),
+    });
     own.forEach((x) => done.add(x.id));
   }
 
   // One that is made of pinned tabs only has no line yet.
   for (const s of state.splits) {
     const first = s.tabs.every((id) => !done.has(id)) && pins.find((t) => t.id === s.tabs[0]);
-    if (first) lines.unshift(line(first));
+    if (first) lines.unshift(...line(first));
   }
 
-  const target = drag.id === null ? null : drag.target;
   return (
-    <aside aria-label="Tabs" data-handle {...handle} className={cn("tabs", rail && "rail", drag.id !== null && "dragging")}>
+    <aside aria-label="Tabs" data-handle {...handle} className={cn("tabs", rail && "rail", held && "dragging")}>
       {rail && head ? <Narrow /> : head}
-      {pins.length || target ? (
-        <div className={cn("pins", target?.kind === "pin" && "aim", !pins.length && "empty")} data-pins data-handle>
-          {pins.map((t) => (
+      {pins.length || target?.kind === "pin" ? (
+        <div className={cn("pins", target?.kind === "pin" && "aim", !pins.length && "empty")} ref={tiles} data-pins data-handle>
+          {others.slice(0, hole < 0 ? undefined : hole).map((t) => (
+            <PinTile key={t.id} tab={t} state={state} />
+          ))}
+          {hole >= 0 && pins.length ? <i key="hole" className="hole" aria-hidden /> : null}
+          {(hole < 0 ? [] : others.slice(hole)).map((t) => (
             <PinTile key={t.id} tab={t} state={state} />
           ))}
           {!pins.length && !rail ? <span>Drop here to pin</span> : null}
         </div>
       ) : null}
       <div className="tl" ref={list} data-handle>
-        {lines}
-        <button type="button" className="new" title="New tab (Ctrl+T)" onClick={() => void web("new")}>
-          <Plus className="i" />
-          <span>New tab</span>
-        </button>
+        <Lane lines={lines}>
+          <button type="button" className="new" title="New tab (Ctrl+T)" onClick={() => void web("new")}>
+            <Plus className="i" />
+            <span>New tab</span>
+          </button>
+        </Lane>
       </div>
       <div className="foot" data-handle>
         <ProfileButton state={state} rail={rail} />
@@ -108,10 +126,44 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
           {side === "left" ? <PanelLeft className="i" /> : <PanelRight className="i" />}
         </button>
       </div>
-      {target?.kind === "list" ? <i aria-hidden className={cn("line", target.group !== null && "inner")} style={{ top: target.y }} /> : null}
     </aside>
   );
 }
+
+interface Line {
+  /** As in `tabaim.ts`. */
+  key: string;
+  node: ReactNode;
+}
+
+/** The lines of the list, or of one group, which make room for what is held between them. */
+function Lane({ of = null, lines, children }: { of?: number | null; lines: Line[]; children?: ReactNode }) {
+  const drag = useDrag();
+  const held = lineInHand(drag);
+  const { target } = drag;
+  const gap = target.kind === "list" && target.group === of ? target.at : -1;
+  let at = 0;
+  const room = (yes: boolean) => (yes ? { paddingTop: drag.size } : undefined);
+  return (
+    <div data-lane={of ?? ""}>
+      {lines.map(({ key, node }) => {
+        const gone = key === held;
+        const here = !gone && at++ === gap;
+        return (
+          <div key={key} className={cn("ln", gone && "gone")} style={room(here)}>
+            {node}
+          </div>
+        );
+      })}
+      <div className="ln" style={room(gap >= at)}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Is what is in hand held on top of this line? */
+const useJoin = (line: string) => useDrag((s) => s.target.kind === "list" && s.target.into === line);
 
 /** What can be done with a tab. The same from its line and its tile. */
 function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
@@ -169,7 +221,8 @@ function Narrow() {
 /** Pages side by side are one line of the list. Its handle moves all of them, each name only that page. */
 function SplitRow({ tabs, state }: { tabs: PpWebTab[]; state: PpWebState }) {
   const first = tabs[0]!;
-  const held = useDrag((s) => s.whole && s.id === first.id);
+  const join = useJoin(`s${first.id}`);
+  const free = tabs.find((t) => !t.pinned);
   const sync = useSync((s) => s.now);
   const menu: MenuEntry[] = [
     { label: "Unsplit", icon: <Rows2 />, onSelect: () => void web("unsplit", { id: first.id, on: true }) },
@@ -179,7 +232,7 @@ function SplitRow({ tabs, state }: { tabs: PpWebTab[]; state: PpWebState }) {
     { label: `Close all ${tabs.length}`, icon: <X />, onSelect: () => void tabs.filter((t) => !t.pinned).reduce((p, t) => p.then(() => web("close", { id: t.id })), Promise.resolve<unknown>(null)) },
   ];
   return (
-    <div className={cn("pair", tabs.some((t) => t.id === state.active) && "on", held && "held")} role="group" aria-label={`${tabs.length} pages side by side`}>
+    <div className={cn("pair", tabs.some((t) => t.id === state.active) && "on", join && "join")} data-line={`s${first.id}`} data-first={free?.id} data-joins={tabs.some((t) => t.pinned) ? undefined : ""} role="group" aria-label={`${tabs.length} pages side by side`}>
       <ContextMenu items={menu}>
         <button type="button" className="hold-all" title="Side by side. Drag to move them together, right-click to unsplit" aria-label="Pages side by side" onPointerDown={(e) => grab(e, first.id, true)} onClick={() => void web("select", { id: tabs.find((t) => t.id === state.active)?.id ?? first.id })}>
           {tabs.length > 2 ? <Columns3 className="i" /> : <Columns2 className="i" />}
@@ -196,12 +249,13 @@ function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; c
   const chat = useThreadSummary(tab.place);
   const working = tab.at_work && (chat?.status === "running" || chat?.status === "needs_you");
   const menu = useTabMenu(tab, state);
-  const held = useDrag((s) => s.id === tab.id);
+  const held = useDrag((s) => cell && s.id === tab.id && !s.whole);
+  const join = useJoin(`t${tab.id}`);
   const on = tab.id === state.active;
   const name = tab.title || tab.url || "New tab";
   return (
     <ContextMenu items={menu}>
-      <div data-tab={tab.id} data-in={tab.group ?? undefined} className={cn("t", on && "on", cell && "cell", held && "held", tab.asleep && "asleep")} onAuxClick={(e) => e.button === 1 && void web("close", { id: tab.id })} onPointerDown={(e) => grab(e, tab.id)}>
+      <div data-tab={tab.id} {...(cell ? {} : { "data-line": `t${tab.id}`, "data-first": tab.id, "data-joins": "" })} className={cn("t", on && "on", cell && "cell", held && "held", !cell && join && "join", tab.asleep && "asleep")} onAuxClick={(e) => e.button === 1 && void web("close", { id: tab.id })} onPointerDown={(e) => grab(e, tab.id)}>
         <button type="button" title={tab.asleep ? `${name}\nAsleep, to save memory` : name} aria-current={on ? "page" : undefined} onClick={() => void web("select", { id: tab.id })}>
           {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} app={tab.app} />}
           <span className="n">{name}</span>
@@ -228,14 +282,13 @@ function Sound({ tab }: { tab: PpWebTab }) {
 
 function PinTile({ tab, state }: { tab: PpWebTab; state: PpWebState }) {
   const menu = useTabMenu(tab, state);
-  const held = useDrag((s) => s.id === tab.id);
   const near = shown(state).tabs.some((t) => t.id === tab.id);
   return (
     <ContextMenu items={menu}>
       <button
         type="button"
         data-pin={tab.id}
-        className={cn("pin", tab.id === state.active && "on", near && "near", held && "held")}
+        className={cn("pin", tab.id === state.active && "on", near && "near")}
         title={`${tab.title}\nPinned: stays on this site`}
         aria-label={tab.title}
         aria-current={tab.id === state.active ? "page" : undefined}
@@ -253,6 +306,8 @@ function PinTile({ tab, state }: { tab: PpWebTab; state: PpWebState }) {
 function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   // A new group has no name yet, and asks for one.
   const [naming, setNaming] = useState(group.name === "" && tabs.length === 1 && !group.chat);
+  const asked = useNaming((s) => s.group === group.id);
+  const join = useJoin(`g${group.id}`);
   const project = useProject(group.project);
   const chat = useThreadSummary(group.project ? null : group.chat);
   const { projects } = useProjects();
@@ -261,6 +316,10 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   const set = (args: Parameters<typeof web>[1]) => void web("group-set", { group: group.id, ...args });
   const called = chat && chat.title !== "New thread" ? chat.title : undefined;
   const name = group.name || called || tabs[0]?.title || "Group";
+  const named = () => {
+    setNaming(false);
+    if (asked) useNaming.setState({ group: null });
+  };
   const items: MenuEntry[] = [
     { label: "Rename", onSelect: () => setTimeout(() => setNaming(true), 60) },
     { label: "Colour", items: COLOURS.map((c, i) => ({ label: c, icon: <i className="swatch" style={{ background: `var(--tile-${i + 1})` }} />, onSelect: () => set({ colour: i + 1 }) })) },
@@ -272,7 +331,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
     { label: "Take the group apart", icon: <Ungroup />, onSelect: () => void web("ungroup", { group: group.id }) },
     { label: "Close all its tabs", icon: <X />, onSelect: () => void web("group-close", { group: group.id }) },
   ];
-  if (naming)
+  if (naming || asked)
     return (
       <form
         className="grp"
@@ -290,15 +349,15 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
           defaultValue={group.name}
           onBlur={(e) => {
             set({ text: e.target.value });
-            setNaming(false);
+            named();
           }}
-          onKeyDown={(e) => e.key === "Escape" && setNaming(false)}
+          onKeyDown={(e) => e.key === "Escape" && named()}
         />
       </form>
     );
   return (
     <ContextMenu items={items}>
-      <button type="button" data-group={group.id} className={cn("grp", !group.open && "shut")} title={name} aria-expanded={group.open} onClick={() => set({ on: !group.open })} onDoubleClick={() => setNaming(true)}>
+      <button type="button" data-group={group.id} className={cn("grp", !group.open && "shut", join && "take")} title={name} aria-expanded={group.open} onPointerDown={(e) => grabGroup(e, group.id)} onClick={() => set({ on: !group.open })} onDoubleClick={() => setNaming(true)}>
         {project ? <ProjectTile project={project} size="sm" /> : <i />}
         <span>{name}</span>
         {group.open ? null : <em>{tabs.length}</em>}
@@ -308,20 +367,27 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   );
 }
 
-/** Tabs glide to where they go when the order changes. */
-function useGlide(list: React.RefObject<HTMLElement | null>, state: PpWebState) {
-  const had = useRef(new Map<string, number>());
-  const order = state.tabs.map((t) => `${t.id}.${t.group ?? ""}${t.pinned ? "p" : ""}`).join() + state.groups.map((g) => g.open).join();
+/** What is in `box` glides to where it goes when `order` changes. `quiet`: it is there already. */
+function useGlide(box: React.RefObject<HTMLElement | null>, what: string, order: string, quiet: boolean) {
+  const had = useRef(new Map<string, [number, number]>());
   useLayoutEffect(() => {
-    const now = new Map<string, number>();
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    for (const e of list.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? []) {
-      const id = e.dataset.tab!;
-      const top = e.offsetTop;
-      now.set(id, top);
+    const now = new Map<string, [number, number]>();
+    const by = new Map<string, [number, number]>();
+    const still = quiet || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    for (const e of box.current?.querySelectorAll<HTMLElement>(what) ?? []) {
+      const id = e.dataset.line ?? e.dataset.pin ?? "new";
+      const [x, y] = [e.offsetLeft, e.offsetTop];
+      now.set(id, [x, y]);
       const was = had.current.get(id);
-      if (was !== undefined && was !== top && !still) e.animate?.([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
+      if (!was) continue;
+      // What lies in a group goes along with it already.
+      const [ox, oy] = by.get(e.parentElement?.closest<HTMLElement>("[data-line]")?.dataset.line ?? "") ?? [0, 0];
+      const [dx, dy] = [was[0] - x, was[1] - y];
+      by.set(id, [dx, dy]);
+      if ((dx !== ox || dy !== oy) && !still) e.animate?.([{ transform: `translate(${dx - ox}px, ${dy - oy}px)` }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
     }
     had.current = now;
-  }, [list, order]);
+    // Only a new order counts, not that something was let go.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box, what, order]);
 }

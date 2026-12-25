@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Spinner, Toaster, TooltipProvider } from "@/components/ui";
 import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { cn } from "@/lib/cn";
+import { InHand } from "../InHand";
 import { useBrowserKeys } from "../keys";
 import { Stage } from "../Stage";
 import { useFollowWeb, useWebStore, web } from "../store";
@@ -52,6 +53,7 @@ export function PrivateWindow() {
                   <Stage state={state} round={10} />
                 </div>
               </div>
+              <InHand state={state} />
             </main>
           ) : (
             <div className="grid flex-1 place-items-center bg-canvas">

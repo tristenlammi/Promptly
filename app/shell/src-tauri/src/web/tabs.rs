@@ -397,6 +397,28 @@ impl Book {
         self.tidy_groups();
     }
 
+    /// Moves a whole group in front of a tab (`None`: to the end). Never into another group:
+    /// then it goes before that one.
+    pub fn place_group(&mut self, group: u32, before: Option<u32>) {
+        let own = |t: &Tab| t.group == Some(group);
+        if before.and_then(|b| self.get(b)).is_some_and(own) {
+            return;
+        }
+        let (taken, mut rest): (Vec<Tab>, Vec<Tab>) =
+            std::mem::take(&mut self.tabs).into_iter().partition(own);
+        let to = before
+            .and_then(|b| rest.iter().position(|t| t.id == b))
+            .map(|p| match rest[p].group {
+                None => p,
+                of => rest.iter().position(|t| t.group == of).unwrap_or(p),
+            })
+            .unwrap_or(rest.len())
+            .max(rest.iter().filter(|t| t.pinned).count());
+        rest.splice(to..to, taken);
+        self.tabs = rest;
+        self.tidy_groups();
+    }
+
     /// Puts a tab in a group: a new one when none is named. Says which.
     pub fn group(&mut self, id: u32, group: Option<u32>) -> Option<u32> {
         // A split goes into a group as a whole.
@@ -1180,6 +1202,32 @@ mod tests {
         assert!(b.groups.is_empty());
         let back = b.reopen().unwrap();
         assert_eq!((b.groups.len(), b.get(back).unwrap().group), (1, Some(g)));
+    }
+
+    #[test]
+    fn a_group_moves_as_a_whole() {
+        let mut b = book(6);
+        let ids = |b: &Book| b.tabs.iter().map(|t| t.id).collect::<Vec<_>>();
+        let g = b.group(2, None).unwrap();
+        b.group(3, Some(g));
+        let other = b.group(5, None).unwrap();
+        b.group(6, Some(other));
+        assert_eq!(ids(&b), [1, 2, 3, 4, 5, 6]);
+        b.place_group(g, Some(1));
+        assert_eq!(ids(&b), [2, 3, 1, 4, 5, 6]);
+        b.place_group(g, None);
+        assert_eq!(ids(&b), [1, 4, 5, 6, 2, 3]);
+        // Not into the other group, but before it.
+        b.place_group(g, Some(6));
+        assert_eq!(ids(&b), [1, 4, 2, 3, 5, 6]);
+        // Nor in front of itself, or of what is pinned.
+        b.place_group(g, Some(3));
+        assert_eq!(ids(&b), [1, 4, 2, 3, 5, 6]);
+        b.pin(1, true);
+        b.place_group(g, Some(1));
+        assert_eq!(ids(&b), [1, 2, 3, 4, 5, 6]);
+        assert!(b.tabs[1..3].iter().all(|t| t.group == Some(g)));
+        assert_eq!(b.groups.len(), 2);
     }
 
     #[test]

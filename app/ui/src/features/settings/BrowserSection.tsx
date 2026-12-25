@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useWebStore, web } from "@/features/browser/store";
 import { Button, IconButton, Input, SegmentedControl, Select } from "@/components/ui";
 import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell";
+import { DefaultBrowser } from "./browser/DefaultBrowser";
 import { HistorySettings } from "./browser/History";
 import { ImportRows } from "./browser/ImportRows";
 import { InStep } from "./browser/InStep";
@@ -56,6 +57,7 @@ export function BrowserSection() {
   return (
     <>
       <SectionTitle title="Browser" />
+      <DefaultBrowser />
       <SearchEngine />
       <Profiles />
       {here ? <p className="mt-6 text-sm text-fg-muted">Everything below is for "{here}", the profile you are in.</p> : null}
