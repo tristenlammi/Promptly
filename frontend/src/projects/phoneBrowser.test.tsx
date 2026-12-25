@@ -104,6 +104,17 @@ test("the browser hears which side was showing and where", () => {
   expect(Object.fromEntries(new URLSearchParams(u.slice(u.indexOf("?") + 1, u.indexOf("#"))))).toMatchObject({ side: "promptly", projects: "0" });
 });
 
+test("it proves it is Promptly's own page with the key the app opened it with, or says none", () => {
+  const said = () => new URLSearchParams(handoff.urls.at(-1)?.split(/[?#]/)[1]).get("key");
+  open("/chat");
+  press("Browser");
+  expect(said()).toBeNull();
+  sessionStorage.setItem("promptly.maps.phoneKey", "k".repeat(43));
+  press("Browser");
+  expect(said()).toBe("k".repeat(43));
+  sessionStorage.clear();
+});
+
 test("coming back from the browser goes to the side that was asked for, and leaves nothing in the address", () => {
   computers.list = [{}];
   open("/chat/7?x=1#side=projects");

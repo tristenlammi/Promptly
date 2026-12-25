@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import org.promptly.sync.browser.core.Handed
 
 /** The switch between Promptly, Projects and Browser.
  *
@@ -27,10 +28,16 @@ object Sides {
 
     fun handed(data: Uri?) {
         if (data?.scheme != "promptly" || data.host != "browser") return
-        Browser.settings.projects = data.getQueryParameter("projects") == "1"
-        from = if (data.getQueryParameter("side") == "projects") Side.PROJECTS else Side.PROMPTLY
-        page = data.getQueryParameter("at")?.takeIf { it.startsWith("/") && !it.startsWith("//") && '\\' !in it && it.length < 2000 }
+        val h = Handed.of(key()) { data.getQueryParameter(it) } ?: return
+        Browser.settings.projects = h.projects
+        from = if (h.fromProjects) Side.PROJECTS else Side.PROMPTLY
+        page = h.at
     }
+
+    /** The key this phone's own pages are opened with (SuiteLauncher.pageLocationKey). Made by the
+     *  other process, so the file is looked at again. */
+    @Suppress("DEPRECATION")
+    private fun key(): String? = Browser.app.getSharedPreferences("promptly", Context.MODE_MULTI_PROCESS).getString("page_location_key", null)
 
     /** Back to the page. Without the flash of a new screen: both sides show the same switch, so
      *  what is under it simply changes. */

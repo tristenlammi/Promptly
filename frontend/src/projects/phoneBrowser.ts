@@ -7,6 +7,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { launchedAppKey } from "@/lib/appLaunch";
+import { phoneKey } from "@/maps/phoneLocation";
 import { openHandoff } from "@/rtc/voice/androidApp";
 
 const KEY = "promptly.android.browser";
@@ -84,9 +85,12 @@ export function lastPlace(): string {
   return place;
 }
 
-/** Goes to the browser. It is told which side is showing, and where, so it can come back to either. */
+/** Goes to the browser. It is told which side is showing, and where, so it can come back to either.
+ *  Any site can open this address, so the app only believes it with the key it gave this page. */
 export function openPhoneBrowser(side: "promptly" | "projects", projects: boolean): void {
   const q = new URLSearchParams({ side, projects: projects ? "1" : "0", at: window.location.pathname + window.location.search });
+  const key = phoneKey();
+  if (key) q.set("key", key);
   openHandoff(`intent://browser?${q.toString()}#Intent;scheme=promptly;package=org.promptly.app;end`);
 }
 

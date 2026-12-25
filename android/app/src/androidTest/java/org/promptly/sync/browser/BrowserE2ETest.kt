@@ -131,6 +131,33 @@ class BrowserE2ETest {
         kill()
     }
 
+    /** Any site can open promptly://browser. Only Promptly's own page, by its key, is listened to. */
+    @Test fun anotherSiteCanOnlyBringTheBrowserForward() {
+        val prefs = ctx.getSharedPreferences("promptly", 0)
+        val before = prefs.getString("page_location_key", null)
+        try {
+            open("/", "Tomatoes")
+            // Made after the browser's process read that file, as on a new phone.
+            prefs.edit().putString("page_location_key", "k".repeat(43)).commit()
+            fun link(q: String) {
+                Harness.home()
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("promptly://browser?$q")).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                waitFor(By.textContains("Tomatoes"), 20_000)
+                Thread.sleep(1000)
+            }
+            link("side=projects&projects=1&at=/logout")
+            assertFalse(has(By.text("Projects"), 1000))
+            link("side=projects&projects=1&at=/logout&key=" + "x".repeat(43))
+            assertFalse(has(By.text("Projects"), 1000))
+            link("side=promptly&projects=1&at=/chat/7&key=" + "k".repeat(43))
+            waitFor(By.text("Projects"))
+            link("side=promptly&projects=0&at=/logout")
+            waitFor(By.text("Projects"))
+        } finally {
+            prefs.edit().putString("page_location_key", before).commit()
+        }
+    }
+
     @Test fun aPageOpensAndBackGoesBack() {
         open("/", "Tomatoes")
         choose("Second")
