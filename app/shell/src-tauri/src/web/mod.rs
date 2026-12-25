@@ -21,6 +21,7 @@ mod session;
 mod shield;
 mod sites;
 mod stack;
+mod sync;
 mod tabs;
 mod view;
 
@@ -248,6 +249,7 @@ fn dir(app: &AppHandle) -> PathBuf {
 
 /// Writes the tabs down soon. Pages change their titles many times a second.
 fn save(app: &AppHandle) {
+    sync::touched(app);
     if with(app, |i| std::mem::replace(&mut i.saving, true)) {
         return;
     }
@@ -763,6 +765,7 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
                 select(app, id, true).await?;
             }
         }
+        "sync" => return sync::run(app, &a.call).await,
         // Kept in the person's Promptly, or looked up there.
         "keep" => return keep::run(app, a.id, &a.call).await,
         "import" => return import::run(app, &a.call).await,
@@ -842,11 +845,13 @@ pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
         // Whether sites can ask for something, or what one of them hears.
         "sites-ask" => {
             sites::may_ask(app, a.kind.as_deref().unwrap_or(""), a.on == Some(true))?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
         "sites-answer" => {
             let (site, kind) = (a.text.unwrap_or_default(), a.kind.unwrap_or_default());
             sites::answer(app, &site, &kind, a.on).await?;
+            sync::touched(app);
             return Ok(sites::state(app).await);
         }
         "history" => return history::run(app, &a.call).await,
@@ -880,6 +885,7 @@ async fn come_forward(app: &AppHandle) -> Result<(), String> {
 
 /// Somebody signed out of Promptly: the vault does not stay open for whoever is next.
 pub async fn signed_out(app: &AppHandle) {
+    sync::signed_out(app);
     if with(app, |i| i.extension.is_some()) {
         if let Err(e) = passwords::lock_now(app).await {
             tracing::warn!("the vault could not be locked at sign-out: {e}");
@@ -1010,6 +1016,7 @@ async fn start(app: &AppHandle) -> Result<(), String> {
     tell(app);
     shield::start(app);
     start_bridge(app).await;
+    sync::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for id in pinned {
@@ -1082,6 +1089,16 @@ async fn start_bridge(app: &AppHandle) {
     if let Err(e) = bridge::start(app).await {
         tracing::warn!("the Passwords extension cannot reach the app: {e}");
     }
+}
+
+/// A notification about a tab was clicked.
+pub fn show_tab(app: &AppHandle, id: u32) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if come_forward(&app).await.is_ok() {
+            let _ = select(&app, id, true).await;
+        }
+    });
 }
 
 pub async fn open_tab(app: &AppHandle, url: Option<Url>, front: bool) -> Result<u32, String> {
@@ -1219,11 +1236,16 @@ async fn make_locked(app: &AppHandle, id: u32) -> Result<(), String> {
         let t = i.book.get_mut(id)?;
         // A new tab is drawn by the app's page until it goes somewhere.
         let url = Url::parse(&t.url).ok()?;
-        (t.life == Life::Resting).then_some((url, t.scroll, t.muted))
+        let first = std::mem::take(&mut t.unopened);
+        (t.life == Life::Resting).then_some((url, t.scroll, t.muted, first))
     });
-    let Some((url, scroll, muted)) = what else {
+    let Some((url, scroll, muted, first)) = what else {
         return Ok(());
     };
+    // What another device sent is a visit now, and not when it came.
+    if first {
+        history::meant(app, &url, false);
+    }
     let at = app.clone();
     tauri::async_runtime::spawn_blocking(move || view::add(&at, id, url, scroll))
         .await

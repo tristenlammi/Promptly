@@ -525,6 +525,14 @@ export function NotificationsPanel() {
                 onChange={(v) => toggle("projects", v)}
                 dimmed={!prefs.enabled}
               />
+              <CategoryRow
+                title="Tabs you send to your phone"
+                subtitle="From the browser in Promptly for Windows. It says which device the tab came from, never which page. Comes straight away, even in quiet hours."
+                checked={prefs.sent_tab ?? true}
+                busy={prefsBusy === "sent_tab"}
+                onChange={(v) => toggle("sent_tab", v)}
+                dimmed={!prefs.enabled}
+              />
               {porchOn && (
               <CategoryRow
                 title="Porch"

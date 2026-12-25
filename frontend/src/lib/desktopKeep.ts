@@ -1,7 +1,8 @@
 /**
  * What Promptly for Windows' browser has this page do for it, because this
  * page is signed in and the app is not: keep a recipe, a clip or a PDF, and
- * look up exchange rates or a translation. It also lets the app's own vault in.
+ * look up exchange rates or a translation. It also lets the app's own vault in,
+ * and takes one of the person's devices off their list.
  *
  * The app's shell calls `window.__promptlyDesktopKeep(kind, body)`
  * (`app/shell/src-tauri/src/web/keep.rs`). It is a short, fixed list; what
@@ -41,6 +42,12 @@ const KINDS: Record<string, (body: Body) => Promise<unknown>> = {
   rates: async () => (await apiClient.get("/clips/rates", { timeout: 20_000 })).data,
   translate: async (b) => (await apiClient.post("/clips/translate", b, { timeout: 70_000 })).data,
   "vault-connect": letVaultIn,
+  "device-remove": async (b) => {
+    const id = String(b.id ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("That isn't a device.");
+    await apiClient.delete(`/passwords/devices/${id}`, { timeout: 20_000 });
+    return {};
+  },
   whoami: async () => ({ id: (await apiClient.get<{ id: string }>("/auth/me", { timeout: 5_000 })).data.id }),
   pdf: async (b) => {
     const f = await filesApi.upload("mine", pdfFile(b), null);

@@ -45,6 +45,7 @@ pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
 }
 
 pub fn arrange(_: &AppHandle) {}
+pub fn show_tab(_: &AppHandle, _: u32) {}
 pub fn hide(_: &AppHandle) {}
 pub fn moved(_: &AppHandle) {}
 pub fn resized(_: &AppHandle) {}

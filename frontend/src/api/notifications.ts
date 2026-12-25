@@ -49,6 +49,8 @@ export interface NotificationPreferences {
   maps?: boolean;
   /** Projects on your own computer: an agent needs you, finished, or failed. */
   projects?: boolean;
+  /** A tab you sent to your phone from another device. */
+  sent_tab?: boolean;
   /** Quiet hours, "HH:MM" in your own time zone (one setting for all of Promptly). */
   quiet_enabled: boolean;
   quiet_start: string;
@@ -94,7 +96,9 @@ export type NotificationSwitch =
   // P Maps
   | "maps"
   // Projects on the person's own computer
-  | "projects";
+  | "projects"
+  // Tabs from the person's other devices
+  | "sent_tab";
 
 export interface NotificationRow {
   id: string;

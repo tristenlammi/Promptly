@@ -246,7 +246,7 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall | PpShieldCall | PpHistoryCall | PpImportCall;
+  call?: PpAgentCall | PpKeepCall | PpShieldCall | PpHistoryCall | PpImportCall | PpSyncCall;
 }
 
 /** Ads and trackers on the page in front (`web/shield`). */
@@ -298,6 +298,49 @@ export interface PpShieldSettings {
   /** The lists in use, by the ad blocker's names. */
   lists: string[];
 }
+
+/** One of the person's own devices: a phone with Promptly, or a computer with this app. */
+export interface PpDevice {
+  id: string;
+  name: string;
+  kind: "phone" | "computer" | "browser";
+  /** It can open what is sent to it, also while its vault is locked. */
+  ready: boolean;
+  last_seen_at: string | null;
+  current: boolean;
+}
+
+/** What is kept in step with the other computers (`web/sync`). */
+export interface PpSync {
+  /** The vault has given this computer the key. */
+  ready: boolean;
+  tabs: boolean;
+  settings: boolean;
+  /** `null` until the server was asked. */
+  devices: PpDevice[] | null;
+  problem: string | null;
+  /** Sent, but the server could not be reached yet. */
+  waiting: number;
+}
+
+/** What is open on one of the person's other computers. */
+export interface PpElsewhere {
+  device: string;
+  name: string;
+  at: number;
+  groups: { name: string; colour: string }[];
+  /** `group`: its place in `groups`. */
+  tabs: { url: string; title: string; used?: number; pinned?: boolean; group?: number }[];
+}
+
+export type PpSyncCall =
+  | { do: "state"; fresh?: boolean }
+  | { do: "set"; tabs: boolean; settings: boolean; forget: boolean }
+  | { do: "look"; look: { layout: string; side: string; marks: boolean } }
+  | { do: "send"; target: string; tabs?: number[]; group?: number }
+  | { do: "others" }
+  | { do: "rename"; id: string; name: string }
+  | { do: "remove"; id: string };
 
 /** What sites may ask for (`web/sites.rs`). */
 export interface PpSites {
@@ -444,6 +487,12 @@ declare global {
     "pp-shell:web-key": CustomEvent<string>;
     "pp-shell:web-select": CustomEvent<{ id: number; what: PpSelected | null }>;
     "pp-shell:web-icon": CustomEvent<{ host: string; icon: string }>;
+    "pp-shell:web-sync": CustomEvent<PpSync>;
+    /** Another computer changed how the browser looks. */
+    "pp-shell:web-look": CustomEvent<{ layout?: unknown; side?: unknown; marks?: unknown }>;
+    /** Tabs came from another device. `id`: the first one's. */
+    "pp-shell:web-sent": CustomEvent<{ from: string; tabs: number; id: number }>;
+    "pp-shell:web-unsent": CustomEvent<{ why: string }>;
     "pp-shell:web-import": CustomEvent<PpImportStep>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;
   }
