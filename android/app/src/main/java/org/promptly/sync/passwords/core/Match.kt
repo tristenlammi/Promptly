@@ -119,7 +119,7 @@ object Match {
 
     /** The choices for a whole item, in the order the editor shows them: value, label, hint. */
     val ITEM_MATCHES = listOf(
-        Triple("auto", "Auto", "This host first. Other hosts on the same domain too, unless they have logins of their own."),
+        Triple("auto", "Auto", "This host first. Other hosts on the same domain too, unless they have logins of their own. On your home network, only the same port."),
         Triple("base", "Same domain", "Any host on the same domain, like Bitwarden's default."),
         Triple("host", "Exact host", "Only this host, on any port if the address has none."),
         Triple("port", "Exact host and port", "Only this host, and only on this port."),
@@ -148,6 +148,21 @@ object Match {
         val b = baseDomain(rest)
         return if (b != null && b == baseDomain(host)) rest else host
     }
+
+    private val HOME_NAMES = Regex("\\.(local|lan|home|internal|localdomain|localhost|home\\.arpa)$")
+    private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+
+    /** A machine on a home network, by its address: an IP address, a single name, or a name
+     *  under an ending no public site has. HttpUrl gives an IPv6 address without its brackets. */
+    fun isHomeHost(host: String): Boolean {
+        val h = host.lowercase()
+        return ':' in h || IPV4.matches(h) || '.' !in h || HOME_NAMES.containsMatchIn(h)
+    }
+
+    /** Whether a login was saved for https. An address typed with no scheme counts as https, but
+     *  not a home one: those are mostly plain http, and nobody said otherwise. */
+    fun savedForHttps(url: String): Boolean =
+        url.startsWith("https://") || (!url.contains("://") && !isHomeHost(parseSaved(url)?.host ?: ""))
 
     /** Where a site usually signs everyone in. A login saved there is for the whole domain. */
     private val SIGN_IN = setOf("login", "logon", "signin", "sign-in", "account", "accounts", "auth", "sso", "id", "identity", "idp", "secure", "passport")
@@ -237,6 +252,8 @@ object Match {
             // in Auto it steps aside for a login saved for this very port.
             if (mode == "port") return null
             if (portOf(s) != null && pagePortKnown) return null
+            // On a home network each port is another service (D152).
+            if (auto && pagePortKnown && isHomeHost(pageHost)) return null
             // With the page's port unknown, "a login for this very port" is only a guess, so it
             // doesn't push this one aside.
             return if (auto && ctx.exactHere && pagePortKnown) Kind.SIBLING else Kind.ANYPORT
@@ -274,7 +291,7 @@ object Match {
                 val k = matchUrl(u, pageUrl, item.body.match, ctx, pagePortKnown) ?: continue
                 if (best == null || k.rank < best.rank) {
                     best = k
-                    savedHttps = u.url.startsWith("https://") || !u.url.contains("://")
+                    savedHttps = savedForHttps(u.url)
                 }
             }
             if (best != null) out += Candidate(item, best, page.scheme == "http" && savedHttps)

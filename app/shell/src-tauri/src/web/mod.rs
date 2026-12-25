@@ -116,7 +116,7 @@ struct Inner {
     downloads: Vec<Download>,
     next_download: u32,
     popups: u32,
-    /// Each site's icon, by host.
+    /// Each site's icon, by host, and port when it is not the usual one (`site_of`).
     icons: HashMap<String, String>,
     /// It is written to disk shortly.
     saving: bool,
@@ -265,7 +265,7 @@ pub fn flush(app: &AppHandle) {
     });
     let at = dir(app);
     let _ = std::fs::create_dir_all(&at);
-    for (name, bytes) in [("tabs.json", tabs), ("icons.json", icons)] {
+    for (name, bytes) in [("tabs.json", tabs), ("site-icons.json", icons)] {
         // Whole or not at all: a crash must not cost the person their tabs.
         let part = at.join(format!("{name}.part"));
         if let Some(bytes) = bytes {
@@ -334,11 +334,30 @@ fn change(app: &AppHandle, id: u32, f: impl FnOnce(&mut Tab)) {
     tell(app);
 }
 
+/// What an icon is kept under. On a home server every port is a site of its own.
+fn site_of(url: &Url) -> Option<String> {
+    let host = url.host_str()?;
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    })
+}
+
+/// Icons from when they were kept by host alone. One of a home network's may be of any service on
+/// that machine, so those are left out: they come again when the site is next opened.
+fn old_icons(mut icons: HashMap<String, String>) -> HashMap<String, String> {
+    icons.retain(|host, _| {
+        let ip = host.starts_with('[') || host.parse::<std::net::Ipv4Addr>().is_ok();
+        let home = [".local", ".lan", ".home", ".internal", ".home.arpa"];
+        !ip && host.contains('.') && !home.iter().any(|end| host.ends_with(end))
+    });
+    icons
+}
+
 /// A site's icon came in.
 fn icon(app: &AppHandle, id: u32, icon: String) {
     let host = with(app, |i| {
-        let url = Url::parse(&i.book.get(id)?.url).ok()?;
-        let host = url.host_str()?.to_owned();
+        let host = site_of(&Url::parse(&i.book.get(id)?.url).ok()?)?;
         if i.icons.get(&host) == Some(&icon) || icon.len() > 64 * 1024 {
             return None;
         }
@@ -932,7 +951,8 @@ async fn start(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     // Before anything slow, so that the person sees their tabs at once.
-    let (book, icons) = (load::<Book>(app, "tabs.json"), load(app, "icons.json"));
+    let book = load::<Book>(app, "tabs.json");
+    let icons = load(app, "site-icons.json").or_else(|| load(app, "icons.json").map(old_icons));
     with(app, |i| {
         i.book = book.unwrap_or_default().mend();
         i.icons = icons.unwrap_or_default();
@@ -1277,5 +1297,46 @@ fn memory_used() -> u32 {
     match unsafe { GlobalMemoryStatusEx(&mut m) } {
         Ok(()) => m.dwMemoryLoad,
         Err(_) => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_port_is_a_site_of_its_own() {
+        let of = |u: &str| site_of(&Url::parse(u).unwrap());
+        assert_eq!(
+            of("http://192.168.1.5/Main").as_deref(),
+            Some("192.168.1.5")
+        );
+        assert_eq!(
+            of("http://192.168.1.5:7878/").as_deref(),
+            Some("192.168.1.5:7878")
+        );
+        assert_eq!(
+            of("https://example.org:443/").as_deref(),
+            Some("example.org")
+        );
+        assert_eq!(of("about:blank"), None);
+    }
+
+    #[test]
+    fn old_icons_of_a_home_network_are_left_out() {
+        let had = [
+            "example.org",
+            "192.168.1.5",
+            "nas",
+            "tower.local",
+            "[::1]",
+            "localhost",
+        ];
+        let had = had
+            .map(|h| (h.to_owned(), "x".to_owned()))
+            .into_iter()
+            .collect();
+        let left: Vec<String> = old_icons(had).into_keys().collect();
+        assert_eq!(left, ["example.org"]);
     }
 }

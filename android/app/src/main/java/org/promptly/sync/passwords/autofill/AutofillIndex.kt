@@ -239,7 +239,7 @@ object AutofillIndex {
                         val k = Match.matchUrl(u, target.url, e.match, ctx, target.portKnown) ?: continue
                         if (best == null || k.rank < best.rank) {
                             best = k
-                            savedHttps = u.url.startsWith("https://") || !u.url.contains("://")
+                            savedHttps = Match.savedForHttps(u.url)
                         }
                     }
                     if (best != null) hits += Hit(e, best.rank, !target.schemeKnown || (target.scheme == "http" && savedHttps), best)

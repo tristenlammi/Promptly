@@ -94,6 +94,16 @@ export const hostOf = (url: string | undefined): string => {
   }
 };
 
+/** What a site's icon is kept under (`site_of` in the shell): on a home server every port is a
+ *  site of its own. */
+export const siteOf = (url: string | undefined): string => {
+  try {
+    return url ? new URL(url).host : "";
+  } catch {
+    return "";
+  }
+};
+
 export async function loadMarks() {
   const roots = await web("bookmarks");
   if (Array.isArray(roots)) useWebStore.setState({ marks: roots as PpBookmark[] });

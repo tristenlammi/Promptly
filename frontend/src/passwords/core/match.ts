@@ -9,6 +9,8 @@
 //    login., accounts., auth. and so on) still counts for the whole domain.
 //  - A saved address with no port matches its host on any port. One with a port matches
 //    that port only. Another host only ever matches on the default port, or the saved one.
+//  - Not so on a home network (an IP address, a single name, .local and the like): there
+//    each port is another service, so Auto takes no port to mean the default one (D152).
 //  - An IP address or a single name (http://nas) only ever matches itself.
 //  - A saved https login never fills on http unless someone confirms it.
 // Android's Match.kt is a port of this file; match-vectors.json keeps the two together.
@@ -66,7 +68,7 @@ export type MatchKind = "exact" | "host" | "regex" | "prefix" | "anyport" | "bas
 
 /** The choices for a whole item, in the order the editors show them. */
 export const ITEM_MATCHES: { value: UrlMatch; label: string; hint: string }[] = [
-  { value: "auto", label: "Auto", hint: "This host first. Other hosts on the same domain too, unless they have logins of their own." },
+  { value: "auto", label: "Auto", hint: "This host first. Other hosts on the same domain too, unless they have logins of their own. On your home network, only the same port." },
   { value: "base", label: "Same domain", hint: "Any host on the same domain, like Bitwarden's default." },
   { value: "host", label: "Exact host", hint: "Only this host, on any port if the address has none." },
   { value: "port", label: "Exact host and port", hint: "Only this host, and only on this port." },
@@ -110,6 +112,21 @@ export function hostKey(host: string): string {
   const rest = host.slice(4);
   const b = baseDomain(rest);
   return b !== null && b === baseDomain(host) ? rest : host;
+}
+
+const HOME_NAMES = /\.(local|lan|home|internal|localdomain|localhost|home\.arpa)$/;
+
+/** A machine on a home network, by its address: an IP address, a single name, or a name under
+ *  an ending no public site has. */
+export function isHomeHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return h.startsWith("[") || /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || !h.includes(".") || HOME_NAMES.test(h);
+}
+
+/** Whether a login was saved for https. An address typed with no scheme counts as https, but
+ *  not a home one: those are mostly plain http, and nobody said otherwise. */
+export function savedForHttps(url: string): boolean {
+  return url.startsWith("https://") || (!url.includes("://") && !isHomeHost(hostOf(url) ?? ""));
 }
 
 /** Where a site usually signs everyone in. A login saved there is for the whole domain. */
@@ -233,7 +250,7 @@ export function matchUrl(saved: LoginUrl, pageUrl: string, opts: MatchOptions = 
     if (portOk) return "host";
     // The same machine on a port the address didn't name (D91). Not for "port", and
     // in Auto it steps aside for a login saved for this very port.
-    if (s.port !== "" || mode === "port") return null;
+    if (s.port !== "" || mode === "port" || (auto && isHomeHost(pageHost))) return null;
     return auto && ctx.exactHere ? "sibling" : "anyport";
   }
   if (mode === "host" || mode === "port") return null;
@@ -293,7 +310,7 @@ export function matchItems(items: Item[], pageUrl: string, recent: Record<string
       const k = matchUrl(u, pageUrl, { itemMatch: item.body.match, ctx });
       if (k && (best === null || RANK[k] < RANK[best])) {
         best = k;
-        savedHttps = u.url.startsWith("https://") || !u.url.includes("://");
+        savedHttps = savedForHttps(u.url);
       }
     }
     if (best) out.push({ item, kind: best, downgrade: scheme === "http:" && savedHttps });

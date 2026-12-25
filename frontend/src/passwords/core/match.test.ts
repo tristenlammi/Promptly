@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 // Site matching and lookalike checks, including the origin-confusion cases in 13.5.
 import { describe, expect, it } from "vitest";
 
-import { baseDomain, editDistance, hostKey, hostOf, ITEM_MATCHES, lookalikeOf, matchItems, matchUrl, modeOf, pageContext, sharedWith, siteName, skeleton, URL_MATCHES } from "./match";
+import { baseDomain, editDistance, hostKey, hostOf, ITEM_MATCHES, lookalikeOf, matchItems, matchUrl, modeOf, pageContext, savedForHttps, sharedWith, siteName, skeleton, URL_MATCHES } from "./match";
 import { type Item, newBody } from "./model";
 
 const login = (id: string, urls: Item["body"]["urls"], extra: Partial<Item["body"]> = {}): Item => ({ id, vaultId: "v", revision: 1, deleted: false, updatedAt: "", body: newBody("login", id, { urls, username: "u", password: "p", ...extra }) });
@@ -78,11 +78,29 @@ describe("matchUrl", () => {
     expect(matchUrl({ url: "https://bank.example:8443" }, "https://bank.example/")).toBeNull();
   });
 
-  it("self-hosted addresses work without editing", () => {
-    expect(matchUrl({ url: "nas.home" }, "https://nas.home:5001/")).toBe("anyport");
-    expect(matchUrl({ url: "192.168.1.10" }, "https://192.168.1.10:8443/")).toBe("anyport");
-    expect(matchUrl({ url: "http://nas" }, "http://nas:8080/")).toBe("anyport");
-    expect(matchUrl({ url: "http://[::1]" }, "http://[::1]:8080/")).toBe("anyport");
+  it("on a home network each port is a service of its own (D152)", () => {
+    for (const host of ["192.168.1.10", "nas", "nas.home", "nas.local", "nas.lan", "nas.home.arpa", "[::1]", "localhost"]) {
+      expect(matchUrl({ url: `http://${host}` }, `http://${host}/Main`), host).toBe("host");
+      expect(matchUrl({ url: `http://${host}` }, `http://${host}:7878/`), host).toBeNull();
+      expect(matchUrl({ url: `http://${host}:7878` }, `http://${host}:7878/login`), host).toBe("host");
+      expect(matchUrl({ url: `http://${host}:7878` }, `http://${host}/`), host).toBeNull();
+      expect(matchUrl({ url: `http://${host}:7878` }, `http://${host}:8989/`), host).toBeNull();
+      // Any port is still there for the asking.
+      expect(matchUrl({ url: `http://${host}`, match: "host" }, `http://${host}:7878/`), host).toBe("anyport");
+    }
+    // Not a home network: a public site keeps D91.
+    expect(matchUrl({ url: "https://10.example.com" }, "https://10.example.com:8443/")).toBe("anyport");
+  });
+
+  it("a home address typed with no scheme was never said to be https", () => {
+    expect(savedForHttps("192.168.1.10")).toBe(false);
+    expect(savedForHttps("nas.local:5000")).toBe(false);
+    expect(savedForHttps("https://192.168.1.10")).toBe(true);
+    expect(savedForHttps("bank.example")).toBe(true);
+    expect(savedForHttps("http://bank.example")).toBe(false);
+  });
+
+  it("names on a home network stay apart", () => {
     expect(matchUrl({ url: "http://printer.local" }, "http://scanner.local/")).toBeNull();
     expect(matchUrl({ url: "https://nas.home.arpa" }, "https://router.home.arpa/")).toBeNull();
     expect(matchUrl({ url: "http://nas" }, "http://nas.lan/")).toBeNull();
@@ -176,14 +194,14 @@ describe("Auto, across the vault", () => {
     const dsm = login("dsm", [{ url: "https://nas.home:5001" }]);
     const other = login("other", [{ url: "https://nas.home:8443" }]);
     const router = login("router", [{ url: "https://nas.home" }]);
-    expect(offered([dsm, other, router], "https://nas.home:5001/")).toEqual([["dsm", "host"], ["router", "sibling"]]);
-    expect(offered([dsm, other, router], "https://nas.home:9000/")).toEqual([["router", "anyport"]]);
+    expect(offered([dsm, other, router], "https://nas.home:5001/")).toEqual([["dsm", "host"]]);
+    expect(offered([dsm, other, router], "https://nas.home:9000/")).toEqual([]);
     expect(offered([dsm, other, router], "https://nas.home/")).toEqual([["router", "host"]]);
   });
 
   it("never lets an IP address match another", () => {
     const ip = login("ip", [{ url: "http://192.168.1.10" }]);
-    expect(offered([ip], "http://192.168.1.10:8080/")).toEqual([["ip", "anyport"]]);
+    expect(offered([ip], "http://192.168.1.10:8080/")).toEqual([]);
     expect(offered([ip], "http://192.168.1.11:8080/")).toEqual([]);
     expect(offered([ip], "http://192.168.1.1/")).toEqual([]);
   });

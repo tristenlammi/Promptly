@@ -88,9 +88,9 @@ class MatchAutoTest {
         // webDomain "nas.home", with no port: the port could be any.
         val hits = AutofillIndex.matches(listOf(dsm, router, files).map { entryOf(it) }, FillTarget.Web("nas.home", "https", "com.android.chrome"), emptyMap()) { false }
         assertEquals(listOf("router" to Match.Kind.HOST, "dsm" to Match.Kind.ANYPORT), hits.map { it.entry.itemId to it.kind })
-        // Given the port, only that port's.
+        // Given the port, only that port's: at home each is a service of its own (D152).
         val known = AutofillIndex.matches(listOf(dsm, router, files).map { entryOf(it) }, FillTarget.Web("nas.home:5001", "https", "com.android.chrome"), emptyMap()) { false }
-        assertEquals(listOf("dsm" to Match.Kind.HOST, "files" to Match.Kind.SIBLING, "router" to Match.Kind.SIBLING), known.map { it.entry.itemId to it.kind })
+        assertEquals(listOf("dsm" to Match.Kind.HOST, "files" to Match.Kind.SIBLING), known.map { it.entry.itemId to it.kind })
         assertEquals(listOf("dsm"), AutofillIndex.offered(known).map { it.entry.itemId })
     }
 
@@ -99,7 +99,8 @@ class MatchAutoTest {
         for (domain in listOf("192.168.1.11", "192.168.1.100", "192.168.1.1:8080", "192.168.1.10.evil.test")) {
             assertTrue(domain, AutofillIndex.matches(listOf(entryOf(ip)), FillTarget.Web(domain, "http", "b"), emptyMap()) { false }.isEmpty())
         }
-        assertEquals(Match.Kind.ANYPORT, AutofillIndex.matches(listOf(entryOf(ip)), FillTarget.Web("192.168.1.10:8443", "https", "b"), emptyMap()) { false }.single().kind)
+        assertTrue(AutofillIndex.matches(listOf(entryOf(ip)), FillTarget.Web("192.168.1.10:8443", "https", "b"), emptyMap()) { false }.isEmpty())
+        assertEquals(Match.Kind.HOST, AutofillIndex.matches(listOf(entryOf(ip)), FillTarget.Web("192.168.1.10", "http", "b"), emptyMap()) { false }.single().kind)
     }
 
     @Test fun theItemsSettingIsKeptInTheIndex() {

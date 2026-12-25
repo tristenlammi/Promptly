@@ -109,10 +109,10 @@ describe("finding duplicates", () => {
     expect(sameSite(zyx, wide)).toBe(true);
     // Exact host means just that host.
     expect(sameSite(login("a", "1", "https://www.example.com/", { match: "host" }), login("a", "1", "https://login.example.com/", { match: "host" }))).toBe(false);
-    // Private suffixes and IP addresses are separate sites (D94).
+    // Private suffixes and IP addresses are separate sites (D94), and so is each port at home (D152).
     expect(sameSite(login("a", "1", "https://a.duckdns.org/"), login("a", "1", "https://b.duckdns.org/"))).toBe(false);
     expect(sameSite(login("a", "1", "http://192.168.1.10/"), login("a", "1", "http://192.168.1.11/"))).toBe(false);
-    expect(sameSite(login("a", "1", "http://192.168.1.10:8443/"), login("a", "1", "http://192.168.1.10/"))).toBe(true);
+    expect(sameSite(login("a", "1", "http://192.168.1.10:8443/"), login("a", "1", "http://192.168.1.10/"))).toBe(false);
     // Sites that share sign-ins count as one.
     expect(sameSite(login("a", "1", "https://themeforest.net/"), login("a", "1", "https://envato.com/"))).toBe(true);
     // Never offered on a website is still that website's login.

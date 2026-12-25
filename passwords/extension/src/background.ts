@@ -13,7 +13,7 @@ import { afterFill, codeStep, flowFor, mayFillOnLoad, type TabFlow } from "../..
 import { openSignedPack, ruleForHost } from "../../../frontend/src/passwords/core/autofill/rules";
 import { generateForSite, generatePassphrase, generatePin, generateUsername, plusAddress } from "../../../frontend/src/passwords/core/generator";
 import { aliasApi, aliasWord } from "../../../frontend/src/passwords/core/aliases";
-import { baseDomain, hostOf, isPrimary, lookalikeOf, matchItems, matchUrl, siteName } from "../../../frontend/src/passwords/core/match";
+import { baseDomain, hostOf, isPrimary, lookalikeOf, matchItems, matchUrl, savedForHttps, siteName } from "../../../frontend/src/passwords/core/match";
 import { type Item, type ItemBody, newBody, type SiteRule } from "../../../frontend/src/passwords/core/model";
 import { IdbStore } from "../../../frontend/src/passwords/core/store";
 import { totpCode } from "../../../frontend/src/passwords/core/totp";
@@ -815,7 +815,7 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
     host = hostOf(chosen.url) ?? "";
     // Saved over https, page on http.
     const scheme = originOf(chosen.url).split(":")[0];
-    if (scheme === "http" && urls.some((u) => u.url.startsWith("https://") || !u.url.includes("://")) && !opts.confirmDowngrade) {
+    if (scheme === "http" && urls.some((u) => savedForHttps(u.url)) && !opts.confirmDowngrade) {
       return { ok: false, reason: "confirm-downgrade", origin: originOf(chosen.url), fills: namesOf(values, chosen.report.roles) };
     }
     if (!matching.length && !opts.confirmLookalike) {
