@@ -34,7 +34,7 @@ async (want) => {
     action: { type: "allowAllRequests" },
     condition: {
       resourceTypes: ["main_frame"],
-      regexFilter: "^https?://([0-9.]+|\\[[^/]+\\]|[^/.:]+)(:[0-9]+)?/",
+      regexFilter: `^https?://([0-9.]+|\\[[^/]+\\]|[^/.:]+|[^/:]+\\.(${want.ends.join("|").replaceAll(".", "\\.")}))(:[0-9]+)?/`,
       ...(want.home.length ? { excludedRequestDomains: want.home } : {}),
     },
   };

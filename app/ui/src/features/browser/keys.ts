@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { openClear, toggleHistory } from "./history/open";
 import { setLook, star, useWebStore, web } from "./store";
 
 /** Does what a shortcut of the browser's says. In a page the shell sees it (`web/view.rs`). */
@@ -21,6 +22,8 @@ function act(what: string) {
   else if (what === "previous") step(-1);
   else if (what === "address") askAddress();
   else if (what === "chat") toggleChat();
+  else if (what === "history") toggleHistory();
+  else if (what === "clear-data") openClear();
 }
 
 /** Opens the chat beside the page, ready to type in, or closes it. */
@@ -55,7 +58,7 @@ export function useBrowserKeys() {
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const what =
-        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? { t: "reopen", e: "chat" }[k] : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", r: "reload" }[k];
+        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? { t: "reopen", e: "chat", delete: "clear-data" }[k] : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload" }[k];
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();

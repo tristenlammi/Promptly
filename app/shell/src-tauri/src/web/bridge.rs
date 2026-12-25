@@ -126,6 +126,18 @@ async fn evaluate(v: &tauri::Webview, script: &str) -> Option<Value> {
     r.pointer("/result/value").cloned()
 }
 
+/// Runs a script of the app's own in the page, and waits for what it promises. `None`: there is no
+/// such page, or it went wrong.
+pub async fn run(app: &AppHandle, script: String) -> Option<Value> {
+    let v = app.get_webview(BRIDGE)?;
+    let ask = json!({ "expression": script, "returnByValue": true, "awaitPromise": true });
+    let r = view::cdp_within(&v, "Runtime.evaluate", ask, 60).await?;
+    if r.get("exceptionDetails").is_some() {
+        return None;
+    }
+    r.pointer("/result/value").cloned()
+}
+
 fn post(app: &AppHandle, m: Value) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

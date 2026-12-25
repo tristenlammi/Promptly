@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderOpen, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpCircle, ArrowRight, ArrowUpRight, Download, Ellipsis, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -7,7 +7,10 @@ import { useAsks } from "./chat/asks";
 import { toggleChat } from "./keys";
 import { openAppSettings } from "@/features/promptly/store";
 import { useUpdateStore } from "@/features/updates/store";
+import { Omnibox } from "./history/Omnibox";
+import { toggleHistory } from "./history/open";
 import { savable, savePage } from "./keep";
+import { openImport } from "./importing";
 import { pickedEntries } from "./Picked";
 import { ShieldButton } from "./Shield";
 import { flat, hostOf, star, useWebStore, web } from "./store";
@@ -87,7 +90,7 @@ export function StarButton({ tab, ready }: { tab: PpWebTab | null; ready: boolea
 export function Address({ tab, state, small = false }: { tab: PpWebTab | null; state: PpWebState; small?: boolean }) {
   const asked = useWebStore((s) => s.asked);
   const [typed, setTyped] = useState<string | null>(null);
-  const box = useRef<HTMLInputElement>(null);
+  const whole = useRef<HTMLDivElement>(null);
   const id = tab?.id;
   useEffect(() => setTyped(null), [id]);
   const first = useRef(asked);
@@ -96,7 +99,6 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
     first.current = asked;
     window.focus();
     setTyped((had) => had ?? useWebStore.getState().state?.tabs.find((t) => t.id === id)?.url ?? "");
-    setTimeout(() => box.current?.select());
   }, [asked, id]);
   const vault = state.panel === "vault";
   const url = vault ? "" : (tab?.url ?? "");
@@ -105,7 +107,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
   const safe = url.startsWith("https:");
   const site = state.panel === "site";
   return (
-    <div className={cn("addr", typed !== null && "typing")}>
+    <div ref={whole} className={cn("addr", typed !== null && "typing")}>
       {host && typed === null ? (
         <Popover
           trigger={
@@ -122,7 +124,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
         <span className="site">{vault ? <KeyRound className="i" /> : <Search className="i" />}</span>
       )}
       {typed === null ? (
-        <button type="button" className="u" onFocus={() => undefined} onClick={() => (setTyped(url), setTimeout(() => box.current?.select()))}>
+        <button type="button" className="u" onFocus={() => undefined} onClick={() => setTyped(url)}>
           {vault ? (
             <b>Passwords</b>
           ) : host ? (
@@ -135,31 +137,9 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           )}
         </button>
       ) : (
-        <form
-          className="u"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void web("go", { text: typed });
-            setTyped(null);
-          }}
-        >
-          <input
-            ref={box}
-            autoFocus
-            aria-label="Address or search"
-            placeholder="Search or type an address"
-            spellCheck={false}
-            autoComplete="off"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={() => setTyped(null)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              setTyped(null);
-              void web("focus");
-            }}
-          />
-        </form>
+        <div className="u">
+          <Omnibox tab={id ?? null} start={typed} again={asked} anchor={whole} onLeave={(back) => (setTyped(null), back && void web("focus"))} />
+        </div>
       )}
       {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
       {host ? (
@@ -257,6 +237,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         ...(update ? [{ label: `Update to ${update}`, icon: <ArrowUpCircle />, onSelect: () => openAppSettings("about") }, {}] : []),
         { label: "New tab", icon: <Plus />, chord: "mod+t", onSelect: () => void web("new") },
         { label: "Open the last closed tab", icon: <Undo2 />, chord: "mod+shift+t", disabled: !state.closed, onSelect: () => void web("reopen") },
+        { label: "History", icon: <History />, chord: "mod+h", onSelect: toggleHistory },
         {},
         { label: "Passwords and bookmarks", icon: <KeyRound />, disabled: !state.extension, onSelect: () => void web("panel", { text: "vault" }) },
         { label: "Lock the vault", icon: <Lock />, disabled: !state.extension || !lock, items: state.extension && lock ? lockEntries(lock) : undefined },
@@ -265,6 +246,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },
         { label: "Change layout", icon: <LayoutTemplate />, onSelect: () => useWebStore.setState({ choosing: true }) },
+        { label: "Import from another browser", icon: <FolderInput />, disabled: !state.extension, onSelect: () => setTimeout(openImport, 60) },
         { label: "Settings", icon: <Settings />, onSelect: () => openAppSettings("browser") },
       ]}
     />

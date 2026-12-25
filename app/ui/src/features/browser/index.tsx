@@ -6,7 +6,9 @@ import { useDrag } from "./drag";
 import { Fav } from "./Fav";
 import { useBrowserKeys } from "./keys";
 import { ChatPanel } from "./chat";
+import { ImportDialog } from "./Import";
 import { LayoutPicker } from "./LayoutPicker";
+import { ClearData } from "./history/ClearData";
 import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
 import { Picked } from "./Picked";
 import { Stage } from "./Stage";
@@ -111,6 +113,8 @@ export function BrowserSide({ state }: { state: PpWebState }) {
       <Picked state={state} />
       {choosing ? <LayoutPicker /> : null}
       <AskNever />
+      <ClearData />
+      <ImportDialog state={state} />
     </main>
   );
 }

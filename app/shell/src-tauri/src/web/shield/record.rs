@@ -124,7 +124,8 @@ impl Record {
             let of = self.sites.iter().filter(|(_, l)| **l == level);
             of.map(|(h, _)| h.as_str()).collect()
         };
-        // A name that is off cannot have one under it that is on.
+        // A name that is off cannot have one under it that is on. The others under that one are
+        // left alone by the rule for the home network, which goes by `ends`.
         let ends = HOME_ENDS
             .iter()
             .filter(|e| !self.home.iter().any(|h| above(h).any(|a| a == **e)));
@@ -133,7 +134,7 @@ impl Record {
         none.sort_unstable();
         json!({
             "none": none, "basic": at(LIGHT), "complete": at(STRONG),
-            "home": self.home, "lists": self.lists,
+            "home": self.home, "ends": HOME_ENDS, "lists": self.lists,
         })
     }
 }
@@ -207,6 +208,10 @@ mod tests {
         assert_eq!(r.level("nas.local"), OFF);
         let none = r.want()["none"].to_string();
         assert!(!none.contains("\"local\"") && none.contains("\"lan\""));
+        // The others under `.local` stay off by the rule for the home network.
+        let want = r.want();
+        assert!(want["ends"].to_string().contains("\"local\""));
+        assert_eq!(want["home"], json!(["tower.local"]));
         r.set("tower.local", OFF);
         assert_eq!(r, Record::default());
     }

@@ -95,7 +95,7 @@ export function ShieldSettings() {
   const off = busy || !now.on;
   return (
     <section aria-labelledby="shield-title">
-      <h2 id="shield-title" className="mb-1 mt-4 text-base font-semibold text-fg">
+      <h2 id="shield-title" className="mb-1 mt-8 text-base font-semibold text-fg">
         Ads and trackers
       </h2>
       {error ? (

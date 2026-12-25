@@ -118,6 +118,9 @@ pub fn add(app: &AppHandle, id: u32, url: Url, scroll: f64) -> tauri::Result<()>
     })
     .on_page_load(move |v, p| {
         let started = matches!(p.event(), PageLoadEvent::Started);
+        if started && !own {
+            super::history::there(v.app_handle(), id, p.url());
+        }
         super::select::enter(&v);
         change(v.app_handle(), id, |t| {
             t.loading = started;
@@ -424,6 +427,9 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                 let controller = v.controller();
                 let core = controller.CoreWebView2()?;
                 let mut token = 0i64;
+                if !own {
+                    super::history::follow(&app, &core, id)?;
+                }
                 let at = app.clone();
                 core.add_SourceChanged(
                     &SourceChangedEventHandler::create(Box::new(move |core, _| {
@@ -654,7 +660,7 @@ fn watch(app: &AppHandle, view: &Webview, id: u32, own: bool) {
                         args.VirtualKey(&mut vk)?;
                         if let Some(what) = shortcut(vk) {
                             args.SetHandled(true)?;
-                            if what == "chat" {
+                            if ["chat", "history", "clear-data"].contains(&what.as_str()) {
                                 if let Some(page) = window::page(&at) {
                                     let _ = page.set_focus();
                                 }
@@ -693,6 +699,8 @@ fn shortcut(vk: u32) -> Option<String> {
         (0x4C, false) => "address",
         (0x44, false) => "bookmark",
         (0x4A, false) => "downloads",
+        (0x48, false) => "history",
+        (0x2E, true) => "clear-data",
         (0x45, true) => "chat",
         // The Passwords extension's own, which a web view does not listen for.
         (0x4C, true) => "vault:fill-last",
