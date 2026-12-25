@@ -24,12 +24,16 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ### Added
 - Passwords: when a new device can't be added with only your vault password yet, the devices you already use say so and ask you to type it once.
 - Desktop app, Browser: choose what sites may ask for (Settings, Browser): your location, notifications, camera, microphone and more, each "Can ask" or "Never". Location and notifications are on Never to begin with. Sites you said yes or no to are listed there to change or remove, and you can allow a single one, such as a map.
+- Passwords: Promptly can fill sign-in pages as they open, for every login. Off until you turn it on in Settings, on each device. With several logins for a site it uses the one you used there last. It never signs in for you.
+- Passwords: a second setting, also off, does the same on your home network, on pages without https.
+- Passwords: when Promptly can't fill a sign-in page and you sign in there by typing a login you've saved, it remembers which boxes you used and fills them next time. "Forget what Promptly learnt about this page" is in the toolbar panel, under More, This page.
 
 ### Changed
 - Desktop app: Settings in the browser's menu opens the browser's own settings, by themselves instead of inside Projects. Settings that are only for Projects have their own heading.
 - Passwords: the "Add this device" screen says how to need only your vault password there, and asks for it by itself as soon as that's possible.
 
 ### Fixed
+- Passwords: sign-in pages whose button is a plain link, a label or a picture, or that have no button at all, weren't recognised. The same went for some routers' own sign-in pages.
 - Desktop app, Passwords: with two tabs on the same address, the panel could ask the hidden one. It said "No fields to fill", filled the hidden tab, or did nothing. It fills the tab in front now.
 - Passwords: on your home network each port is a service of its own. A login saved for 192.168.1.10 is no longer offered on 192.168.1.10:7878, and one saved with a port is for that port only. To use one login on every port, set it to "Exact host". (On the Android app from its next version.)
 - Passwords: filling a login saved as a bare home address, like 192.168.1.10, no longer warns that the page isn't https.
