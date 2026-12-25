@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -20,8 +21,6 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -182,11 +181,19 @@ class BrowserActivity : FragmentActivity(), Browser.Screen {
         else -> Browser.settings.look == Settings.Look.DARK
     }
 
+    /**
+     * The clock and the navigation bar lie over the browser, light on dark and dark on light. Not with
+     * enableEdgeToEdge: it puts the look of its first call back each time the phone is turned.
+     */
     private fun bars() {
-        val clear = android.graphics.Color.TRANSPARENT
         val on = dark || Browser.book.tab?.private == true
-        val style = if (on) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
-        enableEdgeToEdge(style, style)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode =
+                if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        window.isStatusBarContrastEnforced = false
         window.isNavigationBarContrastEnforced = false
         // The theme's own light bar, for before the first drawing, stays on otherwise.
         @Suppress("DEPRECATION")

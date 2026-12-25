@@ -46,6 +46,7 @@ class BrowserE2ETest {
             <p id="echo">has nothing</p><script>oninput=()=>{echo.textContent='has '+user.value+' / '+pass.value.length}</script>""",
         "/done" to "<title>Welcome</title><h1>Signed in</h1>",
         "/where" to "<title>Where</title><p id=o>asking</p><script>navigator.geolocation.getCurrentPosition(()=>o.textContent='found',e=>o.textContent='refused '+e.code)</script>",
+        "/zoom" to "<title>Zoom</title><p id=o style='height:60vh'>Small print</p><script>visualViewport.onresize=()=>{if(visualViewport.scale>1.3)fetch('/bigger')}</script>",
         "/passkey" to """<title>Passkey</title><button id="make">Make one</button><button id="use">Use one</button><p id="o">ready</p><script>
             const r=()=>crypto.getRandomValues(new Uint8Array(32));
             make.onclick=async()=>{try{const c=await navigator.credentials.create({publicKey:{rp:{id:'localhost',name:'Garden'},user:{id:r(),name:'ana',displayName:'Ana'},challenge:r(),pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{residentKey:'required',userVerification:'required'}}});const d=JSON.parse(new TextDecoder().decode(c.response.clientDataJSON));o.textContent='made for '+d.origin}catch(e){o.textContent='failed '+e.name}};
@@ -177,6 +178,35 @@ class BrowserE2ETest {
         front()
         waitFor(By.desc("Tabs: 2 open"), 30_000)
         waitFor(By.text("Beans"), 30_000)
+    }
+
+    @Test fun twoFingersMakeAPageBigger() {
+        open("/zoom", "Small print")
+        waitFor(By.res("o")).pinchOpen(0.3f)
+        val end = System.currentTimeMillis() + 10_000
+        while ("/bigger" !in asked && System.currentTimeMillis() < end) Thread.sleep(100)
+        assertTrue("/bigger" in asked)
+    }
+
+    /** The clock over a dark browser stays light, also after the phone was turned. */
+    @Test fun theClockCanBeReadAfterTurning() {
+        fun light() = Harness.shell("dumpsys window windows").substringAfter("BrowserActivity}:").substringBefore("Window #").contains("LIGHT_STATUS_BARS")
+        try {
+            Harness.shell("cmd uimode night no")
+            open("/", "Tomatoes")
+            Thread.sleep(1000)
+            assertTrue(light())
+            Harness.shell("cmd uimode night yes")
+            Thread.sleep(2000)
+            assertFalse(light())
+            device.setOrientationLeft()
+            Thread.sleep(2000)
+            assertFalse(light())
+        } finally {
+            device.setOrientationNatural()
+            device.unfreezeRotation()
+            Harness.shell("cmd uimode night no")
+        }
     }
 
     @Test fun aClosedTabComesBackWithUndo() {
