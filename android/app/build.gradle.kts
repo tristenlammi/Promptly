@@ -21,7 +21,8 @@ android {
         }
     }
     namespace = "org.promptly.sync"
-    compileSdk = 37
+    // GeckoView asks for 37.2 (sdkmanager "platforms;android-37.2").
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         // The one Promptly Android app: the home-screen launchers (:suite) plus
@@ -158,11 +159,6 @@ androidComponents {
         variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(copyPasswordVectors, CopyPasswordAssets::output)
     }
 }
-
-// GeckoView asks to be compiled against Android 37.2. It only needs that for calls it makes
-// behind version checks of its own, and this app is built with 37.0: the check is off.
-// Take this out again once the 37.2 platform is installed.
-tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }.configureEach { enabled = false }
 
 // The instrumented tests drive this app too: `gradlew :app:connectedServerDebugAndroidTest`.
 tasks.matching { it.name == "connectedServerDebugAndroidTest" || it.name == "connectedPlayDebugAndroidTest" }.configureEach {
