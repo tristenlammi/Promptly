@@ -32,6 +32,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Changed
 - PDFs have a new screen: the page in the middle, one slim bar with the tools, and options only for what you picked. Ctrl and the wheel, or two fingers, zoom.
+- Desktop app, Browser: in the Sidebar layout the bookmarks are along the top, under the switch, instead of in the sidebar.
+
+### Fixed
+- Desktop app, Browser: with icons only in the Sidebar layout, the search button was missing and could lie unseen over the top of the page.
 
 ## [0.68.0] - 2026-12-27
 

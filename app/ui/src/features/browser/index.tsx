@@ -10,7 +10,7 @@ import { InHand } from "./InHand";
 import { LayoutPicker } from "./LayoutPicker";
 import { ClearData } from "./history/ClearData";
 import { FindBar } from "./FindBar";
-import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
+import { Folders, MarkInHand, Marks } from "./Marks";
 import { PageMenu } from "./PageMenu";
 import { Picked } from "./Picked";
 import { useProfileChange } from "./Profiles";
@@ -73,7 +73,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
   );
   return (
     <main ref={body} className={cn("br", layout, side, state.maximised && "large")}>
-      {layout === "row" && marks ? <Marks /> : null}
+      {layout !== "rows" && marks ? <Marks /> : null}
       <div className="body">
         <TabList
           state={state}
@@ -87,7 +87,6 @@ export function BrowserSide({ state }: { state: PpWebState }) {
                   {more}
                 </div>
                 <Address tab={tab} state={state} small />
-                {marks ? <Shelf /> : null}
               </>
             ) : undefined
           }

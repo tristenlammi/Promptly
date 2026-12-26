@@ -3488,7 +3488,7 @@ checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
 
 [[package]]
 name = "pp-checkpoints"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "pp-proc",
  "pp-protocol",
@@ -3503,7 +3503,7 @@ dependencies = [
 
 [[package]]
 name = "pp-engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3537,7 +3537,7 @@ dependencies = [
 
 [[package]]
 name = "pp-engine-bin"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "pp-engine",
@@ -3551,7 +3551,7 @@ dependencies = [
 
 [[package]]
 name = "pp-feed"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3575,7 +3575,7 @@ dependencies = [
 
 [[package]]
 name = "pp-files"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.22.1",
  "ignore",
@@ -3593,7 +3593,7 @@ dependencies = [
 
 [[package]]
 name = "pp-git"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "pp-proc",
  "pp-protocol",
@@ -3607,7 +3607,7 @@ dependencies = [
 
 [[package]]
 name = "pp-proc"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "libc",
  "tempfile",
@@ -3618,7 +3618,7 @@ dependencies = [
 
 [[package]]
 name = "pp-protocol"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "pp-provider"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "libc",
@@ -3645,7 +3645,7 @@ dependencies = [
 
 [[package]]
 name = "pp-provider-acp"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3660,7 +3660,7 @@ dependencies = [
 
 [[package]]
 name = "pp-provider-claude"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3676,7 +3676,7 @@ dependencies = [
 
 [[package]]
 name = "pp-provider-codex"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "pp-protocol",
@@ -3690,7 +3690,7 @@ dependencies = [
 
 [[package]]
 name = "pp-provider-fake"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "pp-protocol",
@@ -3704,7 +3704,7 @@ dependencies = [
 
 [[package]]
 name = "pp-providers"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -3724,7 +3724,7 @@ dependencies = [
 
 [[package]]
 name = "pp-rpc"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "pp-protocol",
@@ -3736,7 +3736,7 @@ dependencies = [
 
 [[package]]
 name = "pp-shell"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3778,7 +3778,7 @@ dependencies = [
 
 [[package]]
 name = "pp-store"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "pp-protocol",
  "rusqlite",
@@ -3792,7 +3792,7 @@ dependencies = [
 
 [[package]]
 name = "pp-terminal"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "libc",
  "portable-pty",

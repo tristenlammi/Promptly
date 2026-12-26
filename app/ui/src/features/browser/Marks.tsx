@@ -75,23 +75,6 @@ export function Marks() {
   );
 }
 
-/** The same bookmarks from top to bottom, for the layout that has everything at the side. */
-export function Shelf() {
-  const { bar, others } = useTopMarks();
-  const held = useMarkDrag((s) => s.held);
-  return (
-    <ContextMenu items={spaceMenu(bar?.id)}>
-      <nav className={cn("shelf", sorting(held))} aria-label="Bookmarks" data-marks={bar?.id} data-way="col">
-        <PromptlyFolder tall />
-        {bar ? <Sorted parent={bar.id} list={bar.children ?? []} way="col" /> : null}
-        {others.map((b) => (
-          <Root key={b.id} mark={b} tall />
-        ))}
-      </nav>
-    </ContextMenu>
-  );
-}
-
 const makeFolder = async (parent: string, at?: number) => {
   const id = await edit({ do: "folder", parent, at, title: "New folder" });
   if (id) useFolders.setState({ naming: id });
@@ -198,25 +181,23 @@ function glide(id: string) {
 }
 
 /** A place of the browser's own, such as "Other bookmarks": it opens, but stays where it is. */
-function Root({ mark, tall = false }: { mark: PpBookmark; tall?: boolean }) {
+function Root({ mark }: { mark: PpBookmark }) {
   const open = useFolders((s) => s.open.includes(mark.id));
   const into = useMarkDrag((s) => s.aim?.into === mark.id);
   return (
-    <button type="button" data-root={mark.id} className={cn("mark", tall && "tall", open && "open", into && "take")} aria-expanded={open} onPointerEnter={() => glide(mark.id)} onClick={() => (open ? openFolder(null) : openFolder(mark.id))}>
+    <button type="button" data-root={mark.id} className={cn("mark", open && "open", into && "take")} aria-expanded={open} onPointerEnter={() => glide(mark.id)} onClick={() => (open ? openFolder(null) : openFolder(mark.id))}>
       <Folder className="i" />
       <span className="n">{mark.title}</span>
-      {tall ? <ChevronRight className="i more" /> : null}
     </button>
   );
 }
 
-function PromptlyFolder({ tall = false }: { tall?: boolean }) {
+function PromptlyFolder() {
   const open = useFolders((s) => s.open[0] === PROMPTLY);
   return (
-    <button type="button" data-root={PROMPTLY} className={cn("mark", tall && "tall", open && "open")} title="Your Promptly apps" aria-expanded={open} onPointerEnter={() => glide(PROMPTLY)} onClick={() => openFolder(open ? null : PROMPTLY)}>
+    <button type="button" data-root={PROMPTLY} className={cn("mark", open && "open")} title="Your Promptly apps" aria-expanded={open} onPointerEnter={() => glide(PROMPTLY)} onClick={() => openFolder(open ? null : PROMPTLY)}>
       <PromptlyLogo className="fav-img size-4" />
       <span className="n">Promptly</span>
-      {tall ? <ChevronRight className="i more" /> : null}
     </button>
   );
 }
@@ -313,7 +294,7 @@ function Panel({ id, level, mark }: { id: string; level: number; mark?: PpBookma
     const by = document.querySelector(`[data-mark="${CSS.escape(id)}"], [data-root="${CSS.escape(id)}"]`)?.getBoundingClientRect();
     const own = box.current?.getBoundingClientRect();
     if (!by || !own) return;
-    const beside = level > 0 || !!document.querySelector(`.shelf [data-mark="${CSS.escape(id)}"], .shelf [data-root="${CSS.escape(id)}"]`);
+    const beside = level > 0;
     const [w, h] = [box.current!.offsetWidth, box.current!.offsetHeight];
     const right = by.right + 6 + w <= window.innerWidth;
     const left = beside ? (right ? by.right + 6 : by.left - w - 6) : Math.min(by.left, window.innerWidth - w - 8);
