@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-27
+
 ### Added
 - Desktop app, Browser: a new tab shows your Today from Promptly under the search box, and links on it open in the tab. The button in the corner chooses what a new tab shows: Today or not, and your bookmarks, the sites you use most, or neither.
 - Today can be put in order on the page itself: press Customise, then drag cards where you want them, make one two columns wide, take one off with its minus, or add one back. The same page shows in Promptly and in the desktop app's new tabs.
