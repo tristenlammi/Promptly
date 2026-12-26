@@ -38,6 +38,8 @@ mod lifecycle;
 mod limiter;
 mod links;
 mod logs;
+#[cfg(windows)]
+mod marks;
 mod nav;
 mod notify;
 mod promptly;

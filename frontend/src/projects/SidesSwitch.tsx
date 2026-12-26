@@ -8,7 +8,7 @@ import { useOpenComputers } from "./computers";
 
 type Side = "promptly" | "projects";
 
-/** Promptly's mark, "P", and Projects', a P with ">" cut out of it: the drawings of their icons. */
+/** Promptly's mark, "P", and Projects', a prompt's ">_": the drawings of their icons. */
 function PromptlyMark() {
   return (
     <svg aria-hidden viewBox="0 0 512 512" className="h-3.5 w-3.5 shrink-0">
@@ -23,8 +23,7 @@ export function ProjectsMark({ className = "h-3.5 w-3.5" }: { className?: string
   return (
     <svg aria-hidden viewBox="0 0 512 512" className={cn("shrink-0", className)}>
       <rect width="512" height="512" rx="119" fill="#D97757" />
-      <path d="M164 92h104a122 122 0 0 1 0 244h-32v42a46 46 0 0 1-92 0V112a20 20 0 0 1 20-20z" fill="#fff" />
-      <path d="M236 164l50 50-50 50" fill="none" stroke="#D97757" strokeWidth={46} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M136 152l104 104-104 104M280 368h96" fill="none" stroke="#fff" strokeWidth={48} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

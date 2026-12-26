@@ -51,6 +51,9 @@ const COMMANDS: &[&str] = &[
     "desktop_vault",
 ];
 
+/// The icons of the browser and of Projects, beside the program's own (`src/marks.rs`).
+const MARKS: [(u16, &str); 2] = [(40001, "icons/browser.ico"), (40002, "icons/projects.ico")];
+
 fn main() {
     let ui_dist = Path::new(frontend::UI_DIST);
     let choice = frontend::choose(ui_dist);
@@ -75,7 +78,15 @@ fn main() {
         Err(e) => panic!("{e}"),
     }
 
+    let here = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+    let mut windows = tauri_build::WindowsAttributes::new();
+    for (number, file) in MARKS {
+        println!("cargo:rerun-if-changed={file}");
+        let path = format!("{here}/{file}").replace('\\', "/");
+        windows = windows.append_rc_content(format!("{number} ICON \"{path}\"\n"));
+    }
     let attributes = tauri_build::Attributes::new()
+        .windows_attributes(windows)
         .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));
     if let Err(e) = tauri_build::try_build(attributes) {
         panic!("tauri build step failed: {e:#}");

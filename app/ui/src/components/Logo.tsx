@@ -1,12 +1,11 @@
 import { cn } from "@/lib/cn";
 
-/** Projects' mark, a P with a prompt's ">" cut out of it. */
+/** Projects' mark, a prompt: ">_". Also in `app/shell/projects.svg`. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 512 512" className={cn("size-7 shrink-0", className)}>
       <rect width="512" height="512" rx="119" className="fill-accent" />
-      <path d="M164 92h104a122 122 0 0 1 0 244h-32v42a46 46 0 0 1-92 0V112a20 20 0 0 1 20-20z" className="fill-on-accent" />
-      <path d="M236 164l50 50-50 50" fill="none" strokeWidth={46} strokeLinecap="round" strokeLinejoin="round" className="stroke-accent" />
+      <path d="M136 152l104 104-104 104M280 368h96" fill="none" strokeWidth={48} strokeLinecap="round" strokeLinejoin="round" className="stroke-on-accent" />
     </svg>
   );
 }
@@ -18,6 +17,20 @@ export function PromptlyLogo({ className, style }: { className?: string; style?:
       <rect width="512" height="512" rx="119" className="fill-accent" />
       <rect x="158" y="112" width="64" height="288" rx="20" className="fill-on-accent" />
       <path fillRule="evenodd" d="M222 124h50a90 90 0 0 1 0 180h-50v-36h50a54 54 0 0 0 0-108h-50z" className="fill-on-accent" />
+    </svg>
+  );
+}
+
+/** The browser's mark, a globe. Its lines lie on whole pixels at the switch's size; also in `app/shell/browser.svg`. */
+export function BrowserLogo({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 512 512" className={cn("size-7 shrink-0", className)}>
+      <rect width="512" height="512" rx="119" className="fill-accent" />
+      <g fill="none" strokeWidth={32} className="stroke-on-accent">
+        <circle cx="256" cy="256" r="144" />
+        <ellipse cx="256" cy="256" rx="64" ry="144" />
+        <path d="M120.2 208h271.6M120.2 304h271.6" />
+      </g>
     </svg>
   );
 }

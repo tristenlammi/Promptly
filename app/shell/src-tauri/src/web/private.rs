@@ -216,6 +216,8 @@ fn show(app: &Space, left: bool) -> tauri::Result<()> {
     .build()?;
     // As for the app's own window: the resizing edges of one without a frame.
     let _ = window.set_resizable(true);
+    #[cfg(windows)]
+    crate::marks::wear(&window, crate::apart::Side::Browser);
     // Its tabs are in the same profile, and none of them is there yet.
     if let Some(page) = app.get_webview(&app.window_name()) {
         view::stop_trackers(&page);

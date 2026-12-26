@@ -1,8 +1,8 @@
-import { ArrowLeft, ArrowRight, Download, Ellipsis, Folder, Globe, KeyRound, Lock, Minus, PanelLeft, PanelRight, Plus, RotateCw, Square, Star, Volume2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Download, Ellipsis, Folder, KeyRound, Lock, Minus, PanelLeft, PanelRight, Plus, RotateCw, Square, Star, Volume2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, SegmentedControl } from "@/components/ui";
-import { Logo, PromptlyLogo } from "@/components/Logo";
+import { BrowserLogo, Logo, PromptlyLogo } from "@/components/Logo";
 import { cn } from "@/lib/cn";
 import { setLook, useWebStore, type Layout, type Look } from "./store";
 
@@ -143,7 +143,7 @@ function Preview({ look }: { look: Look }) {
         Projects
       </span>
       <span className="on">
-        <Globe className="i" />
+        <BrowserLogo className="size-4" />
         Browser
       </span>
     </div>

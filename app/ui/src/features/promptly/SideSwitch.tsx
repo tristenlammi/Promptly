@@ -1,10 +1,10 @@
-import { ArrowLeft, Globe, House, RotateCw, Settings } from "lucide-react";
+import { ArrowLeft, House, RotateCw, Settings } from "lucide-react";
 import { useEffect } from "react";
 import { badgeCount } from "@/app/desktop";
 import { BrowserTools } from "@/features/browser";
 import { useWebStore, web } from "@/features/browser/store";
 import { handle, WindowButtons } from "@/features/browser/TopBar";
-import { Logo, PromptlyLogo } from "@/components/Logo";
+import { BrowserLogo, Logo, PromptlyLogo } from "@/components/Logo";
 import { Button } from "@/components/ui";
 import { useRoute } from "@/app/router";
 import { cn } from "@/lib/cn";
@@ -56,7 +56,7 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
     { value: "promptly", label: <Name text="Promptly" count={side === "promptly" ? 0 : state.unread} what="unread" />, icon: <PromptlyLogo className="size-4" /> },
   ];
   if (projects) sides.push({ value: "projects", label: <Name text="Projects" count={side === "projects" ? 0 : waiting} what="waiting for you" />, icon: <Logo className="size-4" /> });
-  if (browser) sides.push({ value: "browser", label: "Browser", icon: <Globe className="i" /> });
+  if (browser) sides.push({ value: "browser", label: "Browser", icon: <BrowserLogo className="size-4" /> });
   const mine = sides.find((s) => s.value === own);
   const pick = own ? (
     side === "settings" ? (

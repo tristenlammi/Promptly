@@ -21,6 +21,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- Projects has a new icon, `>_` on the terracotta tile, so it no longer looks like a second P: in the desktop app, on the web page and for P Projects on the phone (with its next version).
+- Desktop app: the browser has an icon like the others, in the switch at the top and on its own windows. A window with only the browser or only Projects shows that icon in the taskbar, and so does the list you get by right-clicking Promptly there.
+
 ### Fixed
 - Desktop app, Browser: opening bookmarks with the middle mouse button or Ctrl and click keeps their folder open, so you can open several in a row.
 - Desktop app, Browser: a page that opens in the background no longer takes the keyboard away from what you are typing.

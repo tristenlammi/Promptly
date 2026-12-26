@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The browser's mark, as in app/ui/src/components/Logo.tsx, with round corners and a little air. -->
+  <g transform="translate(64 64) scale(1.75)">
+    <rect width="512" height="512" rx="119" fill="#D97757"/>
+    <g fill="none" stroke="#FFFFFF" stroke-width="32">
+      <circle cx="256" cy="256" r="144"/>
+      <ellipse cx="256" cy="256" rx="64" ry="144"/>
+      <path d="M120.2 208h271.6M120.2 304h271.6"/>
+    </g>
+  </g>
+</svg>

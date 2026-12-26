@@ -105,7 +105,12 @@ unsafe fn write(id: &HSTRING, projects: bool) -> windows::core::Result<()> {
         link.SetPath(&exe)?;
         link.SetArguments(&HSTRING::from(argument(what)))?;
         link.SetDescription(&HSTRING::from(about))?;
-        link.SetIconLocation(&exe, 0)?;
+        // By its number in the program: less than nothing means that, and not a place in a row.
+        let side = match what {
+            Asked::Multi => Side::Promptly,
+            Asked::Only(side) => side,
+        };
+        link.SetIconLocation(&exe, -i32::from(crate::marks::number(side)))?;
         let store: IPropertyStore = link.cast()?;
         store.SetValue(&PKEY_Title, &PROPVARIANT::from(name))?;
         store.Commit()?;

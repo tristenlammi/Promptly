@@ -219,7 +219,9 @@ cargo tauri build --config '{"build":{"frontendDist":"../fallback","beforeBuildC
 Icons are generated from [`icon.svg`](icon.svg):
 `cargo tauri icon ../icon.svg` in `src-tauri`, then delete the `android/`, `ios/`, `Square*`,
 `StoreLogo`, `64x64` and `icon.icns` outputs (only the files listed in `tauri.conf.json` are
-used).
+used). The browser's and Projects' own icons, for their windows and the taskbar's list, come from
+[`browser.svg`](browser.svg) and [`projects.svg`](projects.svg) the same way, each into another
+folder (`-o`): only its `icon.ico` is kept, as `icons/browser.ico` and `icons/projects.ico`.
 
 ### Linux build machine
 

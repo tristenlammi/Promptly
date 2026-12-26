@@ -47,9 +47,9 @@ const KINDS = [
   ["item", "LayoutGrid", TERRACOTTA], // fallback for a kind without its own
 ];
 
-// Projects' own mark, a P with ">" cut out of it (src/projects/SidesSwitch.tsx).
+// Projects' own mark, a prompt's ">_" (src/projects/SidesSwitch.tsx).
 const PROJECTS = (px) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="67 58 400 400"><mask id="m"><rect width="512" height="512" fill="#fff"/><path d="M236 164l50 50-50 50" fill="none" stroke="#000" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/></mask><path mask="url(#m)" fill="#fff" d="M164 92h104a122 122 0 0 1 0 244h-32v42a46 46 0 0 1-92 0V112a20 20 0 0 1 20-20z"/></svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="100 104 312 312"><path d="M136 152l104 104-104 104M280 368h96" fill="none" stroke="#fff" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function glyph(name, px) {
   if (name === "Projects") return PROJECTS(px);

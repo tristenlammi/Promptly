@@ -452,6 +452,8 @@ fn build(app: &AppHandle, side: Side) -> tauri::Result<Window> {
     // As for the app's first window: the resizing edges of one without a frame.
     #[cfg(windows)]
     let _ = window.set_resizable(true);
+    #[cfg(windows)]
+    crate::marks::wear(&window, side);
     let had = window_state::load(&file(app, side));
     window::restore(&window, had);
     if let Some(had) = had {

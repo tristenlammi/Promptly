@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Projects' mark, as in app/ui/src/components/Logo.tsx, with round corners and a little air. -->
+  <g transform="translate(64 64) scale(1.75)">
+    <rect width="512" height="512" rx="119" fill="#D97757"/>
+    <path d="M136 152l104 104-104 104M280 368h96" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
