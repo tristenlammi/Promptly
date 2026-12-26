@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-26
+
 ### Added
 - Desktop app, Browser: the chat beside the page can use your Promptly apps. "Add this to my macros", "put that in my calendar" or "remind me to order more" goes where it belongs. You see what will be saved first, and one button saves it. It can also look things up in your apps, calendar and notes. Mail, Rooms, passwords, health documents, contacts and your journal stay out of it. Needs the server and the Windows app from this version.
 
