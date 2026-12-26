@@ -233,6 +233,7 @@ def clean_document(writer: Any, words: set[str], fields: set[int]) -> None:
     for k in ("/StructTreeRoot", "/MarkInfo", "/Metadata", "/PieceInfo"):
         if k in root:
             del root[NameObject(k)]
+    _unlist(writer)
     for p in writer.pages:
         for k in ("/Thumb", "/PieceInfo", "/Metadata", "/StructParents"):
             if k in p:
@@ -256,6 +257,35 @@ def clean_document(writer: Any, words: set[str], fields: set[int]) -> None:
     titles(_obj((_obj(root.get("/Outlines")) or DictionaryObject()).get("/First")))
     if fields:
         drop_fields(writer, fields)
+
+
+def _unlist(writer: Any) -> None:
+    """Pages often share one list of pictures, also of those they don't draw. A page that lists
+    what another had blacked out would keep it in the file."""
+    from pypdf.generic import StreamObject
+
+    from .content import _DRAWS
+
+    def names(res: Any, depth: int = 0) -> set[str]:
+        out: set[str] = set()
+        for x in (_obj(res.get("/XObject")) or {}).values():
+            x = _obj(x)
+            if isinstance(x, StreamObject) and x.get("/Subtype") == "/Form" and "/Resources" not in x and depth < 4:
+                out |= {"/" + n.decode("latin-1") for n in _DRAWS.findall(x.get_data())}
+        return out
+
+    for p in writer.pages:
+        res = _obj(p.get("/Resources"))
+        had = _obj(res.get("/XObject")) if isinstance(res, DictionaryObject) else None
+        if not had:
+            continue
+        c = p.get_contents()
+        used = names(res) | ({"/" + n.decode("latin-1") for n in _DRAWS.findall(c.get_data())} if c is not None else set())
+        if all(k in used for k in had):
+            continue
+        res = DictionaryObject(res)
+        res[NameObject("/XObject")] = DictionaryObject({NameObject(k): dict.__getitem__(had, k) for k in had if k in used})
+        p[NameObject("/Resources")] = res
 
 
 def drop_fields(writer: Any, widgets: set[int]) -> None:

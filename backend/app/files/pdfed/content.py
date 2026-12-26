@@ -9,6 +9,7 @@ it was, because the room of a letter that goes is kept.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,6 +31,7 @@ MAX_DEPTH = 6
 
 _FILL = {b"g", b"rg", b"k", b"cs", b"sc", b"scn"}
 _PAINT = {b"f", b"F", b"f*", b"S", b"s", b"B", b"B*", b"b", b"b*", b"n", b"sh"}
+_DRAWS = re.compile(rb"/([^\s/<>\[\]()]+)\s+Do\b")
 _SHOW = {b"Tj", b"TJ", b"'", b'"'}
 
 _ONE = {"/DeviceGray", "/CalGray", "/G"}
@@ -298,12 +300,13 @@ class Page:
         """The page, without what was dropped, and with ``after`` drawn on top."""
         # From the innermost form outwards, so each finds its new children.
         for at in range(len(self.streams) - 1, 0, -1):
-            s = self.streams[at]
-            if s.touched:
+            if self.streams[at].touched:
                 self._write_form(at)
         top = self.streams[0]
         if not top.touched and not after:
             return
+        if top.touched:
+            self._prune(0, after)
         body = _data(self._ops(top), self.pdf) if top.touched else _data(top.ops, self.pdf)
         depth = low = 0
         for _, op in top.ops:
@@ -319,6 +322,7 @@ class Page:
         """Forms may be shared by many pages, so this page gets its own copy."""
         s = self.streams[at]
         old = s.obj
+        self._prune(at)
         new = StreamObject()
         for k, v in old.items():
             if k not in ("/Length", "/Filter", "/DecodeParms"):
@@ -332,14 +336,36 @@ class Page:
         name = self.own_name(s.parent, "/XObject", "PfX", ref)  # type: ignore[arg-type]
         parent.swap[s.via] = [([NameObject(name)], b"Do")]
 
-    def own_name(self, at: int, kind: str, stem: str, ref: Any) -> str:
-        """Gives a stream something under a new name, without changing what others share."""
+    def _prune(self, at: int, after: bytes = b"") -> None:
+        """Forgets pictures and forms a stream no longer draws: while they are listed, they
+        stay in the file."""
         s = self.streams[at]
-        if not getattr(s, "resources", None) or "/_own" not in s.fonts:
+        had = _obj(s.resources.get("/XObject"))
+        if not had:
+            return
+        used = {str(a[0]) for a, op in self._ops(s) if op == b"Do" and a}
+        used |= {"/" + n.decode("latin-1") for n in _DRAWS.findall(after)}
+        for child in self.streams:
+            # A form without resources of its own takes them from who draws it.
+            if child is not s and child.obj is not None and "/Resources" not in child.obj:
+                used |= {str(a[0]) for a, op in self._ops(child) if op == b"Do" and a}
+        if all(k in used for k in had):
+            return
+        self._own(at)
+        s.resources[NameObject("/XObject")] = DictionaryObject({NameObject(k): dict.__getitem__(had, k) for k in had if k in used})
+
+    def _own(self, at: int) -> None:
+        s = self.streams[at]
+        if "/_own" not in s.fonts:
             s.resources = DictionaryObject(s.resources)
             s.fonts["/_own"] = None  # type: ignore[assignment]
             if at == 0:
                 self.page[NameObject("/Resources")] = s.resources
+
+    def own_name(self, at: int, kind: str, stem: str, ref: Any) -> str:
+        """Gives a stream something under a new name, without changing what others share."""
+        s = self.streams[at]
+        self._own(at)
         had = DictionaryObject(_obj(s.resources.get(kind)) or {})
         n = 1
         while f"/{stem}{n}" in had:

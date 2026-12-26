@@ -464,6 +464,7 @@ from app.files.documents_router import internal_router as documents_internal_rou
 from app.files.office_router import router as office_router  # noqa: E402
 from app.files.editor_ai import router as editor_ai_router  # noqa: E402
 from app.files.versions_router import router as versions_router  # noqa: E402
+from app.files.pdf_editor_router import router as pdf_editor_router  # noqa: E402
 from app.files.pdf_router import router as pdf_router  # noqa: E402
 from app.files.shell_router import router as files_shell_router  # noqa: E402
 from app.files.links_router import router as links_router  # noqa: E402
@@ -659,6 +660,7 @@ app.include_router(documents_internal_router, prefix="/api/internal/documents", 
 app.include_router(editor_ai_router, prefix="/api/files", tags=["files"])
 app.include_router(versions_router, prefix="/api/files", tags=["files"])
 app.include_router(pdf_router, prefix="/api/files", tags=["files"])
+app.include_router(pdf_editor_router, prefix="/api/files", tags=["files"])
 from app.files.media_router import router as media_router  # noqa: E402
 from app.files.media_serve_router import router as media_serve_router  # noqa: E402
 from app.files.media_serve_router import urls_router as media_urls_router  # noqa: E402

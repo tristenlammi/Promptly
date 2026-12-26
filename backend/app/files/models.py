@@ -566,6 +566,16 @@ class FileVersion(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
 
+class PdfSignature(UUIDPKMixin, CreatedAtMixin, Base):
+    """A signature someone keeps for the PDF editor (0509): a small picture
+    with a see-through ground. Only its owner ever gets it."""
+
+    __tablename__ = "pdf_signatures"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    picture: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
 class FileMedia(Base):
     """A photo's or video's metadata (0201, WP-7.3) — see the migration."""
 

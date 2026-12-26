@@ -19,7 +19,7 @@ from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObjec
 from .blocks import Block, read_blocks, size_of
 from .content import Glyph, Page
 from .fonts import Embedder, face_for, nearest
-from .geometry import Matrix, inverse, mul, num, nums
+from .geometry import Matrix, apply, box, inverse, mul, num, nums
 
 
 @dataclass
@@ -354,8 +354,8 @@ def _wrap(b: Block, letters: list[tuple[str, Look]], pen: _Pen, width: float | N
     return rows
 
 
-def change_words(page: Page, blocks: list[Block], changes: list[dict], fonts: Embedder) -> bytes:
-    """Does the changes; answers what is to be drawn on top."""
+def change_words(page: Page, blocks: list[Block], changes: list[dict], fonts: Embedder, boxes: dict[int, list[float]] | None = None) -> bytes:
+    """Does the changes; answers what is to be drawn on top, and in ``boxes`` where that lies."""
     pen = _Pen(page, fonts)
     for ch in changes:
         n = int(ch.get("n", -1))
@@ -392,6 +392,7 @@ def change_words(page: Page, blocks: list[Block], changes: list[dict], fonts: Em
         wide = width if width is not None else had
         # The rest of a paragraph starts further in or out than its first line.
         body = b.lines[1].u0 if len(b.lines) > 1 else b.lines[0].u0
+        spots: list[tuple[float, float]] = []
         for i, row in enumerate(rows):
             while row and row[-1].ch == " ":
                 row.pop()
@@ -411,6 +412,10 @@ def change_words(page: Page, blocks: list[Block], changes: list[dict], fonts: Em
             elif align == "justify" and i < len(rows) - 1 and spaces:
                 stretch = max(-0.1 * b.size, min(0.8 * b.size, (b.u0 + wide - u - w) / spaces))
             pen.line(row, u + du, v + dv, f, stretch)
+            end = u + w + stretch * spaces
+            spots += [apply(f, a + du, c + dv) for a, c in ((u, v - 0.24 * b.size * grow), (end, v + 0.92 * b.size * grow), (u, v + 0.92 * b.size * grow), (end, v - 0.24 * b.size * grow))]
+        if boxes is not None and spots:
+            boxes[n] = [round(x, 2) for x in box(spots)]
     return "\n".join(pen.out).encode("latin-1", "replace")
 
 

@@ -63,23 +63,25 @@ def page_words(data: bytes, index: int, password: str | None = None) -> dict:
     return out
 
 
-def preview(data: bytes, plan: dict, files: dict[str, bytes], password: str | None = None) -> bytes:
+def preview(data: bytes, plan: dict, files: dict[str, bytes], password: str | None = None) -> tuple[bytes, dict[int, list[float]]]:
     """One page with its changed words and pictures and without the marks that were taken
-    away, for the editor to show. New marks are drawn there."""
+    away, for the editor to show. New marks are drawn there.
+    Also says where the changed words lie now."""
     w, page = _one(data, int(plan.get("index") or 0), password)
     fonts = Embedder(w)
     drop_marks(page, {int(i) for i in plan.get("drop") or []})
-    _change(page, w, plan, files, fonts)
+    boxes: dict[int, list[float]] = {}
+    _change(page, w, plan, files, fonts, boxes)
     fonts.finish()
-    return _bytes(w)
+    return _bytes(w), boxes
 
 
-def _change(page: Any, w: PdfWriter, plan: dict, files: dict[str, bytes], fonts: Embedder) -> None:
+def _change(page: Any, w: PdfWriter, plan: dict, files: dict[str, bytes], fonts: Embedder, boxes: dict[int, list[float]] | None = None) -> None:
     words, pics = plan.get("words") or [], plan.get("pictures") or []
     if not words and not pics:
         return
     p = read_page(page, w)
-    after = change_pictures(p, pics, files) + b"\n" + change_words(p, read_blocks(p), words, fonts)
+    after = change_pictures(p, pics, files) + b"\n" + change_words(p, read_blocks(p), words, fonts, boxes)
     p.write(after)
 
 
