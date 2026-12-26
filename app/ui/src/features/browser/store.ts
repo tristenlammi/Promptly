@@ -4,7 +4,8 @@ import { getShell, shellError, type PpBookmark, type PpWebArgs, type PpWebState,
 import { toast } from "@/components/ui";
 import { named } from "./apps";
 
-export type Layout = "row" | "rows" | "side";
+export const LAYOUTS = ["row", "rows", "side", "tall"] as const;
+export type Layout = (typeof LAYOUTS)[number];
 
 /** How this computer's browser looks. Kept here, not on the account: a laptop may differ. */
 export interface Look {
@@ -38,7 +39,7 @@ function readLook(): Look {
   try {
     const had = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Look>;
     return {
-      layout: had.layout === "rows" || had.layout === "side" ? had.layout : "row",
+      layout: LAYOUTS.find((l) => l === had.layout) ?? "row",
       // A private window starts with nothing kept, and is told (`openPrivate`).
       side: had.side === "left" || (window.__PP_PRIVATE__ && location.search === "?left") ? "left" : "right",
       marks: had.marks !== false,

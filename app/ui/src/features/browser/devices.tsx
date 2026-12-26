@@ -5,7 +5,7 @@ import { DropdownMenu, toast, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { getShell, type PpDevice, type PpSync, type PpSyncCall, type PpWebState, type PpWebTab } from "@/lib/shell";
 import { openAppSettings } from "@/features/promptly/store";
-import { setLook, useWebStore, web, type Look } from "./store";
+import { LAYOUTS, setLook, useWebStore, web, type Layout, type Look } from "./store";
 
 /** The person's own devices, and what is kept in step with them (`web/sync` in the shell). */
 export const useSync = create<{ now: PpSync | null; elsewhere: boolean }>(() => ({ now: null, elsewhere: false }));
@@ -29,7 +29,7 @@ export function useFollowSync() {
     const look = (e: WindowEventMap["pp-shell:web-look"]) => {
       const { layout, side, marks } = e.detail;
       setLook({
-        ...(layout === "row" || layout === "rows" || layout === "side" ? { layout } : {}),
+        ...(LAYOUTS.includes(layout as Layout) ? { layout: layout as Layout } : {}),
         ...(side === "left" || side === "right" ? { side } : {}),
         ...(typeof marks === "boolean" ? { marks } : {}),
       });
@@ -77,7 +77,7 @@ export function devicesMenu(now: PpSync | null, what: What): MenuEntry[] {
     ...others.map((d) => ({ label: d.name, icon: <DeviceIcon kind={d.kind} />, onSelect: () => void send(d, what) })),
     ...(others.length ? [] : [{ label: now.devices ? "No other devices yet" : "Your devices can't be reached now", disabled: true }]),
     {},
-    { label: "Your devices", icon: <Settings />, onSelect: () => openAppSettings("browser") },
+    { label: "Your devices", icon: <Settings />, onSelect: () => openAppSettings("browser-devices") },
   ];
 }
 

@@ -48,7 +48,7 @@ function Lists() {
     return (
       <div className="pb-3 text-sm text-fg-muted">
         <p>Turn on keeping tabs in step, here and on your other computers. Their open tabs then show here.</p>
-        <Button className="mt-3" size="sm" onClick={() => (useSync.setState({ elsewhere: false }), openAppSettings("browser"))}>
+        <Button className="mt-3" size="sm" onClick={() => (useSync.setState({ elsewhere: false }), openAppSettings("browser-devices"))}>
           Open settings
         </Button>
       </div>

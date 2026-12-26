@@ -64,7 +64,7 @@ export function ProfileButton({ state, rail }: { state: PpWebState; rail: boolea
           onSelect: () => void web("profile", { id: p.no }),
         })),
         {},
-        { label: "Profiles…", icon: <Settings2 />, onSelect: () => openAppSettings("browser") },
+        { label: "Profiles…", icon: <Settings2 />, onSelect: () => openAppSettings("browser-devices") },
       ]}
     />
   );

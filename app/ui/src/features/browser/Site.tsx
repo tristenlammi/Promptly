@@ -91,7 +91,7 @@ function About({ tab, how, close }: { tab: PpWebTab; how: Safety; close: () => v
         )}
         <span className="flex-1" />
         {sure ? null : (
-          <Button variant="ghost" size="sm" onClick={() => (close(), openAppSettings("browser"))}>
+          <Button variant="ghost" size="sm" onClick={() => (close(), openAppSettings("browser-sites"))}>
             All sites <ChevronRight className="size-3.5" />
           </Button>
         )}

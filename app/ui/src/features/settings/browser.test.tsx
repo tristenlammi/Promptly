@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui";
 import { leaveAppSettings, openAppSettings, usePromptlyStore } from "@/features/promptly/store";
+import { useWebStore } from "@/features/browser/store";
 import type { PpSites, PpWebArgs } from "@/lib/shell";
 import { SettingsPage } from ".";
 
@@ -23,7 +24,7 @@ function shell(first: PpSites) {
   return web;
 }
 
-const show = () => render(<TooltipProvider><SettingsPage section="browser" /></TooltipProvider>);
+const show = (section = "browser-sites") => render(<TooltipProvider><SettingsPage section={section} /></TooltipProvider>);
 const chosen = (group: string) => screen.getByRole("radiogroup", { name: group }).querySelector('[aria-checked="true"]')?.textContent;
 
 afterEach(() => {
@@ -61,7 +62,28 @@ it("allows one site, takes it back, and says when that is no site", async () => 
 
 it("is not there without a browser", () => {
   show();
-  expect(screen.queryByRole("link", { name: "Browser" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Browser" })).toBeNull();
+});
+
+it("has a part of the menu for the app, one for the browser and one for Projects", () => {
+  shell({ never: [], sites: [] });
+  show("browser");
+  const names = (area: string) => within(screen.getByRole("region", { name: area })).getAllByRole("link").map((a) => a.textContent);
+  expect(names("App")).toEqual(["General", "Appearance", "Providers", "Privacy", "About"]);
+  expect(names("Browser")).toEqual(["General", "Appearance", "Ads and trackers", "Site permissions", "History", "Profiles and devices"]);
+  expect(names("Projects")).toContain("Team");
+  // Only the one you are on, though others have the same name.
+  expect(document.querySelectorAll('nav [aria-current="page"]')).toHaveLength(1);
+});
+
+it("changes the layout by its picture", () => {
+  shell({ never: [], sites: [] });
+  show("browser-look");
+  fireEvent.click(screen.getByRole("radio", { name: "Full height" }));
+  expect(useWebStore.getState().look.layout).toBe("tall");
+  expect(screen.getByRole("radio", { name: "Full height" })).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(screen.getByRole("radio", { name: "One row" }));
+  expect(useWebStore.getState().look.layout).toBe("row");
 });
 
 it("opened from the browser stands by itself, and Projects gets its place back", () => {

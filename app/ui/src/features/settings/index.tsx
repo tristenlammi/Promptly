@@ -1,4 +1,4 @@
-import { BookOpenText, Globe, Keyboard, ListChecks, Palette, Plug, ShieldCheck, Info, Bot, Network, SlidersHorizontal, Users, Webhook } from "lucide-react";
+import { BookOpenText, History, Keyboard, Laptop, ListChecks, Palette, Plug, Shield, ShieldCheck, Info, Bot, Network, SlidersHorizontal, Users, Webhook } from "lucide-react";
 import type { ReactNode } from "react";
 import { href, navigate } from "@/app/router";
 import { registerCommand, type Command } from "@/lib/commands";
@@ -6,9 +6,13 @@ import { useProjectsOn } from "@/features/promptly";
 import { cn } from "@/lib/cn";
 import { getShell } from "@/lib/shell";
 import { AboutSection } from "./AboutSection";
-import { AppearanceSection } from "./AppearanceSection";
-import { BrowserSection } from "./BrowserSection";
-import { GeneralSection } from "./GeneralSection";
+import { BrowserLogo, Logo, PromptlyLogo } from "@/components/Logo";
+import { AppearanceSection, ProjectsAppearance } from "./AppearanceSection";
+import { BrowserAppearance } from "./browser/Appearance";
+import { HistorySettings } from "./browser/History";
+import { ShieldSettings } from "./browser/Shield";
+import { BrowserDevices, BrowserSection, BrowserSites, ForProfile, useProfileHere } from "./BrowserSection";
+import { GeneralSection, ProjectsSection } from "./GeneralSection";
 import { KeyboardSection } from "./KeyboardSection";
 import { HelpersSection } from "./HelpersSection";
 import { HooksSection } from "./HooksSection";
@@ -18,6 +22,7 @@ import { TeamSection } from "./TeamSection";
 import { PermissionsSection } from "./PermissionsSection";
 import { PrivacySection } from "./PrivacySection";
 import { ProvidersSection } from "./ProvidersSection";
+import { SectionTitle } from "./ui";
 
 /*
  * Settings: `#/settings/<section>`. Each setting is saved as it changes through the settings
@@ -25,11 +30,17 @@ import { ProvidersSection } from "./ProvidersSection";
  */
 
 
+type Area = "app" | "browser" | "projects";
+
+/** Whose settings they are. What is Promptly's own (the chats, the models, the account) is in Promptly. */
+const AREAS: { id: Area; name: string; icon: ReactNode }[] = [
+  { id: "app", name: "App", icon: <PromptlyLogo className="size-4" /> },
+  { id: "browser", name: "Browser", icon: <BrowserLogo className="size-4" /> },
+  { id: "projects", name: "Projects", icon: <Logo className="size-4" /> },
+];
+
 interface SectionDef {
-  /** Only where there is a browser: in the desktop app. */
-  browser?: true;
-  /** It is about the app, not about Projects: there with that turned off as well. */
-  app?: true;
+  area: Area;
   id: string;
   label: string;
   icon: ReactNode;
@@ -37,24 +48,56 @@ interface SectionDef {
 }
 
 const SECTIONS: SectionDef[] = [
-  { app: true, id: "general", label: "General", icon: <SlidersHorizontal />, render: () => <GeneralSection /> },
-  { app: true, browser: true, id: "browser", label: "Browser", icon: <Globe />, render: () => <BrowserSection /> },
-  { app: true, id: "providers", label: "Providers", icon: <Bot />, render: () => <ProvidersSection /> },
-  { id: "team", label: "Team", icon: <Network />, render: () => <TeamSection /> },
-  { id: "permissions", label: "Permissions", icon: <ListChecks />, render: () => <PermissionsSection /> },
-  { id: "memory", label: "Memory", icon: <BookOpenText />, render: () => <MemorySection /> },
-  { id: "hooks", label: "Hooks", icon: <Webhook />, render: () => <HooksSection /> },
-  { id: "mcp", label: "MCP servers", icon: <Plug />, render: () => <McpSection /> },
-  { id: "helpers", label: "Helper agents", icon: <Users />, render: () => <HelpersSection /> },
-  { app: true, id: "appearance", label: "Appearance", icon: <Palette />, render: () => <AppearanceSection /> },
-  { id: "keyboard", label: "Keyboard", icon: <Keyboard />, render: () => <KeyboardSection /> },
-  { app: true, id: "privacy", label: "Privacy", icon: <ShieldCheck />, render: () => <PrivacySection /> },
-  { app: true, id: "about", label: "About", icon: <Info />, render: () => <AboutSection /> },
+  { area: "app", id: "general", label: "General", icon: <SlidersHorizontal />, render: () => <GeneralSection /> },
+  { area: "app", id: "appearance", label: "Appearance", icon: <Palette />, render: () => <AppearanceSection /> },
+  { area: "app", id: "providers", label: "Providers", icon: <Bot />, render: () => <ProvidersSection /> },
+  { area: "app", id: "privacy", label: "Privacy", icon: <ShieldCheck />, render: () => <PrivacySection /> },
+  { area: "app", id: "about", label: "About", icon: <Info />, render: () => <AboutSection /> },
+  { area: "browser", id: "browser", label: "General", icon: <SlidersHorizontal />, render: () => <BrowserSection /> },
+  { area: "browser", id: "browser-look", label: "Appearance", icon: <Palette />, render: () => <BrowserAppearance /> },
+  { area: "browser", id: "browser-shield", label: "Ads and trackers", icon: <Shield />, render: () => <BrowserShield /> },
+  { area: "browser", id: "browser-sites", label: "Site permissions", icon: <ListChecks />, render: () => <BrowserSites /> },
+  { area: "browser", id: "browser-history", label: "History", icon: <History />, render: () => <BrowserHistory /> },
+  { area: "browser", id: "browser-devices", label: "Profiles and devices", icon: <Laptop />, render: () => <BrowserDevices /> },
+  { area: "projects", id: "projects", label: "General", icon: <SlidersHorizontal />, render: () => <ProjectsSection /> },
+  { area: "projects", id: "projects-look", label: "Appearance", icon: <Palette />, render: () => <ProjectsAppearance /> },
+  { area: "projects", id: "team", label: "Team", icon: <Network />, render: () => <TeamSection /> },
+  { area: "projects", id: "permissions", label: "Permissions", icon: <ListChecks />, render: () => <PermissionsSection /> },
+  { area: "projects", id: "memory", label: "Memory", icon: <BookOpenText />, render: () => <MemorySection /> },
+  { area: "projects", id: "hooks", label: "Hooks", icon: <Webhook />, render: () => <HooksSection /> },
+  { area: "projects", id: "mcp", label: "MCP servers", icon: <Plug />, render: () => <McpSection /> },
+  { area: "projects", id: "helpers", label: "Helper agents", icon: <Users />, render: () => <HelpersSection /> },
+  { area: "projects", id: "keyboard", label: "Keyboard", icon: <Keyboard />, render: () => <KeyboardSection /> },
 ];
+
+function BrowserShield() {
+  const { no } = useProfileHere();
+  return (
+    <>
+      <SectionTitle title="Ads and trackers" />
+      <ForProfile />
+      <ShieldSettings key={no} />
+    </>
+  );
+}
+
+function BrowserHistory() {
+  const { no } = useProfileHere();
+  return (
+    <>
+      <SectionTitle title="History" />
+      <ForProfile />
+      <HistorySettings key={no} />
+    </>
+  );
+}
+
+/** As the command palette names it, where there are no headings. */
+const fullName = (s: SectionDef) => (s.area === "app" || !SECTIONS.some((x) => x !== s && x.label === s.label) ? s.label : `${AREAS.find((a) => a.id === s.area)!.name}, ${s.label}`);
 
 const COMMANDS: Command[] = SECTIONS.map((s) => ({
   id: `settings.${s.id}`,
-  title: `Settings: ${s.label}`,
+  title: `Settings: ${fullName(s)}`,
   group: "Settings",
   keywords: ["preferences", "options"],
   icon: s.icon,
@@ -71,19 +114,20 @@ export function SettingsPage({ section }: { section: string }) {
   // An old name from the first placeholder, and anything unknown, land somewhere sensible.
   const id = ALIASES[section] ?? section;
   const on = useProjectsOn();
-  const here = SECTIONS.filter((s) => !s.browser || getShell()?.web);
-  const groups = [
-    { name: "Settings", sections: here.filter((s) => s.app) },
-    { name: "Projects", sections: on ? here.filter((s) => !s.app) : [] },
-  ].filter((g) => g.sections.length);
+  // The browser is only in the desktop app, and Projects can be turned off.
+  const there: Record<Area, boolean> = { app: true, browser: !!getShell()?.web, projects: on };
+  const groups = AREAS.filter((a) => there[a.id]).map((a) => ({ ...a, sections: SECTIONS.filter((s) => s.area === a.id) }));
   const sections = groups.flatMap((g) => g.sections);
   const current = sections.find((s) => s.id === id) ?? sections[0]!;
   return (
     <div className="flex h-full min-h-0">
-      <nav aria-label="Settings sections" className="w-44 shrink-0 overflow-y-auto border-r border-border bg-sidebar p-2">
+      <nav aria-label="Settings sections" className="w-56 shrink-0 overflow-y-auto border-r border-border bg-sidebar p-3">
         {groups.map((g, i) => (
           <section key={g.name} aria-label={g.name}>
-            <h2 className={cn("px-2 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-accent-text", i > 0 && "mt-4")}>{g.name}</h2>
+            <h2 className={cn("flex items-center gap-2 px-2 pb-1.5 pt-1 text-sm font-semibold text-fg", i > 0 && "mt-5")}>
+              {g.icon}
+              {g.name}
+            </h2>
             <ul className="flex flex-col gap-0.5">
               {g.sections.map((s) => (
                 <li key={s.id}>
@@ -91,7 +135,7 @@ export function SettingsPage({ section }: { section: string }) {
                     href={href({ name: "settings", section: s.id })}
                     aria-current={s.id === current.id ? "page" : undefined}
                     className={cn(
-                      "flex h-7 items-center gap-2 rounded-md px-2 text-sm text-fg-muted hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4",
+                      "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4",
                       s.id === current.id && "bg-active text-fg",
                     )}
                   >

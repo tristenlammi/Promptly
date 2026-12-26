@@ -19,7 +19,9 @@ const COLOURS = ["Clay", "Ochre", "Moss", "Teal", "Blue", "Plum"];
 
 /** The tabs: pinned ones as tiles, then the others from top to bottom, some of them in groups. */
 export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }) {
-  const { rail, side } = useWebStore((s) => s.look);
+  const { rail, side, layout } = useWebStore((s) => s.look);
+  // With the tabs over the whole height the button stands at their top, where there is room for it.
+  const topped = layout === "tall" && !(rail && side === "right") && !state.private;
   const inStep = useSync((s) => s.now?.tabs) && inStepHere(state);
   const drag = useDrag();
   const list = useRef<HTMLDivElement>(null);
@@ -126,11 +128,19 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
             <Undo2 className="i" />
           </button>
         ) : null}
-        <button type="button" className="ib" title={rail ? "Show the names" : "Icons only"} aria-label={rail ? "Show the names" : "Icons only"} onClick={() => setLook({ rail: !rail })}>
-          {side === "left" ? <PanelLeft className="i" /> : <PanelRight className="i" />}
-        </button>
+        {topped ? null : <RailButton />}
       </div>
     </aside>
+  );
+}
+
+/** Makes the tabs icons only, and back. */
+export function RailButton() {
+  const { rail, side } = useWebStore((s) => s.look);
+  return (
+    <button type="button" className="ib" title={rail ? "Show the names" : "Icons only"} aria-label={rail ? "Show the names" : "Icons only"} onClick={() => setLook({ rail: !rail })}>
+      {side === "left" ? <PanelLeft className="i" /> : <PanelRight className="i" />}
+    </button>
   );
 }
 

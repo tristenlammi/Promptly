@@ -94,10 +94,7 @@ export function ShieldSettings() {
   const has = (id: string) => now.lists.includes(id);
   const off = busy || !now.on;
   return (
-    <section aria-labelledby="shield-title">
-      <h2 id="shield-title" className="mb-1 mt-8 text-base font-semibold text-fg">
-        Ads and trackers
-      </h2>
+    <section aria-label="Ads and trackers">
       {error ? (
         <p role="alert" className="mb-1 text-sm text-danger-text">
           {error}

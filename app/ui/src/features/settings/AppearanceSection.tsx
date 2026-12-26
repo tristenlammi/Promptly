@@ -14,8 +14,6 @@ const SAMPLE = `function greet(name: string) {\n  return \`Hello, \${name}!\`;\n
 
 export function AppearanceSection() {
   const s = useSettings();
-  const fontSize = useUiSetting<number>("appearance.codeFontSize", DEFAULT_CODE_FONT_SIZE);
-  const diffMode = useUiSetting<DiffMode>("appearance.diffMode", "unified");
   if (!s) return null;
   const theme = (["system", "light", "dark"].includes(s.theme) ? s.theme : "system") as Theme;
   return (
@@ -33,6 +31,17 @@ export function AppearanceSection() {
           ]}
         />
       </Row>
+    </>
+  );
+}
+
+/** How code is shown in Projects. */
+export function ProjectsAppearance() {
+  const fontSize = useUiSetting<number>("appearance.codeFontSize", DEFAULT_CODE_FONT_SIZE);
+  const diffMode = useUiSetting<DiffMode>("appearance.diffMode", "unified");
+  return (
+    <>
+      <SectionTitle title="Appearance" intro="How code is shown in your projects." />
       <Row label="Code font size" htmlFor="set-code-size" hint="For code in messages, files and diffs.">
         <Select
           id="set-code-size"

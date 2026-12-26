@@ -29,6 +29,15 @@ export function Row({
   );
 }
 
+/** A part of a longer section. */
+export function Heading({ children, id }: { children: ReactNode; id?: string }) {
+  return (
+    <h2 id={id} className="mb-1 mt-8 text-base font-semibold text-fg">
+      {children}
+    </h2>
+  );
+}
+
 export function SectionTitle({ title, intro, action }: { title: string; intro?: ReactNode; action?: ReactNode }) {
   return (
     <header className="mb-3">

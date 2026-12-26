@@ -32,8 +32,6 @@ const MODE_LINES: Record<Mode, string> = {
 
 export function GeneralSection() {
   const s = useSettings();
-  const providers = useProviders();
-  const on = useProjectsOn();
   if (!s) return null;
   return (
     <>
@@ -51,16 +49,18 @@ export function GeneralSection() {
       >
         <Switch aria-label="Keep the computer awake while agents work" checked={s.keep_awake} onChange={(v) => void updateSettings({ keep_awake: v })} />
       </Row>
-      {on ? <ForProjects settings={s} providers={providers} /> : null}
     </>
   );
 }
 
 /** How the chats and agents of the projects go about it. */
-function ForProjects({ settings: s, providers }: { settings: Settings; providers: ProviderInfo[] }) {
+export function ProjectsSection() {
+  const s = useSettings();
+  const providers = useProviders();
+  if (!s) return null;
   return (
     <>
-      <h2 className="mt-8 border-b border-border pb-2 text-md font-semibold text-fg">In Projects</h2>
+      <SectionTitle title="General" intro="How the agents in your projects go about their work." />
       <NewThreadDefaults settings={s} providers={providers} />
       <Row
         label="New threads get their own worktree"

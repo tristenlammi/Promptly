@@ -5,18 +5,53 @@ import { setLook, useWebStore, web } from "@/features/browser/store";
 import { Button, IconButton, Input, SegmentedControl, Select, Switch } from "@/components/ui";
 import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell";
 import { DefaultBrowser } from "./browser/DefaultBrowser";
-import { HistorySettings } from "./browser/History";
 import { ImportRows } from "./browser/ImportRows";
 import { InStep } from "./browser/InStep";
 import { Profiles } from "./browser/Profiles";
 import { SearchEngine } from "./browser/SearchEngine";
-import { ShieldSettings } from "./browser/Shield";
-import { Row, SectionTitle } from "./ui";
+import { Heading, Row, SectionTitle } from "./ui";
 
 const plain = (site: string) => site.replace(/^https:\/\//, "").replace(/\/$/, "");
 
-/** The browser's own settings: what sites may ask for, and the ones with an answer of their own. */
+/** With profiles each has its own of what these sections are about: which one this is. */
+export function useProfileHere(): { no: number | undefined; name: string | undefined } {
+  const profile = useWebStore((s) => s.state?.profile);
+  return { no: profile?.now, name: profile?.list.find((p) => p.no === profile.now)?.name };
+}
+
+export function ForProfile() {
+  const { name } = useProfileHere();
+  return name ? <p className="mb-2 text-sm text-fg-muted">For "{name}", the profile you are in.</p> : null;
+}
+
+/** What the browser is to this computer, and what it looks in. */
 export function BrowserSection() {
+  const own = useWebStore((s) => s.look.own);
+  return (
+    <>
+      <SectionTitle title="General" />
+      <DefaultBrowser />
+      <SearchEngine />
+      <Row label="Find your notes and files too" hint="When you type words in the address box, your own Promptly server is asked for them. Never for an address, and never in a private window.">
+        <Switch aria-label="Find your notes and files too" checked={own} onChange={(v) => setLook({ own: v })} />
+      </Row>
+      <ImportRows />
+    </>
+  );
+}
+
+export function BrowserDevices() {
+  return (
+    <>
+      <SectionTitle title="Profiles and devices" />
+      <Profiles />
+      <InStep />
+    </>
+  );
+}
+
+/** What sites may ask for, and the ones with an answer of their own. */
+export function BrowserSites() {
   const [now, setNow] = useState<PpSites | null>(null);
   const [error, setError] = useState("");
   const run = useCallback(async (op: string, args?: PpWebArgs) => {
@@ -29,32 +64,19 @@ export function BrowserSection() {
       return false;
     }
   }, []);
-  const own = useWebStore((s) => s.look.own);
-  // With profiles each has its own.
-  const profile = useWebStore((s) => s.state?.profile);
-  const here = profile?.list.find((p) => p.no === profile.now)?.name;
+  const { no } = useProfileHere();
   // Again when the window is come back to: a site may have been answered meanwhile.
   useEffect(() => {
     const look = () => void run("sites");
     look();
     window.addEventListener("focus", look);
     return () => window.removeEventListener("focus", look);
-  }, [run, profile?.now]);
+  }, [run, no]);
 
   return (
     <>
-      <SectionTitle title="Browser" />
-      <DefaultBrowser />
-      <SearchEngine />
-      <Row label="Find your notes and files too" hint="When you type words in the address box, your own Promptly server is asked for them. Never for an address, and never in a private window.">
-        <Switch aria-label="Find your notes and files too" checked={own} onChange={(v) => setLook({ own: v })} />
-      </Row>
-      <Profiles />
-      {here ? <p className="mt-6 text-sm text-fg-muted">Everything below is for "{here}", the profile you are in.</p> : null}
-      <ImportRows />
-      <ShieldSettings key={`shield-${profile?.now}`} />
-      <h2 className="mb-1 mt-8 text-base font-semibold text-fg">What sites may ask for</h2>
-      <p className="text-sm text-fg-muted">Your own Promptly and its apps are not affected.</p>
+      <SectionTitle title="Site permissions" intro="What sites may ask you for. Your own Promptly and its apps are not affected." />
+      <ForProfile />
       {error ? (
         <p role="alert" className="mb-2 text-sm text-danger-text">
           {error}
@@ -73,11 +95,9 @@ export function BrowserSection() {
           />
         </Row>
       ))}
-      <h2 className="mb-1 mt-8 text-base font-semibold text-fg">Sites with their own answer</h2>
+      <Heading>Sites with their own answer</Heading>
       <p className="text-sm text-fg-muted">These go first, also when the rest can never ask. A site you say yes or no to is added here.</p>
       <Sites now={now} run={run} />
-      <InStep />
-      <HistorySettings key={profile?.now} />
     </>
   );
 }

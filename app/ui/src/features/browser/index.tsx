@@ -73,7 +73,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
   );
   return (
     <main ref={body} className={cn("br", layout, side, state.maximised && "large")}>
-      {layout !== "rows" && marks ? <Marks /> : null}
+      {marks && (layout === "row" || layout === "side") ? <Marks /> : null}
       <div className="body">
         <TabList
           state={state}
@@ -102,7 +102,8 @@ export function BrowserSide({ state }: { state: PpWebState }) {
               {marks ? <Marks /> : null}
             </>
           ) : null}
-          <Stage state={state} round={10} />
+          {layout === "tall" && marks ? <Marks /> : null}
+          <Stage state={state} round={layout === "tall" ? 0 : 10} />
         </div>
         {look.chat ? <ChatPanel state={state} /> : null}
       </div>

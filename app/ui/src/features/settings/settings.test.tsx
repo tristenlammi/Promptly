@@ -75,16 +75,19 @@ describe("sections", () => {
   it("lists the sections and shows General for an unknown one", async () => {
     render(page("nope"));
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    for (const name of ["General", "Providers", "Appearance", "Keyboard", "Privacy", "About"])
-      expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
+    const app = within(nav).getByRole("region", { name: "App" });
+    for (const name of ["General", "Providers", "Appearance", "Privacy", "About"]) expect(within(app).getByRole("link", { name })).toBeInTheDocument();
+    expect(within(within(nav).getByRole("region", { name: "Projects" })).getByRole("link", { name: "Keyboard" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
+    expect(within(app).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
   });
 
   it("shows each of the other sections", () => {
     for (const [section, title] of [
       ["providers", "Providers"],
       ["appearance", "Appearance"],
+      ["projects", "General"],
+      ["projects-look", "Appearance"],
       ["keyboard", "Keyboard"],
       ["privacy", "Privacy"],
       ["about", "About"],
@@ -99,18 +102,20 @@ describe("sections", () => {
 describe("General", () => {
   it("saves a switch as a merge patch and keeps it", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    const { unmount } = render(page("projects"));
     const sw = await screen.findByRole("switch", { name: "New threads get their own worktree" });
     expect(sw).not.toBeChecked();
     await user.click(sw);
     await waitFor(() => expect(env.engine.data.settings.worktree_by_default).toBe(true));
     expect(sw).toBeChecked();
-    await user.click(screen.getByRole("switch", { name: "Notifications" }));
+    unmount();
+    render(page("general"));
+    await user.click(await screen.findByRole("switch", { name: "Notifications" }));
     await waitFor(() => expect(env.engine.data.settings.notifications).toBe(false));
   });
 
   it("a slider from 150k to 1m says when a long chat is compacted, and saves when it is let go", async () => {
-    render(page("general"));
+    render(page("projects"));
     const slider = await screen.findByRole("slider", { name: "Compact long conversations" });
     expect(slider).toHaveAttribute("min", "150000");
     expect(slider).toHaveAttribute("max", "1000000");
@@ -130,18 +135,20 @@ describe("General", () => {
 
   it("keeping the computer awake can be turned off, and what a mid-turn message does can be chosen", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    const { unmount } = render(page("general"));
     const sw = await screen.findByRole("switch", { name: "Keep the computer awake while agents work" });
     expect(sw).toBeChecked();
     await user.click(sw);
     await waitFor(() => expect(env.engine.data.settings.keep_awake).toBe(false));
-    await user.click(screen.getByRole("radio", { name: "Send now" }));
+    unmount();
+    render(page("projects"));
+    await user.click(await screen.findByRole("radio", { name: "Send now" }));
     await waitFor(() => expect((env.engine.data.settings.ui as { composer?: { steerFirst?: boolean } }).composer?.steerFirst).toBe(true));
   });
 
   it("puts the value back and shows the engine's sentence when saving fails", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    render(page("projects"));
     const sw = await screen.findByRole("switch", { name: "New threads get their own worktree" });
     failSettings("The disk is full.");
     await user.click(sw);
@@ -152,7 +159,7 @@ describe("General", () => {
 
   it("chooses the default agent (installed ones only) and then its model and effort", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    render(page("projects"));
     await user.click(await screen.findByRole("combobox", { name: "Agent for new threads" }));
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual(["Ask each time", "Claude Code", "Codex", "OpenCode", "Demo agent"]);
@@ -172,7 +179,7 @@ describe("General", () => {
 
   it("saves mode, and confirms before full access", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    render(page("projects"));
     await user.click(await screen.findByRole("radio", { name: "Plan" }));
     await waitFor(() => expect(env.engine.data.settings.default_mode).toBe("plan"));
 
@@ -189,7 +196,7 @@ describe("General", () => {
 
   it("declining the full access confirmation changes nothing", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    render(page("projects"));
     await user.click(await screen.findByRole("radio", { name: "Full access" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -198,7 +205,7 @@ describe("General", () => {
 
   it("picks a known editor, or a custom command that is saved when you leave the field", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    render(page("projects"));
     await user.click(await screen.findByRole("combobox", { name: "Editor" }));
     await user.click(await screen.findByRole("option", { name: "Zed" }));
     await waitFor(() => expect(env.engine.data.settings.editor).toBe("zed"));
@@ -216,7 +223,7 @@ describe("General", () => {
 
   it("tests the editor by opening the open project's folder with it", async () => {
     const user = userEvent.setup();
-    render(page("general"));
+    render(page("projects"));
     await user.click(await screen.findByRole("combobox", { name: "Editor" }));
     await user.click(await screen.findByRole("option", { name: "VS Code" }));
     await waitFor(() => expect(env.engine.data.settings.editor).toBe("vscode"));
@@ -409,7 +416,7 @@ describe("Appearance", () => {
   it("saves code font size and diff layout inside ui.appearance without losing other ui keys", async () => {
     env.engine.data.settings.ui = { layout: { sidebarWidth: 300 } };
     const user = userEvent.setup();
-    render(page("appearance"));
+    render(page("projects-look"));
     await user.click(await screen.findByRole("combobox", { name: "Code font size" }));
     await user.click(await screen.findByRole("option", { name: "15 px" }));
     await user.click(screen.getByRole("radio", { name: "Side by side" }));
@@ -527,10 +534,9 @@ describe("Projects turned on or off", () => {
     tell(false);
     render(page("team"));
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["General", "Providers", "Appearance", "Privacy", "About"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["General", "Appearance", "Providers", "Privacy", "About"]);
     const it = await screen.findByRole("switch", { name: "Projects" });
     expect(it).not.toBeChecked();
-    expect(screen.queryByRole("heading", { name: "In Projects" })).toBeNull();
     fireEvent.click(it);
     await waitFor(() => expect(calls.useProjects).toHaveBeenCalledWith(true));
   });

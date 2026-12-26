@@ -33,7 +33,6 @@ export function HistorySettings() {
   };
   return (
     <>
-      <h2 className="mb-1 mt-8 text-base font-semibold text-fg">History</h2>
       <p className="text-sm text-fg-muted">The pages you visit, to find them again and to finish addresses as you type. It is kept on this computer, and the chat cannot see it.</p>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-danger-text">

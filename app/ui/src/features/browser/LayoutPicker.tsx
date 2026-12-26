@@ -4,13 +4,8 @@ import { createPortal } from "react-dom";
 import { Button, SegmentedControl } from "@/components/ui";
 import { BrowserLogo, Logo, PromptlyLogo } from "@/components/Logo";
 import { cn } from "@/lib/cn";
+import { LAYOUT_CHOICES } from "./layouts";
 import { setLook, useWebStore, type Layout, type Look } from "./store";
-
-const LAYOUTS: { value: Layout; label: string; about: string }[] = [
-  { value: "row", label: "One row", about: "The switch, the address and the window buttons share one line, so the page gets the most height with bookmarks still along the top." },
-  { value: "rows", label: "Two rows", about: "Closest to other browsers, so there is nothing to learn. The address box is the widest, and it costs one more row above the page." },
-  { value: "side", label: "Sidebar", about: "The address and the tabs are at the side, the bookmarks stay along the top, and the page lies like a sheet of paper. The calmest to look at. The address box is short." },
-];
 
 /** The screen behind "Change layout": every choice, and what it looks like, before it is used. */
 export function LayoutPicker() {
@@ -23,7 +18,7 @@ export function LayoutPicker() {
       <div className="desk">
         <div className="pick">
           <Choice label="Layout">
-            <SegmentedControl<Layout> aria-label="Layout" value={look.layout} onChange={(layout) => pick({ layout })} segments={LAYOUTS} />
+            <SegmentedControl<Layout> aria-label="Layout" value={look.layout} onChange={(layout) => pick({ layout })} segments={LAYOUT_CHOICES} />
           </Choice>
           <Choice label="Tabs">
             <SegmentedControl<Look["side"]>
@@ -63,7 +58,7 @@ export function LayoutPicker() {
             </Button>
           </span>
         </div>
-        <p className="why">{LAYOUTS.find((l) => l.value === look.layout)?.about}</p>
+        <p className="why">{LAYOUT_CHOICES.find((l) => l.value === look.layout)?.about}</p>
         <Preview look={look} />
       </div>
     </div>,
@@ -148,6 +143,20 @@ function Preview({ look }: { look: Look }) {
       </span>
     </div>
   );
+  const small = (
+    <div className="switch small">
+      <span>
+        <PromptlyLogo className="size-4" />
+      </span>
+      <span>
+        <Logo className="size-4" />
+      </span>
+      <span className="on">
+        <BrowserLogo className="size-4" />
+      </span>
+    </div>
+  );
+  const fold = ib(side === "left" ? <PanelLeft className="i" /> : <PanelRight className="i" />);
   const names = [
     ["H", "#90587f", "School portal"],
     ["T", "#96690f", "Power bill"],
@@ -227,7 +236,7 @@ function Preview({ look }: { look: Look }) {
         {ib(<KeyRound className="i" />)}
         {layout === "side" ? more : null}
         <span className="sp" />
-        {ib(side === "left" ? <PanelLeft className="i" /> : <PanelRight className="i" />)}
+        {layout === "tall" ? null : fold}
       </div>
     </div>
   );
@@ -252,7 +261,31 @@ function Preview({ look }: { look: Look }) {
   return (
     <div ref={box} className="hold" aria-hidden inert style={{ height: HEIGHT * by }}>
       <div className={cn("win", layout, side)} style={{ width: WIDTH, height: HEIGHT, transform: `scale(${by})` }}>
-        {layout === "row" ? (
+        {layout === "tall" ? (
+          <div className="top">
+            {side === "left" ? (
+              <div className="corner">
+                {small}
+                <span className="sp" />
+                {fold}
+              </div>
+            ) : null}
+            <div className="over">
+              {side === "right" ? small : null}
+              {nav}
+              <div className="mid">{address}</div>
+              {more}
+              {side === "left" ? ctl : null}
+            </div>
+            {side === "right" ? (
+              <div className="corner">
+                {fold}
+                <span className="sp" />
+                {ctl}
+              </div>
+            ) : null}
+          </div>
+        ) : layout === "row" ? (
           <div className="top">
             {sw}
             <span className="gap" />
@@ -268,7 +301,7 @@ function Preview({ look }: { look: Look }) {
             <span className="half end">{ctl}</span>
           </div>
         )}
-        {layout === "rows" ? null : bar}
+        {layout === "row" || layout === "side" ? bar : null}
         <div className="body">
           {tabs}
           <div className="main">
@@ -282,6 +315,7 @@ function Preview({ look }: { look: Look }) {
                 {bar}
               </>
             ) : null}
+            {layout === "tall" ? bar : null}
             {page}
           </div>
         </div>

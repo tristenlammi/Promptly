@@ -151,7 +151,7 @@ export function Viewer({ workspace, memoryKey, path, panelRef }: Props) {
     } catch (e) {
       toast.error(how === "editor" ? "Couldn't open your editor" : "Couldn't open the file", {
         description: errorMessage(e),
-        action: how === "editor" ? { label: "Open settings", onClick: () => navigate({ name: "settings", section: "general" }) } : undefined,
+        action: how === "editor" ? { label: "Open settings", onClick: () => navigate({ name: "settings", section: "projects" }) } : undefined,
       });
     }
   };

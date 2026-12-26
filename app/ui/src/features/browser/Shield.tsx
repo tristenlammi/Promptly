@@ -111,7 +111,7 @@ function Panel({ tab, state, close }: { tab: PpWebTab; state: PpShield; close: (
 
       {state.private ? null : (
         <div className="flex justify-end border-t border-border px-2.5 py-2">
-          <Button variant="ghost" size="sm" icon={<Settings />} onClick={() => (close(), openAppSettings("browser"))}>
+          <Button variant="ghost" size="sm" icon={<Settings />} onClick={() => (close(), openAppSettings("browser-shield"))}>
             Settings
           </Button>
         </div>

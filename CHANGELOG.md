@@ -21,7 +21,13 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Desktop app, Browser: a fourth layout, "Full height". The tabs take the whole height of the window, like Chrome's vertical tabs, with the address and the bookmarks beside them.
+- Desktop app: the browser's layout, the side of its tabs, the bookmarks bar and what a new tab shows can be chosen in the settings too, with a small picture of each layout.
+
 ### Changed
+- Desktop app: the switch between Promptly, Projects and Browser is calmer, and what marks the side you are on slides to where you go.
+- Desktop app: the settings have a part for the app, one for the browser and one for Projects. The browser's long page is now six short ones, and what is about Projects has moved out of General.
 - Projects has a new icon, `>_` on the terracotta tile, so it no longer looks like a second P: in the desktop app, on the web page and for P Projects on the phone (with its next version).
 - Desktop app: the browser has an icon like the others, in the switch at the top and on its own windows. A window with only the browser or only Projects shows that icon in the taskbar, and so does the list you get by right-clicking Promptly there.
 

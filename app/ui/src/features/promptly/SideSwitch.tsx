@@ -3,17 +3,18 @@ import { useEffect } from "react";
 import { badgeCount } from "@/app/desktop";
 import { BrowserTools } from "@/features/browser";
 import { useWebStore, web } from "@/features/browser/store";
+import { RailButton } from "@/features/browser/TabList";
 import { handle, WindowButtons } from "@/features/browser/TopBar";
 import { BrowserLogo, Logo, PromptlyLogo } from "@/components/Logo";
 import { Button } from "@/components/ui";
 import { useRoute } from "@/app/router";
 import { cn } from "@/lib/cn";
-import { plural } from "@/lib/format";
 import { getShell, type PpPromptlyState, type PpWebState } from "@/lib/shell";
 import { only, useHolds } from "@/lib/windows";
 import { useThreadsStore } from "@/stores/threads";
 import { BAR, UpdateBar, UpdateHint, useUpdateBar } from "@/features/updates";
 import { leaveAppSettings, openAppSettings, promptly, usePromptlyStore } from "./store";
+import { SideName, Switch, type SideChoice } from "./Switch";
 import "@/features/browser/browser.css";
 
 type Side = "promptly" | "projects" | "browser" | "settings";
@@ -23,14 +24,15 @@ type Side = "promptly" | "projects" | "browser" | "settings";
  * Promptly, Projects when that is on, and the Browser. Over Promptly the shell lays the server's page right below
  * it, and so has to know how high it is (`promptly/layout.rs`); nothing here may open downwards
  * there. In the browser's one-row layout the address and its buttons stand here too, and the
- * switch keeps its place on every side.
+ * switch keeps its place on every side. So it does with the tabs over the whole height, where the
+ * browser's own row starts beside the tabs' and the switch is only icons, above the tabs.
  *
  * In a window for one side only there is no switch: its name stands there, or in the browser's
  * one-row layout nothing, and beside the settings the way back.
  */
 export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser: PpWebState | null }) {
   const waiting = useThreadsStore((s) => badgeCount(Object.values(s.byId)));
-  const layout = useWebStore((s) => s.look.layout);
+  const { layout, side: at, rail } = useWebStore((s) => s.look);
   const browsing = !!browser?.showing;
   const projects = state.projects_on ?? true;
   const route = useRoute();
@@ -40,23 +42,25 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const side: Side = browsing ? "browser" : state.showing ? "promptly" : projects && here && !alone ? "projects" : "settings";
   const ready = state.showing && state.status === "ready";
   const asking = state.showing ? state.lend?.projects?.asking : null;
-  const row = !!browser && layout === "row";
+  const tall = !!browser && layout === "tall";
+  const row = tall || (!!browser && layout === "row");
   const height = row ? 46 : 40;
   const bar = useUpdateBar();
   const whole = height + (bar ? BAR : 0);
   useEffect(() => void web("strip", { height: whole }), [whole]);
 
-  const to = (value: Side) => {
+  /** False when this window stays as it is. */
+  const to = (value: Side): boolean => {
     // In a window of its own: that one comes forward.
-    if (value === "projects" && state.apart?.includes("projects")) return void getShell()?.apart?.("projects");
+    if (value === "projects" && state.apart?.includes("projects")) return void getShell()?.apart?.("projects"), false;
     if (value === "projects") leaveAppSettings();
     void (value === "browser" ? web("show") : promptly()?.show(value === "promptly"));
+    return value === "projects" || !state.apart?.includes(value as "promptly" | "browser");
   };
-  const sides: { value: Side; label: React.ReactNode; icon: React.ReactNode }[] = [
-    { value: "promptly", label: <Name text="Promptly" count={side === "promptly" ? 0 : state.unread} what="unread" />, icon: <PromptlyLogo className="size-4" /> },
-  ];
-  if (projects) sides.push({ value: "projects", label: <Name text="Projects" count={side === "projects" ? 0 : waiting} what="waiting for you" />, icon: <Logo className="size-4" /> });
-  if (browser) sides.push({ value: "browser", label: "Browser", icon: <BrowserLogo className="size-4" /> });
+  const apart = (v: "promptly" | "projects" | "browser") => (state.apart?.includes(v) ? "In a window of its own" : undefined);
+  const sides: SideChoice<Side>[] = [{ value: "promptly", label: "Promptly", icon: <PromptlyLogo className="size-4" />, count: side === "promptly" ? 0 : state.unread, what: "unread", title: apart("promptly") }];
+  if (projects) sides.push({ value: "projects", label: "Projects", icon: <Logo className="size-4" />, count: side === "projects" ? 0 : waiting, what: "waiting for you", title: apart("projects") });
+  if (browser) sides.push({ value: "browser", label: "Browser", icon: <BrowserLogo className="size-4" />, title: apart("browser") });
   const mine = sides.find((s) => s.value === own);
   const pick = own ? (
     side === "settings" ? (
@@ -66,18 +70,11 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
     ) : browsing ? null : (
       <span className="only" data-handle>
         {mine?.icon}
-        {mine?.label}
+        {mine ? <SideName {...mine} /> : null}
       </span>
     )
   ) : (
-    <div role="radiogroup" aria-label="Which side of the app" className="switch">
-      {sides.map((s) => (
-        <button key={s.value} type="button" role="radio" aria-checked={side === s.value} title={s.value !== "settings" && state.apart?.includes(s.value) ? "In a window of its own" : undefined} className={cn(side === s.value && "on")} onClick={() => to(s.value)}>
-          {s.icon}
-          {s.label}
-        </button>
-      ))}
-    </div>
+    <Switch<Side> sides={sides} value={side === "settings" ? null : side} onChange={to} small={tall} />
   );
   const says = (
     <div className="min-w-0 truncate px-2 text-xs text-fg-subtle" role="status">
@@ -107,9 +104,37 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
     </>
   );
   const ctl = browser ? <WindowButtons maximised={browser.maximised} /> : null;
+  if (tall && browsing) {
+    // The tabs' column goes up to the top of the window, and the rest begins beside it.
+    const narrow = rail && at === "left";
+    const corner =
+      rail && at === "right" ? null : (
+        <div className={cn("corner", narrow && "narrow")} data-handle>
+          {at === "left" && !rail ? pick : null}
+          {at === "left" && pick && !rail ? <span className="sp" data-handle /> : null}
+          <RailButton />
+          <span className={cn("sp", narrow && "hidden")} data-handle />
+          {at === "right" ? ctl : null}
+        </div>
+      );
+    return (
+      <>
+        <header className={cn("strip tall", at)} style={{ height }} data-handle {...handle}>
+          {at === "left" ? corner : null}
+          <div className={cn("over", !corner && "whole")} data-handle>
+            {at === "right" || rail ? pick : null}
+            <BrowserTools state={browser} />
+            {at === "left" || !corner ? ctl : null}
+          </div>
+          {at === "right" ? corner : null}
+        </header>
+        <UpdateBar />
+      </>
+    );
+  }
   return (
     <>
-      <header className={cn("strip", row && "row", !browsing && "line")} style={{ height }} data-handle {...handle}>
+      <header className={cn("strip", row && "row", !browsing && "line", tall && at === "left" && rail && "past")} style={{ height }} data-handle {...handle}>
         {row ? (
           <>
             {pick}
@@ -141,22 +166,5 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
       </header>
       <UpdateBar />
     </>
-  );
-}
-
-/** A side's name, with a dot when something came up on it while the other was showing. */
-function Name({ text, count, what }: { text: string; count: number; what: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {text}
-      {count > 0 ? (
-        <>
-          <span aria-hidden className="size-1.5 rounded-full bg-accent" />
-          <span className="sr-only">
-            , {plural(count, "thing")} {what}
-          </span>
-        </>
-      ) : null}
-    </span>
   );
 }
