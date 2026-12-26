@@ -1,7 +1,9 @@
 /**
  * What Promptly for Windows' browser has this page do for it, because this
  * page is signed in and the app is not: keep a recipe, a clip or a PDF, and
- * look up exchange rates or a translation. It also lets the app's own vault in,
+ * look up exchange rates or a translation, and use the person's apps for the
+ * chat beside the page (`POST /api/clips/apps`: a short list of tools, and a
+ * change comes back as a question first). It also lets the app's own vault in,
  * and takes one of the person's devices off their list.
  *
  * The app's shell calls `window.__promptlyDesktopKeep(kind, body)`
@@ -41,6 +43,7 @@ const KINDS: Record<string, (body: Body) => Promise<unknown>> = {
   clip: async (b) => (await apiClient.post("/clips", b, { timeout: 30_000 })).data,
   rates: async () => (await apiClient.get("/clips/rates", { timeout: 20_000 })).data,
   translate: async (b) => (await apiClient.post("/clips/translate", b, { timeout: 70_000 })).data,
+  apps: async (b) => (await apiClient.post("/clips/apps", { tool: String(b.tool ?? ""), args: b.args ?? {}, allowed: b.allowed === true }, { timeout: 32_000 })).data,
   "vault-connect": letVaultIn,
   "device-remove": async (b) => {
     const id = String(b.id ?? "");

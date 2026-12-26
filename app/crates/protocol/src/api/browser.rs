@@ -6,6 +6,7 @@
 //! the preview.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use crate::api::threads::Thread;
@@ -64,6 +65,10 @@ pub enum BrowserTool {
     SaveRecipe,
     /// Save `text` (Markdown), or the page as a PDF, to where `what` says.
     Save,
+    /// Look something up in the person's Promptly apps, or change something there: `tool` with
+    /// `with`, as the server names them. The chat beside the pages only, and a change waits for
+    /// the person's yes.
+    Apps,
 }
 
 /// One thing asked for. Which of the fields count depends on the tool.
@@ -107,6 +112,12 @@ pub struct BrowserArgs {
     pub anyway: Option<bool>,
     #[serde(default)]
     pub servings: Option<f64>,
+    /// Which of the server's tools for the apps; left out, it says what there is.
+    #[serde(default)]
+    pub tool: Option<String>,
+    /// What that tool is given.
+    #[serde(default)]
+    pub with: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -3,16 +3,19 @@
 ``POST /api/clips``            a piece of a page, as a note or a document
 ``GET  /api/clips/rates``      exchange rates, and the country the person is in
 ``POST /api/clips/translate``  selected text in another language
+``POST /api/clips/apps``       the person's apps, for the chat beside the page (``apps.py``)
 
 The text comes from a web page, so it is only ever stored or translated: a
 note's body is cleaned to the notes' own schema, a document is built by the
 same converter as a Markdown import, and the model that translates is given
-it as data and has no tools."""
+it as data and has no tools. What the chat asks of the apps waits for the
+person's yes when it would change something."""
 from __future__ import annotations
 
+import json
 import re
 import uuid
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,6 +32,7 @@ router = APIRouter()
 MAX_NOTE = 18_000
 MAX_DOCUMENT = 200_000
 MAX_TRANSLATE = 5_000
+MAX_APP_ARGS = 40_000
 
 
 class ClipIn(BaseModel):
@@ -144,3 +148,40 @@ async def translate(p: TranslateIn, request: Request, db: AsyncSession = Depends
     if not out:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The model's answer couldn't be used. Try again.")
     return {"text": out[:20_000], "from": _line(str(said.get("from") or ""), 40), "to": p.to}
+
+
+class AppsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Left out: what there is.
+    tool: str = Field("", max_length=60)
+    args: dict[str, Any] = Field(default_factory=dict)
+    # The person pressed the card's button. Set by the app, never by the model.
+    allowed: bool = False
+
+
+@router.post("/apps")
+async def use_apps(p: AppsIn, request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    from app.auth.audit import EVENT_TOOL_FAILED, EVENT_TOOL_INVOKED, record_event, safe_dict
+    from app.chat.tools.base import ToolError
+    from app.clips import apps
+
+    if len(json.dumps(p.args)) > MAX_APP_ARGS:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That's too much at once.")
+    uid, username = user.id, user.username
+    failed: str | None = None
+    out: dict[str, Any] = {}
+    try:
+        out = await apps.run(db, user, p.tool.strip(), p.args, allowed=p.allowed)
+    except ToolError as e:
+        await db.rollback()
+        failed = str(e)
+    if p.tool and not out.get("ask"):
+        await record_event(
+            db, request=request, event_type=EVENT_TOOL_FAILED if failed else EVENT_TOOL_INVOKED, user_id=uid, identifier=username,
+            detail=safe_dict({"tool": p.tool[:60], "from": "browser_chat", "approved_by_user": p.allowed}),
+        )
+        await db.commit()
+    if failed:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=failed[:1500])
+    return out

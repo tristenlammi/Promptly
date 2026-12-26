@@ -76,6 +76,31 @@ async fn a_chat_is_in_no_list_of_projects_and_uses_the_tabs_unasked() {
 }
 
 #[tokio::test]
+async fn the_persons_apps_are_for_the_chat_and_not_for_a_project() {
+    let dirs = Dirs::new();
+    let running = start_fake(&dirs.data(), tuning()).await;
+    let c = connect(&running).await;
+    let uses = r#"[[use:apps {"tool": "use_item", "with": {"action": "log_foods"}}]]"#;
+    let id = chat(&c).await;
+    let r = c.send(&id, uses).await;
+    let asked = answer(&c, &id, "apps", true, "Logged Corn").await;
+    assert_eq!(asked["args"]["tool"], "use_item");
+    assert_eq!(asked["args"]["with"]["action"], "log_foods");
+    c.turn_ended(r["turn_id"].as_str().unwrap()).await;
+
+    let project = c.add_project(&dirs.project()).await;
+    let thread = c
+        .fake_thread(project["id"].as_str().unwrap(), json!({}))
+        .await;
+    let id = thread["id"].as_str().unwrap();
+    c.ok("browser.placed", json!({"thread_ids": [id]})).await;
+    let turn = c.turn(id, uses).await;
+    let items = c.items_of(id, turn["id"].as_str().unwrap()).await;
+    assert!(!said(&items).contains("Logged"), "{items:#?}");
+    running.stop().await;
+}
+
+#[tokio::test]
 async fn a_project_has_the_tabs_while_a_group_is_tied_to_it() {
     let dirs = Dirs::new();
     let running = start_fake(&dirs.data(), tuning()).await;

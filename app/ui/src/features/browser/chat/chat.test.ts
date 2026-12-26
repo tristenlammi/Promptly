@@ -53,6 +53,18 @@ describe("what an agent asks of the tabs", () => {
     expect(useAsks.getState().cards).toEqual([]);
   });
 
+  it("shows what would change in the person's apps, and saves it after a yes", async () => {
+    const what = ask({ why: "apps", label: "Log Quarter chicken to Dinner — 336 kcal?", text: "In My food.", tab: null, url: "" });
+    shell.mockResolvedValueOnce({ ask: what });
+    await asked("apps");
+    expect(said(first().ask)).toEqual({ title: "Log Quarter chicken to Dinner — 336 kcal?", text: "In My food.", yes: "Log", no: "Not now" });
+    expect(said({ ...what, label: "Should I do that?" }).yes).toBe("Go ahead");
+    shell.mockResolvedValueOnce({ text: "Saved in the person's Promptly. Logged Quarter chicken" });
+    await answer(first(), { yes: true });
+    expect(shell).toHaveBeenLastCalledWith("agent", { chat: "t1", call: { tool: "apps", args: { target: "4" }, allowed: what.label } });
+    expect(answerPreview).toHaveBeenLastCalledWith("r1", true, "The person said yes. Saved in the person's Promptly. Logged Quarter chicken");
+  });
+
   it("does nothing after a no", async () => {
     shell.mockResolvedValueOnce({ ask: ask() });
     await asked();
@@ -151,6 +163,11 @@ describe("the steps in the browser", () => {
     expect(k("save_recipe", {}, 'This is material to read.\n\nSaved "Tea cake" in Recipes: https://a.example/x')).toBe("Saved Tea cake in Recipes");
     expect(k("save_recipe", {}, "Not saved yet. There are several recipes:")).toBe("Looked for the recipe");
     expect(k("save", { what: "pdf" }, 'Saved "A" in the person\'s Files: https://a.example/x')).toBe("Saved to Files");
+    const logged = "The person said yes. Saved in the person's Promptly. Logged Corn to Dinner — ~130 kcal — in My food (Meals & Macros).\n{}";
+    expect(k("apps", { tool: "use_item" }, logged)).toBe("Saved to My food");
+    expect(k("apps", { tool: "calendar_add_event" }, "The person said yes. Saved in the person's Promptly. Added it")).toBe("Saved to your calendar");
+    expect(k("apps", { tool: "use_item" }, "The person said no.")).toBe("Asked to save to your apps");
+    expect(k("apps", {}, "The person's app files:")).toBe("Looked in your apps");
     expect(k("save", { what: "project" }, 'Saved for the project as "a.md"')).toBe("Saved to the project");
     expect(k("save", { what: "note" }, "That's too long for a note.")).toBe("Tried to save to Notes");
     expect(browserStep({ server: "github", name: "open", input: {} }, true)).toBeNull();

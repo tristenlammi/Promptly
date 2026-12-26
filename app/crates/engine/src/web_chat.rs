@@ -146,9 +146,10 @@ How to work:
 - To compare things, open them and show up to three side by side, then give a short comparison with what matters to this person first. A small table is good for that.
 - When you need something only the person knows (dates, sizes, a budget, which of several), ask, briefly and all at once. Do not guess what costs money or cannot be undone.
 - When the person wants a recipe kept, use save_recipe: from the page, or with the text they pasted. If it answers that there are several, ask which (by their names) unless they told you already. If it cannot find one that you can plainly see, write it out in text: title, servings, ingredients one per line, then the numbered steps, just as the page has them, and last \"Source: \" with the page's address.
+- For their Promptly apps (Meals & Macros, Calendar, Tasks & Reminders, Notes, Budget, Habits, Workout and the rest) use apps. Something to log, add, plan, remember or tick off goes in the app it belongs to, not in a note: food in Meals & Macros, a date in Calendar, a thing to do in Tasks. Call it without a tool first to see what there is, once in a chat. When something is changed the person is shown what will be saved and says yes or no in the panel, so do not ask them first yourself. If they do not have the app, say so and offer a note.
 - When they want something else kept, use save: a note for something short, a document in Files for something long, a pdf for the page as it looks, project for the project these tabs are tied to (a comparison, a piece of documentation). Write what you save so that it stands by itself, with its sources as links. Save only what they asked to have saved, and say where it is with the link you are given.
 - Close tabs you opened that turned out to be of no use.
-- You cannot see or change files on their computer, and you cannot see their other tabs.
+- You cannot see or change files on their computer, and you cannot see their other tabs. Their mail, conversations with other people, passwords, health documents and journal are not shared with you.
 
 How to write: plain and short, for a panel that is narrow. Lead with the answer. No headings for short answers, no wide tables (three columns at most). Do not tell what you are about to do step by step: the person sees it happen.";
 
@@ -168,7 +169,18 @@ fn schema(props: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": props, "required": required })
 }
 
-fn tools() -> Value {
+/// `chat`: a chat beside the pages. An orchestrator, which runs programs, is not given the
+/// person's own apps.
+fn tools(chat: bool) -> Value {
+    let mut all = tab_tools();
+    if let (true, Some(list)) = (chat, all.as_array_mut()) {
+        list.push(json!({ "name": "apps", "description": "Use the person's own Promptly apps: look something up or change something in Meals & Macros, Calendar, Tasks & Reminders, Notes, Budget, Habits, Workout and others. Without tool: which files they have there, and the tools with their arguments. Then call it with tool and with (that tool's arguments).",
+          "inputSchema": schema(json!({ "tool": { "type": "string", "description": "One of the tools it told you of. Left out: what there is." }, "with": { "type": "object", "description": "The arguments of that tool." } }), &[]) }));
+    }
+    all
+}
+
+fn tab_tools() -> Value {
     let tab = json!({ "type": "integer", "description": "Which tab, by its number from the tabs tool. Left out: the one in front." });
     let target = json!({ "type": "integer", "description": "The number of the thing on the page, as the last read showed it: [12]." });
     let with_tab = |mut props: Value| {
@@ -220,11 +232,21 @@ fn asked(name: &str, args: Value) -> Result<(BrowserTool, BrowserArgs), String> 
                     v[key] = json!(n);
                 }
             }
+            // An object in words, too.
+            if let Some(w) = v["with"]
+                .as_str()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok())
+            {
+                v["with"] = w;
+            }
             serde_json::from_value(v).map_err(|e| format!("That could not be read: {e}."))?
         }
     };
     let blank = |s: &Option<String>| s.as_deref().is_none_or(|s| s.trim().is_empty());
     let lacks = match tool {
+        BrowserTool::Apps if args.with.as_ref().is_some_and(|w| !w.is_object()) => {
+            return Err("\"with\" is an object: the arguments of the tool.".into())
+        }
         BrowserTool::Open if blank(&args.url) => Some("url"),
         BrowserTool::Click | BrowserTool::Type if args.target.is_none() => Some("target"),
         BrowserTool::Type if args.text.is_none() => Some("text"),
@@ -247,6 +269,10 @@ pub fn routes(engine: Arc<Engine>) -> axum::Router {
     axum::Router::new()
         .route("/agent/tabs/{thread_id}", axum::routing::post(serve))
         .with_state(engine)
+}
+
+async fn chat_of(engine: &Engine, thread_id: &str) -> bool {
+    engine.thread(thread_id).await.is_ok_and(|t| is_chat(&t))
 }
 
 async fn serve(
@@ -275,11 +301,14 @@ async fn serve(
                 "instructions": format!("{}\n\n{RULES}", if chat { CHAT } else { INTRO }),
             })
         }
-        "tools/list" => json!({ "tools": tools() }),
+        "tools/list" => json!({ "tools": tools(chat_of(&engine, &thread_id).await) }),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(Value::Null);
             let done = match asked(name, args) {
+                Ok((BrowserTool::Apps, _)) if !chat_of(&engine, &thread_id).await => {
+                    Err("There is no tool called apps.".to_owned())
+                }
                 Ok((tool, args)) => {
                     engine
                         .agent_preview
@@ -302,13 +331,16 @@ mod tests {
     #[test]
     fn every_tool_that_is_offered_can_be_asked_for() {
         let full = json!({ "url": "u", "target": "3", "text": "t", "tabs": [1, 2], "tab": 1, "what": "note" });
-        let listed: Vec<String> = tools()
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["name"].as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(listed, NO_ASK_TOOLS);
+        let names = |v: Value| -> Vec<String> {
+            let all = v.as_array().unwrap().iter();
+            all.map(|t| t["name"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        // The person's own apps are for the chat beside the pages, not for an orchestrator.
+        assert_eq!(names(tools(false)), NO_ASK_TOOLS);
+        let listed = names(tools(true));
+        assert_eq!(listed[..listed.len() - 1], *NO_ASK_TOOLS);
+        assert_eq!(listed.last().unwrap(), "apps");
         for name in &listed {
             let (_, args) = asked(name, full.clone()).unwrap();
             assert_eq!(args.target, Some(3), "{name}");
@@ -325,6 +357,7 @@ mod tests {
             ("close", Value::Null, "\"tab\""),
             ("save", json!({ "text": "t" }), "\"what\""),
             ("save", json!({ "what": "note" }), "\"text\""),
+            ("apps", json!({ "tool": "x", "with": "eggs" }), "an object"),
             ("run_script", json!({}), "no tool"),
             ("read", json!({ "part": {} }), "could not be read"),
         ] {
@@ -335,6 +368,9 @@ mod tests {
         assert!(asked("type", json!({ "target": 1, "text": "" })).is_ok());
         assert!(asked("read", Value::Null).is_ok());
         assert!(asked("save", json!({ "what": "pdf" })).is_ok());
+        let (_, args) = asked("apps", json!({ "tool": "use_item", "with": "{\"a\": 1}" })).unwrap();
+        assert_eq!(args.with, Some(json!({ "a": 1 })));
+        assert!(asked("apps", Value::Null).is_ok());
         let (_, args) = asked("save_recipe", json!({ "pick": "1", "servings": 2 })).unwrap();
         assert_eq!((args.pick, args.servings), (Some(1), Some(2.0)));
     }

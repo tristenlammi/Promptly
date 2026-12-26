@@ -1,4 +1,4 @@
-import { CreditCard, Download, ExternalLink, Hand, IdCard, KeyRound, Link2, LogIn, MousePointerClick } from "lucide-react";
+import { CalendarCheck, CreditCard, Download, ExternalLink, Hand, IdCard, KeyRound, Link2, LogIn, MousePointerClick } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Checkbox } from "@/components/ui";
 import type { PpWebState } from "@/lib/shell";
@@ -16,6 +16,7 @@ const ICONS: Record<Ask["why"], ReactNode> = {
   download: <Download />,
   app: <ExternalLink />,
   file: <Hand />,
+  apps: <CalendarCheck />,
 };
 
 /** What a chat's agent has to ask the person first, or hand over to them. */

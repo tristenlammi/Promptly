@@ -156,6 +156,7 @@ pub async fn run(app: &Space, chat: &str, call: &Value) -> Result<Value, String>
             };
             return save_words(app, words("what"), words("title"), words("text"), tab).await;
         }
+        "apps" => return apps(app, chat, args, allowed.is_some()).await,
         "save_recipe" if !words("text").trim().is_empty() => {
             return recipe(app, args, json!({ "text": words("text").trim() })).await;
         }
@@ -312,6 +313,39 @@ async fn recipe(app: &Space, args: &Value, mut body: Value) -> Result<Value, Str
     };
     let link = keep::link(app, href);
     keep::recipe_told(&r, &link).map(say)
+}
+
+/// How the app's page tells that something was saved (`chat/steps.ts`).
+const SAVED: &str = "Saved in the person's Promptly.";
+
+/// The person's Promptly apps, by the tools their server has for this chat. What would change
+/// something comes back as a question; only the card's button leads here with `allowed`.
+async fn apps(app: &Space, chat: &str, args: &Value, allowed: bool) -> Result<Value, String> {
+    let with_ = match args["with"].is_object() {
+        true => args["with"].clone(),
+        false => json!({}),
+    };
+    let tool = args["tool"].as_str().unwrap_or("");
+    let body = json!({ "tool": tool, "args": with_, "allowed": allowed });
+    let r = keep::ask(app, "apps", &body).await?;
+    if r["ask"].is_object() {
+        let host = home(app).and_then(|u| u.host_str().map(str::to_owned));
+        return Ok(json!({ "ask": {
+            "why": "apps", "label": r["ask"]["title"], "text": r["ask"]["text"], "tab": null,
+            "url": "", "title": "", "host": host.unwrap_or_default(),
+        } }));
+    }
+    // From here on the chat knows something of the person's own: see `carries`.
+    with(app, |i| i.read_own.insert(chat.to_owned()));
+    let text = r["text"].as_str().unwrap_or("Done.");
+    let text = match allowed {
+        true => format!("{SAVED} {text}"),
+        false => text.to_owned(),
+    };
+    Ok(say(match keep::link(app, &r["href"]) {
+        link if link.is_empty() => text,
+        link => format!("{text}\n\nIts page: {link}"),
+    }))
 }
 
 fn say(text: impl Into<String>) -> Value {

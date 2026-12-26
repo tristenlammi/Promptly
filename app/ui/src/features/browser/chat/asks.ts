@@ -12,8 +12,10 @@ import { chatHere } from "./chats";
 
 /** What an agent may not do by itself, put to the person (`web/agent.rs`). */
 export interface Ask {
-  why: "confirm" | "sign_in" | "pay" | "other" | "details" | "unlock" | "address" | "download" | "app" | "file";
+  why: "confirm" | "sign_in" | "pay" | "other" | "details" | "unlock" | "address" | "download" | "app" | "file" | "apps";
   label: string;
+  /** More about it, for what would change in one of the person's apps. */
+  text?: string | null;
   /** It handed this over itself, rather than being stopped at it. */
   asked?: boolean | null;
   people?: { id: string; title: string; name: string }[] | null;
@@ -155,7 +157,7 @@ export const forgetAsks = () => {
 };
 
 /** A card's words. */
-export function said({ why, label, host, asked }: Ask): { title: string; text?: string; yes: string; no: string } {
+export function said({ why, label, host, asked, text }: Ask): { title: string; text?: string; yes: string; no: string } {
   const at = host.replace(/^www\./, "") || "this page";
   const no = "Not now";
   switch (why) {
@@ -171,6 +173,8 @@ export function said({ why, label, host, asked }: Ask): { title: string; text?: 
       return { title: "Unlock Passwords to fill in your details", text: "Your name and address are kept there.", yes: "Unlock", no };
     case "address":
       return { title: `Open this address on ${at}?`, text: `It's a long one, and this chat has read something of yours. Long addresses can carry text away with them.\n${label}`, yes: "Open", no: "Don't" };
+    case "apps":
+      return { title: label, text: text || undefined, yes: /^(?:Log|Add|Update|Delete|Remove|Move|Plan|Copy|Create|Schedule|Make|Change|Tick|Postpone)\b/.exec(label)?.[0] ?? "Go ahead", no };
     case "download":
       return { title: `Download "${label}" from ${at}?`, yes: "Download", no: "Don't" };
     default:

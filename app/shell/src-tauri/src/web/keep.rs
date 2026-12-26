@@ -73,7 +73,8 @@ pub async fn ask(app: &Space, kind: &str, body: &Value) -> Result<Value, String>
     match r["ok"] == json!(true) {
         true => Ok(r["data"].clone()),
         false => Err(match r["error"].as_str() {
-            Some(e) => clamp_text(e, 300),
+            // What an agent got wrong is told in full, so that it can put it right.
+            Some(e) => clamp_text(e, if kind == "apps" { 1500 } else { 300 }),
             None => NOT_READY.to_owned(),
         }),
     }

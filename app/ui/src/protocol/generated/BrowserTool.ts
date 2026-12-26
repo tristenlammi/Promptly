@@ -3,4 +3,4 @@
 /**
  * What an agent can do with the person's tabs.
  */
-export type BrowserTool = "tabs" | "open" | "read" | "look" | "click" | "type" | "scroll" | "back" | "wait" | "beside" | "close" | "ask_person" | "fill_details" | "save_recipe" | "save";
+export type BrowserTool = "tabs" | "open" | "read" | "look" | "click" | "type" | "scroll" | "back" | "wait" | "beside" | "close" | "ask_person" | "fill_details" | "save_recipe" | "save" | "apps";

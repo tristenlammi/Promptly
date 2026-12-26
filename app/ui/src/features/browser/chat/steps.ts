@@ -11,6 +11,14 @@ const host = (url: string) => {
   }
 };
 
+/** Something in the person's Promptly apps. */
+function appStep(tool: string, out: string, say: (now: string, then: string) => string): string {
+  const place = tool.startsWith("calendar_") ? "your calendar" : tool.includes("note") ? "your notes" : "your apps";
+  if (!["use_item", "calendar_add_event", "calendar_change_event", "add_to_note", "tick_note_items"].includes(tool)) return say(`Looking in ${place}`, `Looked in ${place}`);
+  const file = /— in ([^\n]+?) \([^()\n]*\)\.$/m.exec(out)?.[1];
+  return say(`Saving to ${place}`, out.includes("Saved in the person's Promptly.") ? `Saved to ${file ? cut(file, 40) : place}` : `Asked to save to ${place}`);
+}
+
 /** What a step in the browser was, in words. Null for any other tool. */
 export function browserStep(k: { server?: string | null; name: string; input: unknown; output?: string | null }, running: boolean): string | null {
   if (!k.server || !SERVERS.includes(k.server)) return null;
@@ -53,6 +61,8 @@ export function browserStep(k: { server?: string | null; name: string; input: un
       const to = { note: "Notes", document: "Files", pdf: "Files", project: "the project" }[str(i.what)] ?? "Promptly";
       return say(`Saving to ${to}`, /\bSaved (?:"|for )/.test(out) ? `Saved to ${to}` : `Tried to save to ${to}`);
     }
+    case "apps":
+      return appStep(str(i.tool), out, say);
     default:
       return null;
   }
