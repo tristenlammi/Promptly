@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, LockOpen, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSelect, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSearch, TextSelect, Undo2, X, ZoomIn } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -12,8 +12,10 @@ import { Omnibox } from "./history/Omnibox";
 import { toggleHistory } from "./history/open";
 import { savable, savePage } from "./keep";
 import { openImport } from "./importing";
+import { find } from "./FindBar";
 import { pickedEntries } from "./Picked";
 import { ShieldButton } from "./Shield";
+import { SiteButton, Zoom, ZoomChip } from "./Site";
 import { flat, hostOf, openPrivate, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
@@ -51,7 +53,7 @@ const Copies = () => (
 export function Nav({ tab }: { tab: PpWebTab | null }) {
   return (
     <>
-      <Icon label="Back" hint="Alt+Left" disabled={!tab?.back} onClick={() => void web("back")}>
+      <Icon label="Back" hint="Alt+Left" disabled={!tab?.back && !tab?.trouble?.held} onClick={() => void web("back")}>
         <ArrowLeft className="i" />
       </Icon>
       <Icon label="Forward" hint="Alt+Right" disabled={!tab?.forward} onClick={() => void web("forward")}>
@@ -105,22 +107,11 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
   const url = vault ? "" : (tab?.url ?? "");
   const host = hostOf(url);
   const from = host ? url.indexOf(host) + host.length : 0;
-  const safe = url.startsWith("https:");
   const site = state.panel === "site";
   return (
     <div ref={whole} className={cn("addr", typed !== null && "typing")}>
       {host && typed === null ? (
-        <Popover
-          trigger={
-            <button type="button" className="site" title="About this site" aria-label="About this site">
-              {safe ? <Lock className="i" /> : <LockOpen className="i" />}
-            </button>
-          }
-          className="w-72 p-3"
-        >
-          <p className="font-medium">{host}</p>
-          <p className="mt-1 text-fg-muted">{safe ? "What you send to this site is private on the way there." : "This site does not protect what you send to it. Do not type a password here."}</p>
-        </Popover>
+        <SiteButton tab={tab!} />
       ) : (
         <span className="site">{vault ? <KeyRound className="i" /> : <Search className="i" />}</span>
       )}
@@ -142,6 +133,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           <Omnibox tab={id ?? null} start={typed} again={asked} anchor={whole} onLeave={(back) => (setTyped(null), back && void web("focus"))} />
         </div>
       )}
+      {tab && host && typed === null ? <ZoomChip tab={tab} /> : null}
       {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
       {host && !state.private ? (
         <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
@@ -248,6 +240,8 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         { label: "Lock the vault", icon: <Lock />, disabled: !state.extension || !lock, items: state.extension && lock ? lockEntries(lock) : undefined },
         { label: "Save this page to Files", icon: <FileDown />, disabled: !savable(tab), onSelect: () => void savePage() },
         ...sendEntry(sync, { tabs: tab ? [tab] : [] }, "Send this page to"),
+        { label: "Find on this page", icon: <TextSearch />, chord: "mod+f", disabled: !tab?.url || !!tab.trouble, onSelect: () => setTimeout(() => find("open"), 60) },
+        { row: <><ZoomIn /><span className="flex-1">Size of the page</span><Zoom tab={tab} /></> },
         { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },

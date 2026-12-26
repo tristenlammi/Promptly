@@ -9,7 +9,9 @@ import { ImportDialog } from "./Import";
 import { InHand } from "./InHand";
 import { LayoutPicker } from "./LayoutPicker";
 import { ClearData } from "./history/ClearData";
+import { FindBar } from "./FindBar";
 import { Folders, MarkInHand, Marks, Shelf } from "./Marks";
+import { PageMenu } from "./PageMenu";
 import { Picked } from "./Picked";
 import { useProfileChange } from "./Profiles";
 import { Stage } from "./Stage";
@@ -114,6 +116,8 @@ export function BrowserSide({ state }: { state: PpWebState }) {
       <InHand state={state} />
       <MarkInHand />
       <Picked state={state} />
+      <PageMenu state={state} />
+      <FindBar state={state} />
       {choosing ? <LayoutPicker /> : null}
       <AskNever />
       <ClearData />

@@ -493,6 +493,8 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                 if !own {
                     super::history::follow(&app, &core, id)?;
                 }
+                super::menu::follow(&app, &core, id)?;
+                super::zoom::follow(&app, &controller, id)?;
                 let at = app.clone();
                 core.add_SourceChanged(
                     &SourceChangedEventHandler::create(Box::new(move |core, _| {
@@ -724,7 +726,7 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                         args.VirtualKey(&mut vk)?;
                         if let Some(what) = shortcut(vk).filter(|w| there(&at, w)) {
                             args.SetHandled(true)?;
-                            if ["chat", "history", "clear-data", "profiles"]
+                            if ["chat", "history", "clear-data", "profiles", "find"]
                                 .contains(&what.as_str())
                             {
                                 if let Some(page) = window::page(&at) {
@@ -740,6 +742,8 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                     })),
                     &mut token,
                 )?;
+                // Last: it sees what the others above have stopped.
+                super::trouble::follow(&app, &core, id)?;
             }
             Ok(())
         };
@@ -763,6 +767,9 @@ fn shortcut(vk: u32) -> Option<String> {
     // SAFETY: reads the state of a key.
     let down = |k: u16| unsafe { GetKeyState(k as i32) } < 0;
     let (ctrl, shift, alt) = (down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0));
+    if vk == 0x72 && !ctrl && !alt {
+        return Some(if shift { "find-back" } else { "find-on" }.to_owned());
+    }
     if !ctrl || alt {
         return None;
     }
@@ -773,6 +780,12 @@ fn shortcut(vk: u32) -> Option<String> {
         (0x4C, false) => "address",
         (0x44, false) => "bookmark",
         (0x4A, false) => "downloads",
+        (0x46, false) => "find",
+        (0x47, false) => "find-on",
+        // The keys above the letters, and those at the side.
+        (0xBB | 0x6B, _) => "zoom-in",
+        (0xBD | 0x6D, _) => "zoom-out",
+        (0x30 | 0x60, false) => "zoom-reset",
         (0x48, false) => "history",
         (0x2E, true) => "clear-data",
         (0x45, true) => "chat",

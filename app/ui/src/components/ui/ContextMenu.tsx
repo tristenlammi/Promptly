@@ -52,9 +52,9 @@ function Entries({ items }: { items: MenuEntry[] }) {
  * A right-click menu around `children`. Keyboard: the context-menu key or Shift+F10 on the
  * focused child opens it. Offer the same actions somewhere visible too.
  */
-export function ContextMenu({ items, children }: { items: MenuEntry[]; children: ReactNode }) {
+export function ContextMenu({ items, children, onOpenChange }: { items: MenuEntry[]; children: ReactNode; onOpenChange?: (open: boolean) => void }) {
   return (
-    <RC.Root>
+    <RC.Root onOpenChange={onOpenChange}>
       <RC.Trigger asChild>{children}</RC.Trigger>
       <RC.Portal>
         <RC.Content className={menuContent} collisionPadding={8}>

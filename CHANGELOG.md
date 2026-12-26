@@ -23,6 +23,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Added
 - Desktop app: right-click Promptly in the taskbar (or by the clock) and choose Multi, Promptly, Browser or Projects. Promptly, Browser and Projects open as windows of their own, without the switch; Multi is the window with all of them. A window remembers where you put it, and closing it gives that side back to Multi with everything still open.
+- Desktop app, Browser: a menu of its own for the right mouse button on a page, with what you need there: open a link in a new tab, beside this page or in a private window, copy, search, ask about it, save it to Notes, save a picture, fill in a login. A video can play in a floating window that stays on top.
+- Desktop app, Browser: find words on a page (Ctrl+F). A small bar in the corner shows how many there are; Enter goes to the next one.
+- Desktop app, Browser: make a page larger or smaller in the menu, with Ctrl and + or -, or under the lock. It is kept for each site, and the address bar shows it while it isn't 100%.
+- Desktop app, Browser: the lock beside the address also shows what the site may use, and can clear everything it saved on this computer.
+
+### Changed
+- Desktop app, Browser: when a page can't be opened, the tab says why in plain words and what you can do. When you are offline it loads by itself once you are back.
+- Desktop app, Browser: a machine on your own network with a certificate of its own asks once. The browser remembers that certificate, and warns you if it ever changes.
+
+### Fixed
+- Desktop app, Browser: the lock beside the address was closed on sites whose certificate doesn't hold. It now shows a red warning.
+- Desktop app, Browser: a tab shows that it is loading while it waits for the site's first answer.
 
 ## [0.67.0] - 2026-12-26
 

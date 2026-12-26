@@ -54,6 +54,12 @@ pub struct Tab {
     pub unopened: bool,
     #[serde(skip)]
     pub life: Life,
+    /// Why its page is not there.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<super::trouble::Trouble>,
+    /// How large its site is shown, 1 being as it is by itself. 0: not said yet.
+    #[serde(skip_deserializing)]
+    pub zoom: f64,
     /// It was let use the microphone, the camera or the screen since it was loaded.
     #[serde(skip)]
     pub calling: bool,

@@ -37,7 +37,7 @@ export function useLay(state: PpWebState, area: React.RefObject<HTMLElement | nu
     if (!drag || settling) [stage.area, stage.panes] = [at, all];
     const vault = state.panel === "vault";
     const pop = state.panel === "site" || state.panel === "passkey" ? rectOf(document.querySelector("[data-passwords]")) : null;
-    const pages = vault ? [{ id: 0, area: at }] : all.filter((p) => tabs.find((t) => t.id === p.id)?.url);
+    const pages = vault ? [{ id: 0, area: at }] : all.filter((p) => tabs.find((t) => t.id === p.id)?.url && !tabs.find((t) => t.id === p.id)?.trouble);
     const dpr = window.devicePixelRatio;
     const pane = (p: { id: number; area: Area }): PpPane => {
       const [l, t, r, b] = scaled(p.area, dpr);

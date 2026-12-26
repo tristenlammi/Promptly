@@ -151,6 +151,50 @@ export interface PpWebTab {
   at_work?: boolean;
   /** A part of the person's Promptly that no agent is shown. */
   private?: boolean;
+  /** Why its page is not there. */
+  trouble?: PpTrouble | null;
+  /** Its certificate does not hold, and the person went on all the same. */
+  exposed?: boolean;
+  /** How large it is shown, 1 being as it is by itself. 0: not known yet. */
+  zoom?: number;
+}
+
+/** What went wrong with a page (`web/trouble.rs`). */
+export interface PpTrouble {
+  kind: "unsafe" | "refused" | "slow" | "cut" | "name" | "loop" | "http" | "crashed" | "other";
+  /** What is wrong with its certificate: `name`, `expired`, `revoked` or `invalid`. */
+  why?: string | null;
+  status?: number | null;
+  url: string;
+  /** The page the tab was at before is still there, under this. */
+  held?: boolean;
+}
+
+/** Something the engine can do where the right button was pressed. */
+export interface PpMenuItem {
+  /** Its own name for it, such as `copyImage`. */
+  name: string;
+  label: string;
+  command: number;
+  on: boolean;
+  checked: boolean;
+  items: PpMenuItem[];
+}
+
+/** The right button was pressed on a page (`web/menu.rs`). */
+export interface PpPageMenu {
+  id: number;
+  no: number;
+  /** From the page's corner, in the window's own pixels. */
+  x: number;
+  y: number;
+  kind: "page" | "image" | "audio" | "video";
+  editable: boolean;
+  link: string | null;
+  link_text: string | null;
+  source: string | null;
+  selection: string | null;
+  items: PpMenuItem[];
 }
 
 export interface PpWebGroup {
@@ -280,6 +324,9 @@ export interface PpWebArgs {
   own?: [number, number, number, number][] | null;
   height?: number;
   back?: boolean;
+  /** Which of a page's menus, and what of the engine's was chosen in it. */
+  no?: number;
+  command?: number;
   mark?: PpMarkEdit;
   /** What a site asks for, for `sites-ask` and `sites-answer`. */
   kind?: string;
@@ -542,6 +589,9 @@ declare global {
     "pp-shell:update": CustomEvent<PpUpdateState>;
     "pp-shell:web": CustomEvent<PpWebState>;
     "pp-shell:web-key": CustomEvent<string>;
+    "pp-shell:web-menu": CustomEvent<PpPageMenu>;
+    /** Where a search on a page stands: the place that is lit, and how many there are. */
+    "pp-shell:web-find": CustomEvent<{ id: number; at: number; of: number }>;
     "pp-shell:web-select": CustomEvent<{ id: number; what: PpSelected | null }>;
     "pp-shell:web-icon": CustomEvent<{ host: string; icon: string }>;
     "pp-shell:web-sync": CustomEvent<PpSync>;

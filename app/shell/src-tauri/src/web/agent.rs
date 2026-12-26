@@ -393,6 +393,9 @@ async fn ready(app: &Space, id: u32, home: Option<&Url>) -> Result<Webview, Stri
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     settled(app, id, &v).await;
+    if let Some(why) = trouble(app, id) {
+        return Err(why);
+    }
     // It may have gone elsewhere meanwhile.
     let url = with(app, |i| i.book.get(id).map(|t| t.url.clone())).unwrap_or_default();
     may_use(&url, home)?;
@@ -513,6 +516,14 @@ async fn driver(v: &Webview, what: &str, args: &Value) -> Result<Value, String> 
     }
 }
 
+/// Why there is no page in the tab.
+fn trouble(app: &Space, id: u32) -> Option<String> {
+    with(app, |i| {
+        let t = i.book.get(id)?;
+        t.trouble.as_ref().map(super::trouble::told)
+    })
+}
+
 /// Waits until the page is there and nothing on it has changed for a moment.
 async fn settled(app: &Space, id: u32, v: &Webview) {
     let until = Instant::now() + SETTLES;
@@ -592,6 +603,9 @@ async fn after(
         return Ok(say(format!(
             "{out} The tab is now at a page you may not see. {e}"
         )));
+    }
+    if let Some(why) = trouble(app, id) {
+        return Ok(say(format!("{out} It led to {}. {why}", short(&url))));
     }
     let news = driver(v, "news", &Value::Null).await?;
     let text = if news.is_null() {

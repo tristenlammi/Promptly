@@ -45,6 +45,23 @@ export function sought(text: string): string {
   return cut.slice(0, cut.lastIndexOf(" ") > 200 ? cut.lastIndexOf(" ") : 300);
 }
 
+/** Opens the chat beside the page with a question begun about these words. */
+export async function askAbout(state: PpWebState, text: string) {
+  setLook({ chat: true });
+  window.focus();
+  const thread = chatHere(state) ?? (await readySpare());
+  if (!thread) return;
+  // The page goes with the message, and what is selected on it whole.
+  const quote = text.replace(/\s+/g, " ").trim();
+  const draft = getDraft(thread).text.trimEnd();
+  setDraftText(thread, `${draft ? `${draft}\n\n` : ""}About "${quote.length > 160 ? `${quote.slice(0, 159)}…` : quote}": `);
+  setTimeout(() => {
+    const input = document.querySelector<HTMLTextAreaElement>(".chat textarea");
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }, 140);
+}
+
 /** Should the bar come for this at all? One word will do, to look it up; a lone sign is a slip. */
 export function worth(when: Look["picked"], text: string, found: Found | null, other: boolean): boolean {
   if (when === "never") return false;
@@ -117,21 +134,9 @@ function Bar({ state, tab, what, found, other, free, language, close }: { state:
       setWords({ error: (e as Error).message });
     }
   };
-  const talk = async () => {
+  const talk = () => {
     close();
-    setLook({ chat: true });
-    window.focus();
-    const thread = chatHere(state) ?? (await readySpare());
-    if (!thread) return;
-    // The page goes with the message, and what is selected on it whole.
-    const quote = what.text.replace(/\s+/g, " ");
-    const draft = getDraft(thread).text.trimEnd();
-    setDraftText(thread, `${draft ? `${draft}\n\n` : ""}About "${quote.length > 160 ? `${quote.slice(0, 159)}…` : quote}": `);
-    setTimeout(() => {
-      const input = document.querySelector<HTMLTextAreaElement>(".chat textarea");
-      input?.focus();
-      input?.setSelectionRange(input.value.length, input.value.length);
-    }, 140);
+    void askAbout(state, what.text);
   };
   const search = (back: boolean) => {
     close();
@@ -184,7 +189,7 @@ function Bar({ state, tab, what, found, other, free, language, close }: { state:
                 <Languages /> Translate
               </button>
             ) : null}
-            <button type="button" onClick={() => void talk()}>
+            <button type="button" onClick={talk}>
               <Sparkles /> Ask
             </button>
             <button type="button" title="Search the web, in a new tab" onClick={(e) => search(e.ctrlKey)} onAuxClick={(e) => e.button === 1 && search(true)}>

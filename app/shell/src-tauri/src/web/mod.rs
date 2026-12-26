@@ -12,10 +12,12 @@
 mod address;
 mod agent;
 mod bridge;
+mod find;
 mod history;
 mod import;
 mod keep;
 mod kin;
+mod menu;
 mod passwords;
 mod private;
 mod profiles;
@@ -28,8 +30,10 @@ mod space;
 mod stack;
 mod sync;
 mod tabs;
+mod trouble;
 mod view;
 mod window;
+mod zoom;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -149,6 +153,20 @@ struct Inner {
     never: Option<Vec<&'static str>>,
     /// The tab whose page was last pressed, and with which button (`view::pressed`).
     pressed: Option<(u32, u8)>,
+    /// Tabs whose page is now an empty one, as the real one did not come (`trouble`).
+    failed: HashSet<u32>,
+    /// Certificates that do not hold: those let pass, and the last one refused, by site.
+    certs: Option<HashMap<String, String>>,
+    refused: HashMap<String, String>,
+    /// The site the person goes on to, whose certificate was not seen the first time.
+    trusting: Option<String>,
+    /// Where a tab is on its way to, and what is wrong with the certificate it met there.
+    going: HashMap<u32, String>,
+    stopped: HashMap<u32, i32>,
+    /// How large sites are shown (`zoom`).
+    zooms: Option<HashMap<String, f64>>,
+    /// Tabs whose searches are heard (`find`).
+    searched: HashSet<u32>,
 }
 
 #[derive(Serialize)]
@@ -193,6 +211,8 @@ struct Shown<'a> {
     at_work: bool,
     /// A part of the person's Promptly that no agent is shown.
     private: bool,
+    /// Its certificate does not hold, and the person went on all the same.
+    exposed: bool,
 }
 
 fn with<T>(app: &Space, f: impl FnOnce(&mut Inner) -> T) -> T {
@@ -236,6 +256,7 @@ fn state(app: &Space) -> Value {
                     at_work: i.at_work.contains_key(&tab.id),
                     private: !tab.url.is_empty()
                         && agent::may_use(&tab.url, home.as_ref()).is_err(),
+                    exposed: trouble::exposed(i.certs.as_ref(), &tab.url),
                 })
                 .collect(),
             groups: &i.book.groups,
@@ -652,6 +673,9 @@ pub struct Args {
     project: Option<String>,
     /// What a site asks for (`sites.rs`).
     kind: Option<String>,
+    /// A menu's number, and what of the engine's was chosen in it (`menu`).
+    no: u32,
+    command: Option<i32>,
     /// What an agent wants done (`agent::run`), or about ads and trackers (`shield::run`).
     call: Value,
 }
@@ -729,7 +753,11 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         "state" => {}
         "show" => come_forward(app).await?,
         "private" => {
-            private::open(app, a.kind.as_deref() == Some("left")).await?;
+            let made = private::open(app, a.back).await?;
+            // A link that was opened there.
+            if let (Some(url), Some(id)) = (a.asked(app), with(&made, |i| i.book.active)) {
+                load_in(&made, id, url).await?;
+            }
             return Ok(Value::Null);
         }
         "hide" => put_away(app),
@@ -756,6 +784,18 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
                 return Ok(Value::Null);
             }
             open_tab(app, url, !a.back).await?;
+        }
+        // A link, beside the page it is on.
+        "beside" => {
+            let url = a.asked(app).ok_or(NONE)?;
+            if with(app, |i| i.book.shown().len()) >= tabs::MOST_IN_A_SPLIT {
+                return Err("Three pages side by side is the most.".into());
+            }
+            let id = open_tab(app, Some(url), false).await?;
+            edit(&mut |b| {
+                b.split(id, usize::MAX);
+            });
+            select(app, id, true).await?;
         }
         // One of the Promptly apps: the tab that has it, or a new one.
         "app" => {
@@ -846,19 +886,66 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             }
         }
         "back" | "forward" => {
-            if let Some(v) = view {
+            // The page before the one that did not come is still there.
+            if op == "back" && which.is_some_and(|id| trouble::left(app, id)) {
+            } else if let Some(v) = view {
                 let _ = v.eval(format!("history.{op}()"));
             }
         }
         "reload" => {
+            let again = which.and_then(|id| trouble::again(app, id));
             if let Some(v) = view {
-                let _ = v.reload();
+                let _ = match again {
+                    Some(url) => v.navigate(url),
+                    None => v.reload(),
+                };
             }
         }
         "stop" => {
             if let Some(v) = view {
                 let _ = v.eval("window.stop()");
             }
+        }
+        // Which menu was open on a page, and what was chosen in it.
+        "menu" => {
+            if a.command.is_some() {
+                focus(app, which.ok_or(NONE)?);
+            }
+            menu::chosen(app, a.no, a.command);
+            return Ok(Value::Null);
+        }
+        // `on`: larger, or smaller; without it, as the site is by itself.
+        "zoom" => zoom::change_by(app, which.ok_or(NONE)?, a.on),
+        "find" => {
+            let step = match (a.text, a.on) {
+                (Some(words), _) => find::Step::Look(crate::checks::clamp_text(&words, 500)),
+                (None, Some(true)) => find::Step::Next,
+                (None, Some(false)) => find::Step::Previous,
+                (None, None) => find::Step::End,
+            };
+            find::run(app, which.ok_or(NONE)?, step)?;
+            return Ok(Value::Null);
+        }
+        // A site whose certificate does not hold: go on, or no longer.
+        "trust" => trouble::trust(app, which.ok_or(NONE)?, a.on == Some(true))?,
+        // What the site in a tab keeps on this computer.
+        "site-clear" => {
+            let id = which.ok_or(NONE)?;
+            let url = with(app, |i| i.book.get(id).map(|t| t.url.clone())).ok_or(NONE)?;
+            let url = Url::parse(&url).map_err(|_| NONE)?;
+            if view::is_promptly(app, &url) {
+                return Err("That would sign you out of your Promptly.".into());
+            }
+            let v = view.ok_or(NONE)?;
+            let origin = url.origin().ascii_serialization();
+            cdp(
+                &v,
+                "Storage.clearDataForOrigin",
+                json!({ "origin": origin, "storageTypes": "all" }),
+            )
+            .await
+            .ok_or("The browser could not clear that.")?;
+            let _ = v.reload();
         }
         "print" => {
             if let Some(v) = view {
@@ -1225,6 +1312,7 @@ fn read_files(app: &Space) {
         return;
     }
     let book = load::<Book>(app, "tabs.json");
+    trouble::ready(app);
     let icons = load(app, "site-icons.json").or_else(|| load(app, "icons.json").map(old_icons));
     with(app, |i| {
         if std::mem::replace(&mut i.read, true) {
@@ -1562,6 +1650,10 @@ fn drop_view(app: &Space, id: u32) {
     with(app, |i| {
         i.visible.remove(&id);
         i.at_work.remove(&id);
+        i.failed.remove(&id);
+        i.going.remove(&id);
+        i.stopped.remove(&id);
+        i.searched.remove(&id);
     });
 }
 

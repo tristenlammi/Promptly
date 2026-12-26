@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { openClear, toggleHistory } from "./history/open";
+import { find } from "./FindBar";
 import { openPrivate, setLook, star, useWebStore, web } from "./store";
 
 /** Does what a shortcut of the browser's says. In a page the shell sees it (`web/view.rs`). */
@@ -21,6 +22,11 @@ function act(what: string) {
   else if (what === "next") step(1);
   else if (what === "previous") step(-1);
   else if (what === "address") askAddress();
+  else if (what === "find") find("open");
+  else if (what === "find-on") find("on");
+  else if (what === "find-back") find("back");
+  else if (what === "zoom-in" || what === "zoom-out") void web("zoom", { on: what === "zoom-in" });
+  else if (what === "zoom-reset") void web("zoom");
   else if (what === "chat") toggleChat();
   else if (what === "private") openPrivate();
   else if (what === "profiles" && state.profile) {
@@ -57,6 +63,8 @@ export function keepMiddleClick(e: MouseEvent) {
   if (e.button === 1 && e.target instanceof Element && e.target.closest("[data-mark], [data-tab], .folder button, .nt .qs button")) e.preventDefault();
 }
 
+const zoomed = (k: string) => ({ "+": "zoom-in", "=": "zoom-in", "-": "zoom-out", _: "zoom-out", "0": "zoom-reset" })[k];
+
 /** With Shift a digit's key is another sign, so it goes by where it is. */
 function shifted(k: string, code: string): string | undefined {
   const profile = useWebStore.getState().state?.profile;
@@ -70,10 +78,14 @@ export function useBrowserKeys() {
   useEffect(() => {
     const fromPage = (e: WindowEventMap["pp-shell:web-key"]) => act(e.detail);
     const here = (e: KeyboardEvent) => {
+      if (e.key === "F3" && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        return find(e.shiftKey ? "back" : "on");
+      }
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const what =
-        k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? shifted(k, e.code) : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload" }[k];
+        zoomed(k) ?? (k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? shifted(k, e.code) : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload", f: "find", g: "find-on" }[k]);
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();

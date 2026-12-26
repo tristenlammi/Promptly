@@ -62,9 +62,11 @@ interface Store {
   asked: number;
   /** The list of profiles is open. */
   profiles: boolean;
+  /** Words are looked for on the page of this tab; `asked` counts up when Ctrl+F is pressed again. */
+  finding: { id: number; asked: number } | null;
 }
 
-export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0, profiles: false }));
+export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0, profiles: false, finding: null }));
 
 export function setLook(look: Partial<Look>) {
   useWebStore.setState((s) => {
@@ -90,7 +92,8 @@ export async function web(op: string, args?: PpWebArgs): Promise<unknown> {
 }
 
 /** A private window, with its tabs on the side they are on here. */
-export const openPrivate = () => void web("private", { kind: useWebStore.getState().look.side });
+export const openPrivate = () => void web("private", { back: useWebStore.getState().look.side === "left" });
+export const openPrivately = (url: string) => void web("private", { back: useWebStore.getState().look.side === "left", text: url });
 
 export const hostOf = (url: string | undefined): string => {
   try {

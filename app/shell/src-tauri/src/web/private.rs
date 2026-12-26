@@ -150,7 +150,7 @@ pub async fn ended(app: &AppHandle) {
 }
 
 /// Opens one. `left`: the side the tabs are on, as in the window it is opened from.
-pub async fn open(from: &Space, left: bool) -> Result<(), String> {
+pub async fn open(from: &Space, left: bool) -> Result<Space, String> {
     static LAST: AtomicU32 = AtomicU32::new(PRIVATE_FROM);
     let no = LAST.fetch_add(1, Ordering::Relaxed);
     if no >= PRIVATE_FROM * 2 {
@@ -175,7 +175,7 @@ pub async fn open(from: &Space, left: bool) -> Result<(), String> {
         return Err("The private window could not be opened.".into());
     }
     super::start(&app).await?;
-    Ok(())
+    Ok(app)
 }
 
 fn show(app: &Space, left: bool) -> tauri::Result<()> {

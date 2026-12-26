@@ -15,6 +15,8 @@ export interface MenuEntry {
   onSelect?: () => void;
   /** A heading instead of an item. */
   heading?: boolean;
+  /** Something of its own in place of an item, such as buttons. The menu stays open. */
+  row?: ReactNode;
   /** Nested items. */
   items?: MenuEntry[];
 }
@@ -23,6 +25,12 @@ function Entries({ items, kind }: { items: MenuEntry[]; kind: "dropdown" }) {
   return (
     <>
       {items.map((it, i) => {
+        if (it.row)
+          return (
+            <div key={i} className={menuItem}>
+              {it.row}
+            </div>
+          );
         if (!it.label) return <RM.Separator key={i} className={menuSeparator} />;
         if (it.heading)
           return (

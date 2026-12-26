@@ -10,6 +10,7 @@ import { columns, dragged, GAP, type Area } from "./geometry";
 import { useLay } from "./lay";
 import { NewTab } from "./NewTab";
 import { shown, web } from "./store";
+import { Trouble } from "./Trouble";
 
 const at = ([l, t, r, b]: Area, from: Area): React.CSSProperties => ({ left: l - from[0], top: t - from[1], width: r - l, height: b - t });
 
@@ -49,6 +50,8 @@ export function Stage({ state, round }: { state: PpWebState; round: number }) {
                   </div>
                 ) : !tab.url ? (
                   <NewTab id={tab.id} narrow={split} />
+                ) : tab.trouble && aimed === null ? (
+                  <Trouble tab={tab} trouble={tab.trouble} />
                 ) : drag.id !== null && picture ? (
                   <img src={picture} alt="" draggable={false} className="picture" />
                 ) : aimed !== null ? (
