@@ -21,6 +21,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Fixed
+- Desktop app, Browser: opening bookmarks with the middle mouse button or Ctrl and click keeps their folder open, so you can open several in a row.
+- Desktop app, Browser: a page that opens in the background no longer takes the keyboard away from what you are typing.
+
 ## [0.69.0] - 2026-12-27
 
 ### Added

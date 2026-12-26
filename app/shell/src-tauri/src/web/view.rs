@@ -20,9 +20,11 @@ use crate::state::{lock, Shell};
 const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
 
 /// What every web view of the browser has in common. They must agree on it: they share one
-/// profile, and so one browser process.
+/// profile, and so one browser process. None takes the keyboard by being made: the person may be
+/// typing, or opening one page after another behind this one. `focus` is for what comes to the front.
 pub fn profile(app: &Space, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuilder<tauri::Wry> {
     builder
+        .focused(false)
         .data_directory(app.engine_dir())
         .incognito(app.is_private())
         .browser_extensions_enabled(true)
@@ -96,6 +98,7 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     let plain = WebviewBuilder::new(label(id), WebviewUrl::External(url));
     let mut builder = match home {
         Some((_, folder)) => plain
+            .focused(false)
             .data_directory(folder)
             .additional_browser_args(&crate::promptly::engine_args()),
         None => profile(app, plain),

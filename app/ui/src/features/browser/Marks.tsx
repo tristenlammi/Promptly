@@ -13,7 +13,7 @@ import { promptly } from "@/features/promptly/store";
 import { loadMarks, setLook, useWebStore, visit, web } from "./store";
 
 const go = (b: PpBookmark) => void (b.url && visit({ text: b.url }));
-/** In a new tab, which waits behind the one in front. */
+/** In a new tab, which waits behind the one in front. The folder stays open for the next one. */
 export const behind = (b: Pick<PpBookmark, "url">) => void web("new", { text: b.url, back: true });
 const pages = (b: PpBookmark): PpBookmark[] => (b.url ? [b] : (b.children ?? []).flatMap(pages));
 
@@ -159,7 +159,7 @@ const Mark = memo(function Mark({ mark, tall, held, into, style }: { mark: PpBoo
           aria-expanded={folder ? open : undefined}
           onPointerDown={(e) => grabMark(e, mark)}
           onPointerEnter={() => folder && glide(mark.id)}
-          onClick={(e) => (mark.url ? (openFolder(null), e.ctrlKey ? behind(mark) : go(mark)) : open ? shut(mark.id) : openFolder(mark.id))}
+          onClick={(e) => (mark.url ? (e.ctrlKey ? behind(mark) : (openFolder(null), go(mark))) : open ? shut(mark.id) : openFolder(mark.id))}
           onAuxClick={(e) => e.button === 1 && mark.url && behind(mark)}
         >
           {folder ? open || into ? <FolderOpen className="i" /> : <Folder className="i" /> : <Fav url={mark.url} />}
@@ -354,7 +354,7 @@ function Apps() {
               onAuxClick={(e) => e.button === 1 && !choosing && void web("app", { text: a.id, back: true })}
               onClick={(e) => {
                 if (choosing) return setLook({ apps: on ? chosen.filter((c) => c !== a.id) : [...chosen, a.id] });
-                openFolder(null);
+                if (!e.ctrlKey) openFolder(null);
                 void web("app", { text: a.id, back: e.ctrlKey });
               }}
             >

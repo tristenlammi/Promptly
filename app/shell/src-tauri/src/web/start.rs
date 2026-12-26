@@ -238,6 +238,8 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
     let at = address(home, look).ok_or(tauri::Error::WindowNotFound)?;
     let (nav, new, own) = ((**app).clone(), app.clone(), home.clone());
     let builder = WebviewBuilder::new(VIEW, WebviewUrl::External(at))
+        // The person may be typing in the box above it already.
+        .focused(false)
         .data_directory(folder)
         .additional_browser_args(&crate::promptly::engine_args())
         .on_navigation(move |to| {

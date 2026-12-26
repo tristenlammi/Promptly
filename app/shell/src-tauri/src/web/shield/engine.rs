@@ -242,8 +242,6 @@ async fn make(app: &Space, own: Url) -> Result<Webview, String> {
                     &app,
                     WebviewBuilder::new(app.name(PAGE), WebviewUrl::External(own)),
                 )
-                // The person is typing somewhere, or in our panel.
-                .focused(false)
                 // It is this page and never another.
                 .on_navigation(move |u| *u == only),
                 LogicalPosition::new(0.0, 0.0),
