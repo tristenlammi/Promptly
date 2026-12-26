@@ -15,6 +15,16 @@ pub fn script(engine_url: &str, own_origins: &[String]) -> String {
     TEMPLATE.replace("__OWN__", &own).replace("__URL__", &url)
 }
 
+/// The script for the app's page in a window of one side only (`apart`).
+pub fn only(engine_url: &str, own_origins: &[String], side: &str) -> String {
+    let own = serde_json::to_string(own_origins).unwrap_or_else(|_| "[]".into());
+    let side = serde_json::to_string(side).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        "if ({own}.indexOf(window.location.origin) >= 0) Object.defineProperty(window, \"__PP_ONLY__\", {{ value: {side}, enumerable: true }});\n{}",
+        script(engine_url, own_origins)
+    )
+}
+
 /// The script for the page of a private window: only the browser's own calls, and no engine.
 #[cfg(all(windows, feature = "browser"))]
 pub fn private(own_origins: &[String]) -> String {
@@ -109,6 +119,7 @@ const TEMPLATE: &str = r#"(function () {
       install: function () { return call("shell_update_install"); },
       setAuto: function (on) { return call("shell_update_auto", { on: !!on }); }
     }),
+    apart: function (side) { return call("shell_apart", { side: String(side) }); },
     capture: function (x, y, width, height, scale) {
       return call("shell_capture", { x: Number(x), y: Number(y), width: Number(width), height: Number(height), scale: Number(scale) || 1 });
     },

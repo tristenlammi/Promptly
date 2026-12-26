@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Manager, Webview, WebviewWindow};
 
 use super::{kin, profiles, search, shield, Inner};
+use crate::apart::{self, Side};
 use crate::state::{lock, Shell};
 
 /// The number of the first one, which is there for everybody. What is its own has the names and
@@ -102,7 +103,7 @@ pub(super) fn numbered(app: &AppHandle, no: u32) -> Space {
     }
 }
 
-/// The one in the app's window.
+/// The one in the app's window, or in the browser's own.
 pub fn front(app: &AppHandle) -> Space {
     let shell = app.state::<Shell>();
     (shell.web.looked).get_or_init(|| shell.web.show(profiles::first_shown(app)));
@@ -125,7 +126,9 @@ pub fn all(app: &AppHandle) -> Vec<Space> {
 /// The one whose page asks for something.
 pub fn asked_by(page: &Webview) -> Result<Space, String> {
     match page.label() {
-        crate::window::MAIN => Ok(front(page.app_handle())),
+        name if name == crate::window::MAIN || Side::labelled(name).is_some() => {
+            Ok(front(page.app_handle()))
+        }
         name => (all(page.app_handle()).into_iter())
             .find(|s| s.is_private() && s.window_name() == name)
             .ok_or("The browser does not answer this page.".into()),
@@ -154,7 +157,7 @@ impl Space {
     pub fn window_name(&self) -> String {
         match self.is_private() {
             true => format!("private-{}", self.no),
-            false => crate::window::MAIN.to_owned(),
+            false => apart::label_of(self, Side::Browser).to_owned(),
         }
     }
 

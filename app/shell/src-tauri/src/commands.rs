@@ -201,14 +201,21 @@ pub fn shell_browser_show(app: AppHandle) -> bool {
 
 /// Where the Promptly side stands.
 #[tauri::command]
-pub fn shell_promptly_state(app: AppHandle) -> promptly::State {
-    promptly::state(&app)
+pub fn shell_promptly_state(webview: tauri::Webview) -> promptly::State {
+    promptly::state(webview.app_handle(), webview.label())
 }
 
 /// Shows the Promptly side, or this one.
 #[tauri::command]
-pub fn shell_promptly_show(app: AppHandle, on: bool) {
-    promptly::show(&app, on);
+pub fn shell_promptly_show(webview: tauri::Webview, on: bool) {
+    promptly::show_from(webview.app_handle(), webview.label(), on);
+}
+
+/// Puts a side in a window of its own, or brings that forward.
+#[tauri::command]
+pub async fn shell_apart(app: AppHandle, side: String) -> Result<(), String> {
+    let side = crate::apart::Side::named(&side).ok_or("There is no such side.")?;
+    crate::apart::open(&app, side).await
 }
 
 /// Opens the Promptly server at an address the person typed, and remembers it.
@@ -291,12 +298,7 @@ pub async fn shell_web(
     op: String,
     args: Option<crate::web::Args>,
 ) -> Result<serde_json::Value, String> {
-    crate::web::run(
-        &crate::web::asked_by(&webview)?,
-        &op,
-        args.unwrap_or_default(),
-    )
-    .await
+    crate::web::asked(&webview, &op, args.unwrap_or_default()).await
 }
 
 /// Where new versions of the app stand.

@@ -32,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "shell_update_auto",
     "shell_promptly_state",
     "shell_promptly_show",
+    "shell_apart",
     "shell_promptly_connect",
     "shell_promptly_disconnect",
     "shell_promptly_home",

@@ -94,6 +94,10 @@ pub fn close(app: &Space) {
     });
     if let Some(front) = front {
         tell(app);
+        // Promptly's window has the vault, and gets it back.
+        if !super::together(app) && crate::promptly::vault_at(app).is_some() {
+            over_promptly(app, None);
+        }
         arrange(app);
         focus(app, front);
     }

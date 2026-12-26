@@ -30,11 +30,12 @@ import { navigate } from "./router";
 import { useCurrentThreadId } from "./context";
 import { forkThread } from "@/features/fork";
 import { onPreviewCommand } from "@/features/preview/agent";
-import { onBrowserAsked, onTurnOver } from "@/features/browser/chat/asks";
+import { letGo, onBrowserAsked, onTurnOver } from "@/features/browser/chat/asks";
 import { tellPlaced } from "@/features/browser/chat/chats";
 import { useWebStore, web } from "@/features/browser/store";
 import { inBrowser, openLink } from "@/lib/openExternal";
 import { getEngine, on } from "@/lib/engine";
+import { holds, only, useHolds } from "@/lib/windows";
 import { startSideChat } from "@/features/sidechat";
 import { useThreadsStore } from "@/stores/threads";
 
@@ -66,13 +67,17 @@ const AT_THE_COMPUTER = new Set(["view.toggleTerminal", "view.preview", "app.set
 export function AppCommands() {
   useRegisterCommands(isAway() ? STATIC_COMMANDS.filter((c) => !AT_THE_COMPUTER.has(c.id)) : STATIC_COMMANDS, []);
   // What an agent asks of a thread's preview reaches the window through the engine.
-  useEffect(() => (isAway() ? undefined : on("preview.command", onPreviewCommand)), []);
+  useEffect(() => (isAway() ? undefined : on("preview.command", (e) => void (holds("projects") && onPreviewCommand(e)))), []);
+  // The browser went to another window, and what was asked here is not seen there.
+  const browser = useHolds("browser");
+  useEffect(() => void (browser || letGo()), [browser]);
   // And what one asks of the person's own tabs.
-  useEffect(() => (isAway() ? undefined : on("browser.asked", (e) => void onBrowserAsked(e))), []);
-  useEffect(() => (isAway() ? undefined : on("thread.turn", (e) => onTurnOver(e.thread_id, e.turn))), []);
+  useEffect(() => (isAway() ? undefined : on("browser.asked", (e) => void (holds("browser") && onBrowserAsked(e)))), []);
+  useEffect(() => (isAway() ? undefined : on("thread.turn", (e) => void (holds("browser") && onTurnOver(e.thread_id, e.turn)))), []);
   useEffect(() => {
     if (isAway()) return;
     inBrowser.open = (url) => openLink(useWebStore.getState().state, url, web);
+    if (only()) return;
     // Told whole after each time the engine was away: it keeps this in memory only.
     const whole = () => tellPlaced(useWebStore.getState().state, true);
     if (getEngine().state.status === "open") whole();

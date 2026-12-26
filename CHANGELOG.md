@@ -21,6 +21,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Desktop app: right-click Promptly in the taskbar (or by the clock) and choose Multi, Promptly, Browser or Projects. Promptly, Browser and Projects open as windows of their own, without the switch; Multi is the window with all of them. A window remembers where you put it, and closing it gives that side back to Multi with everything still open.
+
 ## [0.67.0] - 2026-12-26
 
 ### Added

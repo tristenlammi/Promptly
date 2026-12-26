@@ -96,3 +96,31 @@ it("has no Projects while that is turned off, and its settings within reach", as
   expect(screen.getByRole("button", { name: "The app's settings" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("radio", { name: /Promptly/ })).toHaveAttribute("aria-checked", "false");
 });
+
+it("has no switch in a window for one side, and a way back from the settings", async () => {
+  Object.defineProperty(window, "__PP_ONLY__", { configurable: true, value: "promptly" });
+  try {
+    show();
+    await waitFor(() => expect(calls.state).toHaveBeenCalled());
+    tell({ showing: true, status: "ready", apart: ["promptly"] });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Promptly", { selector: ".only *" })).toBeInTheDocument();
+    tell({ showing: false, status: "ready", apart: ["promptly"] });
+    fireEvent.click(screen.getByRole("button", { name: "Back to Promptly" }));
+    expect(calls.show).toHaveBeenLastCalledWith(true);
+  } finally {
+    Reflect.deleteProperty(window, "__PP_ONLY__");
+  }
+});
+
+it("brings a side's own window forward from the switch", async () => {
+  const apart = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(window, "__PP_SHELL__", { configurable: true, value: { promptly: calls, apart } });
+  show();
+  await screen.findByRole("radio", { name: /Promptly/ });
+  tell({ apart: ["projects"] });
+  const projects = screen.getByRole("radio", { name: /Projects/ });
+  expect(projects).toHaveAttribute("title", "In a window of its own");
+  fireEvent.click(projects);
+  expect(apart).toHaveBeenCalledWith("projects");
+});

@@ -30,6 +30,8 @@
   & .switch > button:hover { color: var(--fg); }
   & .switch > .on { background: var(--surface); color: var(--fg); box-shadow: var(--shadow-sm); }
 
+  & .only { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; font-weight: 500; font-size: 13px; color: var(--fg); }
+
   & .ib { width: 30px; height: 30px; border-radius: 8px; display: inline-grid; place-items: center; color: var(--fg-muted); flex: none; position: relative; transition: background var(--duration-fast), color var(--duration-fast); }
   & button.ib:hover { background: var(--hover); color: var(--fg); }
   & .ib.off, & .ib:disabled { color: var(--fg-disabled); pointer-events: none; }

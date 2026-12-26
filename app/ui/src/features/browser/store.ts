@@ -138,10 +138,14 @@ export function useFollowWeb(): PpWebState | null {
     if (!getShell()?.web) return;
     const on = (e: WindowEventMap["pp-shell:web"]) => useWebStore.setState({ state: told(e.detail) });
     const icon = (e: WindowEventMap["pp-shell:web-icon"]) => useWebStore.setState((s) => ({ icons: { ...s.icons, [e.detail.host]: e.detail.icon } }));
+    // Another window of the app changed how it looks.
+    const kept = (e: StorageEvent) => e.key === KEY && useWebStore.setState({ look: readLook() });
+    window.addEventListener("storage", kept);
     window.addEventListener("pp-shell:web", on);
     window.addEventListener("pp-shell:web-icon", icon);
     void web("state").then((s) => s && useWebStore.setState((had) => (had.state ? had : { state: told(s as PpWebState) })));
     return () => {
+      window.removeEventListener("storage", kept);
       window.removeEventListener("pp-shell:web", on);
       window.removeEventListener("pp-shell:web-icon", icon);
     };

@@ -5,6 +5,7 @@
 
 use tauri::AppHandle;
 
+use crate::apart::{self, Side};
 use crate::{init_script, promptly, window};
 
 /// Where a click on a notification leads.
@@ -81,17 +82,24 @@ pub fn show(app: &AppHandle, title: &str, body: &str, leads: Leads) -> Result<()
 /// A notification was clicked. Runs on whatever thread the system calls back on.
 fn clicked(app: &AppHandle, leads: Leads) {
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        window::show_front(&handle);
-        match leads {
-            Leads::Nowhere => {}
-            Leads::Tab(id) => crate::web::show_tab(&handle, id),
-            Leads::Promptly(path) => promptly::open_path(&handle, path),
-            Leads::Projects(thread) => {
+    let _ = app.run_on_main_thread(move || match leads {
+        Leads::Nowhere => window::show_front(&handle),
+        Leads::Tab(id) => {
+            apart::front(&handle, Side::Browser);
+            crate::web::show_tab(&handle, id);
+        }
+        Leads::Promptly(path) => {
+            apart::front(&handle, Side::Promptly);
+            promptly::open_path(&handle, path);
+        }
+        Leads::Projects(thread) => {
+            apart::front(&handle, Side::Projects);
+            if !apart::is_out(&handle, Side::Projects) {
                 promptly::show(&handle, false);
-                if let (Some(thread), Some(page)) = (thread, window::page(&handle)) {
-                    let _ = page.eval(init_script::open_thread(&thread));
-                }
+            }
+            let page = apart::page_of(&handle, Side::Projects);
+            if let (Some(thread), Some(page)) = (thread, page) {
+                let _ = page.eval(init_script::open_thread(&thread));
             }
         }
     });

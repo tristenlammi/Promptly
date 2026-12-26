@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::state::{lock, Shell};
-use crate::{init_script, lifecycle, window};
+use crate::{init_script, lifecycle};
 
 /// The public half of the owner's signing key. Empty until there is one: a new version is then
 /// told of, and installed by hand.
@@ -143,8 +143,10 @@ pub fn state(app: &AppHandle) -> State {
 }
 
 fn tell(app: &AppHandle) {
-    if let (Some(page), Ok(json)) = (window::page(app), serde_json::to_string(&state(app))) {
-        let _ = page.eval(init_script::update(&json));
+    if let Ok(json) = serde_json::to_string(&state(app)) {
+        for page in crate::apart::pages(app) {
+            let _ = page.eval(init_script::update(&json));
+        }
     }
 }
 

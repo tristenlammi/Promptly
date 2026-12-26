@@ -10,6 +10,7 @@
 // No console window in a release build on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod apart;
 mod autostart;
 mod browser;
 mod capture;
@@ -31,6 +32,8 @@ mod frontend;
 #[allow(dead_code)]
 mod hello;
 mod init_script;
+#[cfg(windows)]
+mod jump;
 mod lifecycle;
 mod limiter;
 mod links;
@@ -89,10 +92,14 @@ fn main() {
             if cfg!(debug_assertions) && args.iter().any(|a| a == "--replace") {
                 return lifecycle::quit(app);
             }
-            tracing::info!("a second launch: bringing this window forward");
-            window::show_front(app);
-            if let Some(url) = links::asked(&args) {
-                web::open_link(app, url);
+            tracing::info!("a second launch: bringing this one forward");
+            match (apart::asked(&args), links::asked(&args)) {
+                (Some(what), _) => apart::open_asked(app, what),
+                (None, Some(url)) => {
+                    apart::front(app, apart::Side::Browser);
+                    web::open_link(app, url);
+                }
+                (None, None) => window::show_front(app),
             }
         }));
     }
@@ -120,6 +127,7 @@ fn main() {
             commands::shell_update_auto,
             commands::shell_promptly_state,
             commands::shell_promptly_show,
+            commands::shell_apart,
             commands::shell_promptly_connect,
             commands::shell_promptly_disconnect,
             commands::shell_promptly_home,
@@ -184,9 +192,22 @@ fn main() {
             promptly::away::follow(app.handle(), away);
             web::sweep(app.handle());
             tray::build(app.handle())?;
-            window::open(app.handle(), &url)?;
+            #[cfg(windows)]
+            {
+                jump::name_process(app.handle());
+                jump::list(app.handle());
+            }
+            let args = std::env::args().collect::<Vec<_>>();
+            let only = match apart::asked(&args) {
+                Some(apart::Asked::Only(side)) if side.is_there(app.handle()) => Some(side),
+                _ => None,
+            };
+            window::open(app.handle(), &url, only.is_none())?;
             tracing::info!("window opened");
-            if let Some(url) = links::asked(&std::env::args().collect::<Vec<_>>()) {
+            if let Some(side) = only {
+                apart::open_asked(app.handle(), apart::Asked::Only(side));
+            }
+            if let Some(url) = links::asked(&args) {
                 web::open_link(app.handle(), url);
             }
             let handle = app.handle().clone();

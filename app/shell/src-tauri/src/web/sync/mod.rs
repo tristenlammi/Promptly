@@ -941,7 +941,7 @@ fn arrived(app: &Space, what: &Value) {
         "web-sent",
         &json!({ "from": from, "tabs": ids.len(), "id": first, "place": place }),
     );
-    let seen = crate::window::main(app)
+    let seen = super::window::main(&front(app))
         .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
     // A copy that is being tried out does not speak to whoever sits at the computer.
     let seen = seen || (cfg!(debug_assertions) && std::env::var_os("PP_TEST_HELLO").is_some());

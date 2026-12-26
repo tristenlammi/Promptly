@@ -11,7 +11,6 @@ use tokio::sync::mpsc;
 
 use crate::notify::{self, Leads};
 use crate::state::Shell;
-use crate::window;
 
 /// The page for a device elsewhere (`ui/away.html`).
 const PAGE: &str = "away.html";
@@ -92,7 +91,7 @@ pub fn follow(app: &AppHandle, engine: Away) {
 fn here(app: &AppHandle) -> bool {
     match pp_proc::since_input() {
         Some(idle) => idle < LEFT,
-        None => window::main(app).is_some_and(|w| w.is_focused().unwrap_or(false)),
+        None => (crate::apart::windows(app).iter()).any(|w| w.is_focused().unwrap_or(false)),
     }
 }
 

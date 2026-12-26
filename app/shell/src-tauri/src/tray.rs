@@ -7,25 +7,55 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
+use crate::apart::{self, Asked, Side};
 use crate::state::{lock, Shell};
 use crate::{lifecycle, window};
 
 const TRAY: &str = "tray";
 const NAME: &str = "Promptly";
 
+/// The same choices as a right-click on the app's icon in the taskbar (`jump.rs`).
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    let menu = Menu::with_items(app, &[&item("multi", "Multi")?])?;
+    for side in Side::ALL {
+        if side.is_there(app) {
+            let text = match side {
+                Side::Promptly => "Promptly",
+                Side::Browser => "Browser",
+                Side::Projects => "Projects",
+            };
+            menu.append(&item(side.name(), text)?)?;
+        }
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&item("quit", "Quit Promptly")?)?;
+    Ok(menu)
+}
+
+/// Projects was turned on or off.
+pub fn sides_changed(app: &AppHandle) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY), menu(app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+    #[cfg(windows)]
+    crate::jump::list(app);
+}
+
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Promptly", true, None::<&str>)?;
-    let line = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Promptly", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &line, &quit])?;
+    let menu = menu(app)?;
     let mut builder = TrayIconBuilder::with_id(TRAY)
         .tooltip(NAME)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => window::show_front(app),
             "quit" => lifecycle::quit(app),
-            _ => {}
+            "multi" => apart::open_asked(app, Asked::Multi),
+            name => {
+                if let Some(side) = Side::named(name) {
+                    apart::open_asked(app, Asked::Only(side));
+                }
+            }
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -62,16 +92,11 @@ pub fn refresh_badge(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id(TRAY) {
         let _ = tray.set_tooltip(Some(tooltip(count)));
     }
-    let Some(main) = window::main(app) else {
-        return;
-    };
-    #[cfg(windows)]
-    {
-        let _ = main.set_overlay_icon((count > 0).then(dot));
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = main.set_badge_count((count > 0).then_some(count as i64));
+    for window in apart::windows(app) {
+        #[cfg(windows)]
+        let _ = window.set_overlay_icon((count > 0).then(dot));
+        #[cfg(not(windows))]
+        let _ = window.set_badge_count((count > 0).then_some(count as i64));
     }
 }
 

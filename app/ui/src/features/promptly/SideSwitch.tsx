@@ -1,4 +1,4 @@
-import { Globe, House, RotateCw, Settings } from "lucide-react";
+import { ArrowLeft, Globe, House, RotateCw, Settings } from "lucide-react";
 import { useEffect } from "react";
 import { badgeCount } from "@/app/desktop";
 import { BrowserTools } from "@/features/browser";
@@ -9,7 +9,8 @@ import { Button } from "@/components/ui";
 import { useRoute } from "@/app/router";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
-import type { PpPromptlyState, PpWebState } from "@/lib/shell";
+import { getShell, type PpPromptlyState, type PpWebState } from "@/lib/shell";
+import { only, useHolds } from "@/lib/windows";
 import { useThreadsStore } from "@/stores/threads";
 import { BAR, UpdateBar, UpdateHint, useUpdateBar } from "@/features/updates";
 import { leaveAppSettings, openAppSettings, promptly, usePromptlyStore } from "./store";
@@ -23,6 +24,9 @@ type Side = "promptly" | "projects" | "browser" | "settings";
  * it, and so has to know how high it is (`promptly/layout.rs`); nothing here may open downwards
  * there. In the browser's one-row layout the address and its buttons stand here too, and the
  * switch keeps its place on every side.
+ *
+ * In a window for one side only there is no switch: its name stands there, or in the browser's
+ * one-row layout nothing, and beside the settings the way back.
  */
 export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser: PpWebState | null }) {
   const waiting = useThreadsStore((s) => badgeCount(Object.values(s.byId)));
@@ -31,7 +35,9 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const projects = state.projects_on ?? true;
   const route = useRoute();
   const alone = usePromptlyStore((s) => s.alone !== null) && route.name === "settings";
-  const side: Side = browsing ? "browser" : state.showing ? "promptly" : projects && !alone ? "projects" : "settings";
+  const own = only();
+  const here = useHolds("projects");
+  const side: Side = browsing ? "browser" : state.showing ? "promptly" : projects && here && !alone ? "projects" : "settings";
   const ready = state.showing && state.status === "ready";
   const asking = state.showing ? state.lend?.projects?.asking : null;
   const row = !!browser && layout === "row";
@@ -41,6 +47,8 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   useEffect(() => void web("strip", { height: whole }), [whole]);
 
   const to = (value: Side) => {
+    // In a window of its own: that one comes forward.
+    if (value === "projects" && state.apart?.includes("projects")) return void getShell()?.apart?.("projects");
     if (value === "projects") leaveAppSettings();
     void (value === "browser" ? web("show") : promptly()?.show(value === "promptly"));
   };
@@ -49,10 +57,22 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   ];
   if (projects) sides.push({ value: "projects", label: <Name text="Projects" count={side === "projects" ? 0 : waiting} what="waiting for you" />, icon: <Logo className="size-4" /> });
   if (browser) sides.push({ value: "browser", label: "Browser", icon: <Globe className="i" /> });
-  const pick = (
+  const mine = sides.find((s) => s.value === own);
+  const pick = own ? (
+    side === "settings" ? (
+      <Button variant="ghost" size="sm" icon={<ArrowLeft />} onClick={() => to(own)}>
+        Back to {own === "browser" ? "the browser" : mine?.value === "projects" ? "Projects" : "Promptly"}
+      </Button>
+    ) : browsing ? null : (
+      <span className="only" data-handle>
+        {mine?.icon}
+        {mine?.label}
+      </span>
+    )
+  ) : (
     <div role="radiogroup" aria-label="Which side of the app" className="switch">
       {sides.map((s) => (
-        <button key={s.value} type="button" role="radio" aria-checked={side === s.value} className={cn(side === s.value && "on")} onClick={() => to(s.value)}>
+        <button key={s.value} type="button" role="radio" aria-checked={side === s.value} title={s.value !== "settings" && state.apart?.includes(s.value) ? "In a window of its own" : undefined} className={cn(side === s.value && "on")} onClick={() => to(s.value)}>
           {s.icon}
           {s.label}
         </button>
@@ -93,7 +113,7 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
         {row ? (
           <>
             {pick}
-            <span className="gap" data-handle />
+            {pick ? <span className="gap" data-handle /> : null}
             {browsing && browser ? (
               <BrowserTools state={browser} />
             ) : (

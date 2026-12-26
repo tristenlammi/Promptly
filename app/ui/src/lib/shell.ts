@@ -50,6 +50,8 @@ export interface PpPromptlyState {
   /** This computer's models in the person's account there. Missing in a shell built before it
    *  was added. */
   lend?: PpLend;
+  /** The sides that are in a window of their own. Missing in a shell built before it was added. */
+  apart?: ("promptly" | "browser" | "projects")[];
 }
 
 /** Where lending this computer's models to the person's Promptly account stands. */
@@ -512,6 +514,9 @@ export interface PpShell {
   capture?(x: number, y: number, width: number, height: number, scale?: number): Promise<string>;
   /** The app's browser window, for the web. Missing in a shell built before it was added. */
   browser?: PpBrowser;
+  /** Puts a side in a window of its own, or brings that forward. Missing in a shell built before
+   *  it was added. */
+  apart?(side: "promptly" | "browser" | "projects"): Promise<void>;
   /** The Promptly side of the window. Missing in a shell built before it was added. */
   promptly?: PpPromptly;
   /** New versions of the app. Missing in a shell built before it was added. */
@@ -529,6 +534,8 @@ declare global {
     readonly __PP_SHELL__?: PpShell;
     /** The page is a private window's: there is a browser, and nothing else of the app. */
     readonly __PP_PRIVATE__?: true;
+    /** The window is for one side only, without the switch (`lib/windows.ts`). */
+    readonly __PP_ONLY__?: "promptly" | "browser" | "projects";
   }
   interface WindowEventMap {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;

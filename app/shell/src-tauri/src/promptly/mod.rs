@@ -31,6 +31,7 @@ use url::Url;
 use self::address::CheckError;
 use self::pin::{Nav, Pin};
 use self::settings::Settings;
+use crate::apart::{self, Side};
 use crate::limiter::Limiter;
 use crate::state::{lock, Shell};
 use crate::{init_script, tray, update, window};
@@ -130,23 +131,41 @@ pub struct State {
     pub projects_on: bool,
     /// This computer's models in the person's account there.
     pub lend: pp_feed::Status,
+    /// The sides that are in a window of their own.
+    pub apart: Vec<&'static str>,
 }
 
-pub fn state(app: &AppHandle) -> State {
+/// As one of the app's own pages sees it: a side shows only in the window it is in.
+pub fn state(app: &AppHandle, page: &str) -> State {
+    let shown = apart::label_of(app, Side::Promptly) == page && showing(app);
     let shell = app.state::<Shell>();
-    let (showing, server, projects_on) = {
+    let (server, projects_on) = {
         let s = lock(&shell.promptly.settings);
-        (s.showing, s.server.clone(), s.projects == Some(true))
+        (s.server.clone(), s.projects == Some(true))
     };
     let live = lock(&shell.promptly.live);
     State {
-        showing,
+        showing: shown,
         status: live.status,
         server: server.map(|s| s.strip_prefix("https://").map(str::to_owned).unwrap_or(s)),
         signing_in_at: live.signing_in_at.clone(),
         unread: live.unread,
         projects_on,
         lend: shell.promptly.feed.status(),
+        apart: apart::out(app).into_iter().map(Side::name).collect(),
+    }
+}
+
+/// Was the Promptly side the one that showed in the first window?
+pub fn wanted(app: &AppHandle) -> bool {
+    lock(&app.state::<Shell>().promptly.settings).showing
+}
+
+/// Is it the one that shows in the window it is in?
+fn showing(app: &AppHandle) -> bool {
+    match apart::is_out(app, Side::Promptly) {
+        true => apart::promptly_shown(app),
+        false => wanted(app),
     }
 }
 
@@ -185,13 +204,20 @@ pub fn use_projects(app: &AppHandle, on: bool) {
         }
     }
     save(app);
+    tray::sides_changed(app);
+    if !on {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { apart::close(&app, Side::Projects).await });
+    }
     tell(app);
 }
 
-/// Tells the app's page where the Promptly side stands.
+/// Tells the app's pages where the Promptly side stands.
 pub fn tell(app: &AppHandle) {
-    if let (Some(page), Ok(json)) = (window::page(app), serde_json::to_string(&state(app))) {
-        let _ = page.eval(init_script::promptly(&json));
+    for page in apart::pages(app) {
+        if let Ok(json) = serde_json::to_string(&state(app, page.label())) {
+            let _ = page.eval(init_script::promptly(&json));
+        }
     }
 }
 
@@ -236,7 +262,7 @@ fn folder_name(origin: &str) -> String {
         .collect()
 }
 
-fn pane(app: &AppHandle) -> Option<Webview> {
+pub fn pane(app: &AppHandle) -> Option<Webview> {
     app.get_webview(PANE)
 }
 
@@ -260,9 +286,63 @@ fn later(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
 
 // ---- showing one side or the other ------------------------------------------------------------
 
+/// One of the app's pages wants the Promptly side, or itself, to be seen.
+pub fn show_from(app: &AppHandle, page: &str, on: bool) {
+    match Side::labelled(page) {
+        Some(Side::Promptly) => show_in_own(app, on),
+        Some(Side::Browser) if !on => crate::web::hide(app),
+        Some(_) if !on => {}
+        // From another window than the one it is in.
+        Some(_) => {
+            show(app, true);
+            apart::front(app, Side::Promptly);
+        }
+        None => {
+            show(app, on);
+            if on && apart::is_out(app, Side::Promptly) {
+                apart::front(app, Side::Promptly);
+            }
+        }
+    }
+}
+
+/// In a window of its own there is it, and the app's settings.
+fn show_in_own(app: &AppHandle, on: bool) {
+    apart::show_promptly(app, on);
+    arrange(app);
+    take_keys(app, on);
+    tell(app);
+}
+
+/// The keyboard goes to what is shown.
+fn take_keys(app: &AppHandle, on: bool) {
+    let seen = |v: &Webview| v.window().is_visible().unwrap_or(false);
+    let front = if !on {
+        // The app's page where the side is, or was.
+        match apart::is_out(app, Side::Promptly) && !apart::promptly_shown(app) {
+            true => apart::page_of(app, Side::Promptly),
+            false => window::page(app),
+        }
+    } else if vault_at(app).is_some() {
+        crate::web::vault_back(app)
+    } else if covers(app) {
+        pane(app)
+    } else {
+        apart::page_of(app, Side::Promptly)
+    };
+    if let Some(front) = front.filter(seen) {
+        let _ = front.set_focus();
+    }
+}
+
 /// Shows the Promptly side, or the app's own page.
 pub fn show(app: &AppHandle, on: bool) {
-    crate::web::hide(app);
+    if on && apart::is_out(app, Side::Promptly) {
+        return show_in_own(app, true);
+    }
+    if !apart::is_out(app, Side::Browser) {
+        crate::web::hide(app);
+    }
     let changed = {
         let shell = app.state::<Shell>();
         let mut s = lock(&shell.promptly.settings);
@@ -272,36 +352,25 @@ pub fn show(app: &AppHandle, on: bool) {
         save(app);
     }
     arrange(app);
-    let front = if vault_at(app).is_some() {
-        crate::web::vault_back(app)
-    } else if covers(app) {
-        pane(app)
-    } else {
-        window::page(app)
-    };
-    if let Some(front) = front {
-        let _ = front.set_focus();
-    }
+    take_keys(app, on);
     tell(app);
 }
 
-/// The strip over the page is this high, in the page's pixels.
-pub fn set_strip(app: &AppHandle, height: f64) {
-    layout::set_strip(height);
+/// The strip over the page is this high in that window, in the page's pixels.
+pub fn set_strip(app: &AppHandle, window: &str, height: f64) {
+    layout::set_strip(window, height);
     arrange(app);
 }
 
 /// Is the server's page to be seen now? Otherwise the app's own page says why not.
 fn covers(app: &AppHandle) -> bool {
-    let shell = app.state::<Shell>();
-    let showing = lock(&shell.promptly.settings).showing;
-    showing && lock(&shell.promptly.live).status == Status::Ready
+    showing(app) && lock(&app.state::<Shell>().promptly.live).status == Status::Ready
 }
 
 /// Puts the server's page where it belongs in the window, or out of sight. Also called when
 /// the window changes size.
 pub fn arrange(app: &AppHandle) {
-    let Some(main) = window::main(app) else {
+    let Some(main) = apart::window_of(app, Side::Promptly) else {
         return;
     };
     if let Some(pane) = pane(app) {
@@ -325,9 +394,9 @@ pub fn vault_at(app: &AppHandle) -> Option<[i32; 4]> {
         return None;
     }
     let room = lock(&app.state::<Shell>().promptly.live).vault?;
-    let main = window::main(app)?;
+    let main = apart::window_of(app, Side::Promptly)?;
     let (size, scale) = (main.inner_size().ok()?, main.scale_factor().ok()?);
-    let strip = f64::from(layout::strip_pixels(scale));
+    let strip = f64::from(layout::strip_pixels(&main, scale));
     let page = (f64::from(size.height) - strip).max(1.0);
     let [left, top, w, h] = room.around(f64::from(size.width), page);
     Some([left, top + strip, w, h].map(|n| n.round() as i32))
@@ -520,7 +589,7 @@ pub async fn open(app: &AppHandle) -> Result<(), String> {
 }
 
 fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<()> {
-    let main = window::main(app).ok_or(tauri::Error::WindowNotFound)?;
+    let main = apart::window_of(app, Side::Promptly).ok_or(tauri::Error::WindowNotFound)?;
     let (nav_app, nav_pin) = (app.clone(), pin.clone());
     let (new_app, new_pin) = (app.clone(), pin);
     // It starts empty and is sent to the server once the app listens for failed loads: a
@@ -686,7 +755,7 @@ fn navigating(app: &AppHandle, pin: &Pin, url: &Url) -> bool {
                 // The vault is the app's own here, in the place the page has for it.
                 if live.places_vault && pin.is_same_origin(url) {
                     if let Some(path) = vault_page(url) {
-                        later(app, move |app| open_path(app, Some(path)));
+                        later(app, move |app| go_to_path(app, Some(path)));
                         return false;
                     }
                 }
@@ -744,6 +813,11 @@ fn vault_page(url: &Url) -> Option<String> {
 /// A notification from Promptly was clicked: shows that side, at the place it leads to. The
 /// path was checked by `bridge::in_app_path`.
 pub fn open_path(app: &AppHandle, path: Option<String>) {
+    apart::front(app, Side::Promptly);
+    go_to_path(app, path);
+}
+
+fn go_to_path(app: &AppHandle, path: Option<String>) {
     show(app, true);
     let (Some(path), Some(pane)) = (path, pane(app)) else {
         return;

@@ -16,17 +16,12 @@ pub struct Args {
     height: Option<f64>,
 }
 
-/// The page that asks: there is only one here.
-pub fn asked_by(page: &tauri::Webview) -> Result<AppHandle, String> {
-    Ok(page.app_handle().clone())
-}
-
-pub async fn run(app: &AppHandle, op: &str, a: Args) -> Result<Value, String> {
+pub async fn asked(page: &tauri::Webview, op: &str, a: Args) -> Result<Value, String> {
     match op {
         "state" => Ok(json!(null)),
         "strip" => {
             if let Some(height) = a.height {
-                crate::promptly::set_strip(app, height);
+                crate::promptly::set_strip(page.app_handle(), page.label(), height);
             }
             Ok(json!(null))
         }
@@ -49,6 +44,12 @@ pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
     None
 }
 
+pub fn move_to(_: &AppHandle, _: &tauri::Window) {}
+pub fn showing(_: &AppHandle) -> bool {
+    false
+}
+pub fn come(_: &AppHandle) {}
+pub fn tell_aside(_: &AppHandle) {}
 pub fn rearrange(_: &AppHandle) {}
 pub fn show_tab(_: &AppHandle, _: u32) {}
 pub fn open_link(_: &AppHandle, _: url::Url) {}

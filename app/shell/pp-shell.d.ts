@@ -47,6 +47,8 @@ export interface PpPromptlyState {
   /** This computer's models in the person's account there. Missing in a shell built before it
    *  was added. */
   lend?: PpLend;
+  /** The sides that are in a window of their own (`apart.rs`). */
+  apart?: ("promptly" | "browser" | "projects")[];
 }
 
 /** Where lending this computer's models to the person's Promptly account stands. */

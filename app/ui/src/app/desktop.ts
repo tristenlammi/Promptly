@@ -7,6 +7,8 @@ import { useSettingsStore } from "@/stores/settings";
 import { useThreadsStore } from "@/stores/threads";
 import { isBrowserChat } from "@/lib/browserChat";
 import { openChat, watching } from "@/features/browser/chat/chats";
+import { usePromptlyStore } from "@/features/promptly/store";
+import { answerLooking, lookedAtElsewhere, only } from "@/lib/windows";
 import { navigate, parseHash } from "./router";
 
 /**
@@ -60,6 +62,25 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
   if (!shell) return () => {};
   const offs: Array<() => void> = [];
 
+  // Is the person looking at it in this window? A chat of the browser is looked at beside its tabs.
+  const lookedAt = (id: string) => (isBrowserChat(useThreadsStore.getState().byId[id]) ? watching(id) : !lookingElsewhere(id));
+
+  // A notification was clicked.
+  const onOpen = (e: WindowEventMap["pp-shell:open-thread"]) => {
+    const id = e.detail?.threadId;
+    if (typeof id !== "string" || !id) return;
+    if (isBrowserChat(useThreadsStore.getState().byId[id])) void openChat(id);
+    else navigate({ name: "thread", threadId: id });
+  };
+  window.addEventListener("pp-shell:open-thread", onOpen);
+  offs.push(() => window.removeEventListener("pp-shell:open-thread", onOpen));
+
+  // The first window is there for as long as the app runs, and does the rest for all of them.
+  if (only()) {
+    offs.push(answerLooking(lookedAt));
+    return () => offs.forEach((off) => off());
+  }
+
   const notify = (id: string, title: string, body: string, kind: NoticeKind) => {
     if (!useSettingsStore.getState().settings?.notifications) return;
     // A side chat is looked at, and opened, through the thread it belongs to.
@@ -68,10 +89,11 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
     const project = useProjectsStore.getState().projects.find((p) => p.id === t?.project_id);
     if (!levelAllows(project?.setup?.notify, kind)) return;
     const threadId = t?.side_of ?? t?.helper?.of ?? id;
-    // A chat of the browser is looked at beside its tabs.
-    if (isBrowserChat(t) ? watching(threadId) : !lookingElsewhere(threadId)) return;
+    if (lookedAt(threadId)) return;
     // Too many at once are refused by the shell: not worth an error.
-    shell.notify(title, body, threadId).catch(() => {});
+    const say = () => shell.notify(title, body, threadId).catch(() => {});
+    if (!usePromptlyStore.getState().state?.apart?.length) return void say();
+    void lookedAtElsewhere(threadId).then((seen) => void (seen || say()));
   };
 
   // A turn ended (each turn sends its end once).
@@ -124,16 +146,6 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
   };
   setBadge();
   offs.push(useThreadsStore.subscribe(setBadge));
-
-  // A notification was clicked.
-  const onOpen = (e: WindowEventMap["pp-shell:open-thread"]) => {
-    const id = e.detail?.threadId;
-    if (typeof id !== "string" || !id) return;
-    if (isBrowserChat(useThreadsStore.getState().byId[id])) void openChat(id);
-    else navigate({ name: "thread", threadId: id });
-  };
-  window.addEventListener("pp-shell:open-thread", onOpen);
-  offs.push(() => window.removeEventListener("pp-shell:open-thread", onOpen));
 
   return () => offs.forEach((off) => off());
 }

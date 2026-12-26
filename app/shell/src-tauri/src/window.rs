@@ -24,8 +24,10 @@ pub fn page(app: &AppHandle) -> Option<Webview> {
     app.get_webview(MAIN)
 }
 
-/// Opens the main window on the app's page, with the engine's address handed to it.
-pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
+/// Opens the main window on the app's page, with the engine's address handed to it. Not `shown`:
+/// the app was started for a side in a window of its own, and this one only has the work that
+/// one page does for all of them.
+pub fn open(app: &AppHandle, engine_url: &str, shown: bool) -> tauri::Result<WebviewWindow> {
     let shell = app.state::<Shell>();
     let own_nav = shell.own_origins.clone();
     let own_new = shell.own_origins.clone();
@@ -83,18 +85,20 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
     #[cfg(windows)]
     let _ = window.set_resizable(true);
     restore(&window, *lock(&shell.window));
-    let _ = window.show();
-    let _ = window.set_focus();
+    if shown {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 
     let events_app = app.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) => {
-            settle(&events_app);
+            settle(&events_app, MAIN);
             remember(&events_app);
             crate::web::moved(&events_app);
         }
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-            settle(&events_app);
+            settle(&events_app, MAIN);
             remember(&events_app);
             crate::promptly::arrange(&events_app);
             crate::web::resized(&events_app);
@@ -105,6 +109,14 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
             remember(&events_app);
             save(&events_app);
             crate::web::flush_all(&events_app);
+            // Some of it is in windows of their own, and goes on there.
+            if crate::apart::any(&events_app) {
+                api.prevent_close();
+                if let Some(w) = main(&events_app) {
+                    let _ = w.hide();
+                }
+                return;
+            }
             if crate::promptly::close_to_tray(&events_app) {
                 api.prevent_close();
                 return;
@@ -119,11 +131,14 @@ pub fn open(app: &AppHandle, engine_url: &str) -> tauri::Result<WebviewWindow> {
                 }
             }
         }
-        WindowEvent::Focused(true) => settle(&events_app),
+        WindowEvent::Focused(true) => {
+            settle(&events_app, MAIN);
+            crate::apart::was_in_front(&events_app, None);
+        }
         _ => {}
     });
     // Something may have moved it between being shown and being listened to.
-    settle(app);
+    settle(app, MAIN);
     Ok(window)
 }
 
@@ -139,23 +154,27 @@ fn cuts_off(frame: [i32; 4], free: [i32; 4]) -> bool {
 /// one), and a maximised one moved down by a few pixels loses the top of its first row.
 /// A moment later, not at once: on its way to being maximised it passes places like that itself.
 #[cfg(windows)]
-fn settle(app: &AppHandle) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static WAITING: AtomicBool = AtomicBool::new(false);
-    if WAITING.swap(true, Ordering::AcqRel) {
-        return;
+pub fn settle(app: &AppHandle, label: &'static str) {
+    use std::sync::Mutex;
+    static WAITING: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    {
+        let mut waiting = lock(&WAITING);
+        if waiting.contains(&label) {
+            return;
+        }
+        waiting.push(label);
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-        WAITING.store(false, Ordering::Release);
+        lock(&WAITING).retain(|l| *l != label);
         let on = app.clone();
-        let _ = app.run_on_main_thread(move || put_back(&on));
+        let _ = app.run_on_main_thread(move || put_back(&on, label));
     });
 }
 
 #[cfg(windows)]
-fn put_back(app: &AppHandle) {
+fn put_back(app: &AppHandle, label: &str) {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{HWND, RECT};
@@ -171,7 +190,9 @@ fn put_back(app: &AppHandle) {
     /// going on for ever.
     static TRIES: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
 
-    let Some(window) = main(app) else { return };
+    let Some(window) = app.get_window(label) else {
+        return;
+    };
     if window.is_fullscreen().unwrap_or(true) {
         return;
     }
@@ -227,12 +248,12 @@ fn put_back(app: &AppHandle) {
 }
 
 #[cfg(not(windows))]
-fn settle(_app: &AppHandle) {}
+pub fn settle(_app: &AppHandle, _label: &'static str) {}
 
 /// WebView2's own defaults (a custom list replaces them), plus a remote debugging port in a
 /// debug build when `PP_SHELL_DEBUG_PORT` asks for one. A release build never opens one.
 #[cfg(windows)]
-fn browser_args() -> String {
+pub fn browser_args() -> String {
     #[allow(unused_mut)]
     let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     #[cfg(debug_assertions)]
@@ -254,17 +275,27 @@ fn browser_args() -> String {
 #[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
 pub fn left_alone(app: &AppHandle) {
     let seen = main(app).is_some_and(|w| w.is_visible().unwrap_or(true));
-    if !seen && !crate::web::any_private(app) && !crate::promptly::stays(app) {
+    if !seen
+        && !crate::apart::any(app)
+        && !crate::web::any_private(app)
+        && !crate::promptly::stays(app)
+    {
         crate::lifecycle::quit(app);
     }
 }
 
-/// Brings the main window forward (a second launch, the tray, a notification click).
+/// Brings the app forward (a second launch, the tray): the window that was last in front.
 pub fn show_front(app: &AppHandle) {
+    match crate::apart::last(app) {
+        Some(w) => crate::apart::bring(&w),
+        None => show_main(app),
+    }
+}
+
+/// Brings the first window forward.
+pub fn show_main(app: &AppHandle) {
     if let Some(w) = main(app) {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+        crate::apart::bring(&w);
     }
 }
 
@@ -273,17 +304,24 @@ pub fn remember(app: &AppHandle) {
     let Some(main) = main(app) else {
         return;
     };
-    if main.is_minimized().unwrap_or(true) || !main.is_visible().unwrap_or(false) {
-        return;
-    }
-    let maximized = main.is_maximized().unwrap_or(false);
     let shell = app.state::<Shell>();
     let mut saved = lock(&shell.window);
+    if let Some(now) = place(&main, *saved) {
+        *saved = Some(now);
+    }
+}
+
+/// Where a window is now, if that is a place to remember. `had`: what is remembered of it.
+pub fn place(window: &Window, had: Option<WindowState>) -> Option<WindowState> {
+    if window.is_minimized().unwrap_or(true) || !window.is_visible().unwrap_or(false) {
+        return None;
+    }
+    let maximized = window.is_maximized().unwrap_or(false);
     let rect = if maximized {
         // Keep the size it had before, for when it is put back.
-        saved.map(|w| w.rect)
+        had.map(|w| w.rect)
     } else {
-        match (main.outer_position(), main.inner_size()) {
+        match (window.outer_position(), window.inner_size()) {
             (Ok(at), Ok(size)) if size.width > 0 && size.height > 0 => Some(Rect {
                 x: at.x,
                 y: at.y,
@@ -293,9 +331,7 @@ pub fn remember(app: &AppHandle) {
             _ => None,
         }
     };
-    if let Some(rect) = rect {
-        *saved = Some(WindowState { rect, maximized }.sane());
-    }
+    rect.map(|rect| WindowState { rect, maximized }.sane())
 }
 
 /// Writes the window's place to disk.
@@ -310,7 +346,7 @@ pub fn save(app: &AppHandle) {
 }
 
 /// Puts the window back where it was, if that place is still on a screen.
-fn restore(window: &WebviewWindow, saved: Option<WindowState>) {
+pub fn restore(window: &WebviewWindow, saved: Option<WindowState>) {
     let Some(saved) = saved else {
         let _ = window.center();
         return;

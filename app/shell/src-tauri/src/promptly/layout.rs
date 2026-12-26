@@ -6,21 +6,26 @@ use tauri::{AppHandle, Webview, Window};
 /// The strip with the switch, in the page's pixels (`SideSwitch.tsx` draws it as high).
 pub const STRIP: f64 = 40.0;
 
-/// Its height now, in tenths, with the bar about a new version under it: it is as high as the browser side's top row, so that the switch
-/// stays where it is when the side is changed.
-static HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(400);
+/// Its height now in each of the app's windows, with the bar about a new version under it: it is
+/// as high as the browser side's top row, so that the switch stays where it is when the side is
+/// changed.
+static HEIGHTS: std::sync::Mutex<Vec<(String, f64)>> = std::sync::Mutex::new(Vec::new());
 
-pub fn set_strip(height: f64) {
-    HEIGHT.store((height * 10.0) as u32, std::sync::atomic::Ordering::Relaxed);
+pub fn set_strip(window: &str, height: f64) {
+    let mut all = crate::state::lock(&HEIGHTS);
+    all.retain(|(name, _)| name != window);
+    all.push((window.to_owned(), height));
 }
 
-fn strip() -> f64 {
-    f64::from(HEIGHT.load(std::sync::atomic::Ordering::Relaxed)) / 10.0
+fn strip(window: &Window) -> f64 {
+    let all = crate::state::lock(&HEIGHTS);
+    let own = all.iter().find(|(name, _)| name == window.label());
+    own.map_or(STRIP, |(_, height)| *height)
 }
 
 /// And in the window's own pixels.
-pub fn strip_pixels(scale: f64) -> u32 {
-    (strip() * scale).round() as u32
+pub fn strip_pixels(window: &Window, scale: f64) -> u32 {
+    (strip(window) * scale).round() as u32
 }
 
 /// Lays the server's page over the app's, or puts it out of sight.
@@ -34,7 +39,7 @@ pub fn place(window: &Window, pane: &Webview, shown: bool) {
     let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
         return;
     };
-    let strip = strip_pixels(scale);
+    let strip = strip_pixels(window, scale);
     let _ = pane.set_bounds(Rect {
         position: PhysicalPosition::new(0, strip as i32).into(),
         size: PhysicalSize::new(size.width.max(1), size.height.saturating_sub(strip).max(1)).into(),
@@ -46,8 +51,9 @@ pub fn place(window: &Window, pane: &Webview, shown: bool) {
 /// their places itself (and is the only thing that can under Wayland). So the app's page is
 /// made as high as the strip while the server's has the rest.
 #[cfg(target_os = "linux")]
-pub fn place(_window: &Window, pane: &Webview, shown: bool) {
+pub fn place(window: &Window, pane: &Webview, shown: bool) {
     use gtk::prelude::*;
+    let strip = strip(window) as i32;
     let _ = pane.with_webview(move |view| {
         let view = view.inner();
         let Some(holder) = view.parent().and_then(|p| p.downcast::<gtk::Box>().ok()) else {
@@ -58,7 +64,7 @@ pub fn place(_window: &Window, pane: &Webview, shown: bool) {
                 continue;
             }
             holder.set_child_packing(&other, !shown, true, 0, gtk::PackType::Start);
-            other.set_size_request(-1, if shown { strip() as i32 } else { -1 });
+            other.set_size_request(-1, if shown { strip } else { -1 });
         }
         holder.set_child_packing(&view, true, true, 0, gtk::PackType::Start);
         view.set_visible(shown);

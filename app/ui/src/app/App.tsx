@@ -7,6 +7,7 @@ import { SettingsPage } from "@/features/settings";
 import { useFollowUpdates } from "@/features/updates";
 import { isAway } from "@/lib/away";
 import { installKeyListener } from "@/lib/keys";
+import { useHolds } from "@/lib/windows";
 import { useConnectionStore } from "@/stores/connection";
 import { useSettingsStore } from "@/stores/settings";
 import { AppCommands } from "./AppCommands";
@@ -42,10 +43,12 @@ export function App() {
   );
 }
 
-/** Projects, or only the app's settings: while it is turned off, and when they were opened from another side. */
+/** Projects, or only the app's settings: while it is turned off or in another window, and when they
+ *  were opened from another side. */
 function Page() {
   useFollowUpdates();
   const on = useProjectsOn();
+  const here = useHolds("projects");
   const route = useRoute();
   const waiting = usePromptlyStore((s) => s.state === null) && !!promptly();
   const alone = usePromptlyStore((s) => s.alone !== null) && route.name === "settings";
@@ -55,7 +58,7 @@ function Page() {
   }, [route.name]);
   // Which of the two it is comes a moment after the page.
   if (waiting) return <Splash />;
-  if (!on || alone)
+  if (!on || !here || alone)
     return (
       <div className="flex h-full flex-col bg-canvas text-fg">
         <ConnectionBanner />

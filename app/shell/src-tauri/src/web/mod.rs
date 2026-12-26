@@ -41,13 +41,14 @@ use serde_json::{json, Value};
 use tauri::webview::WebviewBuilder;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Rect,
-    WebviewUrl,
+    Webview, WebviewUrl, Window,
 };
 use url::Url;
 
+use crate::apart::{self, Side};
 use crate::state::{lock, Shell};
-pub use space::{asked_by, Web};
-use space::{front, Space};
+pub use space::Web;
+use space::{asked_by, front, Space};
 use stack::Area;
 use tabs::{Book, Group, Kept, Life, Split, Tab};
 use view::cdp;
@@ -324,16 +325,111 @@ fn event(app: &Space, name: &str, detail: &Value) {
     if !app.in_front() {
         return;
     }
-    if let Some(page) = window::page(app) {
-        let _ = page.eval(format!(
-            "window.dispatchEvent(new CustomEvent(\"pp-shell:{name}\", {{ detail: {detail} }}));"
-        ));
+    let Some(page) = window::page(app) else {
+        return;
+    };
+    send(&page, name, detail);
+    // What is for the window with the browser in it, and not for the others.
+    const HERE: &[&str] = &["web", "web-key", "web-select", "web-sent", "web-unsent"];
+    if !app.is_private() && !HERE.contains(&name) {
+        for other in others(app) {
+            send(&other, name, detail);
+        }
     }
+}
+
+fn send(page: &Webview, name: &str, detail: &Value) {
+    let _ = page.eval(format!(
+        "window.dispatchEvent(new CustomEvent(\"pp-shell:{name}\", {{ detail: {detail} }}));"
+    ));
+}
+
+/// The app's page in the windows that the browser is not in.
+fn others(app: &Space) -> Vec<Webview> {
+    let own = app.window_name();
+    let mut all = apart::pages(app);
+    all.retain(|p| p.label() != own);
+    all
+}
+
+/// The browser as a page of the app sees it: in the windows it is not in, it does not show.
+fn seen_from(app: &Space, page: &Webview, mut state: Value) -> Value {
+    if page.label() != app.window_name() && state.get("tabs").is_some() {
+        state["showing"] = json!(false);
+        state["panel"] = Value::Null;
+        state["maximised"] = json!(page.window().is_maximized().unwrap_or(false));
+    }
+    state
 }
 
 /// Tells the app's page where the browser stands.
 fn tell(app: &Space) {
-    event(app, "web", &state(app));
+    let state = state(app);
+    event(app, "web", &state);
+    if app.in_front() && !app.is_private() {
+        for page in others(app) {
+            send(&page, "web", &seen_from(app, &page, state.clone()));
+        }
+    }
+}
+
+/// Every window of the app is told anew.
+pub fn tell_aside(app: &AppHandle) {
+    tell(&front(app));
+}
+
+/// Are the browser and Promptly in the same window?
+fn together(app: &AppHandle) -> bool {
+    apart::label_of(app, Side::Promptly) == apart::label_of(app, Side::Browser)
+}
+
+/// Is it the side that shows in the window it is in?
+pub fn showing(app: &AppHandle) -> bool {
+    with(&front(app), |i| i.showing)
+}
+
+/// The side is wanted, and nobody waits for it.
+pub fn come(app: &AppHandle) {
+    let app = front(app);
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = come_forward(&app).await {
+            tracing::warn!("the browser could not come forward: {e}");
+        }
+    });
+}
+
+/// Every web view of the browser goes to another window of the app, as it is.
+pub fn move_to(app: &AppHandle, to: &Window) {
+    let space = front(app);
+    let vault = (!together(app) && crate::promptly::vault_at(app).is_some())
+        .then(|| space.name(PANEL))
+        .filter(|_| with(&space, |i| i.panel.is_none()));
+    for v in app.webviews().into_values() {
+        let (name, from) = (v.label().to_owned(), v.window());
+        let ours = from.label() == crate::window::MAIN || Side::labelled(from.label()).is_some();
+        if !ours || !name.starts_with("web-") || from.label() == to.label() {
+            continue;
+        }
+        // The vault stays where it lies over Promptly's page.
+        if vault.as_deref() == Some(&name) {
+            continue;
+        }
+        if let Err(e) = v.reparent(to) {
+            tracing::warn!("{name} did not go along to the other window: {e}");
+        }
+    }
+    for one in space::all(app).iter().filter(|s| !s.is_private()) {
+        with(one, |i| {
+            // The page there says anew where things lie.
+            (i.stacked, i.own, i.showing) = (None, None, false);
+            i.lay.clear();
+        });
+    }
+    for page in others(&space) {
+        stack::set(&page, false, None);
+    }
+    arrange(&space);
+    moved(app);
 }
 
 /// The window was made larger, smaller or full.
@@ -438,7 +534,9 @@ fn arrange(app: &Space) {
     let over = (!app.is_private() && app.in_front())
         .then(|| crate::promptly::vault_at(app))
         .flatten();
-    let (panes, hide, own, on_top) = with(app, |i| {
+    // Then the vault can be there while a page is shown here.
+    let elsewhere = over.filter(|_| !together(app));
+    let (panes, hide, own, on_top, panel_here) = with(app, |i| {
         let mut panes = match (i.showing, i.full) {
             // The other sides have only the vault, over Promptly's page.
             (false, _) => over
@@ -448,9 +546,14 @@ fn arrange(app: &Space) {
             (true, Some(id)) => vec![whole(id)],
             (true, None) => i.lay.clone(),
         };
+        let panel_here = i.showing && i.panel.is_some();
+        if let Some([x, y, w, h]) = elsewhere.filter(|_| i.showing && !panel_here) {
+            panes.retain(|p| p.id != 0);
+            panes.push(Pane { id: 0, x, y, w, h });
+        }
         // Only what there is now: the page may be a moment behind.
         panes.retain(|p| match p.id {
-            0 => i.panel.is_some() || !i.showing,
+            0 => i.panel.is_some() || !i.showing || elsewhere.is_some(),
             id => i.book.get(id).is_some_and(|t| t.life != Life::Resting),
         });
         let seen: HashSet<u32> = panes.iter().map(|p| p.id).collect();
@@ -466,7 +569,8 @@ fn arrange(app: &Space) {
         }
         i.visible = seen;
         i.room = agent::room(&panes).or(i.room);
-        (panes, hide, i.own.clone(), i.showing && i.full.is_none())
+        let on_top = i.showing && i.full.is_none();
+        (panes, hide, i.own.clone(), on_top, panel_here)
     });
     let view = |id: u32| match id {
         0 => app.panel(),
@@ -474,6 +578,14 @@ fn arrange(app: &Space) {
     };
     for p in &panes {
         if let Some(v) = view(p.id) {
+            // The panel lies in the window that has the page under it.
+            let under = match p.id == 0 && !panel_here && !app.is_private() {
+                true => apart::window_of(app, Side::Promptly),
+                false => Some(main.clone()),
+            };
+            if let Some(under) = under.filter(|w| p.id == 0 && w.label() != v.window().label()) {
+                let _ = v.reparent(&under);
+            }
             let _ = v.set_bounds(Rect {
                 position: PhysicalPosition::new(p.x, p.y).into(),
                 size: PhysicalSize::new(p.w.max(1) as u32, p.h.max(1) as u32).into(),
@@ -502,7 +614,8 @@ fn arrange(app: &Space) {
     // The page over them is the shown one's to order.
     if app.in_front()
         && with(app, |i| {
-            i.stacked.as_ref() != Some(&new) || i.visible.contains(&0)
+            i.stacked.as_ref() != Some(&new)
+                || (i.visible.contains(&0) && (panel_here || elsewhere.is_none()))
         })
     {
         if let Some(page) = window::page(app) {
@@ -559,7 +672,43 @@ const OWN_PLACE: &[&str] = &[
     "rooms", "mail", "calendar", "notes", "files", "photos", "porch", "maps", "study",
 ];
 
-pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
+/// What one of the app's pages asks. Some of it is about the window that page is in, whichever
+/// side that has.
+pub async fn asked(page: &Webview, op: &str, a: Args) -> Result<Value, String> {
+    let app = &asked_by(page)?;
+    match op {
+        "win" => {
+            let w = page.window();
+            let _ = match a.text.as_deref() {
+                Some("drag") => w.start_dragging(),
+                Some("min") => w.minimize(),
+                Some("max") if w.is_maximized().unwrap_or(false) => w.unmaximize(),
+                Some("max") => w.maximize(),
+                Some("close") => w.close(),
+                _ => Ok(()),
+            };
+            return Ok(Value::Null);
+        }
+        "strip" if !app.is_private() => {
+            if let Some(h) = a.height.filter(|h| (20.0..=140.0).contains(h)) {
+                crate::promptly::set_strip(app, page.label(), h);
+            }
+            return Ok(Value::Null);
+        }
+        _ => {}
+    }
+    if page.label() != app.window_name() {
+        match op {
+            "lay" | "theme" => return Ok(Value::Null),
+            "hide" => return Ok(seen_from(app, page, state(app))),
+            "show" => apart::front(app, Side::Browser),
+            _ => {}
+        }
+    }
+    Ok(seen_from(app, page, run(app, op, a).await?))
+}
+
+async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
     const NONE: &str = "There is no such tab.";
     if app.is_private() && !private::may_ask(op) {
         return Err("That is not there in a private window.".into());
@@ -592,25 +741,6 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         "lay" => {
             with(app, |i| (i.lay, i.own) = (a.panes, a.own));
             arrange(app);
-            return Ok(Value::Null);
-        }
-        "strip" => {
-            if let Some(h) = a.height.filter(|h| (20.0..=140.0).contains(h)) {
-                crate::promptly::set_strip(app, h);
-            }
-            return Ok(Value::Null);
-        }
-        "win" => {
-            if let Some(w) = window::main(app) {
-                let _ = match a.text.as_deref() {
-                    Some("drag") => w.start_dragging(),
-                    Some("min") => w.minimize(),
-                    Some("max") if w.is_maximized().unwrap_or(false) => w.unmaximize(),
-                    Some("max") => w.maximize(),
-                    Some("close") => w.close(),
-                    _ => Ok(()),
-                };
-            }
             return Ok(Value::Null);
         }
         "new" => {
@@ -941,8 +1071,10 @@ pub async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
 
 /// The browser side is shown.
 async fn come_forward(app: &Space) -> Result<(), String> {
-    let had = crate::promptly::vault_at(app).is_some();
-    crate::promptly::show(app, false);
+    let had = together(app) && crate::promptly::vault_at(app).is_some();
+    if !apart::is_out(app, Side::Browser) {
+        crate::promptly::show(app, false);
+    }
     with(app, |i| {
         i.showing = true;
         // The vault stays with Promptly, where it was opened.
@@ -1051,7 +1183,7 @@ async fn vault_look(app: &Space) {
 }
 
 /// Promptly is shown again, with the vault still open there.
-pub fn vault_back(app: &AppHandle) -> Option<tauri::Webview> {
+pub fn vault_back(app: &AppHandle) -> Option<Webview> {
     let app = &front(app);
     let at = app.clone();
     tauri::async_runtime::spawn(async move { vault_look(&at).await });
@@ -1311,7 +1443,11 @@ async fn open_tab(app: &Space, url: Option<Url>, front: bool) -> Result<u32, Str
     }
     // A site's address in the vault was clicked, over there.
     if front && !app.is_private() && crate::promptly::vault_at(app).is_some() {
-        Box::pin(come_forward(app)).await?;
+        if together(app) {
+            Box::pin(come_forward(app)).await?;
+        } else if !window::main(app).is_some_and(|w| w.is_focused().unwrap_or(false)) {
+            apart::front(app, Side::Browser);
+        }
     }
     let id = with(app, |i| i.book.open(url.as_ref(), front));
     save(app);

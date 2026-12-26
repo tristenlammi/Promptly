@@ -66,7 +66,7 @@ rfd = "0.15"
 # The browser window's picture of a page is asked of WebView2 itself. The same versions Tauri uses.
 webview2-com = "=0.39.1"
 windows-core = "0.62"
-windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Gdi", "Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_LibraryLoader", "Win32_System_RemoteDesktop", "Win32_System_WinRT", "Win32_Security_Cryptography", "Foundation", "Security_Credentials_UI"] }
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Gdi", "Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_LibraryLoader", "Win32_System_RemoteDesktop", "Win32_System_WinRT", "Win32_Security_Cryptography", "Foundation", "Security_Credentials_UI", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Storage_EnhancedStorage", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem"] }
 # The browser's history, and that of other browsers. The same versions as the engine's database.
 rusqlite = { version = "0.37", features = ["bundled"] }
 memchr = "2"

@@ -292,8 +292,11 @@ async fn answer(app: &Space, m: &Value) -> Result<Value, String> {
 }
 
 fn on_screen(app: &Space) -> bool {
-    window::main(app)
-        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+    in_view(window::main(app))
+}
+
+fn in_view(window: Option<tauri::Window>) -> bool {
+    window.is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
 /// The page that asks is one the person is looking at.
@@ -344,7 +347,9 @@ impl ConsentGate for Gate {
 async fn hello(app: &Space, m: &Value) -> Result<Value, String> {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    let window = window::main(app)
+    // The one its page is in, which may be Promptly's own.
+    let panel = app.panel().map(|v| v.window());
+    let window = (panel.clone())
         .and_then(|w| w.hwnd().ok())
         .map_or(0, |h| h.0 as isize);
     let store = HelloStore {
@@ -369,7 +374,7 @@ async fn hello(app: &Space, m: &Value) -> Result<Value, String> {
     let asks = matches!(what.as_str(), "enable" | "unlock" | "verify");
     // Never out of nowhere: only from one of the extension's own pages, open in front.
     let over = crate::promptly::vault_at(&app).is_some();
-    if asks && !(on_screen(&app) && (over || with(&app, |i| i.showing && i.panel.is_some()))) {
+    if asks && !(in_view(panel) && (over || with(&app, |i| i.showing && i.panel.is_some()))) {
         return Err("Open Passwords first.".into());
     }
     let answer = tauri::async_runtime::spawn_blocking(move || {

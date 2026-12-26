@@ -4,7 +4,10 @@
   "description": "The app's own bundled page may call the shell's own commands (window.__PP_SHELL__) and nothing else. Nothing from Tauri's core or any plugin is opened up to it. Named by web view, never by window: the person's Promptly server is shown in the same window and must get none of this.",
   "local": true,
   "webviews": [
-    "main"
+    "main",
+    "only-promptly",
+    "only-browser",
+    "only-projects"
   ],
   "permissions": [
     "allow-shell-pick-folder",
@@ -29,6 +32,7 @@
     "allow-shell-update-auto",
     "allow-shell-promptly-state",
     "allow-shell-promptly-show",
+    "allow-shell-apart",
     "allow-shell-promptly-connect",
     "allow-shell-promptly-disconnect",
     "allow-shell-promptly-home",
