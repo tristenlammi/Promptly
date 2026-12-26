@@ -11,7 +11,6 @@ import { inStepHere, sendEntry, useSync } from "./devices";
 import { grab, grabGroup, lineInHand, useDrag, useNaming } from "./drag";
 import { Fav } from "./Fav";
 import { askAddress } from "./keys";
-import { Shelf } from "./Marks";
 import { ProfileButton } from "./Profiles";
 import { setLook, shown, tidyUp, untidy, useWebStore, web } from "./store";
 import { handle } from "./TopBar";
@@ -210,16 +209,12 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
   ];
 }
 
-/** What is left of the address and the bookmarks when there are only icons at the side. */
+/** What is left of the address when there are only icons at the side. */
 function Narrow() {
-  const marks = useWebStore((s) => s.look.marks);
   return (
-    <>
-      <button type="button" className="ib find" title="Search or type an address (Ctrl+L)" aria-label="Search or type an address" onClick={askAddress}>
-        <Search className="i" />
-      </button>
-      {marks ? <Shelf /> : null}
-    </>
+    <button type="button" className="ib seek" title="Search or type an address (Ctrl+L)" aria-label="Search or type an address" onClick={askAddress}>
+      <Search className="i" />
+    </button>
   );
 }
 

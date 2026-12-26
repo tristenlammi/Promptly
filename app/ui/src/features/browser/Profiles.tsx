@@ -82,7 +82,7 @@ export function useProfileChange(state: PpWebState, body: React.RefObject<HTMLEl
     if (had.now === undefined || now === undefined || had.now === now) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const from = at > had.at ? 14 : -14;
-    for (const e of body.current?.querySelectorAll<HTMLElement>(".pins, .tl, .marks, .shelf") ?? [])
+    for (const e of body.current?.querySelectorAll<HTMLElement>(".pins, .tl, .marks") ?? [])
       e.animate?.([{ opacity: 0, transform: `translateX(${from}px)` }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
   }, [now, at, body]);
   const first = useRef(now);
