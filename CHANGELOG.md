@@ -22,6 +22,13 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- PDFs: change what is already on the page. Press Edit, click any line or paragraph and type; drag it to move it, or change its font, size and colour. Pictures can be moved, resized, replaced and deleted too. A letter the PDF's own font doesn't have is set in the closest one Promptly has.
+- PDFs: sign with one click. Draw your signature, type it or take a photo of one on paper; it is kept in your account for you only.
+- PDFs: put pages in order by dragging them, also in a view of all pages. Turn, duplicate and delete them, add pages from other PDFs, pictures or blank ones, save some as a new PDF, or split one into several.
+- PDFs: shapes, arrows, ticks, underline, strikethrough, pictures, and notes that can be answered. Everything can be moved and changed later, also after saving, and every step can be undone.
+- PDFs: black out. What is under the box is taken out of the file, so it can't be copied or uncovered.
+- PDFs: make scans searchable, make the file smaller (you see how small before you decide), save a copy with a password, and add fields for others to fill in.
+- PDFs with a password open in Promptly once you type it.
 - Desktop app, Browser: a new tab shows your Today from Promptly under the search box, and links on it open in the tab. The button in the corner chooses what a new tab shows: Today or not, and your bookmarks, the sites you use most, or neither.
 - Today can be put in order on the page itself: press Customise, then drag cards where you want them, make one two columns wide, take one off with its minus, or add one back. The same page shows in Promptly and in the desktop app's new tabs.
 - Desktop app, Browser: Tidy up, at the bottom of the tabs. It closes tabs you have open twice and puts the rest in groups by site, and one press undoes it. It shows only when there is something to tidy.
@@ -34,6 +41,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: the lock beside the address also shows what the site may use, and can clear everything it saved on this computer.
 
 ### Changed
+- PDFs have a new screen: the page in the middle, one slim bar with the tools, and options only for what you picked. Ctrl and the wheel, or two fingers, zoom.
 - Desktop app, Browser: when a page can't be opened, the tab says why in plain words and what you can do. When you are offline it loads by itself once you are back.
 - Desktop app, Browser: a machine on your own network with a certificate of its own asks once. The browser remembers that certificate, and warns you if it ever changes.
 

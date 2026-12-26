@@ -306,7 +306,7 @@ async def pdf_build(
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF not found")
     try:
-        version = await save_pdf(db, row, user, data, base=revision)
+        version = await save_pdf(db, row, user, data, base=revision, password=str(plan.get("password") or "")[:127] or None)
     except PdfConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except PdfEditError as exc:

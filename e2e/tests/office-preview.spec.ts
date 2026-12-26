@@ -35,5 +35,5 @@ test("a PowerPoint file previews as its slides", async ({ alice: page }) => {
   await expect(preview.locator("#preview-title")).toHaveText(`${name}.pptx`);
   // The slides, as pages — once the converter has made them.
   await expect(preview.getByText("Page 1 of 2")).toBeVisible({ timeout: 60_000 });
-  await expect(preview.getByRole("toolbar", { name: "PDF tools" })).toBeVisible();
+  await expect(preview.getByRole("toolbar", { name: "Place in the PDF" })).toBeVisible();
 });

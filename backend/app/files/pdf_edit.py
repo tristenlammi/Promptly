@@ -77,14 +77,14 @@ async def pdf_access(db: AsyncSession, row: UserFile, user) -> Access:  # noqa: 
     return "read"
 
 
-def page_count(data: bytes) -> int:
+def page_count(data: bytes, password: str | None = None) -> int:
     """Pages in ``data``; raises :class:`PdfEditError` when it isn't a PDF."""
     if not data.lstrip()[:5] == b"%PDF-":
         raise PdfEditError("That isn't a PDF.")
     try:
         from pypdf import PdfReader
 
-        return len(PdfReader(io.BytesIO(data), strict=False).pages)
+        return len(PdfReader(io.BytesIO(data), strict=False, password=password).pages)
     except Exception as exc:  # noqa: BLE001 — pypdf raises broadly
         raise PdfEditError("That PDF couldn't be read.") from exc
 
@@ -134,16 +134,16 @@ async def _move_to(db: AsyncSession, row: UserFile, new_path: str, size: int, *,
     await asyncio.to_thread(_drop_thumbs, row.id)
 
 
-async def save_pdf(db: AsyncSession, row: UserFile, user, data: bytes, *, base: str) -> FileVersion:  # noqa: ANN001
+async def save_pdf(db: AsyncSession, row: UserFile, user, data: bytes, *, base: str, password: str | None = None) -> FileVersion:  # noqa: ANN001
     """Make ``data`` the PDF's content; the current bytes become a version.
-    Commits."""
+    ``password`` opens ``data``, when it has one. Commits."""
     from app.files.storage import MAX_FILE_BYTES, storage_path_for
 
     if not is_editable_pdf(row):
         raise PdfEditError("Only an uploaded PDF can be saved here.")
     if len(data) > MAX_FILE_BYTES:
         raise PdfEditError("That PDF is larger than the upload limit.")
-    await asyncio.to_thread(page_count, data)
+    await asyncio.to_thread(page_count, data, password)
     if base != revision(row):
         raise PdfConflict("Someone saved this PDF after you opened it.")
     await _check_quota(db, row, len(data))

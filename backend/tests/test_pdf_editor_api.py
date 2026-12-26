@@ -25,7 +25,7 @@ async def _build(c, user, fid, plan, *, how="save", rev=None, files=None, **fiel
 
 async def _text(c, user, fid):
     dl = await c.get(f"/api/files/{fid}/download", headers=_auth(user))
-    return [p.extract_text() for p in PdfReader(io.BytesIO(dl.content)).pages]
+    return [p.extract_text().strip() for p in PdfReader(io.BytesIO(dl.content)).pages]
 
 
 @pytest.mark.asyncio
@@ -64,6 +64,31 @@ async def test_copies_merge_other_pdfs_and_get_free_names(client, user):  # noqa
     assert await _text(client, user, fid) == ["A1", "A2"]
     r = await _build(client, user, fid, plan, how="size", files={"sent": _pdf("C1")})
     assert r.json()["size_bytes"] > 500 and r.json()["file_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_locked_pdf_stays_locked_until_the_password_comes_off(client, user):  # noqa: F811
+    fid = await _upload(client, user, "Open.pdf", _pdf("Secret 1"))
+    r = await _build(client, user, fid, {"pages": [{"index": 0}], "password": "hunter two"}, how="copy", name="Locked")
+    assert r.status_code == 200, r.text
+    locked = r.json()["file_id"]
+
+    async def read(password):
+        dl = await client.get(f"/api/files/{locked}/download", headers=_auth(user))
+        r = PdfReader(io.BytesIO(dl.content))
+        if not r.is_encrypted:
+            return "open", r.pages[0].extract_text().strip()
+        return "locked", r.pages[0].extract_text().strip() if r.decrypt(password) else None
+
+    assert await read("hunter two") == ("locked", "Secret 1") and await read("wrong") == ("locked", None)
+    assert (await _build(client, user, locked, {"pages": [{"index": 0}]})).status_code == 422
+    words = [{"n": 0, "text": "Secret 2"}]
+    r = await _build(client, user, locked, {"pages": [{"index": 0, "words": words}], "password": "hunter two"}, password="hunter two")
+    assert r.status_code == 200, r.text
+    assert await read("hunter two") == ("locked", "Secret 2")
+    r = await _build(client, user, locked, {"pages": [{"index": 0}]}, password="hunter two")
+    assert r.status_code == 200, r.text
+    assert await read("") == ("open", "Secret 2")
 
 
 @pytest.mark.asyncio

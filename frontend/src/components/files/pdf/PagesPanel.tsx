@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, FilePlus2, LayoutGrid, PanelLeft, RotateCw, Scissors, Trash2 } from "lucide-react";
+import { Check, Copy, FilePlus2, LayoutGrid, PanelLeft, RotateCw, Scissors, Trash2 } from "lucide-react";
 
 import { Menu, MenuButton, useContextMenu } from "@/components/shared/Menu";
 import { cn } from "@/utils/cn";
@@ -23,7 +23,7 @@ export interface PageOps {
 
 /** The pages, small: click to go there, drag to reorder, pick several with
  *  Ctrl or Shift. Wide, they fill the window for putting a document in order. */
-export function PagesPanel({ pages, faces, pictures, current, wide, editable, onWide, onGo, ops }: {
+export function PagesPanel({ pages, faces, pictures, current, wide, editable, onWide, onDone, onGo, ops }: {
   pages: PageState[];
   faces: Map<string, Face>;
   pictures: Map<string, string>;
@@ -31,6 +31,8 @@ export function PagesPanel({ pages, faces, pictures, current, wide, editable, on
   wide: boolean;
   editable: boolean;
   onWide: (w: boolean) => void;
+  /** On a phone the pages always fill the screen; this goes back. */
+  onDone?: () => void;
   onGo: (index: number) => void;
   ops: PageOps;
 }) {
@@ -62,7 +64,7 @@ export function PagesPanel({ pages, faces, pictures, current, wide, editable, on
       return;
     }
     setChosen(new Set([key]));
-    if (!wide) onGo(i);
+    onGo(i);
   };
 
   /** Where a page let go at a point would land. */
@@ -155,11 +157,17 @@ export function PagesPanel({ pages, faces, pictures, current, wide, editable, on
           <>
             <BarButton label={`Turn ${what}`} icon={RotateCw} onClick={() => ops.turn(keys)} />
             <BarButton label={all ? "A PDF needs at least one page" : `Delete ${what}`} icon={Trash2} danger disabled={all} onClick={() => ops.remove(keys)} />
-            <MenuButton label="Add pages" className="pdf-button" items={add}><FilePlus2 className="h-[18px] w-[18px]" /></MenuButton>
+            <MenuButton label="Add pages" className="pdf-button" items={add}><FilePlus2 className="h-[18px] w-[18px]" aria-hidden /><span className="sr-only">Add pages</span></MenuButton>
           </>
         )}
         <span className="flex-1" />
-        <BarButton label={wide ? "Pages at the side" : "All pages"} icon={wide ? PanelLeft : LayoutGrid} onClick={() => onWide(!wide)} />
+        {onDone ? (
+          <BarButton label="Done" icon={Check} className="pdf-edit" onClick={onDone}>
+            <span>Done</span>
+          </BarButton>
+        ) : (
+          <BarButton label={wide ? "Pages at the side" : "All pages"} icon={wide ? PanelLeft : LayoutGrid} onClick={() => onWide(!wide)} />
+        )}
       </div>
       <ol ref={list} className="pdf-page-list">
         {pages.map((p, i) => {
@@ -177,7 +185,7 @@ export function PagesPanel({ pages, faces, pictures, current, wide, editable, on
                 style={lifted ? { transform: `translate(${drag!.dx}px, ${drag!.dy}px) scale(1.03)` } : undefined}
                 onPointerDown={(e) => down(e, i)}
                 onClick={(e) => pick(i, e)}
-                onDoubleClick={() => { onWide(false); onGo(i); }}
+                onDoubleClick={() => { onGo(i); if (onDone) onDone(); else onWide(false); }}
                 onKeyDown={(e) => onKey(e, i)}
                 onContextMenu={editable ? (e) => { if (!chosen.has(p.key)) setChosen(new Set([p.key])); menu.open(e, p.key); } : undefined}
               >

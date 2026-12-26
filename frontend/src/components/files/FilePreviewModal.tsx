@@ -52,6 +52,7 @@ import {
   artifactLanguageFromFile,
   type ArtifactLanguage,
 } from "@/components/codeArtifacts/previewable";
+import { anyLayer } from "@/components/shared/overlayStack";
 import { cn } from "@/utils/cn";
 
 import { ZoomStage } from "./ZoomStage";
@@ -200,7 +201,8 @@ export function FilePreviewModal({
       const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
       const inPdf = !!t?.closest?.("[data-pdf-viewer]");
       if (e.key === "Escape") {
-        if (e.defaultPrevented || typing) return;
+        // A menu or a dialog over it takes Escape first.
+        if (e.defaultPrevented || typing || anyLayer()) return;
         e.preventDefault();
         close();
       } else if (e.key === "ArrowLeft") {

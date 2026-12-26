@@ -53,7 +53,7 @@ export function PasswordDialog({ onClose, onChoose }: { onClose: () => void; onC
   return (
     <Modal open onClose={onClose} title="A copy with a password" description="Whoever opens the copy has to type it. Promptly doesn't keep the password, so nobody can open the copy without it." widthClass="max-w-md">
       <form onSubmit={(e) => { e.preventDefault(); if (a && a === b) onChoose(a); }} className="space-y-3">
-        <input type="password" autoFocus autoComplete="new-password" maxLength={120} value={a} onChange={(e) => setA(e.target.value)} aria-label="Password" placeholder="Password" className={input} />
+        <input type="password" autoFocus data-autofocus autoComplete="new-password" maxLength={120} value={a} onChange={(e) => setA(e.target.value)} aria-label="Password" placeholder="Password" className={input} />
         <input type="password" autoComplete="new-password" maxLength={120} value={b} onChange={(e) => setB(e.target.value)} aria-label="Password once more" placeholder="Once more" className={input} aria-invalid={wrong} />
         <p className="h-4 text-xs text-[var(--danger)]" role="status">{wrong && b.length >= a.length ? "These two are not the same." : ""}</p>
         <div className="flex justify-end gap-2"><Button variant="secondary" type="button" onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={!a || a !== b}>Save the copy</Button></div>

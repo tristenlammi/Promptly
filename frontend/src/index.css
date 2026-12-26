@@ -1650,6 +1650,11 @@ html:root {
 .pdf-button.is-danger:hover:not(:disabled) {
   color: var(--danger);
 }
+.pdf-edit {
+  padding: 0 12px 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
 .pdf-divide {
   flex: none;
   width: 1px;

@@ -120,7 +120,7 @@ export function Modal(props: ModalProps) {
       // below never saw it and moved focus to the close button instead.)
       if (root.contains(document.activeElement)) return;
       const target =
-        root.querySelector<HTMLElement>("[autofocus]") ??
+        root.querySelector<HTMLElement>("[autofocus], [data-autofocus]") ??
         root.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ??
         root;
       target.focus();

@@ -58,7 +58,8 @@ export function useFaces(
     void (async () => {
       const found: [string, { doc: PDFDocumentProxy; page: PDFPageProxy }][] = [];
       const flush = () => {
-        if (!off && found.length) setOwn((had) => new Map([...had, ...found.splice(0)]));
+        const batch = found.splice(0);
+        if (!off && batch.length) setOwn((had) => new Map([...had, ...batch]));
       };
       for (const p of pages) {
         const id = `${p.from}:${p.index}`;

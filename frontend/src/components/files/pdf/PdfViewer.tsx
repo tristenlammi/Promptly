@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentType } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowUpRight, CheckSquare, ChevronDown, ChevronUp, Circle, Copy, Dot, EyeOff, FormInput, Highlighter, History, ImagePlus, Layers, Loader2, Lock,
-  LockOpen, Minus, MousePointer2, PanelLeft, PenLine, PencilLine, Plus, Redo2, RotateCcw, ScanText, Search, Scissors, Shapes, Shrink, Signature as SignIcon,
-  Square, StickyNote, Strikethrough, TextCursorInput, Type, Underline, Undo2, X, Check, ChevronsUpDown,
+  ArrowUpRight, Brush, CheckSquare, ChevronDown, ChevronUp, Circle, Copy, EyeOff, FormInput, Highlighter, History, ImagePlus, Layers, Loader2, Lock,
+  LockOpen, Minus, MousePointer2, PanelLeft, Plus, Redo2, RotateCcw, ScanText, Search, Scissors, Shapes, Shrink, Signature as SignIcon,
+  Square, SquarePen, StickyNote, Strikethrough, TextCursorInput, Type, Underline, Undo2, X, Check, ChevronsUpDown,
 } from "lucide-react";
 
 import { filesApi, type FileItem } from "@/api/files";
@@ -14,6 +14,7 @@ import { confirm } from "@/components/shared/ConfirmDialog";
 import { MenuButton } from "@/components/shared/Menu";
 import { anyLayer } from "@/components/shared/overlayStack";
 import { Popover } from "@/components/shared/Popover";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { loadPdfViewer, openPdf } from "@/lib/pdfjs";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
@@ -72,13 +73,14 @@ export interface PdfViewerProps {
 }
 
 const DPI = 96 / 72;
+const DotIcon: Icon = ({ className }) => <Circle className={cn(className, "scale-50 fill-current")} />;
 const GROUPS: { key: string; label: string; icon: Icon; tools: [Tool, string, Icon][] }[] = [
   { key: "markup", label: "Mark up", icon: Highlighter, tools: [["highlight", "Highlight", Highlighter], ["underline", "Underline", Underline], ["strike", "Strike through", Strikethrough]] },
-  { key: "ink", label: "Draw", icon: PenLine, tools: [["ink", "Draw", PenLine]] },
+  { key: "ink", label: "Draw", icon: Brush, tools: [["ink", "Draw", Brush]] },
   { key: "text", label: "Add text", icon: Type, tools: [["text", "Add text", Type]] },
   {
     key: "shapes", label: "Shapes and ticks", icon: Shapes,
-    tools: [["rect", "Rectangle", Square], ["ellipse", "Oval", Circle], ["line", "Line", Minus], ["arrow", "Arrow", ArrowUpRight], ["tick", "Tick", Check], ["cross", "Cross", X], ["dot", "Dot", Dot]],
+    tools: [["rect", "Rectangle", Square], ["ellipse", "Oval", Circle], ["line", "Line", Minus], ["arrow", "Arrow", ArrowUpRight], ["tick", "Tick", Check], ["cross", "Cross", X], ["dot", "Dot", DotIcon]],
   },
 ];
 const FIELDS: [Tool, string, Icon][] = [["field-text", "Text to fill in", TextCursorInput], ["field-check", "Box to tick", CheckSquare], ["field-choice", "List to choose from", ChevronsUpDown]];
@@ -164,6 +166,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
   const [placing, setPlacing] = useState<{ file: string; ratio: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [panel, setPanel] = useState<"" | "side" | "wide">("");
+  const small = useIsMobile(640);
   const [dialog, setDialog] = useState<"" | "sign" | "history" | "shrink" | "password" | "split" | "files" | { black: "save" | "copy"; finish: Finish; name?: string }>("");
   const [finding, setFinding] = useState(false);
   const [page, setPage] = useState(0);
@@ -232,6 +235,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
       dispatch({ type: "reset", state: fresh });
       setFormDirty(false);
       setPicked(null);
+      setToolState((t) => (t === "words" ? t : "select"));
       setFiles(NO_FILES);
       setOthers(new Map());
       for (const [k, t] of tasks.current) {
@@ -258,9 +262,11 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
     [begin, data],
   );
   useEffect(() => {
-    void open();
+    // Not at once: in development React mounts everything twice.
+    const t = window.setTimeout(() => void open(), 0);
     const [opened, made] = [tasks.current, urls.current];
     return () => {
+      window.clearTimeout(t);
       for (const t of opened.values()) void t.destroy();
       opened.clear();
       for (const u of made) URL.revokeObjectURL(u);
@@ -333,7 +339,11 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
   };
   goTo.current = (i: number) => {
     const [el, sheet] = [stage.current, sheets()[i]];
-    if (el && sheet) el.scrollTo({ top: el.scrollTop + sheet.getBoundingClientRect().top - el.getBoundingClientRect().top - (room.w < 700 ? 60 : 72) });
+    if (!el || !sheet) return;
+    const [r, s] = [el.getBoundingClientRect(), sheet.getBoundingClientRect()];
+    // Beside wider pages, the middle of this one comes to the middle; one that is too wide starts at its left.
+    const left = s.width > r.width ? s.left - r.left - 12 : (s.left + s.right - r.left - r.right) / 2;
+    el.scrollTo({ top: el.scrollTop + s.top - r.top - (room.w < 700 ? 60 : 72), left: el.scrollLeft + left });
   };
   const wentTo = useRef(false);
   const ready = !!doc && pages.length > 0 && room.w > 0;
@@ -684,7 +694,10 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
 
   const keep = (keys: string[]) => pages.filter((p) => keys.includes(p.key));
   const ops: PageOps = {
-    move: (keys, to) => act(movePages(keys, to)),
+    move: (keys, to) => {
+      pick(null);
+      act(movePages(keys, to));
+    },
     turn: (keys) => act(turnPages(keys, 90)),
     copy: (keys) => act(insertPages(keep(keys).map(copyPage), Math.max(...keys.map((k) => pages.findIndex((p) => p.key === k))) + 1)),
     remove: (keys) => act(removePages(keys)),
@@ -824,7 +837,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
           } catch (e) {
             const why = apiErrorMessage(e, "");
             if (status(e) !== 503 || !/^Getting/.test(why) || tries > 60 || !reading.current) throw e;
-            setBusy(why);
+            setBusy("Getting the text reader ready…");
             await new Promise((r) => window.setTimeout(r, 5000));
           }
         }
@@ -891,9 +904,9 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
       } else if (finding) {
         stop();
         setFinding(false);
-      } else if (panel === "wide") {
+      } else if (panel === "wide" || (panel && small)) {
         stop();
-        setPanel("side");
+        setPanel(small ? "" : "side");
       }
       return;
     }
@@ -976,7 +989,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
             This page is a scan. <button type="button" className="font-medium text-[var(--accent-text)] underline-offset-2 hover:underline" onClick={() => void readScans()}>Make its words searchable</button>
           </span>
         ) : (
-          HINTS[tool] && <span className="pdf-hint">{HINTS[tool]}</span>
+          HINTS[tool] && <span className="pdf-hint">{tool === "words" && pages[page] && pages[page].from !== "base" ? "Save first, then the words on this added page can be changed" : HINTS[tool]}</span>
         )}
       </>
     );
@@ -1000,7 +1013,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
       }}
     >
       {panel && ready && (
-        <PagesPanel pages={pages} faces={faces} pictures={pictures} current={page} wide={panel === "wide"} editable={editable} onWide={(w) => setPanel(w ? "wide" : "side")} onGo={(i) => goTo.current(i)} ops={ops} />
+        <PagesPanel pages={pages} faces={faces} pictures={pictures} current={page} wide={small || panel === "wide"} editable={editable} onWide={(w) => setPanel(w ? "wide" : "side")} onDone={small ? () => setPanel("") : undefined} onGo={(i) => goTo.current(i)} ops={ops} />
       )}
       <div className="pdf-room">
         <div
@@ -1026,6 +1039,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
                     key={p.key}
                     page={p}
                     face={face}
+                    typing={heldPage === p.key}
                     number={i + 1}
                     scale={scale}
                     doc={p.from === "base" ? doc : null}
@@ -1092,7 +1106,9 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
               <BarButton label="Pages" icon={PanelLeft} on={!!panel} onClick={() => setPanel(panel ? "" : "side")} />
               <Divide />
               <BarButton label="Select" icon={MousePointer2} on={tool === "select"} shortcut="Esc" onClick={() => choose("select")} />
-              <BarButton label="Change words and pictures" icon={PencilLine} on={tool === "words"} onClick={() => choose(tool === "words" ? "select" : "words")} />
+              <BarButton label="Change words and pictures" icon={SquarePen} on={tool === "words"} className="pdf-edit" onClick={() => choose(tool === "words" ? "select" : "words")}>
+                <span>Edit</span>
+              </BarButton>
               <Divide />
               {GROUPS.map((g) => (
                 <BarButton key={g.key} label={g.label} icon={g.icon} on={group === g} onClick={() => choose(group === g ? "select" : (lastOf[g.key] ?? g.tools[0][0]))} />
@@ -1114,7 +1130,8 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
                   { label: "Fields to fill in", icon: FormInput, onSelect: () => choose("field-text") },
                 ]}
               >
-                <Plus className="h-[18px] w-[18px]" />
+                <Plus className="h-[18px] w-[18px]" aria-hidden />
+                <span className="sr-only">More tools</span>
               </MenuButton>
             </div>
             {bar && <div role="toolbar" aria-label="Options" className="pdf-pill pdf-options" key={picked ? `${picked.page}-${picked.what === "mark" ? picked.id : picked.n}` : (group?.key ?? tool)}>{bar}</div>}
@@ -1142,7 +1159,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
                   editable && { type: "divider" },
                   editable && { label: "A copy with a password…", icon: Lock, disabled: !!busy, onSelect: () => setDialog("password") },
                   editable && !!password && canEdit && { label: "Take the password off", icon: LockOpen, disabled: !!busy, onSelect: () => void save({ password: null }) },
-                  editable && { label: "A copy nobody can change the marks in", icon: Layers, disabled: !!busy, onSelect: () => void saveCopy({ flatten: true }, `${base} (final)`) },
+                  editable && { label: "A copy with the marks fixed", icon: Layers, disabled: !!busy, onSelect: () => void saveCopy({ flatten: true }, `${base} (final)`) },
                   { type: "divider" },
                   { label: "Version history", icon: History, onSelect: () => setDialog("history") },
                 ]}
@@ -1313,9 +1330,11 @@ async function tidyPicture(blob: Blob): Promise<{ blob: Blob; w: number; h: numb
 }
 
 /** One page with what can be done on it. */
-function Sheet({ page, face, number, scale, doc, links, target, onText, at, wordsKey, overlay }: {
+function Sheet({ page, face, typing, number, scale, doc, links, target, onText, at, wordsKey, overlay }: {
   page: PageState;
   face: Face;
+  /** Someone is typing on it: it is drawn again when they stop. */
+  typing: boolean;
   number: number;
   scale: number;
   doc: PDFDocumentProxy | null;
@@ -1337,7 +1356,7 @@ function Sheet({ page, face, number, scale, doc, links, target, onText, at, word
   return (
     <PageView number={number} view={face.view} scale={scale} shown={face.shown} own={face.own} doc={doc} linkService={links} blank={page.from === "blank"} target={target} onText={text}>
       {overlay && <OnTop page={page} face={face} number={number} at={at} wordsKey={wordsKey} wordless={wordless || page.from === "blank"} overlay={overlay} />}
-      {face.waiting && <span className="pdf-redrawing" aria-hidden />}
+      {face.waiting && !typing && <span className="pdf-redrawing" aria-hidden />}
     </PageView>
   );
 }

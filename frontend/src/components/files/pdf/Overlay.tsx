@@ -196,7 +196,11 @@ export function Overlay(p: OverlayProps) {
       p.onAdd({ ...fresh, box: around(start, s, s) });
     } else if (p.placing) {
       const w = Math.min(tool === "signature" ? 150 : 240, view.w * 0.6);
-      p.onAdd({ ...fresh, file: p.placing.file, box: around(start, w, w / p.placing.ratio) });
+      const h = w / p.placing.ratio;
+      // A signature stands on the line that was clicked.
+      const [u, v] = apply(view.m, ...start);
+      const middle = tool === "signature" ? apply(view.back, u, v - h * 0.3) : start;
+      p.onAdd({ ...fresh, file: p.placing.file, box: around(middle, w, h) });
     }
   };
 

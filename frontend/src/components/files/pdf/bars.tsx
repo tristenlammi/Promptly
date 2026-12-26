@@ -1,6 +1,6 @@
 import { useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
-  AlignCenter, AlignLeft, AlignRight, Bold, Check, ChevronDown, Circle, Copy, Droplet, Italic, Minus, Plus, Trash2,
+  AlignCenter, AlignLeft, AlignRight, Bold, Check, ChevronDown, Copy, Droplet, Italic, Minus, Plus, Trash2,
 } from "lucide-react";
 
 import { Popover } from "@/components/shared/Popover";
@@ -173,7 +173,7 @@ export function LookBar({ parts, look, onChange }: { parts: LookPart[]; look: Lo
       {has("fill") && <Colour label="Fill" none value={look.fill} onChange={(fill) => onChange({ fill })} />}
       {has("width") && <Widths value={look.width ?? 1.5} onChange={(width) => onChange({ width })} />}
       {has("opacity") && (
-        <BarButton label={(look.opacity ?? 1) < 1 ? "See-through" : "Solid"} icon={(look.opacity ?? 1) < 1 ? Droplet : Circle} on={(look.opacity ?? 1) < 1} onClick={() => onChange({ opacity: (look.opacity ?? 1) < 1 ? 1 : 0.4 })} />
+        <BarButton label={(look.opacity ?? 1) < 1 ? "See-through" : "Solid"} icon={Droplet} on={(look.opacity ?? 1) < 1} onClick={() => onChange({ opacity: (look.opacity ?? 1) < 1 ? 1 : 0.4 })} />
       )}
     </>
   );
