@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-27
+
 ### Added
 - PDFs: change what is already on the page. Press Edit, click any line or paragraph and type; drag it to move it, or change its font, size and colour. Pictures can be moved, resized, replaced and deleted too. A letter the PDF's own font doesn't have is set in the closest one Promptly has.
 - PDFs: sign with one click. Draw your signature, type it or take a photo of one on paper; it is kept in your account for you only.
