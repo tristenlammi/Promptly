@@ -308,7 +308,16 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
 .br.side.left .passwords { left: 8px; }
 .br.side.right .passwords { right: 8px; }
 /* ---- a new tab ---- */
-.br .nt { position: absolute; inset: 0; overflow: auto; background: var(--canvas); display: flex; flex-direction: column; align-items: center; padding: 16vh 32px 32px; }
+.br .nt { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.br .nt .top { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--canvas); display: flex; flex-direction: column; align-items: center; padding: 16vh 32px 32px; }
+/* With the person's Today under it (a window of the system's, `web/start.rs`). */
+.br .nt.day .top { flex: none; padding: 30px 32px 10px; animation: nt-in var(--duration-base, 200ms) ease-out; }
+.br .nt .under { flex: 1; min-height: 0; background: var(--canvas); }
+.br .nt.there .under { background: none; }
+.br .nt .set { position: absolute; top: 10px; right: 12px; opacity: .55; transition: opacity var(--duration-fast); }
+.br .nt .set:hover, .br .nt .set:focus-within { opacity: 1; }
+@keyframes nt-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .br .nt.day .top { animation: none; } }
 .br .nt .q { width: min(600px, 100%); height: 50px; flex: none; border-radius: 13px; background: var(--surface); border: 1px solid var(--border-strong); display: flex; align-items: center; gap: 12px; padding: 0 16px; color: var(--fg-subtle); font-size: 16px; box-shadow: var(--shadow-sm); transition: border-color var(--duration-fast), box-shadow var(--duration-fast); }
 .br .nt .q:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 4px var(--accent-soft); }
 .br .nt input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--fg); }
@@ -316,6 +325,9 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
 .br .nt .qs button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px; border-radius: 11px; color: var(--fg-muted); font-size: 12.5px; min-width: 0; }
 .br .nt .qs button:hover { background: var(--hover); color: var(--fg); }
 .br .nt .qs span:last-child { max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br .nt.day .q { height: 46px; }
+.br .nt.day .qs { display: flex; justify-content: center; gap: 2px; width: min(760px, 100%); margin-top: 12px; }
+.br .nt.day .qs button { flex: 0 1 92px; gap: 6px; padding: 8px 4px; font-size: 12px; }
 .br .nt .bring { display: flex; align-items: center; gap: 2px; margin-top: 30px; max-width: 100%; border-radius: 999px; color: var(--fg-subtle); font-size: 13px; }
 .br .nt .bring button { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 12px; border-radius: 999px; transition: background var(--duration-fast), color var(--duration-fast); }
 .br .nt .bring button:hover { background: var(--hover); color: var(--fg); }

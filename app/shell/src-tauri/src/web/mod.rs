@@ -28,6 +28,7 @@ mod shield;
 mod sites;
 mod space;
 mod stack;
+mod start;
 mod sync;
 mod tabs;
 mod trouble;
@@ -165,6 +166,8 @@ struct Inner {
     stopped: HashMap<u32, i32>,
     /// How large sites are shown (`zoom`).
     zooms: Option<HashMap<String, f64>>,
+    /// The tabs as they were before they were tidied, and those that were closed in it.
+    untidy: Option<(Book, Vec<u32>)>,
     /// Tabs whose searches are heard (`find`).
     searched: HashSet<u32>,
 }
@@ -193,6 +196,8 @@ struct State<'a> {
     /// Tabs of projects whose group was closed.
     kept: &'a [Kept],
     private: bool,
+    /// The page under a new tab's search box.
+    start: start::Stage,
     /// The profiles, once the person has turned them on, and every chat with tabs in one of them.
     profile: Option<Value>,
     placed: Option<Vec<String>>,
@@ -234,6 +239,7 @@ fn state(app: &Space) -> Value {
     let profile = (!app.is_private()).then(|| profiles::state(app)).flatten();
     let placed = profile.as_ref().map(|_| profiles::placed(app));
     let shield = shield::front(app);
+    let start = start::stage(app);
     with(app, |i| {
         serde_json::to_value(State {
             showing: i.showing,
@@ -270,6 +276,7 @@ fn state(app: &Space) -> Value {
             server,
             kept: &i.book.kept,
             private: app.is_private(),
+            start,
             profile,
             placed,
             shield,
@@ -557,6 +564,7 @@ fn arrange(app: &Space) {
         .flatten();
     // Then the vault can be there while a page is shown here.
     let elsewhere = over.filter(|_| !together(app));
+    let start = start::may_show(app);
     let (panes, hide, own, on_top, panel_here) = with(app, |i| {
         let mut panes = match (i.showing, i.full) {
             // The other sides have only the vault, over Promptly's page.
@@ -575,6 +583,7 @@ fn arrange(app: &Space) {
         // Only what there is now: the page may be a moment behind.
         panes.retain(|p| match p.id {
             0 => i.panel.is_some() || !i.showing || elsewhere.is_some(),
+            start::ID => start,
             id => i.book.get(id).is_some_and(|t| t.life != Life::Resting),
         });
         let seen: HashSet<u32> = panes.iter().map(|p| p.id).collect();
@@ -595,6 +604,7 @@ fn arrange(app: &Space) {
     });
     let view = |id: u32| match id {
         0 => app.panel(),
+        start::ID => start::view(app),
         id => app.get_webview(&label(id)),
     };
     for p in &panes {
@@ -723,7 +733,7 @@ pub async fn asked(page: &Webview, op: &str, a: Args) -> Result<Value, String> {
     }
     if page.label() != app.window_name() {
         match op {
-            "lay" | "theme" => return Ok(Value::Null),
+            "lay" | "theme" | "start" => return Ok(Value::Null),
             "hide" => return Ok(seen_from(app, page, state(app))),
             "show" => apart::front(app, Side::Browser),
             _ => {}
@@ -764,6 +774,10 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         "theme" => {
             with(app, |i| i.dark = a.on);
             view::theme(app);
+            return Ok(Value::Null);
+        }
+        "start" => {
+            start::wanted(app, a.on == Some(true), a.text.as_deref().unwrap_or("")).await;
             return Ok(Value::Null);
         }
         "lay" => {
@@ -864,6 +878,28 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             select(app, keep, true).await?;
             for id in others {
                 close_tab(app, id).await?;
+            }
+        }
+        // Closes what is there twice and puts a site's loose tabs in a group. Says how many of each.
+        "tidy" => {
+            let (before, spare) = with(app, |i| {
+                let at_work = &i.at_work;
+                let keep =
+                    |t: &Tab| t.sound || t.calling || t.by_agent || at_work.contains_key(&t.id);
+                (i.book.clone(), i.book.spare(keep))
+            });
+            for id in &spare {
+                close_tab(app, *id).await?;
+            }
+            let (closed, mut groups) = (spare.len(), 0);
+            edit(&mut |b| groups = b.by_site());
+            with(app, |i| i.untidy = Some((before.clone(), spare.clone())));
+            return Ok(json!({ "closed": closed, "groups": groups }));
+        }
+        "untidy" => {
+            if let Some((before, closed)) = with(app, |i| i.untidy.take()) {
+                edit(&mut |b| b.put_back(before.clone(), &closed));
+                arrange(app);
             }
         }
         "reopen" => {
@@ -1721,6 +1757,7 @@ fn hurry() -> u64 {
 
 /// Pauses the tabs nobody has looked at for a while, and later takes them out of memory.
 async fn save_memory(app: &Space) {
+    start::save_memory(app);
     let at = now();
     let rest_after = if memory_used() >= CROWDED {
         REST_AFTER_CROWDED

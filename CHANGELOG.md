@@ -22,6 +22,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Desktop app, Browser: a new tab shows your Today from Promptly under the search box, and links on it open in the tab. The button in the corner chooses what a new tab shows: Today or not, and your bookmarks, the sites you use most, or neither.
+- Today can be put in order on the page itself: press Customise, then drag cards where you want them, make one two columns wide, take one off with its minus, or add one back. The same page shows in Promptly and in the desktop app's new tabs.
+- Desktop app, Browser: Tidy up, at the bottom of the tabs. It closes tabs you have open twice and puts the rest in groups by site, and one press undoes it. It shows only when there is something to tidy.
+- Desktop app, Browser: opening a bookmark that is already open in another tab offers to switch to that one.
 - Desktop app: right-click Promptly in the taskbar (or by the clock) and choose Multi, Promptly, Browser or Projects. Promptly, Browser and Projects open as windows of their own, without the switch; Multi is the window with all of them. A window remembers where you put it, and closing it gives that side back to Multi with everything still open.
 - Desktop app, Browser: a menu of its own for the right mouse button on a page, with what you need there: open a link in a new tab, beside this page or in a private window, copy, search, ask about it, save it to Notes, save a picture, fill in a login. A video can play in a floating window that stays on top.
 - Desktop app, Browser: find words on a page (Ctrl+F). A small bar in the corner shows how many there are; Enter goes to the next one.

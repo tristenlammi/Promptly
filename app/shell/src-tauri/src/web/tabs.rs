@@ -136,6 +136,19 @@ pub struct Book {
     pub synced: Option<String>,
 }
 
+/// What a group of a site's tabs is called.
+fn site_name(url: &str) -> Option<String> {
+    let url = Url::parse(url).ok()?;
+    let host = url
+        .host_str()
+        .filter(|_| matches!(url.scheme(), "http" | "https"))?;
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    })
+}
+
 impl Book {
     /// Makes sense of what was read from disk, whatever it says.
     pub fn mend(mut self) -> Self {
@@ -468,6 +481,100 @@ impl Book {
         }
         self.tidy_groups();
         Some(into)
+    }
+
+    /// Tabs that are there twice, but for one of each, and new ones left behind. `keep`: a tab that
+    /// something goes on in.
+    pub fn spare(&self, keep: impl Fn(&Tab) -> bool) -> Vec<u32> {
+        let free = |t: &Tab| {
+            !t.pinned
+                && self.active != Some(t.id)
+                && self.split_of(t.id).is_none()
+                && t.chat.is_none()
+                && !keep(t)
+        };
+        // What stays: the one in front, a pinned one, one in a group, and then the first.
+        let rank = |t: &Tab| (!free(t), t.pinned, t.group.is_some());
+        (self.tabs.iter().enumerate())
+            .filter(|(at, t)| {
+                free(t)
+                    && (t.url.is_empty()
+                        || self.tabs.iter().enumerate().any(|(i, o)| {
+                            i != *at
+                                && o.url == t.url
+                                && (rank(o) > rank(t) || rank(o) == rank(t) && i < *at)
+                        }))
+            })
+            .map(|(_, t)| t.id)
+            .collect()
+    }
+
+    /// Puts loose tabs of the same site into a group with its name. How many groups got some.
+    pub fn by_site(&mut self) -> usize {
+        let mut sites: Vec<(String, Vec<u32>)> = vec![];
+        for t in &self.tabs {
+            let loose = !t.pinned && t.group.is_none() && t.chat.is_none();
+            let Some(site) = site_name(&t.url).filter(|_| loose && self.split_of(t.id).is_none())
+            else {
+                continue;
+            };
+            match sites.iter_mut().find(|(s, _)| *s == site) {
+                Some((_, ids)) => ids.push(t.id),
+                None => sites.push((site, vec![t.id])),
+            }
+        }
+        let mut into = 0;
+        for (site, ids) in sites {
+            let had = (self.groups.iter())
+                .find(|g| g.project.is_none() && g.name.eq_ignore_ascii_case(&site))
+                .map(|g| g.id);
+            if ids.len() < 2 && had.is_none() {
+                continue;
+            }
+            let mut group = had;
+            for id in ids {
+                group = self.group(id, group).or(group);
+            }
+            if let Some(g) = (self.groups.iter_mut()).find(|g| Some(g.id) == group) {
+                if had.is_none() {
+                    g.name = site;
+                }
+                into += 1;
+            }
+        }
+        into
+    }
+
+    /// Everything where it was in `before`, with what happened to the tabs since. `closed` are the
+    /// ones that come back; others that are gone by now stay gone.
+    pub fn put_back(&mut self, before: Book, closed: &[u32]) {
+        let mut now = std::mem::take(&mut self.tabs);
+        for was in &before.tabs {
+            if let Some(at) = now.iter().position(|t| t.id == was.id) {
+                let mut t = now.remove(at);
+                (t.group, t.pinned) = (was.group, was.pinned);
+                self.tabs.push(t);
+            } else if closed.contains(&was.id) {
+                self.tabs.push(Tab {
+                    life: Life::Resting,
+                    loading: false,
+                    trouble: None,
+                    ..was.clone()
+                });
+                if let Some(p) = self.closed.iter().rposition(|c| c.url == was.url) {
+                    self.closed.remove(p);
+                }
+            }
+        }
+        // What was opened since. A group made since then is one of the tidying's.
+        let had = |g: &u32| before.groups.iter().any(|x| x.id == *g);
+        self.tabs.extend(now.into_iter().map(|mut t| {
+            t.group = t.group.filter(had);
+            t
+        }));
+        self.groups = before.groups;
+        self.tabs.sort_by_key(|t| !t.pinned);
+        self.tidy_groups();
     }
 
     /// Takes a group apart; its tabs stay.
@@ -994,6 +1101,40 @@ pub fn leaves_pin(home: &str, now: &str, to: &Url, clicked: bool, posts: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tidying_and_back() {
+        let mut b = Book::default();
+        let open = |b: &mut Book, s: &str| b.open(Some(&url(s)), false);
+        let first = open(&mut b, "https://www.site.example/a");
+        let other = open(&mut b, "https://elsewhere.example/");
+        let twin = open(&mut b, "https://www.site.example/a");
+        let second = open(&mut b, "https://site.example/b");
+        let busy = open(&mut b, "https://elsewhere.example/");
+        let empty = b.open(None, false);
+        b.active = Some(twin);
+        // The one in front stays, whichever was first; one at work stays too.
+        assert_eq!(b.spare(|t| t.id == busy), [first, other, empty]);
+        let before = b.clone();
+        for id in [first, other, empty] {
+            b.close(id);
+        }
+        assert_eq!(b.by_site(), 1);
+        assert_eq!(b.groups[0].name, "site.example");
+        assert_eq!(b.get(second).unwrap().group, b.get(twin).unwrap().group);
+        assert_eq!(b.get(busy).unwrap().group, None);
+        // One more of that site goes to the group that is there.
+        let third = open(&mut b, "https://site.example/c");
+        b.get_mut(third).unwrap().group = None;
+        assert_eq!((b.by_site(), b.groups.len()), (1, 1));
+        // Somebody closes one, and then wants it all as it was.
+        b.close(second);
+        b.put_back(before, &[first, other, empty]);
+        let ids: Vec<u32> = b.tabs.iter().map(|t| t.id).collect();
+        assert_eq!(ids, [first, other, twin, busy, empty, third]);
+        assert!(b.groups.is_empty() && b.tabs.iter().all(|t| t.group.is_none()));
+        assert_eq!(b.closed.len(), 1);
+    }
 
     fn url(s: &str) -> Url {
         Url::parse(s).unwrap()

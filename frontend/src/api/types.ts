@@ -72,6 +72,8 @@ export interface UserSettings {
   /** Today cards the user hid, and the order the rest show in. */
   today_hidden?: string[];
   today_order?: string[];
+  /** The Today cards that are two columns wide. */
+  today_wide?: string[];
   /** One-shot marker: the org admin has finished (or skipped) the
    *  post-signup onboarding wizard. Absent/false = still to onboard. */
   onboarding_completed?: boolean;
@@ -162,6 +164,8 @@ export interface UserPreferencesUpdate {
   /** Replace the hidden Today cards / their order. */
   today_hidden?: string[];
   today_order?: string[];
+  /** The Today cards that are two columns wide. */
+  today_wide?: string[];
   /** Mark the post-signup onboarding wizard as finished/skipped. */
   onboarding_completed?: boolean;
   /** Mark the first-sign-in "pick your apps" prompt as answered. */

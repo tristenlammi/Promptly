@@ -8,9 +8,7 @@ import {
   Check,
   Clock,
   Plus,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Dumbbell,
   Hash,
   Images,
@@ -18,6 +16,7 @@ import {
   Link2,
   ListChecks,
   MessageCircle,
+  Minus,
   Repeat,
   SlidersHorizontal,
   UtensilsCrossed,
@@ -31,6 +30,7 @@ import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
+import { CardBoard } from "@/components/today/CardBoard";
 import { RecentStrip } from "@/components/today/RecentStrip";
 import { ReadMyDayButton } from "@/components/today/ReadMyDay";
 import { InstallNudge } from "@/components/today/InstallNudge";
@@ -78,14 +78,19 @@ function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function TodayPage() {
-  const { data, isLoading, isError, refetch } = useQuery({
+export function useToday() {
+  return useQuery({
     queryKey: QUERY_KEY,
     queryFn: todayApi.get,
     // Often enough that a dose coming due shows without a reload.
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
+}
+
+export function TodayPage() {
+  const { data, isLoading, isError, refetch } = useToday();
+  const [editing, setEditing] = useState(false);
 
   return (
     <>
@@ -105,11 +110,11 @@ export function TodayPage() {
             </Link>
             {/* Talk phase 2: a spoken briefing, only when pressed. */}
             <ReadMyDayButton />
-            <CustomiseToday />
+            <EditButton editing={editing} onClick={() => setEditing((v) => !v)} />
           </div>
         }
       />
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
         <div className="mx-auto w-full max-w-7xl px-4 py-5 md:py-8">
           <SetupCard />
           <InstallNudge />
@@ -136,11 +141,30 @@ export function TodayPage() {
               </button>
             </div>
           ) : (
-            <TodayBody data={data} />
+            <TodayBody data={data} editing={editing} />
           )}
         </div>
       </div>
     </>
+  );
+}
+
+/** Starts and ends putting the page in order. */
+export function EditButton({ editing, onClick }: { editing: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={editing}
+      title={editing ? undefined : "Move, widen, take off or add cards"}
+      className={cn(
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition",
+        editing ? "border-transparent bg-[var(--accent-strong)] font-medium text-white hover:opacity-90" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
+      )}
+    >
+      {editing ? <Check className="h-4 w-4" /> : <SlidersHorizontal className="h-4 w-4" />}
+      <span className={cn(!editing && "hidden sm:inline")}>{editing ? "Done" : "Customise"}</span>
+    </button>
   );
 }
 
@@ -180,34 +204,41 @@ const SECTIONS: { key: string; label: string; grid: boolean }[] = [
   { key: "morning", label: "Morning summary", grid: false },
 ];
 const GRID_KEYS = SECTIONS.filter((x) => x.grid).map((x) => x.key);
-const TOP_SECTIONS = SECTIONS.filter((x) => !x.grid && x.key !== "morning");
 
-/** Your Today layout — hidden cards and the grid order — from your settings. */
+type Layout = { today_hidden?: string[]; today_order?: string[]; today_wide?: string[] };
+let saves = 0;
+
+/** Your Today layout — hidden cards, the grid order, the wide ones — from your settings. */
 function useTodayLayout() {
   const settings = useAuthStore((st) => st.user?.settings);
   const patchSettings = useAuthStore((st) => st.patchSettings);
   const setUser = useAuthStore((st) => st.setUser);
   const hidden = new Set(settings?.today_hidden ?? []);
+  const wide = new Set(settings?.today_wide ?? []);
   const saved = settings?.today_order ?? [];
   const order = [...saved.filter((k) => GRID_KEYS.includes(k)), ...GRID_KEYS.filter((k) => !saved.includes(k))];
-  const save = async (patch: { today_hidden?: string[]; today_order?: string[] }) => {
-    const before = { today_hidden: settings?.today_hidden, today_order: settings?.today_order };
+  const save = async (patch: Layout) => {
+    const before: Layout = { today_hidden: settings?.today_hidden, today_order: settings?.today_order, today_wide: settings?.today_wide };
     patchSettings(patch);
+    const mine = ++saves;
     try {
-      setUser(await authApi.updatePreferences(patch));
+      const user = await authApi.updatePreferences(patch);
+      // The answer to an earlier change would undo the later ones on the screen.
+      if (mine === saves) setUser(user);
     } catch (err) {
       patchSettings(before);
       toast.error(apiErrorMessage(err, "Couldn't save your layout."));
     }
   };
-  return { hidden, order, save };
+  return { hidden, order, wide, save };
 }
 
-function TodayBody({ data }: { data: TodayData }) {
+/** ``start``: under the search box of a new tab in Promptly for Windows (``StartPage``). */
+export function TodayBody({ data, editing, start = false, aside }: { data: TodayData; editing: boolean; start?: boolean; aside?: ReactNode }) {
   const s = data.sections;
   const summary = summaryLine(data);
   const next = nextUp(data);
-  const { hidden, order } = useTodayLayout();
+  const { hidden, order, wide, save } = useTodayLayout();
   const cards: Record<string, ReactNode> = {
     events: (s.events || data.schedule.items.length > 0 || data.schedule.all_day.length > 0) && <ScheduleCard data={data} />,
     mail: s.mail && <MailCard m={s.mail} />,
@@ -299,7 +330,16 @@ function TodayBody({ data }: { data: TodayData }) {
           </Card>
         ),
   };
+  // Joining a voice channel from a page nobody sees any more would be a surprise.
+  if (start) cards.voice = null;
   const shown = order.filter((k) => !hidden.has(k) && cards[k]);
+  const hide = (key: string) => void save({ today_hidden: [...hidden, key] });
+  const strip = (key: string, body: ReactNode) =>
+    hidden.has(key) ? null : (
+      <Strip label={labelOf(key)} editing={editing} onRemove={() => hide(key)}>
+        {body}
+      </Strip>
+    );
   const anyData = Object.values(cards).some(Boolean);
   return (
     <>
@@ -322,102 +362,108 @@ function TodayBody({ data }: { data: TodayData }) {
             </Link>
           )}
         </div>
-        <QuickAdd />
+        {start ? null : <QuickAdd />}
+        {aside}
       </header>
 
-      {!hidden.has("attention") && <AttentionStrip items={data.attention} />}
-      {!hidden.has("glance") && <GlanceRow data={data} />}
-      {!hidden.has("recent") && <RecentStrip />}
+      {editing && <Tray cards={cards} hidden={hidden} start={start} save={save} />}
+      {strip("attention", <AttentionStrip items={data.attention} />)}
+      {strip("glance", <GlanceRow data={data} />)}
+      {strip("recent", <RecentStrip />)}
 
-      {/* Masonry: cards keep your order, top to bottom, and leave no gaps. */}
-      <div className="columns-1 gap-3 md:columns-2 md:gap-4 xl:columns-3">
-        {shown.map((k) => (
-          <div key={k} id={`today-${k}`} className="mb-3 scroll-mt-4 break-inside-avoid md:mb-4">
-            {cards[k]}
-          </div>
-        ))}
-      </div>
+      <CardBoard
+        cards={shown.map((key) => ({ key, label: labelOf(key), body: cards[key] }))}
+        wide={wide}
+        editing={editing}
+        // The ones that have nothing to show now keep their place among the others.
+        onOrder={(keys) => void save({ today_order: merged(order, keys) })}
+        onWide={(key) => void save({ today_wide: wide.has(key) ? [...wide].filter((k) => k !== key) : [...wide, key] })}
+        onRemove={hide}
+      />
 
       {!anyData ? (
         <p className="mt-6 text-center text-sm text-[var(--text-muted)]">
-          A clear day. Add events in Calendar, or apps like Tasks, Habits and Recipes from Apps — they'll show up here.
+          A clear day. Add events in Calendar, or apps like Tasks, Habits and Recipes from Apps, and they'll show up here.
         </p>
-      ) : !shown.length ? (
-        <p className="mt-6 text-center text-sm text-[var(--text-muted)]">Every card is hidden — use Customise to bring some back.</p>
+      ) : !shown.length && !editing ? (
+        <p className="mt-6 text-center text-sm text-[var(--text-muted)]">Every card is off. Customise brings them back.</p>
       ) : null}
 
-      {!hidden.has("morning") && <MorningCard data={data} />}
+      {start ? null : strip("morning", <MorningCard data={data} />)}
     </>
   );
 }
 
-/** Pick which cards Today shows and the order they come in. */
-function CustomiseToday() {
-  const { hidden, order, save } = useTodayLayout();
-  const [open, setOpen] = useState(false);
-  const rows = [...TOP_SECTIONS, ...order.map((k) => SECTIONS.find((x) => x.key === k)!), SECTIONS[SECTIONS.length - 1]];
-  const toggle = (key: string) => {
-    const next = hidden.has(key) ? [...hidden].filter((k) => k !== key) : [...hidden, key];
-    void save({ today_hidden: next });
-  };
-  const move = (key: string, by: number) => {
-    const i = order.indexOf(key);
-    const j = i + by;
-    if (i < 0 || j < 0 || j >= order.length) return;
-    const next = [...order];
-    [next[i], next[j]] = [next[j], next[i]];
-    void save({ today_order: next });
-  };
+const labelOf = (key: string) => SECTIONS.find((x) => x.key === key)?.label ?? key;
+
+/** ``shown`` in its new order, put back into the places it had among all of them. */
+export function merged(all: string[], shown: string[]): string[] {
+  const next = [...shown];
+  return all.map((k) => (shown.includes(k) ? next.shift()! : k));
+}
+
+/** One of the rows above and below the cards: they stay where they are, and can be taken off. */
+function Strip({ label, editing, onRemove, children }: { label: string; editing: boolean; onRemove: () => void; children: ReactNode }) {
+  if (!editing) return <>{children}</>;
   return (
-    <div className="relative">
+    <div className="relative rounded-card outline outline-1 outline-offset-[6px] outline-[var(--border-strong,var(--border))] [&:has(>div:empty)]:hidden mb-6 [&>div>*]:mb-0">
+      <div {...{ inert: "" }} className="pointer-events-none select-none overflow-hidden">
+        {children}
+      </div>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--hover)]"
+        aria-label={`Take ${label} off`}
+        title="Take it off"
+        onClick={onRemove}
+        className="absolute -left-3.5 -top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition hover:bg-[var(--danger)] hover:text-white"
       >
-        <SlidersHorizontal className="h-4 w-4" />
-        <span className="hidden sm:inline">Customise</span>
+        <Minus className="h-3.5 w-3.5" strokeWidth={3} />
       </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-50 mt-2 max-h-[75vh] w-72 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg">
-            <p className="px-2 pb-2 pt-1 text-xs text-[var(--text-muted)]">Choose what Today shows. A card only appears when there's something in it.</p>
-            <ul>
-              {rows.map((r) => {
-                const i = order.indexOf(r.key);
-                return (
-                  <li key={r.key} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--hover)]">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm text-[var(--text)]">
-                      <input type="checkbox" checked={!hidden.has(r.key)} onChange={() => toggle(r.key)} />
-                      <span className="truncate">{r.label}</span>
-                    </label>
-                    {r.grid && (
-                      <span className="flex shrink-0">
-                        <button type="button" aria-label={`Move ${r.label} up`} disabled={i <= 0} onClick={() => move(r.key, -1)} className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30">
-                          <ChevronUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button type="button" aria-label={`Move ${r.label} down`} disabled={i >= order.length - 1} onClick={() => move(r.key, 1)} className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30">
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <button
-              type="button"
-              onClick={() => void save({ today_hidden: [], today_order: [] })}
-              className="mt-1 w-full rounded-lg px-2 py-1.5 text-left text-xs text-[var(--accent-text)] hover:bg-[var(--hover)]"
-            >
-              Reset to default
-            </button>
-          </div>
-        </>
-      )}
     </div>
+  );
+}
+
+/** The cards that are not on the page, to put back with a press. */
+function Tray({ cards, hidden, start, save }: { cards: Record<string, ReactNode>; hidden: Set<string>; start: boolean; save: (patch: Layout) => Promise<void> }) {
+  const off = SECTIONS.filter((x) => hidden.has(x.key) && !(start && (x.key === "voice" || x.key === "morning")));
+  const waiting = SECTIONS.filter((x) => x.grid && !hidden.has(x.key) && !cards[x.key] && !(start && x.key === "voice"));
+  const toggle = (key: string) => void save({ today_hidden: hidden.has(key) ? [...hidden].filter((k) => k !== key) : [...hidden, key] });
+  const chip = "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition";
+  return (
+    <section aria-label="Customise Today" className="mb-6 animate-in fade-in slide-in-from-top-1 rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3 duration-200">
+      <p className="text-sm text-[var(--text-muted)]">Drag a card to move it. What you choose here is yours only, on every device.</p>
+      {off.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Add a card">
+          {off.map((x) => (
+            <button key={x.key} type="button" onClick={() => toggle(x.key)} aria-label={`Add ${x.label}`} className={cn(chip, "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]")}>
+              <Plus className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              {x.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <details className="group mt-3 text-sm text-[var(--text-muted)]">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 hover:text-[var(--text)]">
+            <ChevronRight className="h-3.5 w-3.5 transition group-open:rotate-90" />
+            {plural(waiting.length, "card")} with nothing to show now
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {waiting.map((x) => (
+              <button key={x.key} type="button" onClick={() => toggle(x.key)} title="On. Press to turn it off" aria-label={`Turn ${x.label} off`} className={cn(chip, "border-dashed border-[var(--border)] hover:text-[var(--text)]")}>
+                <Check className="h-3.5 w-3.5" />
+                {x.label}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+      <div className="mt-3 flex items-center gap-4 text-sm">
+        <button type="button" onClick={() => void save({ today_hidden: [], today_order: [], today_wide: [] })} className="text-[var(--text-muted)] hover:text-[var(--text)]">
+          Put it back as it came
+        </button>
+      </div>
+    </section>
   );
 }
 

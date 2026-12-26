@@ -10,11 +10,11 @@ import { Fav } from "./Fav";
 import { edit, grabMark, openFolder, PROMPTLY, useFolders, useMarkDrag, type Aim, type Held } from "./markdrag";
 import { findMark } from "./sort";
 import { promptly } from "@/features/promptly/store";
-import { loadMarks, setLook, useWebStore, web } from "./store";
+import { loadMarks, setLook, useWebStore, visit, web } from "./store";
 
-const go = (b: PpBookmark) => void web("go", { text: b.url });
+const go = (b: PpBookmark) => void (b.url && visit({ text: b.url }));
 /** In a new tab, which waits behind the one in front. */
-export const behind = (b: PpBookmark) => void web("new", { text: b.url, back: true });
+export const behind = (b: Pick<PpBookmark, "url">) => void web("new", { text: b.url, back: true });
 const pages = (b: PpBookmark): PpBookmark[] => (b.url ? [b] : (b.children ?? []).flatMap(pages));
 
 /** The bookmarks bar, then the other places that have any. */

@@ -75,6 +75,10 @@ const DesktopVaultPage = lazyWithRetry(
   () => import("@/pages/DesktopVaultPage").then((m) => ({ default: m.DesktopVaultPage })),
   "DesktopVaultPage"
 );
+const StartPage = lazyWithRetry(
+  () => import("@/pages/StartPage").then((m) => ({ default: m.StartPage })),
+  "StartPage"
+);
 const TodayPage = lazyWithRetry(
   () => import("@/pages/TodayPage").then((m) => ({ default: m.TodayPage })),
   "TodayPage"
@@ -611,6 +615,7 @@ export default function App() {
   // keeping the main Promptly (chat) install separate.
   useDrivePwaManifest();
   const status = useAuthStore((s) => s.status);
+  const atStart = useLocation().pathname === "/start";
   useReturnAfterSignIn(status);
   const mustChangePassword = useAuthStore((s) => !!s.user?.must_change_password);
   useResumeSetup(status);
@@ -1065,6 +1070,19 @@ export default function App() {
       </Route>
     </Routes>
   );
+
+  // Under the search box of a new tab in Promptly for Windows: only the day, and no calls.
+  if (atStart) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <StartPage />
+        </Suspense>
+        <ToastViewport />
+        <ConfirmHost />
+      </>
+    );
+  }
 
   return (
     <>

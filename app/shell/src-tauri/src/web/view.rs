@@ -291,7 +291,7 @@ fn middle_since() -> bool {
 }
 
 /// Was the link opened with Ctrl or the middle button? Then the tab opens behind this one.
-fn in_the_back(app: &Space, from: Option<u32>) -> bool {
+pub fn in_the_back(app: &Space, from: Option<u32>) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
     // SAFETY: reads the state of keys: below zero while one is held.
     let (ctrl, shift) = unsafe {
@@ -404,7 +404,7 @@ pub fn stop_trackers(v: &Webview) {
     });
 }
 
-fn look(v: &Webview, dark: bool) {
+pub fn look(v: &Webview, dark: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use windows_core::Interface;
     let _ = v.with_webview(move |v| {
@@ -714,34 +714,7 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                     &mut token,
                 )?;
                 let at = app.clone();
-                controller.add_AcceleratorKeyPressed(
-                    &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
-                        let Some(args) = args else { return Ok(()) };
-                        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
-                        args.KeyEventKind(&mut kind)?;
-                        if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
-                            return Ok(());
-                        }
-                        let mut vk = 0u32;
-                        args.VirtualKey(&mut vk)?;
-                        if let Some(what) = shortcut(vk).filter(|w| there(&at, w)) {
-                            args.SetHandled(true)?;
-                            if ["chat", "history", "clear-data", "profiles", "find"]
-                                .contains(&what.as_str())
-                            {
-                                if let Some(page) = window::page(&at) {
-                                    let _ = page.set_focus();
-                                }
-                            }
-                            match what.strip_prefix("vault:") {
-                                Some(command) => super::bridge::command(&at, id, command),
-                                None => key(&at, &what),
-                            }
-                        }
-                        Ok(())
-                    })),
-                    &mut token,
-                )?;
+                keys(&at, &controller, Some(id))?;
                 // Last: it sees what the others above have stopped.
                 super::trouble::follow(&app, &core, id)?;
             }
@@ -751,6 +724,53 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
             tracing::warn!("a tab is not followed: {e}");
         }
     });
+}
+
+/// The browser's shortcuts, while the keyboard is in this web view. `id`: the tab it is.
+pub fn keys(
+    app: &Space,
+    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+    id: Option<u32>,
+) -> windows_core::Result<()> {
+    use webview2_com::AcceleratorKeyPressedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    let (at, mut token) = (app.clone(), 0i64);
+    // SAFETY: as in `watch`.
+    unsafe {
+        controller.add_AcceleratorKeyPressed(
+            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                args.KeyEventKind(&mut kind)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                    return Ok(());
+                }
+                let mut vk = 0u32;
+                args.VirtualKey(&mut vk)?;
+                if let Some(what) = shortcut(vk).filter(|w| there(&at, w)) {
+                    args.SetHandled(true)?;
+                    if ["chat", "history", "clear-data", "profiles", "find"]
+                        .contains(&what.as_str())
+                    {
+                        if let Some(page) = window::page(&at) {
+                            let _ = page.set_focus();
+                        }
+                    }
+                    match what.strip_prefix("vault:") {
+                        Some(command) => {
+                            if let Some(id) = id {
+                                super::bridge::command(&at, id, command)
+                            }
+                        }
+                        None => key(&at, &what),
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+    }
+    Ok(())
 }
 
 /// A key that means nothing here is the page's own.

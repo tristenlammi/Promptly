@@ -267,6 +267,8 @@ export interface PpWebState {
   placed?: string[] | null;
   /** `null` where there is nothing to stop: a new tab, the person's own Promptly. */
   shield?: PpShield | null;
+  /** The person's Today under a new tab's search box: none, on its way, or there. */
+  start?: "not" | "coming" | "there";
 }
 
 /** A set of tabs with sign-ins, history and permissions of its own (`web/profiles.rs`). */

@@ -24,10 +24,13 @@ export interface Look {
   money: string;
   /** What is translated into, by its English name; "" is the app's own language. */
   language: string;
+  /** What a new tab shows: the person's Today, and which sites. */
+  today: boolean;
+  sites: "marks" | "used" | "none";
 }
 
 const KEY = "pp.browser.look";
-const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380, picked: "always", money: "", language: "" };
+const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380, picked: "always", money: "", language: "", today: true, sites: "marks" };
 
 function readLook(): Look {
   try {
@@ -44,6 +47,8 @@ function readLook(): Look {
       picked: had.picked === "useful" || had.picked === "never" ? had.picked : "always",
       money: typeof had.money === "string" && /^[A-Z]{3}$/.test(had.money) ? had.money : "",
       language: typeof had.language === "string" ? had.language.slice(0, 40) : "",
+      today: had.today !== false,
+      sites: had.sites === "used" || had.sites === "none" ? had.sites : "marks",
     };
   } catch {
     return PLAIN;
@@ -89,6 +94,50 @@ export async function web(op: string, args?: PpWebArgs): Promise<unknown> {
     if (op !== "bookmarks") toast.error(shellError(e));
     return undefined;
   }
+}
+
+/** Goes to an address, and says so when it is open in another tab already. */
+export async function visit(args: PpWebArgs & { text: string }, id = useWebStore.getState().state?.active ?? undefined) {
+  const { state } = useWebStore.getState();
+  const here = state?.tabs.find((t) => t.id === id);
+  const same = (url: string) => url.replace(/\/$/, "") === args.text.replace(/\/$/, "");
+  const had = state?.tabs.find((t) => t.id !== id && t.url && same(t.url));
+  await web("go", { ...args, id });
+  if (!had || (here && same(here.url))) return;
+  const back = here?.url;
+  toast("You have this open in another tab", {
+    action: {
+      label: "Switch to it",
+      onClick: () =>
+        void web("select", { id: had.id }).then(() => {
+          // The tab it was opened in is as it was: a new one goes, another goes back.
+          if (!here || here.pinned) return;
+          return back ? web("go", { id: here.id, text: back }) : web("close", { id: here.id });
+        }),
+    },
+  });
+}
+
+/** Is there anything to tidy, and enough tabs for it to matter? */
+export function untidy(s: Pick<PpWebState, "tabs" | "splits" | "active">): boolean {
+  const loose = s.tabs.filter((t) => !t.pinned && t.group === null && !s.splits.some((x) => x.tabs.includes(t.id)));
+  if (loose.length < 6) return false;
+  const [urls, sites] = [new Set(s.tabs.filter((t) => t.pinned || t.group !== null).map((t) => t.url)), new Set<string>()];
+  return loose.some((t) => {
+    const site = siteOf(t.url).replace(/^www\./, "");
+    if ((t.url && urls.has(t.url)) || (site && sites.has(site))) return true;
+    urls.add(t.url);
+    sites.add(site);
+    return false;
+  });
+}
+
+export async function tidyUp() {
+  const did = (await web("tidy")) as { closed: number; groups: number } | undefined;
+  if (!did) return;
+  const said = [did.closed ? `closed ${did.closed} you didn't need` : "", did.groups ? `put the others in ${did.groups === 1 ? "a group" : `${did.groups} groups`}` : ""].filter(Boolean).join(" and ");
+  if (!said) return void toast("Your tabs are tidy already");
+  toast.success(`${said[0]!.toUpperCase()}${said.slice(1)}`, { duration: 12_000, action: { label: "Undo", onClick: () => void web("untidy") } });
 }
 
 /** A private window, with its tabs on the side they are on here. */

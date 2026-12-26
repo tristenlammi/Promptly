@@ -1,4 +1,4 @@
-import { ChevronDown, Columns2, Columns3, Copy, FolderPlus, House, KeyRound, Laptop, Moon, PanelLeft, PanelRight, Pin, PinOff, Plug, Plus, Rows2, Search, Sparkles, Undo2, Ungroup, Unplug, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Columns2, Columns3, Copy, FolderPlus, House, KeyRound, Laptop, Moon, PanelLeft, PanelRight, Pin, PinOff, Plug, Plus, Rows2, Search, Sparkles, Undo2, Ungroup, Unplug, Volume2, VolumeX, WandSparkles, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ContextMenu, Spinner, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -13,7 +13,7 @@ import { Fav } from "./Fav";
 import { askAddress } from "./keys";
 import { Shelf } from "./Marks";
 import { ProfileButton } from "./Profiles";
-import { setLook, shown, useWebStore, web } from "./store";
+import { setLook, shown, tidyUp, untidy, useWebStore, web } from "./store";
 import { handle } from "./TopBar";
 
 const COLOURS = ["Clay", "Ochre", "Moss", "Teal", "Blue", "Plum"];
@@ -117,6 +117,11 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
           </button>
         ) : null}
         <span className="sp" data-handle />
+        {untidy(state) && !rail ? (
+          <button type="button" className="ib" title="Tidy up: close what is open twice and group the rest by site" aria-label="Tidy up the tabs" onClick={() => void tidyUp()}>
+            <WandSparkles className="i" />
+          </button>
+        ) : null}
         {state.closed && !rail ? (
           <button type="button" className="ib" title="Open the last closed tab again (Ctrl+Shift+T)" aria-label="Open the last closed tab again" onClick={() => void web("reopen")}>
             <Undo2 className="i" />

@@ -908,7 +908,11 @@ async fn details(
 
 /// Room for a tab at work: where the pages lie together.
 pub fn room(panes: &[Pane]) -> Option<Pane> {
-    let pages = || panes.iter().filter(|p| p.id != 0);
+    let pages = || {
+        panes
+            .iter()
+            .filter(|p| p.id != 0 && p.id != super::start::ID)
+    };
     let x = pages().map(|p| p.x).min()?;
     let y = pages().map(|p| p.y).min()?;
     Some(Pane {

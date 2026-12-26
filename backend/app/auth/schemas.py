@@ -301,6 +301,8 @@ class UserPreferencesUpdate(BaseModel):
     # appear in (keys from ``TODAY_SECTIONS``; unknown ones are dropped).
     today_hidden: list[str] | None = None
     today_order: list[str] | None = None
+    # The cards that are two columns wide.
+    today_wide: list[str] | None = None
     # One-shot flag: the org admin has finished (or skipped) the post-signup
     # onboarding wizard. Gates the wizard so it shows once and never nags again,
     # even if they later remove every provider. Purely a client-driven marker.
@@ -500,7 +502,7 @@ class UserPreferencesUpdate(BaseModel):
                 seen.append(key)
         return seen
 
-    @field_validator("today_hidden", "today_order")
+    @field_validator("today_hidden", "today_order", "today_wide")
     @classmethod
     def _clean_today(cls, v: list[str] | None) -> list[str] | None:
         if v is None:

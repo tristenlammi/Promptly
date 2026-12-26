@@ -49,6 +49,8 @@ const MAY_ASK: &[&str] = &[
     "group-close",
     "group-place",
     "split",
+    "tidy",
+    "untidy",
     "unsplit",
     "sizes",
     "picture",

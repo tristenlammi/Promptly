@@ -49,7 +49,7 @@ export function Stage({ state, round }: { state: PpWebState; round: number }) {
                     <b>{tab.title || "New tab"}</b>
                   </div>
                 ) : !tab.url ? (
-                  <NewTab id={tab.id} narrow={split} />
+                  <NewTab id={tab.id} narrow={split} first={list.find((t) => !t.held && !t.tab.url)?.tab.id === tab.id} />
                 ) : tab.trouble && aimed === null ? (
                   <Trouble tab={tab} trouble={tab.trouble} />
                 ) : drag.id !== null && picture ? (

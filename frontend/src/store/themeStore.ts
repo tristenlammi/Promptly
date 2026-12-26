@@ -15,12 +15,21 @@ function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
+/** A page inside the desktop app's browser looks as that app does, whatever is chosen here. */
+let told: "light" | "dark" | null = null;
+
+export function tellTheme(to: "light" | "dark"): void {
+  told = to;
+  applyTheme();
+}
+
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set, get) => ({
       theme: "dark",
       setTheme: (theme) => set({ theme }),
       resolved: () => {
+        if (told) return told;
         const t = get().theme;
         if (t === "system") return systemPrefersDark() ? "dark" : "light";
         return t;

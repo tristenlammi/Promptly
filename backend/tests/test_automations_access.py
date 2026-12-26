@@ -99,9 +99,10 @@ async def test_a_run_for_someone_without_automations_fails_and_the_clock_skips_t
 async def test_today_layout_saves_and_drops_unknown_cards(db, user, client):
     r = await client.patch(
         "/api/auth/me/preferences", headers=_auth(user),
-        json={"today_hidden": ["photos", "nope", "Photos"], "today_order": ["rooms", "events", "bogus"]},
+        json={"today_hidden": ["photos", "nope", "Photos"], "today_order": ["rooms", "events", "bogus"], "today_wide": ["events", "bogus"]},
     )
     assert r.status_code == 200, r.text
     st = r.json()["settings"]
     assert st["today_hidden"] == ["photos"]
     assert st["today_order"] == ["rooms", "events"]
+    assert st["today_wide"] == ["events"]
