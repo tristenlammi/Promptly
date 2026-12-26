@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-26
+
 ### Added
 - Desktop app, Browser: Search, in the bar that shows when you select text. It looks up what you selected in a new tab beside the page; with the middle button or Ctrl it waits behind it.
 - Desktop app, Browser: choose your search engine (Settings, Browser): Google, DuckDuckGo, Bing, Brave, Startpage, Ecosia, Kagi, or an address of your own. The address box, the start page and Search all use it.
