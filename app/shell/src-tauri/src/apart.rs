@@ -221,16 +221,18 @@ pub fn tell(app: &AppHandle) {
 /// What was asked for by the taskbar, the tray, or how the app was started.
 pub fn open_asked(app: &AppHandle, what: Asked) {
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let done = match what {
-            Asked::Only(side) if side.is_there(&app) => open(&app, side).await,
-            _ => multi(&app).await,
-        };
-        if let Err(e) = done {
-            tracing::warn!("a window could not be opened: {e}");
-            window::show_main(&app);
-        }
-    });
+    tauri::async_runtime::spawn(async move { open_now(&app, what).await });
+}
+
+pub async fn open_now(app: &AppHandle, what: Asked) {
+    let done = match what {
+        Asked::Only(side) if side.is_there(app) => open(app, side).await,
+        _ => multi(app).await,
+    };
+    if let Err(e) = done {
+        tracing::warn!("a window could not be opened: {e}");
+        window::show_main(app);
+    }
 }
 
 /// The window with the switch. With every side in a window of its own nothing would be left for

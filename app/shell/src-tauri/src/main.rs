@@ -204,14 +204,15 @@ fn main() {
             };
             window::open(app.handle(), &url, only.is_none())?;
             tracing::info!("window opened");
-            if let Some(side) = only {
-                apart::open_asked(app.handle(), apart::Asked::Only(side));
-            }
             if let Some(url) = links::asked(&args) {
                 web::open_link(app.handle(), url);
             }
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                // First, so that Promptly's page finds the window it belongs in.
+                if let Some(side) = only {
+                    apart::open_now(&handle, apart::Asked::Only(side)).await;
+                }
                 promptly::first_start(&handle).await;
                 if let Err(e) = promptly::open(&handle).await {
                     tracing::warn!("{e}");
