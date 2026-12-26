@@ -27,10 +27,12 @@ export interface Look {
   /** What a new tab shows: the person's Today, and which sites. */
   today: boolean;
   sites: "marks" | "used" | "none";
+  /** The address box finds notes and files too, by asking the person's own server. */
+  own: boolean;
 }
 
 const KEY = "pp.browser.look";
-const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380, picked: "always", money: "", language: "", today: true, sites: "marks" };
+const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380, picked: "always", money: "", language: "", today: true, sites: "marks", own: true };
 
 function readLook(): Look {
   try {
@@ -49,6 +51,7 @@ function readLook(): Look {
       language: typeof had.language === "string" ? had.language.slice(0, 40) : "",
       today: had.today !== false,
       sites: had.sites === "used" || had.sites === "none" ? had.sites : "marks",
+      own: had.own !== false,
     };
   } catch {
     return PLAIN;

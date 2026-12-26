@@ -415,7 +415,7 @@ function Strip({ label, editing, onRemove, children }: { label: string; editing:
         aria-label={`Take ${label} off`}
         title="Take it off"
         onClick={onRemove}
-        className="absolute -left-3.5 -top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition hover:bg-[var(--danger)] hover:text-white"
+        className="absolute -left-3.5 -top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition hover:bg-[var(--danger-fill)] hover:text-white"
       >
         <Minus className="h-3.5 w-3.5" strokeWidth={3} />
       </button>
@@ -483,7 +483,7 @@ function summaryLine(data: TodayData): string {
 
 function Card({ icon, title, to, open, children }: { icon: ReactNode; title: string; to: string; open: string; children: ReactNode }) {
   return (
-    <section className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-2 pb-3 md:p-3">
+    <section className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-2 pb-3">
       <div className="mb-1 flex items-center gap-2 px-2 pt-1">
         <span className="text-[var(--accent-text)]">{icon}</span>
         <h2 className="flex-1 text-sm font-semibold text-[var(--text)]">{title}</h2>

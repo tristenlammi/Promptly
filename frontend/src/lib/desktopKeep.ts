@@ -2,7 +2,8 @@
  * What Promptly for Windows' browser has this page do for it, because this
  * page is signed in and the app is not: keep a recipe, a clip or a PDF, and
  * look up exchange rates or a translation, and use the person's apps for the
- * chat beside the page (`POST /api/clips/apps`: a short list of tools, and a
+ * address box and the chat beside the page (`find`: the names of notes and files that fit;
+ * `POST /api/clips/apps`: a short list of tools, and a
  * change comes back as a question first). It also lets the app's own vault in,
  * and takes one of the person's devices off their list.
  *
@@ -38,9 +39,27 @@ async function letVaultIn(b: Body): Promise<unknown> {
   return {};
 }
 
+type Found = { kind: "note" | "file"; title: string; where: string; href: string };
+
+/** Notes and files for what is typed in the address box: a few, by name and content, as links. */
+async function find(b: Body): Promise<{ found: Found[] }> {
+  const q = String(b.text ?? "").trim().slice(0, 100);
+  if (q.length < 3) return { found: [] };
+  const [notes, files] = await Promise.allSettled([
+    apiClient.get<{ notes: { id: string; title?: string | null; snippet?: string | null }[] }>("/notes", { params: { q, limit: 3 }, timeout: 6_000 }),
+    filesApi.search(q, "mine", 3, true),
+  ]);
+  const found: Found[] = [];
+  // Notes can be turned off for somebody; the files are found all the same.
+  if (notes.status === "fulfilled") for (const n of notes.value.data.notes.slice(0, 3)) found.push({ kind: "note", title: n.title || n.snippet || "Note", where: "Notes", href: `/notes/n/${n.id}` });
+  if (files.status === "fulfilled") for (const h of files.value.hits.slice(0, 3)) found.push({ kind: "file", title: h.file.filename, where: h.breadcrumb ?? "Files", href: `/files/f/${h.file.id}` });
+  return { found };
+}
+
 const KINDS: Record<string, (body: Body) => Promise<unknown>> = {
   recipe: async (b) => (await apiClient.post("/items/k/mealplan/save", b, { timeout: 60_000 })).data,
   clip: async (b) => (await apiClient.post("/clips", b, { timeout: 30_000 })).data,
+  find,
   rates: async () => (await apiClient.get("/clips/rates", { timeout: 20_000 })).data,
   translate: async (b) => (await apiClient.post("/clips/translate", b, { timeout: 70_000 })).data,
   apps: async (b) => (await apiClient.post("/clips/apps", { tool: String(b.tool ?? ""), args: b.args ?? {}, allowed: b.allowed === true }, { timeout: 32_000 })).data,

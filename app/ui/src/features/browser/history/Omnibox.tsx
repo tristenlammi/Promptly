@@ -1,11 +1,12 @@
-import { ArrowUpRight, Clock, Globe, Search, Star, X } from "lucide-react";
+import { ArrowUpRight, Clock, FileText, Globe, Search, Star, StickyNote, X } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { Fav } from "../Fav";
 import { flat, useWebStore, web } from "../store";
+import { getShell } from "@/lib/shell";
 import { history, type Answer } from "./api";
-import { complete, fold, MOST, pieces, spoken, suggest, wordsOf, type Completion, type Suggestion } from "./suggest";
+import { askable, complete, fold, MOST, pieces, spoken, suggest, withOwn, wordsOf, type Completion, type Suggestion } from "./suggest";
 
 const ROW = 38;
 const EDGE = 6;
@@ -22,8 +23,9 @@ interface View {
 const NOTHING: View = { text: "", list: [] };
 
 /**
- * A box to type an address or a search in, and what it offers. Nothing that is typed leaves this
- * computer before Enter: all of it comes from the tabs, the bookmarks and the history.
+ * A box to type an address or a search in, and what it offers. Nothing that is typed goes to the
+ * web before Enter: it comes from the tabs, the bookmarks and the history, and for notes and files
+ * from the person's own Promptly server, which is asked for words but never for an address.
  */
 export function Omnibox({
   tab,
@@ -56,8 +58,9 @@ export function Omnibox({
   /** "Switch to this tab" of the first line is chosen, and not the line. */
   const [chip, setChip] = useState(false);
 
-  const latest = useRef({ text, fill: false, busy: false, asked: null as null | { text: string; fill: boolean } });
+  const latest = useRef({ text, fill: false, busy: false, asked: null as null | { text: string; fill: boolean }, picked: 0 });
   latest.current.text = text;
+  latest.current.picked = picked;
 
   /** Finds what fits. One question at a time: of what is typed meanwhile only the last is asked. */
   const look = useCallback((what: string, fill: boolean) => {
@@ -94,7 +97,30 @@ export function Omnibox({
   useEffect(() => void history({ do: "warm" }).catch(() => undefined), []);
   useEffect(() => box.current?.select(), [again]);
 
-  const { list } = view;
+  const mine = useWebStore((s) => s.look.own && !!s.state?.server && !window.__PP_PRIVATE__);
+  const [own, setOwn] = useState<{ text: string; list: Suggestion[] }>({ text: "", list: [] });
+  const typed = open && !browsing ? text.trim() : "";
+  useEffect(() => {
+    if (!mine || !askable(typed)) return setOwn((had) => (had.list.length ? { text: "", list: [] } : had));
+    let here = true;
+    const due = setTimeout(() => {
+      // Without an answer the list is as it was: nobody waits for this.
+      void Promise.resolve(getShell()?.web?.("keep", { call: { kind: "find", text: typed } }))
+        .then((found) => {
+          if (!here || !Array.isArray(found)) return;
+          const list = (found as { kind: "note" | "file"; title: string; where: string; url: string }[]).map((f): Suggestion => ({ key: `own ${f.url}`, kind: f.kind, title: f.title, url: f.url, fill: f.title, where: f.where }));
+          // Never under the line that is being chosen.
+          setOwn((had) => (latest.current.picked > 0 ? had : { text: typed, list }));
+        })
+        .catch(() => undefined);
+    }, 220);
+    return () => {
+      here = false;
+      clearTimeout(due);
+    };
+  }, [mine, typed]);
+
+  const list = !browsing && own.list.length && typed.startsWith(own.text) ? withOwn(view.list, own.list) : view.list;
   const row = list[picked];
   const shown = open && list.length > 0;
   const moved = shown && row && (picked > 0 || (browsing && picked === 0));
@@ -236,12 +262,13 @@ export function Omnibox({
         onKeyDown={key}
         onBlur={() => leave(false)}
       />
-      {shown ? <List id={`${id}-list`} anchor={anchor} view={view} picked={picked} chip={chip} option={option} chipId={`${id}-chip`} go={go} forget={forget} /> : null}
+      {shown ? <List id={`${id}-list`} anchor={anchor} view={{ text: view.text, list }} picked={picked} chip={chip} option={option} chipId={`${id}-chip`} go={go} forget={forget} /> : null}
     </>
   );
 }
 
-const WHAT = { go: "", search: "", tab: "Switch to this tab", mark: "Bookmark", history: "", app: "Promptly app" };
+const WHAT = { go: "", search: "", tab: "Switch to this tab", mark: "Bookmark", history: "", app: "Promptly app", note: "Notes", file: "" };
+const OWN = { note: StickyNote, file: FileText };
 
 function List({
   id,
@@ -290,12 +317,13 @@ function List({
     <div className="omni" data-bubble style={{ ...at, height: HEIGHT }}>
       <ul id={id} role="listbox" aria-label="Suggestions" onMouseDown={hold}>
         {view.list.map((s, i) => {
-          const address = s.kind === "search" ? "" : spoken(s.url);
+          const Own = s.kind === "note" || s.kind === "file" ? OWN[s.kind] : null;
+          const address = s.kind === "search" || s.kind === "note" ? "" : s.kind === "file" ? (s.where ?? "") : spoken(s.url);
           const title = s.kind === "search" ? s.title : s.title || address;
           return (
             <li key={s.key} role="presentation" className={cn(i === picked && !chip && "on")}>
               <div id={option(i)} role="option" aria-selected={i === picked && !chip} className="row" {...press(s)}>
-                {s.kind === "search" ? <Search className="i" /> : s.url ? <Fav url={s.url} app={s.app} /> : <Globe className="i" />}
+                {Own ? <Own className="i" /> : s.kind === "search" ? <Search className="i" /> : s.url ? <Fav url={s.url} app={s.app} /> : <Globe className="i" />}
                 <span className="n">
                   {s.kind === "search" ? (
                     <>

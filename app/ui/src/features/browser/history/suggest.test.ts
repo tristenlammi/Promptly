@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PpBookmark, PpWebTab } from "@/lib/shell";
 import type { Answer, Start } from "./api";
-import { complete, fits, fold, keyOf, pieces, spoken, suggest, wordsOf, type Around } from "./suggest";
+import { askable, complete, fits, fold, keyOf, MOST, pieces, spoken, suggest, withOwn, wordsOf, type Around, type Suggestion } from "./suggest";
 
 const start = (text: string, more: Partial<Start> = {}): Start => ({ text, url: `https://${text}/`, score: 1, visits: 5, typed: 1, ...more });
 const mark = (url: string, title = ""): PpBookmark => ({ id: url, url, title });
@@ -145,5 +145,21 @@ describe("words", () => {
     expect(spoken("http://192.168.1.10:7878/")).toBe("192.168.1.10:7878");
     expect(keyOf("https://www.example.org/a/#more")).toBe(keyOf("http://example.org/a"));
     expect(keyOf("https://example.org/#/a")).not.toBe(keyOf("https://example.org/#/b"));
+  });
+});
+
+describe("the person's own notes and files", () => {
+  it("are asked for by words, and never by an address", () => {
+    for (const yes of ["kettle", "boiler manual 2024", "what is v1.2 about"]) expect(askable(yes), yes).toBe(true);
+    for (const no of ["ke", "example.org", "https://x", "nas:81", "192.168.1.4", "me@example.org", "about:blank", "file:///c", "C:\\x"]) expect(askable(no), no).toBe(false);
+  });
+
+  it("stand below the rest, in at most three lines", () => {
+    const line = (n: number, kind: Suggestion["kind"] = "history"): Suggestion => ({ key: `${kind}${n}`, kind, title: `${n}`, url: `u${kind}${n}`, fill: "" });
+    const all = Array.from({ length: MOST }, (_, i) => line(i));
+    const got = withOwn(all, [1, 2, 3, 4].map((n) => line(n, "note")));
+    expect(got).toHaveLength(MOST);
+    expect(got.slice(-3).map((s) => s.key)).toEqual(["note1", "note2", "note3"]);
+    expect(withOwn([line(1)], [{ ...line(1), key: "own" }])).toHaveLength(1);
   });
 });

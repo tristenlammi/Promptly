@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { Fav } from "./Fav";
 import { history, type Answer } from "./history/api";
 import { Omnibox } from "./history/Omnibox";
+import { spoken } from "./history/suggest";
 import { ImportOffer } from "./ImportOffer";
 import { behind } from "./Marks";
 import { AboutPrivate } from "./private/About";
@@ -70,7 +71,7 @@ export function NewTab({ id, narrow, first = true }: { id: number; narrow: boole
   const today = useToday(own && look.today && server && first);
   const day = today !== "not";
   const sites = useSites(own ? look.sites : "marks", narrow ? 6 : day ? 8 : 12);
-  const chosen = (yes: boolean) => (yes ? <Check /> : <i className="i" />);
+  const chosen = (yes: boolean) => (yes ? <Check /> : <span aria-hidden className="size-4 shrink-0" />);
   const choices: MenuEntry[] = [
     ...(server ? [{ label: "Your Today from Promptly", icon: chosen(look.today), onSelect: () => setLook({ today: !look.today }) }, {}] : []),
     { label: "Sites", heading: true },
@@ -90,13 +91,13 @@ export function NewTab({ id, narrow, first = true }: { id: number; narrow: boole
             {sites.map((b) => (
               <button key={b.url} type="button" title={b.url} onClick={(e) => void (e.ctrlKey ? behind(b) : visit({ text: b.url }, id))} onAuxClick={(e) => e.button === 1 && behind(b)}>
                 <Fav url={b.url} size={day ? 26 : 38} />
-                <span>{b.title || b.url}</span>
+                <span>{b.title || spoken(b.url)}</span>
               </button>
             ))}
           </div>
         ) : null}
         {!own && !narrow ? <AboutPrivate /> : null}
-        {own && !day ? <ImportOffer /> : null}
+        {own && (!day || !sites.length) ? <ImportOffer /> : null}
         {own ? (
           <div className="set">
             <DropdownMenu items={choices} trigger={<IconButton label="What the start page shows" icon={<SlidersHorizontal />} />} />

@@ -1,8 +1,8 @@
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ASKED } from "@/features/browser/permissions";
-import { useWebStore, web } from "@/features/browser/store";
-import { Button, IconButton, Input, SegmentedControl, Select } from "@/components/ui";
+import { setLook, useWebStore, web } from "@/features/browser/store";
+import { Button, IconButton, Input, SegmentedControl, Select, Switch } from "@/components/ui";
 import { getShell, shellError, type PpSites, type PpWebArgs } from "@/lib/shell";
 import { DefaultBrowser } from "./browser/DefaultBrowser";
 import { HistorySettings } from "./browser/History";
@@ -29,6 +29,7 @@ export function BrowserSection() {
       return false;
     }
   }, []);
+  const own = useWebStore((s) => s.look.own);
   // With profiles each has its own.
   const profile = useWebStore((s) => s.state?.profile);
   const here = profile?.list.find((p) => p.no === profile.now)?.name;
@@ -45,6 +46,9 @@ export function BrowserSection() {
       <SectionTitle title="Browser" />
       <DefaultBrowser />
       <SearchEngine />
+      <Row label="Find your notes and files too" hint="When you type words in the address box, your own Promptly server is asked for them. Never for an address, and never in a private window.">
+        <Switch aria-label="Find your notes and files too" checked={own} onChange={(v) => setLook({ own: v })} />
+      </Row>
       <Profiles />
       {here ? <p className="mt-6 text-sm text-fg-muted">Everything below is for "{here}", the profile you are in.</p> : null}
       <ImportRows />

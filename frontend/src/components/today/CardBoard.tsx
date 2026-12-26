@@ -211,7 +211,7 @@ export function CardBoard({
                   aria-label={`Take ${c.label} off`}
                   title="Take it off"
                   onClick={() => onRemove(c.key)}
-                  className="absolute -left-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition hover:bg-[var(--danger)] hover:text-white"
+                  className="absolute -left-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition hover:bg-[var(--danger-fill)] hover:text-white"
                 >
                   <Minus className="h-3.5 w-3.5" strokeWidth={3} />
                 </button>

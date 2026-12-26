@@ -452,6 +452,7 @@ export interface PpSearch {
 /** Something of a page for the person's Promptly to keep or look up (`web/keep.rs`). */
 export type PpKeepCall =
   | { kind: "rates" }
+  | { kind: "find"; text: string }
   | { kind: "translate"; text: string; to: string }
   | { kind: "note" | "document"; title: string; text: string }
   | { kind: "pdf" }

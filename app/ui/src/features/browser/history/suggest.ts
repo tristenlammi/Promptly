@@ -12,7 +12,7 @@ import type { Answer, Start } from "./api";
 export interface Suggestion {
   key: string;
   /** `go`: the address as it is typed or filled in. */
-  kind: "go" | "search" | "tab" | "mark" | "history" | "app";
+  kind: "go" | "search" | "tab" | "mark" | "history" | "app" | "note" | "file";
   title: string;
   url: string;
   /** What the box says while it is chosen. */
@@ -23,6 +23,8 @@ export interface Suggestion {
   /** It is in the history, and can be taken out. */
   page?: number;
   star?: boolean;
+  /** Where a file is. */
+  where?: string;
 }
 
 /** The part of an address that was filled in after what is typed. */
@@ -156,6 +158,19 @@ export function complete(text: string, starts: Start[], marks: PpBookmark[]): Co
 }
 
 const used = { tab: 2.5, mark: 2, app: 3 };
+
+/** Is it worth asking the person's server for? Not while an address is typed: that is nobody's business. */
+export function askable(text: string): boolean {
+  const t = text.trim();
+  return t.length >= 3 && t.length <= 100 && !/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^\S*[./:\\@]\S*$/.test(t);
+}
+
+/** The person's notes and files, below the rest: three lines are theirs when there are that many. */
+export function withOwn(list: Suggestion[], own: Suggestion[]): Suggestion[] {
+  const had = new Set(list.map((s) => s.url));
+  const add = own.filter((s) => !had.has(s.url)).slice(0, 3);
+  return [...list.slice(0, MOST - add.length), ...add];
+}
 
 /** What the list says for a text. The first line is what Enter does. */
 export function suggest(text: string, answer: Answer | null, around: Around, filled: Completion | null): Suggestion[] {

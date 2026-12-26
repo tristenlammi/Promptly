@@ -57,10 +57,11 @@ pub async fn ask(app: &Space, kind: &str, body: &Value) -> Result<Value, String>
         return Err("Not from a private window.".into());
     }
     // Rates are looked up unasked: nobody waits for them.
-    let v = promptly(app, !matches!(kind, "rates" | "whoami")).await?;
+    let v = promptly(app, !matches!(kind, "rates" | "whoami" | "find")).await?;
     let seconds = match kind {
         "translate" => 75,
         "recipe" | "pdf" => 120,
+        "find" => 8,
         _ => 35,
     };
     let r = value(
@@ -134,6 +135,20 @@ pub async fn run(app: &Space, tab: Option<u32>, call: &Value) -> Result<Value, S
     let kind = words("kind");
     if kind == "rates" {
         return ask(app, "rates", &json!({})).await;
+    }
+    // Notes and files for the address box. For the person's eyes: no agent asks this.
+    if kind == "find" {
+        let text = clamp_text(words("text").trim(), 100);
+        let found = ask(app, "find", &json!({ "text": text })).await?;
+        let list = found["found"].as_array().cloned().unwrap_or_default();
+        let told = list.iter().take(6).filter_map(|f| {
+            let url = link(app, &f["href"]);
+            let s = |k: &str| clamp_text(f[k].as_str().unwrap_or(""), 200);
+            (!url.is_empty()).then(|| {
+                json!({ "kind": s("kind"), "title": s("title"), "where": s("where"), "url": url })
+            })
+        });
+        return Ok(Value::Array(told.collect()));
     }
     // The rooms and the vault stay where they are.
     let home = crate::promptly::at_home(app).map(|(u, _)| u);

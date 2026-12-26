@@ -5,12 +5,13 @@ const post = vi.fn();
 const get = vi.fn();
 const upload = vi.fn();
 vi.mock("@/api/client", () => ({ apiClient: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) } }));
-vi.mock("@/api/files", () => ({ filesApi: { upload: (...a: unknown[]) => upload(...a) } }));
+const search = vi.fn();
+vi.mock("@/api/files", () => ({ filesApi: { upload: (...a: unknown[]) => upload(...a), search: (...a: unknown[]) => search(...a) } }));
 
 import { keep, offerKeeping } from "./desktopKeep";
 
 beforeEach(() => {
-  for (const f of [post, get, upload]) f.mockReset();
+  for (const f of [post, get, upload, search]) f.mockReset();
 });
 
 describe("what the desktop app can ask for", () => {
@@ -25,6 +26,28 @@ describe("what the desktop app can ask for", () => {
     expect(await keep("rates", null)).toEqual({ ok: true, data: { country: "AU" } });
     expect(post.mock.calls.map((c) => c[0])).toEqual(["/items/k/mealplan/save", "/clips", "/clips/translate", "/clips/apps"]);
     for (const k of ["delete", "constructor", "__proto__", "", null, 3]) expect((await keep(k, {})).ok).toBe(false);
+  });
+
+  it("finds notes and files by what is typed, and one without the other", async () => {
+    get.mockResolvedValue({ data: { notes: [{ id: "n1", title: "Kettle guide" }, { id: "n2", title: "", snippet: "the kettle" }] } });
+    search.mockResolvedValue({ hits: [{ file: { id: "f1", filename: "Kettle.pdf" }, breadcrumb: "My files / Home" }] });
+    const r = await keep("find", { text: " kettle " });
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        found: [
+          { kind: "note", title: "Kettle guide", where: "Notes", href: "/notes/n/n1" },
+          { kind: "note", title: "the kettle", where: "Notes", href: "/notes/n/n2" },
+          { kind: "file", title: "Kettle.pdf", where: "My files / Home", href: "/files/f/f1" },
+        ],
+      },
+    });
+    expect(get).toHaveBeenCalledWith("/notes", expect.objectContaining({ params: { q: "kettle", limit: 3 } }));
+    get.mockRejectedValue(new Error("off"));
+    expect((await keep("find", { text: "kettle" })).ok).toBe(true);
+    get.mockClear();
+    expect(await keep("find", { text: "ke" })).toEqual({ ok: true, data: { found: [] } });
+    expect(get).not.toHaveBeenCalled();
   });
 
   it("lets the app's own vault in, by its code and nothing else", async () => {

@@ -158,3 +158,20 @@ it("still takes an address when there is no history to be had", async () => {
   await userEvent.type(box(), "example.org{Enter}");
   expect(asked("go")).toEqual([{ id: 1, text: "example.org", on: true }]);
 });
+
+it("finds notes and files on the person's own server, below the rest", async () => {
+  const base = web.getMockImplementation() as (op: string, a: PpWebArgs) => Promise<unknown>;
+  web.mockImplementation(async (op: string, a: PpWebArgs = {}) => (op === "keep" ? [{ kind: "file", title: "Exact plans.pdf", where: "My files / House", url: "https://home.example/files/f/1" }] : base(op, a)));
+  useWebStore.setState((s) => ({ state: { ...s.state!, server: "https://home.example" } }));
+  render(<Box />);
+  await userEvent.type(box(), "exact");
+  await waitFor(() => expect(rows().at(-1)).toMatch(/^Exact plans.pdf/));
+  expect(asked("keep").at(-1)).toEqual({ call: { kind: "find", text: "exact" } });
+  fireEvent.click(screen.getAllByRole("option").at(-1)!);
+  expect(asked("go").at(-1)).toMatchObject({ text: "https://home.example/files/f/1" });
+  // An address is nobody's business.
+  web.mockClear();
+  fireEvent.change(box(), { target: { value: "example.org" } });
+  await new Promise((r) => setTimeout(r, 300));
+  expect(asked("keep")).toEqual([]);
+});
