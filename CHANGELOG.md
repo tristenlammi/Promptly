@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-27
+
 ### Added
 - PDFs: change what is already on the page. Press Edit, click any line or paragraph and type; drag it to move it, or change its font, size and colour. Pictures can be moved, resized, replaced and deleted too. A letter the PDF's own font doesn't have is set in the closest one Promptly has.
 - PDFs: sign with one click. Draw your signature, type it or take a photo of one on paper; it is kept in your account for you only.
@@ -47,6 +49,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Fixed
 - Phones: buttons at the right of the top bar no longer touch the edge of the screen, and the first tile of At a glance on Today lines up with the rest.
+- Desktop app, Browser: choosing Promptly as the default browser could open an empty page in Windows Settings, because Settings kept an old list of apps. Promptly now closes Settings first, so it reads the list again.
 - Desktop app, Browser: the lock beside the address was closed on sites whose certificate doesn't hold. It now shows a red warning.
 - Desktop app, Browser: a tab shows that it is loading while it waits for the site's first answer.
 

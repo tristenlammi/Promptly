@@ -1168,14 +1168,14 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             sync::touched(app);
             return Ok(sites::state(app).await);
         }
-        // Where words are looked for, and with `text` somewhere else from now on.
         // Is it the computer's browser? `on`: opens Windows' settings, where that is chosen.
         "default" => {
             if a.on == Some(true) {
-                crate::links::choose()?;
+                crate::links::choose().await?;
             }
             return Ok(json!(crate::links::is_default()));
         }
+        // Where words are looked for, and with `text` somewhere else from now on.
         "search" => {
             if let Some(what) = &a.text {
                 search::choose(app, what)?;

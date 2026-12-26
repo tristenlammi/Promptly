@@ -57,11 +57,35 @@ pub fn is_default() -> Option<bool> {
     Some(chosen.is_some_and(|c| c.eq_ignore_ascii_case(PAGES)))
 }
 
-/// Opens Windows' settings where it can be chosen.
+/// Opens Windows' settings where it can be chosen. Settings is ended first: it stays around after
+/// its window is closed and keeps the list of apps it read then, so a browser installed since has
+/// an empty page there ("We couldn't find anything to show here").
 #[cfg(windows)]
-pub fn choose() -> Result<(), String> {
+pub async fn choose() -> Result<(), String> {
+    end_settings().await;
     open::that_detached(format!("ms-settings:defaultapps?registeredAppUser={NAME}"))
         .map_err(|_| "Windows' settings did not open. Look for Default apps there.".to_owned())
+}
+
+/// Nothing is said when this does not work: the page then opens as it would have.
+#[cfg(windows)]
+async fn end_settings() {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let Some(windows) = std::env::var_os("SystemRoot") else {
+        return;
+    };
+    let ended = tokio::process::Command::new(Path::new(&windows).join(r"System32\taskkill.exe"))
+        .args(["/F", "/IM", "SystemSettings.exe"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    let wait = std::time::Duration::from_secs(3);
+    if matches!(tokio::time::timeout(wait, ended).await, Ok(Ok(s)) if s.success()) {
+        // Windows needs a moment before it starts a new one instead of waking the ended one.
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    }
 }
 
 #[cfg(test)]
