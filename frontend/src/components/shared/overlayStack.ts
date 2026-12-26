@@ -21,6 +21,9 @@ export function isTopLayer(id: symbol): boolean {
   return layers[layers.length - 1] === id;
 }
 
+/** Is a dialog, sheet or menu open? */
+export const anyLayer = () => layers.length > 0;
+
 export const FOCUSABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",

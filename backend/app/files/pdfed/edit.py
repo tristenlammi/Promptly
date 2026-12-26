@@ -52,12 +52,17 @@ def describe(page: Page, blocks: list[Block]) -> dict:
         g = b.glyphs[0]
         family, bold, italic = g.font.family, g.font.bold, g.font.italic
         x0, y0, x1, y1 = b.box()
+        ll, lr, _, ul = b.corners()
         out.append({
             "n": b.n,
             "text": b.text,
             "lines": [ln.text for ln in b.lines],
             "box": [round(v, 2) for v in (x0, y0, x1, y1)],
             "turn": round(math.degrees(b.turn), 1),
+            # Its upper left corner and measures, before it is turned.
+            "corner": [round(v, 2) for v in ul],
+            "w": round(math.dist(ll, lr), 2),
+            "h": round(math.dist(ll, ul), 2),
             "size": round(b.size, 2),
             "leading": round(b.leading, 2),
             "align": b.align,

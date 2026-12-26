@@ -155,6 +155,9 @@ export function FilePreviewModal({
 
   // Unsaved changes in the PDF viewer (WP-6.5) — leaving asks first.
   const dirtyRef = useRef(false);
+  // Its pages lie where the arrows to the other files would be.
+  const [working, setWorking] = useState(false);
+  useEffect(() => setWorking(false), [file?.id]);
   const leave = useCallback(async (go: () => void) => {
     if (dirtyRef.current) {
       const ok = await confirm({
@@ -381,11 +384,16 @@ export function FilePreviewModal({
       )}
 
       {/* Viewport */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2 pb-safe md:p-4">
+      <div
+        className={cn(
+          "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden",
+          kind !== "pdf" && "p-2 pb-safe md:p-4",
+        )}
+      >
         {/* Prev / Next arrows — rendered outside the body so they
             don't overlap pinch-zoom gestures on touch devices.
             Larger tap targets on mobile than desktop. */}
-        {hasPrev && (
+        {hasPrev && !working && (
           <button
             type="button"
             onClick={goPrev}
@@ -395,7 +403,7 @@ export function FilePreviewModal({
             <ChevronLeft className="h-6 w-6 md:h-5 md:w-5" />
           </button>
         )}
-        {hasNext && (
+        {hasNext && !working && (
           <button
             type="button"
             onClick={goNext}
@@ -415,6 +423,7 @@ export function FilePreviewModal({
           onDirtyChange={(d) => {
             dirtyRef.current = d;
           }}
+          onWorking={setWorking}
         />
       </div>
     </div>,
@@ -458,6 +467,7 @@ function PreviewBody({
   kind,
   initialPage,
   onDirtyChange,
+  onWorking,
   onSwipe,
   onClose,
 }: {
@@ -465,6 +475,7 @@ function PreviewBody({
   kind: PreviewKind;
   initialPage?: number;
   onDirtyChange?: (dirty: boolean) => void;
+  onWorking?: (working: boolean) => void;
   onSwipe?: (dir: 1 | -1) => void;
   onClose?: () => void;
 }) {
@@ -474,7 +485,7 @@ function PreviewBody({
     case "video":
       return <VideoPreview file={file} />;
     case "pdf":
-      return <PdfPreview file={file} initialPage={initialPage} onDirtyChange={onDirtyChange} />;
+      return <PdfPreview file={file} initialPage={initialPage} onDirtyChange={onDirtyChange} onWorking={onWorking} />;
     case "document":
       return <DocumentPreview file={file} />;
     case "code_artifact":
@@ -677,13 +688,15 @@ function PdfPreview({
   file,
   initialPage,
   onDirtyChange,
+  onWorking,
 }: {
   file: FileItem;
   initialPage?: number;
   onDirtyChange?: (dirty: boolean) => void;
+  onWorking?: (working: boolean) => void;
 }) {
   const qc = useQueryClient();
-  const [loaded, setLoaded] = useState<{ data: ArrayBuffer; revision: string | null; canEdit: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ data: ArrayBuffer; revision: string | null; canEdit: boolean; tools: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   useEffect(() => {
@@ -699,7 +712,7 @@ function PdfPreview({
           pdfApi.info(file.id).catch(() => null),
         ]);
         if (cancelled) return;
-        setLoaded({ data, revision, canEdit: !!info?.can_edit && !file.trashed_at });
+        setLoaded({ data, revision, canEdit: !!info?.can_edit && !file.trashed_at, tools: !!info && !file.trashed_at });
       } catch (e) {
         if (!cancelled) setErr(extractError(e));
       }
@@ -721,9 +734,11 @@ function PdfPreview({
         data={loaded.data}
         revision={loaded.revision}
         canEdit={loaded.canEdit}
+        tools={loaded.tools}
         copyFolderId={mine ? file.folder_id : null}
         initialPage={initialPage}
         onDirtyChange={onDirtyChange}
+        onWorking={onWorking}
         onChanged={() =>
           void qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").startsWith("files-") })
         }

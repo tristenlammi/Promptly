@@ -25,17 +25,30 @@ export function loadPdfjs(): Promise<PdfjsModule> {
 
 /** Open ``data`` (copied). Destroy the returned task to free the worker —
  *  pdf.js 6 dropped ``PDFDocumentProxy.destroy``. */
-export async function openPdf(data: ArrayBuffer | Uint8Array): Promise<import("pdfjs-dist").PDFDocumentLoadingTask> {
+export async function openPdf(
+  data: ArrayBuffer | Uint8Array,
+  { password, worker }: { password?: string; worker?: import("pdfjs-dist").PDFWorker } = {},
+): Promise<import("pdfjs-dist").PDFDocumentLoadingTask> {
   const pdfjs = await loadPdfjs();
   const copy = data instanceof Uint8Array ? data.slice() : new Uint8Array(data.slice(0));
   return pdfjs.getDocument({
     data: copy,
+    password,
+    worker,
     cMapUrl: "/pdfjs/cmaps/",
     cMapPacked: true,
     standardFontDataUrl: "/pdfjs/standard_fonts/",
     wasmUrl: "/pdfjs/wasm/",
     iccUrl: "/pdfjs/iccs/",
   });
+}
+
+let shared: import("pdfjs-dist").PDFWorker | null = null;
+/** One worker for many small PDFs (the editor's changed pages): starting one takes longer than they do. */
+export async function sharedWorker() {
+  const pdfjs = await loadPdfjs();
+  if (!shared || shared.destroyed) shared = new pdfjs.PDFWorker();
+  return shared;
 }
 
 type ViewerModule = typeof import("pdfjs-dist/web/pdf_viewer.mjs");

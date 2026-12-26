@@ -127,7 +127,7 @@ export function OfficeTextPreview({ file }: { file: FileItem }) {
   if (pdf) {
     return (
       <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin text-[var(--text-muted)]" />}>
-        <PdfViewer fileId={file.id} filename={file.filename} data={pdf} revision={null} canEdit={false} copyFolderId={null} />
+        <PdfViewer fileId={file.id} filename={file.filename} data={pdf} revision={null} canEdit={false} tools={false} copyFolderId={null} />
       </Suspense>
     );
   }

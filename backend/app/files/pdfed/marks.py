@@ -410,6 +410,28 @@ def read_marks(page: Any) -> list[dict]:
     return out
 
 
+def _picture_of(a: DictionaryObject) -> str | None:
+    """A picture or signature put on earlier, to draw it again when it is moved."""
+    import base64
+    import io
+
+    from .redact import image_of
+
+    n = _obj((_obj(a.get("/AP")) or {}).get("/N"))
+    x = _obj((_obj((_obj(n.get("/Resources")) or {}).get("/XObject")) or {}).get("/P")) if n else None
+    im = image_of(x) if x is not None else None
+    if im is None:
+        return None
+    im = im.convert("RGB")
+    mask = image_of(_obj(x["/SMask"])) if "/SMask" in x else None
+    if mask is not None:
+        im.putalpha(mask.convert("L").resize(im.size))
+    im.thumbnail((2000, 2000))
+    buf = io.BytesIO()
+    im.save(buf, "PNG" if mask is not None else "JPEG")
+    return f"data:image/{'png' if mask is not None else 'jpeg'};base64," + base64.b64encode(buf.getvalue()).decode()
+
+
 def _thread(i: int, replies: dict[int, list[dict]]) -> list[dict]:
     out = []
     for r in replies.get(i, []):
@@ -436,6 +458,8 @@ def _read(a: DictionaryObject) -> dict | None:
             m.update(who)
             if m["type"] == "note":
                 m["text"] = text
+            elif m["type"] in ("picture", "signature"):
+                m["picture"] = _picture_of(a)
             # Another program may have moved it since.
             return m if m["type"] != "note" else {**m, "at": [x0, y1]}
     m: dict[str, Any] = {**who, "color": _hex(a.get("/C")), "opacity": float(_obj(a.get("/CA", 1)) or 1)}

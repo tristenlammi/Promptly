@@ -24,6 +24,8 @@ export interface MyFilesPickerProps {
   title?: string;
   description?: string;
   verb?: string;
+  /** Which files can be chosen. The others aren't shown. */
+  accept?: (file: FileItem) => boolean;
 }
 
 export function MyFilesPicker({
@@ -34,6 +36,7 @@ export function MyFilesPicker({
   title = "Add files to knowledge library",
   description = "Pick files from your personal library. Folders can be opened to drill in; each file you check will be chunked and embedded.",
   verb = "Add",
+  accept,
 }: MyFilesPickerProps) {
   // Folder navigation state. ``null`` => root of "mine" scope.
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -46,11 +49,11 @@ export function MyFilesPicker({
     if (!data?.files) return [];
     const q = filter.trim().toLowerCase();
     return data.files.filter((f) => {
-      if (excludeIds?.has(f.id)) return false;
+      if (excludeIds?.has(f.id) || accept?.(f) === false) return false;
       if (!q) return true;
       return f.filename.toLowerCase().includes(q);
     });
-  }, [data?.files, filter, excludeIds]);
+  }, [data?.files, filter, excludeIds, accept]);
 
   const toggle = (f: FileItem) => {
     setSelected((prev) => {
