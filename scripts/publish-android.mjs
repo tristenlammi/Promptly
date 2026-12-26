@@ -43,7 +43,8 @@ if (got === null && !process.argv.includes("--check")) {
     execFileSync("gh", ["release", "create", tag, "-R", repo, "--verify-tag", "--title", `Promptly ${tag}`, "--notes-file", "-"], { input: notes?.split("\n").slice(1).join("\n").trim() ?? "", stdio: ["pipe", "inherit", "inherit"] });
   }
   execFileSync("gh", ["release", "upload", tag, apk, "-R", repo], { stdio: "inherit" });
-  got = await there();
+  // GitHub goes on saying "not found" for a minute or two to whoever asked before it was there.
+  for (let i = 0; i < 30 && (got = await there()) === null; i++) await new Promise((r) => setTimeout(r, 6000));
 }
 if (got !== about.sha256) {
   console.error(got === null ? `Not there: ${about.url}` : "What is on GitHub isn't the file Promptly.json describes");
