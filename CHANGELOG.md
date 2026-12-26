@@ -38,6 +38,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app, Browser: a machine on your own network with a certificate of its own asks once. The browser remembers that certificate, and warns you if it ever changes.
 
 ### Fixed
+- Phones: buttons at the right of the top bar no longer touch the edge of the screen, and the first tile of At a glance on Today lines up with the rest.
 - Desktop app, Browser: the lock beside the address was closed on sites whose certificate doesn't hold. It now shows a red warning.
 - Desktop app, Browser: a tab shows that it is loading while it waits for the site's first answer.
 

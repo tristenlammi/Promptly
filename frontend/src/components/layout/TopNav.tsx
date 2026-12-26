@@ -48,7 +48,7 @@ export function TopNav({
         // landscape on devices with rounded corners. Uses padding
         // rather than translate so child layouts stay flush against
         // the bar without overlap.
-        "flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 pt-safe pl-safe pr-safe md:px-6",
+        "flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 pt-safe pl-safe pr-[max(0.5rem,env(safe-area-inset-right))] md:px-6",
         "border-[var(--border)] bg-[var(--bg)]",
         className
       )}

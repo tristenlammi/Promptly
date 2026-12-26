@@ -314,7 +314,7 @@ export function GlanceRow({ data }: { data: TodayData }) {
   }
   if (!tiles.length) return null;
   return (
-    <div className="-mx-4 mb-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] sm:overflow-visible sm:px-0 sm:pb-0 lg:gap-3">
+    <div className="-mx-4 mb-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] sm:overflow-visible sm:px-0 sm:pb-0 lg:gap-3">
       {tiles.map((t) => (
         <Link key={t.key} to={t.to} className="w-36 shrink-0 snap-start rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 transition hover:bg-[var(--hover)] sm:w-auto">
           <span className="block truncate text-xs text-[var(--text-muted)]">{t.label}</span>

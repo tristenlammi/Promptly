@@ -16,7 +16,6 @@ import {
   Link2,
   ListChecks,
   MessageCircle,
-  Minus,
   Repeat,
   SlidersHorizontal,
   UtensilsCrossed,
@@ -30,7 +29,7 @@ import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
-import { CardBoard } from "@/components/today/CardBoard";
+import { CardBoard, TakeOff } from "@/components/today/CardBoard";
 import { RecentStrip } from "@/components/today/RecentStrip";
 import { ReadMyDayButton } from "@/components/today/ReadMyDay";
 import { InstallNudge } from "@/components/today/InstallNudge";
@@ -101,7 +100,7 @@ export function TodayPage() {
             {/* Talk to Promptly (WP-T4): "What's on today?" out loud. */}
             <Link
               to="/chat?talk=1"
-              className="promptly-voice-orb inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white transition hover:opacity-90"
+              className={cn(editing && "max-sm:hidden", "promptly-voice-orb inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white transition hover:opacity-90")}
               aria-label="Talk to Promptly"
               title="Talk to Promptly (Ctrl+Shift+Space)"
             >
@@ -109,8 +108,13 @@ export function TodayPage() {
               Talk
             </Link>
             {/* Talk phase 2: a spoken briefing, only when pressed. */}
-            <ReadMyDayButton />
-            <EditButton editing={editing} onClick={() => setEditing((v) => !v)} />
+            <span className={cn("contents", editing && "max-sm:hidden")}>
+              <ReadMyDayButton />
+            </span>
+            {/* On a phone there is no room up here until it is Done. */}
+            <span className={cn("contents", !editing && "max-sm:hidden")}>
+              <EditButton editing={editing} onClick={() => setEditing((v) => !v)} />
+            </span>
           </div>
         }
       />
@@ -141,7 +145,17 @@ export function TodayPage() {
               </button>
             </div>
           ) : (
-            <TodayBody data={data} editing={editing} />
+            <TodayBody
+              data={data}
+              editing={editing}
+              aside={
+                editing ? null : (
+                  <span className="ml-auto sm:hidden">
+                    <EditButton editing={false} onClick={() => setEditing(true)} />
+                  </span>
+                )
+              }
+            />
           )}
         </div>
       </div>
@@ -156,6 +170,7 @@ export function EditButton({ editing, onClick }: { editing: boolean; onClick: ()
       type="button"
       onClick={onClick}
       aria-pressed={editing}
+      aria-label={editing ? "Done" : "Customise"}
       title={editing ? undefined : "Move, widen, take off or add cards"}
       className={cn(
         "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition",
@@ -410,15 +425,7 @@ function Strip({ label, editing, onRemove, children }: { label: string; editing:
       <div {...{ inert: "" }} className="pointer-events-none select-none overflow-hidden">
         {children}
       </div>
-      <button
-        type="button"
-        aria-label={`Take ${label} off`}
-        title="Take it off"
-        onClick={onRemove}
-        className="absolute -left-3.5 -top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition hover:bg-[var(--danger-fill)] hover:text-white"
-      >
-        <Minus className="h-3.5 w-3.5" strokeWidth={3} />
-      </button>
+      <TakeOff label={label} onClick={onRemove} className="-left-0.5 -top-0.5" />
     </div>
   );
 }

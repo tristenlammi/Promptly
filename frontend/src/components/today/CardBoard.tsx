@@ -205,16 +205,7 @@ export function CardBoard({
             </div>
             {editing && (heights[c.key] ?? 1) > 0 ? (
               <>
-                <button
-                  type="button"
-                  data-tool
-                  aria-label={`Take ${c.label} off`}
-                  title="Take it off"
-                  onClick={() => onRemove(c.key)}
-                  className="absolute -left-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition hover:bg-[var(--danger-fill)] hover:text-white"
-                >
-                  <Minus className="h-3.5 w-3.5" strokeWidth={3} />
-                </button>
+                <TakeOff label={c.label} onClick={() => onRemove(c.key)} className="left-1 top-1" />
                 <div className="absolute -top-3 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] shadow-sm">
                   <button
                     type="button"
@@ -246,5 +237,23 @@ export function CardBoard({
         );
       })}
     </div>
+  );
+}
+
+/** The minus at a card's corner. On a touch screen it takes a bigger area than it shows. */
+export function TakeOff({ label, onClick, className }: { label: string; onClick: () => void; className: string }) {
+  return (
+    <button
+      type="button"
+      data-tool
+      aria-label={`Take ${label} off`}
+      title="Take it off"
+      onClick={onClick}
+      className={cn("group absolute z-10 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full", className)}
+    >
+      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm transition group-hover:bg-[var(--danger-fill)] group-hover:text-white">
+        <Minus className="h-3.5 w-3.5" strokeWidth={3} />
+      </span>
+    </button>
   );
 }
