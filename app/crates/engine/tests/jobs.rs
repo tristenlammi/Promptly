@@ -327,6 +327,79 @@ async fn a_job_with_nothing_to_change_reports_and_one_set_aside_keeps_its_branch
 }
 
 #[tokio::test]
+async fn a_job_that_finds_something_out_leaves_a_report_and_nothing_to_merge() {
+    let dirs = Dirs::new();
+    let (running, c, project) = setup(&dirs).await;
+    let with = |task: &str, id: &Value| {
+        let mut j = a_job(&project, task);
+        j["report"] = json!(true);
+        j["packages"] = json!(true);
+        j["sites"] = json!(["https://Blog.Google/products", "blog.google"]);
+        j["job_id"] = id.clone();
+        j
+    };
+    let mut wrong = with("x", &Value::Null);
+    wrong["sites"] = json!(["com"]);
+    assert!(c.call("jobs.save", wrong).await.is_err());
+
+    // It wants to make a file: that is refused, and what it found is there to read.
+    let saved = c
+        .ok(
+            "jobs.save",
+            with(
+                "write ideas.md [[if:THE JOB=>JOB: DONE\\nWidgets are new.]]",
+                &Value::Null,
+            ),
+        )
+        .await;
+    assert_eq!(saved["sites"], json!(["blog.google"]));
+    assert_eq!(saved["packages"], false);
+    c.ok("jobs.run", json!({"job_id": saved["id"]})).await;
+    let run = run_in(&c, &project, "reported").await;
+    assert_eq!(run["note"], "Widgets are new.");
+    assert_eq!(run["reviewer"], Value::Null);
+    assert!(c
+        .call("jobs.merge", json!({"run_id": run["id"]}))
+        .await
+        .is_err());
+    no_copy_left(&dirs).await;
+    assert!(!dirs.project().join("ideas.md").exists());
+    let done = c.ok("jobs.dismiss", json!({"run_id": run["id"]})).await;
+    assert_eq!(done["state"], "read");
+
+    // The next time it is pointed at what it said before. Nothing new is no news.
+    c.ok(
+        "jobs.save",
+        with("[[if:THE JOB=>JOB: NOTHING NEW]]", &saved["id"]),
+    )
+    .await;
+    c.ok("jobs.run", json!({"job_id": saved["id"]})).await;
+    let run = run_in(&c, &project, "nothing").await;
+    let got = c.get(run["run"].as_str().unwrap()).await;
+    let brief = got["items"][0]["kind"]["parts"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(brief.contains("earlier-reports.md"), "{brief}");
+    no_copy_left(&dirs).await;
+
+    // One that does not say how it went is urged once, and what it has to say is kept.
+    c.ok(
+        "jobs.save",
+        with(
+            "[[if:THE JOB=>Hm.]] [[if:Your answer does not begin=>Still hm.]]",
+            &saved["id"],
+        ),
+    )
+    .await;
+    c.ok("jobs.run", json!({"job_id": saved["id"]})).await;
+    let run = run_in(&c, &project, "reported").await;
+    let note = run["note"].as_str().unwrap();
+    assert!(note.starts_with("**It did not say"), "{note}");
+    assert_eq!(turns(&c, run["run"].as_str().unwrap()).await, 2);
+    running.stop().await;
+}
+
+#[tokio::test]
 async fn a_job_at_work_can_be_stopped_and_one_cut_off_is_done_again_once() {
     let dirs = Dirs::new();
     let (running, c, project) = setup(&dirs).await;

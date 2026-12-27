@@ -22,6 +22,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Projects: a repeat job can be one that only looks into something. It changes nothing and leaves a report to read, with nothing to merge, and it knows its earlier reports, so it does not tell you the same twice.
+- Projects: you choose which other websites a repeat job may open. Ones it was refused can be allowed for the next time with one click.
 - Projects: work on the projects of any of your computers from any other. In Promptly for Windows they are listed under the computer they are on, with the one you are at on top; a click opens one, and the work goes on where the project is. A computer that is off folds away and says since when.
 - Projects on the phone and the web open on one list of all your computers' projects, and the way back from a project leads to it. It shows what each is doing and which needs you, and has a search.
 - Projects: a new device or computer can be let in from any that already is, such as your phone. You get a notification, compare a number, and say yes; that counts at all your computers.

@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, Pencil, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, Pencil, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { href } from "@/app/router";
 import { Badge, Button, Callout, ConfirmDialog, EmptyState, ErrorState, IconButton, Markdown, Spinner, Switch, type Tone } from "@/components/ui";
@@ -13,7 +13,7 @@ import { sumUsage } from "@/features/team/usage";
 import { usageText } from "@/features/timeline/model/describe";
 import { agentName } from "./AgentChoice";
 import { JobDialog } from "./JobDialog";
-import { ASLEEP, ASLEEP_RESET, BLANK, draftOf, limitsText, nextText, SECURITY_AUDIT, whenText, type JobDraft } from "./words";
+import { ASLEEP, ASLEEP_RESET, BLANK, draftOf, limitsText, nextText, refusedSites, SECURITY_AUDIT, whenText, type JobDraft } from "./words";
 
 const quietLink = "rounded-xs text-xs text-fg-subtle hover:text-fg focus-ring";
 
@@ -76,9 +76,9 @@ function Panel({ project }: { project: Project }) {
 
   const { jobs, runs, problem } = data;
   const of = (...states: JobRunState[]) => runs.filter((r) => states.includes(r.state));
-  const ready = of("proposed");
+  const ready = of("proposed", "reported");
   const working = of("working", "reviewing");
-  const earlier = of("nothing", "merged", "dismissed", "failed");
+  const earlier = of("nothing", "read", "merged", "dismissed", "failed");
   // What the last time brought is worth a look by itself, when nobody has seen to it yet.
   const latest = earlier[0] && runs[0]?.id === earlier[0].id ? earlier[0].id : null;
 
@@ -95,7 +95,7 @@ function Panel({ project }: { project: Project }) {
         <Section title="Ready for you" count={ready.length}>
           <ul className="flex flex-col gap-2">
             {ready.map((r) => (
-              <ReadyCard key={r.id} run={r} onSaid={setSaid} />
+              <ReadyCard key={r.id} run={r} job={here ? jobs.find((j) => j.id === r.job_id) : undefined} onSaid={setSaid} />
             ))}
           </ul>
         </Section>
@@ -123,7 +123,7 @@ function Panel({ project }: { project: Project }) {
         <div className="flex flex-col items-start gap-2 px-1 py-1">
           <h2 className="text-md font-medium text-fg">Repeat jobs</h2>
           <p className="max-w-md text-sm text-fg-muted">
-            Have work done by itself on the days and at the time you choose, such as a security audit every night. It is done and tested in a copy of the project, and waits here for you to merge.
+            Have work done by itself on the days and at the time you choose, such as a security audit every night. It is done and tested in a copy of the project, and waits here for you to merge. A job can also just look into something and leave you a report.
           </p>
         </div>
       )}
@@ -150,7 +150,7 @@ function Panel({ project }: { project: Project }) {
             {earlier
               .filter((r) => earlierOpen || r.id === latest)
               .map((r) => (
-                <EarlierRow key={r.id} run={r} />
+                <EarlierRow key={r.id} run={r} job={here ? jobs.find((j) => j.id === r.job_id) : undefined} />
               ))}
           </ul>
         </section>
@@ -244,12 +244,13 @@ function OpenChat({ thread, children }: { thread: string | null | undefined; chi
 }
 
 /** The agent's report, cut short until it is asked for. */
-function Report({ text }: { text: string }) {
+function Report({ text, main = false }: { text: string; main?: boolean }) {
   const [more, setMore] = useState(false);
-  const long = text.length > 500 || text.split("\n").length > 9;
+  // Where the report is all there is, more of it shows at once.
+  const long = main ? text.length > 1800 || text.split("\n").length > 30 : text.length > 500 || text.split("\n").length > 9;
   return (
     <>
-      <div className={cn("relative mt-1.5 text-xs text-fg-muted [&_*]:text-xs", long && !more && "max-h-36 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]")}>
+      <div className={cn("relative mt-1.5 text-xs text-fg-muted [&_*]:text-xs", long && !more && (main ? "max-h-96" : "max-h-36"), long && !more && "overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]")}>
         <Markdown>{text}</Markdown>
       </div>
       {long ? (
@@ -261,19 +262,39 @@ function Report({ text }: { text: string }) {
   );
 }
 
-function Refused({ run }: { run: JobRun }) {
+/** What it was refused. Sites among it can be allowed for the next time, one by one: `job` when that can be done here. */
+function Refused({ run, job }: { run: JobRun; job: Job | undefined }) {
+  const { busy, error, run: act } = useAction(run.project_id);
   if (!run.refused.length) return null;
+  const sites = job?.web ? refusedSites(run.refused, job.sites) : [];
   return (
-    <details className="mt-1.5 text-xs text-fg-subtle">
-      <summary className="cursor-pointer rounded-xs hover:text-fg focus-ring">{plural(run.refused.length, "thing")} it was not allowed to do</summary>
-      <ul className="mt-1 flex flex-col gap-0.5 pl-3">
-        {run.refused.map((what) => (
-          <li key={what} className="break-words font-mono text-[11px]">
-            {what}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <>
+      {job && sites.length ? (
+        <div className="mt-2 rounded-md border border-border-subtle bg-subtle px-2 py-1.5">
+          <p className="text-[11px] font-medium text-fg-muted">It could not open these sites. Allow them for next time?</p>
+          <ul className="mt-1 flex flex-wrap gap-1">
+            {sites.map((s) => (
+              <li key={s}>
+                <Button size="sm" variant="secondary" icon={<Plus />} aria-label={`Allow ${s}`} loading={busy === s} disabled={!!busy} onClick={() => void act(s, () => call("jobs.save", { ...draftOf(job), project_id: job.project_id, sites: [...job.sites, s] }))}>
+                  {s}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <RowError error={error} />
+        </div>
+      ) : null}
+      <details className="mt-1.5 text-xs text-fg-subtle">
+        <summary className="cursor-pointer rounded-xs hover:text-fg focus-ring">{plural(run.refused.length, "thing")} it was not allowed to do</summary>
+        <ul className="mt-1 flex flex-col gap-0.5 pl-3">
+          {run.refused.map((what) => (
+            <li key={what} className="break-words font-mono text-[11px]">
+              {what}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
   );
 }
 
@@ -302,9 +323,10 @@ function Used({ run }: { run: JobRun }) {
   );
 }
 
-function ReadyCard({ run: r, onSaid }: { run: JobRun; onSaid: (said: string) => void }) {
+function ReadyCard({ run: r, job, onSaid }: { run: JobRun; job: Job | undefined; onSaid: (said: string) => void }) {
   const { busy, error, run } = useAction(r.project_id);
-  const review = r.sound === true ? { tone: "success" as const, words: "Checked by a second agent" } : r.sound === false ? { tone: "warning" as const, words: "The second agent has doubts" } : { tone: "neutral" as const, words: "Not judged by a second agent" };
+  const report = r.state === "reported";
+  const review = r.sound === true ? { tone: "success" as const, words: "Checked by a second agent" } : r.sound === false ? { tone: "warning" as const, words: "The second agent has doubts" } : r.review ? { tone: "neutral" as const, words: "The second agent could not tell" } : null;
   return (
     <li className="rounded-lg border border-accent-border bg-surface px-3 py-2" data-run={r.id}>
       <div className="flex min-w-0 items-baseline gap-2">
@@ -314,10 +336,10 @@ function ReadyCard({ run: r, onSaid }: { run: JobRun; onSaid: (said: string) => 
         </time>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-subtle">
-        <Badge tone={review.tone}>{review.words}</Badge>
+        {review ? <Badge tone={review.tone}>{review.words}</Badge> : null}
         <span>{took(r)}</span>
       </div>
-      {r.note ? <Report text={r.note} /> : null}
+      {r.note ? <Report text={r.note} main={report} /> : null}
       {r.review ? (
         <div className={cn("mt-2 rounded-md border px-2 py-1.5", r.sound === false ? "border-warning-border bg-warning-soft" : "border-border-subtle bg-subtle")}>
           <p className="text-[11px] font-medium text-fg-muted">What the second agent says</p>
@@ -325,21 +347,30 @@ function ReadyCard({ run: r, onSaid }: { run: JobRun; onSaid: (said: string) => 
         </div>
       ) : null}
       <Used run={r} />
-      <Refused run={r} />
-      {r.branch ? (
+      <Refused run={r} job={job} />
+      {r.branch && !report ? (
         <p className="mt-1.5 truncate font-mono text-[11px] text-fg-subtle" title={`The work is on the branch ${r.branch}, in a copy of its own`}>
           {r.branch}
         </p>
       ) : null}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Button size="sm" variant="primary" loading={busy === "merge"} disabled={!!busy} onClick={() => void run("merge", async () => onSaid((await call("jobs.merge", { run_id: r.id })).said))}>
-          Merge
-        </Button>
-        <OpenChat thread={r.run}>See the changes</OpenChat>
-        <Button size="sm" variant="ghost" loading={busy === "dismiss"} disabled={!!busy} onClick={() => void run("dismiss", () => call("jobs.dismiss", { run_id: r.id }))}>
-          Set aside
-        </Button>
-      </div>
+      {report ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="primary" icon={<Check />} loading={busy === "read"} disabled={!!busy} onClick={() => void run("read", () => call("jobs.dismiss", { run_id: r.id }))}>
+            Done
+          </Button>
+          <OpenChat thread={r.run}>Ask about it</OpenChat>
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="primary" loading={busy === "merge"} disabled={!!busy} onClick={() => void run("merge", async () => onSaid((await call("jobs.merge", { run_id: r.id })).said))}>
+            Merge
+          </Button>
+          <OpenChat thread={r.run}>See the changes</OpenChat>
+          <Button size="sm" variant="ghost" loading={busy === "dismiss"} disabled={!!busy} onClick={() => void run("dismiss", () => call("jobs.dismiss", { run_id: r.id }))}>
+            Set aside
+          </Button>
+        </div>
+      )}
       <RowError error={error} />
     </li>
   );
@@ -370,14 +401,15 @@ function WorkingRow({ run: r }: { run: JobRun }) {
 
 const ENDED: Record<string, { words: string; tone: Tone }> = {
   nothing: { words: "Nothing to change", tone: "success" },
+  read: { words: "Report", tone: "neutral" },
   merged: { words: "Merged", tone: "success" },
   dismissed: { words: "Set aside", tone: "neutral" },
   failed: { words: "Did not work out", tone: "warning" },
 };
 
-function EarlierRow({ run: r }: { run: JobRun }) {
+function EarlierRow({ run: r, job }: { run: JobRun; job: Job | undefined }) {
   const [open, setOpen] = useState(false);
-  const state = ENDED[r.state] ?? ENDED.failed!;
+  const state = r.state === "nothing" && job?.report ? { ...ENDED.nothing!, words: "Nothing new" } : (ENDED[r.state] ?? ENDED.failed!);
   return (
     <li className="px-3 py-1.5" data-run={r.id}>
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 rounded-xs text-left focus-ring">
@@ -390,9 +422,9 @@ function EarlierRow({ run: r }: { run: JobRun }) {
       </button>
       {open ? (
         <div className="pb-1 pl-5">
-          {r.note ? <Report text={r.note} /> : <p className="mt-1 text-xs text-fg-subtle">{took(r) || "No report."}</p>}
+          {r.note ? <Report text={r.note} main={r.state === "read"} /> : <p className="mt-1 text-xs text-fg-subtle">{took(r) || "No report."}</p>}
           <Used run={r} />
-          <Refused run={r} />
+          <Refused run={r} job={job} />
           <div className="-ml-2 mt-1">
             <OpenChat thread={r.run}>Open chat</OpenChat>
           </div>

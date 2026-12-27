@@ -5,4 +5,4 @@ export type JobSaveParams = {
 /**
  * `None`: a new one.
  */
-job_id?: string | null, project_id: string, name: string, task: string, days: Array<number>, at_minute: number, before_reset?: number | null, enabled: boolean, helper?: string | null, agent?: JobAgent | null, reviewer?: JobAgent | null, web: boolean, packages: boolean, review: boolean, };
+job_id?: string | null, project_id: string, name: string, task: string, days: Array<number>, at_minute: number, before_reset?: number | null, enabled: boolean, helper?: string | null, agent?: JobAgent | null, reviewer?: JobAgent | null, web: boolean, sites: Array<string>, packages: boolean, review: boolean, report: boolean, };

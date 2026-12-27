@@ -362,7 +362,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                 {jobs > 0 ? (
                   <button
                     type="button"
-                    title={`${jobs === 1 ? "A repeat job's work is" : `The work of ${jobs} repeat jobs is`} ready to merge. Show the jobs.`}
+                    title={`${jobs === 1 ? "A repeat job has" : `${jobs} repeat jobs have`} something for you. Show the jobs.`}
                     onClick={() => {
                       navigate(route);
                       showRightTab("jobs", { toggle: false });

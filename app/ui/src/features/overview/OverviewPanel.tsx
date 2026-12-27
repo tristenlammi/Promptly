@@ -134,7 +134,7 @@ export function OverviewPanel({ projectId }: { projectId: string | null }) {
           className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm text-fg hover:bg-surface-hover focus-ring"
         >
           <Badge tone="accent">{jobs}</Badge>
-          {jobs === 1 ? "A repeat job's work is ready for you to look at" : "Repeat jobs' work is ready for you to look at"}
+          {jobs === 1 ? "A repeat job has something for you" : `${jobs} repeat jobs have something for you`}
           <span className="ml-auto text-xs text-fg-subtle">Jobs</span>
         </button>
       ) : null}

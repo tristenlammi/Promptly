@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use pp_protocol::api::jobs::{
-    Job, JobLimitParams, JobLimitResult, JobMergeResult, JobRef, JobRun, JobRunRef, JobRunState,
-    JobSaveParams, JobsDismiss, JobsLimit, JobsList, JobsListResult, JobsMerge, JobsRef,
-    JobsRemove, JobsRun, JobsSave,
+    site, Job, JobLimitParams, JobLimitResult, JobMergeResult, JobRef, JobRun, JobRunRef,
+    JobRunState, JobSaveParams, JobsDismiss, JobsLimit, JobsList, JobsListResult, JobsMerge,
+    JobsRef, JobsRemove, JobsRun, JobsSave,
 };
 use pp_protocol::ApiError;
 use pp_rpc::Router;
@@ -54,8 +54,10 @@ fn blank(project_id: &str) -> Job {
         agent: None,
         reviewer: None,
         web: false,
+        sites: Vec::new(),
         packages: false,
         review: true,
+        report: false,
         created_at: now_ms(),
         next_at: None,
         reset_at: None,
@@ -109,6 +111,9 @@ async fn save(engine: &Arc<Engine>, p: JobSaveParams) -> Result<Job, ApiError> {
             )));
         }
     }
+    let mut sites: Vec<String> = p.sites.iter().filter_map(|s| site(s)).collect();
+    sites.sort_unstable();
+    sites.dedup();
     let mut days = p.days.clone();
     days.sort_unstable();
     days.dedup();
@@ -137,8 +142,11 @@ async fn save(engine: &Arc<Engine>, p: JobSaveParams) -> Result<Job, ApiError> {
         job.agent = p.agent;
         job.reviewer = p.reviewer;
         job.web = p.web;
-        job.packages = p.packages;
+        job.sites = sites;
+        // One that only finds something out changes no packages, and leaves no work to check.
+        job.packages = p.packages && !p.report;
         job.review = p.review;
+        job.report = p.report;
         job.held = None;
     };
     let mut job = old;
@@ -220,7 +228,10 @@ async fn set_aside(engine: &Arc<Engine>, run: &JobRun) -> Result<JobRun, ApiErro
         .update_job_run(&run.id, |r| {
             let may = r.state != JobRunState::Merged;
             if may {
-                r.state = JobRunState::Dismissed;
+                r.state = match r.state {
+                    JobRunState::Reported | JobRunState::Read => JobRunState::Read,
+                    _ => JobRunState::Dismissed,
+                };
                 r.ended_at = r.ended_at.or(Some(now_ms()));
             }
             may

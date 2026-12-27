@@ -53,10 +53,16 @@ pub struct Job {
     /// It may look things up: search the web, and open pages of the places known faults and
     /// documentation are published.
     pub web: bool,
+    /// Sites it may open pages of besides those, each as a host. What is below one counts too.
+    #[serde(default)]
+    pub sites: Vec<String>,
     /// It may install the project's packages and move them to other versions.
     pub packages: bool,
     /// A second agent reads the work before it is proposed.
     pub review: bool,
+    /// It only finds something out: it changes nothing, and its answer is what the person gets.
+    #[serde(default)]
+    pub report: bool,
     #[ts(type = "number")]
     pub created_at: i64,
     /// When it is next due. In the past: it is due, and starts when it can.
@@ -86,8 +92,12 @@ pub enum JobRunState {
     Reviewing,
     /// The work is ready and waits for the person to merge it.
     Proposed,
-    /// Done, and nothing needed changing. `note` is the report.
+    /// Done, and nothing needed changing (or there was nothing new to tell). `note` is the report.
     Nothing,
+    /// What it was to find out is there to read, in `note`.
+    Reported,
+    /// The person has read it.
+    Read,
     Merged,
     /// The person set it aside.
     Dismissed,
@@ -213,9 +223,37 @@ pub struct JobSaveParams {
     #[serde(default)]
     pub reviewer: Option<JobAgent>,
     pub web: bool,
+    #[serde(default)]
+    pub sites: Vec<String>,
     pub packages: bool,
     pub review: bool,
+    #[serde(default)]
+    pub report: bool,
 }
+
+/// A site as a person writes it ("https://blog.google/products") as its host. `None`: it is none.
+pub fn site(written: &str) -> Option<String> {
+    let text = written.trim().to_ascii_lowercase();
+    let text = text
+        .split_once("://")
+        .map_or(text.as_str(), |(_, rest)| rest);
+    let host = text.split(['/', '?', '#']).next()?.trim_end_matches('.');
+    let label = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    let labels: Vec<&str> = host.split('.').collect();
+    // Neither a whole ending ("com") nor an address in numbers.
+    let named = labels.last()?.chars().any(|c| c.is_ascii_alphabetic());
+    (labels.len() > 1 && host.len() <= 253 && named && labels.iter().all(|l| label(l)))
+        .then(|| host.to_owned())
+}
+
+/// The most sites a job can be allowed.
+const SITES: usize = 50;
 
 impl JobSaveParams {
     /// What is wrong with it, in words for the person.
@@ -229,6 +267,14 @@ impl JobSaveParams {
         }
         if self.task.chars().count() > 20_000 {
             return Some("That is too much text for one job (at most 20,000 characters).".into());
+        }
+        if let Some(wrong) = self.sites.iter().find(|s| site(s).is_none()) {
+            return Some(format!(
+                "\"{wrong}\" is not a site. Write it like example.com."
+            ));
+        }
+        if self.sites.len() > SITES {
+            return Some(format!("That is more than {SITES} sites."));
         }
         if let Some(hours) = self.before_reset {
             if !(1..=24).contains(&hours) {
