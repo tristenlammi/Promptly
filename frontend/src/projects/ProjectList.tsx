@@ -122,7 +122,7 @@ const WORDS: Partial<Record<Tone, string>> = { waiting: "text-[var(--warning-tex
 function ProjectRow({ row, computer, now, active, onClick }: { row: Row; computer: string; now: number; active: boolean; onClick: () => void }) {
   const { project, tone, text, updated } = row;
   return (
-    <button type="button" aria-current={active ? "true" : undefined} onClick={onClick} className={cn("flex min-h-[3.25rem] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left", ring, active ? "bg-[var(--accent)]/10" : "hover:bg-[var(--hover)] active:bg-[var(--hover)]")}>
+    <button type="button" aria-current={active ? "true" : undefined} onClick={onClick} className={cn("flex min-h-[3.25rem] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left", ring, active ? "bg-[color-mix(in_srgb,var(--accent)_12%,transparent)]" : "hover:bg-[var(--hover)] active:bg-[var(--hover)]")}>
       <span className="relative shrink-0">
         <Tile computer={computer} project={project} />
         {DOT[tone] ? <span aria-hidden className={cn("absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bg)]", DOT[tone])} /> : null}

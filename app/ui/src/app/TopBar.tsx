@@ -104,7 +104,7 @@ export function TopBar() {
           </>
         ) : null}
         {branch ? (
-          <span className="no-drag hidden min-w-0 shrink items-center gap-1.5 overflow-hidden text-fg-muted @xl:flex" title={`On the branch ${branch}`}>
+          <span className={cn("no-drag hidden min-w-0 shrink items-center gap-1.5 overflow-hidden text-fg-muted", on ? "@4xl:flex" : "@xl:flex")} title={`On the branch ${branch}`}>
             <span aria-hidden className="text-fg-subtle">
               ·
             </span>
@@ -115,7 +115,7 @@ export function TopBar() {
         {on && !phone ? (
           <span title={`This project is on ${on}, and is worked on there`} className="no-drag flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-xs font-medium text-accent-text">
             <Monitor aria-hidden className="size-3.5" />
-            <span className="max-w-40 truncate">{on}</span>
+            <span className="hidden max-w-40 truncate @2xl:inline">{on}</span>
           </span>
         ) : null}
       </nav>
@@ -125,7 +125,9 @@ export function TopBar() {
         onClick={openPalette}
         className={cn(
           "no-drag hidden h-7 w-52 items-center gap-2 rounded-lg border border-border bg-hover px-2.5 text-xs text-fg-subtle",
-          "hover:border-border-strong hover:text-fg-muted focus-ring @3xl:flex",
+          "hover:border-border-strong hover:text-fg-muted focus-ring",
+          // The computer's name takes its room while there is little.
+          on ? "@4xl:flex" : "@3xl:flex",
         )}
       >
         <Search className="size-3.5" />
