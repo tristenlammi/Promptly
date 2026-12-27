@@ -1,6 +1,6 @@
 import { Archive, ChevronDown, ChevronRight, CircleAlert, GitBranch, Monitor, MoreHorizontal, Pin, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { ContextMenu, DropdownMenu, IconButton, Input, Spinner } from "@/components/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ContextMenu, DropdownMenu, IconButton, Input, Spinner, type MenuEntry } from "@/components/ui";
 import { showRightTab } from "@/app/layout";
 import { href, navigate, type Route } from "@/app/router";
 import { cn } from "@/lib/cn";
@@ -17,6 +17,9 @@ import { renameProject, updateThread } from "./ops";
 import { ProjectTile } from "./ProjectTile";
 
 const focusRing = "focus-ring";
+
+/** What a right click offers. Nothing for another computer's rows: that is done in its own page. */
+const RowMenu = ({ items, children }: { items: MenuEntry[]; children: ReactNode }) => (items.length ? <ContextMenu items={items}>{children}</ContextMenu> : <>{children}</>);
 
 /** Where a row leads: on this computer, or to the same on the one it is on. */
 function placed(there: string | null, route: { name: "thread"; threadId: string } | { name: "project"; projectId: string }): Route {
@@ -133,7 +136,7 @@ export function ThreadRow({ thread }: { thread: Thread }) {
   const items = a.there ? [] : threadMenu(thread, a);
   const to = placed(a.there, { name: "thread", threadId: thread.id });
   return (
-    <ContextMenu items={items}>
+    <RowMenu items={items}>
       <div className={cn("group/row", nested(1))} data-thread-id={thread.id}>
         <div className={nestedRule}>
           {renaming ? (
@@ -187,7 +190,7 @@ export function ThreadRow({ thread }: { thread: Thread }) {
           )}
         </div>
       </div>
-    </ContextMenu>
+    </RowMenu>
   );
 }
 
@@ -304,7 +307,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
       </div>
     );
   return (
-    <ContextMenu items={items}>
+    <RowMenu items={items}>
       <div className="group/row relative h-full px-2 py-px" data-project-id={project.id}>
         <div className={cn("relative flex h-full items-center gap-2 rounded-lg px-2", active ? "bg-accent-soft" : "hover:bg-hover")}>
           {/* The link is the whole row (its ::after covers it); the buttons sit above it. */}
@@ -403,7 +406,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
           </div>
         </div>
       </div>
-    </ContextMenu>
+    </RowMenu>
   );
 }
 
