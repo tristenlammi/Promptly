@@ -10,7 +10,7 @@ export function ProjectsAway({ projects, run }: { projects: PpProjectsAway; run:
     <>
       <Row
         label="Open these projects in Promptly"
-        hint="Promptly on your phone and other computers then shows Projects at the top: talk to your orchestrator, watch its helpers and approve what they ask. Each device has to be allowed here once. It works while this computer is on and awake and this app is running."
+        hint="Promptly on your phone and other computers then shows Projects at the top: talk to your orchestrator, watch its helpers and approve what they ask. Each device has to be let in once, here or on a device that already is. It works while this computer is on and awake and this app is running."
       >
         <Switch aria-label="Open these projects in Promptly" checked={projects.on} onChange={(on) => void run(() => promptly()?.projects?.(on))} />
       </Row>
@@ -29,6 +29,7 @@ export function ProjectsAway({ projects, run }: { projects: PpProjectsAway; run:
               </li>
             ))}
           </ul>
+          <p className="mt-2 text-xs text-fg-subtle">Removing a device counts for this computer. Do the same at your other computers to keep it out everywhere.</p>
         </Row>
       ) : null}
     </>

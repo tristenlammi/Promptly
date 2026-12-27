@@ -1,5 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { AppDialogs, Sidebar } from "@/features/sidebar";
+import { ThereArea } from "@/features/there";
+import { isBare } from "@/lib/away";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setLayout, useLayout } from "./layout";
@@ -23,10 +25,13 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
     <div className="flex h-full flex-col bg-canvas text-fg">
       <ConnectionBanner />
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div className="flex h-full min-w-0 flex-col" inert={layout.sidebarOpen || layout.rightOpen ? true : undefined}>
+        <div className="flex h-full min-w-0 flex-col" inert={(layout.sidebarOpen && !isBare()) || layout.rightOpen ? true : undefined}>
           <TopBar />
           <main className="relative min-h-0 flex-1 bg-canvas">{children}</main>
         </div>
+        <ErrorBoundary what="The other computer">
+          <ThereArea />
+        </ErrorBoundary>
         {layout.rightOpen ? (
           <div className="absolute inset-0 z-30 bg-canvas animate-fade-in">
             <ErrorBoundary what="This panel" resetKey={at}>
@@ -34,7 +39,7 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
             </ErrorBoundary>
           </div>
         ) : null}
-        {layout.sidebarOpen ? (
+        {layout.sidebarOpen && !isBare() ? (
           <>
             <div className="absolute inset-0 z-30 bg-backdrop/40 animate-fade-in" onClick={() => setLayout({ sidebarOpen: false })} aria-hidden />
             <div

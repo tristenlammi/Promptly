@@ -45,7 +45,11 @@ export type Row =
   /** "N finished": the helpers' threads of `parentId` that are folded away, and whether they are shown. */
   | { kind: "earlier"; key: string; parentId: string; count: number; expanded: boolean; depth: 1 | 2; parentKey: string };
 
-export const ROW_HEIGHT: Record<Row["kind"], number> = {
+/** A line of the whole list: a computer's name, or one of the rows above, and whose it is. */
+export type Line = (Row & { there: string | null }) | { kind: "computer"; key: string; there: string | null; name: string; folded: boolean; waiting: number };
+
+export const ROW_HEIGHT: Record<Line["kind"], number> = {
+  computer: isTouch ? 52 : 44,
   project: isTouch ? 60 : 52,
   thread: isTouch ? 42 : 30,
   helper: isTouch ? 40 : 28,
@@ -250,8 +254,32 @@ export function buildRows(input: {
   return rows;
 }
 
+/** One computer's part of the list. */
+export interface Part {
+  /** The other computer's id; null for this one. */
+  there: string | null;
+  name: string;
+  folded: boolean;
+  /** How many chats there wait for the person. */
+  waiting: number;
+  rows: Row[];
+}
+
+/**
+ * The whole list. The computers' names are there only while there is more than one to tell
+ * apart, or the only one cannot be opened right now (`named`).
+ */
+export function joinParts(parts: Part[], named: boolean): Line[] {
+  const heads = named || parts.length > 1;
+  return parts.flatMap(({ there, name, folded, waiting, rows }) => {
+    const own = there ? `c:${there}:` : "";
+    const lines: Line[] = folded && heads ? [] : rows.map((r) => ({ ...r, key: own + r.key, ...("parentKey" in r ? { parentKey: own + r.parentKey } : {}), there }) as Line);
+    return heads ? [{ kind: "computer", key: `c:${there ?? "here"}`, there, name, folded, waiting }, ...lines] : lines;
+  });
+}
+
 /** The threads in the order the sidebar shows them (for next/previous), without repeats. */
-export function threadOrder(rows: Row[]): Thread[] {
+export function threadOrder(rows: (Row | Line)[]): Thread[] {
   const out: Thread[] = [];
   for (const r of rows) {
     if (r.kind === "project") {

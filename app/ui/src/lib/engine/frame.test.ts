@@ -13,7 +13,7 @@ it("carries requests and answers through the page around it, and from nobody els
   const sent = vi.spyOn(window.parent, "postMessage").mockImplementation(() => {});
   const on = { wake: vi.fn(), thread: vi.fn(), theme: vi.fn() };
   stop = listenToPromptly(on);
-  expect(sent).toHaveBeenLastCalledWith({ pp: "ready" }, "*");
+  expect(sent).toHaveBeenLastCalledWith({ pp: "ready", bare: false }, "*");
   const engine = new SocketEngine("promptly:", { WebSocketImpl: FrameSocket as unknown as typeof WebSocket });
   engine.connect();
   expect(sent).toHaveBeenLastCalledWith({ pp: "open" }, "*");

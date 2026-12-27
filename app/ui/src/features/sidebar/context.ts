@@ -18,6 +18,9 @@ export interface SidebarActions {
   projectSettings: (p: Project) => void;
   /** The tabs, and which projects are pinned and archived. */
   organising: Organising;
+  /** Set for the rows of another computer's projects: which one. They are worked on in its own
+   *  page, and what the menus do is done there. */
+  there: string | null;
   /** Asks for a new tab's name, to put this project in it. */
   newTab: (p: Project) => void;
 }

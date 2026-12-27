@@ -45,6 +45,8 @@ pub fn open(page: &Webview, computer: &str, ask: bool, to: Channel<Said>) -> u64
 pub fn asked(page: &Webview, op: &str, args: &Value) -> Result<Value, String> {
     let app = page.app_handle();
     let there = there(app);
+    // Letting a computer in starts something of its own.
+    let _in_it = tauri::async_runtime::handle().inner().enter();
     let word = |k: &str| args[k].as_str().unwrap_or_default();
     let on = |k: &str| args[k] == true;
     let id = args["id"].as_u64().unwrap_or_default();
@@ -59,7 +61,7 @@ pub fn asked(page: &Webview, op: &str, args: &Value) -> Result<Value, String> {
             let held = &app.state::<Shell>().promptly.held;
             let before = lock(&held.0).remove(page.label()).unwrap_or_default();
             before.into_iter().for_each(|id| there.close(id));
-            Ok(json!(there.places()))
+            Ok(told(&there))
         }
         "say" | "look" | "close" | "answer" if !mine() => Ok(Value::Null),
         "say" => {
@@ -92,6 +94,13 @@ pub fn asked(page: &Webview, op: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
+/// The computers, and what this one is called among them.
+fn told(there: &There) -> Value {
+    let mut places = json!(there.places());
+    places["here"] = there.name().into();
+    places
+}
+
 /// Tells the app's pages when a computer comes or goes, for as long as the app runs.
 pub fn follow(app: &AppHandle) {
     let (app, there) = (app.clone(), there(app));
@@ -99,9 +108,7 @@ pub fn follow(app: &AppHandle) {
         let mut changes = there.changes();
         while changes.changed().await.is_ok() {
             changes.borrow_and_update();
-            let Ok(places) = serde_json::to_string(&there.places()) else {
-                continue;
-            };
+            let places = told(&there).to_string();
             for page in apart::pages(&app) {
                 let _ = page.eval(init_script::there(&places));
             }
@@ -112,6 +119,9 @@ pub fn follow(app: &AppHandle) {
 /// Nobody is signed in any more, or somebody else is.
 pub fn forget(app: &AppHandle) {
     there(app).forget();
+    for page in apart::pages(app) {
+        let _ = page.eval(init_script::there("null"));
+    }
 }
 
 /// Answers for [`SCHEME`]. Only the pages Projects is shown in have a use for it.

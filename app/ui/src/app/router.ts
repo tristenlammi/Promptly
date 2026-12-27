@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
  *   #/p/<project id>      a project
  *   #/p/<project id>/setup  its orchestrator, team and limits
  *   #/t/<thread id>       a thread
+ *   #/c/<computer>/p/<project id>, .../t/<thread id>  one on another of the person's computers
  *   #/settings/<section>  settings ("general" when left out)
  *   #/dev/components      the component gallery
  */
@@ -14,15 +15,17 @@ export type Route =
   | { name: "project"; projectId: string }
   | { name: "project-setup"; projectId: string }
   | { name: "thread"; threadId: string }
+  | { name: "there"; computer: string; at?: { project: string } | { thread: string } }
   | { name: "settings"; section: string }
   | { name: "dev-components" };
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, "").replace(/^\/+/, "");
-  const [a, b, c] = path.split("/").map((s) => decodeURIComponent(s));
+  const [a, b, c, d] = path.split("/").map((s) => decodeURIComponent(s));
   if (a === "p" && b && c === "setup") return { name: "project-setup", projectId: b };
   if (a === "p" && b) return { name: "project", projectId: b };
   if (a === "t" && b) return { name: "thread", threadId: b };
+  if (a === "c" && b) return { name: "there", computer: b, ...(d && c === "p" ? { at: { project: d } } : d && c === "t" ? { at: { thread: d } } : {}) };
   if (a === "settings") return { name: "settings", section: b || "general" };
   if (a === "dev" && b === "components") return { name: "dev-components" };
   return { name: "home" };
@@ -39,6 +42,10 @@ export function href(route: Route): string {
       return `#/p/${encodeURIComponent(route.projectId)}/setup`;
     case "thread":
       return `#/t/${encodeURIComponent(route.threadId)}`;
+    case "there": {
+      const at = !route.at ? "" : "project" in route.at ? `/p/${encodeURIComponent(route.at.project)}` : `/t/${encodeURIComponent(route.at.thread)}`;
+      return `#/c/${encodeURIComponent(route.computer)}${at}`;
+    }
     case "settings":
       return `#/settings/${encodeURIComponent(route.section)}`;
     case "dev-components":

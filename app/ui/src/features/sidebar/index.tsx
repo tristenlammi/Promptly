@@ -16,12 +16,13 @@ import { showTab, updateUiSettings, useOrganising, useProjects, useSettings, use
 import { SidebarContext, type SidebarActions } from "./context";
 import { SidebarFooter } from "./Footer";
 import { UpdateNotice } from "@/features/updates";
-import { buildRows, filtersActive, NO_FILTERS, projectStanding, ROW_HEIGHT, threadOrder, type Filters, type Row } from "./model";
+import { computerOfThread, letIn, threadsOf, useListed, useOpenThere, useThere, type Computer } from "@/features/there";
+import { buildRows, filtersActive, joinParts, NO_FILTERS, projectStanding, ROW_HEIGHT, threadOrder, type Filters, type Line, type Part } from "./model";
 import { openNewThread } from "./NewThreadDialog";
 import { addProject, hasFolderDialog, pickFolder } from "./ops";
 import { AddProjectDialog, RemoveProjectDialog } from "./ProjectDialogs";
 import { openProjectSettings } from "./AppDialogs";
-import { ArchivedProjectsRow, EarlierRow, HelperRow, ProjectRow, ThreadRow } from "./Rows";
+import { ArchivedProjectsRow, ComputerRow, EarlierRow, HelperRow, ProjectRow, ThreadRow } from "./Rows";
 import { SIDEBAR_ACTIONS } from "./shortcuts";
 import { Logo } from "@/components/Logo";
 import { ProjectTabs } from "./ProjectTabs";
@@ -33,6 +34,11 @@ export { AppDialogs } from "./AppDialogs";
 /** More rows than this are drawn through the virtualiser; fewer are all drawn. */
 const VIRTUALIZE_AFTER = 80;
 const NONE_OPEN: Record<string, boolean> = {};
+/** For the archived projects of this computer, among those of others. */
+const HERE = "here";
+const isAsleep = (c: Computer | null | undefined) => c?.standing === "off" || c?.standing === "shut";
+/** A computer that is off is folded of its own accord, whatever was chosen while it was on. */
+const foldKey = (c: Computer | null) => (!c ? HERE : isAsleep(c) ? `${c.id}:off` : c.id);
 
 /**
  * The left panel: one row per project, which says how all of it stands and opens its Main chat.
@@ -42,8 +48,15 @@ export function Sidebar() {
   const { projects, status: projectsStatus } = useProjects();
   // Helpers' own threads too: they are drawn under the thread they work for.
   const { threads } = useThreads(null, { includeArchived: true, includeHelpers: true });
-  const currentThreadId = useCurrentThreadId();
-  const currentProjectId = useCurrentProjectId();
+  const threadHere = useCurrentThreadId();
+  const projectHere = useCurrentProjectId();
+  // The person's other computers, whose projects are listed under this one's.
+  const computers = useListed();
+  const nameHere = useThere((s) => s.here);
+  const openThere = useOpenThere();
+  const currentThreadId = openThere?.thread ?? threadHere;
+  const currentProjectId = openThere?.project ?? projectHere;
+  const folds = useUiSetting<Record<string, boolean>>("sidebar.computers", NONE_OPEN);
   const open = useUiSetting<Record<string, boolean>>("sidebar.open", NONE_OPEN);
 
   const organising = useOrganising();
@@ -59,7 +72,7 @@ export function Sidebar() {
   const [removing, setRemoving] = useState<Project | null>(null);
   const [adding, setAdding] = useState(false);
   const [tabAsk, setTabAsk] = useState<TabAsk | null>(null);
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [archivedOpen, setArchivedOpen] = useState<Record<string, boolean>>({});
   // For which threads the folded "N finished" helpers are shown. Not kept between visits.
   const [earlierOpen, setEarlierOpen] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(() => Date.now());
@@ -71,33 +84,45 @@ export function Sidebar() {
     return () => clearInterval(id);
   }, []);
 
-  const rows = useMemo(
-    () => buildRows({ projects, threads, filters, open, earlierOpen, organising, tab: tabId, archivedOpen }),
-    [projects, threads, filters, open, earlierOpen, organising, tabId, archivedOpen],
-  );
+  const tabName = tab?.name ?? null;
+  const others = useMemo(() => computers.map((computer) => ({ computer, threads: threadsOf(computer) })), [computers]);
+  const rows = useMemo<Line[]>(() => {
+    const waitingIn = (own: Thread[]) => projectStanding(own, null).waiting.length;
+    const mine = buildRows({ projects, threads, filters, open, earlierOpen, organising, tab: tabId, archivedOpen: !!archivedOpen[HERE] });
+    const looking = filtersActive(filters);
+    const parts: Part[] = projects.length ? [{ there: null, name: nameHere, folded: !looking && !!folds[HERE], waiting: waitingIn(threads), rows: mine }] : [];
+    for (const { computer: c, threads: own } of others) {
+      // A tab of the same name there holds what belongs in this one.
+      const its = tabName === null ? null : (c.organising.tabs.find((t) => t.name.toLowerCase() === tabName.toLowerCase())?.id ?? "");
+      const listed = its === "" && !filters.query.trim() ? [] : buildRows({ projects: c.projects, threads: own, filters, open, earlierOpen, organising: c.organising, tab: its, archivedOpen: !!archivedOpen[c.id] });
+      if (listed.length === 0 && (looking || tabName !== null || c.standing !== "new")) continue;
+      parts.push({ there: c.id, name: c.name, folded: !looking && (folds[foldKey(c)] ?? isAsleep(c)), waiting: waitingIn(own), rows: listed });
+    }
+    return joinParts(looking ? parts.filter((p) => p.rows.length > 0) : parts, others.some((o) => o.computer.standing !== "on" && o.computer.standing !== "connecting"));
+  }, [projects, threads, filters, open, earlierOpen, organising, tabId, tabName, archivedOpen, others, folds, nameHere]);
 
   // Going to a project that is not in the tab showing (from the palette, or the next one that
   // needs you) brings its own tab up. Once per project gone to: looking at another tab stays put.
   const settled = useSettings() !== null;
   const followed = useRef<string | null>(null);
   useEffect(() => {
-    if (!settled || !currentProjectId || followed.current === currentProjectId) return;
-    followed.current = currentProjectId;
-    const its = organising.tabOf[currentProjectId] ?? null;
+    if (!settled || !projectHere || followed.current === projectHere) return;
+    followed.current = projectHere;
+    const its = organising.tabOf[projectHere] ?? null;
     if (tabId && its !== tabId) void showTab(its);
-  }, [settled, currentProjectId, organising, tabId]);
+  }, [settled, projectHere, organising, tabId]);
 
   const counts = useMemo(() => {
     // What the chips would show: the tab's projects, without the archived ones.
     const here = new Set(projects.filter((p) => (!tabId || organising.tabOf[p.id] === tabId) && !(p.id in organising.archived)).map((p) => p.id));
-    const listed = threads.filter((t) => here.has(t.project_id));
+    const listed = threads.filter((t) => here.has(t.project_id)).concat(tabId ? [] : others.flatMap((o) => o.threads));
     const live = listed.filter((t) => !t.archived);
     return {
       running: live.filter((t) => t.status === "running").length,
       unread: live.filter((t) => t.unread).length,
       archived: listed.length - live.length,
     };
-  }, [threads, projects, tabId, organising]);
+  }, [threads, projects, tabId, organising, others]);
 
   // ---- project actions
   const startAddProject = useCallback(async () => {
@@ -128,8 +153,19 @@ export function Sidebar() {
       projectSettings: (p) => openProjectSettings(p.id),
       organising,
       newTab: (p) => setTabAsk({ tab: null, projectId: p.id }),
+      there: null,
     }),
     [now, currentThreadId, currentProjectId, renamingId, organising],
+  );
+  const actionsThere = useMemo(() => new Map(others.map(({ computer: c }) => [c.id, { ...actions, there: c.id, organising: c.organising }])), [actions, others]);
+
+  const toggleComputer = useCallback(
+    (id: string | null, folded: boolean) => {
+      const c = computers.find((x) => x.id === id) ?? null;
+      if (c?.standing === "new") letIn(c.id);
+      else updateUiSettings({ sidebar: { computers: { [foldKey(c)]: !folded } } });
+    },
+    [computers],
   );
 
   // ---- virtual list
@@ -217,33 +253,43 @@ export function Sidebar() {
           e.preventDefault();
           actions.toggleProject(row.project.id, false);
         }
+        else if (row?.kind === "computer" && row.folded) {
+          e.preventDefault();
+          toggleComputer(row.there, true);
+        }
         break;
       case "ArrowLeft":
-        if (row?.kind === "project" && row.expanded && row.count > 0 && !filtersActive(filters)) {
+        if (row?.kind === "computer" && !row.folded && computers.find((c) => c.id === row.there)?.standing !== "new") {
+          e.preventDefault();
+          toggleComputer(row.there, false);
+        } else if (row?.kind === "project" && row.expanded && row.count > 0 && !filtersActive(filters)) {
           e.preventDefault();
           actions.toggleProject(row.project.id, true);
-        } else if (row?.kind === "thread") go(`p:${row.thread.project_id}`);
+        } else if (row?.kind === "thread") go(`${row.there ? `c:${row.there}:` : ""}p:${row.thread.project_id}`);
         else if (row?.kind === "helper" || row?.kind === "earlier") go(row.parentKey);
         break;
     }
   };
 
   /** What waits on the person in any project, latest first. */
-  const waiting = useMemo(() => projectStanding(threads, null).waiting, [threads]);
+  const waitingHere = useMemo(() => projectStanding(threads, null).waiting, [threads]);
+  const waiting = useMemo(() => [...waitingHere, ...others.flatMap((o) => (o.computer.standing === "on" ? projectStanding(o.threads, null).waiting : []))], [waitingHere, others]);
 
   /** The same, counted per tab, so that nothing waits unseen behind another tab. */
   const waitingIn = useMemo(() => {
     const n: Record<string, number> = {};
-    for (const t of waiting) {
+    for (const t of waitingHere) {
       const its = organising.tabOf[t.project_id];
       if (its) n[its] = (n[its] ?? 0) + 1;
     }
     return n;
-  }, [waiting, organising]);
+  }, [waitingHere, organising]);
 
   // ---- keyboard: shortcuts
   const goToThread = (t: Thread | undefined) => {
-    if (t) navigate({ name: "thread", threadId: t.id });
+    if (!t) return;
+    const there = threads.some((x) => x.id === t.id) ? null : computerOfThread(t.id);
+    navigate(there ? { name: "there", computer: there, at: { thread: t.id } } : { name: "thread", threadId: t.id });
   };
   const step = (delta: 1 | -1) => {
     const order = threadOrder(rows);
@@ -280,13 +326,15 @@ export function Sidebar() {
       { id: "sidebar.nextNeedsYou", title: "Next thread that needs you", group: "Thread", shortcut: SIDEBAR_ACTIONS.nextNeedsYou, run: nextNeedsYou },
       { id: "sidebar.newTab", title: "New project tab…", group: "Projects", keywords: ["group", "work", "personal"], run: () => setTabAsk({ tab: null, projectId: null }) },
       ...(organising.tabs.length > 0 ? [{ id: "sidebar.tab.all", title: "Show all projects", group: "Projects", run: () => void showTab(null) }] : []),
+      ...computers.flatMap((c) => c.projects.map((p) => ({ id: `there.${c.id}.${p.id}`, title: `${p.name} on ${c.name}`, group: "Projects", keywords: ["open", "computer"], run: () => navigate({ name: "there", computer: c.id, at: { project: p.id } }) }))),
       ...organising.tabs.map((t) => ({ id: `sidebar.tab.${t.id}`, title: `Show the ${t.name} projects`, group: "Projects", keywords: ["tab"], run: () => void showTab(t.id) })),
     ],
     // The closures read the latest rows and threads through these.
-    [rows, waiting, currentThreadId, currentProjectId, startAddProject, organising],
+    [rows, waiting, currentThreadId, currentProjectId, startAddProject, organising, computers],
   );
 
   const toggleEarlier = useCallback((parentId: string) => setEarlierOpen((o) => ({ ...o, [parentId]: !o[parentId] })), []);
+  const toggleArchived = useCallback((there: string | null) => setArchivedOpen((o) => ({ ...o, [there ?? HERE]: !o[there ?? HERE] })), []);
   const toggleFilter = (name: "running" | "unread" | "archived") => setFilters((f) => ({ ...f, [name]: !f[name] }));
   const loading = projectsStatus === "idle" || projectsStatus === "loading";
   const active = filtersActive(filters);
@@ -365,7 +413,7 @@ export function Sidebar() {
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-4 w-5/6" />
             </div>
-          ) : projects.length === 0 ? (
+          ) : projects.length === 0 && computers.length === 0 ? (
             <EmptyState
               compact
               title="No projects yet"
@@ -399,8 +447,10 @@ export function Sidebar() {
                 const row = rows[index];
                 if (!row) return null;
                 return (
-                  <div key={row.key} data-row-key={row.key} className="absolute inset-x-0" style={{ top: start, height: size }}>
-                    <RowView row={row} onToggleEarlier={toggleEarlier} onToggleArchived={() => setArchivedOpen((o) => !o)} />
+                  <div key={row.key} data-row-key={row.key} className={cn("absolute inset-x-0", row.kind !== "computer" && isAsleep(computers.find((c) => c.id === row.there)) && "[&>*]:opacity-60", !virtualize && computers.length > 0 && "motion-safe:animate-fade-in motion-safe:transition-[top] motion-safe:duration-200")} style={{ top: start, height: size }}>
+                    <SidebarContext.Provider value={(row.there && actionsThere.get(row.there)) || actions}>
+                      <RowView row={row} computers={computers} onToggleEarlier={toggleEarlier} onToggleArchived={toggleArchived} onToggleComputer={toggleComputer} />
+                    </SidebarContext.Provider>
                   </div>
                 );
               })}
@@ -419,8 +469,10 @@ export function Sidebar() {
   );
 }
 
-function RowView({ row, onToggleEarlier, onToggleArchived }: { row: Row; onToggleEarlier: (parentId: string) => void; onToggleArchived: () => void }) {
+function RowView({ row, computers, onToggleEarlier, onToggleArchived, onToggleComputer }: { row: Line; computers: Computer[]; onToggleEarlier: (parentId: string) => void; onToggleArchived: (there: string | null) => void; onToggleComputer: (id: string | null, folded: boolean) => void }) {
   switch (row.kind) {
+    case "computer":
+      return <ComputerRow name={row.name} here={row.there === null} computer={computers.find((c) => c.id === row.there) ?? null} folded={row.folded} waiting={row.waiting} onToggle={() => onToggleComputer(row.there, row.folded)} />;
     case "helper":
       return <HelperRow thread={row.thread} depth={row.depth} />;
     case "earlier":
@@ -428,7 +480,7 @@ function RowView({ row, onToggleEarlier, onToggleArchived }: { row: Row; onToggl
     case "project":
       return <ProjectRow project={row.project} main={row.main} expanded={row.expanded} count={row.count} standing={row.standing} pinned={row.pinned} archived={row.archived} />;
     case "archived-projects":
-      return <ArchivedProjectsRow count={row.count} expanded={row.expanded} onToggle={onToggleArchived} />;
+      return <ArchivedProjectsRow count={row.count} expanded={row.expanded} onToggle={() => onToggleArchived(row.there)} />;
     case "thread":
       return <ThreadRow thread={row.thread} />;
   }

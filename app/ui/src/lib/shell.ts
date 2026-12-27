@@ -116,6 +116,10 @@ export interface PpPromptly {
 
 /** The projects of the person's other computers. Times are ISO dates. */
 export interface PpPlaces {
+  /** What this computer is called. */
+  here: string;
+  /** False: the server can't be reached, so nothing is known of any. */
+  up: boolean;
   /** `known`: opened from this computer before. */
   computers: { id: string; name: string; page: string; known: boolean }[];
   /** `seen` null: it is on, but does not let its projects be opened. */
@@ -623,7 +627,8 @@ declare global {
   interface WindowEventMap {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;
     "pp-shell:update": CustomEvent<PpUpdateState>;
-    "pp-shell:there": CustomEvent<PpPlaces>;
+    /** Null: nobody is signed in any more, and what was kept of the others goes. */
+    "pp-shell:there": CustomEvent<PpPlaces | null>;
     "pp-shell:web": CustomEvent<PpWebState>;
     "pp-shell:web-key": CustomEvent<string>;
     "pp-shell:web-menu": CustomEvent<PpPageMenu>;

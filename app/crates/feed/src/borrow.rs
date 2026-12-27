@@ -223,7 +223,8 @@ impl Borrow {
                                 Some("welcome") => *lock(&self.shared.line) = Some(out.clone()),
                                 Some("offers") => self.offered(&msg["computers"]),
                                 Some("places") => {
-                                    let now: Places = serde_json::from_value(msg).unwrap_or_default();
+                                    let mut now: Places = serde_json::from_value(msg).unwrap_or_default();
+                                    now.up = true;
                                     self.shared.places.send_if_modified(|p| {
                                         let new = *p != now;
                                         *p = now;

@@ -40,6 +40,8 @@ const MOST_OPENED: usize = 40;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Places {
+    /// The server told them. Without a line to it nothing is known of any.
+    pub up: bool,
     pub computers: Vec<Place>,
     pub asleep: Vec<Asleep>,
 }
@@ -139,6 +141,11 @@ impl There {
                 .build()
                 .unwrap_or_default(),
         }))
+    }
+
+    /// What the other computers are told this one is called.
+    pub fn name(&self) -> &str {
+        &self.0.name
     }
 
     /// Wakes when a computer came or went.

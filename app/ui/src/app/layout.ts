@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { isAway } from "@/lib/away";
+import { isAway, isBare } from "@/lib/away";
+import { tell } from "@/lib/engine/frame";
 import { updateUiSettings, useSettingsStore } from "@/stores/settings";
 
 /** The tabs of the right panel. `side` is the one labelled "Ask". */
@@ -76,6 +77,8 @@ export function setLayout(patch: Partial<LayoutPrefs>): void {
 }
 
 export function toggleSidebar(): void {
+  // The list is the page's around this one.
+  if (isBare()) return tell({ pp: "sidebar" });
   setLayout({ sidebarOpen: !getLayout().sidebarOpen });
 }
 export function toggleRightPanel(): void {

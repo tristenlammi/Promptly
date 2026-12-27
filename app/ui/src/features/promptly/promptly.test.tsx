@@ -75,10 +75,10 @@ it("asks about a device that wants the projects, also while Promptly covers the 
   tell({ showing: false, lend });
   expect(screen.getByRole("dialog", { name: "Let Pixel 8 open your projects?" })).toHaveTextContent("4821");
   // Not at once: it may have come up right under a click that was meant for something else.
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Allow" })));
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Let it in" })));
   expect(calls.answerDevice).not.toHaveBeenCalled();
-  await waitFor(() => expect((screen.getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 });
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Allow" })));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Let it in" }) as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 });
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Let it in" })));
   expect(calls.answerDevice).toHaveBeenCalledWith("d1", true);
 });
 

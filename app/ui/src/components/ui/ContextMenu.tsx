@@ -53,6 +53,7 @@ function Entries({ items }: { items: MenuEntry[] }) {
  * focused child opens it. Offer the same actions somewhere visible too.
  */
 export function ContextMenu({ items, children, onOpenChange }: { items: MenuEntry[]; children: ReactNode; onOpenChange?: (open: boolean) => void }) {
+  if (items.length === 0) return children;
   return (
     <RC.Root onOpenChange={onOpenChange}>
       <RC.Trigger asChild>{children}</RC.Trigger>

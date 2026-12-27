@@ -11,6 +11,7 @@ import { useRoute } from "@/app/router";
 import { cn } from "@/lib/cn";
 import { getShell, type PpPromptlyState, type PpWebState } from "@/lib/shell";
 import { only, useHolds } from "@/lib/windows";
+import { useThere } from "@/features/there/store";
 import { useThreadsStore } from "@/stores/threads";
 import { BAR, UpdateBar, UpdateHint, useUpdateBar } from "@/features/updates";
 import { leaveAppSettings, openAppSettings, promptly, usePromptlyStore } from "./store";
@@ -41,7 +42,8 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const here = useHolds("projects");
   const side: Side = browsing ? "browser" : state.showing ? "promptly" : projects && here && !alone ? "projects" : "settings";
   const ready = state.showing && state.status === "ready";
-  const asking = state.showing ? state.lend?.projects?.asking : null;
+  const there = useThere((s) => s.asking);
+  const asking = state.showing ? (state.lend?.projects?.asking ?? there) : null;
   const tall = !!browser && layout === "tall";
   const row = tall || (!!browser && layout === "row");
   const height = row ? 46 : 40;

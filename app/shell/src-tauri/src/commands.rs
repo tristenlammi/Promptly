@@ -293,9 +293,9 @@ pub async fn shell_there_open(
     promptly::there::open(&webview, &computer, ask, to)
 }
 
-/// The other calls for those computers' projects.
+/// The other calls for those computers' projects. Not `async`: what is said keeps its order.
 #[tauri::command]
-pub async fn shell_there(
+pub fn shell_there(
     webview: tauri::Webview,
     op: String,
     args: serde_json::Value,

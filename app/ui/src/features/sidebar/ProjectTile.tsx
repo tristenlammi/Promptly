@@ -17,8 +17,8 @@ function fillOf(id: string): string {
  * A project's mark, to find it by without reading: its own icon, which the app finds in its
  * files, or the first letter of its name on its own colour.
  */
-export function ProjectTile({ project, size = "md" }: { project: Pick<Project, "id" | "name" | "icon">; size?: "sm" | "md" }) {
-  const icon = useProjectIcon(project);
+export function ProjectTile({ project, size = "md", there = null }: { project: Pick<Project, "id" | "name" | "icon">; size?: "sm" | "md"; there?: string | null }) {
+  const icon = useProjectIcon(project, there);
   // A file that is no picture the page can draw.
   const [broken, setBroken] = useState<string | null>(null);
   const shape = size === "md" ? "size-8 rounded-lg text-md" : "size-5 rounded-md text-xs";
