@@ -32,6 +32,7 @@ pub mod api {
     pub mod map;
     pub mod mcp;
     pub mod memory;
+    pub mod plugins;
     pub mod projects;
     pub mod providers;
     pub mod running;
@@ -70,6 +71,7 @@ pub fn all_methods() -> Vec<MethodInfo> {
     all.extend(api::issues::methods());
     all.extend(api::jobs::methods());
     all.extend(api::running::methods());
+    all.extend(api::plugins::methods());
     all
 }
 
@@ -87,6 +89,7 @@ pub fn all_events() -> Vec<EventInfo> {
     all.extend(api::terminal::events());
     all.extend(api::issues::events());
     all.extend(api::jobs::events());
+    all.extend(api::plugins::events());
     all
 }
 

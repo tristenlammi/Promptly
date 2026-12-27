@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TooltipProvider } from "@/components/ui";
 import { call } from "@/lib/engine";
 import { setupMockEngine } from "@/test/mockEngine";
-import { commandLine, Connectors, Playbooks, Preferences, Shelf, Skills, splitCommand } from "./BriefCards";
+import { commandLine, Connectors, Playbooks, Preferences, Shelf, Skills } from "./BriefCards";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
 let projectId: string;
@@ -98,30 +98,23 @@ describe("what the team goes by", () => {
     expect(kept.find((s) => s.name === "pdf-forms")!.on).toBe(true);
   });
 
-  it("splits a command line into the program and what it is given", () => {
-    expect(splitCommand("npx -y @scope/server --stdio")).toEqual({ command: "npx", args: ["-y", "@scope/server", "--stdio"] });
-    expect(splitCommand(`node "C:\\My Tools\\server.js" --name 'two words' ""`)).toEqual({ command: "node", args: ["C:\\My Tools\\server.js", "--name", "two words", ""] });
-    expect(splitCommand("   ")).toEqual({ command: "", args: [] });
+  it("writes a command as one line, keeping words with spaces whole", () => {
     expect(commandLine({ command: "node", args: ["C:\\My Tools\\server.js", "-v"] })).toBe(`node "C:\\My Tools\\server.js" -v`);
   });
 
-  it("adds a connector by name, command and the names of what it needs, and refuses a value", async () => {
+  it("lists the plugins this project gets, and those set up here before there were any", async () => {
+    await call("plugins.add", { offer: "context7", values: {} });
+    await call("brief.set_connectors", { project_id: projectId, connectors: [{ name: "tracker", command: "node", args: ["tracker.js"], env: [], on: true }] });
     const user = show(<Connectors projectId={projectId} />);
-    const box = await screen.findByRole("region", { name: "Connectors" });
-    await user.type(within(box).getByLabelText("Connector name"), "tracker");
-    await user.type(within(box).getByLabelText("Connector command"), "node tracker.js --stdio");
-    await user.type(within(box).getByLabelText("Environment variables it needs, by name"), "sk-live=123");
-    await user.click(within(box).getByRole("button", { name: "Add" }));
-    expect(await within(box).findByRole("alert")).toHaveTextContent("not its value");
+    const box = await screen.findByRole("region", { name: "Plugins" });
+    const own = await within(box).findByRole("switch", { name: "Use Context7 in this project" });
+    expect(own).toBeChecked();
+    await user.click(own);
+    await waitFor(() => expect(own).not.toBeChecked());
+    expect((await call("plugins.list", {})).plugins[0]).toMatchObject({ everywhere: true, projects: [projectId] });
+    expect(within(box).getByRole("link", { name: "Manage plugins" })).toHaveAttribute("href", "#/plugins");
 
-    const env = within(box).getByLabelText("Environment variables it needs, by name");
-    await user.clear(env);
-    await user.type(env, "TRACKER_TOKEN, TRACKER_URL");
-    await user.click(within(box).getByRole("button", { name: "Add" }));
-    await within(box).findByText("tracker");
-    expect((await call("brief.get", { project_id: projectId })).connectors).toEqual([{ name: "tracker", command: "node", args: ["tracker.js", "--stdio"], env: ["TRACKER_TOKEN", "TRACKER_URL"], on: true }]);
-
-    await user.click(within(box).getByRole("switch", { name: "Hand the connector tracker to this project's agents" }));
+    await user.click(await within(box).findByRole("switch", { name: "Hand the connector tracker to this project's agents" }));
     await waitFor(async () => expect((await call("brief.get", { project_id: projectId })).connectors[0]!.on).toBe(false));
     await user.click(within(box).getByRole("button", { name: "Remove the connector tracker" }));
     await waitFor(() => expect(within(box).queryByText("tracker")).toBeNull());

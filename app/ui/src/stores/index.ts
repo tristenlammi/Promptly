@@ -4,6 +4,7 @@ export * from "./connection";
 export * from "./git";
 export * from "./issues";
 export * from "./jobs";
+export * from "./plugins";
 export * from "./organising";
 export * from "./projects";
 export * from "./providers";

@@ -3,6 +3,7 @@ import { useConnectionStore } from "./connection";
 import { useGitStore } from "./git";
 import { useIssuesStore } from "./issues";
 import { useJobsStore } from "./jobs";
+import { usePluginsStore } from "./plugins";
 import { useProjectsStore } from "./projects";
 import { useProvidersStore } from "./providers";
 import { useRunningStore } from "./running";
@@ -22,6 +23,7 @@ export function resetStores(): void {
   useGitStore.setState({ byWorkspace: {} });
   useIssuesStore.setState({ byProject: {} });
   useJobsStore.setState({ byProject: {} });
+  usePluginsStore.setState({ plugins: [], offers: [], status: "idle", error: null });
   useAppInfoStore.setState({ info: null, loading: false });
   useRunningStore.setState({ servers: [], status: "idle", askedAt: 0 });
 }

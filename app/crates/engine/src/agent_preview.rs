@@ -78,6 +78,7 @@ impl AgentPreview {
         thread_id: &str,
         which: Tools,
         connectors: &[pp_protocol::api::brief::Connector],
+        plugins: &[String],
     ) -> Option<PathBuf> {
         let Tools {
             preview,
@@ -87,7 +88,10 @@ impl AgentPreview {
             chat,
             tabs,
         } = which;
-        if !(preview || browser || team || map || chat || tabs) && connectors.is_empty() {
+        if !(preview || browser || team || map || chat || tabs)
+            && connectors.is_empty()
+            && plugins.is_empty()
+        {
             return None;
         }
         let port = engine.port();
@@ -128,6 +132,9 @@ impl AgentPreview {
         }
         if tabs {
             servers.insert(crate::web_chat::SERVER_NAME.to_owned(), server("tabs"));
+        }
+        for id in plugins {
+            servers.insert(id.clone(), server(&format!("plugin/{id}")));
         }
         // The person's own connectors for the project: programs the agent starts itself.
         // What one needs from the environment is named, never written: `${NAME}` is filled

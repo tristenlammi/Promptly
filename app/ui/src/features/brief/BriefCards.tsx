@@ -1,12 +1,15 @@
 import { FileText, FolderOpen, Pencil, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
-import { Badge, Button, Checkbox, IconButton, Input, Switch, Textarea } from "@/components/ui";
+import { href } from "@/app/router";
+import { Badge, Button, Checkbox, IconButton, Input, Switch, Textarea, toast } from "@/components/ui";
+import { buttonClasses } from "@/components/ui/Button";
+import { PluginIcon } from "@/features/plugins/PluginIcon";
 import { cn } from "@/lib/cn";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { getShell } from "@/lib/shell";
 import type { Connector, Playbook, ProjectBrief, ShelfItem } from "@/protocol";
-import { useProviders } from "@/stores";
+import { inProject, usePlugins, useProviders, withProject } from "@/stores";
 
 /**
  * What a project's team goes by beside the map: how the person wants things done, the
@@ -359,128 +362,61 @@ export function Skills({ projectId, className }: { projectId: string; className?
   );
 }
 
-/**
- * A command line split into the program and what it is given: spaces part the words, and
- * "double" or 'single' quotes keep a word with spaces whole.
- */
-export function splitCommand(line: string): { command: string; args: string[] } {
-  const words: string[] = [];
-  let word = "";
-  let quote: string | null = null;
-  let started = false;
-  for (const ch of line.trim()) {
-    if (quote) {
-      if (ch === quote) quote = null;
-      else word += ch;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-      started = true;
-    } else if (/\s/.test(ch)) {
-      if (word || started) words.push(word);
-      word = "";
-      started = false;
-    } else word += ch;
-  }
-  if (word || started) words.push(word);
-  return { command: words[0] ?? "", args: words.slice(1) };
-}
-
 /** A connector's command as one line again, for showing. */
 export function commandLine(c: Pick<Connector, "command" | "args">): string {
   return [c.command, ...c.args].map((w) => (/\s/.test(w) || w === "" ? `"${w}"` : w)).join(" ");
 }
 
 /**
- * Connectors: programs on this computer that give agents tools (MCP servers), handed to
- * every helper of the project whichever agent it runs on. What one needs from the
- * environment is named here, never typed in: the app keeps no keys.
+ * Which of the person's plugins this project's agents get. What was set up here before there
+ * were plugins stays until it is removed.
  */
 export function Connectors({ projectId, className }: { projectId: string; className?: string }) {
   const { brief, error, change } = useBrief(projectId);
-  const [name, setName] = useState("");
-  const [line, setLine] = useState("");
-  const [env, setEnv] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { plugins } = usePlugins();
   const list = brief?.connectors ?? [];
   const set = (connectors: Connector[]) => change(() => call("brief.set_connectors", { project_id: projectId, connectors }));
-  const add = async () => {
-    if (busy || !name.trim() || !line.trim()) return;
-    setBusy(true);
-    const kept = await set([
-      ...list,
-      {
-        name: name.trim(),
-        ...splitCommand(line),
-        env: env
-          .split(/[\s,]+/)
-          .map((e) => e.trim())
-          .filter(Boolean),
-        on: true,
-      },
-    ]);
-    setBusy(false);
-    if (kept) {
-      setName("");
-      setLine("");
-      setEnv("");
-    }
-  };
+  const on = plugins.filter((p) => p.on);
   return (
-    <section aria-label="Connectors" className={cn("flex flex-col gap-2 text-sm", className)}>
-      {list.length === 0 ? (
-        <p className="text-xs text-fg-subtle">None yet. A connector is a program that gives agents tools for something outside the project: an issue tracker, a database, a design tool.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
+    <section aria-label="Plugins" className={cn("flex flex-col gap-3 text-sm", className)}>
+      {on.length || list.length ? (
+        <ul className="flex flex-col gap-2.5">
+          {on.map((p) => (
+            <li key={p.id} className="flex items-center gap-3">
+              <PluginIcon offer={p.offer} />
+              <span className="min-w-0 flex-1 truncate text-fg">{p.name}</span>
+              <Switch
+                aria-label={`Use ${p.name} in this project`}
+                checked={inProject(p, projectId)}
+                onChange={(yes) => void call("plugins.update", { id: p.id, projects: withProject(p, projectId, yes), says: {}, values: {} }).catch((e) => toast.error(errorMessage(e)))}
+              />
+            </li>
+          ))}
           {list.map((c) => (
-            <li key={c.name} className="group flex items-start gap-2 text-xs">
+            <li key={c.name} className="group flex items-center gap-3">
+              <PluginIcon />
               <span className="min-w-0 flex-1">
-                <span className="font-mono text-fg">{c.name}</span>
-                <span className="block truncate font-mono text-fg-muted" title={commandLine(c)}>
+                <span className="block truncate text-fg">{c.name}</span>
+                <span className="block truncate font-mono text-xs text-fg-subtle" title={commandLine(c)}>
                   {commandLine(c)}
                 </span>
-                {c.env.length ? <span className="block text-fg-subtle">Given from your environment: {c.env.join(", ")}</span> : null}
               </span>
               <IconButton label={`Remove the connector ${c.name}`} size="sm" icon={<X />} className="opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => void set(list.filter((x) => x.name !== c.name))} />
-              <Switch aria-label={`Hand the connector ${c.name} to this project's agents`} checked={c.on} onChange={(on) => void set(list.map((x) => (x.name === c.name ? { ...x, on } : x)))} />
+              <Switch aria-label={`Hand the connector ${c.name} to this project's agents`} checked={c.on} onChange={(yes) => void set(list.map((x) => (x.name === c.name ? { ...x, on: yes } : x)))} />
             </li>
           ))}
         </ul>
+      ) : (
+        <p className="text-xs text-fg-subtle">None yet. A plugin lets agents work in your other apps, like Blender or GitHub.</p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Input aria-label="Connector name" className="w-36 font-mono" placeholder="github" spellCheck={false} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter(() => void add())} />
-        <Input
-          aria-label="Connector command"
-          className="min-w-[14rem] flex-[2] font-mono"
-          placeholder="npx -y @modelcontextprotocol/server-github"
-          spellCheck={false}
-          autoComplete="off"
-          value={line}
-          onChange={(e) => setLine(e.target.value)}
-          onKeyDown={onEnter(() => void add())}
-        />
-        <Input
-          aria-label="Environment variables it needs, by name"
-          className="min-w-[10rem] flex-1 font-mono"
-          placeholder="GITHUB_TOKEN (names only)"
-          spellCheck={false}
-          autoComplete="off"
-          value={env}
-          onChange={(e) => setEnv(e.target.value)}
-          onKeyDown={onEnter(() => void add())}
-        />
-        <Button size="md" loading={busy} disabled={!name.trim() || !line.trim()} onClick={() => void add()}>
-          Add
-        </Button>
-      </div>
-      <p className="text-xs text-fg-subtle">
-        The program runs on this computer as you, started by each agent that uses it. A key or token is never typed here: name the environment variable that holds it, and set that variable on
-        your computer before you open the app. A chat that is already open gets a new connector when its agent next starts; a fresh main chat gets it at once.
-      </p>
       {error ? (
         <p role="alert" className="text-xs text-danger-text">
           {error}
         </p>
       ) : null}
+      <a href={href({ name: "plugins" })} className={cn(buttonClasses("secondary", "sm"), "self-start")}>
+        {on.length ? "Manage plugins" : "Connect one"}
+      </a>
     </section>
   );
 }

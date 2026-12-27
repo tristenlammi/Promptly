@@ -1,5 +1,5 @@
-import { Settings, TriangleAlert } from "lucide-react";
-import { href } from "@/app/router";
+import { Blocks, Settings, TriangleAlert } from "lucide-react";
+import { href, useRoute } from "@/app/router";
 import { isAway } from "@/lib/away";
 import { cn } from "@/lib/cn";
 import { useProviders } from "@/stores";
@@ -35,18 +35,26 @@ function ProviderStatus() {
   );
 }
 
+const ROW = "flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-sm text-fg-muted hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4";
+
 export function SidebarFooter() {
+  const plugins = useRoute().name === "plugins";
   // The settings are the computer's.
   if (isAway()) return null;
   return (
-    <div className="flex shrink-0 items-center gap-1 border-t border-border p-2">
+    <div className="shrink-0 border-t border-border p-2">
+      <a href={href({ name: "plugins" })} aria-current={plugins ? "page" : undefined} className={cn(ROW, plugins && "bg-active text-fg")}>
+        <Blocks className="shrink-0" /> <span className="truncate">Plugins</span>
+      </a>
+      <div className="flex items-center gap-1">
       <a
         href={href({ name: "settings", section: "general" })}
-        className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-sm text-fg-muted hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4"
+        className={ROW}
       >
         <Settings className="shrink-0" /> <span className="truncate">Settings</span>
       </a>
       <ProviderStatus />
+      </div>
     </div>
   );
 }

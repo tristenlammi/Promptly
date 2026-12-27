@@ -17,8 +17,11 @@ pub const AUTH_VAR: &str = "PP_MCP_AUTH";
 /// a name nobody else uses lets the app know the tool for its own and answer for the person.
 pub const PREFIX: &str = "pp_";
 
+/// The same for a plugin's tools, which are not the app's own: each goes by its plugin's name.
+pub const PREFIX_VAR: &str = "PP_MCP_PREFIX";
+
 /// A `tools/list` answer with every tool's name given the prefix.
-fn prefixed(answer: &str) -> String {
+fn prefixed(answer: &str, prefix: &str) -> String {
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(answer) else {
         return answer.to_owned();
     };
@@ -29,7 +32,7 @@ fn prefixed(answer: &str) -> String {
         for tool in tools {
             if let Some(name) = tool.get_mut("name") {
                 if let Some(plain) = name.as_str() {
-                    *name = serde_json::Value::String(format!("{PREFIX}{plain}"));
+                    *name = serde_json::Value::String(format!("{prefix}{plain}"));
                 }
             }
         }
@@ -73,6 +76,7 @@ async fn relay(url: String, auth: String) -> i32 {
             return 1;
         }
     };
+    let prefix = std::env::var(PREFIX_VAR).unwrap_or_else(|_| PREFIX.to_owned());
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut out = tokio::io::stdout();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -90,7 +94,7 @@ async fn relay(url: String, auth: String) -> i32 {
         // The tools go by names of the app's own here (see `PREFIX`).
         if method == "tools/call" {
             if let Some(name) = message.pointer_mut("/params/name") {
-                if let Some(plain) = name.as_str().and_then(|n| n.strip_prefix(PREFIX)) {
+                if let Some(plain) = name.as_str().and_then(|n| n.strip_prefix(prefix.as_str())) {
                     *name = serde_json::Value::String(plain.to_owned());
                 }
             }
@@ -106,7 +110,7 @@ async fn relay(url: String, auth: String) -> i32 {
             Ok(r) if r.status().is_success() => {
                 let text = r.text().await.unwrap_or_default();
                 if method == "tools/list" {
-                    prefixed(&text)
+                    prefixed(&text, &prefix)
                 } else {
                     text
                 }
