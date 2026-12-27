@@ -279,7 +279,7 @@ export function CookMode({
           aria-pressed={showIngredients}
           className={cn(
             "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium md:hidden",
-            showIngredients ? "border-[var(--item-accent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
+            showIngredients ? "border-[var(--highlight)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
           )}
         >
           <ListChecks className="h-4 w-4" /> Ingredients

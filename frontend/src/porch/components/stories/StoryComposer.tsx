@@ -184,7 +184,7 @@ function MentionSheet({ open, onClose, people, loading, onPick }: { open: boolea
                 onPick(u);
                 onClose();
               }}
-              className="flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+              className="flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
             >
               <PorchAvatar user={u} size={36} />
               <span className="min-w-0">

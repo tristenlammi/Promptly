@@ -98,7 +98,7 @@ export function SearchPanel({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 p-3">
-        <label className="flex h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--accent)] md:h-10">
+        <label className="flex h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--highlight)] md:h-10">
           <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <input
             data-autofocus={autoFocus ? "" : undefined}

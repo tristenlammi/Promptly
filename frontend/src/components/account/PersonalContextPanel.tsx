@@ -218,7 +218,7 @@ export function PersonalContextPanel() {
                 "min-w-[220px] flex-1 rounded-input border bg-[var(--bg)] px-3 py-2 text-sm",
                 "border-[var(--border)] text-[var(--text)]",
                 "placeholder:text-[var(--text-muted)]",
-                "focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                "focus:border-[var(--highlight)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
               )}
             />
             {savedLocation && (
@@ -265,7 +265,7 @@ export function PersonalContextPanel() {
               className={cn(
                 "min-w-[220px] flex-1 rounded-input border bg-[var(--bg)] px-3 py-2 text-sm",
                 "border-[var(--border)] text-[var(--text)]",
-                "focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]",
+                "focus:border-[var(--highlight)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]",
                 "disabled:cursor-not-allowed disabled:opacity-60"
               )}
             >
@@ -345,7 +345,7 @@ export function PersonalContextPanel() {
               className={cn(
                 "min-w-[220px] flex-1 rounded-input border bg-[var(--bg)] px-3 py-2 text-sm",
                 "border-[var(--border)] text-[var(--text)]",
-                "focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]",
+                "focus:border-[var(--highlight)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]",
                 "disabled:cursor-not-allowed disabled:opacity-60"
               )}
             >

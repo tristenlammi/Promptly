@@ -184,7 +184,7 @@ export function MoveItemModal({
             rootIsCurrent
               ? "cursor-not-allowed border-[var(--border)] bg-[var(--bg)] opacity-60"
               : rootSelected
-                ? "border-[var(--accent)] bg-[var(--accent)]/10"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                 : "border-[var(--border)] hover:bg-[var(--hover)]"
           )}
         >

@@ -211,7 +211,7 @@ function SortableHabit({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-2 pl-1 pr-2 shadow-[var(--shadow-sm)]",
-        isDragging && "relative z-10 shadow-[var(--shadow-lg)] ring-2 ring-[var(--item-accent)]",
+        isDragging && "relative z-10 shadow-[var(--shadow-lg)] ring-2 ring-[var(--highlight)]",
       )}
     >
       {canEdit && (
@@ -225,7 +225,7 @@ function SortableHabit({
           <GripVertical className="h-4 w-4" />
         </button>
       )}
-      <button type="button" onClick={onOpen} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-xl px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]">
+      <button type="button" onClick={onOpen} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-xl px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
         <HabitBadge habit={h} size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">

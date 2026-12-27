@@ -86,7 +86,7 @@ export function WhenInput({ value, onChange, label = "When" }: { value: string; 
           setText(e.target.value);
           if (e.target.value.length >= 16) onChange(fromLocalInput(e.target.value));
         }}
-        className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none focus:border-[var(--item-accent)] md:h-10 md:text-sm"
+        className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none focus:border-[var(--highlight)] md:h-10 md:text-sm"
       />
     </label>
   );
@@ -119,7 +119,7 @@ export function ScalePicker({
             className={cn(
               "flex h-16 flex-col items-center justify-center gap-0.5 rounded-2xl border text-2xl transition active:scale-95",
               on
-                ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                 : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--hover)]",
             )}
           >
@@ -193,7 +193,7 @@ export function ListInput({ value, onChange, placeholder }: { value: string[]; o
             .slice(0, 60),
         )
       }
-      className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] md:h-10 md:text-sm"
+      className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] md:h-10 md:text-sm"
     />
   );
 }
@@ -226,7 +226,7 @@ export function NumberInput({
         onChange(parseNum(e.target.value));
       }}
       className={cn(
-        "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] md:h-10 md:text-sm",
+        "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] md:h-10 md:text-sm",
         className,
       )}
     />

@@ -551,7 +551,7 @@ function TickBox({ done, busy, label, onClick }: { done: boolean; busy: boolean;
       onClick={onClick}
       className={cn(
         "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition",
-        done ? "border-[var(--accent)] bg-[var(--accent-strong)] text-white" : "border-[var(--border-strong,var(--border))] hover:border-[var(--accent)]",
+        done ? "border-[var(--accent)] bg-[var(--accent-strong)] text-white" : "border-[var(--border-strong,var(--border))] hover:border-[var(--highlight)]",
         busy && "opacity-50",
       )}
     >

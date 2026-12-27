@@ -8,7 +8,7 @@ import { errorMessage } from "@/lib/engine/types";
 import type { Item, VariantAnswer, VariantOption, VariantPicture, VariantsState } from "@/protocol";
 import { pictureChoices, pictureFor, sizeLabel, useVariantPicture } from "./variantPictures";
 
-const card = "overflow-hidden rounded-lg border border-accent-border bg-surface";
+const card = "overflow-hidden rounded-lg border border-border-strong bg-surface";
 const quietBox = "flex min-h-[120px] flex-col items-center justify-center gap-1.5 rounded-md border border-border bg-subtle px-3 py-4 text-center text-xs text-fg-muted";
 
 const ANSWERED: Record<Exclude<VariantsState["state"], "open">, string> = {
@@ -74,7 +74,7 @@ export function VariantsCard({ item }: { item: Item }) {
 
   return (
     <section aria-label="Versions" className={card}>
-      <header className="flex items-center gap-2 bg-accent-soft px-2.5 py-[7px] text-sm text-accent-text">
+      <header className="flex items-center gap-2 bg-subtle px-2.5 py-[7px] text-sm text-accent-text">
         <h3 className="min-w-0 flex-1 truncate font-medium">Versions · {options.length}</h3>
         <span className="shrink-0">{stateLabel(options, state)}</span>
       </header>
@@ -99,7 +99,7 @@ export function VariantsCard({ item }: { item: Item }) {
               key={o.run}
               aria-label={`Version ${i + 1}`}
               aria-current={chosen || undefined}
-              className={cn("flex min-w-0 flex-col gap-1.5 rounded-md", chosen && "p-1.5 ring-2 ring-accent-border", putAway && "opacity-50")}
+              className={cn("flex min-w-0 flex-col gap-1.5 rounded-md", chosen && "p-1.5 ring-2 ring-highlight", putAway && "opacity-50")}
             >
               <div className="min-w-0">
                 <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-fg">

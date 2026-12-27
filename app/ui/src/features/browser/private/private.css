@@ -17,7 +17,9 @@
   --accent: #a78bfa;
   --accent-hover: #7c5ce0;
   --accent-soft: rgb(167 139 250 / .2);
-  --accent-border: #8f74e6;
+  --highlight: rgb(196 178 255 / .42);
+  --highlight-soft: rgb(196 178 255 / .1);
+  --ring: rgb(196 178 255 / .65);
   --accent-text: #c4b2ff;
 }
 .private .badge {

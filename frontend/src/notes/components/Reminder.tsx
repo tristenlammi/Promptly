@@ -144,7 +144,7 @@ export function ReminderPicker({ note, anchor, onClose }: { note: Note; anchor: 
   };
 
   const row = "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none";
-  const field = "h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  const field = "h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
   return (
     <Pop anchor={anchor} label="Remind me" onClose={onClose} width={300}>

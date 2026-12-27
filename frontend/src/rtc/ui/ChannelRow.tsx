@@ -20,7 +20,7 @@ import { MemberIcons, VoiceAvatar } from "./bits";
 import { isSpaceAdmin, nameOf, useChannelMembers, useSpeaking } from "./directory";
 import { joinVoice, useVoiceUi } from "./uiStore";
 
-const rowFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]";
+const rowFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
 
 /** Join a voice channel and open it (or just open it if you're in it). */
 export async function joinAndOpen(roomId: string, roomName: string, navigate: (to: string) => void, opts: { full?: boolean; admin?: boolean } = {}) {

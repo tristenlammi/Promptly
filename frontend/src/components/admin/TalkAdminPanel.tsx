@@ -513,7 +513,7 @@ function SpeedCard() {
                   className={cn(
                     "rounded-full border px-2.5 py-1 text-xs font-medium transition",
                     device === d
-                      ? "border-[var(--accent)] text-[var(--text)]"
+                      ? "border-[var(--highlight)] text-[var(--text)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
                   )}
                 >

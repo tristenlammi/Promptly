@@ -151,7 +151,7 @@ function Composer({
             else onCancel?.();
           }
         }}
-        className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
+        className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)]"
       />
       {matches.length > 0 && (
         <div role="listbox" aria-label="People" className="absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] shadow-lg">
@@ -348,7 +348,7 @@ function ThreadCard({
       onClick={onSelect}
       className={cn(
         "cursor-pointer rounded-lg border bg-[var(--bg)] p-3 transition",
-        active ? "border-[var(--accent)] shadow-md" : "border-[var(--border)] hover:border-[var(--text-muted)]/40",
+        active ? "border-[var(--highlight)] shadow-md" : "border-[var(--border)] hover:border-[var(--text-muted)]/40",
         resolved && "opacity-75"
       )}
     >
@@ -523,7 +523,7 @@ export function CommentsPanel({
       {header}
       <div className="promptly-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
         {draft && (
-          <div className="rounded-lg border border-[var(--accent)] bg-[var(--bg)] p-3 shadow-md">
+          <div className="rounded-lg border border-[var(--highlight)] bg-[var(--bg)] p-3 shadow-md">
             {draft.quote && (
               <div className="mb-2 flex items-start gap-1.5">
                 <span aria-hidden className="mt-0.5 h-4 w-0.5 shrink-0 rounded bg-amber-400" />

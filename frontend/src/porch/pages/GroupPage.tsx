@@ -227,7 +227,7 @@ function MemberView({ g }: { g: PorchGroup }) {
               aria-label={`More for ${g.name}`}
               aria-haspopup="dialog"
               onClick={() => setMenu(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <MoreHorizontal className="h-5 w-5" />
             </button>
@@ -243,7 +243,7 @@ function MemberView({ g }: { g: PorchGroup }) {
           aria-checked={!!g.in_feed}
           onClick={() => setTicks({ [g.id]: !g.in_feed })}
           className={cn(
-            "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+            "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
             g.in_feed ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]",
           )}
         >
@@ -350,7 +350,7 @@ function Pinned({ g }: { g: PorchGroup }) {
             <li key={p.id}>
               <Link
                 to={`/porch/p/${p.id}`}
-                className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 {pic ? (
                   <img src={pic} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
@@ -436,7 +436,7 @@ export function PhotoGrid({ posts, empty }: { posts: ReturnType<typeof listPosts
             <Link
               to={`/porch/p/${p.id}`}
               aria-label={`${p.author?.name ?? "Someone"}'s post, ${shortAgo(p.created_at)}${p.media.length > 1 ? `, ${p.media.length} photos` : ""}`}
-              className="relative block aspect-square overflow-hidden bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)] md:rounded-lg"
+              className="relative block aspect-square overflow-hidden bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] md:rounded-lg"
             >
               {src && <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />}
               {p.media.length > 1 && (
@@ -487,7 +487,7 @@ function People({ g, members, loading, error, retry }: { g: PorchGroup; members?
             key={m.id}
             type="button"
             onClick={() => setWho(m)}
-            className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+            className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
           >
             <PorchAvatar user={m} size={36} />
             <span className="min-w-0 flex-1">

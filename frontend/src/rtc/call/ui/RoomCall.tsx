@@ -30,7 +30,7 @@ export function CallHeaderButtons({ b, room, otherName }: { b: Bootstrap; room: 
   const blocked = !!room.blocked;
   const inThis = here === room.id;
   const btn =
-    "flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:cursor-not-allowed disabled:opacity-40 md:h-9 md:w-9";
+    "flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40 md:h-9 md:w-9";
   const why = blocked && otherName ? `Unblock ${otherName} to call` : null;
   if (inThis) {
     return (

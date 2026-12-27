@@ -90,7 +90,7 @@ function RemovedRow({ it }: { it: ActivityItem }) {
     <Link
       to={`/porch/p/${it.post.id}`}
       data-activity="removed"
-      className={cn(cls, "transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]")}
+      className={cn(cls, "transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]")}
     >
       {inner}
     </Link>
@@ -105,7 +105,7 @@ function ReportsRow({ r }: { r: Activity["reports"][number] }) {
     <Link
       to={`/porch/g/${r.group.id}?tab=reports`}
       data-activity="reports"
-      className="flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+      className="flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]" aria-hidden>
         <Flag className="h-5 w-5" />
@@ -152,7 +152,7 @@ function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityIte
       to={to}
       data-activity={it.kind}
       className={cn(
-        "flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+        "flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
         it.unseen && "bg-[color-mix(in_srgb,var(--item-accent)_7%,transparent)]",
       )}
     >

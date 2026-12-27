@@ -292,7 +292,7 @@ function Badge({ n, className }: { n: number; className?: string }) {
 function BottomBar({ b, route }: { b: Bootstrap; route: Route }) {
   const navigate = useNavigate();
   const [making, setMaking] = useState(false);
-  const tab = "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]";
+  const tab = "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
   const is = (on: boolean) => (on ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]");
   const me = route.page === "user" && route.id === b.me.id;
   // The tab you're on: a short bar above it, as well as the colour.
@@ -325,7 +325,7 @@ function BottomBar({ b, route }: { b: Bootstrap; route: Route }) {
       </Link>
       <Link to={`/porch/u/${b.me.id}`} aria-current={me ? "page" : undefined} className={cn(tab, is(me || route.page === "saved" || route.page === "settings" || route.page === "archive"))}>
         {mark(me || route.page === "saved" || route.page === "settings" || route.page === "archive")}
-        <PorchAvatar user={b.me} size={22} className={cn(me && "ring-2 ring-[var(--item-accent)]")} />
+        <PorchAvatar user={b.me} size={22} className={cn(me && "ring-2 ring-[var(--highlight)]")} />
         Profile
       </Link>
       <ActionSheet
@@ -348,7 +348,7 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
   const { setTicks } = useGroupActions();
   const item = (on: boolean) =>
     cn(
-      "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+      "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
       on ? "bg-[var(--hover-strong)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
     );
   const me = route.page === "user" && route.id === b.me.id;
@@ -424,7 +424,7 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
                 aria-checked={!!g.in_feed}
                 aria-label={`${g.name} in your feed`}
                 onClick={() => setTicks({ [g.id]: !g.in_feed })}
-                className="hidden h-10 w-9 shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] lg:flex"
+                className="hidden h-10 w-9 shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] lg:flex"
               >
                 <span
                   aria-hidden
@@ -439,7 +439,7 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
               <Link
                 to={`/porch/g/${g.id}`}
                 aria-current={here ? "page" : undefined}
-                className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl pl-3 pr-2 text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] lg:pl-0"
+                className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl pl-3 pr-2 text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] lg:pl-0"
               >
                 <GroupTile group={g} size={24} />
                 <span className="truncate">{g.name}</span>

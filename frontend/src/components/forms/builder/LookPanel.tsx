@@ -96,8 +96,8 @@ export function LookPanel({ doc, fileId }: { doc: FormDoc; fileId: string }) {
             <label
               key={f}
               className={cn(
-                "flex min-h-[44px] cursor-pointer items-center rounded-lg border px-4 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--accent)]",
-                theme.font === f ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--border)] hover:bg-[var(--hover)]"
+                "flex min-h-[44px] cursor-pointer items-center rounded-lg border px-4 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--ring)]",
+                theme.font === f ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]"
               )}
               style={{ fontFamily: FONTS[f].stack }}
             >
@@ -143,7 +143,7 @@ function HeaderChoice({
       aria-pressed={selected}
       title={label}
       className={cn(
-        "relative block overflow-hidden rounded-md outline-none ring-offset-2 ring-offset-[var(--surface)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+        "relative block overflow-hidden rounded-md outline-none ring-offset-2 ring-offset-[var(--surface)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         selected && "ring-2 ring-[var(--text)]"
       )}
       style={{ aspectRatio: "4 / 1.6" }}

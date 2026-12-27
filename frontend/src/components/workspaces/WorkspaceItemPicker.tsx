@@ -87,7 +87,7 @@ export function WorkspaceItemPicker({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search items…"
-          className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]/60"
+          className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
         />
       </div>
       <div className="max-h-72 space-y-0.5 overflow-y-auto">

@@ -401,7 +401,7 @@ export function AccountButtonContent({
           <span className="truncate text-sm font-medium">{user?.username ?? fallbackName}</span>
           {isAdmin && (
             <span
-              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-text)] ring-1 ring-[var(--accent)]/40"
+              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-text)] ring-1 ring-[var(--highlight)]"
               title="Administrator"
             >
               Admin

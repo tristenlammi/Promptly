@@ -80,7 +80,7 @@ export function SetBadge({ s, n, onClick, className }: { s: SetLog; n: number; o
     className,
   );
   return onClick ? (
-    <button type="button" onClick={onClick} className={cn(cls, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]")} aria-label={`Set type: ${SET_NAME[t]} — change`}>
+    <button type="button" onClick={onClick} className={cn(cls, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]")} aria-label={`Set type: ${SET_NAME[t]} — change`}>
       {label}
     </button>
   ) : (

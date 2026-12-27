@@ -275,7 +275,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
               if (e.key === "Enter" && !saving && !tooBig && !empty && !full) void saveView();
             }}
             placeholder="Mudgee"
-            className="mt-1 h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="mt-1 h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
           <div className="mt-2 flex min-h-10 items-center justify-between gap-3">
             <label htmlFor={houseId} className="min-w-0 flex-1 text-sm text-[var(--text)]">
@@ -471,7 +471,7 @@ function AreaRow({ area, focused, onShow, onChanged, onDeleted }: {
                 }
               }}
               aria-label={`New name for ${area.name}`}
-              className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
             <button type="submit" disabled={busy} className="rounded-lg bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">Save</button>
             <button type="button" onClick={() => {

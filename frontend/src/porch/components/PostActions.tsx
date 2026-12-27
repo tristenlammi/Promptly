@@ -8,7 +8,7 @@ import { usePostTalk } from "../talkActions";
 import { ReactionPicker, ReactionsLine, useLongPress, WhoReactedSheet } from "./Reactions";
 
 const btn =
-  "inline-flex h-10 min-w-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]";
+  "inline-flex h-10 min-w-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 /**
  * Under a post: React (tap for ❤️, hold for the other five — or the small
@@ -60,7 +60,7 @@ export function PostActions({ post, onComments, preview = true }: { post: PorchP
               const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
               setPicker({ x: b.left + b.width / 2, y: b.top });
             }}
-            className="-ml-1 inline-flex h-10 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="-ml-1 inline-flex h-10 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <ChevronDown className="h-4 w-4" aria-hidden />
           </button>

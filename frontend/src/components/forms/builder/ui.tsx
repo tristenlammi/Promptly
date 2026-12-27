@@ -7,10 +7,10 @@ import { cn } from "@/utils/cn";
  *  so the builder chrome matches the rest of Promptly. */
 
 export const fieldCls =
-  "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]";
+  "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]";
 
 export const iconBtnCls =
-  "inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-md px-2 text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40";
+  "inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-md px-2 text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40";
 
 /** An on/off switch with a visible label. */
 export function Switch({
@@ -40,7 +40,7 @@ export function Switch({
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50",
+          "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50",
           checked ? "bg-[var(--accent-strong)]" : "bg-[var(--text-muted)]/40"
         )}
       >

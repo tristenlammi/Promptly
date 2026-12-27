@@ -451,7 +451,7 @@ function ConnectorForm({
                   setUrl(p.url);
                   setAuthHeader(p.auth_header_name);
                 }}
-                className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs hover:border-[var(--accent)]/50"
+                className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs hover:border-[var(--highlight)]"
                 title={p.hint}
               >
                 {p.label} preset
@@ -492,7 +492,7 @@ function ConnectorForm({
                   className={cn(
                     "rounded-md border px-2.5 py-1.5 text-xs transition",
                     transport === value
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
                   )}
                 >
@@ -776,7 +776,7 @@ function ScopePicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search…"
-            className="w-32 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-32 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         )}
       </div>
@@ -816,7 +816,7 @@ function ScopePicker({
 }
 
 const inputCls =
-  "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
 function Field({
   label,

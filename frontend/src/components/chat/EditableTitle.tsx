@@ -114,8 +114,8 @@ export function EditableTitle({
           className={cn(
             "min-w-0 flex-1 rounded-md border bg-[var(--surface)] px-2 py-0.5",
             "text-sm font-semibold tracking-tight text-[var(--text)]",
-            "border-[var(--accent)]/60 outline-none",
-            "focus:border-[var(--accent)]",
+            "border-[var(--highlight)] outline-none",
+            "focus:border-[var(--highlight)]",
             className
           )}
         />
@@ -133,7 +133,7 @@ export function EditableTitle({
         "group inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 -ml-2",
         "text-sm font-semibold tracking-tight text-[var(--text)]",
         "transition hover:bg-[var(--hover)]",
-        "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]",
+        "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]",
         "disabled:cursor-wait disabled:opacity-70",
         className
       )}

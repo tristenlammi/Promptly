@@ -349,7 +349,7 @@ function MergedCard({ c }: { c: Contact }) {
     ["Notes", c.notes.slice(0, 200)],
   ];
   return (
-    <div className="rounded-2xl border border-[var(--item-accent)] bg-[var(--surface)] p-4">
+    <div className="rounded-2xl border border-[var(--highlight)] bg-[var(--surface)] p-4">
       <div className="mb-3 flex items-center gap-3">
         <ContactAvatar contact={c} size={44} />
         <p className="text-base font-semibold text-[var(--text)]">{displayName(c)}</p>

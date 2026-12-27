@@ -124,8 +124,8 @@ export function VoicePanel() {
                     className={cn(
                       "group inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition",
                       isSelected
-                        ? "border-[var(--accent)] bg-[var(--accent)]/[0.10] text-[var(--accent-text)]"
-                        : "border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)]/50"
+                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                        : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
                     )}
                   >
                     {isPreviewing ? (

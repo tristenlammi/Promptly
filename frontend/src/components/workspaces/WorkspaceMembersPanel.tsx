@@ -158,7 +158,7 @@ function OwnerShareManager({ workspaceId }: { workspaceId: string }) {
           onChange={(e) => setRole(e.target.value as WorkspaceShareRole)}
           disabled={create.isPending}
           title="Permission level"
-          className="rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          className="rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
         >
           <option value="admin">Admin</option>
           <option value="editor">Editor</option>
@@ -234,7 +234,7 @@ function OwnerShareManager({ workspaceId }: { workspaceId: string }) {
                         setErrorMsg(apiErrorMessage(err, "Couldn't change the role."))
                       );
                   }}
-                  className="shrink-0 rounded-input border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="shrink-0 rounded-input border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
                   {(["admin", "editor", "viewer"] as const).map((r) => (
                     <option key={r} value={r}>

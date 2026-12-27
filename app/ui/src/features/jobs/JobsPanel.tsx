@@ -306,7 +306,7 @@ function ReadyCard({ run: r, onSaid }: { run: JobRun; onSaid: (said: string) => 
   const { busy, error, run } = useAction(r.project_id);
   const review = r.sound === true ? { tone: "success" as const, words: "Checked by a second agent" } : r.sound === false ? { tone: "warning" as const, words: "The second agent has doubts" } : { tone: "neutral" as const, words: "Not judged by a second agent" };
   return (
-    <li className="rounded-lg border border-accent-border bg-surface px-3 py-2" data-run={r.id}>
+    <li className="rounded-lg border border-border-strong bg-surface px-3 py-2" data-run={r.id}>
       <div className="flex min-w-0 items-baseline gap-2">
         <p className="min-w-0 flex-1 text-sm font-medium text-fg">{r.name}</p>
         <time className="shrink-0 text-xs text-fg-subtle" title={`Started ${longAgo(r.started_at)}`}>

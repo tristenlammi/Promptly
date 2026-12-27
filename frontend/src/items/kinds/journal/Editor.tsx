@@ -983,7 +983,7 @@ ${text}
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => applyTemplate(t)}
-                  className="inline-flex h-9 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text)] hover:border-[var(--item-accent)]"
+                  className="inline-flex h-9 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text)] hover:border-[var(--highlight)]"
                 >
                   {t.name}
                 </button>

@@ -227,7 +227,7 @@ function Line({
         {...attributes}
         {...listeners}
         aria-label={`Drag to reorder: ${line.label || name}`}
-        className="flex h-10 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] active:cursor-grabbing"
+        className="flex h-10 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:cursor-grabbing"
       >
         <GripVertical className="h-4 w-4" />
       </button>

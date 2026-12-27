@@ -139,7 +139,7 @@ export function ImportsPage() {
               key={source}
               type="button"
               onClick={() => void start(source)}
-              className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--accent)]"
+              className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--highlight)]"
             >
               <Icon className="h-6 w-6 text-[var(--accent-text)]" />
               <p className="mt-2 text-sm font-medium text-[var(--text)]">{SOURCES[source].title}</p>

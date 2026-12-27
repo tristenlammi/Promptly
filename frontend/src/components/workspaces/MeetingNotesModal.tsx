@@ -312,8 +312,8 @@ export function MeetingNotesModal({
               className={cn(
                 "flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center transition",
                 dragOver
-                  ? "border-[var(--accent)] bg-[var(--hover)]"
-                  : "border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--hover)]"
+                  ? "border-[var(--highlight)] bg-[var(--hover)]"
+                  : "border-[var(--border)] hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
               )}
             >
               {file ? (
@@ -358,7 +358,7 @@ export function MeetingNotesModal({
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={200}
                 placeholder="e.g. Weekly sync — 5 Jul"
-                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
             </label>
             {error && (

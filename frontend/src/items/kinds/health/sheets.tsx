@@ -232,7 +232,7 @@ export function AppointmentSheet({ item, editing, onClose }: { item: H; editing?
             type="datetime-local"
             value={toLocalInput(a.at)}
             onChange={(e) => e.target.value.length >= 16 && set({ at: fromLocalInput(e.target.value) })}
-            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none focus:border-[var(--item-accent)] md:h-10 md:text-sm"
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none focus:border-[var(--highlight)] md:h-10 md:text-sm"
           />
         </label>
         <Field label="With">

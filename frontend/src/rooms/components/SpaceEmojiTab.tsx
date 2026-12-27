@@ -27,7 +27,7 @@ function nameFromFile(filename: string): string {
 
 const NAME_OK = /^[a-z0-9_]{2,30}$/;
 const iconBtn =
-  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50";
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50";
 
 export function SpaceEmojiTab({ space }: { space: Space }) {
   const qc = useQueryClient();
@@ -112,7 +112,7 @@ export function SpaceEmojiTab({ space }: { space: Space }) {
               type="button"
               onClick={() => fileInput.current?.click()}
               aria-label={file ? "Choose a different picture" : "Choose a picture"}
-              className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {preview ? <img src={preview} alt="" className="h-full w-full object-contain" /> : <ImagePlus className="h-5 w-5" />}
             </button>

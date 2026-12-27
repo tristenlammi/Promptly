@@ -83,7 +83,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
                     type="button"
                     onClick={() => open(r)}
                     aria-label={`${r.title}, ${r.subtitle}`}
-                    className="group flex w-full flex-col gap-1.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                    className="group flex w-full flex-col gap-1.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >
                     {r.thumb ? (
                       <img src={r.thumb} alt="" loading="lazy" className="aspect-square w-full rounded-xl bg-[var(--surface-2)] object-cover transition group-hover:opacity-90" />

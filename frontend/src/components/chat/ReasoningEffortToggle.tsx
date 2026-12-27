@@ -107,9 +107,9 @@ export function ReasoningEffortToggle({
             ? "h-9 w-9 justify-center"
             : "h-8 gap-1.5 px-2.5 text-xs",
           displayEffort === "high"
-            ? "border-[var(--accent)] bg-[var(--accent)]/20 text-[var(--accent-text)]"
+            ? "border-[var(--ring)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
             : active
-              ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
               : "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
         )}
       >

@@ -168,7 +168,7 @@ export function ProfilePanel() {
               className={cn(
                 "relative inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition disabled:opacity-50",
                 !user?.avatar_color
-                  ? "border-[var(--accent)] text-[var(--text)]"
+                  ? "border-[var(--highlight)] text-[var(--text)]"
                   : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
               )}
             >

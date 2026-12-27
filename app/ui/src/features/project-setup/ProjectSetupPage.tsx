@@ -839,7 +839,7 @@ function Stepper({ label, shown, value, min, max, onChange }: { label: string; s
     if (next !== value) onChange(next);
   };
   return (
-    <div className="inline-flex h-7 items-stretch overflow-hidden rounded-md border border-border bg-surface has-[input:focus-visible]:border-accent-border">
+    <div className="inline-flex h-7 items-stretch overflow-hidden rounded-md border border-border bg-surface has-[input:focus-visible]:border-highlight">
       <button type="button" aria-label={`Lower: ${label}`} className={stepButton} disabled={value <= min} onClick={() => set(value - 1)}>
         <Minus aria-hidden />
       </button>

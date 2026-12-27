@@ -83,7 +83,7 @@ export function HighlightsRow({ userId, me }: { userId: string; me: boolean }) {
             <button
               type="button"
               onClick={() => setMaking(true)}
-              className="flex flex-col items-center gap-1 rounded-2xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="flex flex-col items-center gap-1 rounded-2xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-[var(--border)] text-[var(--text-muted)]">
                 <Plus className="h-6 w-6" aria-hidden />
@@ -99,7 +99,7 @@ export function HighlightsRow({ userId, me }: { userId: string; me: boolean }) {
               type="button"
               onClick={() => setOpen({ h, i: 0 })}
               aria-label={`Highlight: ${h.name} (${h.count === 1 ? "1 story" : `${h.count} stories`})`}
-              className="flex w-full flex-col items-center gap-1 rounded-2xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="flex w-full flex-col items-center gap-1 rounded-2xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <HighlightCircle h={h} size={64} />
               <span className="w-full truncate text-center text-xs text-[var(--text)]">{h.name}</span>

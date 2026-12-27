@@ -97,7 +97,7 @@ export function EmojiPicker({ onSelect, onClose, anchor }: EmojiPickerProps) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search emoji"
-        className="mb-2 w-full rounded-md border border-black/10 bg-transparent px-2 py-1 text-sm outline-none focus:border-[#D97757] dark:border-white/20"
+        className="mb-2 w-full rounded-md border border-black/10 bg-transparent px-2 py-1 text-sm outline-none focus:border-[var(--highlight)] dark:border-white/20"
       />
       <div className="grid max-h-64 grid-cols-8 gap-1 overflow-y-auto">
         {results.map((entry) => (

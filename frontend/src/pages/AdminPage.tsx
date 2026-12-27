@@ -303,7 +303,7 @@ function Tabs({
             className={cn(
               "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition",
               isActive
-                ? "border-[var(--accent)] text-[var(--text)]"
+                ? "border-[var(--highlight)] text-[var(--text)]"
                 : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
             )}
           >

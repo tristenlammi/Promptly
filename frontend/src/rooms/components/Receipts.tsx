@@ -54,7 +54,7 @@ export function MuteControl({
   }, [muted, until]);
 
   const chip =
-    "inline-flex h-9 items-center rounded-full border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+    "inline-flex h-9 items-center rounded-full border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
   if (muted && until) {
     return (
       <div className={cn("flex flex-wrap items-center gap-2", className)}>

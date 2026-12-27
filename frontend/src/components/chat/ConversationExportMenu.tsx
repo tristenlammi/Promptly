@@ -132,8 +132,8 @@ export function ConversationExportMenu({
         className={cn(
           "inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] font-medium",
           "text-[var(--text-muted)] transition",
-          "hover:border-[var(--accent)]/50 hover:text-[var(--text)]",
-          open && "border-[var(--accent)]/60 text-[var(--text)]",
+          "hover:border-[var(--highlight)] hover:text-[var(--text)]",
+          open && "border-[var(--highlight)] text-[var(--text)]",
           compact ? "h-9 w-9 justify-center" : "px-2.5 py-1.5 text-xs",
           "disabled:cursor-not-allowed disabled:opacity-60"
         )}

@@ -195,7 +195,7 @@ export function CommandEditorModal({
                   className={cn(
                     "rounded-full border px-3 py-1 text-xs transition",
                     actionType === value
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
                   )}
                 >
@@ -705,7 +705,7 @@ function DevicePicker({
                       className={cn(
                         "rounded-full border px-2.5 py-1 text-[11px] transition",
                         toolName === action
-                          ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                           : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
                       )}
                     >
@@ -904,7 +904,7 @@ function ToolArgs({
 }
 
 const inputClass =
-  "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]";
+  "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]";
 
 function Field({
   label,

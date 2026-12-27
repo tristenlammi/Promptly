@@ -1421,7 +1421,7 @@ function PageBox({ at, count, onGo }: { at: number; count: number; onGo: (i: num
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
-        className="h-7 w-9 rounded-md bg-[var(--hover)] text-center text-xs outline-none focus:ring-1 focus:ring-[var(--accent)]"
+        className="h-7 w-9 rounded-md bg-[var(--hover)] text-center text-xs outline-none focus:ring-1 focus:ring-[var(--ring)]"
       />
       <span aria-hidden className="pl-1.5 text-[var(--text-muted)]">of {count}</span>
     </span>

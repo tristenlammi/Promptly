@@ -79,7 +79,7 @@ export function AttachmentList({ attachments, saveable }: { attachments: Attachm
               type="button"
               onClick={() => setOpen(all.indexOf(a))}
               aria-label={`Open ${a.filename}`}
-              className="group relative block overflow-hidden bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="group relative block overflow-hidden bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               style={
                 images.length === 1 && a.width && a.height
                   ? { aspectRatio: `${a.width} / ${a.height}`, maxHeight: 340 }

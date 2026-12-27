@@ -86,7 +86,7 @@ export function EmptyState({
             <button
               key={s}
               onClick={() => onSuggestion?.(s)}
-              className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-sm text-[var(--text)] transition hover:border-[var(--accent)]/50 hover:bg-[var(--hover)]"
+              className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-sm text-[var(--text)] transition hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
             >
               {s}
             </button>

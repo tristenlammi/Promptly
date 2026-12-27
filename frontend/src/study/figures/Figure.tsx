@@ -390,7 +390,7 @@ function Parts({
                   : wrong
                     ? "border-[var(--st-bad-border)] bg-[var(--st-bad-bg)] text-[var(--text)]"
                     : chosen
-                      ? "border-[var(--st-accent)] bg-[var(--st-soft)] text-[var(--text)]"
+                      ? "border-[var(--highlight)] bg-[var(--st-soft)] text-[var(--text)]"
                       : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--hover)]",
               )}
             >

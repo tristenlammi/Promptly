@@ -192,7 +192,7 @@ export function DevicesPanel() {
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Sam's iPhone — PhotoSync"
               maxLength={80}
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm font-normal outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm font-normal outline-none focus:border-[var(--highlight)]"
             />
           </label>
           <fieldset className="space-y-1.5 text-xs">
@@ -237,7 +237,7 @@ export function DevicesPanel() {
 function NewPassword({ made, onDone }: { made: AppPasswordCreated; onDone: () => void }) {
   const server = `${window.location.origin}/dav/`;
   return (
-    <div role="status" className="mb-3 space-y-2 rounded-md border border-[var(--accent)]/50 bg-[var(--accent)]/5 p-3 text-xs">
+    <div role="status" className="mb-3 space-y-2 rounded-md border border-[var(--highlight)] bg-[var(--highlight-soft)] p-3 text-xs">
       <div className="flex items-start gap-2">
         <p className="flex-1 text-[var(--text)]">
           <span className="font-medium">“{made.name}” is ready.</span> Copy the password now — it won't be shown again.

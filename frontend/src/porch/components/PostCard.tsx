@@ -102,7 +102,7 @@ function LinkCard({ link }: { link: NonNullable<PorchPost["link"]> }) {
       href={link.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="mx-4 flex flex-col gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 transition hover:border-[var(--item-accent)] md:mx-0"
+      className="mx-4 flex flex-col gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 transition hover:border-[var(--highlight)] md:mx-0"
     >
       <span className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
         <ExternalLink className="h-3 w-3" aria-hidden /> {link.site_name || host}
@@ -355,7 +355,7 @@ export function PostCard({ post, full = false, media = true, className }: { post
           aria-haspopup={isPhone ? "dialog" : "menu"}
           aria-expanded={menu}
           onClick={() => setMenu((m) => !m)}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           <MoreHorizontal className="h-5 w-5" />
         </button>
@@ -441,7 +441,7 @@ function SaveSheet({ post, onClose }: { post: PorchPost; onClose: () => void }) 
             <a
               href={m.full ?? undefined}
               download
-              className="group relative block aspect-square overflow-hidden rounded-xl bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="group relative block aspect-square overflow-hidden rounded-xl bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               aria-label={`Save ${m.kind === "video" ? "video" : "photo"} ${i + 1}`}
             >
               {(m.thumb || m.poster) && <img src={(m.thumb || m.poster) ?? undefined} alt="" className="h-full w-full object-cover" />}

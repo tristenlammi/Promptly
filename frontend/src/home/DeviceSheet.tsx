@@ -127,7 +127,7 @@ export function DeviceSheet({ home, entity, onClose, onOpen }: { home: Home; ent
                 <p className="mb-2 text-sm font-medium text-[var(--text)]">Colour</p>
                 <div className="flex flex-wrap gap-2.5">
                   {COLOURS.map(([label, rgb]) => (
-                    <button key={label} type="button" aria-label={label} title={label} disabled={dead || busy} onClick={() => go("set", { rgb })} style={{ backgroundColor: `rgb(${rgb.join(",")})` }} className="h-11 w-11 rounded-full border border-[var(--border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:opacity-50" />
+                    <button key={label} type="button" aria-label={label} title={label} disabled={dead || busy} onClick={() => go("set", { rgb })} style={{ backgroundColor: `rgb(${rgb.join(",")})` }} className="h-11 w-11 rounded-full border border-[var(--border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 disabled:opacity-50" />
                   ))}
                 </div>
               </div>

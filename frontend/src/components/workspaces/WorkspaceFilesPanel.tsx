@@ -104,7 +104,7 @@ export function WorkspaceFilesPanel({
             <button
               type="button"
               onClick={onOpenDrive}
-              className="rounded-md border border-[var(--border)] px-2 py-0.5 font-medium text-[var(--text-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+              className="rounded-md border border-[var(--border)] px-2 py-0.5 font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
             >
               Open drive
             </button>
@@ -125,8 +125,8 @@ export function WorkspaceFilesPanel({
           className={cn(
             "flex w-full flex-col items-center justify-center gap-1 rounded-card border border-dashed px-4 py-6 text-center transition",
             dragOver
-              ? "border-[var(--accent)] bg-[var(--accent)]/5"
-              : "border-[var(--border)] hover:border-[var(--accent)]/50 hover:bg-[var(--hover)]"
+              ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
+              : "border-[var(--border)] hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
           )}
         >
           <Upload className="h-5 w-5 text-[var(--text-muted)]" />

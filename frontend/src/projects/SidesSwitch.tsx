@@ -40,7 +40,7 @@ export function SidesSwitch({ side, className }: { side: Side; className?: strin
       }}
       className={cn(
         "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition [@media(pointer:coarse)]:h-9",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         side === to ? "bg-[var(--surface)] text-[var(--text)] shadow-sm" : "text-[var(--text-muted)] hover:text-[var(--text)]"
       )}
     >

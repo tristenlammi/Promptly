@@ -115,7 +115,7 @@ function Stop({ concept: c, x, y, next, onPick }: { concept: Concept; x: number;
       data-gap={gap || undefined}
       data-next={next || undefined}
       data-due={due || undefined}
-      className="group absolute flex w-[8.5rem] -translate-x-1/2 flex-col items-center gap-1 rounded-2xl px-1 pb-1 pt-1 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+      className="group absolute flex w-[8.5rem] -translate-x-1/2 flex-col items-center gap-1 rounded-2xl px-1 pb-1 pt-1 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       style={{ left: `${x * 100}%`, top: y - 40 }}
     >
       <span className={cn("relative flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[var(--surface)] transition-transform group-hover:scale-105 group-active:scale-95", next && "study-halo")}>

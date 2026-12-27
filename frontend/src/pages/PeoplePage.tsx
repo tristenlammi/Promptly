@@ -863,7 +863,7 @@ function FacesView({ id, kind, onMoved }: { id: string; kind: SubjectKind; onMov
             <li key={f.id}>
               <button type="button" aria-pressed={on} aria-label={on ? "Deselect face" : "Select face"}
                 onClick={() => setPicked((cur) => { const n = new Set(cur); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}
-                className={cn("block w-full overflow-hidden rounded-lg ring-offset-2 ring-offset-[var(--bg)]", on && "ring-2 ring-[var(--accent)]")}>
+                className={cn("block w-full overflow-hidden rounded-lg ring-offset-2 ring-offset-[var(--bg)]", on && "ring-2 ring-[var(--highlight)]")}>
                 {f.crop ? <img src={f.crop} alt="" loading="lazy" className="aspect-square w-full object-cover" /> : <span className="block aspect-square bg-[var(--hover)]" />}
               </button>
             </li>

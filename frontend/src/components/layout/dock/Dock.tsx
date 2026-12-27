@@ -169,7 +169,7 @@ export function DockRail() {
               aria-expanded={open}
               className={cn(
                 "inline-flex h-9 w-9 items-center justify-center rounded-md transition hover:brightness-95",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                 TONE_CLASS[card.tone ?? "plain"],
               )}
             >

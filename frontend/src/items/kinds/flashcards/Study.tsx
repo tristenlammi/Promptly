@@ -325,7 +325,7 @@ function Overview({
                 key={deck.id}
                 type="button"
                 onClick={() => (due && item.canEdit ? onStudy(deck.id) : onCram(deck.id))}
-                className="flex min-h-[56px] w-full items-center gap-3 py-2 pr-3 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+                className="flex min-h-[56px] w-full items-center gap-3 py-2 pr-3 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                 style={{ paddingLeft: 14 + depth * 20 }}
                 aria-label={`${deck.name}: ${due ? `study ${due} due` : "nothing due — custom study"}`}
               >
@@ -1162,7 +1162,7 @@ function Session({
                         setRevealed(true);
                       }}
                       className={cn(
-                        "flex min-h-[52px] items-center gap-2 rounded-2xl border px-3 py-2 text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+                        "flex min-h-[52px] items-center gap-2 rounded-2xl border px-3 py-2 text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                         state === "right" && "border-transparent bg-[var(--success-bg)] text-[var(--success)]",
                         state === "wrong" && "border-transparent bg-[var(--danger-bg)] text-[var(--danger)]",
                         state === "idle" && "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] enabled:hover:bg-[var(--hover)]",
@@ -1204,7 +1204,7 @@ function Session({
                     type="button"
                     onClick={() => answer(g)}
                     className={cn(
-                      "flex h-16 flex-col items-center justify-center gap-0.5 rounded-2xl border text-[15px] font-semibold transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+                      "flex h-16 flex-col items-center justify-center gap-0.5 rounded-2xl border text-[15px] font-semibold transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                       suggested ? "border-transparent text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]",
                     )}
                     style={suggested ? { background: tone } : { boxShadow: `inset 0 -3px 0 ${tone}` }}

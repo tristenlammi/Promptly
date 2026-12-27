@@ -269,7 +269,7 @@ export function RoomView({
       aria-pressed={panel === p}
       onClick={() => setPanel(panel === p ? null : p)}
       className={cn(
-        "flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] md:h-9 md:w-9",
+        "flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-9 md:w-9",
         panel === p && "bg-[var(--hover)] !text-[var(--accent-text)]",
       )}
     >
@@ -340,7 +340,7 @@ export function RoomView({
                 aria-expanded={!!moreAnchor}
                 onClick={(e) => setMoreAnchor(moreAnchor ? null : e.currentTarget)}
                 className={cn(
-                  "flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+                  "flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                   !compactHeader && "order-last md:h-9 md:w-9",
                 )}
               >
@@ -453,7 +453,7 @@ export function RoomView({
       />
 
       {dragging && (
-        <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,var(--bg))]">
+        <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--bg))]">
           <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent-text)]">
             <Upload className="h-5 w-5" /> Drop to attach to {space ? `#${title}` : title}
           </span>

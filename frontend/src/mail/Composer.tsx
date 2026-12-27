@@ -384,7 +384,7 @@ export function Composer({ draft, accounts, minimised = false, inline = false, s
       {/* Still here while minimised, so what you wrote and attached is too. */}
       <div className={minimised ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
       {over && (
-        <div aria-hidden className="pointer-events-none absolute inset-1 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] text-sm font-medium text-[var(--text)]">Drop to attach</div>
+        <div aria-hidden className="pointer-events-none absolute inset-1 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] text-sm font-medium text-[var(--text)]">Drop to attach</div>
       )}
       <div className={inline ? "px-4 pt-1.5" : "promptly-scroll min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto px-4"}>
         {draft.from_alias && (

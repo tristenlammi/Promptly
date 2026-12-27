@@ -25,13 +25,13 @@ export function PostingChip({ floating }: { floating: boolean }) {
   const pct = Math.round(job.progress * 100);
   const uploadsLeft = job.draft.picks.some((p) => !p.fileId && !p.mediaId);
   const link =
-    "inline-flex h-10 shrink-0 items-center rounded-lg px-2.5 text-sm font-semibold text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]";
+    "inline-flex h-10 shrink-0 items-center rounded-lg px-2.5 text-sm font-semibold text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
   const close = (
     <button
       type="button"
       aria-label="Hide this"
       onClick={dismissPosting}
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
     >
       <X className="h-4 w-4" aria-hidden />
     </button>

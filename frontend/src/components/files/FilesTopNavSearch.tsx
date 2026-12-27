@@ -72,7 +72,7 @@ function InstantResults({
             className={cn(
               "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 transition",
               inFolder
-                ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                 : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
             )}
           >
@@ -215,7 +215,7 @@ export function FilesTopNavSearch() {
         "relative inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5",
         "bg-[var(--surface)] transition",
         focused
-          ? "border-[var(--accent)]"
+          ? "border-[var(--highlight)]"
           : "border-[var(--border)] hover:border-[var(--text-muted)]/50"
       )}
     >

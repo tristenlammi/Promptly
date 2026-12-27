@@ -54,9 +54,9 @@ import { cn } from "@/utils/cn";
 import { dayLabel, shortWhen, timeOf } from "../format";
 import { Popover, UserAvatar } from "./ui";
 
-const rowFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]";
+const rowFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
 const roundBtn =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:text-[var(--text-muted)] disabled:opacity-50 md:h-9 md:w-9";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:text-[var(--text-muted)] disabled:opacity-50 md:h-9 md:w-9";
 
 type Users = Record<string, RoomUser>;
 
@@ -459,7 +459,7 @@ function CallRow({ g, users, active }: { g: CallGroup; users: Users; active: boo
         <button
           type="button"
           onClick={() => void calls.start(e.room_id, e.media)}
-          className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+          className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
           style={{ background: CALL_GREEN }}
         >
           Join
@@ -612,7 +612,7 @@ export function CallDetail({ b, callKey, isPhone, onBack }: { b: Bootstrap; call
                             if (ok && ids.has(x.id) && ids.size === 1) navigate("/rooms/calls", { replace: true });
                           });
                         }}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] md:h-9 md:w-9"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-9 md:w-9"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -712,7 +712,7 @@ export function NewCallSheet({ open, onClose, b }: { open: boolean; onClose: () 
           value={text}
           onChange={(ev) => setText(ev.target.value)}
           placeholder="Name, or what you call them (Mum)"
-          className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
+          className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)] focus:ring-2 focus:ring-[var(--ring)]"
           data-testid="new-call-search"
         />
       </label>

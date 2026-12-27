@@ -59,7 +59,7 @@ function QuickPreview({ q, className }: { q: QuickEvent; className?: string }) {
       key={key}
       className={cn(
         "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium",
-        muted ? "border-dashed border-[var(--border)] text-[var(--text-muted)]" : "border-[color-mix(in_srgb,var(--item-accent)_35%,var(--border))] bg-[color-mix(in_srgb,var(--item-accent)_9%,var(--surface))] text-[var(--text)]",
+        muted ? "border-dashed border-[var(--border)] text-[var(--text-muted)]" : "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] text-[var(--text)]",
       )}
     >
       <span className="shrink-0 text-[var(--item-accent)]">{icon}</span>
@@ -137,7 +137,7 @@ export const QuickAddBar = forwardRef<
           aria-label="Quick add an event"
           title="Quick add (q)"
           maxLength={300}
-          className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--item-accent)_25%,transparent)]"
+          className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:ring-2 focus:ring-[var(--ring)]"
         />
         {saving && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--text-muted)]" />}
       </div>

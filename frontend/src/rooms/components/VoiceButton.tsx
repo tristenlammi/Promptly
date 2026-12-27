@@ -245,7 +245,7 @@ export function VoiceButton({
   const active = mode !== "idle";
   const recording = mode === "hold" || mode === "locked";
   const left = maxSeconds * 1000 - recorder.elapsed;
-  const round = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  const round = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
   return (
     <>

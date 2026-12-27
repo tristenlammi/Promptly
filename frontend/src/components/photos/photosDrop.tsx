@@ -92,7 +92,7 @@ export function PhotosDropZone({
         {over && (
           <div
             aria-hidden
-            className="photos-fade-in pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[var(--bg)]/85 backdrop-blur-sm"
+            className="photos-fade-in pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--highlight)] bg-[var(--bg)]/85 backdrop-blur-sm"
           >
             <div className="flex flex-col items-center gap-2 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white">

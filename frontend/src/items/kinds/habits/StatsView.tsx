@@ -102,7 +102,7 @@ export function StatsView({ item, isPhone, ask }: ItemViewProps<HabitsData>) {
           {stats.map(({ h, s }) => {
             const spark = s.series.slice(-60).filter((_, i) => i % 3 === 0).map((p) => p.v);
             return (
-              <Card key={h.id} onClick={() => setSel(h.id)} className={cn("flex items-center gap-3 !p-3", split && selected?.h.id === h.id && "border-[var(--item-accent)]")}>
+              <Card key={h.id} onClick={() => setSel(h.id)} className={cn("flex items-center gap-3 !p-3", split && selected?.h.id === h.id && "border-[var(--highlight)]")}>
                 <HabitBadge habit={h} size={40} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">

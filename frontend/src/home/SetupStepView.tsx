@@ -16,7 +16,7 @@ import type { SetupField, SetupStep } from "@/api/home";
 export type Values = Record<string, unknown>;
 
 const box =
-  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 /** What a fresh step starts with: each field's suggested value. */
 export function startValues(step: SetupStep): Values {
@@ -178,7 +178,7 @@ export function SetupStepView({ step, values, onChange, onPick }: { step: SetupS
         {step.text && <p className="whitespace-pre-line text-sm text-[var(--text-muted)]">{step.text}</p>}
         <div className="flex flex-col gap-2">
           {step.options.map((o) => (
-            <button key={o.value} type="button" onClick={() => onPick(o.value)} className="flex min-h-11 items-center rounded-xl border border-[var(--border)] px-3 text-left text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+            <button key={o.value} type="button" onClick={() => onPick(o.value)} className="flex min-h-11 items-center rounded-xl border border-[var(--border)] px-3 text-left text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
               {o.label}
             </button>
           ))}

@@ -184,7 +184,7 @@ export function TaskCheck({ task, onToggle, disabled, ticking }: { task: Task; o
         onToggle();
       }}
       className={cn(
-        "tasks-check group flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:cursor-default",
+        "tasks-check group flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-default",
         done && "is-done",
         (ticking || (drawn && task.done)) && "is-drawing",
       )}
@@ -314,7 +314,7 @@ export function TaskRow({
             onReschedule?.(today);
           }
         }}
-        className="flex min-h-[44px] min-w-0 flex-1 flex-col justify-center py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+        className="flex min-h-[44px] min-w-0 flex-1 flex-col justify-center py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
       >
         <span className={cn("break-words text-[15px] leading-snug text-[var(--text)] md:text-sm", task.done && "line-through decoration-[var(--text-muted)]")}>
           <span className="tasks-title">{task.title}</span>
@@ -329,7 +329,7 @@ export function TaskRow({
           aria-haspopup="menu"
           aria-expanded={!!menuAt}
           onClick={(e) => setMenuAt(menuAt ? null : e.currentTarget.getBoundingClientRect())}
-          className="tasks-row-action mt-1.5 h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="tasks-row-action mt-1.5 h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           <CalendarClock className="h-4 w-4" />
         </button>
@@ -440,7 +440,7 @@ export function QuickAdd({
   };
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] pl-3 pr-1.5 focus-within:border-[var(--item-accent)] focus-within:ring-2 focus-within:ring-[color-mix(in_srgb,var(--item-accent)_25%,transparent)]">
+      <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] pl-3 pr-1.5 focus-within:border-[var(--highlight)] focus-within:ring-2 focus-within:ring-[var(--ring)]">
         <Plus className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
         <input
           ref={ref}

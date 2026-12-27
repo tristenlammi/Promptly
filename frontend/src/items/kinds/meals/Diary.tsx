@@ -643,7 +643,7 @@ function FreeEntryEditor({
             onClick={() => setMult(m)}
             className={cn(
               "h-9 min-w-[44px] rounded-full border px-3 text-sm",
-              mult === m ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "border-[var(--border)]",
+              mult === m ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)]",
             )}
           >
             {m === 0.5 ? "½×" : m === 1.5 ? "1½×" : `${m}×`}
@@ -770,7 +770,7 @@ function CopySheet({ item, toDay, toSlot, onClose }: { item: ItemHandle<MealsDat
               onClick={() => setFrom(addDays(toDay, n))}
               className={cn(
                 "h-9 rounded-full border px-3 text-sm",
-                from === addDays(toDay, n) ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "border-[var(--border)]",
+                from === addDays(toDay, n) ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)]",
               )}
             >
               {n === -1 ? "Day before" : n === -7 ? "A week before" : "2 days before"}
@@ -804,7 +804,7 @@ function CopyOption({ on, onClick, title, sub, kcal }: { on: boolean; onClick: (
       onClick={onClick}
       className={cn(
         "flex min-h-[52px] items-center gap-3 rounded-xl border px-3 py-2 text-left",
-        on ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "border-[var(--border)] bg-[var(--surface)]",
+        on ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] bg-[var(--surface)]",
       )}
     >
       <div className="min-w-0 flex-1">

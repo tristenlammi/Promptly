@@ -64,7 +64,7 @@ function EquipmentEditor({ s, set, ctx }: { s: Settings; set: (fn: (st: Settings
             type="button"
             aria-pressed={preset === p.id}
             onClick={() => set((st) => { st.equipment = [...p.equipment]; })}
-            className={cn("rounded-xl border p-3 text-left transition", preset === p.id ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--hover)]")}
+            className={cn("rounded-xl border p-3 text-left transition", preset === p.id ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--hover)]")}
           >
             <div className="text-sm font-semibold text-[var(--text)]">{p.label}</div>
             <div className="text-[11px] text-[var(--text-muted)]">{p.hint}</div>
@@ -309,7 +309,7 @@ export function Onboarding({ item, ask }: ItemViewProps<WorkoutData>) {
                 type="button"
                 aria-pressed={s.goal === g.value}
                 onClick={() => set((st) => { st.goal = g.value; })}
-                className={cn("min-h-[64px] rounded-xl border p-3 text-left transition", s.goal === g.value ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}
+                className={cn("min-h-[64px] rounded-xl border p-3 text-left transition", s.goal === g.value ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}
               >
                 <div className="text-sm font-semibold text-[var(--text)]">{g.label}</div>
                 <div className="text-xs text-[var(--text-muted)]">{g.hint}</div>
@@ -392,7 +392,7 @@ function OnboardingEquipment({ item }: { item: ItemHandle<WorkoutData> }) {
             type="button"
             aria-pressed={preset === p.id}
             onClick={() => item.update((d) => { d.settings.equipment = [...p.equipment]; })}
-            className={cn("min-h-[64px] rounded-xl border p-3 text-left transition", preset === p.id ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}
+            className={cn("min-h-[64px] rounded-xl border p-3 text-left transition", preset === p.id ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}
           >
             <div className="text-sm font-semibold text-[var(--text)]">{p.label}</div>
             <div className="text-xs text-[var(--text-muted)]">{p.hint}</div>

@@ -39,7 +39,7 @@ function Starting({ title, go, back }: { title: string; go: () => Promise<string
             <p role="alert" className="max-w-sm text-[15px] text-[var(--text)]" data-testid="study-go-error">
               {error}
             </p>
-            <Link to={back} className="inline-flex h-10 items-center rounded-input bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+            <Link to={back} className="inline-flex h-10 items-center rounded-input bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
               Back to Study
             </Link>
           </>

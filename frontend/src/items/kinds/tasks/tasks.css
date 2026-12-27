@@ -165,8 +165,8 @@
   transition: background-color 120ms ease, box-shadow 120ms ease;
 }
 .tasks-drop.is-over {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 0 8px color-mix(in srgb, var(--accent) 9%, transparent);
+  background: var(--highlight-soft);
+  box-shadow: 0 0 0 2px var(--highlight), 0 0 0 8px var(--highlight-soft);
 }
 .tasks-ghost {
   cursor: grabbing;

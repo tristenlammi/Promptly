@@ -33,7 +33,7 @@ export function LinkPreviewCard({ preview, messageId, own }: { preview: LinkPrev
         target="_blank"
         rel="noopener noreferrer"
         className={cn(
-          "flex overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+          "flex overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
           wide ? "flex-col" : "items-stretch",
         )}
       >

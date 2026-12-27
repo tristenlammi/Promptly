@@ -513,7 +513,7 @@ function AddBar({
           title={a.label}
           aria-label={a.label}
           className={cn(
-            "flex items-center justify-center rounded-md text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+            "flex items-center justify-center rounded-md text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
             vertical ? "h-10 w-10" : "min-h-[52px] flex-1 flex-col gap-0.5 text-[11px] text-[var(--text-muted)]"
           )}
         >

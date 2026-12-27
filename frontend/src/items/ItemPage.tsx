@@ -286,7 +286,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
                 }
               }}
               aria-label="Name"
-              className="w-full truncate rounded-lg bg-transparent px-1.5 py-1 text-[15px] font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--item-accent)]"
+              className="w-full truncate rounded-lg bg-transparent px-1.5 py-1 text-[15px] font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--ring)]"
             />
           ) : (
             <h1 className="truncate px-1.5 text-[15px] font-semibold text-[var(--text)]">{doc.title}</h1>
@@ -311,7 +311,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
             className={cn(
               "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition",
               aiOpen
-                ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] text-[var(--text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]",
             )}
           >

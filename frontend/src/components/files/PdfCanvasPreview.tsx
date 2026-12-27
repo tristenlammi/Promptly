@@ -325,7 +325,7 @@ function PdfPageCanvas({
       ref={holderRef}
       data-page={pageNumber}
       data-target={target || undefined}
-      className={cn("bg-white shadow-lg", target && "ring-4 ring-[var(--accent)]")}
+      className={cn("bg-white shadow-lg", target && "ring-4 ring-[var(--highlight)]")}
       style={
         // Reserve the right height before render so the scrollbar doesn't
         // lurch — its own shape once measured, else page 1's.

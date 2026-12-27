@@ -158,11 +158,11 @@ export function ReportSheet({
                   disabled={!!c.blocked}
                   onClick={() => toggle(c.group.id)}
                   className={cn(
-                    "flex min-h-[44px] items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+                    "flex min-h-[44px] items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                     c.blocked
                       ? "cursor-not-allowed border-[var(--border)] text-[var(--text-muted)]"
                       : on
-                        ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_8%,transparent)] text-[var(--text)]"
+                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                         : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
                   )}
                 >
@@ -206,11 +206,11 @@ export function ReportSheet({
                   aria-checked={pick === r}
                   onClick={() => setPick(r)}
                   className={cn(
-                    "flex min-h-[44px] items-center gap-3 rounded-xl border px-3 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-                    pick === r ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_8%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
+                    "flex min-h-[44px] items-center gap-3 rounded-xl border px-3 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                    pick === r ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
                   )}
                 >
-                  <span aria-hidden className={cn("h-4 w-4 shrink-0 rounded-full border-2", pick === r ? "border-[5px] border-[var(--item-accent)]" : "border-[var(--border-strong,var(--border))]")} />
+                  <span aria-hidden className={cn("h-4 w-4 shrink-0 rounded-full border-2", pick === r ? "border-[5px] border-[var(--highlight)]" : "border-[var(--border-strong,var(--border))]")} />
                   {r}
                 </button>
               ))}

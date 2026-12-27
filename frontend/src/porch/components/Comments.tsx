@@ -250,7 +250,7 @@ export function CommentThread({
               setText((t) => `${t}${e}`);
               box.current?.focus();
             }}
-            className="flex h-10 w-10 items-center justify-center rounded-full text-lg hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-lg hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             {e}
           </button>
@@ -486,7 +486,7 @@ function CommentRow({ c, post, onReply, small = false }: { c: PorchComment; post
           aria-pressed={!!r.mine}
           aria-label={r.mine ? `Take back your ${r.mine} on ${name}'s comment` : `React to ${name}'s comment with a heart`}
           title="Tap for ❤️, hold for more"
-          className="flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           {r.mine && r.mine !== HEART ? (
             <span className="text-base" aria-hidden>

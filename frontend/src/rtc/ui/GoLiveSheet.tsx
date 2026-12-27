@@ -115,9 +115,9 @@ export function GoLiveSheet() {
                 aria-checked={surface === o.value}
                 onClick={() => setSurface(o.value)}
                 className={cn(
-                  "flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+                  "flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                   surface === o.value
-                    ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                     : "border-[var(--border)] hover:bg-[var(--hover)]",
                 )}
               >

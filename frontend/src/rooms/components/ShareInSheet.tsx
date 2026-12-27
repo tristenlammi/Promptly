@@ -91,7 +91,7 @@ export function ShareInSheet({ share, b }: { share: IncomingShare; b: Bootstrap 
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search conversations and people"
           aria-label="Search conversations and people"
-          className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-base text-[var(--text)] outline-none focus:border-[var(--accent)] md:text-sm"
+          className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-base text-[var(--text)] outline-none focus:border-[var(--highlight)] md:text-sm"
         />
       </label>
       <div className="max-h-[50dvh] overflow-y-auto rounded-xl border border-[var(--border)] md:max-h-80">

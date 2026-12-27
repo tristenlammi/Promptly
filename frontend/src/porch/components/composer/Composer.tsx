@@ -565,7 +565,7 @@ export function Composer({ start, editing }: { start?: ComposerStart; editing?: 
   const stepNo = step === "pick" ? 1 : step === "arrange" ? 2 : 3;
 
   const headBtn =
-    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]";
+    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
   return (
     <div className={cn("mx-auto flex w-full flex-col", step === "share" ? "max-w-[640px]" : "max-w-3xl", isPhone ? "min-h-full" : "pb-10")}>

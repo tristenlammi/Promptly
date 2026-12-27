@@ -166,7 +166,7 @@ function Share({ family, run }: { family: Family; run: (what: () => Promise<Fami
             <button key={p.id} type="button" aria-pressed={people.includes(p.id!)}
               onClick={() => setPeople((cur) => (cur.includes(p.id!) ? cur.filter((x) => x !== p.id) : [...cur, p.id!]))}
               className={cn("rounded-full border px-2.5 py-0.5 text-xs",
-                people.includes(p.id!) ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+                people.includes(p.id!) ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
               {p.name}
             </button>
           ))}

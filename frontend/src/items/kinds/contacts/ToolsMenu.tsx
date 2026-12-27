@@ -68,7 +68,7 @@ export function ToolsMenu({
           aria-expanded={open}
           title="Import, export, duplicates and settings"
           onClick={() => setOpen((o) => !o)}
-          className="relative inline-flex h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] md:h-10"
+          className="relative inline-flex h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-10"
         >
           <MoreHorizontal className="h-4 w-4 text-[var(--text-muted)]" aria-hidden />
           More

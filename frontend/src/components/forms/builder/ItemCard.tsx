@@ -140,7 +140,7 @@ export const ItemCard = forwardRef<HTMLDivElement, ItemCardProps>(function ItemC
       {...p.handle.attributes}
       {...p.handle.listeners}
       aria-label={`Drag to reorder: ${item.title || label}`}
-      className="flex h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] active:cursor-grabbing"
+      className="flex h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:cursor-grabbing"
     >
       <GripVertical className="h-4 w-4" />
     </button>
@@ -174,7 +174,7 @@ export const ItemCard = forwardRef<HTMLDivElement, ItemCardProps>(function ItemC
             onClick={p.onActivate}
             disabled={readOnly}
             aria-label={`Edit ${isQuestion(item) ? "question" : label.toLowerCase()}: ${item.title || "untitled"}`}
-            className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-default"
+            className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-default"
           >
             <Summary item={item} label={label} assetUrls={p.assetUrls} />
             {markable && <KeyLine item={item} />}
@@ -743,7 +743,7 @@ function LocationEditor({ item, setConfig }: { item: FormItem<"location">; setCo
         <legend className="mb-1 text-xs text-[var(--text-muted)]">Ask for</legend>
         <div className="flex w-fit flex-wrap overflow-hidden rounded-md border border-[var(--border)]">
           {choices.map((o) => (
-            <label key={o.key} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[var(--accent)]", c.ask === o.key ? "bg-[var(--accent-strong)] text-white" : "hover:bg-[var(--hover)]")}>
+            <label key={o.key} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[var(--ring)]", c.ask === o.key ? "bg-[var(--accent-strong)] text-white" : "hover:bg-[var(--hover)]")}>
               <input type="radio" className="sr-only" name={`${item.id}-ask`} checked={c.ask === o.key} onChange={() => setConfig((x: LocationConfig) => ({ ...x, ask: o.key }))} />
               {o.label}
             </label>
@@ -780,7 +780,7 @@ function UploadEditor({ item, setConfig }: { item: FormItem<"file_upload">; setC
           {UPLOAD_GROUPS.map((g) => {
             const on = c.kinds.includes(g.key);
             return (
-              <label key={g.key} className={cn("flex min-h-[36px] cursor-pointer items-center gap-2 rounded-full border px-3 text-sm", on ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+              <label key={g.key} className={cn("flex min-h-[36px] cursor-pointer items-center gap-2 rounded-full border px-3 text-sm", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
                 <input
                   type="checkbox"
                   className="accent-[var(--accent)]"

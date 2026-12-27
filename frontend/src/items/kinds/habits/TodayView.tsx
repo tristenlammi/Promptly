@@ -484,7 +484,7 @@ function HabitRow({
       <button
         type="button"
         onClick={onSelect}
-        className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+        className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <HabitBadge habit={h} size={40} />
         <span className="min-w-0 flex-1">

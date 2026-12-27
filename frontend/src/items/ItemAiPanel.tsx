@@ -412,7 +412,7 @@ export function ItemAiPanel({
                   key={s}
                   type="button"
                   onClick={() => void send(s)}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] transition hover:border-[var(--item-accent)]"
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] transition hover:border-[var(--highlight)]"
                 >
                   {s}
                 </button>
@@ -469,7 +469,7 @@ export function ItemAiPanel({
                     <button
                       type="button"
                       onClick={() => void send(t.retry!)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-xs font-medium text-[var(--text)] hover:border-[var(--item-accent)]"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-xs font-medium text-[var(--text)] hover:border-[var(--highlight)]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" /> Try again
                     </button>
@@ -531,7 +531,7 @@ export function ItemAiPanel({
             )}
           </div>
         )}
-        <div className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 focus-within:border-[var(--item-accent)]">
+        <div className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 focus-within:border-[var(--highlight)]">
           {item.canEdit && (
             <>
               <input

@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 export const fieldClasses =
   "w-full rounded-md border border-border bg-surface text-fg placeholder:text-fg-subtle " +
   "transition-colors duration-100 hover:border-border-strong focus-visible:outline-none " +
-  "focus-visible:border-accent-border focus-visible:ring-2 focus-visible:ring-accent-soft " +
+  "focus-visible:border-highlight focus-visible:ring-2 focus-visible:ring-highlight-soft " +
   "disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger-border";
 
 export interface InputProps extends Omit<ComponentProps<"input">, "size"> {

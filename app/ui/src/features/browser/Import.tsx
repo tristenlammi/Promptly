@@ -166,7 +166,7 @@ function Choose() {
               onClick={() => useImport.setState({ from: a.id })}
               className={cn(
                 "flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors focus-ring [&>svg]:size-4 [&>svg]:shrink-0",
-                on ? "border-accent-border bg-accent-soft [&>svg]:text-accent-text" : "border-border hover:bg-hover [&>svg]:text-fg-subtle",
+                on ? "border-highlight bg-highlight-soft [&>svg]:text-accent-text" : "border-border hover:bg-hover [&>svg]:text-fg-subtle",
               )}
             >
               {a.icon}

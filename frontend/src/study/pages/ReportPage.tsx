@@ -38,7 +38,7 @@ export function ReportPage() {
         <TopNav
           title={
             <span className="flex min-w-0 items-center gap-1">
-              <Link to={`/study/${subjectId}`} aria-label="Back to the map" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+              <Link to={`/study/${subjectId}`} aria-label="Back to the map" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                 <ArrowLeft className="h-5 w-5" />
               </Link>
               <span className="truncate text-base font-semibold text-[var(--text)]">Report</span>
@@ -211,7 +211,7 @@ function Body({ r }: { r: Report }) {
                   </span>
                   <Link
                     to={`/study/new?title=${encodeURIComponent(n.title)}`}
-                    className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1 text-sm font-medium text-[var(--st-accent-text)] hover:border-[var(--st-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] print:hidden"
+                    className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1 text-sm font-medium text-[var(--st-accent-text)] hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] print:hidden"
                   >
                     Start this
                   </Link>

@@ -336,7 +336,7 @@ function FindTimeBody({ onClose, me, people, start, end, ignore, onPick }: FindT
               aria-valuemax={DAY_MIN - dur}
               aria-valuenow={startMin}
               aria-valuetext={`${timeLabel(propS)} to ${timeLabel(propE)}`}
-              className="absolute z-10 cursor-grab touch-none select-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] active:cursor-grabbing"
+              className="absolute z-10 cursor-grab touch-none select-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] active:cursor-grabbing"
               style={{ left: LABEL_W + startMin * ppm, width: Math.max(12, dur * ppm), top: HEAD_H, height: rowsH }}
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => {

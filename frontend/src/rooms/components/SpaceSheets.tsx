@@ -72,7 +72,7 @@ function SpaceLook({
               onClick={() => setEmoji(e)}
               className={cn(
                 "flex h-10 w-10 items-center justify-center rounded-xl border text-lg",
-                emoji === e ? "border-[var(--accent)] bg-[var(--hover)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
+                emoji === e ? "border-[var(--highlight)] bg-[var(--hover)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
               )}
             >
               {e || <span className="text-xs font-semibold text-[var(--text-muted)]">Aa</span>}

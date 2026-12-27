@@ -205,7 +205,7 @@ function ReportCard({ r, g, onDone }: { r: ReportItem; g: PorchGroup; onDone: ()
               type="button"
               disabled={busy}
               onClick={() => void decide("remove")}
-              className="inline-flex h-11 select-none items-center justify-center gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--danger)] transition hover:bg-[var(--danger-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 md:h-10"
+              className="inline-flex h-11 select-none items-center justify-center gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--danger)] transition hover:bg-[var(--danger-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 md:h-10"
             >
               {leaves ? `Remove from ${g.name}` : "Remove comment"}
             </button>

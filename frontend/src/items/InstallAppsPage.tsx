@@ -124,7 +124,7 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
   const apps = ["photos", "rooms", "calendar", "mail", "maps", ...kinds].join(",");
   const setup = `promptlyapp://setup?server=${encodeURIComponent(location.origin)}&apps=${encodeURIComponent(apps)}`;
   return (
-    <section className={bare ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-2xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4"}>
+    <section className={bare ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"}>
       <div className="flex items-center gap-3">
         {!bare && <img src="/pwa-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />}
         <div className="min-w-0 flex-1">
@@ -229,7 +229,7 @@ function WindowsPasswordsCard() {
   const info = useDownloadInfo<{ version: string; size_bytes: number }>("PromptlyPasswords.json");
   if (!info) return null;
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4">
+    <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex items-center gap-3">
         <img src="/item-icons/passwords-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
@@ -432,7 +432,7 @@ export function InstallAppsPage() {
             <section
               id="this-device"
               aria-labelledby="this-device-title"
-              className="flex flex-col gap-3 rounded-2xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4"
+              className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
               data-testid="install-this-device"
             >
               <div className="flex items-center gap-3">

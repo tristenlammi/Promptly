@@ -179,7 +179,7 @@ export function WorkspacesPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter workspaces…"
-                  className="w-44 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1.5 pl-7 pr-2 text-xs text-[var(--text)] outline-none transition focus:border-[var(--accent)]"
+                  className="w-44 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1.5 pl-7 pr-2 text-xs text-[var(--text)] outline-none transition focus:border-[var(--highlight)]"
                 />
               </div>
               <div className="relative">
@@ -188,7 +188,7 @@ export function WorkspacesPage() {
                   value={sort}
                   onChange={(e) => setSort(e.target.value as SortKey)}
                   title="Sort workspaces"
-                  className="appearance-none rounded-md border border-[var(--border)] bg-[var(--surface)] py-1.5 pl-7 pr-6 text-xs text-[var(--text)] outline-none transition focus:border-[var(--accent)]"
+                  className="appearance-none rounded-md border border-[var(--border)] bg-[var(--surface)] py-1.5 pl-7 pr-6 text-xs text-[var(--text)] outline-none transition focus:border-[var(--highlight)]"
                 >
                   {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
                     <option key={k} value={k}>

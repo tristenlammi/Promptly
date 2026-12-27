@@ -91,7 +91,7 @@
 .pp-prose a {
   color: var(--accent-text);
   text-decoration: underline;
-  text-decoration-color: var(--accent-border);
+  text-decoration-color: var(--highlight);
   text-underline-offset: 2px;
 }
 .pp-prose a:hover {

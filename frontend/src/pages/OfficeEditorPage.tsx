@@ -349,7 +349,7 @@ function OfficeTitle({
               (e.target as HTMLInputElement).blur();
             }
           }}
-          className="min-w-0 max-w-[18rem] flex-1 truncate rounded bg-transparent px-1 py-0.5 font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:ring-1 focus:ring-[var(--accent)]"
+          className="min-w-0 max-w-[18rem] flex-1 truncate rounded bg-transparent px-1 py-0.5 font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:ring-1 focus:ring-[var(--ring)]"
         />
       ) : (
         <span className="truncate font-semibold text-[var(--text)]">{name}</span>

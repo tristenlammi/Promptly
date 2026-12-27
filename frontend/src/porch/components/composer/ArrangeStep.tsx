@@ -157,8 +157,8 @@ function Strip({
               onPointerCancel={cancel}
               onContextMenu={(e) => over && e.preventDefault()}
               className={cn(
-                "relative block h-16 w-16 select-none overflow-hidden rounded-lg border-2 transition-[box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-2 md:h-[72px] md:w-[72px]",
-                i === active ? "border-[var(--item-accent)]" : "border-transparent",
+                "relative block h-16 w-16 select-none overflow-hidden rounded-lg border-2 transition-[box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 md:h-[72px] md:w-[72px]",
+                i === active ? "border-[var(--highlight)]" : "border-transparent",
                 dragging && "z-10 shadow-[var(--shadow-md)]",
               )}
               style={dragging ? { transform: `translateX(${ghostX}px) scale(1.06)`, touchAction: "none" } : { touchAction: over ? "none" : "pan-x" }}
@@ -177,7 +177,7 @@ function Strip({
             type="button"
             onClick={onAdd}
             aria-label="Add more photos"
-            className="flex h-16 w-16 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-dashed border-[var(--border)] text-xs font-medium text-[var(--text-muted)] hover:border-[var(--item-accent)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] md:h-[72px] md:w-[72px]"
+            className="flex h-16 w-16 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-dashed border-[var(--border)] text-xs font-medium text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-[72px] md:w-[72px]"
           >
             <ImagePlus className="h-5 w-5" aria-hidden />
             Add

@@ -71,13 +71,13 @@ function PickedBlock({ text }: { text: string }) {
   if (text.startsWith(APP_NOTE)) return <AppBlock icon={<BellRing />} title="From the browser" name={text.slice(text.indexOf("\n") + 1).split("\n")[0] ?? ""} text={text} />;
   const selector = /^Selector: (.*)$/m.exec(text)?.[1] ?? "element";
   return (
-    <details className="mt-1.5 rounded-md border border-accent-border bg-accent-soft text-xs">
+    <details className="mt-1.5 rounded-md border border-border-strong bg-subtle text-xs">
       <summary className="flex cursor-pointer items-center gap-1.5 px-2 py-1 text-fg-muted focus-ring">
         <MousePointerClick className="size-3.5 shrink-0" aria-hidden />
         <span className="shrink-0">Picked element</span>
         <span className="min-w-0 truncate font-mono text-2xs text-fg-subtle">{selector}</span>
       </summary>
-      <pre className="whitespace-pre-wrap break-words border-t border-accent-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{text}</pre>
+      <pre className="whitespace-pre-wrap break-words border-t border-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{text}</pre>
     </details>
   );
 }
@@ -85,13 +85,13 @@ function PickedBlock({ text }: { text: string }) {
 /** What the app itself sent along: folded to one line. */
 function AppBlock({ icon, title, name, text }: { icon: ReactNode; title: string; name: string; text: string }) {
   return (
-    <details className="mt-1.5 rounded-md border border-accent-border bg-accent-soft text-xs">
+    <details className="mt-1.5 rounded-md border border-border-strong bg-subtle text-xs">
       <summary className="flex cursor-pointer items-center gap-1.5 px-2 py-1 text-fg-muted focus-ring [&_svg]:size-3.5 [&_svg]:shrink-0">
         {icon}
         <span className="shrink-0">{title}</span>
         <span className="min-w-0 truncate text-2xs text-fg-subtle">{name}</span>
       </summary>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-accent-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{text}</pre>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{text}</pre>
     </details>
   );
 }
@@ -103,7 +103,7 @@ function TerminalBlock({ text }: { text: string }) {
   const lines = body ? body.split("\n") : [];
   const tab = /from the "([^"]*)" tab/.exec(text)?.[1] ?? "terminal";
   return (
-    <details className="mt-1.5 rounded-md border border-accent-border bg-accent-soft text-xs">
+    <details className="mt-1.5 rounded-md border border-border-strong bg-subtle text-xs">
       <summary className="flex cursor-pointer items-center gap-1.5 px-2 py-1 text-fg-muted focus-ring">
         <SquareTerminal className="size-3.5 shrink-0" aria-hidden />
         <span className="shrink-0">
@@ -111,7 +111,7 @@ function TerminalBlock({ text }: { text: string }) {
         </span>
         <span className="min-w-0 truncate font-mono text-2xs text-fg-subtle">{lines.at(-1) ?? ""}</span>
       </summary>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-accent-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{body}</pre>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-border px-2 py-1.5 font-mono text-2xs text-fg-muted">{body}</pre>
     </details>
   );
 }
@@ -149,7 +149,7 @@ export function UserMessage({ item }: { item: Item }) {
                   key={i}
                   type="button"
                   onClick={() => revealFile({ threadId: item.thread_id, path: p.mention! })}
-                  className="mx-px inline-flex max-w-full items-center gap-0.5 rounded-md border border-accent-border bg-accent-soft px-1 align-baseline font-mono text-xs text-accent-text hover:underline focus-ring"
+                  className="mx-px inline-flex max-w-full items-center gap-0.5 rounded-md border border-border-strong bg-subtle px-1 align-baseline font-mono text-xs text-accent-text hover:underline focus-ring"
                   title={`Open ${p.mention}`}
                 >
                   <AtSign className="size-3 shrink-0" aria-hidden />

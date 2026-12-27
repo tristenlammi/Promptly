@@ -88,7 +88,7 @@ export function GroupsPanel() {
               if (e.key === "Enter") void create();
             }}
             placeholder="Network Engineers"
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         </label>
         <Button
@@ -285,7 +285,7 @@ function GroupEditModal({
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         </label>
 
@@ -309,7 +309,7 @@ function GroupEditModal({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search users…"
-                className="w-40 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                className="w-40 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
             </div>
             <div className="max-h-60 space-y-0.5 overflow-y-auto rounded-md border border-[var(--border)] p-1">
@@ -348,7 +348,7 @@ function GroupEditModal({
                 value={modelQuery}
                 onChange={(e) => setModelQuery(e.target.value)}
                 placeholder="Search models…"
-                className="w-40 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                className="w-40 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
             </div>
             <div className="max-h-60 space-y-0.5 overflow-y-auto rounded-md border border-[var(--border)] p-1">

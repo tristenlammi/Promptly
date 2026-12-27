@@ -80,6 +80,7 @@ export function useBrowserMode(): "system" | Mode {
 const NAMES = (r: Roles, dark: boolean): Record<string, string> => {
   const line = (n: number) => `rgb(${r.line} / ${n})`;
   const tint = (n: number) => `rgb(${r.accentRgb} / ${n})`;
+  const over = (n: number) => `color-mix(in srgb, ${r.fg} ${Math.round(n * 100)}%, transparent)`;
   return {
     canvas: r.back,
     sidebar: r.panel,
@@ -99,8 +100,9 @@ const NAMES = (r: Roles, dark: boolean): Record<string, string> => {
     "accent-hover": r.accentHover,
     "accent-text": r.accentText,
     "accent-soft": tint(dark ? 0.14 : 0.12),
-    "accent-border": tint(0.44),
-    ring: tint(0.82),
+    highlight: over(0.34),
+    "highlight-soft": over(dark ? 0.08 : 0.06),
+    ring: over(dark ? 0.52 : 0.5),
     selection: tint(dark ? 0.32 : 0.24),
     scrollbar: line(0.3),
     "scrollbar-hover": line(0.5),

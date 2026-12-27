@@ -49,6 +49,12 @@
      text). Point these at a deeper shade to change every fill at once. */
   --accent-strong: var(--accent);
   --accent-strong-hover: var(--accent-hover);
+  /* What is chosen, hovered or written in, and where the keyboard is: the
+     app's own grey. The accent is for fills and small marks, never for a
+     line around something (the owner's rule, 2026-12-28). */
+  --highlight: rgba(26, 26, 25, 0.34);
+  --highlight-soft: rgba(26, 26, 25, 0.06);
+  --ring: rgba(26, 26, 25, 0.5);
   /* Raised/recessed neutral surfaces above --surface, used for
      toolbars, table headers, selected/hover rows and inset panels.
      --surface-1 is the faint raised tone; --surface-2 is the slightly
@@ -117,6 +123,9 @@ html.dark {
   /* Hover brightens the accent on dark (vs. darkening on light). */
   --accent-hover: #E08A6E;
   --accent-strong-hover: var(--accent-hover);
+  --highlight: rgba(245, 245, 244, 0.34);
+  --highlight-soft: rgba(245, 245, 244, 0.08);
+  --ring: rgba(245, 245, 244, 0.52);
   /* Raised surfaces step lighter than --surface (#27231E) on dark.
      The --surface-hover / --surface-muted / --bg-muted / --background
      / --muted aliases defined in :root resolve dynamically against
@@ -352,7 +361,7 @@ body,
 }
 
 /* Keyboard-only focus ring. ``:focus-visible`` means pointer users never
-   see it, but keyboard navigators get a clear, consistent accent outline
+   see it, but keyboard navigators get a clear, consistent grey outline
    on any control that doesn't define its own focus style. Components that
    opt out with ``outline-none`` / ``focus:outline-none`` (and usually
    supply their own ring or border) win. ``:where`` keeps this at zero
@@ -360,7 +369,7 @@ body,
    ``:focus-visible`` it beat ``outline-none``, so text fields with their
    own focus border got a second, orange outline on top. */
 :where(:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -404,7 +413,7 @@ body {
    ------------------------------------------------------------------ */
 .promptly-voice-orb {
   background: radial-gradient(circle at 32% 28%, var(--accent), var(--accent-strong) 65%);
-  box-shadow: 0 16px 44px -10px rgba(217, 119, 87, 0.55);
+  box-shadow: 0 16px 44px -10px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 @keyframes promptly-orb-ring {
   from {
@@ -420,7 +429,7 @@ body {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  border: 2px solid rgba(217, 119, 87, 0.45);
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
   animation: promptly-orb-ring 2.2s ease-out infinite;
   pointer-events: none;
 }
@@ -444,7 +453,7 @@ body {
   position: absolute;
   inset: -7px;
   border-radius: 9999px;
-  border: 2px solid rgba(217, 119, 87, 0.45);
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
   animation: promptly-orb-breathe 3.2s ease-in-out infinite;
   pointer-events: none;
 }
@@ -822,8 +831,8 @@ body {
   padding: 0 0.45em 0 0.3em;
   margin: 0 1px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid var(--border);
+  background: var(--highlight-soft);
   color: var(--accent-text);
   font-weight: 500;
   font-size: 0.92em;
@@ -833,8 +842,8 @@ body {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .promptly-doc a[href*="item="]:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: var(--highlight-soft);
+  border-color: var(--highlight);
 }
 /* Leading @ glyph — matches the chat mention chip's AtSign. */
 .promptly-doc a[href*="item="]::before {
@@ -1200,7 +1209,7 @@ html.dark .promptly-doc mark {
 
 /* Atom-node selection ring (used by image / audio / youtube nodes). */
 .promptly-doc .ProseMirror-selectednode {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 0.4rem;
 }
@@ -1302,6 +1311,8 @@ html.dark .promptly-doc mark {
     --text: #1A1A19;
     --text-muted: #5F6672;
     --border: rgba(122, 105, 95, 0.16);
+    --highlight: rgba(26, 26, 25, 0.34);
+    --highlight-soft: rgba(26, 26, 25, 0.06);
     background: #fff !important;
     color: #1A1A19;
   }
@@ -1374,7 +1385,7 @@ html:root {
   outline: none;
 }
 .pdf-stage:focus-visible {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: inset 0 0 0 2px var(--ring);
 }
 .pdf-stage .pdfViewer {
   display: flex;
@@ -1395,7 +1406,7 @@ html:root {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 28px rgb(0 0 0 / 0.28);
 }
 .pdf-sheet[data-target] {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--ring);
   outline-offset: 3px;
 }
 .pdf-picture {
@@ -1523,8 +1534,8 @@ html:root {
 }
 .pdf-words:hover,
 .pdf-words:focus-visible {
-  outline-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  outline-color: rgba(26, 26, 25, 0.5);
+  background: rgba(26, 26, 25, 0.06);
 }
 .pdf-words.is-locked {
   cursor: pointer;
@@ -1857,7 +1868,7 @@ html:root {
   background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 .pdf-thumb.is-current .pdf-thumb-page {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 .pdf-thumb.is-lifted {
   z-index: 5;
@@ -2026,7 +2037,7 @@ html:root {
   cursor: ns-resize;
 }
 .promptly-doc .ProseMirror-selectednode [data-resize-wrapper] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 0.375rem;
 }
@@ -2073,7 +2084,7 @@ html:root {
   background: var(--bg);
 }
 .promptly-doc .doc-page-break.ProseMirror-selectednode {
-  border-top-color: var(--accent);
+  border-top-color: var(--ring);
 }
 @media print {
   .promptly-doc .doc-page-break {
@@ -2115,7 +2126,7 @@ html:root {
 }
 .promptly-doc [data-type="block-math"].ProseMirror-selectednode,
 .promptly-doc [data-type="inline-math"].ProseMirror-selectednode {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
 }
 .promptly-doc sub,
 .promptly-doc sup {

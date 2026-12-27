@@ -48,11 +48,11 @@ export function AudienceSheet({
   const names = groups.map((g) => g.name).join(", ");
   const radio = (on: boolean) =>
     cn(
-      "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-      on ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_8%,var(--surface))]" : "border-[var(--border)] hover:bg-[var(--hover)]",
+      "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+      on ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]" : "border-[var(--border)] hover:bg-[var(--hover)]",
     );
   const dot = (on: boolean) => (
-    <span aria-hidden className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", on ? "border-[var(--item-accent)]" : "border-[var(--border)]")}>
+    <span aria-hidden className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", on ? "border-[var(--highlight)]" : "border-[var(--border)]")}>
       {on && <span className="h-2.5 w-2.5 rounded-full bg-[var(--item-accent-fill)]" />}
     </span>
   );
@@ -101,7 +101,7 @@ export function AudienceSheet({
                   role="checkbox"
                   aria-checked={on}
                   onClick={() => setTicked((t) => (on ? t.filter((x) => x !== g.id) : [...t, g.id]))}
-                  className="flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+                  className="flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                 >
                   <span
                     aria-hidden

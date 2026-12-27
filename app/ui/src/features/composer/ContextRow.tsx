@@ -83,7 +83,7 @@ function SnippetChip({ snippet, onRemove }: { snippet: TerminalSnippet; onRemove
   return (
     <span
       role="listitem"
-      className="inline-flex h-6 max-w-72 items-center gap-1 rounded-md border border-accent-border bg-accent-soft pl-1.5 text-xs text-fg"
+      className="inline-flex h-6 max-w-72 items-center gap-1 rounded-md border border-border bg-subtle pl-1.5 text-xs text-fg"
     >
       <SquareTerminal className="size-3.5 shrink-0 text-fg-muted" />
       <Tooltip content={<span className="block max-w-96 whitespace-pre-wrap break-all font-mono text-2xs">{end}</span>} side="top">
@@ -135,7 +135,7 @@ function ElementChip({ element, onRemove }: { element: PickedElement; onRemove: 
   return (
     <span
       role="listitem"
-      className="inline-flex h-6 max-w-72 items-center gap-1 rounded-md border border-accent-border bg-accent-soft pl-1.5 text-xs text-fg"
+      className="inline-flex h-6 max-w-72 items-center gap-1 rounded-md border border-border bg-subtle pl-1.5 text-xs text-fg"
     >
       <MousePointerClick className="size-3.5 shrink-0 text-fg-muted" />
       <Tooltip content={<span className="whitespace-pre-wrap break-all">{tip}</span>} side="top">

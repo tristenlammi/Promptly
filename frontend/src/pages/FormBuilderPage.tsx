@@ -212,7 +212,7 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
                 }}
                 tabIndex={tab === t ? 0 : -1}
                 className={cn(
-                  "relative h-11 px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]",
+                  "relative h-11 px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
                   tab === t ? "text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
                 )}
               >
@@ -419,7 +419,7 @@ function BuilderTitle({ info, file, doc, canEdit }: { info: OfficeEditorInfo | n
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur();
           }}
-          className="min-w-0 max-w-[16rem] flex-1 truncate rounded bg-transparent px-1 py-0.5 font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:ring-1 focus:ring-[var(--accent)]"
+          className="min-w-0 max-w-[16rem] flex-1 truncate rounded bg-transparent px-1 py-0.5 font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:ring-1 focus:ring-[var(--ring)]"
         />
       ) : (
         <span className="truncate font-semibold text-[var(--text)]">{file.filename.replace(/\.form$/i, "")}</span>
@@ -562,7 +562,7 @@ function BuilderActions({
         <button
           type="button"
           onClick={onSend}
-          className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+          className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
           Send

@@ -78,7 +78,7 @@ export function NewSubjectPage() {
       <TopNav
         title={
           <span className="flex min-w-0 items-center gap-1">
-            <Link to="/study" aria-label="Back to your subjects" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+            <Link to="/study" aria-label="Back to your subjects" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <span className="truncate text-base font-semibold text-[var(--text)]">New subject</span>
@@ -104,12 +104,12 @@ export function NewSubjectPage() {
               autoFocus
               autoComplete="off"
               placeholder="A subject, a skill, a question…"
-              className="h-14 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-[17px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--st-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
+              className="h-14 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-[17px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
             />
             {!title && (
               <div className="flex flex-wrap gap-1.5" aria-label="Ideas">
                 {IDEAS.map((x) => (
-                  <button key={x} type="button" onClick={() => setTitle(x)} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] hover:border-[var(--st-accent)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+                  <button key={x} type="button" onClick={() => setTitle(x)} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                     {x}
                   </button>
                 ))}
@@ -128,7 +128,7 @@ export function NewSubjectPage() {
               onChange={(e) => setGoal(e.target.value.slice(0, 1000))}
               rows={2}
               placeholder="I sail, and want to plan around the tides"
-              className="w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--st-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
+              className="w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
             />
           </div>
 
@@ -142,7 +142,7 @@ export function NewSubjectPage() {
               onChange={(e) => setPrior(e.target.value.slice(0, 1000))}
               rows={2}
               placeholder="I know the moon is involved, not much else"
-              className="w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--st-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
+              className="w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
             />
           </div>
 
@@ -245,9 +245,9 @@ function Choices<T extends string>({
             aria-checked={value === o.value}
             onClick={() => onChange(o.value)}
             className={cn(
-              "rounded-2xl border p-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
+              "rounded-2xl border p-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               cols && "text-center",
-              value === o.value ? "border-[var(--st-accent)] bg-[var(--st-soft)]" : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--st-accent)]"
+              value === o.value ? "border-[var(--highlight)] bg-[var(--st-soft)]" : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--highlight)]"
             )}
           >
             <span className={cn("block text-[15px] font-semibold", value === o.value ? "text-[var(--st-accent-text)]" : "text-[var(--text)]")}>{o.name}</span>
@@ -266,7 +266,7 @@ function Picked({ icon, name, onRemove }: { icon: React.ReactNode; name: string;
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate">{name}</span>
-      <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover-strong)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+      <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover-strong)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
         <X className="h-4 w-4" />
       </button>
     </li>
@@ -308,7 +308,7 @@ function NotePicker({ open, onClose, picked, onChange }: { open: boolean; onClos
         <label className="relative">
           <span className="sr-only">Search your notes</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Search your notes" className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[16px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Search your notes" className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[16px] text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none" />
         </label>
         {list.isLoading ? (
           <p className="py-6 text-center text-sm text-[var(--text-muted)]">Loading your notes…</p>

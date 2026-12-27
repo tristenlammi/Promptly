@@ -31,7 +31,7 @@ export function PanelHandle({ className, orientation = "vertical" }: { className
     <Separator
       className={cn(
         "relative shrink-0 bg-border outline-none transition-colors",
-        "hover:bg-accent-border data-[separator=hover]:bg-accent-border data-[separator=active]:bg-accent",
+        "hover:bg-highlight data-[separator=hover]:bg-highlight data-[separator=active]:bg-ring",
         "data-[separator=focus]:bg-accent focus-visible:bg-accent",
         orientation === "vertical" ? "w-px" : "h-px",
         className,

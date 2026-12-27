@@ -421,8 +421,8 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
           // selects) so the list starts a whole row higher.
           const pill = (on: boolean) =>
             cn(
-              "h-8 shrink-0 appearance-none rounded-full border bg-no-repeat pl-3 pr-7 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-              on ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]",
+              "h-8 shrink-0 appearance-none rounded-full border bg-no-repeat pl-3 pr-7 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+              on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]",
             );
           const caret = { backgroundImage: "linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%)", backgroundPosition: "calc(100% - 14px) 52%, calc(100% - 10px) 52%", backgroundSize: "4px 4px, 4px 4px" };
           const monthOpts = (

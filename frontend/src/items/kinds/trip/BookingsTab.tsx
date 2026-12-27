@@ -74,7 +74,7 @@ function BookingCard({ trip, b, selected, onClick }: { trip: Trip; b: Booking; s
   return (
     <Card
       onClick={onClick}
-      className={cn("flex flex-col gap-3", selected && "border-[var(--item-accent)] ring-1 ring-[var(--item-accent)]", cancelled && "opacity-60")}
+      className={cn("flex flex-col gap-3", selected && "border-[var(--highlight)] ring-1 ring-[var(--highlight)]", cancelled && "opacity-60")}
     >
       <div className="flex items-center gap-3">
         <TypeBadge type={b.type} />

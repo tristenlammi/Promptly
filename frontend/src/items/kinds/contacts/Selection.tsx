@@ -86,7 +86,7 @@ export function SelectionBar({
           <button
             type="button"
             onClick={() => onPick(all ? new Set() : new Set(allIds))}
-            className="inline-flex h-10 items-center rounded-lg px-2.5 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="inline-flex h-10 items-center rounded-lg px-2.5 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             {all ? "Select none" : "Select all"}
           </button>
@@ -96,7 +96,7 @@ export function SelectionBar({
           aria-label="Stop selecting"
           title="Done"
           onClick={onDone}
-          className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           <X className="h-4 w-4" />
         </button>
@@ -128,7 +128,7 @@ function BarButton({ icon, label, onClick, disabled, danger }: { icon: React.Rea
       disabled={disabled}
       onClick={onClick}
       className={
-        "inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] px-2 text-sm font-medium transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:opacity-45 disabled:hover:bg-transparent md:h-10 " +
+        "inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] px-2 text-sm font-medium transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-45 disabled:hover:bg-transparent md:h-10 " +
         (danger ? "text-[var(--danger,#dc2626)]" : "text-[var(--text)]")
       }
     >

@@ -85,8 +85,8 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
               aria-label={`${fmtFullDay(c)}${list ? `, ${list.length} ${list.length === 1 ? "entry" : "entries"}` : ""}${avg ? `, mood ${avg.toFixed(1)}` : ""}`}
               aria-pressed={isSel}
               className={cn(
-                "relative flex aspect-square min-h-[40px] flex-col items-center justify-center rounded-xl text-sm tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:opacity-35",
-                isSel && "ring-2 ring-[var(--item-accent)] ring-offset-1 ring-offset-[var(--surface)]",
+                "relative flex aspect-square min-h-[40px] flex-col items-center justify-center rounded-xl text-sm tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-35",
+                isSel && "ring-2 ring-[var(--highlight)] ring-offset-1 ring-offset-[var(--surface)]",
                 !fill && "hover:bg-[var(--hover)]",
                 isToday ? "font-bold" : "font-medium",
               )}

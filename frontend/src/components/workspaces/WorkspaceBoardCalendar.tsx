@@ -179,7 +179,7 @@ export function WorkspaceBoardCalendar({
               className={cn(
                 "flex min-h-[92px] flex-col gap-1 bg-[var(--bg)] p-1.5 transition",
                 !inMonth && "bg-[var(--surface)]/40",
-                dropKey === k && "ring-2 ring-inset ring-[var(--accent)]"
+                dropKey === k && "ring-2 ring-inset ring-[var(--highlight)]"
               )}
             >
               <div className="flex justify-end">
@@ -221,7 +221,7 @@ export function WorkspaceBoardCalendar({
                       onClick={() => onOpen(t.id)}
                       title={t.title}
                       className={cn(
-                        "flex items-center gap-1 rounded border px-1 py-0.5 text-left text-[11px] transition hover:border-[var(--accent)]",
+                        "flex items-center gap-1 rounded border px-1 py-0.5 text-left text-[11px] transition hover:border-[var(--highlight)]",
                         overdue
                           ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
                           : soon
@@ -276,7 +276,7 @@ export function WorkspaceBoardCalendar({
                 }}
                 onClick={() => onOpen(t.id)}
                 title={canEdit ? "Drag onto a day to schedule" : t.title}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] transition hover:border-[var(--accent)]"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] transition hover:border-[var(--highlight)]"
               >
                 <span
                   className={cn(

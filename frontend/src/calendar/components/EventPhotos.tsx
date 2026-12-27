@@ -61,7 +61,7 @@ export function EventPhotos({ eventId, occurrence, start }: { eventId: string; o
               role="listitem"
               onClick={() => setViewing(p.id)}
               aria-label={`Open ${p.filename}`}
-              className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {p.thumb ? <img src={p.thumb} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Images className="m-auto h-5 w-5 text-[var(--text-muted)]" />}
             </button>

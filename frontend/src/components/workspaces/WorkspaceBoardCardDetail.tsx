@@ -200,7 +200,7 @@ export function WorkspaceBoardCardDetail({
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             }}
-            className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
           <button
             type="button"
@@ -302,7 +302,7 @@ export function WorkspaceBoardCardDetail({
               onBlur={commitDescription}
               rows={4}
               placeholder="Add more detail…"
-              className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
+              className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)]"
             />
           </div>
 
@@ -359,7 +359,7 @@ export function WorkspaceBoardCardDetail({
                           if (e.key === "Enter")
                             (e.target as HTMLInputElement).blur();
                         }}
-                        className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                        className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                       />
                     )}
                   </label>
@@ -440,7 +440,7 @@ export function WorkspaceBoardCardDetail({
                       )
                     }
                     className={cn(
-                      "min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm outline-none focus:border-[var(--accent)]",
+                      "min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm outline-none focus:border-[var(--highlight)]",
                       s.done
                         ? "text-[var(--text-muted)] line-through"
                         : "text-[var(--text)]"
@@ -796,7 +796,7 @@ function ActivitySection({
             }}
             rows={1}
             placeholder="Write a comment… (@ to mention)"
-            className="min-w-0 resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
+            className="min-w-0 resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)]"
           />
           <button
             type="button"
@@ -979,7 +979,7 @@ function LinksSection({
                   else onOpen(fresh ?? linkToNode(l));
                 }}
                 title={isUrl ? l.url ?? title : `Open ${title}`}
-                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-left text-sm text-[var(--text)] transition hover:border-[var(--accent)]"
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-left text-sm text-[var(--text)] transition hover:border-[var(--highlight)]"
               >
                 <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <span className="truncate">{title}</span>

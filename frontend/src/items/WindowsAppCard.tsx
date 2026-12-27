@@ -43,7 +43,7 @@ export function useWindowsApp(): WindowsApp | null | undefined {
 /** The one thing the Install apps page offers on Windows: Promptly, with the browser and Projects in it. */
 export function WindowsAppCard({ app }: { app: WindowsApp }) {
   return (
-    <section aria-labelledby="install-windows-title" data-testid="install-windows" className="flex flex-col gap-4 rounded-2xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4">
+    <section aria-labelledby="install-windows-title" data-testid="install-windows" className="flex flex-col gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex items-center gap-3">
         <img src="/pwa-192.png" alt="" className="h-14 w-14 shrink-0 rounded-2xl shadow-[var(--shadow-sm)]" />
         <div className="min-w-0 flex-1">

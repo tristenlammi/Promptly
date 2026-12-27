@@ -204,7 +204,7 @@ export function HistoryStrip({
             onClick={() => onOpenDay(day)}
             aria-label={`${fmtDay(day)}: ${what}`}
             title={`${fmtDay(day)}: ${what}`}
-            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             {body}
           </button>

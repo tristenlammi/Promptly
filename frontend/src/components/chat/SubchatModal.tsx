@@ -309,7 +309,7 @@ export function SubchatModal({
         <button
           type="button"
           onClick={onKeep}
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--accent)]/60 hover:text-[var(--accent-text)]"
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
           title="Keep this subchat as a permanent chat"
         >
           <Save className="h-3 w-3" />
@@ -411,7 +411,7 @@ export function SubchatModal({
             placeholder="Ask the subchat…"
             // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
-            className="max-h-32 min-h-[38px] min-w-0 flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]/60"
+            className="max-h-32 min-h-[38px] min-w-0 flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
           {streaming ? (
             <button

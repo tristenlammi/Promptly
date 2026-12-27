@@ -87,7 +87,7 @@ function AppNote({ joining }: { joining: boolean }) {
 }
 
 const barBtn =
-  "inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent,var(--accent))] disabled:opacity-40";
+  "inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40";
 
 type Focus = { kind: "screen" | "camera"; userId: string } | null;
 
@@ -264,7 +264,7 @@ export function VoiceChannelView({
             aria-pressed={chatOpen}
             onClick={() => setChatOpen(!chatOpen)}
             className={cn(
-              "relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+              "relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               chatOpen && "bg-[var(--hover)] !text-[var(--item-accent)]",
             )}
           >
@@ -277,7 +277,7 @@ export function VoiceChannelView({
           aria-label="Channel settings"
           title="Channel settings"
           onClick={onSettings}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] md:h-9 md:w-9"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-9 md:w-9"
         >
           <Settings className="h-[18px] w-[18px]" />
         </button>

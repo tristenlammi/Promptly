@@ -1597,7 +1597,7 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
   const myAddress = isMine(last.from.addr) ? last.from : [...last.to, ...last.cc].find((p) => isMine(p.addr)) ?? { name: "", addr: mine[0] ?? "" };
   // The reply box, or a line to start one from: beside your picture, next to the newest email.
   const answering = inlineReplies && (writing.length > 0 ? writing : [
-    <button key="start" type="button" data-testid="mail-reply-here" onClick={() => reply(last, false)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-sm text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text)]">
+    <button key="start" type="button" data-testid="mail-reply-here" onClick={() => reply(last, false)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-sm text-[var(--text-muted)] transition-colors hover:border-[var(--highlight)] hover:text-[var(--text)]">
       <Reply className="h-4 w-4 shrink-0" /><span className="min-w-0 truncate">Reply to {personName(isMine(last.from.addr) && last.to[0] ? last.to[0] : last.from)}</span>
     </button>,
   ]).map((box, i) => (
@@ -1605,7 +1605,7 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
       <span className="mt-1 shrink-0"><Avatar person={myAddress} people={people} own /></span>{box}
     </div>
   ));
-  const action = "inline-flex h-10 shrink-0 items-center gap-1.5 md:h-8 whitespace-nowrap rounded-lg border border-[var(--border)] px-2.5 text-xs text-[var(--text)] transition-colors hover:border-[var(--accent)]";
+  const action = "inline-flex h-10 shrink-0 items-center gap-1.5 md:h-8 whitespace-nowrap rounded-lg border border-[var(--border)] px-2.5 text-xs text-[var(--text)] transition-colors hover:border-[var(--highlight)]";
   // In the wide panel the words keep to a comfortable width, in the middle.
   const column = panel ? "px-[max(1rem,calc((100%-60rem)/2))]" : "px-4";
   return (
@@ -1726,11 +1726,11 @@ function InviteCard({ message }: { message: Message }) {
     }
   };
   const button = (value: InviteAnswer, label: string) => (
-    <button key={value} type="button" disabled={busy} aria-pressed={answer === value} onClick={() => void say(value)} className={`h-8 rounded-lg px-3 text-xs font-medium disabled:opacity-60 ${answer === value ? "bg-[var(--accent-strong)] text-white" : "border border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)]"}`}>{label}</button>
+    <button key={value} type="button" disabled={busy} aria-pressed={answer === value} onClick={() => void say(value)} className={`h-8 rounded-lg px-3 text-xs font-medium disabled:opacity-60 ${answer === value ? "bg-[var(--accent-strong)] text-white" : "border border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"}`}>{label}</button>
   );
   const replied = invite.method === "REPLY" ? invite.attendees.find((a) => a.said) : undefined;
   return (
-    <div className="mb-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-3 text-sm">
+    <div className="mb-3 rounded-xl border border-[var(--highlight)] bg-[var(--highlight-soft)] p-3 text-sm">
       <p className={`font-medium text-[var(--text)] ${invite.cancelled ? "line-through" : ""}`}>{invite.title}</p>
       <p className="text-xs text-[var(--text-muted)]">{inviteWhen(invite)}{invite.location ? ` · ${invite.location}` : ""}</p>
       {invite.organizer && invite.method !== "REPLY" && <p className="text-xs text-[var(--text-muted)]">From {invite.organizer.name || invite.organizer.addr}</p>}

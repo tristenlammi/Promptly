@@ -1610,7 +1610,7 @@ function Field({
         className={cn(
           "w-full rounded-input border bg-[var(--bg)] px-3 py-1.5 text-sm",
           "border-[var(--border)] text-[var(--text)] placeholder:text-[var(--text-muted)]",
-          "focus:border-[var(--accent)] focus:outline-none",
+          "focus:border-[var(--highlight)] focus:outline-none",
           "disabled:cursor-not-allowed disabled:opacity-60"
         )}
       />
@@ -1647,7 +1647,7 @@ function PasswordField({
         className={cn(
           "w-full rounded-input border bg-[var(--bg)] px-3 py-1.5 text-sm",
           "border-[var(--border)] text-[var(--text)] placeholder:text-[var(--text-muted)]",
-          "focus:border-[var(--accent)] focus:outline-none",
+          "focus:border-[var(--highlight)] focus:outline-none",
           "disabled:cursor-not-allowed disabled:opacity-60"
         )}
       />
@@ -1678,7 +1678,7 @@ function Toggle({
         "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition",
         checked ? "bg-[var(--accent-strong)]" : "bg-black/15 dark:bg-white/15",
         "disabled:cursor-not-allowed disabled:opacity-60",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       )}
     >
       <span

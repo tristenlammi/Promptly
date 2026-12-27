@@ -118,7 +118,7 @@ export function FolderEditModal({
             className={cn(
               "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm",
               "text-[var(--text)] placeholder:text-[var(--text-muted)]",
-              "focus:border-[var(--accent)] focus:outline-none"
+              "focus:border-[var(--highlight)] focus:outline-none"
             )}
           />
         </div>
@@ -151,7 +151,7 @@ export function FolderEditModal({
             className={cn(
               "w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm",
               "text-[var(--text)] placeholder:text-[var(--text-muted)]",
-              "focus:border-[var(--accent)] focus:outline-none"
+              "focus:border-[var(--highlight)] focus:outline-none"
             )}
           />
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">

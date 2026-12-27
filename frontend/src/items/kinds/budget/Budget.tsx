@@ -214,7 +214,7 @@ function BudgetRowView({ r, fmt, onClick, envelope }: { r: BudgetRow; fmt: (c: n
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+      className="flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
     >
       <div className="flex min-h-[28px] items-center gap-2.5">
         <span aria-hidden className="w-5 text-center text-base">

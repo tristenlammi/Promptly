@@ -66,7 +66,7 @@ function Picture({ colours, mode, on, own }: { colours: Colours; mode: Mode; on:
   const c = threeOf(colours, mode);
   const ink = mode === "dark" ? "#ffffff" : "#000000";
   return (
-    <span className={cn("relative block overflow-hidden rounded-lg border transition-[box-shadow,border-color] duration-200", on ? "border-accent shadow-[0_0_0_1px_var(--accent)]" : "border-border group-hover:border-border-strong")}>
+    <span className={cn("relative block overflow-hidden rounded-lg border transition-[box-shadow,border-color] duration-200", on ? "border-ring shadow-[0_0_0_1px_var(--ring)]" : "border-border group-hover:border-border-strong")}>
       <svg viewBox="0 0 160 84" aria-hidden className="block w-full">
         <rect width="160" height="84" fill={c.back} />
         <rect width="46" height="84" fill={c.frame} />

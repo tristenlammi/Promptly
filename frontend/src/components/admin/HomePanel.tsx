@@ -22,7 +22,7 @@ import { SettingsCard } from "./SettingsCard";
 
 const KEY = ["home", "admin"];
 const btn =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-60";
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60";
 const primary = cn(btn, "bg-[var(--accent-strong)] text-white hover:opacity-90");
 const quiet = cn(btn, "border border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]");
 
@@ -155,7 +155,7 @@ export function HomePanel() {
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium text-[var(--text-muted)]">
             A note for yourself (who it's for)
-            <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder="Sam's box" className="h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" />
+            <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder="Sam's box" className="h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" />
           </label>
           <button type="button" className={primary} disabled={prepare.isPending || !/^https?:\/\/\S+$/.test(server.trim())} onClick={() => prepare.mutate()}>
             {prepare.isPending ? "Preparing…" : "Prepare a box"}
@@ -163,7 +163,7 @@ export function HomePanel() {
         </div>
         <label className="mt-3 flex flex-col gap-1 text-xs font-medium text-[var(--text-muted)]">
           This server's address, as a box in someone's home will reach it
-          <input value={server} onChange={(e) => setServer(e.target.value)} maxLength={300} inputMode="url" spellCheck={false} placeholder="https://promptly.example.com" className="h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 font-mono text-xs text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" />
+          <input value={server} onChange={(e) => setServer(e.target.value)} maxLength={300} inputMode="url" spellCheck={false} placeholder="https://promptly.example.com" className="h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 font-mono text-xs text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" />
         </label>
         {(setup || card) && (
           <div className="mt-4 flex flex-col gap-4 rounded-xl border border-[var(--warning)]/50 p-3">

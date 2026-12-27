@@ -64,7 +64,7 @@ export function TagsPage() {
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter tags…"
               aria-label="Filter tags"
-              className="mb-4 h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mb-4 h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
           )}
           {isLoading ? (
@@ -169,7 +169,7 @@ function TagRow({ tag, all }: { tag: Tag; all: Tag[] }) {
             }}
             maxLength={40}
             aria-label="Tag name"
-            className="h-8 w-full max-w-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="h-8 w-full max-w-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         ) : (
           <TagChip tag={tag} />

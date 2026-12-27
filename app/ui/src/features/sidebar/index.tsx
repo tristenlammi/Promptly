@@ -443,7 +443,7 @@ function Chip({ pressed, onClick, label, count }: { pressed: boolean; onClick: (
       title={label === "Archived" ? "Show only archived threads" : `Show only ${label.toLowerCase()} threads`}
       className={cn(
         "inline-flex h-5 min-w-0 items-center gap-1 rounded-full border px-2 text-2xs font-medium focus-ring",
-        pressed ? "border-accent-border bg-accent-soft text-accent-text" : "border-border text-fg-muted hover:bg-hover hover:text-fg",
+        pressed ? "border-highlight bg-active text-fg" : "border-border text-fg-muted hover:bg-hover hover:text-fg",
       )}
     >
       <span className="truncate">{label}</span>

@@ -80,7 +80,7 @@ export function ComputersPanel() {
             onChange={(e) => setTyped(e.target.value)}
             placeholder="Code from the app"
             maxLength={16}
-            className="w-44 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm uppercase outline-none placeholder:normal-case focus:border-[var(--accent)]"
+            className="w-44 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm uppercase outline-none placeholder:normal-case focus:border-[var(--highlight)]"
           />
           <Button type="submit" size="sm" variant="ghost" disabled={typed.trim().length < 8}>
             Connect
@@ -151,7 +151,7 @@ function Asking({ code, onDone }: { code: string; onDone: () => void }) {
       </div>
     );
   return (
-    <div role="group" aria-label="Allow this computer?" className="mb-3 rounded-md border border-[var(--accent)] p-3 text-sm text-[var(--text)]">
+    <div role="group" aria-label="Allow this computer?" className="mb-3 rounded-md border border-[var(--border)] p-3 text-sm text-[var(--text)]">
       <p className="font-medium">
         Allow {who.data.name} to answer your chats?
       </p>

@@ -55,8 +55,8 @@ export function GifPicker({
               aria-selected={tab === id}
               onClick={() => setTab(id)}
               className={cn(
-                "-mb-px h-9 rounded-t-lg border-b-2 px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-                tab === id ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]",
+                "-mb-px h-9 rounded-t-lg border-b-2 px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                tab === id ? "border-[var(--highlight)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]",
               )}
             >
               {label}
@@ -70,7 +70,7 @@ export function GifPicker({
 }
 
 const tile =
-  "group/tile relative mb-1.5 block w-full break-inside-avoid overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "group/tile relative mb-1.5 block w-full break-inside-avoid overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 function ratio(w?: number | null, h?: number | null): string {
   return w && h ? `${w} / ${h}` : "4 / 3";
@@ -227,7 +227,7 @@ function LibraryTab({ config, onPick }: { config: GifSearchConfig; onPick: (g: L
             aria-label={searchLabel(config.provider)}
             autoComplete="off"
             data-autofocus=""
-            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none md:h-9"
+            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none md:h-9"
           />
         </label>
         <p className="px-1 pb-1 pt-1.5 text-[11px] leading-snug text-[var(--text-muted)]">

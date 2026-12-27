@@ -339,7 +339,7 @@ export function ImportSheet({
           <ul className="flex flex-col divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
             {choices.map((c) => (
               <li key={c.pick}>
-                <button type="button" disabled={busy} onClick={() => void go(c.pick)} className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]">
+                <button type="button" disabled={busy} onClick={() => void go(c.pick)} className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-[var(--text)]">{c.title}</span>
                     <span className="block text-xs text-[var(--text-muted)]">{[count(c.ingredients, "ingredient"), count(c.steps, "step"), fmtMinutes(c.total_min)].filter(Boolean).join(" · ")}</span>

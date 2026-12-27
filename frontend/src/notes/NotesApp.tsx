@@ -574,7 +574,7 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
         }}
         placeholder="Search your notes"
         aria-label="Search your notes"
-        className="h-11 w-full rounded-full border border-transparent bg-[var(--surface-2)] pl-10 pr-10 text-[15px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-[var(--surface)] [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 w-full rounded-full border border-transparent bg-[var(--surface-2)] pl-10 pr-10 text-[15px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:bg-[var(--surface)] [&::-webkit-search-cancel-button]:hidden"
       />
       {searching && (
         <button type="button" onClick={clearSearch} aria-label="Clear search" className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]">
@@ -618,7 +618,7 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
               aria-pressed={colorFilter === c}
               title={COLOR_NAMES[c]}
               onClick={() => setParam("color", colorFilter === c ? null : c)}
-              className={cn("note-c note-swatch h-8 w-8 rounded-full border-2 max-md:h-10 max-md:w-10", colorFilter === c ? "border-[var(--accent)]" : "border-[var(--border)]")}
+              className={cn("note-c note-swatch h-8 w-8 rounded-full border-2 max-md:h-10 max-md:w-10", colorFilter === c ? "border-[var(--highlight)]" : "border-[var(--border)]")}
             />
           ))}
         </div>
@@ -900,7 +900,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       onClick={onClick}
       className={cn(
         "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors",
-        on ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
+        on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
       )}
     >
       {children}

@@ -154,7 +154,7 @@ function LinkCard({
         width: WIDTH,
         zIndex: 70,
       }}
-      className="cursor-pointer overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xl transition hover:border-[var(--accent)]/50"
+      className="cursor-pointer overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xl transition hover:border-[var(--highlight)]"
     >
       {data?.image && (
         <img

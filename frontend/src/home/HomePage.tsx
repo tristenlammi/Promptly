@@ -49,9 +49,9 @@ const KEY = ["home", "homes"];
 const POLL_MS = 2000;
 
 const primary =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 const quiet =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 /** The code from a card's QR: ``/home#claim=ABCD-EFGH-JKMN``. */
 function codeFromAddress(): string {
@@ -277,7 +277,7 @@ function Devices({ home, customise, onAddDevice, onSort }: { home: Home; customi
         <div key={b.id} role="status" className="flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
           <Radio className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text,var(--accent))]" aria-hidden />
           <p className="min-w-0 flex-1 text-sm text-[var(--text)]">{noteLine(b.note!)}</p>
-          <button type="button" aria-label="Got it" title="Got it" onClick={() => gotIt.mutate(b.id)} className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+          <button type="button" aria-label="Got it" title="Got it" onClick={() => gotIt.mutate(b.id)} className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
@@ -357,13 +357,13 @@ function AddBoxSheet({ open, home, onClose, onAdded }: { open: boolean; home: Ho
               spellCheck={false}
               inputMode="text"
               aria-invalid={problem ? true : undefined}
-              className="h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-center font-mono text-lg tracking-widest text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-center font-mono text-lg tracking-widest text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             />
           </label>
           {!home && (
             <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--text)]">
               Name your home
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Our place" maxLength={80} className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-normal text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" />
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Our place" maxLength={80} className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-normal text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" />
             </label>
           )}
           {home && <p className="text-xs text-[var(--text-muted)]">It will be added to {home.name}.</p>}

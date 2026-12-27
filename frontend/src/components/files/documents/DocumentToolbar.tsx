@@ -722,7 +722,7 @@ function ColorButton({ editor }: { editor: Editor | null }) {
                     }
                     setOpen(false);
                   }}
-                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] transition hover:ring-2 hover:ring-[var(--accent)]/40"
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] transition hover:ring-2 hover:ring-[var(--highlight)]"
                 >
                   {c.value ? (
                     <span
@@ -811,7 +811,7 @@ function TableSizeButton({ editor }: { editor: Editor | null }) {
                       className={cn(
                         "h-4 w-4 rounded-[3px] border transition-colors",
                         on
-                          ? "border-[var(--accent)] bg-[var(--accent)]/40"
+                          ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                           : "border-[var(--border)] bg-[var(--bg)]"
                       )}
                     />

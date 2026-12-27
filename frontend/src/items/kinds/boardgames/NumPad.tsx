@@ -156,7 +156,7 @@ export function NumPad({
                 key={o}
                 type="button"
                 onClick={() => onSave({ mode: "set", value: o }, !!nextLabel)}
-                className="h-11 min-w-[56px] rounded-xl border border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)] px-3 text-base font-semibold tabular-nums text-[var(--text)] active:scale-95"
+                className="h-11 min-w-[56px] rounded-xl border border-[var(--highlight)] bg-[var(--highlight-soft)] px-3 text-base font-semibold tabular-nums text-[var(--text)] active:scale-95"
               >
                 {o}
               </button>

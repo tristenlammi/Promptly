@@ -107,7 +107,7 @@ export function MedChecklist({
           value={day}
           max={today}
           onChange={(e) => e.target.value && e.target.value <= today && setPickedDay(e.target.value)}
-          className="h-9 w-9 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--surface)] text-transparent [color-scheme:light_dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="h-9 w-9 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--surface)] text-transparent [color-scheme:light_dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         />
       </label>
       <IconButton label="Next day" icon={ChevronRight} disabled={day >= today} onClick={() => setPickedDay(addDays(day, 1) > today ? today : addDays(day, 1))} />
@@ -143,7 +143,7 @@ export function MedChecklist({
         <button
           type="button"
           onClick={() => takeAll(open)}
-          className="flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-[var(--item-accent)] transition hover:bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-[var(--item-accent)] transition hover:bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           <Check className="h-3.5 w-3.5" />
           {day === today ? `Take all ${open.length}` : `Mark all ${open.length} taken`}
@@ -208,9 +208,9 @@ export function MedChecklist({
                             aria-label={`Take ${s.med.name} ${s.time}`}
                             onClick={() => take(s.med, s.time)}
                             className={cn(
-                              "flex h-11 w-11 items-center justify-center rounded-full border-2 transition active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+                              "flex h-11 w-11 items-center justify-center rounded-full border-2 transition active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                               s.state === "due" || s.state === "missed"
-                                ? "border-[var(--item-accent)] text-[var(--item-accent)] hover:bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]"
+                                ? "border-[var(--highlight)] text-[var(--item-accent)] hover:bg-[var(--highlight-soft)]"
                                 : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
                             )}
                           >
@@ -384,7 +384,7 @@ function DoseSheet({ item, editing, onClose }: { item: ItemHandle<HealthData>; e
                 aria-label="Time taken"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none focus:border-[var(--item-accent)] md:h-10 md:text-sm"
+                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base tabular-nums text-[var(--text)] outline-none focus:border-[var(--highlight)] md:h-10 md:text-sm"
               />
             </div>
           </Field>

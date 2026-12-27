@@ -18,7 +18,7 @@ import { CountBadge, Popover, UserAvatar } from "./ui";
 import { RoomSettingsSheet } from "./RoomSheets";
 import { VoiceChannelRow } from "@/rtc/ui/ChannelRow";
 
-const rowFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]";
+const rowFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
 
 export function SpaceRoomList({
   b,

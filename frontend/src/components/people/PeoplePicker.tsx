@@ -83,7 +83,7 @@ export function PeoplePicker({
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--item-accent,var(--accent))] md:h-10">
+      <label className="flex h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--highlight)] md:h-10">
         <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <input
           type="search"

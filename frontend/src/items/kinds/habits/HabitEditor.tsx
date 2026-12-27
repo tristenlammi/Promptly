@@ -140,7 +140,7 @@ export function HabitEditor({
                 onClick={() => set("emoji", h.emoji === e ? "" : e)}
                 className={cn(
                   "flex h-10 items-center justify-center rounded-xl text-xl transition",
-                  h.emoji === e ? "bg-[color-mix(in_srgb,var(--item-accent)_18%,transparent)] ring-2 ring-[var(--item-accent)]" : "hover:bg-[var(--hover)]",
+                  h.emoji === e ? "bg-[var(--highlight-soft)] ring-2 ring-[var(--highlight)]" : "hover:bg-[var(--hover)]",
                 )}
               >
                 {e}

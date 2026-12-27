@@ -253,7 +253,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
               }}
               className={cn(
                 "flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition",
-                over ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_8%,transparent)]" : "border-[var(--border)] hover:border-[var(--item-accent)]",
+                over ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:border-[var(--highlight)]",
               )}
             >
               <FileUp className="h-8 w-8 text-[var(--item-accent)]" />

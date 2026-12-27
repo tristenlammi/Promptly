@@ -78,7 +78,7 @@ export function PhotoTile({
         type="button"
         aria-label={label}
         aria-pressed={selecting ? selected : undefined}
-        className="absolute inset-0 block h-full w-full cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+        className="absolute inset-0 block h-full w-full cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
         onClick={(e) => {
           if (press.current?.fired) {
             press.current = null;

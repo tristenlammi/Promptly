@@ -213,7 +213,7 @@ export function StreamErrorCard({
                 onClick={onPickAnotherModel}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs",
-                  "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                  "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--text)]"
                 )}
               >
                 Pick another model

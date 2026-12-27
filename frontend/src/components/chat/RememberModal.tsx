@@ -110,7 +110,7 @@ export function RememberModal({ initialText, onClose }: RememberModalProps) {
             className={cn(
               "w-full resize-y rounded-input border border-[var(--border)]",
               "bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]",
-              "placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none",
+              "placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none",
               "disabled:opacity-60"
             )}
           />
@@ -122,7 +122,7 @@ export function RememberModal({ initialText, onClose }: RememberModalProps) {
               disabled={saveMut.isPending || done}
               className={cn(
                 "h-8 flex-1 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 text-xs",
-                "text-[var(--text)] focus:border-[var(--accent)] focus:outline-none",
+                "text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none",
                 "disabled:opacity-60"
               )}
             >

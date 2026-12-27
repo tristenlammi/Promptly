@@ -21,6 +21,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- The orange outlines are gone, in Promptly and in Promptly for Windows: what you type in, choose, drag to or reach with the keyboard now has a quiet grey line. Terracotta stays for buttons, ticks and small marks.
+
 ### Fixed
 - Meals & Macros, Health, Habits, Workout and Journal: the assistant logs on today, and on another day only when your message names one ("yesterday", "on Friday"). In a conversation that had been going for days it could take the day from an older message. When something is logged on another day, it says which.
 - Promptly for Windows, browser: with the Full height layout the page no longer disappears while a menu is open.

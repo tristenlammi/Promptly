@@ -45,13 +45,13 @@ export function HomePage() {
               onClick={() => setRemind(true)}
               aria-label="Daily reminder"
               title="Daily reminder"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <Bell className="h-5 w-5" aria-hidden />
             </button>
             <Link
               to="/study/new"
-              className="inline-flex h-10 items-center gap-1.5 rounded-input bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+              className="inline-flex h-10 items-center gap-1.5 rounded-input bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
             >
               <Plus className="h-4 w-4" aria-hidden />
               New subject
@@ -86,7 +86,7 @@ export function HomePage() {
                 <Link
                   to="/study/review"
                   data-testid="study-review-banner"
-                  className="study-in group flex items-center gap-3 rounded-3xl border border-[var(--st-accent)] bg-[var(--st-soft)] p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+                  className="study-in group flex items-center gap-3 rounded-3xl border border-[var(--highlight)] bg-[var(--st-soft)] p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white">
                     <CalendarClock className="h-5 w-5" />
@@ -109,7 +109,7 @@ export function HomePage() {
               </ul>
               {away.length > 0 && (
                 <section>
-                  <button type="button" onClick={() => setShowAway((v) => !v)} aria-expanded={showAway} className="rounded-md px-1 py-1 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+                  <button type="button" onClick={() => setShowAway((v) => !v)} aria-expanded={showAway} className="rounded-md px-1 py-1 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                     Put away ({away.length})
                   </button>
                   {showAway && (
@@ -151,7 +151,7 @@ function Welcome() {
       </ul>
       <Link
         to="/study/new"
-        className="mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-[var(--accent-strong)] px-6 text-base font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+        className="mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-[var(--accent-strong)] px-6 text-base font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
       >
         Start your first subject
         <ArrowRight className="h-4 w-4" aria-hidden />
@@ -232,7 +232,7 @@ function RemindSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
             value={time}
             disabled={!on}
             onChange={(e) => e.target.value && setTime(e.target.value.slice(0, 5))}
-            className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] text-[var(--text)] focus:border-[var(--st-accent)] focus:outline-none"
+            className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
           />
         </label>
         <p className="text-xs text-[var(--text-muted)]">It arrives as a reminder, so the Reminders switch in Account → Notifications, and each device's own switch, apply to it.</p>
@@ -249,7 +249,7 @@ function SubjectCard({ s }: { s: Subject }) {
     <Link
       to={`/study/${s.id}`}
       className={cn(
-        "group flex h-full items-center gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--st-accent)] hover:shadow-[var(--shadow-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
+        "group flex h-full items-center gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--highlight)] hover:shadow-[var(--shadow-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         s.archived && "opacity-70"
       )}
       data-testid="study-subject-card"

@@ -255,7 +255,7 @@ export function SearchDateFilter({ value, onChange, onOpenChange }: Props) {
         className={cn(
           "inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1 text-[11px] transition",
           active
-            ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
             : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
         )}
       >
@@ -335,7 +335,7 @@ export function SearchDateFilter({ value, onChange, onOpenChange }: Props) {
                   value={customFrom}
                   max={customTo || undefined}
                   onChange={(e) => applyCustom(e.target.value, customTo)}
-                  className="rounded border border-[var(--border)] bg-transparent px-1.5 py-0.5 text-[11px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  className="rounded border border-[var(--border)] bg-transparent px-1.5 py-0.5 text-[11px] text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
                 />
               </label>
               <label className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
@@ -345,7 +345,7 @@ export function SearchDateFilter({ value, onChange, onOpenChange }: Props) {
                   value={customTo}
                   min={customFrom || undefined}
                   onChange={(e) => applyCustom(customFrom, e.target.value)}
-                  className="rounded border border-[var(--border)] bg-transparent px-1.5 py-0.5 text-[11px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  className="rounded border border-[var(--border)] bg-transparent px-1.5 py-0.5 text-[11px] text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
                 />
               </label>
             </div>

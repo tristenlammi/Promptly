@@ -149,7 +149,7 @@ export function FileList({
       tabIndex={0}
       onKeyDown={onKey}
       aria-activedescendant={activeIndex >= 0 ? `chg-entry-${activeIndex}` : undefined}
-      className={cn("relative overflow-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-border focus-visible:ring-inset", className)}
+      className={cn("relative overflow-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset", className)}
     >
       <div style={{ height: v.getTotalSize() }} className="relative">
         {v.getVirtualItems().map((vi) => {

@@ -1578,7 +1578,7 @@ function PlacePanel({ place, isHome, isWork, already, you, onRemove, onEdited, o
           type="button"
           onClick={() => setMore((v) => !v)}
           aria-expanded={more}
-          className={`ml-auto inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${more ? "border-[var(--accent)] text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
+          className={`ml-auto inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${more ? "border-[var(--highlight)] text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
         >
           <MoreHorizontal className="h-3.5 w-3.5" />More
         </button>
@@ -1791,7 +1791,7 @@ function SaveButton({ icon: Icon, on, children, onClick }: { icon: typeof Car; o
       type="button"
       onClick={onClick}
       aria-pressed={on === undefined ? undefined : on}
-      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${on ? "border-[var(--accent)] font-medium text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
+      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${on ? "border-[var(--highlight)] font-medium text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
     >
       <Icon className="h-3.5 w-3.5" />{children}
     </button>
@@ -2149,7 +2149,7 @@ function RoutePanel(p: {
                 <span className="min-w-0">
                   <span className="text-[15px] font-semibold text-[var(--text)]">{formatDuration(routeSeconds(r))}</span>
                   <span className="ml-2 text-sm text-[var(--text-muted)]">{formatKm(r.km)} · Arrive {arriving(r)}</span>
-                  {i === fastest && <span className="ml-2 inline-block rounded-full border border-[var(--accent)] px-1.5 align-middle text-xs font-medium text-[var(--accent-text)]">Fastest</span>}
+                  {i === fastest && <span className="ml-2 inline-block rounded-full border border-[var(--highlight)] px-1.5 align-middle text-xs font-medium text-[var(--accent-text)]">Fastest</span>}
                   {r.avoids?.length ? <span className="block text-xs font-medium text-[#2F9E6E]">Goes around a closed road: {r.avoids.join(", ")}</span> : null}
                   {r.incidents?.some((i) => i.closed) && <span className="block text-xs font-medium text-[#C62828]">Road closed on this way</span>}
                   {r.preferred && <span className="block text-xs font-medium text-[var(--accent-text)]">Your usual way{(r.slower_seconds ?? 0) >= 60 ? `, ${formatDuration(r.slower_seconds ?? 0)} slower today` : ""}</span>}

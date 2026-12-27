@@ -111,7 +111,7 @@ export function PageSetupDialog({
                   className={cn(
                     "h-9 flex-1 rounded-md border text-sm capitalize",
                     draft.orientation === o
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
                   )}
                 >
@@ -132,7 +132,7 @@ export function PageSetupDialog({
                   className={cn(
                     "h-7 rounded-md border px-2.5 text-xs",
                     preset?.label === p.label
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
                   )}
                 >

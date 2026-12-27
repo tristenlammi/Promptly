@@ -131,7 +131,7 @@ function Invitation({ v, onDone }: { v: VaultInfo; onDone: () => Promise<void> }
       .catch(() => undefined);
   }, [vault, v.grantedBy]);
   return (
-    <div data-testid="invitation" className="flex flex-col gap-2 rounded-lg border border-[var(--accent)] p-3">
+    <div data-testid="invitation" className="flex flex-col gap-2 rounded-lg border border-[var(--highlight)] p-3">
       <p className="text-sm font-medium text-[var(--text)]">{from || "Someone"} shared a vault with you</p>
       {odd && <Callout kind="danger">You already know someone by this name, with different keys. This might not be who it says. Check with them directly before accepting.</Callout>}
       {words.length > 0 && <p className="text-xs text-[var(--text-muted)]">Their safety words should be <span className="font-mono text-[var(--text)]">{words.join(" ")}</span>. If you can, check with them before accepting.</p>}

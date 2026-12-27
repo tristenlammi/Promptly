@@ -794,7 +794,7 @@ export function PhotoEditor({
                 tabIndex={0}
                 aria-label="Crop area — arrow keys move it, + and − resize it"
                 onKeyDown={onCropKey}
-                className="absolute z-20 cursor-move border border-white/90 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="absolute z-20 cursor-move border border-white/90 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 style={{ left: crop.x * box.w, top: crop.y * box.h, width: crop.w * box.w, height: crop.h * box.h }}
                 onPointerDown={onDown("move")}
               >

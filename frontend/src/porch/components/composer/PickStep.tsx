@@ -48,7 +48,7 @@ function Tile({ photo, order, onToggle, tooLong }: { photo: PhotoItem; order: nu
       title={tooLong ? "Too long to post here" : undefined}
       onClick={() => onToggle(photo)}
       className={cn(
-        "relative block aspect-square w-full overflow-hidden bg-[var(--surface-2)] bg-cover bg-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+        "relative block aspect-square w-full overflow-hidden bg-[var(--surface-2)] bg-cover bg-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
         tooLong && "opacity-50",
       )}
       style={bg ? { backgroundImage: `url(${bg})` } : undefined}
@@ -175,7 +175,7 @@ function Albums(props: { picks: Pick[]; onToggle: (p: PhotoItem) => void; maxVid
           <button
             type="button"
             onClick={() => setOpen(null)}
-            className="inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden /> Albums
           </button>
@@ -209,7 +209,7 @@ function Albums(props: { picks: Pick[]; onToggle: (p: PhotoItem) => void; maxVid
           <button
             type="button"
             onClick={() => setOpen(a)}
-            className="flex w-full flex-col gap-1.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="flex w-full flex-col gap-1.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <span className="block aspect-square w-full overflow-hidden rounded-xl bg-[var(--surface-2)]">
               {a.cover?.thumb && <img src={a.cover.thumb} alt="" className="h-full w-full object-cover" loading="lazy" />}

@@ -47,7 +47,7 @@ function Tile({ a, one, editable, onOpen, onRemove, onRetry }: { a: NoteAttachme
   const up = a.local;
   return (
     <div className={cn("group/img relative bg-[color-mix(in_srgb,var(--note-text)_8%,transparent)]", one ? "max-h-[360px]" : "aspect-square")}>
-      <button type="button" onClick={onOpen} aria-label={`View ${name}`} className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]">
+      <button type="button" onClick={onOpen} aria-label={`View ${name}`} className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)]">
         {src && !broken ? (
           <img src={src} alt={name} loading="lazy" onError={() => setBroken(true)} className={cn("h-full w-full object-cover", one && "max-h-[360px]")} />
         ) : (

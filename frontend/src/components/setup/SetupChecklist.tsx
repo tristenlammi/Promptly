@@ -74,7 +74,7 @@ function RowAction({ row, onStep }: { row: SetupRow; onStep?: (step: string) => 
   if (!row.to || !row.action) return null;
   const cls = cn(
     "shrink-0 self-center rounded-input border border-[var(--border)] px-3 py-1.5 text-xs font-medium",
-    "text-[var(--text)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+    "text-[var(--text)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
   );
   const label = `${row.action}: ${row.title}`;
   if (onStep) {

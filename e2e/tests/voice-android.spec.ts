@@ -39,7 +39,8 @@ test.use({
 });
 test.describe.configure({ mode: "serial" });
 
-const TERRACOTTA = "rgb(217, 119, 87)"; // --accent: sliders, radios, focus rings
+const TERRACOTTA = "rgb(217, 119, 87)"; // --accent: sliders
+const GREY = "rgba\\((26, 26, 25|245, 245, 244), 0\\.\\d+\\)"; // --highlight, --ring: lines around what is chosen or has the keyboard
 const TERRACOTTA_STRONG = "rgb(217, 119, 87)"; // --accent-strong: fills with white text; the brand colour itself since v0.38.1
 const PIXEL_UA =
   "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36";
@@ -148,10 +149,10 @@ test.describe("voice on a phone with the Promptly app", () => {
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(TERRACOTTA_STRONG);
     const noise = sheet.getByRole("radio", { name: /^Enhanced/ });
-    expect(await noise.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(TERRACOTTA);
+    expect(await noise.evaluate((el) => getComputedStyle(el).borderTopColor)).toMatch(new RegExp(GREY));
 
     // Push to talk: the honest line stays, and the tip offers voice
-    // activity for games. Keyboard focus rings are terracotta too.
+    // activity for games. Keyboard focus rings are the grey one.
     const ptt = sheet.getByRole("radio", { name: "Push to talk" });
     await ptt.click();
     await expect(ptt).toHaveAttribute("aria-checked", "true");
@@ -161,11 +162,11 @@ test.describe("voice on a phone with the Promptly app", () => {
     await alice.keyboard.press("Tab");
     await expect(ptt).toBeFocused();
     // (After the ring's transition.)
-    await expect.poll(() => ptt.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(`${TERRACOTTA_STRONG} 0px 0px 0px 2px`);
+    await expect.poll(() => ptt.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(new RegExp(`${GREY} 0px 0px 0px 2px`));
     await alice.keyboard.press("Tab");
     const keybind = sheet.getByTestId("ptt-keybind");
     await expect(keybind).toBeFocused();
-    await expect.poll(() => keybind.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(`${TERRACOTTA} 0px 0px 0px 2px`);
+    await expect.poll(() => keybind.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(new RegExp(`${GREY} 0px 0px 0px 2px`));
 
     // Contrast and labels in the sheet (serious / critical only), the
     // terracotta Let's check button included.

@@ -53,7 +53,7 @@ function StepRow({ step, readOnly, edit }: { step: Step; readOnly: boolean; edit
           });
         }}
         className={cn(
-          "tasks-check flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+          "tasks-check flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
           step.done && "is-done",
           drawn && step.done && "is-drawing",
         )}
@@ -80,7 +80,7 @@ function StepRow({ step, readOnly, edit }: { step: Step; readOnly: boolean; edit
         maxLength={300}
         aria-label="Step"
         className={cn(
-          "h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1.5 text-sm text-[var(--text)] outline-none hover:border-[var(--border)] focus:border-[var(--accent)]",
+          "h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1.5 text-sm text-[var(--text)] outline-none hover:border-[var(--border)] focus:border-[var(--highlight)]",
           step.done && "text-[var(--text-muted)] line-through",
         )}
       />

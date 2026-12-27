@@ -57,7 +57,7 @@ export function FileStrip({
             <button
               type="button"
               onClick={() => onAnswer(f.number)}
-              className="flex w-24 flex-col gap-1 rounded-md p-1 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="flex w-24 flex-col gap-1 rounded-md p-1 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               title={`${f.name} · answer #${f.number}`}
               aria-label={`${f.name}, from answer #${f.number}`}
             >
@@ -97,7 +97,7 @@ export function FileList({ fileId, files, highlight }: { fileId: string; files: 
     }
   };
   const btn =
-    "inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50";
+    "inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50";
   return (
     <div className="mt-1 flex flex-col gap-2">
       {outside && (
@@ -112,7 +112,7 @@ export function FileList({ fileId, files, highlight }: { fileId: string; files: 
             id={`form-file-${f.id}`}
             className={cn(
               "flex flex-wrap items-center gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] p-2",
-              highlight === f.id && "ring-2 ring-[var(--accent)]"
+              highlight === f.id && "ring-2 ring-[var(--highlight)]"
             )}
           >
             <Tile f={f} className="h-12 w-12" />

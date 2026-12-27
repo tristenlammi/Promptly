@@ -323,7 +323,7 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search drive…"
               aria-label="Search drive"
-              className="w-44 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 pl-7 pr-6 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]/60"
+              className="w-44 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 pl-7 pr-6 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
             {searching && (
               <button
@@ -639,7 +639,7 @@ function RenameFolderDialog({
           value={name}
           onChange={(e) => setName(e.target.value)}
           aria-label="Folder name"
-          className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
         />
         <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>

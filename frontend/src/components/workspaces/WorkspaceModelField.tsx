@@ -111,8 +111,8 @@ export function WorkspaceModelField({
           onClick={() => setOpen((o) => !o)}
           disabled={disabled}
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none transition focus:border-[var(--accent)]",
-            open && "border-[var(--accent)]",
+            "flex w-full items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none transition focus:border-[var(--highlight)]",
+            open && "border-[var(--highlight)]",
             disabled && "cursor-default opacity-60"
           )}
         >

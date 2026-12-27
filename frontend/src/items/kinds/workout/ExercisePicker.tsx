@@ -181,7 +181,7 @@ export function ExercisePicker({
                   onClick={() => choose(e)}
                   style={{ position: "absolute", top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)`, height: v.size }}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl px-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+                    "flex items-center gap-3 rounded-xl px-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
                     on && "bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]",
                   )}
                 >

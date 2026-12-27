@@ -167,7 +167,7 @@ export function ThingSearch({
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+      <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 focus-within:border-[var(--highlight)]">
         <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <input
           autoFocus={autoFocus}

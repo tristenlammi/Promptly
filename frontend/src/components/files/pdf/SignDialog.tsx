@@ -107,7 +107,7 @@ export function SignDialog({ open, name, onClose, onUse }: { open: boolean; name
       footer={
         <div className="flex w-full items-center gap-2">
           {how !== "picture" && INKS.map((c, i) => (
-            <button key={c} type="button" aria-label={i ? "Blue ink" : "Black ink"} aria-pressed={ink === c} onClick={() => setInk(c)} className={cn("h-7 w-7 rounded-full border-2 transition", ink === c ? "border-[var(--accent)]" : "border-transparent")}>
+            <button key={c} type="button" aria-label={i ? "Blue ink" : "Black ink"} aria-pressed={ink === c} onClick={() => setInk(c)} className={cn("h-7 w-7 rounded-full border-2 transition", ink === c ? "border-[var(--highlight)]" : "border-transparent")}>
               <span className="m-auto block h-4 w-4 rounded-full" style={{ background: c }} />
             </button>
           ))}
@@ -141,7 +141,7 @@ export function SignDialog({ open, name, onClose, onUse }: { open: boolean; name
           <input value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} aria-label="Your name" placeholder="Your name" className="mb-3 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm" />
           <div className="grid gap-2 sm:grid-cols-3">
             {HANDS.map((f, i) => (
-              <button key={f} type="button" aria-label={`Hand ${i + 1}`} aria-pressed={hand === i} onClick={() => setHand(i)} className={cn("h-24 overflow-hidden rounded-xl border-2 bg-white px-2 text-2xl transition", hand === i ? "border-[var(--accent)]" : "border-[var(--border)]")} style={{ fontFamily: f, color: ink }}>
+              <button key={f} type="button" aria-label={`Hand ${i + 1}`} aria-pressed={hand === i} onClick={() => setHand(i)} className={cn("h-24 overflow-hidden rounded-xl border-2 bg-white px-2 text-2xl transition", hand === i ? "border-[var(--highlight)]" : "border-[var(--border)]")} style={{ fontFamily: f, color: ink }}>
                 {typed || "Your name"}
               </button>
             ))}
@@ -149,7 +149,7 @@ export function SignDialog({ open, name, onClose, onUse }: { open: boolean; name
         </>
       )}
       {how === "picture" && (
-        <button type="button" onClick={() => file.current?.click()} disabled={keep.isPending} className="flex h-48 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--border)] text-sm text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:text-[var(--text)]">
+        <button type="button" onClick={() => file.current?.click()} disabled={keep.isPending} className="flex h-48 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--border)] text-sm text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]">
           {keep.isPending ? <Loader2 className="h-6 w-6 animate-spin" /> : <ImageUp className="h-6 w-6" />}
           Sign on white paper and take a photo
           <span className="text-xs">The paper is taken away, only the ink stays.</span>
@@ -204,7 +204,7 @@ export function SignaturePicker({ onUse, onNew }: { onUse: (s: Signature) => voi
       {isLoading && <Loader2 className="mx-auto my-6 h-5 w-5 animate-spin opacity-60" />}
       {data?.map((s) => (
         <div key={s.id} className="group relative">
-          <button type="button" aria-label="Use this signature" onClick={() => onUse(s)} className="mb-1 flex h-20 w-full items-center justify-center rounded-lg bg-white p-2 ring-1 ring-black/10 transition hover:ring-2 hover:ring-[var(--accent)]">
+          <button type="button" aria-label="Use this signature" onClick={() => onUse(s)} className="mb-1 flex h-20 w-full items-center justify-center rounded-lg bg-white p-2 ring-1 ring-black/10 transition hover:ring-2 hover:ring-[var(--highlight)]">
             <img src={s.picture} alt="" className="max-h-full max-w-full" />
           </button>
           <button type="button" aria-label="Delete this signature" title="Delete" onClick={() => forget.mutate(s.id)} className="touch-reveal absolute right-1 top-1 rounded-md p-1 text-black/50 opacity-0 transition hover:bg-black/5 hover:text-black group-hover:opacity-100 focus-visible:opacity-100">

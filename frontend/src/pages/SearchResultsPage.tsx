@@ -171,7 +171,7 @@ export function SearchResultsPage() {
               </div>
               <div className="flex flex-wrap gap-2">
               {within && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)] bg-[var(--accent)]/10 py-1 pl-2.5 pr-1 text-xs text-[var(--accent-text)]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] py-1 pl-2.5 pr-1 text-xs text-[var(--accent-text)]">
                   <FolderSearch className="h-3 w-3" />
                   In {withinTrail ?? "this folder"}
                   <button
@@ -345,7 +345,7 @@ function Chip({
       className={cn(
         "rounded-full border px-3 py-1 text-xs transition",
         active
-          ? "border-[var(--accent)] bg-[var(--accent)]/10 font-medium text-[var(--accent-text)]"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] font-medium text-[var(--accent-text)]"
           : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
       )}
     >
@@ -370,7 +370,7 @@ function FilterSelect({
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs",
         value && value !== "any"
-          ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
           : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
       )}
     >

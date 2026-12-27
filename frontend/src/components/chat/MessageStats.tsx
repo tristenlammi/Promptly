@@ -184,7 +184,7 @@ export function MessageStats({
             "inline-flex h-4 w-4 items-center justify-center rounded-full",
             "text-[var(--text-muted)] transition",
             "hover:bg-black/[0.05] hover:text-[var(--text)]",
-            "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]",
+            "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]",
             "dark:hover:bg-white/[0.08]"
           )}
           aria-label={`Message stats: ${summary}`}

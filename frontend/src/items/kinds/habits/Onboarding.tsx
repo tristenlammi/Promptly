@@ -52,8 +52,8 @@ export function Onboarding({ item, ask }: ItemViewProps<HabitsData>) {
               aria-pressed={on}
               onClick={() => toggle(idea.name)}
               className={cn(
-                "flex min-h-[64px] items-center gap-3 rounded-2xl border bg-[var(--surface)] px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-                on ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_8%,var(--surface))]" : "border-[var(--border)] hover:border-[var(--item-accent)]",
+                "flex min-h-[64px] items-center gap-3 rounded-2xl border bg-[var(--surface)] px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                on ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]" : "border-[var(--border)] hover:border-[var(--highlight)]",
               )}
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl" style={{ background: `color-mix(in srgb, ${idea.color} 16%, transparent)` }} aria-hidden>
@@ -116,7 +116,7 @@ export function Onboarding({ item, ask }: ItemViewProps<HabitsData>) {
           >
             Design with the coach
           </ItemButton>
-          <button type="button" className="h-12 shrink-0 rounded-xl px-3 text-sm text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]" onClick={() => finish(false)}>
+          <button type="button" className="h-12 shrink-0 rounded-xl px-3 text-sm text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onClick={() => finish(false)}>
             Start empty
           </button>
         </div>

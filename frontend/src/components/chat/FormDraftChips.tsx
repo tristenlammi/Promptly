@@ -25,7 +25,7 @@ export function FormDraftChips({ steps }: { steps: ActivityStep[] }) {
         <Link
           key={c.file_id}
           to={c.url}
-          className="flex max-w-md items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 text-left transition hover:border-[var(--accent)] hover:bg-[var(--hover)]"
+          className="flex max-w-md items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
           data-testid="form-draft-card"
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed]/10 text-[#7c3aed]">

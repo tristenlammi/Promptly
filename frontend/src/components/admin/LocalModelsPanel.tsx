@@ -318,7 +318,7 @@ function PullByNameForm({
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm font-mono placeholder:font-sans placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+            className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm font-mono placeholder:font-sans placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none"
             disabled={activePull !== null}
           />
         </div>

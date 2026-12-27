@@ -136,7 +136,7 @@ export function ResearchProgressCard({ conversationId, onCancel }: Props) {
 
   return (
     <div className="mx-4 my-3">
-      <div className="overflow-hidden rounded-card border border-[var(--accent)]/30 bg-[var(--surface)]">
+      <div className="overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
           <div className="flex items-center gap-2">

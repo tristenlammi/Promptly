@@ -133,8 +133,8 @@ function MetricCard({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "flex min-w-0 flex-col gap-1 rounded-2xl border bg-[var(--surface)] p-3 text-left shadow-[var(--shadow-sm)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-        active ? "border-[var(--item-accent)]" : "border-[var(--border)] hover:border-[var(--item-accent)]",
+        "flex min-w-0 flex-col gap-1 rounded-2xl border bg-[var(--surface)] p-3 text-left shadow-[var(--shadow-sm)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        active ? "border-[var(--highlight)]" : "border-[var(--border)] hover:border-[var(--highlight)]",
       )}
     >
       <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">

@@ -321,7 +321,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={person.name ? "Search your contacts" : "Search, or type their name"}
                 aria-label="Search your contacts"
-                className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] md:h-10 md:text-sm"
+                className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:ring-2 focus:ring-[var(--ring)] md:h-10 md:text-sm"
               />
               {query && (
                 <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]">
@@ -337,7 +337,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
               type="button"
               disabled={!newName || busy !== null}
               onClick={() => void addNew()}
-              className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-dashed border-[var(--border)] px-3 py-2 text-left transition hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-dashed border-[var(--border)] px-3 py-2 text-left transition hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span className="relative shrink-0">
                 {person.cover ? (
@@ -389,7 +389,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
                             type="button"
                             disabled={busy !== null}
                             onClick={() => void link(c)}
-                            className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+                            className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                           >
                             <ContactAvatar contact={c} size={40} linked={false} />
                             <span className="min-w-0 flex-1">

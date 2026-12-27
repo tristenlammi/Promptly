@@ -80,13 +80,13 @@ function Choice({
       data-mark={mark ?? undefined}
       className={cn(
         "group flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left text-[15px] leading-snug transition",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]",
         mark === "right" && "border-[var(--st-good-border)] bg-[var(--st-good-bg)]",
         mark === "wrong" && "study-shake border-[var(--st-bad-border)] bg-[var(--st-bad-bg)]",
         mark === "missed" && "border-dashed border-[var(--st-good-border)]",
-        !mark && selected && "border-[var(--st-accent)] bg-[var(--st-soft)]",
+        !mark && selected && "border-[var(--highlight)] bg-[var(--st-soft)]",
         !mark && !selected && "border-[var(--border)] bg-[var(--surface)]",
-        !disabled && !selected && "hover:border-[var(--st-accent)] active:scale-[0.99]",
+        !disabled && !selected && "hover:border-[var(--highlight)] active:scale-[0.99]",
         disabled && !mark && !selected && "opacity-60"
       )}
     >
@@ -284,7 +284,7 @@ export function OrderStep({ step, draft, setDraft, locked }: StepProps<"order_st
               key={id}
               className={cn(
                 "flex items-center gap-2 rounded-xl border bg-[var(--surface)] py-2 pl-1.5 pr-2 transition-shadow",
-                dragging === id ? "z-10 border-[var(--st-accent)] shadow-lg" : "border-[var(--border)]",
+                dragging === id ? "z-10 border-[var(--highlight)] shadow-lg" : "border-[var(--border)]",
                 ok === true && "border-[var(--st-good-border)] bg-[var(--st-good-bg)]",
                 ok === false && "border-[var(--st-bad-border)] bg-[var(--st-bad-bg)]"
               )}
@@ -317,10 +317,10 @@ export function OrderStep({ step, draft, setDraft, locked }: StepProps<"order_st
               </span>
               {!r && (
                 <span className="flex shrink-0 gap-0.5">
-                  <button type="button" disabled={locked || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move "${item.text}" up`} className="flex h-10 w-9 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] disabled:opacity-30">
+                  <button type="button" disabled={locked || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move "${item.text}" up`} className="flex h-10 w-9 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-30">
                     <ArrowUp className="h-4 w-4" />
                   </button>
-                  <button type="button" disabled={locked || i === order.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move "${item.text}" down`} className="flex h-10 w-9 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] disabled:opacity-30">
+                  <button type="button" disabled={locked || i === order.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move "${item.text}" down`} className="flex h-10 w-9 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-30">
                     <ArrowDown className="h-4 w-4" />
                   </button>
                 </span>
@@ -374,7 +374,7 @@ export function MatchStep({ step, draft, setDraft, locked }: StepProps<"match_pa
               key={l.id}
               className={cn(
                 "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-2 rounded-xl border p-1.5",
-                ok === true ? "border-[var(--st-good-border)] bg-[var(--st-good-bg)]" : ok === false ? "border-[var(--st-bad-border)] bg-[var(--st-bad-bg)]" : isTarget ? "border-[var(--st-accent)] bg-[var(--st-softer)]" : "border-[var(--border)] bg-[var(--surface)]"
+                ok === true ? "border-[var(--st-good-border)] bg-[var(--st-good-bg)]" : ok === false ? "border-[var(--st-bad-border)] bg-[var(--st-bad-bg)]" : isTarget ? "border-[var(--highlight)] bg-[var(--st-softer)]" : "border-[var(--border)] bg-[var(--surface)]"
               )}
             >
               <button
@@ -382,7 +382,7 @@ export function MatchStep({ step, draft, setDraft, locked }: StepProps<"match_pa
                 disabled={locked}
                 aria-pressed={isTarget}
                 onClick={() => setActive(l.id)}
-                className="rounded-lg px-2 py-2 text-left text-[15px] font-medium leading-snug text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+                className="rounded-lg px-2 py-2 text-left text-[15px] font-medium leading-snug text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 {l.text}
               </button>
@@ -396,7 +396,7 @@ export function MatchStep({ step, draft, setDraft, locked }: StepProps<"match_pa
                   }}
                   aria-label={r ? undefined : `${l.text} goes with ${rightById.get(rid)?.text}. Tap to change.`}
                   className={cn(
-                    "study-pop flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 text-left text-sm leading-snug text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
+                    "study-pop flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 text-left text-sm leading-snug text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                     r ? "bg-transparent" : "bg-[var(--st-soft)]"
                   )}
                 >
@@ -407,7 +407,7 @@ export function MatchStep({ step, draft, setDraft, locked }: StepProps<"match_pa
                   {ok === true ? <Check aria-hidden className="h-4 w-4 shrink-0 text-[var(--st-good)]" /> : ok === false ? <X aria-hidden className="h-4 w-4 shrink-0 text-[var(--st-bad)]" /> : <X aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
                 </button>
               ) : (
-                <span className={cn("flex items-center rounded-lg border border-dashed px-2.5 py-2 text-sm", isTarget ? "border-[var(--st-accent)] text-[var(--st-accent-text)]" : "border-[var(--st-line)] text-[var(--text-muted)]")}>
+                <span className={cn("flex items-center rounded-lg border border-dashed px-2.5 py-2 text-sm", isTarget ? "border-[var(--highlight)] text-[var(--st-accent-text)]" : "border-[var(--st-line)] text-[var(--text-muted)]")}>
                   {r ? <span className="text-[var(--text)]">{rightById.get(r.pairs[l.id])?.text}</span> : isTarget ? "Pick below" : "…"}
                 </span>
               )}
@@ -424,8 +424,8 @@ export function MatchStep({ step, draft, setDraft, locked }: StepProps<"match_pa
               disabled={locked || !target}
               onClick={() => pickRight(x.id)}
               className={cn(
-                "rounded-xl border px-3 py-2 text-left text-sm leading-snug transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
-                used.has(x.id) ? "border-dashed border-[var(--st-line)] text-[var(--text-muted)] opacity-60" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--st-accent)] active:scale-[0.98]"
+                "rounded-xl border px-3 py-2 text-left text-sm leading-snug transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                used.has(x.id) ? "border-dashed border-[var(--st-line)] text-[var(--text-muted)] opacity-60" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--highlight)] active:scale-[0.98]"
               )}
             >
               {x.text}
@@ -562,7 +562,7 @@ function Written({
         // A keyboard is already there on a computer; on a phone it would cover the question.
         autoFocus={typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches === true}
         placeholder={placeholder}
-        className="min-h-[9rem] w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[16px] leading-relaxed text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--st-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)] disabled:opacity-70"
+        className="min-h-[9rem] w-full resize-y rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[16px] leading-relaxed text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)] disabled:opacity-70"
       />
       <span className="flex justify-between text-xs text-[var(--text-muted)]">
         <span>Your own words. Spelling doesn't matter.</span>
@@ -752,7 +752,7 @@ export function TeachStudentStep({
                   disabled={!canWrite}
                   rows={3}
                   placeholder={`Explain it to ${p.student_name}…`}
-                  className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-[16px] leading-snug text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--st-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)] disabled:opacity-70"
+                  className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-[16px] leading-snug text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)] disabled:opacity-70"
                 />
               </label>
               <button
@@ -760,7 +760,7 @@ export function TeachStudentStep({
                 onClick={send}
                 disabled={!canWrite || !text.trim()}
                 aria-label={`Send to ${p.student_name}`}
-                className="mb-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-40"
+                className="mb-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-40"
               >
                 <Send className="h-5 w-5" />
               </button>
@@ -906,7 +906,7 @@ export function WriteCodeStep({ step, draft, setDraft, locked }: StepProps<"writ
             <button
               type="button"
               onClick={() => setDraft({ ...draft, code: p.starter })}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <RotateCcw aria-hidden className="h-3.5 w-3.5" /> Start again
             </button>
@@ -926,7 +926,7 @@ export function WriteCodeStep({ step, draft, setDraft, locked }: StepProps<"writ
           autoCorrect="off"
           autoComplete="off"
           aria-describedby={`code-help-${step.id}`}
-          className="block w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-[13.5px] leading-relaxed text-[var(--text)] [tab-size:2] focus:border-[var(--st-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--st-accent)]"
+          className="block w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-[13.5px] leading-relaxed text-[var(--text)] [tab-size:2] focus:border-[var(--highlight)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
         />
         <p id={`code-help-${step.id}`} className="mt-1 text-xs text-[var(--text-muted)]">
           Tab indents (press Escape first to move on with Tab). Ctrl+Enter runs it. It runs here in your browser, shut off from everything else.
@@ -939,7 +939,7 @@ export function WriteCodeStep({ step, draft, setDraft, locked }: StepProps<"writ
             onClick={() => void run()}
             disabled={running || !draft.code.trim()}
             data-testid="code-run"
-            className="study-press flex min-h-[2.5rem] items-center gap-1.5 rounded-full border border-[var(--st-accent)] px-4 text-sm font-semibold text-[var(--st-accent-text)] hover:bg-[var(--st-soft)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] disabled:opacity-50"
+            className="study-press flex min-h-[2.5rem] items-center gap-1.5 rounded-full border border-[var(--highlight)] px-4 text-sm font-semibold text-[var(--st-accent-text)] hover:bg-[var(--st-soft)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
           >
             <Play aria-hidden className="h-4 w-4" /> {running ? "Running…" : res ? "Run again" : "Run"}
           </button>

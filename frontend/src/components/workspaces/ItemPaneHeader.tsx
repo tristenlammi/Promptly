@@ -122,7 +122,7 @@ export function ItemPaneHeader({
               setDraft(title);
             }
           }}
-          className="min-w-0 flex-1 rounded border border-[var(--accent)] bg-[var(--surface)] px-1.5 py-0.5 text-sm font-semibold text-[var(--text)] outline-none"
+          className="min-w-0 flex-1 rounded border border-[var(--highlight)] bg-[var(--surface)] px-1.5 py-0.5 text-sm font-semibold text-[var(--text)] outline-none"
           aria-label="Item title"
         />
       ) : (

@@ -79,7 +79,7 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
                 className={cn(
                   "flex h-16 flex-col items-center justify-center gap-1 rounded-xl border text-[11px] font-medium transition",
                   on
-                    ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] text-[var(--text)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                     : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
                 )}
               >

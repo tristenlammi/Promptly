@@ -359,7 +359,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
 
 function PathStep({ onFull, onLook }: { onFull: () => void; onLook: () => void }) {
   const card =
-    "w-full rounded-card border border-[var(--border)] px-4 py-4 text-left transition hover:border-[var(--accent)]/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+    "w-full rounded-card border border-[var(--border)] px-4 py-4 text-left transition hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
   return (
     <div className="space-y-3" data-testid="setup-path">
       <p className="text-sm text-[var(--text)]">Your account is ready. What next?</p>
@@ -480,7 +480,7 @@ function AccountStep({
 }) {
   return (
     <>
-      <div className="mb-4 flex items-start gap-2.5 rounded-card border border-[var(--accent)]/30 bg-[var(--accent)]/5 px-3 py-2.5 text-xs text-[var(--text)]">
+      <div className="mb-4 flex items-start gap-2.5 rounded-card border border-[var(--highlight)] bg-[var(--highlight-soft)] px-3 py-2.5 text-xs text-[var(--text)]">
         <ShieldCheck
           className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]"
           aria-hidden
@@ -949,7 +949,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={choice.keyHint}
             disabled={loading}
-            className="w-full rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            className="w-full rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--highlight)]"
           />
           <p className="text-[11px] text-[var(--text-muted)]">
             Stored encrypted on this server. It never leaves your instance
@@ -1058,8 +1058,8 @@ function ProviderCard({
         "w-full rounded-card border px-3 py-3 text-left transition",
         "disabled:cursor-not-allowed disabled:opacity-60",
         selected
-          ? "border-[var(--accent)] bg-[var(--accent)]/5"
-          : "border-[var(--border)] hover:border-[var(--accent)]/50",
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
+          : "border-[var(--border)] hover:border-[var(--highlight)]",
       ].join(" ")}
     >
       <div className="flex items-start gap-3">
@@ -1456,7 +1456,7 @@ function LabeledInput({
         {...rest}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]/60"
+        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
     </label>
   );

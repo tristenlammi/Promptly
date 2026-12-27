@@ -234,7 +234,7 @@ function MonthCalendar({ habit, data, today, onOpenDay }: { habit: Habit; data: 
               className={cn(
                 "relative flex h-9 w-9 items-center justify-center rounded-full text-xs tabular-nums transition md:h-10 md:w-10",
                 !inMonth && "opacity-30",
-                n === t && "ring-2 ring-[var(--item-accent)]",
+                n === t && "ring-2 ring-[var(--highlight)]",
                 met ? "font-semibold text-white" : "text-[var(--text)]",
                 (before || off) && !met && "text-[var(--text-muted)]",
                 l?.skipped && "border border-dashed border-[var(--text-muted)]",
@@ -252,7 +252,7 @@ function MonthCalendar({ habit, data, today, onOpenDay }: { habit: Habit; data: 
             </span>
           );
           return onOpenDay && !future && inMonth ? (
-            <button key={n} type="button" aria-label={label} onClick={() => onOpenDay(day)} className="flex justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]">
+            <button key={n} type="button" aria-label={label} onClick={() => onOpenDay(day)} className="flex justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
               {body}
             </button>
           ) : (

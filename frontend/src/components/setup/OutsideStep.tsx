@@ -188,7 +188,7 @@ export function OutsideStep({ onDone, inApp, doneLabel = "Continue" }: { onDone:
             aria-label="Web address"
             autoComplete="off"
             spellCheck={false}
-            className="w-full rounded-input border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]/60"
+            className="w-full rounded-input border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         </label>
         {previewError && <p role="alert" className="text-red-600 dark:text-red-400">{previewError}</p>}

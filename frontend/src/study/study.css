@@ -140,7 +140,7 @@ html.dark .study {
 /* Figures: sliders are real range inputs, so touch, mouse and keys all work. */
 .study-range { width: 100%; height: 2rem; accent-color: var(--st-accent); cursor: pointer; touch-action: pan-y; }
 .study-range:disabled { cursor: default; }
-.study-range:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; border-radius: 6px; }
+.study-range:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
 /* The scale's point: a thumb of known width (22px), so the marks under it line up. */
 .study-range-big { -webkit-appearance: none; appearance: none; background: transparent; height: 2.25rem; display: block; }
 .study-range-big::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--st-line); }

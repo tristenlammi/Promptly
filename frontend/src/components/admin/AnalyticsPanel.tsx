@@ -491,7 +491,7 @@ function UserTable({
           className={cn(
             "h-8 w-full max-w-xs rounded-input border bg-[var(--surface)] px-2 text-xs",
             "border-[var(--border)] text-[var(--text)]",
-            "focus:border-[var(--accent)] focus:outline-none"
+            "focus:border-[var(--highlight)] focus:outline-none"
           )}
         />
         <div className="text-[11px] text-[var(--text-muted)]">
@@ -662,7 +662,7 @@ function UserFilter({
         className={cn(
           "h-7 max-w-[14rem] truncate rounded-input border bg-[var(--surface)] px-2 text-[11px]",
           "border-[var(--border)] text-[var(--text)]",
-          "focus:border-[var(--accent)] focus:outline-none",
+          "focus:border-[var(--highlight)] focus:outline-none",
           "disabled:cursor-not-allowed disabled:opacity-60"
         )}
       >

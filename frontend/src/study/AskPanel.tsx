@@ -109,7 +109,7 @@ export function AskPanel({ step, onAsks, className }: { step: Step; onAsks: (ask
               type="button"
               disabled={!!busy}
               onClick={() => void ask(q.mode, q.said)}
-              className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)] transition hover:border-[var(--st-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] disabled:opacity-50"
+              className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)] transition hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
             >
               {q.label}
             </button>
@@ -129,7 +129,7 @@ export function AskPanel({ step, onAsks, className }: { step: Step; onAsks: (ask
               }}
               rows={1}
               placeholder="Ask a question…"
-              className="max-h-32 min-h-[44px] w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[16px] leading-snug text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--st-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
+              className="max-h-32 min-h-[44px] w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[16px] leading-snug text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none focus:ring-2 focus:ring-[var(--st-soft)]"
             />
           </label>
           <button
@@ -137,7 +137,7 @@ export function AskPanel({ step, onAsks, className }: { step: Step; onAsks: (ask
             onClick={send}
             disabled={!!busy || !text.trim()}
             aria-label="Ask"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-40"
           >
             <Send className="h-5 w-5" />
           </button>

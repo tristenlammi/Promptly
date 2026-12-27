@@ -45,7 +45,7 @@ function AvatarRing({ userId, me, children }: { userId: string; me: boolean; chi
       onClick={() => navigate(`/porch/stories/${userId}`)}
       aria-label={me ? "Your story" : `${q.data?.user.name ?? "Their"} story${fresh ? " (new)" : ""}`}
       className={cn(
-        "shrink-0 rounded-full p-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-2",
+        "shrink-0 rounded-full p-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2",
         fresh ? "bg-[var(--item-accent-fill)]" : "bg-[var(--border)]",
       )}
     >
@@ -123,7 +123,7 @@ export function ProfilePage({ userId }: { userId: string }) {
               aria-label={`More for ${p.user.name}`}
               aria-haspopup="dialog"
               onClick={() => setMenu(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <MoreHorizontal className="h-5 w-5" />
             </button>
@@ -143,7 +143,7 @@ export function ProfilePage({ userId }: { userId: string }) {
                   aria-label={label}
                   title={label}
                   onClick={go}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] md:hidden"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:hidden"
                 >
                   <Icon className="h-5 w-5" aria-hidden />
                 </button>

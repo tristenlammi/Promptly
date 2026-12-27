@@ -177,7 +177,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
                   className={cn(
                     "inline-flex items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition",
                     role === r
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
                   )}
                 >
@@ -224,7 +224,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
                 className={cn(
                   "rounded-md border px-2 py-2 text-xs font-medium transition",
                   expiry === choice
-                    ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                     : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
                 )}
               >
@@ -252,7 +252,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Choose a password"
-              className="mt-2 w-full rounded-input border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+              className="mt-2 w-full rounded-input border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
               autoComplete="new-password"
             />
           )}
@@ -350,7 +350,7 @@ function ModeButton({
       className={cn(
         "flex items-start gap-2 rounded-md border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50",
         active
-          ? "border-[var(--accent)] bg-[var(--accent)]/10"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
           : "border-[var(--border)] hover:bg-[var(--hover)]"
       )}
     >

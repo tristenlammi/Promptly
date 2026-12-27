@@ -893,8 +893,8 @@ function ProviderOptionCard({
         "w-full rounded-card border px-3 py-3 text-left transition",
         "disabled:cursor-not-allowed disabled:opacity-60",
         selected
-          ? "border-[var(--accent)] bg-[var(--accent)]/5"
-          : "border-[var(--border)] hover:border-[var(--accent)]/50",
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
+          : "border-[var(--border)] hover:border-[var(--highlight)]",
       ].join(" ")}
     >
       <div className="flex items-start gap-3">

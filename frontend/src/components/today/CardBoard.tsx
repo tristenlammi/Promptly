@@ -196,7 +196,7 @@ export function CardBoard({
               settled && !mine && "transition-[left,top,box-shadow] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
               !settled && !width && "opacity-0",
               editing && "cursor-grab select-none outline outline-1 outline-offset-2 outline-[var(--border-strong,var(--border))]",
-              mine && "z-20 cursor-grabbing shadow-2xl outline-[var(--accent)]",
+              mine && "z-20 cursor-grabbing shadow-2xl outline-[var(--highlight)]",
             )}
             style={at(spots[c.key], c.key)}
           >

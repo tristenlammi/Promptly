@@ -285,7 +285,7 @@ function DefaultChatModelCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60",
           )}
         >
@@ -485,7 +485,7 @@ function VisionRelayDefaultCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60",
           )}
         >
@@ -673,7 +673,7 @@ function ImageGenModelCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60",
           )}
         >
@@ -852,7 +852,7 @@ function VoiceModelCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60",
           )}
         >
@@ -993,7 +993,7 @@ function PhotosVisionCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60",
           )}
         >
@@ -1153,7 +1153,7 @@ function ResearchModelCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60"
           )}
         >
@@ -1292,7 +1292,7 @@ function MemoryModelCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60",
           )}
         >
@@ -1410,7 +1410,7 @@ function StudyModelCard({ settings, onSubmit, busy }: CardProps) {
           disabled={busy || modelsLoading}
           className={cn(
             "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40",
+            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
             "disabled:cursor-not-allowed disabled:opacity-60",
           )}
         >

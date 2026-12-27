@@ -258,8 +258,8 @@ function Choice({
   return (
     <label
       className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--accent)]",
-        checked ? "border-[var(--accent)] bg-[var(--accent)]/5" : "border-[var(--border)] hover:bg-[var(--hover)]",
+        "flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--ring)]",
+        checked ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
         disabled && "cursor-not-allowed opacity-60"
       )}
     >

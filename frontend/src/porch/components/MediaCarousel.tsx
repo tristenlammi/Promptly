@@ -124,7 +124,7 @@ export function MediaCarousel({
         ref={track}
         onScroll={onScroll}
         tabIndex={n > 1 ? 0 : undefined}
-        className="flex h-full w-full snap-x focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)] snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex h-full w-full snap-x focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {media.map((m, i) => (
           <div

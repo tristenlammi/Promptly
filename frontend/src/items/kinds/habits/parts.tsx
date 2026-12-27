@@ -110,7 +110,7 @@ export function CheckButton({
       {...handlers}
       style={{ width: size, height: size, ["--hb" as string]: color } as CSSProperties}
       className={cn(
-        "hb-check relative flex shrink-0 select-none items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:cursor-default",
+        "hb-check relative flex shrink-0 select-none items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:cursor-default",
         pop > 0 && done && "hb-check-done",
       )}
     >

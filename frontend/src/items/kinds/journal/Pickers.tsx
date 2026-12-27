@@ -65,7 +65,7 @@ export function MoodPicker({
             className={cn(
               "flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-2xl transition",
               compact ? "py-1" : "py-1.5",
-              " focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+              " focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               on ? "bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "hover:bg-[var(--hover)]",
             )}
           >
@@ -96,7 +96,7 @@ export function EnergyPicker({ value, onChange }: { value: number | null; onChan
               aria-checked={value === n}
               aria-label={`Energy ${n} of 5: ${ENERGY[n - 1]}`}
               onClick={() => onChange(value === n ? null : n)}
-              className="flex h-11 w-9 items-end justify-center rounded-lg pb-1.5 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="flex h-11 w-9 items-end justify-center rounded-lg pb-1.5 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span
                 className="w-4 rounded-[4px] transition-all"
@@ -208,7 +208,7 @@ export function EmotionPicker({ value, onChange, mood }: { value: string[]; onCh
           }}
           placeholder="Another word…"
           aria-label="Add your own emotion word"
-          className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] md:text-sm"
+          className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] md:text-sm"
         />
         <button
           type="button"
@@ -246,7 +246,7 @@ export function TagInput({ value, onChange, known }: { value: string[]; onChange
   };
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 focus-within:border-[var(--item-accent)]">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 focus-within:border-[var(--highlight)]">
         {value.map((t) => (
           <button
             key={t}

@@ -219,7 +219,7 @@ function NextUpCard({ trip, now, onOpen, onShow }: { trip: Trip; now: number; on
   if (p.phase !== "during" && !soon) return null;
   const abbr = zoneAbbr(`${first.day}T${first.time || "00:00"}`, first.tz);
   return (
-    <Card className="flex flex-col gap-3 border-[color-mix(in_srgb,var(--item-accent)_45%,var(--border))]">
+    <Card className="flex flex-col gap-3 border-[var(--highlight)]">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-[var(--item-accent)]">Next up</span>
         <span className="text-xs font-semibold tabular-nums text-[var(--text)]" aria-live="polite">
@@ -292,7 +292,7 @@ function EventRow({ e, onOpen }: { e: BookingEvent; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="flex min-h-[60px] w-full items-center gap-3 rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--item-accent)_6%,var(--surface))] px-3 py-2 text-left transition hover:border-[var(--item-accent)]"
+      className="flex min-h-[60px] w-full items-center gap-3 rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] px-3 py-2 text-left transition hover:border-[var(--highlight)]"
     >
       <span className="w-12 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--text)]">{fmtHM(e.time) || "—"}</span>
       <TypeBadge type={e.booking.type} />
@@ -325,7 +325,7 @@ function ItemRow({ trip, it, canEdit, onOpen, onToggleDone, dragHandle, dragging
     <div
       className={cn(
         "flex min-h-[60px] w-full items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-2 pl-3 pr-1.5 shadow-[var(--shadow-sm)]",
-        dragging && "opacity-70 ring-2 ring-[var(--item-accent)]",
+        dragging && "opacity-70 ring-2 ring-[var(--highlight)]",
       )}
     >
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
@@ -422,7 +422,7 @@ function DayList({ trip, dates, selected, onSelect, today, noStay }: { trip: Tri
                 className={cn(
                   "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition",
                   d === selected ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "hover:bg-[var(--hover)]",
-                  over && "ring-2 ring-[var(--item-accent)]",
+                  over && "ring-2 ring-[var(--highlight)]",
                 )}
               >
                 <span className={cn("flex w-9 shrink-0 flex-col items-center rounded-lg py-0.5 text-center", d === today && "bg-[var(--item-accent-fill)] text-white")}>
@@ -537,7 +537,7 @@ function DayView({ item, day, index, events, onEdit, ask, goTo, isPhone, onShow 
               onChange={(e) => setTitleText(e.target.value)}
               onBlur={saveTitle}
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-              className="-ml-1 w-full rounded-lg bg-transparent px-1 py-0.5 text-lg font-semibold text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] placeholder:font-normal hover:bg-[var(--hover)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--item-accent)]"
+              className="-ml-1 w-full rounded-lg bg-transparent px-1 py-0.5 text-lg font-semibold text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] placeholder:font-normal hover:bg-[var(--hover)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--ring)]"
             />
           ) : (
             <h2 className="text-lg font-semibold text-[var(--text)]">{entry?.title || dest?.name || " "}</h2>
@@ -740,7 +740,7 @@ function IdeasPanel({ item, dates, onEdit, onSchedule, ask, compact }: {
               {list.map((i) => (
                 <DraggableIdea key={i.id} idea={i} disabled={!item.canEdit || dates.length === 0}>
                   <div className="flex min-h-[52px] items-center">
-                    <button type="button" onClick={() => onEdit({ kind: "idea", idea: i })} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]">
+                    <button type="button" onClick={() => onEdit({ kind: "idea", idea: i })} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]">
                       <TypeBadge type={i.type} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--text)]">
@@ -798,7 +798,7 @@ function ScheduleSheet({ idea, dates, trip, onClose, onPick }: { idea: Idea | nu
                 aria-pressed={d === day}
                 className={cn(
                   "flex flex-col items-center rounded-xl border py-2 text-center",
-                  d === day ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "border-[var(--border)]",
+                  d === day ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)]",
                 )}
               >
                 <span className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">{fmtWeekday(d)}</span>
@@ -1108,7 +1108,7 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
       )}
       <DragOverlay>
         {dragIdea ? (
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--item-accent)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--text)] shadow-[var(--shadow-lg)]">
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--highlight)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--text)] shadow-[var(--shadow-lg)]">
             <TypeBadge type={dragIdea.type} size={28} /> {dragIdea.title}
           </div>
         ) : null}

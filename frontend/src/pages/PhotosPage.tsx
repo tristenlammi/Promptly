@@ -559,7 +559,7 @@ function DayHeader({
         aria-label={all ? `Deselect ${label}` : `Select all of ${label}`}
         title={all ? "Deselect this day" : "Select this whole day"}
         onClick={() => onToggleDay(items)}
-        className="-ml-1 flex h-8 items-center gap-1.5 rounded-full pl-1 pr-2 outline-none hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="-ml-1 flex h-8 items-center gap-1.5 rounded-full pl-1 pr-2 outline-none hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <span
           className={cn(

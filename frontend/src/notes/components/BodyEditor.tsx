@@ -374,7 +374,7 @@ function FormatBar({ editor, quiet = false }: { editor: Editor; quiet?: boolean 
           }}
           placeholder="Paste or type a link"
           aria-label="Link address"
-          className="h-8 min-w-0 flex-1 rounded-md border border-[color-mix(in_srgb,var(--note-text)_25%,transparent)] bg-transparent px-2 text-sm outline-none focus:border-[var(--accent)]"
+          className="h-8 min-w-0 flex-1 rounded-md border border-[color-mix(in_srgb,var(--note-text)_25%,transparent)] bg-transparent px-2 text-sm outline-none focus:border-[var(--highlight)]"
         />
         <button type="submit" className="h-8 rounded-md px-3 text-sm font-medium note-hover">
           {linking.trim() ? "Add link" : "Remove link"}

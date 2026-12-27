@@ -50,7 +50,7 @@ export function RsvpButtons({
             "inline-flex flex-1 items-center justify-center gap-1 rounded-xl border font-medium transition disabled:opacity-50",
             size === "sm" ? "h-7 px-2 text-xs" : "h-10 px-3 text-sm",
             value === s
-              ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]"
+              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
               : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
           )}
         >
@@ -73,7 +73,7 @@ export function Swatches({ value, onChange }: { value: string; onChange: (c: str
           aria-checked={value.toLowerCase() === c.toLowerCase()}
           aria-label={c}
           onClick={() => onChange(c)}
-          className="flex h-8 w-8 items-center justify-center rounded-full ring-offset-2 ring-offset-[var(--bg)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="flex h-8 w-8 items-center justify-center rounded-full ring-offset-2 ring-offset-[var(--bg)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           style={{ background: c }}
         >
           {value.toLowerCase() === c.toLowerCase() && <Check className="h-4 w-4 text-white" />}

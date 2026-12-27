@@ -133,7 +133,7 @@ export function TagPicker({
   return (
     <div
       className={cn(
-        "relative flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 focus-within:border-[var(--accent)]",
+        "relative flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 focus-within:border-[var(--highlight)]",
         disabled && "opacity-60",
         className,
       )}

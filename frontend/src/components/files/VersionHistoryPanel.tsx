@@ -158,7 +158,7 @@ export function VersionHistoryPanel({
                 onChange={(e) => setSaving(e.target.value)}
                 placeholder="Name (optional), e.g. Sent to the bank"
                 aria-label="Version name"
-                className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--accent)]"
+                className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--highlight)]"
               />
               <button type="submit" className="rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white">
                 Save
@@ -270,7 +270,7 @@ export function VersionHistoryPanel({
                               value={name}
                               onChange={(e) => setName(e.target.value)}
                               aria-label="Name this version"
-                              className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--accent)]"
+                              className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--highlight)]"
                             />
                             <button type="submit" className="rounded-md bg-[var(--accent-strong)] px-2 py-1 text-xs text-white">
                               Save

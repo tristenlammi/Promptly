@@ -317,7 +317,7 @@ function ReadyCard({ issue, reload, onSaid }: { issue: Issue; reload: () => Prom
   const note = issue.note?.trim() ?? "";
   const long = note.length > 320 || note.split("\n").length > 6;
   return (
-    <li className="rounded-lg border border-accent-border bg-surface px-3 py-2" data-issue={issue.id}>
+    <li className="rounded-lg border border-border-strong bg-surface px-3 py-2" data-issue={issue.id}>
       <p className="text-sm font-medium text-fg">{issue.title}</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-subtle">
         <SourceChip issue={issue} />

@@ -683,7 +683,7 @@ function MobileActionRow({
         "flex w-full items-center gap-3 rounded-card border px-4 py-3 text-left transition",
         "border-[var(--border)] bg-[var(--bg)]",
         "active:bg-black/[0.04] dark:active:bg-white/[0.06]",
-        "hover:border-[var(--accent)]/60",
+        "hover:border-[var(--highlight)]",
         "disabled:cursor-not-allowed disabled:opacity-60"
       )}
     >
@@ -758,7 +758,7 @@ function UploadTab({
         onClick={() => inputRef.current?.click()}
         className={cn(
           "flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed px-6 py-10 transition",
-          "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent)] hover:bg-[var(--accent)]/5"
+          "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)]"
         )}
       >
         {upload.isPending ? (

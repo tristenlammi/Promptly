@@ -272,7 +272,7 @@ function LiveLogs() {
             className={cn(
               "h-8 w-full rounded-input border bg-[var(--surface)] pl-7 pr-2 text-xs",
               "border-[var(--border)] text-[var(--text)]",
-              "focus:border-[var(--accent)] focus:outline-none"
+              "focus:border-[var(--highlight)] focus:outline-none"
             )}
           />
         </div>
@@ -284,7 +284,7 @@ function LiveLogs() {
           className={cn(
             "h-8 w-32 rounded-input border bg-[var(--surface)] px-2 text-xs font-mono",
             "border-[var(--border)] text-[var(--text)]",
-            "focus:border-[var(--accent)] focus:outline-none"
+            "focus:border-[var(--highlight)] focus:outline-none"
           )}
         />
         <input
@@ -295,7 +295,7 @@ function LiveLogs() {
           className={cn(
             "h-8 w-32 rounded-input border bg-[var(--surface)] px-2 text-xs font-mono",
             "border-[var(--border)] text-[var(--text)]",
-            "focus:border-[var(--accent)] focus:outline-none"
+            "focus:border-[var(--highlight)] focus:outline-none"
           )}
         />
         <Button
@@ -515,7 +515,7 @@ function ErrorsView() {
             className={cn(
               "h-8 w-full rounded-input border bg-[var(--surface)] pl-7 pr-2 text-xs",
               "border-[var(--border)] text-[var(--text)]",
-              "focus:border-[var(--accent)] focus:outline-none"
+              "focus:border-[var(--highlight)] focus:outline-none"
             )}
           />
         </div>
@@ -862,7 +862,7 @@ function Select({
       className={cn(
         "h-8 rounded-input border bg-[var(--surface)] px-2 text-xs",
         "border-[var(--border)] text-[var(--text)]",
-        "focus:border-[var(--accent)] focus:outline-none"
+        "focus:border-[var(--highlight)] focus:outline-none"
       )}
     >
       {children}

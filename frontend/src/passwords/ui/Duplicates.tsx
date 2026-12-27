@@ -363,7 +363,7 @@ function LoginCard({ item, group, newest, kept, included, showInclude, disabled,
   const files = b.attachments?.length ?? 0;
   const id = `keep-${item.id}`;
   return (
-    <div data-testid="dupe-login" className={`flex min-w-0 flex-col gap-1 rounded-lg border p-2.5 text-sm ${kept ? "border-[var(--accent)] bg-[var(--surface-1)]" : "border-[var(--border)]"} ${included ? "" : "opacity-60"}`}>
+    <div data-testid="dupe-login" className={`flex min-w-0 flex-col gap-1 rounded-lg border p-2.5 text-sm ${kept ? "border-[var(--highlight)] bg-[var(--surface-1)]" : "border-[var(--border)]"} ${included ? "" : "opacity-60"}`}>
       <div className="flex items-center gap-2">
         <input id={id} type="radio" name={`keep-${group.key}`} aria-label={`Keep ${b.title || "this login"}`} checked={kept} disabled={disabled} onChange={onKeep} className="accent-[var(--accent)]" />
         <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer truncate font-medium text-[var(--text)]">

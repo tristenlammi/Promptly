@@ -101,7 +101,7 @@ export function History({ item, isPhone, ask, goTo }: ItemViewProps<WorkoutData>
               <div key={w.id}>
                 {header && !day && <h3 className="px-1 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{new Date(w.date + "T12:00").toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h3>}
                 {/* Strong's history card: stats, then each exercise with its best set. */}
-                <Card onClick={() => setOpen(w.id)} className={cn("flex flex-col gap-2", open === w.id && !isPhone && "border-[var(--item-accent)]")}>
+                <Card onClick={() => setOpen(w.id)} className={cn("flex flex-col gap-2", open === w.id && !isPhone && "border-[var(--highlight)]")}>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="truncate font-semibold text-[var(--text)]">{w.name}</span>
                     <span className="shrink-0 text-xs text-[var(--text-muted)]">{fmtDay(w.date)}</span>
@@ -223,8 +223,8 @@ function MonthCalendar({ data, ctx, month, setMonth, day, setDay }: { data: Work
               aria-label={`${fmtDay(d, { long: true })}${info ? `: ${info.n} workout${info.n === 1 ? "" : "s"}${info.pr ? ", with a PR" : ""}` : planned.has(d) ? ": planned" : ""}`}
               className={cn(
                 "relative flex aspect-square items-center justify-center rounded-lg text-xs tabular-nums transition",
-                info ? "bg-[var(--item-accent-fill)] font-semibold text-white" : planned.has(d) ? "border border-dashed border-[var(--item-accent)] text-[var(--text)]" : "text-[var(--text)] hover:bg-[var(--hover)]",
-                d === today && !info && "ring-1 ring-[var(--item-accent)]",
+                info ? "bg-[var(--item-accent-fill)] font-semibold text-white" : planned.has(d) ? "border border-dashed border-[var(--highlight)] text-[var(--text)]" : "text-[var(--text)] hover:bg-[var(--hover)]",
+                d === today && !info && "ring-1 ring-[var(--highlight)]",
                 day === d && "ring-2 ring-[var(--text)] ring-offset-1 ring-offset-[var(--surface)]",
               )}
             >
@@ -434,7 +434,7 @@ function WorkoutDetail({ item, ctx, id, onClose, onStarted, ask, isPhone }: { it
 
 function SetEditor({ st, log, cardio, s, onChange, onRemove }: { st: SetLog; log: string; cardio: boolean; s: WorkoutData["settings"]; onChange: (fn: (x: SetLog) => void) => void; onRemove: () => void }) {
   const loadLabel = log === "assisted" ? `−${s.units} assist ×` : log === "bodyweight_reps" ? `+${s.units} ×` : `${s.units} ×`;
-  const box = "h-9 w-16 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-1 text-center text-sm font-semibold tabular-nums text-[var(--text)] outline-none focus:border-[var(--item-accent)]";
+  const box = "h-9 w-16 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-1 text-center text-sm font-semibold tabular-nums text-[var(--text)] outline-none focus:border-[var(--highlight)]";
   const num = (v: string) => {
     const n = parseFloat(v.replace(",", "."));
     return Number.isFinite(n) && n >= 0 ? n : null;

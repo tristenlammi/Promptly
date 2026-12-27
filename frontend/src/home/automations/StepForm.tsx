@@ -16,7 +16,7 @@ import { actionsFor, byRoom, canBeStep, changeChoice, COLOURS, colourName, DAY_N
  */
 
 const field =
-  "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] disabled:opacity-60";
+  "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)] disabled:opacity-60";
 const label = "mb-1 block text-xs font-semibold text-[var(--text-muted)]";
 const quiet =
   "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50";
@@ -82,7 +82,7 @@ function Days({ value, disabled, onChange }: { value: number[]; disabled: boolea
               const next = now.includes(i) ? now.filter((x) => x !== i) : [...now, i].sort();
               onChange(next.length === 7 || next.length === 0 ? [] : next);
             }}
-            className={cn("h-9 min-w-[42px] rounded-xl border px-2 text-xs font-medium transition", on ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent-text,var(--accent))]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]")}
+            className={cn("h-9 min-w-[42px] rounded-xl border px-2 text-xs font-medium transition", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text,var(--accent))]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]")}
           >
             {d}
           </button>

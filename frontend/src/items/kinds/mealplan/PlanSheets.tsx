@@ -377,7 +377,7 @@ export function AddToPlanSheet({
                 aria-pressed={d === day}
                 className={cn(
                   "flex min-h-[60px] flex-col items-center justify-center rounded-xl border px-1 text-center transition",
-                  d === day ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]" : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--hover)]",
+                  d === day ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--hover)]",
                 )}
               >
                 <span className="text-[11px] text-[var(--text-muted)]">{fmtWeekday(d)}</span>

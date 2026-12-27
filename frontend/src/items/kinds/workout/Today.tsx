@@ -255,7 +255,7 @@ function Home({ item, ctx, isPhone, ask, goTo }: { item: ItemHandle<WorkoutData>
                 ["Review my last 4 weeks: consistency, volume per muscle vs landmarks, PRs and stalled lifts. What should I change?", "Review my training"],
                 [`I have ${s.session_minutes} minutes today — what should I do?`, "What should I do today?"],
               ].map(([prompt, label]) => (
-                <button key={label} type="button" onClick={() => ask(prompt)} className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] hover:border-[var(--item-accent)]">
+                <button key={label} type="button" onClick={() => ask(prompt)} className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] hover:border-[var(--highlight)]">
                   <Sparkles className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
                   {label}
                 </button>
@@ -276,7 +276,7 @@ function SessionHero({ item, ctx, session }: { item: ItemHandle<WorkoutData>; ct
   const { lib, hist } = ctx;
   const mins = estimateMinutes(session.exercises, lib, s);
   return (
-    <Card className="flex flex-col gap-3 border-[color-mix(in_srgb,var(--item-accent)_40%,var(--border))]">
+    <Card className="flex flex-col gap-3 border-[var(--highlight)]">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-lg font-semibold text-[var(--text)]">{session.name}</h3>

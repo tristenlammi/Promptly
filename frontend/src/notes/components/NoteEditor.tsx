@@ -265,7 +265,7 @@ export function NoteEditor({
   };
 
   const footerBtn =
-    "flex h-9 w-9 items-center justify-center rounded-full note-muted note-hover hover:text-[var(--note-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-40";
+    "flex h-9 w-9 items-center justify-center rounded-full note-muted note-hover hover:text-[var(--note-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-40";
 
   const offline = pending && (sync === "offline" || sync === "retrying" || sync === "signed_out");
 

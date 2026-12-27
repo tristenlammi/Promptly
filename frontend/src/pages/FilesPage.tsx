@@ -840,7 +840,7 @@ export function FilesPage({
               className={cn(
                 "rounded-full border px-3 py-1 text-xs font-medium transition",
                 sharedView === key
-                  ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                  ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                   : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
               )}
             >
@@ -868,7 +868,7 @@ export function FilesPage({
         >
         {externalDragOver && (
           <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[var(--accent)]/10 backdrop-blur-[1px]">
-            <div className="flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-[var(--accent)] bg-[var(--surface)] px-8 py-6 shadow-lg">
+            <div className="flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-[var(--highlight)] bg-[var(--surface)] px-8 py-6 shadow-lg">
               <Upload className="h-7 w-7 text-[var(--accent-text)]" />
               <span className="text-sm font-medium text-[var(--text)]">
                 Drop files to upload
@@ -1417,7 +1417,7 @@ function CrumbButton({
       className={cn(
         "inline-flex items-center gap-1.5 rounded px-1.5 py-1 transition",
         "hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.06]",
-        over && "bg-[var(--accent)]/15 text-[var(--text)] ring-1 ring-[var(--accent)]/40"
+        over && "bg-[var(--highlight-soft)] text-[var(--text)] ring-1 ring-[var(--highlight)]"
       )}
     >
       {children}
@@ -2151,7 +2151,7 @@ function InlinePromptModal({
             submit();
           }
         }}
-        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
       />
       {err && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{err}</p>}
     </Modal>

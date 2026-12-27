@@ -211,7 +211,7 @@ export function KeepInTouchView({ item, isPhone, ask }: ItemViewProps<ContactsDa
       <div ref={box} className="flex flex-col gap-5">
         {/* Today first: the birthdays and dates that can't wait. */}
         {now.length > 0 && (
-          <section aria-label="Today" className="overflow-hidden rounded-2xl border border-[color-mix(in_srgb,var(--item-accent)_35%,transparent)] bg-[color-mix(in_srgb,var(--item-accent)_9%,var(--surface))]">
+          <section aria-label="Today" className="overflow-hidden rounded-2xl border border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]">
             <div className="flex items-center gap-2 px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-[var(--item-accent)]">
               <Cake className="h-4 w-4" /> Today &amp; tomorrow
             </div>

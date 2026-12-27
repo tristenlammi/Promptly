@@ -140,7 +140,7 @@ export function KeyboardSection() {
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-sm text-fg">{a.title}</span>
                     {isRecording ? (
-                      <span className="rounded-md border border-accent-border bg-accent-soft px-2 py-0.5 text-xs text-accent-text" aria-live="polite">
+                      <span className="rounded-md border border-highlight bg-highlight-soft px-2 py-0.5 text-xs text-fg" aria-live="polite">
                         Press the new keys…
                       </span>
                     ) : chord ? (

@@ -24,7 +24,7 @@ export function ColorGrid({ value, onPick }: { value: string | null; onPick: (c:
           data-color={c}
           className={cn(
             "note-c note-swatch relative flex h-9 w-9 items-center justify-center rounded-full border-2",
-            value === c ? "border-[var(--accent)]" : "border-[var(--border)] hover:border-[var(--text-muted)]",
+            value === c ? "border-[var(--highlight)]" : "border-[var(--border)] hover:border-[var(--text-muted)]",
           )}
         >
           {c === "default" && <span aria-hidden className="absolute h-[2px] w-5 rotate-45 rounded bg-[var(--text-muted)]" />}
@@ -82,7 +82,7 @@ export function LabelChooser({
         }}
         placeholder="Find or make a label"
         aria-label="Find or make a label"
-        className="mx-1 mb-1 h-9 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-sm outline-none focus:border-[var(--accent)]"
+        className="mx-1 mb-1 h-9 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-sm outline-none focus:border-[var(--highlight)]"
       />
       <ul className="max-h-64 overflow-y-auto">
         {shown.map((t) => {

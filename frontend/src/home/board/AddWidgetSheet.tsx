@@ -20,7 +20,7 @@ import { iconOf } from "./Tile";
 type Step = "menu" | "device" | "room" | "scenes" | "group";
 
 const row =
-  "flex min-h-14 w-full items-center gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50";
+  "flex min-h-14 w-full items-center gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50";
 
 function Option({ icon: Icon, title, text, onPick, disabled }: { icon: LucideIcon; title: string; text: string; onPick: () => void; disabled?: boolean }) {
   return (
@@ -201,7 +201,7 @@ export function AddWidgetSheet({
                       <input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--accent)]" checked={ticked.includes(key)} onChange={() => tick(key)} aria-label={e.name} />
                     </label>
                   ) : (
-                    <button type="button" className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]" onClick={() => add({ type: "device", size: "s", key, title: e.name })}>
+                    <button type="button" className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]" onClick={() => add({ type: "device", size: "s", key, title: e.name })}>
                       {inside}
                     </button>
                   )}

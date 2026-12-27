@@ -109,7 +109,7 @@ export function ShareCard({ messageId, kind, label }: { messageId: string; kind:
 
   return (
     <>
-      <button type="button" onClick={open} className={`${shell} transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]`}>
+      <button type="button" onClick={open} className={`${shell} transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]`}>
         {card.thumb || card.image_url ? (
           <img
             src={card.thumb ?? card.image_url ?? undefined}

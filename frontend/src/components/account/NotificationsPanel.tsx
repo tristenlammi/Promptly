@@ -863,7 +863,7 @@ function DeviceRow({
           disabled={busy}
           onChange={(e) => onSwitch(e.target.checked)}
         />
-        <div className="h-5 w-9 rounded-full bg-[var(--border)] transition peer-checked:bg-[var(--accent-strong)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]" />
+        <div className="h-5 w-9 rounded-full bg-[var(--border)] transition peer-checked:bg-[var(--accent-strong)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ring)]" />
         <div className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition peer-checked:translate-x-4" />
       </label>
       <button

@@ -56,7 +56,7 @@ export function Card({
       className={cn(
         "rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-sm)]",
         padded && "p-4",
-        clickable && "cursor-pointer transition hover:border-[var(--item-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+        clickable && "cursor-pointer transition hover:border-[var(--highlight)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         className,
       )}
     >
@@ -210,7 +210,7 @@ export function ListRow({
     <button
       type="button"
       onClick={onClick}
-      className={cn(cls, action && "min-w-0 flex-1", "transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]")}
+      className={cn(cls, action && "min-w-0 flex-1", "transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]")}
     >
       {body}
     </button>
@@ -255,7 +255,7 @@ export const ItemButton = forwardRef<
       type="button"
       {...rest}
       className={cn(
-        "inline-flex select-none items-center justify-center gap-2 rounded-xl font-medium transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-1",
+        "inline-flex select-none items-center justify-center gap-2 rounded-xl font-medium transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1",
         size === "sm" && "h-8 px-3 text-xs",
         size === "md" && "h-11 px-4 text-sm md:h-10",
         size === "lg" && "h-12 px-5 text-base",
@@ -296,7 +296,7 @@ export function IconButton({
         onClick={onClick}
         disabled={disabled}
         className={cn(
-          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
           active && "bg-[var(--hover)] text-[var(--item-accent)]",
           className,
         )}
@@ -331,7 +331,7 @@ export function Segmented<V extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "flex-1 whitespace-nowrap rounded-lg px-3 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+            "flex-1 whitespace-nowrap rounded-lg px-3 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
             size === "sm" ? "h-7 text-xs" : size === "lg" ? "h-10 text-sm" : "h-9 text-sm",
             o.value === value
               ? "bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-sm)]"
@@ -361,7 +361,7 @@ export function Chip({
   const cls = cn(
     "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition",
     active
-      ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]"
+      ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
       : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]",
     onClick && "hover:text-[var(--text)]",
     className,
@@ -455,7 +455,7 @@ export function Field({ label, hint, children, className }: { label: ReactNode; 
 }
 
 const inputCls =
-  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--item-accent)_25%,transparent)] md:h-10 md:text-sm";
+  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:ring-2 focus:ring-[var(--ring)] md:h-10 md:text-sm";
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function TextInput(
   { className, ...rest },

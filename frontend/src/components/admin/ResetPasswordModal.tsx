@@ -252,7 +252,7 @@ function ModeOption({
       className={cn(
         "flex cursor-pointer items-start gap-2.5 rounded-card border px-3 py-2.5",
         checked
-          ? "border-[var(--accent)] bg-[var(--accent)]/5"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
           : "border-[var(--border)] hover:bg-[var(--hover)]",
         disabled && !checked && "cursor-not-allowed opacity-60 hover:bg-transparent"
       )}
@@ -305,7 +305,7 @@ function Field({
           className={cn(
             "w-full rounded-input border bg-[var(--bg)] px-3 py-1.5 pr-9 text-sm",
             "border-[var(--border)] text-[var(--text)]",
-            "focus:border-[var(--accent)] focus:outline-none"
+            "focus:border-[var(--highlight)] focus:outline-none"
           )}
         />
         <button

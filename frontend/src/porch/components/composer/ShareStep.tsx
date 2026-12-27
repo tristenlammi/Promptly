@@ -18,7 +18,7 @@ function RowButton({ icon, label, value, onClick, onClear, clearLabel }: { icon:
       <button
         type="button"
         onClick={onClick}
-        className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+        className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
       >
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text-muted)]">{icon}</span>
         <span className="flex min-w-0 flex-1 flex-col">
@@ -32,7 +32,7 @@ function RowButton({ icon, label, value, onClick, onClear, clearLabel }: { icon:
           type="button"
           onClick={onClear}
           aria-label={clearLabel}
-          className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>
@@ -140,7 +140,7 @@ export function ShareStep({
           <button
             type="button"
             onClick={onEditPhotos}
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <Pencil className="h-4 w-4" aria-hidden /> Edit photos
           </button>
@@ -181,7 +181,7 @@ export function ShareStep({
           <button
             type="button"
             onClick={onLife}
-            className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             Change
           </button>
@@ -189,7 +189,7 @@ export function ShareStep({
             type="button"
             onClick={onClearLife}
             aria-label="Remove the life event"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
@@ -221,7 +221,7 @@ export function ShareStep({
             <button
               type="button"
               onClick={onPoll}
-              className="inline-flex h-9 items-center rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="inline-flex h-9 items-center rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               Change
             </button>
@@ -229,7 +229,7 @@ export function ShareStep({
               type="button"
               onClick={onClearPoll}
               aria-label="Remove the poll"
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <X className="h-4 w-4" aria-hidden />
             </button>
@@ -268,7 +268,7 @@ export function ShareStep({
             type="button"
             onClick={onDropLink}
             aria-label="Don't show the link's preview"
-            className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>

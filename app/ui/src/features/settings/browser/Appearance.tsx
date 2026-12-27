@@ -119,7 +119,7 @@ function Picture({ layout, side, marks, on }: { layout: Layout; side: Look["side
       aria-hidden
       className={cn(
         "w-full rounded-lg border bg-sidebar transition-[box-shadow,border-color] duration-200",
-        on ? "border-accent shadow-[0_0_0_1px_var(--accent)]" : "border-border group-hover:border-border-strong",
+        on ? "border-ring shadow-[0_0_0_1px_var(--ring)]" : "border-border group-hover:border-border-strong",
       )}
     >
       {tall ? <rect x={col} y={0} width={T} height={H} style={{ fill: "var(--frame)" }} /> : null}

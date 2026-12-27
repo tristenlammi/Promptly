@@ -214,7 +214,7 @@ export function AskPanel({
             <span className="truncate">Include the selection · {selection.label}</span>
           </label>
         )}
-        <div className="flex items-end gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 focus-within:border-[var(--accent)]">
+        <div className="flex items-end gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 focus-within:border-[var(--highlight)]">
           <textarea
             ref={inputRef}
             value={draft}

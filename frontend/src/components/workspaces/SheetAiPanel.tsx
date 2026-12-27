@@ -285,7 +285,7 @@ export function SheetAiPanel({
     </button>
   );
   const field =
-    "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+    "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
   return (
     <div

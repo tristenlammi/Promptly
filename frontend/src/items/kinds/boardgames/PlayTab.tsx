@@ -261,7 +261,7 @@ function LiveCard({ data, play, game, onOpen }: { data: Data; play: Play; game: 
   const leadName = lead ? (teams ? play.teams.find((t) => t.id === lead.key)?.name : players.get(lead.key)?.name) : null;
   const scored = st.some((s) => s.total !== 0);
   return (
-    <Card onClick={onOpen} className="flex items-center gap-3 !border-[color-mix(in_srgb,var(--item-accent)_45%,var(--border))] bg-[color-mix(in_srgb,var(--item-accent)_6%,var(--surface))]">
+    <Card onClick={onOpen} className="flex items-center gap-3 !border-[var(--highlight)] bg-[color-mix(in_srgb,var(--item-accent)_6%,var(--surface))]">
       <GameTile game={game} size={48} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold text-[var(--text)]">{game?.name ?? "?"}</div>

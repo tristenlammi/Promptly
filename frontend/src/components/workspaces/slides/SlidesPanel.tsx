@@ -271,7 +271,7 @@ export function SlidesPanel({
                 }}
                 className={cn(
                   "block aspect-video min-w-0 flex-1 overflow-hidden rounded border bg-white",
-                  s.id === currentSlide?.id ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--border)] hover:border-[var(--text-muted)]",
+                  s.id === currentSlide?.id ? "border-[var(--highlight)] ring-1 ring-[var(--highlight)]" : "border-[var(--border)] hover:border-[var(--text-muted)]",
                 )}
               >
                 {thumbs[s.id] && <img src={thumbs[s.id].url} alt="" className="h-full w-full object-contain" />}

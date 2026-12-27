@@ -56,7 +56,7 @@ export function SummariseToWorkspaceButton({
         title={label}
         aria-label={label}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] font-medium text-[var(--text-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)] disabled:opacity-60",
+          "inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)] disabled:opacity-60",
           compact ? "h-9 w-9 justify-center" : "px-2.5 py-1.5 text-xs"
         )}
       >

@@ -477,7 +477,7 @@ export function MemoryPanel() {
                   className={cn(
                     "min-h-[38px] flex-1 resize-y rounded-input border border-[var(--border)]",
                     "bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]",
-                    "placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                    "placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none"
                   )}
                 />
                 <Button
@@ -501,7 +501,7 @@ export function MemoryPanel() {
                   onChange={(e) => setDraftCategory(e.target.value)}
                   className={cn(
                     "h-7 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 text-xs",
-                    "text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                    "text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
                   )}
                 >
                   <option value="">No category</option>
@@ -659,7 +659,7 @@ export function MemoryPanel() {
                           className={cn(
                             "h-7 w-28 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs",
                             "text-[var(--text)] placeholder:text-[var(--text-muted)]",
-                            "focus:border-[var(--accent)] focus:outline-none"
+                            "focus:border-[var(--highlight)] focus:outline-none"
                           )}
                         />
                       )}
@@ -672,7 +672,7 @@ export function MemoryPanel() {
                         className={cn(
                           "h-7 rounded-input border px-2.5 text-xs",
                           selectMode
-                            ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                             : "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                         )}
                       >
@@ -767,7 +767,7 @@ export function MemoryPanel() {
                     className={cn(
                       "min-w-0 flex-1 rounded-input border px-2.5 py-1.5 text-xs",
                       "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
-                      "outline-none focus:border-[var(--accent)]/60"
+                      "outline-none focus:border-[var(--highlight)]"
                     )}
                   />
                   <Button
@@ -986,7 +986,7 @@ export function MemoryPanel() {
                       className={cn(
                         "w-full resize-y rounded-input border border-[var(--border)]",
                         "bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]",
-                        "placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                        "placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none"
                       )}
                     />
                   </Modal>
@@ -1092,7 +1092,7 @@ function MemoryRow({
               className={cn(
                 "flex-1 resize-y rounded-input border border-[var(--border)]",
                 "bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)]",
-                "focus:border-[var(--accent)] focus:outline-none"
+                "focus:border-[var(--highlight)] focus:outline-none"
               )}
             />
             <button
@@ -1118,7 +1118,7 @@ function MemoryRow({
             onChange={(e) => onEditCategoryChange(e.target.value)}
             className={cn(
               "h-7 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 text-xs",
-              "text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+              "text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
             )}
           >
             <option value="">No category</option>

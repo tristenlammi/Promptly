@@ -159,7 +159,7 @@ export function PhotosPicker({ onClose, onPick }: { onClose: () => void; onPick:
                     aria-pressed={on}
                     aria-label={`${on ? "Unselect" : "Select"} ${p.filename}`}
                     onClick={() => toggle(p.id)}
-                    className={cn("relative block aspect-square w-full overflow-hidden rounded-md bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]", on && "ring-[3px] ring-[var(--accent)]")}
+                    className={cn("relative block aspect-square w-full overflow-hidden rounded-md bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)]", on && "ring-[3px] ring-[var(--highlight)]")}
                   >
                     {p.thumb ? <img src={p.thumb} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon className="m-auto h-6 w-6 text-[var(--text-muted)]" aria-hidden />}
                     <span className={cn("absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white shadow", on ? "bg-[var(--accent-strong)]" : "bg-black/25")} aria-hidden>

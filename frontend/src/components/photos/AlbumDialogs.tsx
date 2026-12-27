@@ -57,7 +57,7 @@ export function AddToAlbumDialog({
           onChange={(e) => setTitle(e.target.value)}
           placeholder="New album — e.g. Holiday 2026"
           maxLength={200}
-          className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm outline-none focus:border-[var(--accent)]"
+          className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm outline-none focus:border-[var(--highlight)]"
         />
         <Button type="submit" size="sm" variant="primary" disabled={!title.trim()} loading={add.isPending} leftIcon={<Plus className="h-3.5 w-3.5" />}>
           Create

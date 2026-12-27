@@ -263,7 +263,7 @@ const LOOP_VARS: FlowVar[] = [
 ];
 
 const FIELD_CLASS =
-  "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
 function VariableField({
   value,
@@ -541,7 +541,7 @@ function NodeShell({
         "rounded-card border bg-[var(--surface)] shadow-sm transition",
         expanded ? "w-80" : "w-60",
         selected
-          ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/30"
+          ? "border-[var(--highlight)] ring-2 ring-[var(--highlight)]"
           : "border-[var(--border)]"
       )}
     >
@@ -1061,7 +1061,7 @@ function BranchNode({
         "rounded-card border bg-[var(--surface)] shadow-sm transition",
         expanded ? "w-80" : "w-60",
         selected
-          ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/30"
+          ? "border-[var(--highlight)] ring-2 ring-[var(--highlight)]"
           : "border-[var(--border)]"
       )}
     >
@@ -1455,7 +1455,7 @@ function McpActionConfig({
   const selected = connectors.find((c) => c.id === d.connector_id) ?? null;
   const tools = selected?.tools ?? [];
   const inputCls =
-    "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+    "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
   if (connectors.length === 0) {
     return (
@@ -1563,7 +1563,7 @@ function HttpRequestConfig({
     staleTime: 30_000,
   });
   const inputCls =
-    "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+    "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
   const patchHeader = (i: number, patch: Partial<HttpHeader>) => {
     const next = headers.map((h, idx) => (idx === i ? { ...h, ...patch } : h));
@@ -1633,13 +1633,13 @@ function HttpRequestConfig({
                   value={h.name}
                   onChange={(e) => patchHeader(i, { name: e.target.value })}
                   placeholder="Header"
-                  className="w-1/3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="w-1/3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 />
                 <input
                   value={h.value}
                   onChange={(e) => patchHeader(i, { value: e.target.value })}
                   placeholder="Value ({{secret.NAME}})"
-                  className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 />
                 <button
                   type="button"
@@ -2046,7 +2046,7 @@ function NodePalette({
               if (e.key === "Enter" && hits.length > 0) onPick(hits[0].type);
             }}
             placeholder="Search nodes…"
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         </div>
         {connecting && (
@@ -3149,13 +3149,13 @@ export function TaskFlowEditor({
               if (e.key === "Enter") e.currentTarget.blur();
             }}
             placeholder="Automation title"
-            className="w-44 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-44 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
           <span
             className={cn(
               "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium",
               graph.mode === "advanced"
-                ? "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
             )}
           >
@@ -3189,7 +3189,7 @@ export function TaskFlowEditor({
               setCopilotOpen(true);
             }}
             title="Describe an automation and let AI draft the flow"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent)]/15"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)]"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Draft with AI
@@ -3246,7 +3246,7 @@ export function TaskFlowEditor({
             className={cn(
               "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition",
               detailed
-                ? "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
             )}
           >
@@ -3272,7 +3272,7 @@ export function TaskFlowEditor({
           </button>
 
           {runActive && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)]">
               <Loader2 className="h-3 w-3 animate-spin" /> Running…
             </span>
           )}
@@ -3350,7 +3350,7 @@ export function TaskFlowEditor({
               }}
               rows={4}
               placeholder="e.g. Every morning at 8, fetch open GitHub issues from my repo, summarise them, and post the summary to my team chat."
-              className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
             <div className="flex flex-wrap gap-1.5">
               {[
@@ -3362,7 +3362,7 @@ export function TaskFlowEditor({
                   key={ex}
                   type="button"
                   onClick={() => setCopilotPrompt(ex)}
-                  className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--text-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                  className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
                 >
                   {ex.length > 46 ? ex.slice(0, 46) + "…" : ex}
                 </button>
@@ -3836,7 +3836,7 @@ function NodeInspector({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition disabled:opacity-40",
                   pinned
-                    ? "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                     : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
                 )}
               >
@@ -3899,7 +3899,7 @@ function NodeInspector({
                 const [pid, mid] = e.target.value.split("::");
                 onPatch({ provider_id: pid || null, model_id: mid || null });
               }}
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
               <option value="">No model — set one</option>
               {(models ?? []).map((m) => (
@@ -3990,7 +3990,7 @@ function NodeInspector({
                   <select
                     value={(node.data as unknown as SummariseData).length}
                     onChange={(e) => onPatch({ length: e.target.value })}
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   >
                     <option value="short">Short (1–2 sentences)</option>
                     <option value="medium">Medium (a paragraph)</option>
@@ -4004,7 +4004,7 @@ function NodeInspector({
                     value={(node.data as unknown as ExtractData).spec}
                     onChange={(e) => onPatch({ spec: e.target.value })}
                     rows={5}
-                    className="mt-1 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                     placeholder={"e.g. name, email, amount (USD), due_date (YYYY-MM-DD)"}
                   />
                 </label>
@@ -4017,7 +4017,7 @@ function NodeInspector({
                     const [pid, mid] = e.target.value.split("::");
                     onPatch({ provider_id: pid || null, model_id: mid || null });
                   }}
-                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
                   <option value="">No model — set one</option>
                   {(models ?? []).map((m) => (
@@ -4069,7 +4069,7 @@ function NodeInspector({
                   count: Math.max(1, Math.min(20, Number(e.target.value) || 5)),
                 })
               }
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
           </label>
         </>
@@ -4121,7 +4121,7 @@ function NodeInspector({
                   ),
                 })
               }
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
           </label>
         </>
@@ -4177,7 +4177,7 @@ function NodeInspector({
                   ),
                 })
               }
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
           </label>
           <label className="text-xs font-medium text-[var(--text-muted)]">
@@ -4195,7 +4195,7 @@ function NodeInspector({
                 const [pid, mid] = e.target.value.split("::");
                 onPatch({ provider_id: pid || null, model_id: mid || null });
               }}
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
               <option value="">No model — set one</option>
               {(models ?? []).map((m) => (
@@ -4229,7 +4229,7 @@ function NodeInspector({
                   value={m.name}
                   onChange={(e) => onPatch({ name: e.target.value })}
                   placeholder="e.g. Device list"
-                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 />
               </label>
               <label className="flex items-center justify-between text-xs text-[var(--text)]">
@@ -4262,7 +4262,7 @@ function NodeInspector({
                         ),
                       })
                     }
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   />
                 </label>
               )}
@@ -4327,7 +4327,7 @@ function NodeInspector({
                 <select
                   value={l.split_mode}
                   onChange={(e) => onPatch({ split_mode: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
                   <option value="lines">Lines (one item per line)</option>
                   <option value="json">JSON array</option>
@@ -4354,7 +4354,7 @@ function NodeInspector({
                     const [pid, mid] = e.target.value.split("::");
                     onPatch({ provider_id: pid || null, model_id: mid || null });
                   }}
-                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
                   <option value="">No model — set one</option>
                   {(models ?? []).map((m) => (
@@ -4383,7 +4383,7 @@ function NodeInspector({
                         ),
                       })
                     }
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   />
                 </label>
                 <label className="flex-1 text-xs font-medium text-[var(--text-muted)]">
@@ -4391,7 +4391,7 @@ function NodeInspector({
                   <select
                     value={l.join_with}
                     onChange={(e) => onPatch({ join_with: e.target.value })}
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   >
                     <option value="blank">Blank line</option>
                     <option value="numbered">Numbered list</option>
@@ -4464,7 +4464,7 @@ function NodeInspector({
             <select
               value={(node.data as unknown as MergeData).mode}
               onChange={(e) => onPatch({ mode: e.target.value })}
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
               <option value="all">Wait for all branches</option>
               <option value="any">Proceed with any branch</option>
@@ -4480,7 +4480,7 @@ function NodeInspector({
             <select
               value={(node.data as unknown as MergeData).separator}
               onChange={(e) => onPatch({ separator: e.target.value })}
-              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
               <option value="blank">Blank line</option>
               <option value="newline">New line</option>
@@ -4516,7 +4516,7 @@ function NodeInspector({
                     onChange={(e) =>
                       setFrom(Number(e.target.value) || 0, unit)
                     }
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   />
                 </label>
                 <label className="flex-1 text-xs font-medium text-[var(--text-muted)]">
@@ -4524,7 +4524,7 @@ function NodeInspector({
                   <select
                     value={unit}
                     onChange={(e) => setFrom(amount, e.target.value)}
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   >
                     <option value="seconds">Seconds</option>
                     <option value="minutes">Minutes</option>
@@ -4564,7 +4564,7 @@ function NodeInspector({
                 <select
                   value={c.operator}
                   onChange={(e) => onPatch({ operator: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
                   {CONDITION_OPERATORS.map((o) => (
                     <option key={o.value} value={o.value}>
@@ -4628,7 +4628,7 @@ function NodeInspector({
                     const [pid, mid] = e.target.value.split("::");
                     onPatch({ provider_id: pid || null, model_id: mid || null });
                   }}
-                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
                   <option value="">No model — set one</option>
                   {(models ?? []).map((m) => (
@@ -4661,7 +4661,7 @@ function NodeInspector({
                           )
                         }
                         placeholder="Branch name"
-                        className="flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] p-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                        className="flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] p-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                       />
                       <button
                         type="button"
@@ -4683,7 +4683,7 @@ function NodeInspector({
                         )
                       }
                       placeholder="When should the AI pick this?"
-                      className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[11px] text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                      className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[11px] text-[var(--text-muted)] outline-none focus:border-[var(--highlight)]"
                     />
                   </div>
                 ))}
@@ -4816,7 +4816,7 @@ function NodeInspector({
                           null,
                       })
                     }
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   >
                     <option value="">Select a board…</option>
                     {boards.map((b) => (
@@ -4832,7 +4832,7 @@ function NodeInspector({
                     <select
                       value={(node.data as unknown as BoardCardOutputData).column}
                       onChange={(e) => onPatch({ column: e.target.value })}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                     >
                       <option value="todo">To Do</option>
                       <option value="doing">In Progress</option>
@@ -4844,7 +4844,7 @@ function NodeInspector({
                     <select
                       value={(node.data as unknown as BoardCardOutputData).priority}
                       onChange={(e) => onPatch({ priority: e.target.value })}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                     >
                       <option value="low">Low</option>
                       <option value="medium">Medium</option>
@@ -4904,7 +4904,7 @@ function NodeInspector({
                           null,
                       })
                     }
-                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                   >
                     <option value="">Select a chat…</option>
                     {chats.map((c) => (
@@ -4947,7 +4947,7 @@ function NodeInspector({
                       onChange={(e) =>
                         onPatch({ folder_item_id: e.target.value || null })
                       }
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                     >
                       <option value="">Top level</option>
                       {folders.map((f) => (
@@ -4971,7 +4971,7 @@ function NodeInspector({
         (() => {
           const s = node.data as unknown as ScheduleTriggerData;
           const selCls =
-            "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+            "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
           const tzOptions = Array.from(
             new Set([...TIMEZONES, s.timezone].filter(Boolean))
           );
@@ -5305,7 +5305,7 @@ function NodeInspector({
                           }}
                           className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
                             on
-                              ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                               : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                           }`}
                         >
@@ -5370,7 +5370,7 @@ function NodeInspector({
               onChange={(e) =>
                 onPatch({ retries: Number(e.target.value) })
               }
-              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
               <option value="0">Don't retry</option>
               <option value="1">Retry once</option>
@@ -5394,7 +5394,7 @@ function NodeInspector({
                 "stop"
               }
               onChange={(e) => onPatch({ on_error: e.target.value })}
-              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
               <option value="stop">Stop the run</option>
               <option value="continue">Continue (skip this step)</option>
@@ -5454,7 +5454,7 @@ function WorkspaceReadFields({
   }, [tree]);
   const mode = data.mode || "search";
   const fieldCls =
-    "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+    "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
   if (!workspaceId) {
     return (
       <p className="text-[11px] text-[var(--warning)]">

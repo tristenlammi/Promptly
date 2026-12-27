@@ -126,7 +126,7 @@ export function CategoryPicker({
                   type="button"
                   onClick={() => onPick(c.id)}
                   className={cn(
-                    "flex min-h-[44px] items-center gap-3 rounded-xl px-2 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+                    "flex min-h-[44px] items-center gap-3 rounded-xl px-2 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                     value === c.id && "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]",
                   )}
                 >

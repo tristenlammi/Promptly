@@ -80,7 +80,7 @@ export function AnimatedAttachment({ a, onOpen, saveable }: { a: Attachment; onO
         type="button"
         onClick={() => (play ? onOpen() : setPlay(true))}
         aria-label={play ? `Open ${a.filename}` : `Play ${a.filename}`}
-        className="block max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="block max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         style={{ width: size.width, aspectRatio: `${size.width} / ${size.height}` }}
       >
         <img
@@ -117,7 +117,7 @@ export function LibraryGifView({ gif, saveable }: { gif: LibraryGif; saveable?: 
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
             aria-label={`Open ${label} on ${name}`}
-            className="block max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="block max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             style={{ width: size.width, aspectRatio: `${size.width} / ${size.height}` }}
           >
             <img
@@ -135,7 +135,7 @@ export function LibraryGifView({ gif, saveable }: { gif: LibraryGif; saveable?: 
             type="button"
             onClick={() => setPlay(true)}
             aria-label={`Play ${label}`}
-            className={cn("flex items-center justify-center text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]")}
+            className={cn("flex items-center justify-center text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]")}
             style={{ width: size.width, height: Math.min(size.height, 140) }}
           >
             <Play className="h-7 w-7" />

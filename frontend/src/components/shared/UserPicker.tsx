@@ -175,7 +175,7 @@ export function UserPicker({
         <div
           className={cn(
             "inline-flex min-w-0 flex-1 items-center gap-2 rounded-input border px-3 py-2 text-sm",
-            "border-[var(--accent)]/40 bg-[var(--accent)]/5 text-[var(--text)]"
+            "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
           )}
         >
           {value.kind === "user" ? (
@@ -213,7 +213,7 @@ export function UserPicker({
         className={cn(
           "flex items-center gap-2 rounded-input border px-3 py-2 text-sm",
           "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
-          "focus-within:border-[var(--accent)]/60"
+          "focus-within:border-[var(--highlight)]"
         )}
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />

@@ -32,7 +32,7 @@ export function ViewersSheet({ storyId, open, onClose }: { storyId: string; open
                 <Link
                   to={`/porch/u/${v.user.id}`}
                   onClick={onClose}
-                  className="flex min-h-[52px] items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+                  className="flex min-h-[52px] items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                 >
                   <PorchAvatar user={v.user} size={36} />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text)]">{v.user.name}</span>

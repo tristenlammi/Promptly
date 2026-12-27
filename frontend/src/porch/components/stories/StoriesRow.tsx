@@ -23,7 +23,7 @@ function Ring({ r, label, name, onClick, add }: { r: StoryRing | null; label: st
         onClick={onClick}
         aria-label={label}
         data-story-ring={user.id}
-        className="group flex flex-col items-center gap-1 rounded-2xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+        className="group flex flex-col items-center gap-1 rounded-2xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <span
           className={cn(

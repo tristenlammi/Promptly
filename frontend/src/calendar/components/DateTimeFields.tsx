@@ -12,7 +12,7 @@ import { Popover } from "./ui";
 // these; a phone keeps its built-in wheels, which are better under a thumb).
 
 const box =
-  "flex h-11 w-full items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-left text-base text-[var(--text)] outline-none transition hover:border-[color-mix(in_srgb,var(--item-accent)_45%,var(--border))] focus-visible:border-[var(--item-accent)] focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--item-accent)_25%,transparent)] md:h-10 md:text-sm";
+  "flex h-11 w-full items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-left text-base text-[var(--text)] outline-none transition hover:border-[var(--highlight)] focus-visible:border-[var(--highlight)] focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-10 md:text-sm";
 
 /** A point that lands the calendar's popover just under ``el``, left edges in line. */
 const under = (el: HTMLElement) => {

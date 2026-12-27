@@ -67,7 +67,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
                 type="button"
                 aria-pressed={slots.includes(s)}
                 onClick={() => setSlots((x) => (x.includes(s) ? x.filter((y) => y !== s) : SLOTS.filter((y) => y === s || x.includes(y))))}
-                className={`h-11 rounded-xl border px-4 text-sm font-medium transition ${slots.includes(s) ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}
+                className={`h-11 rounded-xl border px-4 text-sm font-medium transition ${slots.includes(s) ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}
               >
                 {SLOT_LABEL[s]}
               </button>

@@ -176,7 +176,7 @@ export function TimelineScrubber({
       aria-valuemax={months.length - 1}
       aria-valuenow={current}
       aria-valuetext={months[current] ? label(months[current].month) : undefined}
-      className="group absolute bottom-2 right-0 top-2 w-10 cursor-ns-resize touch-none select-none rounded-l-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+      className="group absolute bottom-2 right-0 top-2 w-10 cursor-ns-resize touch-none select-none rounded-l-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId);
         const to = at(e.clientY);

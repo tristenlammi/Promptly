@@ -934,7 +934,7 @@ export function WorkspaceRosterPane({
           <button
             type="button"
             onClick={copyLastWeek}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:text-[var(--text)]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
           >
             <Copy className="h-3.5 w-3.5" /> Copy last week
           </button>
@@ -968,7 +968,7 @@ export function WorkspaceRosterPane({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => setManageTemplatesOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--accent)]/60 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)] disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--highlight)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)] disabled:opacity-50"
               >
                 <Plus className="h-3 w-3" /> New template
               </button>
@@ -1041,7 +1041,7 @@ export function WorkspaceRosterPane({
                   "group flex select-none items-center gap-2.5 rounded-[10px] border p-2 transition",
                   canEdit && "cursor-grab active:cursor-grabbing",
                   active
-                    ? "border-[var(--accent)] bg-[var(--surface)]"
+                    ? "border-[var(--highlight)] bg-[var(--surface)]"
                     : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]"
                 )}
                 style={{ touchAction: "none" }}
@@ -1121,7 +1121,7 @@ export function WorkspaceRosterPane({
                   className={cn(
                     "flex min-h-[118px] flex-col border-b border-r border-[var(--border)] transition",
                     dim && "opacity-45",
-                    hot && "bg-[var(--accent-soft)] shadow-[inset_0_0_0_2px_var(--accent)]"
+                    hot && "bg-[var(--highlight-soft)] shadow-[inset_0_0_0_2px_var(--highlight)]"
                   )}
                 >
                   <div className="flex items-baseline justify-between px-2 pt-1.5">
@@ -1760,7 +1760,7 @@ function TemplateManagerPopover({
             note: "",
           })
         }
-        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--accent)]/60 py-2 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)]"
+        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--highlight)] py-2 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)]"
       >
         <Plus className="h-3.5 w-3.5" /> Add template
       </button>

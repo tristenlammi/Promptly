@@ -64,7 +64,7 @@ export function ChangePasswordPanel({ onChanged }: { onChanged?: () => void } = 
   };
 
   const inputCls =
-    "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none transition focus:border-[var(--accent)]";
+    "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none transition focus:border-[var(--highlight)]";
 
   return (
     <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">

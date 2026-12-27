@@ -32,7 +32,7 @@ export function InstallNudge() {
 
   return (
     <div
-      className="mb-4 flex items-center gap-3 rounded-card border border-[var(--accent)]/40 bg-[var(--surface)] px-4 py-3"
+      className="mb-4 flex items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
       data-testid="today-install-nudge"
     >
       <Download className="h-5 w-5 shrink-0 text-[var(--accent-text)]" aria-hidden />

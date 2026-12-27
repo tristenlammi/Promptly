@@ -257,7 +257,7 @@ function PasswordForm({
           autoComplete="off"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+          className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
         />
       </label>
       {err && (

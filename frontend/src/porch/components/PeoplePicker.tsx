@@ -56,7 +56,7 @@ export function PeoplePicker({
                 type="button"
                 onClick={() => toggle(u)}
                 aria-label={`Remove ${u.name}`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] pl-1 pr-2 text-xs font-medium text-[var(--text)]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] pl-1 pr-2 text-xs font-medium text-[var(--text)]"
               >
                 <PorchAvatar user={u} size={24} />
                 {u.name}
@@ -90,7 +90,7 @@ export function PeoplePicker({
                   role="checkbox"
                   aria-checked={on}
                   onClick={() => toggle(u)}
-                  className="flex min-h-[48px] w-full items-center gap-3 px-3 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+                  className="flex min-h-[48px] w-full items-center gap-3 px-3 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                 >
                   <PorchAvatar user={u} size={32} />
                   <span className="min-w-0 flex-1">

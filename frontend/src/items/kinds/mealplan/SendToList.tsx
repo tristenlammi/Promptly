@@ -170,7 +170,7 @@ function PickNote({ open, onClose, onPick }: { open: boolean; onClose: () => voi
             onChange={(e) => setQ(e.target.value)}
             placeholder="Find a list"
             aria-label="Find a list"
-            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         </label>
         {isLoading ? (

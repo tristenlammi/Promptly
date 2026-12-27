@@ -222,7 +222,7 @@ function PersonPicker({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search your people"
             aria-label="Search your Photos people"
-            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--item-accent)_25%,transparent)] md:h-10 md:text-sm"
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:ring-2 focus:ring-[var(--ring)] md:h-10 md:text-sm"
           />
           {query && (
             <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]">
@@ -249,7 +249,7 @@ function PersonPicker({
                       onClick={() => onPick(p)}
                       className={cn(
                         "flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-[var(--hover)] disabled:opacity-60",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
                       )}
                     >
                       <Face src={p.cover} size={40} />

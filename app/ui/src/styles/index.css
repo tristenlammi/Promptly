@@ -67,7 +67,8 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-text: var(--accent-text);
   --color-accent-soft: var(--accent-soft);
-  --color-accent-border: var(--accent-border);
+  --color-highlight: var(--highlight);
+  --color-highlight-soft: var(--highlight-soft);
   --color-on-accent: var(--on-accent);
   --color-ring: var(--ring);
 

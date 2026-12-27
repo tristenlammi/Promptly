@@ -73,7 +73,7 @@ export function NameDialog({
           onFocus={(e) => e.target.select()}
           placeholder={placeholder}
           maxLength={200}
-          className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
         />
       </form>
     </Modal>

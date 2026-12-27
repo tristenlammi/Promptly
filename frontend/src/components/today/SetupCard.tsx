@@ -42,7 +42,7 @@ export function SetupCard() {
 
   return (
     <section
-      className="mb-4 rounded-card border border-[var(--accent)]/40 bg-[var(--surface)] px-4 py-3"
+      className="mb-4 rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
       data-testid="today-setup-card"
       aria-label="Finish setting up Promptly"
     >

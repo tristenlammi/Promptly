@@ -197,8 +197,8 @@ export function AddProviderModal({ open, onClose }: AddProviderModalProps) {
                 onClick={() => handleTypeChange(opt.value)}
                 className={`rounded-card border px-3 py-2 text-left text-xs transition ${
                   type === opt.value
-                    ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
-                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:border-[var(--accent)]/40"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:border-[var(--highlight)]"
                 }`}
               >
                 <div className="font-medium">{opt.label}</div>
@@ -336,7 +336,7 @@ function TextInput({
       {...rest}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]/60 disabled:opacity-60"
+      className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)] disabled:opacity-60"
     />
   );
 }

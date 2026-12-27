@@ -128,7 +128,7 @@ export function ReactionPicker({
               onClose();
             }}
             className={cn(
-              "flex h-11 w-11 items-center justify-center rounded-full text-2xl transition hover:scale-110 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+              "flex h-11 w-11 items-center justify-center rounded-full text-2xl transition hover:scale-110 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               current === e && "bg-[color-mix(in_srgb,var(--item-accent)_18%,transparent)]",
             )}
           >
@@ -174,7 +174,7 @@ export function ReactionsLine({
       <button
         type="button"
         onClick={onWho}
-        className={cn("inline-flex min-h-[40px] items-center gap-1.5 text-left text-sm text-[var(--text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] rounded", className)}
+        className={cn("inline-flex min-h-[40px] items-center gap-1.5 text-left text-sm text-[var(--text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded", className)}
       >
         {prefix}
         {emojis}
@@ -215,7 +215,7 @@ export function WhoReactedSheet({ target, id, open, onClose }: { target: "post" 
               onClick={() => setFilter(e)}
               className={cn(
                 "h-10 rounded-full border px-3.5 text-sm",
-                filter === e ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
+                filter === e ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
               )}
             >
               {e ?? "All"}

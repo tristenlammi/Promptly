@@ -278,7 +278,7 @@ export function ContactDetail({
 
       {/* Birthday this week — the one thing to do right now. */}
       {bdayIn !== null && bdayIn <= 7 && (
-        <div className="flex items-center gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--item-accent)_35%,transparent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)] px-4 py-3">
+        <div className="flex items-center gap-3 rounded-2xl border border-[var(--highlight)] bg-[var(--highlight-soft)] px-4 py-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--item-accent-fill)] text-white">
             <Cake className="h-5 w-5" />
           </span>

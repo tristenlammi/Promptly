@@ -215,7 +215,7 @@ export function NewWorkspaceModal({
                   className={cn(
                     "flex items-start gap-2 rounded-md border px-2.5 py-2 text-left transition",
                     selected
-                      ? "border-[var(--accent)] bg-[var(--accent)]/5"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                       : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--hover)]"
                   )}
                 >
@@ -254,7 +254,7 @@ export function NewWorkspaceModal({
             onChange={(e) => setTitle(e.target.value)}
             autoFocus
             placeholder="e.g. Home renovation, Book draft, Client XYZ"
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             maxLength={255}
           />
         </div>
@@ -269,7 +269,7 @@ export function NewWorkspaceModal({
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             placeholder="What kind of work happens in this workspace?"
-            className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             maxLength={2000}
           />
         </div>
@@ -284,7 +284,7 @@ export function NewWorkspaceModal({
             onChange={(e) => setSystemPrompt(e.target.value)}
             rows={3}
             placeholder="Durable facts + preferences shared across every chat in this workspace. You can refine this later."
-            className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             maxLength={20000}
           />
         </div>
@@ -309,7 +309,7 @@ export function NewWorkspaceModal({
             type="button"
             onClick={() => importInputRef.current?.click()}
             disabled={importing}
-            className="flex w-full items-center gap-2 rounded-md border border-dashed border-[var(--border)] px-3 py-2 text-left text-xs text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:text-[var(--text)] disabled:opacity-60"
+            className="flex w-full items-center gap-2 rounded-md border border-dashed border-[var(--border)] px-3 py-2 text-left text-xs text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)] disabled:opacity-60"
           >
             {importing ? (
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />

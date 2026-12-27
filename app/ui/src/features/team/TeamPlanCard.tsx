@@ -25,7 +25,7 @@ const STATE_LABEL: Record<Exclude<PlanState["state"], "proposed">, string> = {
   dropped: "Dropped",
 };
 
-const card = "overflow-hidden rounded-lg border border-accent-border bg-surface";
+const card = "overflow-hidden rounded-lg border border-border-strong bg-surface";
 const noteClasses = "whitespace-pre-wrap px-2.5 py-2 text-sm text-fg-muted";
 /** A step's line: its number, what it is, and who gets it, under a thin rule. */
 const stepRow = "border-t border-border px-2.5 py-1.5";
@@ -150,7 +150,7 @@ function PlanUsed({ item, steps, limit }: { item: Item; steps: PlanStep[]; limit
 
 function Header({ steps, children }: { steps: readonly PlanStep[]; children?: ReactNode }) {
   return (
-    <header className="flex items-center gap-2 bg-accent-soft px-2.5 py-[7px] text-sm text-accent-text">
+    <header className="flex items-center gap-2 bg-subtle px-2.5 py-[7px] text-sm text-accent-text">
       <h3 className="min-w-0 flex-1 truncate font-medium">{planSummary(steps)}</h3>
       {children}
     </header>

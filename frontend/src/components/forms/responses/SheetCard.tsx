@@ -243,7 +243,7 @@ function LinkSheetDialog({
   };
 
   const radio = (value: "new" | "existing", label: string, hint: string) => (
-    <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2.5", mode === value ? "border-[var(--accent)] bg-[var(--bg)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+    <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2.5", mode === value ? "border-[var(--highlight)] bg-[var(--bg)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
       <input type="radio" name={groupId} className="mt-0.5 accent-[var(--accent)]" checked={mode === value} onChange={() => setMode(value)} />
       <span>
         <span className="block text-sm font-medium text-[var(--text)]">{label}</span>
@@ -309,7 +309,7 @@ function LinkSheetDialog({
                     aria-selected={picked?.id === f.id}
                     onClick={() => setPicked(f)}
                     className={cn(
-                      "flex w-full items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-left text-sm last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]",
+                      "flex w-full items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-left text-sm last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
                       picked?.id === f.id ? "bg-[var(--hover)] font-medium text-[var(--text)]" : "text-[var(--text)] hover:bg-[var(--hover)]"
                     )}
                   >

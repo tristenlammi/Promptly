@@ -392,7 +392,7 @@ function ToolButton({
       title={label}
       onClick={(e) => onClick(e.currentTarget, e)}
       className={cn(
-        "flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+        "flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         danger && "hover:!text-[var(--danger)]",
       )}
     >
@@ -415,7 +415,7 @@ function ReplyQuote({
     <button
       type="button"
       onClick={() => onJump(reply.seq ?? -1, reply.id)}
-      className="mb-0.5 flex max-w-full items-center gap-1.5 rounded-md text-left text-xs text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+      className="mb-0.5 flex max-w-full items-center gap-1.5 rounded-md text-left text-xs text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
     >
       <CornerUpLeft className="h-3 w-3 shrink-0 -scale-y-100" />
       <span className="shrink-0 font-semibold">{name}</span>
@@ -477,10 +477,10 @@ function Reactions({ m, ctx }: { m: Message; ctx: MessageCtx }) {
             onTouchMove={cancel}
             onTouchCancel={cancel}
             className={cn(
-              "inline-flex h-9 min-w-[3rem] items-center justify-center gap-1.5 rounded-full border px-2.5 text-sm font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] md:h-8",
+              "inline-flex h-9 min-w-[3rem] items-center justify-center gap-1.5 rounded-full border px-2.5 text-sm font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-8",
               popped.current.has(r.emoji) && "rooms-reaction-pop",
               mine
-                ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]",
             )}
           >
@@ -495,7 +495,7 @@ function Reactions({ m, ctx }: { m: Message; ctx: MessageCtx }) {
           aria-label="See who reacted"
           title="See who reacted"
           onClick={() => setWho(m.reactions[0].emoji)}
-          className="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] group-hover:flex"
+          className="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] group-hover:flex"
         >
           <Users className="h-4 w-4" />
         </button>
@@ -520,9 +520,9 @@ function Reactions({ m, ctx }: { m: Message; ctx: MessageCtx }) {
                   aria-selected={r.emoji === shown.emoji}
                   onClick={() => setWho(r.emoji)}
                   className={cn(
-                    "inline-flex h-10 min-w-[3.25rem] items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+                    "inline-flex h-10 min-w-[3.25rem] items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                     r.emoji === shown.emoji
-                      ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--text)]"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
                   )}
                 >

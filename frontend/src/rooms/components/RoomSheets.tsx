@@ -101,8 +101,8 @@ export function CreateRoomSheet({
                 aria-checked={kind === o.value}
                 onClick={() => setKind(o.value)}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-                  kind === o.value ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_8%,transparent)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
+                  "flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                  kind === o.value ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
                 )}
               >
                 <o.Icon className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />

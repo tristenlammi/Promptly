@@ -76,7 +76,7 @@ export function MoveToWorkspaceMenu({
         }
         aria-label="Move to workspace"
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] font-medium text-[var(--text-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]",
+          "inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]",
           compact ? "h-9 w-9 justify-center" : "px-2.5 py-1.5 text-xs"
         )}
       >

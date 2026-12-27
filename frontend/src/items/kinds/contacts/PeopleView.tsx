@@ -32,7 +32,7 @@ type Row = { kind: "header"; label: string; key: string } | { kind: "contact"; c
 const lastOffset = new Map<string, number>();
 
 const QUICK =
-  "flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]";
+  "flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 const HEADER_H = 30;
 const ROW_H = 60;
@@ -306,7 +306,7 @@ export function PeopleView({ item, isPhone, ask, doc }: ItemViewProps<ContactsDa
             onChange={(e) => setQuery(e.target.value)}
             placeholder={`Search ${data.contacts.length.toLocaleString()} ${data.contacts.length === 1 ? "person" : "people"}`}
             aria-label="Search contacts"
-            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--item-accent)_25%,transparent)] md:h-10 md:text-sm"
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:ring-2 focus:ring-[var(--ring)] md:h-10 md:text-sm"
           />
           {query ? (
             <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]">
@@ -427,7 +427,7 @@ export function PeopleView({ item, isPhone, ask, doc }: ItemViewProps<ContactsDa
                       aria-current={on && !picked ? "true" : undefined}
                       aria-pressed={picked ? isPicked : undefined}
                       className={cn(
-                        "flex h-full w-full select-none items-center gap-3 px-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+                        "flex h-full w-full select-none items-center gap-3 px-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
                         (picked ? isPicked : on && !isPhone) ? "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]" : "hover:bg-[var(--hover)] active:bg-[var(--hover)]",
                       )}
                     >
@@ -625,7 +625,7 @@ function FavouritesRow({ list, selected, isPhone, onPick }: { list: Contact[]; s
             onClick={() => onPick(c.id)}
             aria-current={!isPhone && c.id === selected ? "true" : undefined}
             className={cn(
-              "flex w-[68px] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-1 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+              "flex w-[68px] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-1 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               !isPhone && c.id === selected && "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]",
             )}
           >

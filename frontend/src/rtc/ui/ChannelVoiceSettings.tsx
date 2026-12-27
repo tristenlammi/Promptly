@@ -96,8 +96,8 @@ export function ChannelVoiceSettings({ room, isAdmin }: { room: Room; isAdmin: b
               aria-checked={v.quality === q}
               onClick={() => void save({ quality: q })}
               className={cn(
-                "flex flex-col rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-                v.quality === q ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_8%,transparent)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
+                "flex flex-col rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                v.quality === q ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
               )}
             >
               <span className="text-sm font-medium text-[var(--text)]">{QUALITY_WORDS[q].label}</span>

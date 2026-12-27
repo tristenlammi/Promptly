@@ -23,7 +23,7 @@ const CLOSES: { label: string; hours: number | null }[] = [
 ];
 
 const field =
-  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none md:h-10 md:text-sm";
+  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none md:h-10 md:text-sm";
 
 /** Ask the room a question: two to ten answers, one vote each. */
 export function PollSheet({ open, onClose, roomId }: { open: boolean; onClose: () => void; roomId: string }) {
@@ -189,7 +189,7 @@ export function PollSheet({ open, onClose, roomId }: { open: boolean; onClose: (
             <select
               value={closes === null ? "" : String(closes)}
               onChange={(e) => setCloses(e.target.value ? Number(e.target.value) : null)}
-              className="h-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+              className="h-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
             >
               {CLOSES.map((c) => (
                 <option key={c.label} value={c.hours === null ? "" : String(c.hours)}>
@@ -215,7 +215,7 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
       <span
         aria-hidden
         className={cn(
-          "relative h-6 w-11 shrink-0 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--surface)]",
+          "relative h-6 w-11 shrink-0 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ring)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--surface)]",
           checked ? "bg-[var(--accent-strong)]" : "bg-[color-mix(in_srgb,var(--text)_25%,transparent)]",
         )}
       >

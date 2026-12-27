@@ -108,7 +108,7 @@ export function WorkspaceSearchPane({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-        <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 focus-within:border-[var(--accent)]">
+        <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 focus-within:border-[var(--highlight)]">
           <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <input
             ref={inputRef}

@@ -511,7 +511,7 @@ export const Composer = forwardRef<
     : "";
 
   const iconBtn =
-    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] md:h-10 md:w-10";
+    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-10 md:w-10";
 
   return (
     <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)]">
@@ -616,7 +616,7 @@ export const Composer = forwardRef<
         </div>
       )}
 
-      <div className="relative flex items-end gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-1 transition-colors focus-within:border-[color-mix(in_srgb,var(--accent)_45%,var(--border))]">
+      <div className="relative flex items-end gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-1 transition-colors focus-within:border-[var(--highlight)]">
         {!editing &&
           (onPlanEvent ? (
             <button
@@ -925,7 +925,7 @@ function AttachedShare({ attachment, onRemove }: { attachment: ComposerAttachmen
         type="button"
         aria-label="Remove the attachment"
         onClick={onRemove}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <X className="h-4 w-4" />
       </button>

@@ -25,7 +25,7 @@ const STAGE_WORDS: Record<TestStage, string> = {
 const STREAM_MBPS = { "1080p60": 7, "1080p30": 4.5, "720p30": 2.5 } as const;
 
 function selectClass() {
-  return "w-full rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  return "w-full rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 }
 
 /**

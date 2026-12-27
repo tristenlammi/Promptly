@@ -202,7 +202,7 @@ function NumBox({
         }
       }}
       className={cn(
-        "h-11 w-full min-w-0 rounded-lg border border-transparent bg-[var(--surface-2)] px-1 text-center text-base font-semibold tabular-nums text-[var(--text)] outline-none transition placeholder:font-medium placeholder:text-[var(--text-muted)] placeholder:opacity-70 focus:border-[var(--item-accent)] focus:bg-[var(--surface)]",
+        "h-11 w-full min-w-0 rounded-lg border border-transparent bg-[var(--surface-2)] px-1 text-center text-base font-semibold tabular-nums text-[var(--text)] outline-none transition placeholder:font-medium placeholder:text-[var(--text-muted)] placeholder:opacity-70 focus:border-[var(--highlight)] focus:bg-[var(--surface)]",
         className,
       )}
     />
@@ -815,7 +815,7 @@ function ExerciseCard({
                 className={cn(
                   "grid items-center gap-1.5 rounded-xl px-1 py-1 transition",
                   st.done && "bg-[color-mix(in_srgb,var(--success)_10%,transparent)]",
-                  isFocus && (isPhone || !st.done) && "ring-1 ring-[var(--item-accent)]",
+                  isFocus && (isPhone || !st.done) && "ring-1 ring-[var(--highlight)]",
                 )}
                 style={{ gridTemplateColumns: grid }}
               >
@@ -1011,7 +1011,7 @@ function FocusEditor({ st, ex, s, cols, prev, hint, onChange, onDone, onPlates, 
           data-testid="set-type-chip"
           className="flex min-h-11 shrink-0 items-center active:opacity-80"
         >
-          <span className={cn("flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold", t === "working" ? "border-[var(--border)] text-[var(--text-muted)]" : "border-[var(--item-accent)] text-[var(--item-accent)]")}>
+          <span className={cn("flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold", t === "working" ? "border-[var(--border)] text-[var(--text-muted)]" : "border-[var(--highlight)] text-[var(--item-accent)]")}>
             {SET_NAME[t]}
             <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", typeOpen && "rotate-180")} aria-hidden />
           </span>
@@ -1060,7 +1060,7 @@ function FocusEditor({ st, ex, s, cols, prev, hint, onChange, onDone, onPlates, 
           return (
             <div key={c} className="flex min-w-0 flex-col gap-1">
               <span className="text-xs font-medium text-[var(--text-muted)]">{label}</span>
-              <div className="flex items-stretch overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] focus-within:border-[var(--item-accent)]">
+              <div className="flex items-stretch overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] focus-within:border-[var(--highlight)]">
                 <HoldButton label={c === "kg" ? "Lighter" : `Less ${label}`} onStep={() => nudge(-1)}>
                   <Minus className="h-5 w-5" />
                 </HoldButton>

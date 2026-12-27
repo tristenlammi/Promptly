@@ -743,7 +743,7 @@ export function WorkspaceCanvasPane({
                       });
                     }}
                     title={`Open “${title}”`}
-                    className="inline-flex max-w-[14rem] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] shadow-md transition hover:border-[var(--accent)]/60 hover:bg-[var(--accent)]/15"
+                    className="inline-flex max-w-[14rem] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] shadow-md transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)]"
                   >
                     <PillIcon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{title}</span>

@@ -213,7 +213,7 @@ export function MentionBox({
                     type="button"
                     aria-label={`Don't mention ${m.name}`}
                     onClick={() => onMentions(mentions.filter((x) => x.id !== m.id))}
-                    className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                    className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden />
                   </button>

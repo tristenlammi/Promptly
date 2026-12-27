@@ -1825,7 +1825,7 @@ function WorkspaceBreadcrumb({
         className={cn(
           "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition",
           "border-[var(--border)] text-[var(--text-muted)]",
-          "hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+          "hover:border-[var(--highlight)] hover:text-[var(--text)]"
         )}
         title="Back to workspace home"
         aria-label="Back to workspace home"

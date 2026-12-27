@@ -92,7 +92,7 @@ export function TemplatePickerModal({
                         onClick={() => void pick(t)}
                         className={cn(
                           "flex items-center gap-2.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm transition",
-                          "hover:border-[var(--accent)]/50 hover:bg-[var(--hover)] disabled:opacity-60"
+                          "hover:border-[var(--highlight)] hover:bg-[var(--hover)] disabled:opacity-60"
                         )}
                       >
                         <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-md", KIND_META[kind].tint)}>

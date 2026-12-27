@@ -106,7 +106,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
   const filterBar = (
     <div className="flex flex-col gap-2 border-b border-[var(--border)] px-4 py-3">
       <div className="flex items-center gap-2">
-        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--item-accent)] md:h-10">
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--highlight)] md:h-10">
           <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <input
             id="journal-search"
@@ -130,7 +130,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
           aria-label="Filters"
           className={cn(
             "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border md:h-10 md:w-10",
-            showFilters || nFilters ? "border-[var(--item-accent)] text-[var(--item-accent)]" : "border-[var(--border)] text-[var(--text-muted)]",
+            showFilters || nFilters ? "border-[var(--highlight)] text-[var(--item-accent)]" : "border-[var(--border)] text-[var(--text-muted)]",
           )}
         >
           <SlidersHorizontal className="h-4 w-4" />
@@ -157,7 +157,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
                 onClick={() => toggleMood(m.value)}
                 className={cn(
                   "flex h-8 w-8 items-center justify-center rounded-full border transition",
-                  f.moods.includes(m.value) ? "border-[var(--item-accent)]" : "border-transparent opacity-70 hover:opacity-100",
+                  f.moods.includes(m.value) ? "border-[var(--highlight)]" : "border-transparent opacity-70 hover:opacity-100",
                 )}
               >
                 <MoodFace mood={m.value} size={24} />

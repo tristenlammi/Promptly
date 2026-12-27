@@ -152,7 +152,7 @@ export function EmojiGrid({ onPick, className }: { onPick: (e: string) => void; 
         ...EMOJI_GROUPS,
       ];
   const cell =
-    "flex h-10 w-10 items-center justify-center rounded-lg text-xl hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] md:h-9 md:w-9";
+    "flex h-10 w-10 items-center justify-center rounded-lg text-xl hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-9 md:w-9";
   return (
     <div className={cn("flex max-h-80 flex-col", className)}>
       <label className="relative m-2 mb-1 block shrink-0">
@@ -171,7 +171,7 @@ export function EmojiGrid({ onPick, className }: { onPick: (e: string) => void; 
           placeholder="Search emoji"
           aria-label="Search emoji"
           autoComplete="off"
-          className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none md:h-9"
+          className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none md:h-9"
         />
       </label>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-2 pt-1">

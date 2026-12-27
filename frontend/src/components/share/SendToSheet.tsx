@@ -160,7 +160,7 @@ function SendTo({ onClose, target, canGrant }: { onClose: () => void; target: Sh
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search rooms and people"
           aria-label="Search rooms and people"
-          className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
         />
       </label>
 
@@ -209,7 +209,7 @@ function SendTo({ onClose, target, canGrant }: { onClose: () => void; target: Sh
         maxLength={2000}
         placeholder="Add a message (optional)"
         aria-label="Message"
-        className="mt-3 w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+        className="mt-3 w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
 
       {grantable ? (

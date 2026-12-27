@@ -489,7 +489,7 @@ function AppSection({ s }: { s: PersonSection }) {
                   <Link
                     to={it.href || s.more_url || "#"}
                     data-color={it.color || "default"}
-                    className="note-c flex aspect-square flex-col gap-1 overflow-hidden rounded-lg border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    className="note-c flex aspect-square flex-col gap-1 overflow-hidden rounded-lg border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >
                     <span className="flex items-start gap-1">
                       {it.kind === "list" && <ListChecks className="mt-0.5 h-3.5 w-3.5 shrink-0 note-muted" aria-hidden />}
@@ -500,7 +500,7 @@ function AppSection({ s }: { s: PersonSection }) {
                 ) : (
                 <Link
                   to={it.href || s.more_url || "#"}
-                  className="relative block aspect-square overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  className="relative block aspect-square overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   aria-label={it.title}
                 >
                   {it.image ? (

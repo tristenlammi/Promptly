@@ -65,9 +65,9 @@ export function PollCard({ post }: { post: PorchPost }) {
                     : o.label
                 }
                 className={cn(
-                  "relative flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:cursor-default",
-                  mine ? "border-[var(--item-accent)]" : "border-[var(--border)]",
-                  can && !poll.show_results && "hover:border-[var(--item-accent)] hover:bg-[var(--hover)]",
+                  "relative flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-default",
+                  mine ? "border-[var(--highlight)]" : "border-[var(--border)]",
+                  can && !poll.show_results && "hover:border-[var(--highlight)] hover:bg-[var(--hover)]",
                 )}
               >
                 {poll.show_results && (
@@ -91,7 +91,7 @@ export function PollCard({ post }: { post: PorchPost }) {
                 <button
                   type="button"
                   onClick={() => setWho(o.id)}
-                  className="flex w-fit items-center gap-1.5 rounded px-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                  className="flex w-fit items-center gap-1.5 rounded px-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span className="flex -space-x-1.5" aria-hidden>
                     {o.voters.slice(0, 3).map((u) => (

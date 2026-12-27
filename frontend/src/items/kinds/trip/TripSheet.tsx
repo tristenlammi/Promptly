@@ -160,7 +160,7 @@ export function TripSheet({ item, open, onClose, fallbackTitle }: { item: ItemHa
                 aria-label={`Emoji ${e}`}
                 aria-pressed={d.emoji === e}
                 onClick={() => set("emoji", e)}
-                className={cn("flex h-10 w-10 items-center justify-center rounded-xl text-xl", d.emoji === e ? "bg-[var(--hover-strong)] ring-2 ring-[var(--item-accent)]" : "hover:bg-[var(--hover)]")}
+                className={cn("flex h-10 w-10 items-center justify-center rounded-xl text-xl", d.emoji === e ? "bg-[var(--hover-strong)] ring-2 ring-[var(--highlight)]" : "hover:bg-[var(--hover)]")}
               >
                 {e}
               </button>
@@ -269,7 +269,7 @@ export function TripSheet({ item, open, onClose, fallbackTitle }: { item: ItemHa
                     onClick={() => set("me", x.id)}
                     className={cn(
                       "h-11 shrink-0 rounded-xl border px-2.5 text-xs font-semibold md:h-10",
-                      d.me === x.id ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
+                      d.me === x.id ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
                     )}
                   >
                     {d.me === x.id ? "You" : "Me?"}

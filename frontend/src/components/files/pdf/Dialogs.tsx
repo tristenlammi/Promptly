@@ -34,7 +34,7 @@ export function ShrinkDialog({ size, onSize, onClose, onChoose }: { size: number
     <Modal open onClose={onClose} title="Make the file smaller" description={`Now ${sizeOf(size)}. Words stay sharp; only pictures lose detail.`} widthClass="max-w-md" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!better} onClick={() => onChoose(level)}>Make it smaller</Button></>}>
       <div role="radiogroup" aria-label="How much" className="space-y-2">
         {([["light", "A little", "Good on screens and on paper"], ["strong", "A lot", "For sending; pictures get softer"]] as const).map(([k, name, about]) => (
-          <button key={k} type="button" role="radio" aria-checked={level === k} onClick={() => setLevel(k)} className={cn("flex w-full items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition", level === k ? "border-[var(--accent)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+          <button key={k} type="button" role="radio" aria-checked={level === k} onClick={() => setLevel(k)} className={cn("flex w-full items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition", level === k ? "border-[var(--highlight)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
             <span className="flex-1"><b className="block text-sm font-medium">{name}</b><span className="text-xs text-[var(--text-muted)]">{about}</span></span>
             <span className="text-sm tabular-nums">
               {k in sizes ? (sizes[k] === null ? "—" : sizes[k]! < size * 0.97 ? sizeOf(sizes[k]!) : "No smaller") : <Loader2 className="h-4 w-4 animate-spin opacity-50" />}
@@ -73,11 +73,11 @@ export function SplitDialog({ count, onClose, onChoose }: { count: number; onClo
   return (
     <Modal open onClose={onClose} title="Split into several PDFs" description="This PDF stays as it is; the parts are saved next to it." widthClass="max-w-md" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={parts.length < 2 || many} onClick={() => onChoose(parts)}>{parts.length < 2 ? "Split" : `Make ${parts.length} PDFs`}</Button></>}>
       <div className="space-y-2">
-        <label className={cn(row, how === "every" ? "border-[var(--accent)]" : "border-[var(--border)]")}>
+        <label className={cn(row, how === "every" ? "border-[var(--highlight)]" : "border-[var(--border)]")}>
           <input type="radio" name="how" checked={how === "every"} onChange={() => setHow("every")} /> A new PDF every
           <input type="number" min={1} max={count} value={every} aria-label="Pages in each" onFocus={() => setHow("every")} onChange={(e) => setEvery(e.target.value)} className={cn(small, "w-16")} /> {Number(every) === 1 ? "page" : "pages"}
         </label>
-        <label className={cn(row, how === "starts" ? "border-[var(--accent)]" : "border-[var(--border)]")}>
+        <label className={cn(row, how === "starts" ? "border-[var(--highlight)]" : "border-[var(--border)]")}>
           <input type="radio" name="how" checked={how === "starts"} onChange={() => setHow("starts")} /> A new one starts at page
           <input value={starts} aria-label="Pages where a new one starts" placeholder="3, 8" onFocus={() => setHow("starts")} onChange={(e) => setStarts(e.target.value)} className={cn(small, "min-w-0 flex-1")} />
         </label>

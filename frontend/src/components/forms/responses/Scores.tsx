@@ -179,7 +179,7 @@ export function ScoresView({ fileId, total, onAnswer }: { fileId: string; total:
             <button
               type="button"
               onClick={() => onAnswer(s.number)}
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
             >
               <span className="w-7 shrink-0 text-right text-sm tabular-nums text-[var(--text-muted)]">{rank}.</span>
               <span className="min-w-0 flex-1">

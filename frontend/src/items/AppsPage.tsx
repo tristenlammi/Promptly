@@ -179,7 +179,7 @@ export function AppsPage() {
                     e.stopPropagation();
                     navigate("/apps/store");
                   }}
-                  className="flex h-16 w-16 items-center justify-center rounded-[22px] border-2 border-dashed border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] md:h-[72px] md:w-[72px]"
+                  className="flex h-16 w-16 items-center justify-center rounded-[22px] border-2 border-dashed border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--accent)] md:h-[72px] md:w-[72px]"
                   aria-label="Get more apps"
                 >
                   <Plus className="h-7 w-7" />
@@ -261,7 +261,7 @@ function SidebarRow({ app, onRemove }: { app: NavApp; onRemove: () => void }) {
         {...attributes}
         {...listeners}
         aria-label={`Move ${app.name}`}
-        className="flex min-h-11 min-w-0 flex-1 cursor-grab touch-manipulation items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[var(--text)] active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="flex min-h-11 min-w-0 flex-1 cursor-grab touch-manipulation items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[var(--text)] active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <GripVertical className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <Glyph className="h-4 w-4 shrink-0" aria-hidden />
@@ -328,7 +328,7 @@ function BuiltInTile({
           onLongPress();
         }}
         aria-label={`Open ${name}`}
-        className="relative rounded-[22px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+        className="relative rounded-[22px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
       >
         <img src={icon} alt="" className="h-16 w-16 select-none rounded-[22px] md:h-[72px] md:w-[72px]" draggable={false} />
       </button>
@@ -393,7 +393,7 @@ function Tile({
         }}
         aria-label={`Open ${app.name}`}
         className={cn(
-          "relative rounded-[22px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2",
+          "relative rounded-[22px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2",
           editing && "animate-[appWiggle_0.3s_ease-in-out_infinite_alternate] cursor-grab",
         )}
       >

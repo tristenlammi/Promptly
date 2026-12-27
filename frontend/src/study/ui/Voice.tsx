@@ -68,7 +68,7 @@ export function ReadAloud({ text, speakKey, auto, className }: { text: string; s
       title={on ? "Stop reading" : "Read this aloud"}
       data-testid="study-read-aloud"
       className={cn(
-        "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
+        "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         on ? "bg-[var(--st-soft)] text-[var(--st-accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
         className
       )}
@@ -93,8 +93,8 @@ export function DictateButton({ onText, disabled }: { onText: (spoken: string) =
         aria-label={d.isRecording ? "Stop and add what you said" : "Speak your answer"}
         data-testid="study-dictate"
         className={cn(
-          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] disabled:opacity-60",
-          d.isRecording ? "border-[var(--st-bad)] bg-[var(--st-bad-bg)] text-[var(--st-bad)]" : "border-[var(--border)] text-[var(--text)] hover:border-[var(--st-accent)]"
+          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60",
+          d.isRecording ? "border-[var(--st-bad)] bg-[var(--st-bad-bg)] text-[var(--st-bad)]" : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
         )}
       >
         {d.isRecording ? <Square className="h-3.5 w-3.5" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}

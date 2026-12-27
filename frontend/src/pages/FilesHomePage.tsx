@@ -97,7 +97,7 @@ export function FilesHomePage() {
                   key={t.label}
                   type="button"
                   onClick={t.onClick}
-                  className="flex items-center gap-2.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left text-sm font-medium transition hover:border-[var(--accent)]/50 hover:bg-[var(--hover)]"
+                  className="flex items-center gap-2.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left text-sm font-medium transition hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
                 >
                   <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-md", t.tint)}>
                     {t.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <t.icon className="h-4 w-4" />}
@@ -136,7 +136,7 @@ export function FilesHomePage() {
                     : "Ask about your files — tick some below first…"
                 }
                 aria-label="Ask about your files"
-                className="min-w-0 flex-1 rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+                className="min-w-0 flex-1 rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm focus:border-[var(--highlight)] focus:outline-none"
               />
               <button
                 type="submit"

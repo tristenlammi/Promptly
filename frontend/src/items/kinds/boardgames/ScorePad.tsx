@@ -260,7 +260,7 @@ export function ScorePad({
         aria-label={running ? "Pause the timer" : "Start the timer"}
         className={cn(
           "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold tabular-nums",
-          running ? "border-[var(--item-accent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
+          running ? "border-[var(--highlight)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
         )}
       >
         {running ? <Pause className="h-4 w-4" /> : <PlayIcon className="h-4 w-4" />}
@@ -294,8 +294,8 @@ export function ScorePad({
             className={cn(
               "relative flex min-w-0 flex-col items-center gap-1 rounded-2xl border px-1.5 pb-2 pt-2.5 transition",
               rows.length > 5 && "w-[76px] shrink-0",
-              lead ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_12%,var(--surface))]" : "border-[var(--border)] bg-[var(--surface)]",
-              sel && "ring-2 ring-[var(--item-accent)] ring-offset-2 ring-offset-[var(--bg)]",
+              lead ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]" : "border-[var(--border)] bg-[var(--surface)]",
+              sel && "ring-2 ring-[var(--highlight)] ring-offset-2 ring-offset-[var(--bg)]",
             )}
           >
             {place !== undefined && place !== null && (
@@ -913,7 +913,7 @@ function GridInput({
         }
       }}
       onChange={(e) => setText(e.target.value)}
-      className="h-9 w-full min-w-[56px] rounded-lg border border-transparent bg-[var(--surface-2)] px-1 text-center text-base font-semibold tabular-nums text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] hover:border-[var(--border)] focus:border-[var(--item-accent)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--item-accent)_25%,transparent)]"
+      className="h-9 w-full min-w-[56px] rounded-lg border border-transparent bg-[var(--surface-2)] px-1 text-center text-base font-semibold tabular-nums text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] hover:border-[var(--border)] focus:border-[var(--highlight)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--ring)]"
     />
   );
 }

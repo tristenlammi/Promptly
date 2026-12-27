@@ -819,7 +819,7 @@ function LabeledInput({
         {...rest}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]/60"
+        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
     </label>
   );
@@ -845,7 +845,7 @@ function RoleOption({
       className={cn(
         "flex flex-1 flex-col gap-1 rounded-card border px-3 py-2.5 text-left transition",
         active
-          ? "border-[var(--accent)]/60 bg-[var(--accent)]/10"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
           : "border-[var(--border)] hover:bg-[var(--hover)]"
       )}
     >
@@ -876,7 +876,7 @@ function AccessOption({
       className={cn(
         "flex flex-1 flex-col gap-0.5 rounded-card border px-3 py-2 text-left transition",
         active
-          ? "border-[var(--accent)]/60 bg-[var(--accent)]/10"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
           : "border-[var(--border)] hover:bg-[var(--hover)]"
       )}
     >

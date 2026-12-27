@@ -393,7 +393,7 @@ function CompletedPanel({ item, onOpen }: { item: ItemHandle<TasksData>; onOpen:
                   onClick={() => (back ? reopen(x, t) : onOpen(t.id))}
                   aria-label={back ? `Put “${x.title}” back on your list` : `Open “${x.title}”`}
                   title={back ? "Put back on your list" : "Open"}
-                  className="flex min-h-[44px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+                  className="flex min-h-[44px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                 >
                   {inner}
                 </button>
@@ -543,8 +543,8 @@ function ListSheet({
               aria-pressed={!emoji}
               onClick={() => setEmoji("")}
               className={cn(
-                "flex h-10 items-center justify-center rounded-xl transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-                !emoji && "bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] ring-2 ring-inset ring-[var(--accent)]",
+                "flex h-10 items-center justify-center rounded-xl transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                !emoji && "bg-[var(--highlight-soft)] ring-2 ring-inset ring-[var(--highlight)]",
               )}
             >
               <span className="h-3 w-3 rounded-full" style={{ background: color }} />
@@ -557,8 +557,8 @@ function ListSheet({
                 aria-pressed={emoji === e}
                 onClick={() => setEmoji(e)}
                 className={cn(
-                  "flex h-10 items-center justify-center rounded-xl text-xl leading-none transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-                  emoji === e && "bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] ring-2 ring-inset ring-[var(--accent)]",
+                  "flex h-10 items-center justify-center rounded-xl text-xl leading-none transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                  emoji === e && "bg-[var(--highlight-soft)] ring-2 ring-inset ring-[var(--highlight)]",
                 )}
               >
                 {e}
@@ -579,7 +579,7 @@ function ListSheet({
                 title={colorName(c)}
                 aria-pressed={c === color}
                 onClick={() => setColor(c)}
-                className="flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                className="flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 <span className={cn("h-7 w-7 rounded-full transition", c === color && "ring-2 ring-[var(--text)] ring-offset-2 ring-offset-[var(--surface)]")} style={{ background: c }} />
               </button>

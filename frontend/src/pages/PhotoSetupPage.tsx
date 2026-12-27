@@ -243,7 +243,7 @@ function WhosWho() {
             <li key={p.id}>
               <button type="button" aria-pressed={p.me} aria-label={p.name ?? "Unnamed person"}
                 onClick={() => void peopleApi.update(p.id!, { me: true }).then(() => qc.invalidateQueries({ queryKey: ["people"] }))}
-                className={cn("block overflow-hidden rounded-full ring-offset-2 ring-offset-[var(--bg)]", p.me && "ring-2 ring-[var(--accent)]")}>
+                className={cn("block overflow-hidden rounded-full ring-offset-2 ring-offset-[var(--bg)]", p.me && "ring-2 ring-[var(--highlight)]")}>
                 <img src={p.cover ?? undefined} alt="" className="h-14 w-14 object-cover" />
               </button>
             </li>

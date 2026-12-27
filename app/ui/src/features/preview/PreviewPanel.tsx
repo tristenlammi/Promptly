@@ -333,7 +333,7 @@ function ThreadPreview({ threadId, behind = false }: { threadId: string; behind?
           }
           icon={<MousePointerClick />}
           aria-pressed={picking}
-          className={picking ? "bg-accent-soft text-accent-text" : undefined}
+          className={picking ? "bg-active text-accent-text" : undefined}
           disabled={!canPick}
           onClick={() => setPicking((p) => !p)}
         />
@@ -391,7 +391,7 @@ function ThreadPreview({ threadId, behind = false }: { threadId: string; behind?
             key={d}
             type="button"
             onClick={() => go(d)}
-            className="focus-ring inline-flex h-5 items-center gap-1 rounded-full border border-accent-border bg-accent-soft px-2 text-xs text-accent-text hover:brightness-95"
+            className="focus-ring inline-flex h-5 items-center gap-1 rounded-full border border-border-strong bg-subtle px-2 text-xs text-accent-text hover:brightness-95"
           >
             Detected: {shortUrl(d)}
           </button>
@@ -456,7 +456,7 @@ function Chips({ onPick, detected }: { onPick: (url: string) => void; detected: 
           key={d}
           type="button"
           onClick={() => onPick(d)}
-          className="focus-ring h-6 rounded-full border border-accent-border bg-accent-soft px-2.5 text-xs text-accent-text hover:brightness-95"
+          className="focus-ring h-6 rounded-full border border-border-strong bg-subtle px-2.5 text-xs text-accent-text hover:brightness-95"
         >
           Detected: {shortUrl(d)}
         </button>
@@ -502,7 +502,7 @@ function RunningNow({ threadId, onPick }: { threadId: string; onPick: (url: stri
             title={s.command}
             aria-label={`Open ${shortUrl(s.url)}, running now`}
             onClick={() => onPick(s.url)}
-            className="focus-ring inline-flex h-6 items-center gap-1.5 rounded-full border border-accent-border bg-accent-soft px-2.5 text-xs text-accent-text hover:brightness-95"
+            className="focus-ring inline-flex h-6 items-center gap-1.5 rounded-full border border-border-strong bg-subtle px-2.5 text-xs text-accent-text hover:brightness-95"
           >
             <span aria-hidden className="size-1.5 rounded-full bg-accent" />
             <span className="font-mono">{shortUrl(s.url)}</span>

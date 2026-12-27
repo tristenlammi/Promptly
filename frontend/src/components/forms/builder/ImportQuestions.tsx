@@ -133,7 +133,7 @@ export function ImportQuestions({
               const on = picked.has(q.id);
               return (
                 <li key={q.id}>
-                  <label className={cn("flex min-h-[48px] cursor-pointer items-center gap-3 rounded-lg border px-3 text-sm", on ? "border-[var(--accent)] bg-[var(--accent)]/5" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+                  <label className={cn("flex min-h-[48px] cursor-pointer items-center gap-3 rounded-lg border px-3 text-sm", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
                     <input
                       type="checkbox"
                       className="h-4 w-4 accent-[var(--accent)]"

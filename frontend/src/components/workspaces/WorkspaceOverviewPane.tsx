@@ -296,7 +296,7 @@ export function WorkspaceOverviewPane({
                         title: r.title,
                       })
                     }
-                    className="group flex flex-col gap-1.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left transition hover:border-[var(--accent)]/40 hover:bg-[var(--hover)]"
+                    className="group flex flex-col gap-1.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
                   >
                     <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
                       <KindIcon kind={r.kind} className="h-3.5 w-3.5" />
@@ -959,7 +959,7 @@ function MemoryCard({
               })
             }
             disabled={regenerate.isPending}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)] disabled:opacity-50"
           >
             {regenerate.isPending ? (
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -973,7 +973,7 @@ function MemoryCard({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
             title={
               off
                 ? "Turn memory on in Settings"

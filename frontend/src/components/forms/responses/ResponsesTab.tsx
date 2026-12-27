@@ -186,7 +186,7 @@ export function ResponsesTab({
                   <button
                     type="button"
                     onClick={onSend}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
                   >
                     <Send className="h-4 w-4" aria-hidden="true" /> Send your form
                   </button>
@@ -444,7 +444,7 @@ function ViewSwitch({ view, onView, quiz }: { view: ViewKind; onView: (v: ViewKi
           aria-pressed={view === i.key}
           onClick={() => onView(i.key)}
           className={cn(
-            "h-8 rounded-md px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+            "h-8 rounded-md px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
             view === i.key ? "bg-[var(--bg)] font-semibold text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
           )}
         >
@@ -713,7 +713,7 @@ function QuestionSummary({ fileId, q, narrow, onQuestion, onAnswer }: { fileId: 
               <button
                 type="button"
                 onClick={() => onAnswer(t.number)}
-                className="block w-full rounded-md bg-[var(--bg)] px-3 py-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="block w-full rounded-md bg-[var(--bg)] px-3 py-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 title={`Open answer #${t.number}`}
               >
                 <span className="line-clamp-3 whitespace-pre-wrap break-words">{t.text}</span>
@@ -976,7 +976,7 @@ function IndividualView({
     qc.invalidateQueries({ queryKey: ["form-scores", fileId] });
     if (m.pending === 0) toast.success(`Marked: ${m.score} / ${m.max}`);
   };
-  const navBtn = "inline-flex h-10 w-10 items-center justify-center rounded-md border border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40";
+  const navBtn = "inline-flex h-10 w-10 items-center justify-center rounded-md border border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40";
   return (
     <div
       className="mt-4"

@@ -82,7 +82,7 @@ export const NoteCard = memo(function NoteCard({
   const owner = users[note.owner_id];
   const editor = note.edited_by ? users[note.edited_by]?.username : undefined;
 
-  const tool = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full note-muted note-hover hover:text-[var(--note-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]";
+  const tool = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full note-muted note-hover hover:text-[var(--note-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]";
 
   return (
     <article
@@ -92,8 +92,8 @@ export const NoteCard = memo(function NoteCard({
       className={cn(
         "note-c group/card relative flex flex-col overflow-hidden rounded-xl border transition-shadow [-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none",
         "hover:shadow-[var(--shadow-md)] focus-within:shadow-[var(--shadow-md)]",
-        selected && "ring-2 ring-[var(--accent)]",
-        dropTarget && "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]",
+        selected && "ring-2 ring-[var(--highlight)]",
+        dropTarget && "ring-2 ring-[var(--highlight)] ring-offset-2 ring-offset-[var(--bg)]",
       )}
       {...(dragHandle ?? {})}
     >
@@ -101,7 +101,7 @@ export const NoteCard = memo(function NoteCard({
       <button
         type="button"
         aria-label={selecting ? `${selected ? "Unselect" : "Select"} ${name}` : `Open ${name}`}
-        className="absolute inset-0 z-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
+        className="absolute inset-0 z-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)]"
         onClick={(e) => {
           if (selecting || e.shiftKey || e.metaKey || e.ctrlKey) actions.select(note.id, e.shiftKey ? "range" : "toggle");
           else actions.open(note.id);

@@ -173,7 +173,7 @@ export function FinishSheet({
                 onClick={() => setCoop(o.v)}
                 className={cn(
                   "h-20 rounded-2xl border text-base font-semibold transition",
-                  coop === o.v ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
+                  coop === o.v ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
                 )}
               >
                 {o.label}
@@ -194,7 +194,7 @@ export function FinishSheet({
                   onClick={() => toggleWinner(r.key)}
                   className={cn(
                     "flex h-14 items-center gap-2 rounded-2xl border px-3 text-left text-sm font-semibold transition",
-                    winners.includes(r.key) ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "border-[var(--border)]",
+                    winners.includes(r.key) ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)]",
                   )}
                 >
                   {badge(r, 30)}
@@ -235,7 +235,7 @@ export function FinishSheet({
             {stand.map((s) => {
               const r = rows.find((x) => x.key === s.key)!;
               return (
-                <div key={s.key} className={cn("flex items-center gap-2 rounded-2xl border px-3 py-2", s.place === 1 ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "border-[var(--border)]")}>
+                <div key={s.key} className={cn("flex items-center gap-2 rounded-2xl border px-3 py-2", s.place === 1 ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)]")}>
                   <span className="w-9 text-sm font-bold tabular-nums text-[var(--text-muted)]">{ordinal(s.place)}</span>
                   {badge(r, 28)}
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text)]">{r.name}</span>
@@ -261,7 +261,7 @@ export function FinishSheet({
                     type="button"
                     aria-pressed={tieWinner === t.key}
                     onClick={() => setTieWinner(t.key)}
-                    className={cn("inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium", tieWinner === t.key ? "border-[var(--item-accent)] bg-[var(--surface)]" : "border-[var(--border)]")}
+                    className={cn("inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium", tieWinner === t.key ? "border-[var(--highlight)] bg-[var(--surface)]" : "border-[var(--border)]")}
                   >
                     {badge(r, 24)} {r.name} wins it
                   </button>
@@ -271,7 +271,7 @@ export function FinishSheet({
                 type="button"
                 aria-pressed={tieWinner === "shared"}
                 onClick={() => setTieWinner("shared")}
-                className={cn("inline-flex h-11 items-center rounded-xl border px-3 text-sm font-medium", tieWinner === "shared" ? "border-[var(--item-accent)] bg-[var(--surface)]" : "border-[var(--border)]")}
+                className={cn("inline-flex h-11 items-center rounded-xl border px-3 text-sm font-medium", tieWinner === "shared" ? "border-[var(--highlight)] bg-[var(--surface)]" : "border-[var(--border)]")}
               >
                 Share the win
               </button>

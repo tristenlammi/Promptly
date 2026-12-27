@@ -173,7 +173,7 @@ export function SelectModelsModal({
                 className={cn(
                   "w-full rounded-md border bg-transparent py-2 pl-9 pr-3 text-sm",
                   "border-[var(--border)] text-[var(--text)] placeholder:text-[var(--text-muted)]",
-                  "focus:border-[var(--accent)]/60 focus:outline-none"
+                  "focus:border-[var(--highlight)] focus:outline-none"
                 )}
               />
             </div>

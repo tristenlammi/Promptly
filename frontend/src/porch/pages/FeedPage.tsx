@@ -242,7 +242,7 @@ export function FeedPage() {
             title="Photos only"
             onClick={() => setPhotos(!photos)}
             className={cn(
-              "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+              "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               photos ? "bg-[var(--item-accent-fill)] text-white" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
             )}
           >
@@ -254,7 +254,7 @@ export function FeedPage() {
             title="Search posts"
             aria-label="Search posts"
             onClick={() => setSearch(true)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <Search className="h-[18px] w-[18px]" aria-hidden />
           </button>
@@ -271,7 +271,7 @@ export function FeedPage() {
           <button
             type="button"
             onClick={() => void showFresh()}
-            className="porch-drop pointer-events-auto mt-2 inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--item-accent-fill)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-2"
+            className="porch-drop pointer-events-auto mt-2 inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--item-accent-fill)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
           >
             <ArrowUp className="h-4 w-4" aria-hidden />
             {fresh.length === 1 ? "1 new post" : `${fresh.length} new posts`}

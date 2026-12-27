@@ -103,7 +103,7 @@ export function PicturePicker({
                     disabled={!!busy}
                     onClick={() => void fromPhoto(p.id)}
                     aria-label={`Use ${p.filename}`}
-                    className="relative block aspect-square w-full overflow-hidden rounded-md bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-60"
+                    className="relative block aspect-square w-full overflow-hidden rounded-md bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60"
                   >
                     {p.thumb ? (
                       <img src={p.thumb} alt="" className="h-full w-full object-cover" loading="lazy" />

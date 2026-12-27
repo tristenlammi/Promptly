@@ -164,7 +164,7 @@ function SearchBody({
           aria-label="Search events"
           maxLength={200}
           className={cn(
-            "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pr-9 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] [&::-webkit-search-cancel-button]:hidden",
+            "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pr-9 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] [&::-webkit-search-cancel-button]:hidden",
             phone ? "h-12 pl-9 text-base" : "h-10 pl-9",
           )}
         />

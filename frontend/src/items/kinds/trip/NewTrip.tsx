@@ -124,7 +124,7 @@ function NewTripFields({ f, set }: { f: Form; set: <K extends keyof Form>(k: K, 
             aria-label={`Emoji ${e}`}
             aria-pressed={f.emoji === e}
             onClick={() => set("emoji", e)}
-            className={cn("flex h-11 w-11 items-center justify-center rounded-xl text-xl", f.emoji === e ? "bg-[var(--hover-strong)] ring-2 ring-[var(--item-accent)]" : "hover:bg-[var(--hover)]")}
+            className={cn("flex h-11 w-11 items-center justify-center rounded-xl text-xl", f.emoji === e ? "bg-[var(--hover-strong)] ring-2 ring-[var(--highlight)]" : "hover:bg-[var(--hover)]")}
           >
             {e}
           </button>

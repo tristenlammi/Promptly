@@ -205,7 +205,7 @@ export function CredentialsModal({
                         if (e.key === "Escape") setEditingHosts(null);
                       }}
                       placeholder="api.example.com, *.example.org — empty = any host"
-                      className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                      className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                     />
                     <button
                       type="button"
@@ -229,7 +229,7 @@ export function CredentialsModal({
                         if (e.key === "Escape") setReplacing(null);
                       }}
                       placeholder="New value"
-                      className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                      className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                     />
                     <button
                       type="button"
@@ -259,7 +259,7 @@ export function CredentialsModal({
                   )
                 }
                 placeholder="STRIPE_API_KEY"
-                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
             </label>
             <label className="block text-xs font-medium text-[var(--text-muted)]">
@@ -272,7 +272,7 @@ export function CredentialsModal({
                   if (e.key === "Enter") void create();
                 }}
                 placeholder="sk_live_…"
-                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
             </label>
             <label className="block text-xs font-medium text-[var(--text-muted)]">
@@ -281,7 +281,7 @@ export function CredentialsModal({
                 value={hosts}
                 onChange={(e) => setHosts(e.target.value)}
                 placeholder="api.stripe.com — empty = any host"
-                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
               <span className="mt-1 block text-[10px] font-normal">
                 A step that would send this credential anywhere else fails
@@ -315,7 +315,7 @@ export function CredentialsModal({
           <button
             type="button"
             onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
           >
             <Plus className="h-3.5 w-3.5" /> Add credential
           </button>

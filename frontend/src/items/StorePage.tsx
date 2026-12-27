@@ -95,7 +95,7 @@ export function StorePage() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search items"
             aria-label="Search items"
-            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         </label>
       </header>
@@ -112,7 +112,7 @@ export function StorePage() {
                   key={f.file_id}
                   type="button"
                   onClick={() => navigate(`/files/item/${f.file_id}`)}
-                  className="flex min-w-[200px] items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--accent)]"
+                  className="flex min-w-[200px] items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--highlight)]"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: it?.color ?? "var(--accent)" }}>
                     <Icon className="h-5 w-5" />
@@ -140,7 +140,7 @@ export function StorePage() {
             className={cn(
               "h-8 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition",
               c === category
-                ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]",
             )}
           >
@@ -166,7 +166,7 @@ export function StorePage() {
                 key={it.kind}
                 style={{ "--item-accent": it.color, "--item-accent-fill": it.color } as CSSProperties}
                 className={cn(
-                  "group flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--item-accent)] hover:shadow-[var(--shadow-md)]",
+                  "group flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--highlight)] hover:shadow-[var(--shadow-md)]",
                   it.disabled && "opacity-60",
                 )}
               >

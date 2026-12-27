@@ -66,7 +66,7 @@ export function DayStrip({ fileId, date, body, onAdd }: { fileId: string; date: 
                       "inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border px-3 text-xs",
                       added
                         ? "border-transparent bg-[var(--surface-2)] text-[var(--text-muted)]"
-                        : "border-[var(--border)] text-[var(--text)] hover:border-[var(--item-accent)]",
+                        : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]",
                     )}
                   >
                     {added ? <Check className="h-3 w-3 shrink-0" /> : <Plus className="h-3 w-3 shrink-0" />}

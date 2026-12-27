@@ -323,7 +323,7 @@ export function TxnSheet({ item, txn, open, onClose }: { item: H; txn: Txn | nul
                     key={x.payee}
                     type="button"
                     onClick={() => set({ payee: x.payee, ...(d.category_id ? {} : { category_id: x.cat }), ...(d.amount ? {} : { dir: x.dir }) })}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] transition hover:border-[var(--item-accent)]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] transition hover:border-[var(--highlight)]"
                   >
                     <span aria-hidden>{c?.emoji ?? "•"}</span>
                     {x.payee}

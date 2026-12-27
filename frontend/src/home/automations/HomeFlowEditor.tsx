@@ -67,7 +67,7 @@ function StepNode({ id, type, data, selected }: NodeProps) {
     <div
       className={cn(
         "w-64 rounded-2xl border bg-[var(--surface)] px-3 py-2.5 shadow-sm transition",
-        selected ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/30" : words.unset ? "border-dashed border-[var(--warning)]" : "border-[var(--border)]",
+        selected ? "border-[var(--highlight)] ring-2 ring-[var(--highlight)]" : words.unset ? "border-dashed border-[var(--warning)]" : "border-[var(--border)]",
       )}
     >
       {!start && <Handle type="target" position={Position.Top} className="!h-3 !w-3 !border-2 !border-[var(--surface)] !bg-[var(--accent)]" />}
@@ -126,11 +126,11 @@ function fromCanvas(nodes: Node[], edges: Edge[]): FlowGraph {
 }
 
 const quiet =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const strong =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1";
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 const field =
-  "h-9 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "h-9 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
 export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home; automation: HomeAutomation; onDirtyChange?: (dirty: boolean) => void }) {
   const qc = useQueryClient();

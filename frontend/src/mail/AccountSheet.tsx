@@ -12,7 +12,7 @@ const BLANK_IMAP: ServerSettings = { host: "", port: 993, security: "ssl" };
 const BLANK_SMTP: ServerSettings = { host: "", port: 465, security: "ssl" };
 
 function ServerFields({ label, value, onChange }: { label: string; value: ServerSettings; onChange: (v: ServerSettings) => void }) {
-  const input = "h-9 min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  const input = "h-9 min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
   return (
     <fieldset className="space-y-1">
       <legend className="text-xs text-[var(--text-muted)]">{label}</legend>
@@ -212,7 +212,7 @@ export function AccountSheet({ onClose, onSaved }: { onClose: () => void; onSave
     }
   };
 
-  const input = "h-10 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  const input = "h-10 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
   return (
     <Sheet open onClose={onClose} title="Add a mailbox" size="sm">
       <div className="space-y-3 pb-1 text-left">

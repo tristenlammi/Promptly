@@ -19,7 +19,7 @@ img[data-remote-src]{display:none}`;
 function QuotedToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
   const label = shown ? "Hide quoted text" : "Show quoted text";
   return (
-    <button type="button" onClick={onToggle} aria-expanded={shown} aria-label={label} title={label} data-testid="mail-quoted-toggle" className="mt-2 inline-flex h-6 items-center rounded-full bg-[var(--hover)] px-2.5 text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+    <button type="button" onClick={onToggle} aria-expanded={shown} aria-label={label} title={label} data-testid="mail-quoted-toggle" className="mt-2 inline-flex h-6 items-center rounded-full bg-[var(--hover)] px-2.5 text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
       <MoreHorizontal className="h-4 w-4" aria-hidden />
     </button>
   );

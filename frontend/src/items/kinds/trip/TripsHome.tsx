@@ -56,7 +56,7 @@ function TripCard({ t, bucket, today, onOpen, big }: { t: TripRecord; bucket: Bu
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--item-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] active:scale-[0.99]"
+      className="group flex w-full flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--highlight)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.99]"
     >
       <div className={cn("relative w-full overflow-hidden px-4 text-white", big ? "pb-4 pt-4" : "pb-3 pt-3")} style={{ background: cover(t.color) }}>
         <span aria-hidden className={cn("pointer-events-none absolute -right-1 select-none leading-none opacity-40", big ? "-top-3 text-[96px]" : "-top-2 text-[72px]")}>
@@ -120,7 +120,7 @@ function TripCard({ t, bucket, today, onOpen, big }: { t: TripRecord; bucket: Bu
 function PastRow({ t, onOpen }: { t: TripRecord; onOpen: () => void }) {
   const n = dateRange(t.start, t.end).length;
   return (
-    <button type="button" onClick={onOpen} className="flex min-h-[60px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]">
+    <button type="button" onClick={onOpen} className="flex min-h-[60px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]">
       <TripTile t={t} size={40} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-[var(--text)]">{titleOf(t)}</span>

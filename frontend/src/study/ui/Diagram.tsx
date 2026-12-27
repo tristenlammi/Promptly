@@ -208,8 +208,8 @@ function Graph({ spec }: { spec: Extract<DiagramSpec, { type: "flow" | "cycle" |
                 {...(n.note ? { type: "button" as const, onClick: () => setPicked(picked === n.id ? null : n.id), "aria-expanded": picked === n.id } : {})}
                 className={cn(
                   "study-in absolute flex items-center justify-center rounded-xl border bg-[var(--surface)] px-2 text-center text-xs font-medium leading-tight text-[var(--text)]",
-                  picked === n.id ? "border-[var(--st-accent)] ring-2 ring-[var(--st-soft)]" : "border-[var(--st-line)]",
-                  n.note && "cursor-pointer hover:border-[var(--st-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+                  picked === n.id ? "border-[var(--highlight)] ring-2 ring-[var(--st-soft)]" : "border-[var(--st-line)]",
+                  n.note && "cursor-pointer hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 )}
                 style={{ left: p.x - boxW / 2, top: p.y - BOX_H / 2, width: boxW, height: BOX_H, animationDelay: `${i * 60}ms` }}
               >

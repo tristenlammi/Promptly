@@ -99,7 +99,7 @@ export function Welcome() {
                         role="checkbox"
                         aria-checked={on}
                         onClick={() => toggle(s.user)}
-                        className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                        className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                       >
                         <PorchAvatar user={s.user} size={32} />
                         <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">

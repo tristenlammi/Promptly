@@ -22,9 +22,9 @@ import { runWords } from "./steps";
 export const AUTOMATIONS_KEY = (homeId: string) => ["home", "automations", homeId];
 
 const quiet =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const strong =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1";
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 
 export function AutomationsSection({ home }: { home: Home }) {
   const qc = useQueryClient();
@@ -93,7 +93,7 @@ export function AutomationsSection({ home }: { home: Home }) {
             maxLength={80}
             onChange={(e) => setName(e.target.value)}
             placeholder="What's it called? e.g. Movie time"
-            className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
           <button type="submit" className={strong} disabled={!name.trim() || create.isPending}>Make it</button>
           <button type="button" className={quiet} onClick={() => setNaming(false)}>Cancel</button>
@@ -123,7 +123,7 @@ export function AutomationsSection({ home }: { home: Home }) {
                   title={empty ? "It has no steps yet" : `Run ${a.name}`}
                   disabled={empty || (run.isPending && run.variables?.id === a.id)}
                   onClick={() => run.mutate(a)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:opacity-90 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:opacity-90 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1"
                 >
                   <Play className="h-4 w-4" aria-hidden />
                 </button>
@@ -148,7 +148,7 @@ export function AutomationsSection({ home }: { home: Home }) {
                         title={a.enabled ? "Switched on: tap to switch off" : "Switched off: tap to switch on"}
                         disabled={turn.isPending}
                         onClick={() => turn.mutate(a)}
-                        className={cn("relative h-6 w-10 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1", a.enabled ? "bg-[var(--accent-strong)]" : "bg-[var(--border)]")}
+                        className={cn("relative h-6 w-10 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1", a.enabled ? "bg-[var(--accent-strong)]" : "bg-[var(--border)]")}
                       >
                         <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", a.enabled ? "left-[18px]" : "left-0.5")} />
                       </button>
@@ -158,7 +158,7 @@ export function AutomationsSection({ home }: { home: Home }) {
                         to={`/home/automations/${home.id}/${a.id}`}
                         aria-label={`Change ${a.name}`}
                         title="Change it"
-                        className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                       >
                         <Pencil className="h-4 w-4" aria-hidden />
                       </Link>

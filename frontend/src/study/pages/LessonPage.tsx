@@ -406,7 +406,7 @@ export function LessonPage() {
               title={listen ? "Reading every step to you. Tap to stop." : "Read every step to me"}
               data-testid="study-listen"
               className={cn(
-                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                 listen ? "bg-[var(--st-soft)] text-[var(--st-accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
               )}
             >
@@ -423,7 +423,7 @@ export function LessonPage() {
             onClick={() => setAskOpen((o) => !o)}
             aria-expanded={askOpen}
             className={cn(
-              "flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
+              "flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               askOpen ? "bg-[var(--st-soft)] text-[var(--st-accent-text)]" : "text-[var(--st-accent-text)] hover:bg-[var(--st-soft)]"
             )}
           >
@@ -498,8 +498,8 @@ export function LessonPage() {
                       disabled={busy}
                       onClick={() => setConfidence(confidence === c.v ? null : c.v)}
                       className={cn(
-                        "rounded-full border px-3 py-1.5 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
-                        confidence === c.v ? "border-[var(--st-accent)] bg-[var(--st-soft)] font-medium text-[var(--st-accent-text)]" : "border-[var(--border)] text-[var(--text)] hover:border-[var(--st-accent)]"
+                        "rounded-full border px-3 py-1.5 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                        confidence === c.v ? "border-[var(--highlight)] bg-[var(--st-soft)] font-medium text-[var(--st-accent-text)]" : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
                       )}
                     >
                       {c.label}
@@ -539,7 +539,7 @@ export function LessonPage() {
           <aside aria-label="Ask the teacher" className="study-in flex w-[360px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--bg)]">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border)] pl-4 pr-2">
               <h2 className="text-sm font-semibold text-[var(--text)]">Ask the teacher</h2>
-              <button type="button" onClick={() => setAskOpen(false)} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+              <button type="button" onClick={() => setAskOpen(false)} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -580,13 +580,13 @@ function Shell({
   return (
     <div className="study flex min-h-0 flex-1 flex-col bg-[var(--bg)]">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--border)] px-2 pt-safe pl-safe pr-safe sm:px-4">
-        <button type="button" onClick={onLeave} aria-label={backWords === "Back to the map" ? "Leave and go back to the map. Your place is kept." : "Leave and go back to Study. Your place is kept."} title={backWords} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+        <button type="button" onClick={onLeave} aria-label={backWords === "Back to the map" ? "Leave and go back to the map. Your place is kept." : "Leave and go back to Study. Your place is kept."} title={backWords} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
           <X className="h-5 w-5" />
         </button>
         <h1 className="sr-only">{title}</h1>
         <div className="min-w-0 flex-1 pr-2">{rail}</div>
         {onEnd && (
-          <button type="button" onClick={onEnd} className="hidden h-10 shrink-0 rounded-full px-3 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] sm:block">
+          <button type="button" onClick={onEnd} className="hidden h-10 shrink-0 rounded-full px-3 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:block">
             Finish for now
           </button>
         )}

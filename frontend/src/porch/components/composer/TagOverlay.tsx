@@ -184,7 +184,7 @@ export function TagOverlay({
                       add(u, spot ?? { x: 0.5, y: 0.5 });
                       close();
                     }}
-                    className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+                    className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                   >
                     <PorchAvatar user={u} size={32} />
                     <span className="flex min-w-0 flex-col">

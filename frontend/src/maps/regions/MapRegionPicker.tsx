@@ -196,7 +196,7 @@ export function MapRegionPicker({ value, onChange, installed = [], pending = [],
           placeholder="Search for a country or region"
           aria-label="Search for a country or region"
           data-testid="map-region-search"
-          className="h-10 w-full rounded-input border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="h-10 w-full rounded-input border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         />
       </div>
 

@@ -36,7 +36,7 @@ const RATINGS: { id: Rating; label: string }[] = [
 ];
 
 const field =
-  "w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]/60";
+  "w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
 export function GifStep({ onDone, doneLabel = "Continue" }: { onDone: () => void; doneLabel?: string }) {
   const [data, setData] = useState<RoomsAdmin | null>(null);

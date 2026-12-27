@@ -180,7 +180,7 @@ export function OverviewView({ item, isPhone, ask, goTo }: ItemViewProps<BudgetD
               key={i}
               type="button"
               onClick={x.action}
-              className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+              className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
             >
               {body}
             </button>

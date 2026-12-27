@@ -65,9 +65,12 @@
   --accent-hover: #c2613e;
   --accent-text: #a84b2a;
   --accent-soft: rgb(217 119 87 / 0.12);
-  --accent-border: rgb(217 119 87 / 0.42);
   --on-accent: #ffffff;
-  --ring: rgb(217 119 87 / 0.8);
+  /* What is chosen, aimed at or written in, and where the keyboard is: the app's own grey.
+     The accent is for fills and small marks, never for a line around something. */
+  --highlight: rgb(26 26 25 / 0.34);
+  --highlight-soft: rgb(26 26 25 / 0.06);
+  --ring: rgb(26 26 25 / 0.5);
   --selection: rgb(217 119 87 / 0.24);
 
   /* The projects' marks in the sidebar. White letters read on each, on light and dark alike. */
@@ -146,9 +149,10 @@
   --accent-hover: #e08a6e;
   --accent-text: #e08a6e;
   --accent-soft: rgb(217 119 87 / 0.14);
-  --accent-border: rgb(217 119 87 / 0.45);
   --on-accent: #ffffff;
-  --ring: rgb(217 119 87 / 0.85);
+  --highlight: rgb(245 245 244 / 0.34);
+  --highlight-soft: rgb(245 245 244 / 0.08);
+  --ring: rgb(245 245 244 / 0.52);
   --selection: rgb(217 119 87 / 0.32);
 
   --success: #34d399;

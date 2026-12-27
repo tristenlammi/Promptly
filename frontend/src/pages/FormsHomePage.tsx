@@ -112,7 +112,7 @@ export function FormsHomePage() {
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder="Search forms"
-                  className="h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm focus:border-[var(--accent)] focus:outline-none"
+                  className="h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm focus:border-[var(--highlight)] focus:outline-none"
                 />
               </label>
             </div>
@@ -351,7 +351,7 @@ function StartStrip({
         onClick={onClick}
         disabled={!!creating}
         className={cn(
-          "flex w-full overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] text-left transition hover:border-[var(--accent)]/60 hover:shadow-[var(--shadow-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-70",
+          "flex w-full overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] text-left transition hover:border-[var(--highlight)] hover:shadow-[var(--shadow-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-70",
           vertical ? "min-h-[60px] items-center gap-3 p-2" : "h-full flex-col"
         )}
       >

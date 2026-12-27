@@ -117,7 +117,7 @@ export function VoiceMessage({
           onClick={toggle}
           disabled={!src}
           aria-label={playing ? "Pause voice message" : unplayed ? "Play voice message (not played yet)" : "Play voice message"}
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 md:h-10 md:w-10"
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:opacity-50 md:h-10 md:w-10"
         >
           {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
           {unplayed && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[var(--surface-2)] bg-[var(--accent-strong)]" />}
@@ -145,7 +145,7 @@ export function VoiceMessage({
             else return;
             e.preventDefault();
           }}
-          className="flex h-9 min-w-0 flex-1 cursor-pointer touch-none items-center gap-[2px] rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          className="flex h-9 min-w-0 flex-1 cursor-pointer touch-none items-center gap-[2px] rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
         >
           {levels.map((v, i) => (
             <span
@@ -162,7 +162,7 @@ export function VoiceMessage({
           onClick={() => voicePlayer.nextSpeed()}
           aria-label={`Playback speed ${player.speed}×. Change speed`}
           title="Playback speed"
-          className="flex h-9 min-w-[2.5rem] shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          className="flex h-9 min-w-[2.5rem] shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
         >
           {player.speed}×
         </button>

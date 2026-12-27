@@ -114,7 +114,7 @@ export function WorkspaceRememberModal({
             className={cn(
               "w-full resize-y rounded-input border border-[var(--border)]",
               "bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]",
-              "placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none",
+              "placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none",
               "disabled:opacity-60"
             )}
           />

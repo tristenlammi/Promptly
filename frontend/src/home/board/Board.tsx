@@ -54,11 +54,11 @@ import { DeviceWidget, GoneWidget, GroupWidget, MusicWidget, ScenesWidget } from
 const layoutKey = (homeId: string) => ["home", "layout", homeId];
 
 const quiet =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const primary =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 const tool =
-  "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 const SPAN: Record<Widget["size"], string> = { s: "col-span-1", m: "col-span-2", l: "col-span-2 sm:col-span-4" };
 
@@ -277,7 +277,7 @@ function Frame({ widget, name, onSize, onEdit, onRemove, children }: { widget: W
           {...listeners}
           aria-label={`Move ${name}`}
           title="Drag to move"
-          className="flex h-10 min-w-10 flex-1 cursor-grab touch-none items-center gap-1 rounded-lg pl-2 text-left text-xs font-medium text-[var(--text)] active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+          className="flex h-10 min-w-10 flex-1 cursor-grab touch-none items-center gap-1 rounded-lg pl-2 text-left text-xs font-medium text-[var(--text)] active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
         >
           <GripVertical className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
           <span className="min-w-0 truncate">{name}</span>

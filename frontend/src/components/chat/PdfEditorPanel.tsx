@@ -565,7 +565,7 @@ function PreviewHeader({
         className={cn(
           "inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs",
           "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] transition",
-          "hover:border-[var(--accent)]/60 hover:text-[var(--text)]",
+          "hover:border-[var(--highlight)] hover:text-[var(--text)]",
           "disabled:cursor-not-allowed disabled:opacity-50"
         )}
       >
@@ -757,7 +757,7 @@ function DownloadButton({
       className={cn(
         "inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs",
         "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] transition",
-        "hover:border-[var(--accent)]/60 hover:text-[var(--text)]",
+        "hover:border-[var(--highlight)] hover:text-[var(--text)]",
         "disabled:cursor-not-allowed disabled:opacity-50"
       )}
     >
@@ -846,7 +846,7 @@ function Toolbar({ editor }: { editor: Editor }) {
         className={cn(
           "h-8 rounded-md border bg-[var(--bg)] px-1.5 text-xs",
           "border-[var(--border)] text-[var(--text-muted)]",
-          "hover:text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]/40"
+          "hover:text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
         )}
         aria-label="Block format"
       >

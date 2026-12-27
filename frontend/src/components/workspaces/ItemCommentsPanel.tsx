@@ -278,7 +278,7 @@ export function ItemCommentsPanel({
               placeholder="Add a comment… (@ to mention, ⌘/Ctrl+Enter to post)"
               className={cn(
                 "min-h-0 resize-y rounded-md border bg-[var(--bg)] px-2.5 py-1.5 text-sm",
-                "border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                "border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               )}
             />
             <button
@@ -378,7 +378,7 @@ function CommentRow({
                 }
               }}
               rows={2}
-              className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-sm outline-none focus:border-[var(--accent)]"
+              className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-sm outline-none focus:border-[var(--highlight)]"
             />
             <div className="flex gap-2 text-xs">
               <button

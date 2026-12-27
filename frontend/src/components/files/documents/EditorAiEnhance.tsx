@@ -200,7 +200,7 @@ export function EditorAiEnhance({
       </div>
 
       {proposal && (
-        <div className="absolute bottom-3 left-1/2 z-30 w-[min(40rem,92%)] -translate-x-1/2 overflow-hidden rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)] shadow-2xl print:hidden">
+        <div className="absolute bottom-3 left-1/2 z-30 w-[min(40rem,92%)] -translate-x-1/2 overflow-hidden rounded-xl border border-[var(--highlight)] bg-[var(--surface)] shadow-2xl print:hidden">
           <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--accent-text)]">
             <Sparkles className="h-3.5 w-3.5" />
             Proposed rewrite

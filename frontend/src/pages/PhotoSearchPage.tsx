@@ -65,7 +65,7 @@ export function PhotoSearchPage() {
       <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
         <form
           role="search"
-          className="flex flex-1 items-center gap-2 rounded-full border border-[var(--border)] px-3 py-1 focus-within:border-[var(--accent)]"
+          className="flex flex-1 items-center gap-2 rounded-full border border-[var(--border)] px-3 py-1 focus-within:border-[var(--highlight)]"
           onSubmit={(e) => {
             e.preventDefault();
             if (draft.trim()) setParams({ q: draft.trim() });

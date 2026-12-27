@@ -331,7 +331,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
               key={label}
               type="button"
               onClick={() => ask(prompt)}
-              className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left text-sm font-medium text-[var(--text)] transition hover:border-[var(--item-accent)]"
+              className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left text-sm font-medium text-[var(--text)] transition hover:border-[var(--highlight)]"
             >
               <Sparkles className="h-4 w-4 shrink-0 text-[var(--item-accent)]" /> {label}
             </button>

@@ -72,7 +72,7 @@ export function IconButton({ label, onClick, children, disabled }: { label: stri
 }
 
 export const inputClass =
-  "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
 
 export function Label({ text, children, hint }: { text: string; children: ReactNode; hint?: string }) {
   return (

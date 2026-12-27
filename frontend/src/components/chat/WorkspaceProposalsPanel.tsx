@@ -286,7 +286,7 @@ function ProposalCard({
         "overflow-hidden rounded-card border bg-[var(--surface)] transition-opacity duration-500",
         applied
           ? "border-[var(--success)]/40"
-          : "border-[var(--accent)]/50",
+          : "border-[var(--highlight)]",
         phase === "fading" ? "opacity-0" : "opacity-100"
       )}
     >

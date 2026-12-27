@@ -72,7 +72,7 @@ export function VirtualRows<R>({
       onFocus={(e) => {
         if (e.target === e.currentTarget) onFocus?.();
       }}
-      className={cn("relative min-h-0 overflow-y-auto overflow-x-hidden outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent-border", className)}
+      className={cn("relative min-h-0 overflow-y-auto overflow-x-hidden outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring", className)}
     >
       <div style={{ height: virt.getTotalSize(), position: "relative", width: "100%" }}>
         {virt.getVirtualItems().map((v) => {

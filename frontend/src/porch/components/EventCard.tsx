@@ -131,7 +131,7 @@ export function EventCard({ post, className }: { post: PorchPost; className?: st
                 disabled={!!busy}
                 onClick={() => void answer(status)}
                 className={cn(
-                  "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:opacity-60",
+                  "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60",
                   on ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]",
                 )}
               >

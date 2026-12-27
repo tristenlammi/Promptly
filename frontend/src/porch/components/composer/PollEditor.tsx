@@ -112,7 +112,7 @@ export function PollEditor({
                   type="button"
                   aria-label={`Remove option ${i + 1}`}
                   onClick={() => setOptions((os) => os.filter((_, j) => j !== i))}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </button>

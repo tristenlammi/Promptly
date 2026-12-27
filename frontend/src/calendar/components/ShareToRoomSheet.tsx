@@ -98,7 +98,7 @@ export function ShareToRoomSheet({ ev, open, onClose, sharedIds }: { ev: CalEven
             onChange={(e) => setQ(e.target.value)}
             placeholder="Find a room or person"
             aria-label="Find a room"
-            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--item-accent)] md:h-10"
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] md:h-10"
           />
         </div>
         <div role="radiogroup" aria-label="Room" className="flex max-h-[42dvh] flex-col gap-2 overflow-y-auto overscroll-contain">

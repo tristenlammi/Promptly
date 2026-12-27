@@ -5,7 +5,7 @@ export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "in
 
 const tones: Record<Tone, string> = {
   neutral: "bg-subtle text-fg-muted border-border",
-  accent: "bg-accent-soft text-accent-text border-accent-border",
+  accent: "bg-accent-soft text-accent-text border-transparent",
   success: "bg-success-soft text-success-text border-success-border",
   warning: "bg-warning-soft text-warning-text border-warning-border",
   danger: "bg-danger-soft text-danger-text border-danger-border",

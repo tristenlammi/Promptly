@@ -23,13 +23,13 @@ import { addedLine } from "./words";
  */
 
 const primary =
-  "inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1";
+  "inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 const quiet =
-  "inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const row =
-  "flex min-h-12 w-full items-center gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-60";
+  "flex min-h-12 w-full items-center gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60";
 const field =
-  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 const NEW_ROOM = "__new__";
 
@@ -236,7 +236,7 @@ export function AddDeviceSheet({ open, home, onClose, onSort }: { open: boolean;
             </p>
           )}
           {!changing && (step.things ?? []).length > 0 && (
-            <button type="button" className="self-start text-sm font-medium text-[var(--accent-text,var(--accent))] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" onClick={() => setChanging(true)}>
+            <button type="button" className="self-start text-sm font-medium text-[var(--accent-text,var(--accent))] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onClick={() => setChanging(true)}>
               Change names or rooms
             </button>
           )}

@@ -15,12 +15,12 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "bg-[var(--accent-strong)] text-white hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+    "bg-[var(--accent-strong)] text-white hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
   secondary:
-    "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+    "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
   // Keyboard focus was invisible on secondary and ghost buttons (R-088).
   ghost:
-    "text-[var(--text)] hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+    "text-[var(--text)] hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
   danger:
     "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:ring-red-500",
 };

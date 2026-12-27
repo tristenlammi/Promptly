@@ -147,9 +147,9 @@ export function PollCard({
                 aria-pressed={picked}
                 aria-label={`${o.text}: ${n} vote${n === 1 ? "" : "s"}${picked ? ", your answer" : ""}`}
                 className={cn(
-                  "relative flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-                  picked ? "border-[var(--accent)]" : "border-[var(--border)]",
-                  !closed && "hover:border-[color-mix(in_srgb,var(--accent)_60%,var(--border))]",
+                  "relative flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                  picked ? "border-[var(--highlight)]" : "border-[var(--border)]",
+                  !closed && "hover:border-[var(--highlight)]",
                   closed && "cursor-default",
                 )}
               >

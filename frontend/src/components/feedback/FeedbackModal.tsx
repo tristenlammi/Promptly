@@ -67,7 +67,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
             autoFocus
             aria-label="Your message"
             placeholder="What's on your mind?"
-            className="w-full resize-y rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]/60"
+            className="w-full resize-y rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)]"
           />
         </div>
 

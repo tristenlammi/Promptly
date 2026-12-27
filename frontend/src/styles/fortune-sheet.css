@@ -113,8 +113,8 @@
 .fortune-modal-container input:focus,
 .fortune-fx-input:focus,
 .fortune-name-box:focus {
-  border-color: #d97757;
-  outline-color: #d97757;
+  border-color: #8f8882;
+  outline-color: #8f8882;
 }
 
 .fortune-dialog input::placeholder,

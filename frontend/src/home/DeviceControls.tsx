@@ -15,13 +15,13 @@ import { fanWord, modeWord, stateWords } from "./words";
  */
 
 export const btn =
-  "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 export const strong =
-  "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1";
+  "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 export const field =
-  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const round =
-  "inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 export type Go = (action: HomeAction, value?: unknown, on?: HomeEntity) => void;
 
@@ -86,7 +86,7 @@ function Choices({ label, options, value, disabled, onPick }: { label: string; o
             disabled={disabled}
             onClick={() => o.value !== value && onPick(o.value)}
             className={cn(
-              "inline-flex h-11 min-w-16 items-center justify-center rounded-xl border px-3.5 text-sm font-medium transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+              "inline-flex h-11 min-w-16 items-center justify-center rounded-xl border px-3.5 text-sm font-medium transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               o.value === value ? "border-transparent bg-[var(--accent-strong)] text-white" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
             )}
           >
@@ -144,7 +144,7 @@ function RowSwitch({ on, label, disabled, onFlip }: { on: boolean; label: string
   return (
     // The button is the finger-sized target; the track inside it is the switch you see.
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onFlip} className="group inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full disabled:opacity-50 focus-visible:outline-none">
-      <span className={cn("relative block h-7 w-12 rounded-full transition group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent)] group-focus-visible:ring-offset-2", on ? "bg-[var(--accent-strong)]" : "bg-[var(--border)]")}>
+      <span className={cn("relative block h-7 w-12 rounded-full transition group-focus-visible:ring-2 group-focus-visible:ring-[var(--ring)] group-focus-visible:ring-offset-2", on ? "bg-[var(--accent-strong)]" : "bg-[var(--border)]")}>
         <span className={cn("absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all", on ? "left-[22px]" : "left-0.5")} />
       </span>
     </button>
@@ -173,7 +173,7 @@ export function ClimateControls({ home, e, dead, busy, go, onOpen }: { home: Hom
             : <Slide label="How far its vent is open" unit="%" min={0} max={100} step={5} value={Math.round(vent.x.pos)} disabled={dead || !can(vent, "pos")} onSet={(v) => go("position", v, vent)} />
         )}
         {unit && (
-          <button type="button" onClick={() => onOpen(unit)} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+          <button type="button" onClick={() => onOpen(unit)} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
             <HomeIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
             <span className="min-w-0 flex-1 text-sm">
               <span className="block truncate font-medium text-[var(--text)]">Part of {unit.name}</span>
@@ -223,7 +223,7 @@ export function ClimateControls({ home, e, dead, busy, go, onOpen }: { home: Hom
               const gone = !z.online || z.state === "unavailable";
               return (
                 <li key={z.id} className="flex min-h-14 items-center gap-3 px-3 py-2">
-                  <button type="button" onClick={() => onOpen(z)} className="min-w-0 flex-1 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+                  <button type="button" onClick={() => onOpen(z)} className="min-w-0 flex-1 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                     <span className="block truncate text-sm font-medium text-[var(--text)]">{z.name}</span>
                     <span className="flex items-center gap-1 truncate text-xs text-[var(--text-muted)]">
                       {roomName(z) && roomName(z) !== z.name && <><MapPin className="h-3 w-3 shrink-0" aria-hidden />{roomName(z)} · </>}

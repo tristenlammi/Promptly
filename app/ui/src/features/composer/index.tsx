@@ -356,8 +356,8 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
       <div
         className={cn(
           "relative rounded-xl border border-border bg-surface px-2 pb-1.5 pt-2 shadow-sm transition-colors",
-          "focus-within:border-accent-border",
-          dragging && "border-accent-border bg-accent-soft",
+          "focus-within:border-highlight",
+          dragging && "border-highlight bg-subtle",
         )}
         onDragOver={onDragOver}
         onDragLeave={(e) => {

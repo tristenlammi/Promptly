@@ -1407,7 +1407,7 @@ function WorkspaceMainPane({
           className={
             "mb-4 flex items-center gap-2 rounded-card border p-3 text-xs " +
             (canEdit
-              ? "border-[var(--accent)]/30 bg-[var(--accent)]/5 text-[var(--text)]"
+              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
               : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--text)]")
           }
         >
@@ -2315,7 +2315,7 @@ function SortableTab({
           if (e.key === "Enter") onCommitRename();
           if (e.key === "Escape") onCancelRename();
         }}
-        className="min-w-[6rem] rounded-md border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none"
+        className="min-w-[6rem] rounded-md border border-[var(--highlight)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] outline-none"
       />
     );
   }

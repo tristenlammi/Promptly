@@ -134,7 +134,7 @@ export function GroupsPage() {
           <List>
             {b.groups.map((g) => (
               <div key={g.id} className="flex items-center gap-0.5 pr-2">
-                <Link to={`/porch/g/${g.id}`} className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-3 py-2 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]">
+                <Link to={`/porch/g/${g.id}`} className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-3 py-2 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]">
                   <GroupTile group={g} size={44} />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-[var(--text)]">{g.name}</span>
@@ -149,7 +149,7 @@ export function GroupsPage() {
                   aria-checked={!!g.in_feed}
                   aria-label={`${g.name} in your feed`}
                   onClick={() => setTicks({ [g.id]: !g.in_feed })}
-                  className="flex h-11 shrink-0 items-center gap-2 rounded-xl px-2 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                  className="flex h-11 shrink-0 items-center gap-2 rounded-xl px-2 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span
                     aria-hidden

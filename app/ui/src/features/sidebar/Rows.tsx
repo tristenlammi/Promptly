@@ -296,7 +296,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
   return (
     <ContextMenu items={items}>
       <div className="group/row relative h-full px-2 py-px" data-project-id={project.id}>
-        <div className={cn("relative flex h-full items-center gap-2 rounded-lg px-2", active ? "bg-accent-soft" : "hover:bg-hover")}>
+        <div className={cn("relative flex h-full items-center gap-2 rounded-lg px-2", active ? "bg-active" : "hover:bg-hover")}>
           {/* The link is the whole row (its ::after covers it); the buttons sit above it. */}
           <a
             data-primary

@@ -53,7 +53,7 @@ export function SegmentedControl<V extends string = string>({
           className={cn(
             "inline-flex items-center justify-center gap-1 text-fg-muted transition-colors focus-ring disabled:opacity-40 [&_svg]:size-3.5",
             accent
-              ? "min-w-0 flex-1 border-l border-border first:border-l-0 hover:bg-hover hover:text-fg focus-visible:-outline-offset-2 data-[state=on]:bg-accent-soft data-[state=on]:font-medium data-[state=on]:text-accent-text"
+              ? "min-w-0 flex-1 border-l border-border first:border-l-0 hover:bg-hover hover:text-fg focus-visible:-outline-offset-2 data-[state=on]:bg-active data-[state=on]:font-medium data-[state=on]:text-fg"
               : "rounded-sm font-medium hover:text-fg data-[state=on]:bg-surface data-[state=on]:text-fg data-[state=on]:shadow-sm dark:data-[state=on]:bg-active",
             accent ? (size === "sm" ? "h-6 px-2 text-xs" : "h-7 px-2 text-sm") : size === "sm" ? "h-5 px-1.5 text-xs" : "h-6 px-2 text-sm",
           )}

@@ -137,7 +137,7 @@ export function ConversationInstructionsButton({
           className={cn(
             "w-full resize-y rounded-md border bg-[var(--bg)] px-3 py-2 text-sm",
             "border-[var(--border)] text-[var(--text)]",
-            "outline-none focus:border-[var(--accent)]"
+            "outline-none focus:border-[var(--highlight)]"
           )}
         />
         <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">

@@ -64,7 +64,7 @@ function GroupLook({
               onClick={() => setEmoji(emoji === e ? "" : e)}
               className={cn(
                 "flex h-10 w-10 items-center justify-center rounded-xl border text-lg",
-                emoji === e ? "border-[var(--item-accent)] bg-[var(--hover)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
+                emoji === e ? "border-[var(--highlight)] bg-[var(--hover)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
               )}
             >
               {e}
@@ -101,8 +101,8 @@ function VisibilityChoice({ value, onChange, name }: { value: Visibility; onChan
       aria-checked={value === v}
       onClick={() => onChange(v)}
       className={cn(
-        "flex flex-1 flex-col gap-1 rounded-2xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-        value === v ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_8%,var(--surface))]" : "border-[var(--border)] hover:bg-[var(--hover)]",
+        "flex flex-1 flex-col gap-1 rounded-2xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        value === v ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]" : "border-[var(--border)] hover:bg-[var(--hover)]",
       )}
     >
       <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
@@ -386,7 +386,7 @@ function CoverPicker({ open, onClose, onPick }: { open: boolean; onClose: () => 
                 type="button"
                 onClick={() => onPick(p.id, p.thumb)}
                 aria-label={`Use ${p.filename}`}
-                className="block aspect-square w-full overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+                className="block aspect-square w-full overflow-hidden rounded-lg bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 <img src={p.thumb ?? undefined} alt="" loading="lazy" className="h-full w-full object-cover" />
               </button>

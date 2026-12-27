@@ -40,7 +40,7 @@ import { SHORTCUTS } from "./words";
 import "./voicePanel.css";
 
 const iconBtn =
-  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10";
+  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10";
 
 /** How long the leaving animation runs before the card is taken away. */
 const LEAVE_MS = 180;
@@ -100,7 +100,7 @@ export function MuteDeafenButtons({ size = "sm", showSettings = true }: { size?:
   const micOff = s.muted || s.deafened || s.serverMuted || (inVoice && !s.canTalk);
   const big = size === "lg";
   const cls = big
-    ? "inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+    ? "inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--text)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
     : iconBtn;
   const muteLabel = s.serverMuted
     ? "An admin muted you"
@@ -294,7 +294,7 @@ export function VoicePanel({ variant }: { variant: "rooms" | "sidebar" | "collap
               onClick={() => setDetails((v) => !v)}
               aria-expanded={details}
               aria-label={`${words.text}. Connection details`}
-              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1 py-0.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1 py-0.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {!live ? (
                 <PhoneOff className="h-4 w-4 text-[var(--text-muted)]" aria-hidden />
@@ -345,7 +345,7 @@ export function VoicePanel({ variant }: { variant: "rooms" | "sidebar" | "collap
           <button
             type="button"
             onClick={openChannel}
-            className="block w-full truncate rounded-md px-1 text-left text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="block w-full truncate rounded-md px-1 text-left text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             data-testid="voice-panel-channel"
           >
             {ch ? `${ch.room.name} / ${ch.space.name}` : "Voice channel"}
@@ -380,7 +380,7 @@ export function VoicePanel({ variant }: { variant: "rooms" | "sidebar" | "collap
               disabled={!s.canVideo || s.status !== "connected"}
               onClick={() => void voice.setCamera(!s.camera)}
               className={cn(
-                "inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--surface)] text-xs font-medium [@media(pointer:coarse)]:h-10 text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40",
+                "inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--surface)] text-xs font-medium [@media(pointer:coarse)]:h-10 text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40",
                 s.camera && "text-[var(--success)]",
               )}
             >
@@ -396,7 +396,7 @@ export function VoicePanel({ variant }: { variant: "rooms" | "sidebar" | "collap
                 disabled={!s.canVideo || s.status !== "connected"}
                 onClick={() => (s.live ? void voice.stopLive() : openGoLive())}
                 className={cn(
-                  "inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--surface)] text-xs font-medium [@media(pointer:coarse)]:h-10 text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40",
+                  "inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--surface)] text-xs font-medium [@media(pointer:coarse)]:h-10 text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-40",
                   s.live && "bg-[var(--danger-fill)] text-white hover:bg-[var(--danger-fill)] hover:brightness-95",
                 )}
               >

@@ -96,9 +96,9 @@ export function LifeEventEditor({
               aria-checked={on}
               onClick={() => setType(t)}
               className={cn(
-                "flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border p-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+                "flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border p-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                 on
-                  ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,var(--surface))] text-[var(--accent-text)]"
+                  ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] text-[var(--accent-text)]"
                   : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
               )}
             >

@@ -304,7 +304,7 @@ function Header({
               aria-expanded={cloudShown}
               title={`${cloud}. Your voice is turned into text on this server; only the text is sent.`}
               data-testid="talk-answers-from"
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
             >
               <Cloud className="h-3.5 w-3.5" aria-hidden />
             </button>
@@ -318,7 +318,7 @@ function Header({
       <button
         type="button"
         onClick={onVoices}
-        className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] px-2.5 text-xs text-[var(--text)] transition hover:border-[var(--accent)]/60"
+        className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] px-2.5 text-xs text-[var(--text)] transition hover:border-[var(--highlight)]"
         aria-label={`Voice: ${voiceName}. Change voice`}
       >
         <Volume2 className="h-3 w-3 text-[var(--text-muted)]" />
@@ -361,7 +361,7 @@ function IconButton({
       aria-label={label}
       aria-pressed={pressed}
       title={label}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
     >
       {children}
     </button>
@@ -411,7 +411,7 @@ function Captions({
               type="button"
               disabled={!live}
               onClick={() => onExample(ex)}
-              className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text)] transition hover:border-[var(--accent)]/60 disabled:opacity-50"
+              className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text)] transition hover:border-[var(--highlight)] disabled:opacity-50"
             >
               {ex}
             </button>
@@ -590,7 +590,7 @@ function AskCard({ ask }: { ask: NonNullable<TalkUi["ask"]> }) {
     yesRef.current?.focus();
   }, [ask.approvalId]);
   return (
-    <div className="mx-4 mb-3 rounded-card border border-[var(--accent)]/40 bg-[var(--surface)] p-3" role="group" aria-label="Waiting for a yes">
+    <div className="mx-4 mb-3 rounded-card border border-[var(--highlight)] bg-[var(--surface)] p-3" role="group" aria-label="Waiting for a yes">
       <p className="text-sm font-medium text-[var(--text)]">{ask.question}</p>
       <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--hover)]" aria-hidden>
         <div className="h-full bg-[var(--accent)]/60 transition-[width] duration-200" style={{ width: `${frac * 100}%` }} />
@@ -727,7 +727,7 @@ function BarButton({
       className={cn(
         "inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition disabled:opacity-50",
         pressed
-          ? "border-[var(--accent)]/60 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
           : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]"
       )}
     >
@@ -769,7 +769,7 @@ function TypeInstead({ onDone }: { onDone: () => void }) {
         aria-label="Type instead"
         placeholder="Type instead…"
         maxLength={4000}
-        className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+        className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:outline-none"
       />
       <button
         type="submit"
@@ -931,8 +931,8 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition",
                       voice === v.id
-                        ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
-                        : "border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)]/50"
+                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                        : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
                     )}
                   >
                     {playing === v.id ? (

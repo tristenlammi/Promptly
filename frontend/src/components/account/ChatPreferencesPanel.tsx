@@ -371,8 +371,8 @@ function WebSearchModeRow({
                     "flex items-start gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition",
                     "disabled:cursor-not-allowed disabled:opacity-50",
                     selected
-                      ? "border-[var(--accent)] bg-[var(--accent)]/[0.08]"
-                      : "border-[var(--border)] hover:border-[var(--accent)]/50"
+                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
+                      : "border-[var(--border)] hover:border-[var(--highlight)]"
                   )}
                 >
                   <span
@@ -448,7 +448,7 @@ function CustomInstructionsRow({
             className={cn(
               "mt-3 w-full resize-y rounded-input border bg-[var(--bg)] px-3 py-2 text-sm",
               "border-[var(--border)] text-[var(--text)] placeholder:text-[var(--text-muted)]",
-              "focus:border-[var(--accent)] focus:outline-none",
+              "focus:border-[var(--highlight)] focus:outline-none",
               "disabled:cursor-not-allowed disabled:opacity-60"
             )}
           />
@@ -541,7 +541,7 @@ function DefaultModelRow({
               className={cn(
                 "w-full max-w-md rounded-input border bg-[var(--bg)] px-3 py-2 text-sm",
                 "border-[var(--border)] text-[var(--text)]",
-                "focus:border-[var(--accent)] focus:outline-none",
+                "focus:border-[var(--highlight)] focus:outline-none",
                 "disabled:cursor-not-allowed disabled:opacity-60"
               )}
             >
@@ -591,7 +591,7 @@ function Toggle({
         "relative mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition",
         checked ? "bg-[var(--accent-strong)]" : "bg-black/15 dark:bg-white/15",
         "disabled:cursor-not-allowed disabled:opacity-60",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       )}
     >
       <span

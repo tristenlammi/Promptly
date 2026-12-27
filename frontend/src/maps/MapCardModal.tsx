@@ -96,7 +96,7 @@ export function MapCardModal({ card, onClose }: { card: MapCard; onClose: () => 
                   type="button"
                   onClick={() => setSelected(i)}
                   aria-pressed={i === selected}
-                  className={`rounded-xl border px-3 py-1.5 text-left text-sm ${i === selected ? "border-[var(--accent)] bg-[var(--hover)]" : "border-[var(--border)] hover:bg-[var(--hover)]"}`}
+                  className={`rounded-xl border px-3 py-1.5 text-left text-sm ${i === selected ? "border-[var(--highlight)] bg-[var(--hover)]" : "border-[var(--border)] hover:bg-[var(--hover)]"}`}
                 >
                   <span className="font-semibold text-[var(--text)]">{formatDuration(routeSeconds(r))}</span>
                   <span className="ml-2 text-[var(--text-muted)]">{formatKm(r.km)}{r.toll ? " · Tolls" : ""}{r.ferry ? " · Ferry" : ""}</span>

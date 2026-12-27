@@ -115,7 +115,7 @@ export function JobDialog({ project, draft, onClose, onSaved }: { project: Proje
                     onClick={() => set({ days: on ? job.days.filter((x) => x !== d) : [...job.days, d] })}
                     className={cn(
                       "h-7 min-w-10 rounded-md border px-1.5 text-xs focus-ring",
-                      on ? "border-accent-border bg-accent-soft font-medium text-accent-text" : "border-border bg-surface text-fg-muted hover:border-border-strong",
+                      on ? "border-highlight bg-highlight-soft font-medium text-fg" : "border-border bg-surface text-fg-muted hover:border-border-strong",
                     )}
                   >
                     {name}

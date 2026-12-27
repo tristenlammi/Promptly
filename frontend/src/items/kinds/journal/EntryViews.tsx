@@ -37,8 +37,8 @@ export function EntryCard({
       onClick={onOpen}
       aria-current={selected || undefined}
       className={cn(
-        "group flex w-full items-start gap-3 rounded-2xl border bg-[var(--surface)] p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-        selected ? "border-[var(--item-accent)]" : "border-[var(--border)] hover:border-[color-mix(in_srgb,var(--item-accent)_55%,var(--border))]",
+        "group flex w-full items-start gap-3 rounded-2xl border bg-[var(--surface)] p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        selected ? "border-[var(--highlight)]" : "border-[var(--border)] hover:border-[var(--highlight)]",
       )}
     >
       <span className="pt-0.5">
@@ -120,7 +120,7 @@ export function TimelineRow({
       aria-current={selected || undefined}
       aria-label={`${fmtFullDay(entry.date)}, ${fmtClock(entry.time)}: ${headingOf(entry)}`}
       className={cn(
-        "relative flex w-full items-start gap-3 rounded-xl px-2 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+        "relative flex w-full items-start gap-3 rounded-xl px-2 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
         selected ? "bg-[color-mix(in_srgb,var(--item-accent)_13%,transparent)]" : "hover:bg-[var(--hover)] active:bg-[var(--hover)]",
       )}
     >

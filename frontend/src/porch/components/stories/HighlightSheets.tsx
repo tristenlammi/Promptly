@@ -51,7 +51,7 @@ export function StoryTile({ story, picked, order, onClick, label }: { story: Por
       onClick={onClick}
       aria-pressed={picked}
       aria-label={label}
-      className="group relative block w-full overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] focus-visible:ring-offset-2"
+      className="group relative block w-full overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
     >
       <StoryFrame story={story} small className={cn("w-full transition", picked && "scale-[0.94] rounded-lg")} />
       <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-xs font-semibold text-white">
@@ -193,7 +193,7 @@ export function HighlightEditor({ open, onClose, editing, start }: { open: boole
                     aria-checked={on}
                     aria-label={`Story ${i + 1} as the cover`}
                     onClick={() => setCover(s.id)}
-                    className={cn("relative w-16 shrink-0 overflow-hidden rounded-lg ring-2 ring-offset-2 ring-offset-[var(--bg)] focus-visible:outline-none", on ? "ring-[var(--item-accent)]" : "ring-transparent")}
+                    className={cn("relative w-16 shrink-0 overflow-hidden rounded-lg ring-2 ring-offset-2 ring-offset-[var(--bg)] focus-visible:outline-none", on ? "ring-[var(--highlight)]" : "ring-transparent")}
                   >
                     <StoryFrame story={s} small className="w-full" />
                     {on && (
@@ -239,7 +239,7 @@ export function AddToHighlightSheet({ story, open, onClose }: { story: PorchStor
             <button
               type="button"
               onClick={() => setMaking(true)}
-              className="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+              className="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
             >
               <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-dashed border-[var(--border)] text-[var(--text-muted)]">
                 <Plus className="h-5 w-5" aria-hidden />
@@ -256,7 +256,7 @@ export function AddToHighlightSheet({ story, open, onClose }: { story: PorchStor
                   type="button"
                   disabled={already}
                   onClick={() => void add(h)}
-                  className="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]"
+                  className="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--hover)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                 >
                   <HighlightCircle h={h} size={44} />
                   <span className="min-w-0 flex-1">

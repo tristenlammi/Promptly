@@ -40,7 +40,7 @@ export function CopyToWorkspace({ note, onClose, onDone }: { note: Note; onClose
     }
   };
 
-  const select = "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  const select = "h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
   return (
     <Sheet
       title="Copy to a workspace"

@@ -416,7 +416,7 @@ function NewThreadForm({
         }}
         placeholder="Thread title"
         aria-label="Thread title"
-        className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+        className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
       <textarea
         value={body}
@@ -431,7 +431,7 @@ function NewThreadForm({
         rows={2}
         placeholder="First message (optional)"
         aria-label="First message"
-        className="resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+        className="resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
       <div className="flex items-center gap-1.5">
         <button
@@ -643,7 +643,7 @@ function ThreadView({
               rows={2}
               placeholder="Write a message… (Enter to send, Shift+Enter for a new line)"
               aria-label="Message"
-              className="min-h-0 flex-1 resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="min-h-0 flex-1 resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
             <button
               type="button"
@@ -728,7 +728,7 @@ function MessageRow({
                 }
               }}
               rows={Math.min(8, Math.max(2, text.split("\n").length))}
-              className="w-full resize-y rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="w-full resize-y rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
             <div className="flex gap-2 text-xs">
               <button type="button" onClick={save} className="font-medium text-[var(--accent-text)]">

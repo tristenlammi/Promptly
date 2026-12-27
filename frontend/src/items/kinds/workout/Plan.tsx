@@ -549,7 +549,7 @@ function NumField({ label, value, onChange, step = 1, min = 0, max = 999, disabl
   return (
     <label className="flex min-w-0 flex-col gap-0.5">
       <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
-      <span className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg)] focus-within:border-[var(--item-accent)]">
+      <span className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg)] focus-within:border-[var(--highlight)]">
         <input
           inputMode={step % 1 === 0 && min >= 0 && !suffix ? "numeric" : "decimal"}
           disabled={disabled}

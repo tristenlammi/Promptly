@@ -442,7 +442,7 @@ function AddProviderModal({
               className={cn(
                 "rounded-md border px-2.5 py-1 text-xs transition",
                 t === type
-                  ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                  ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                   : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
               )}
             >
@@ -458,7 +458,7 @@ function AddProviderModal({
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+            className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
           />
         </label>
 
@@ -479,7 +479,7 @@ function AddProviderModal({
                     : "tvly-…"
               }
               autoComplete="off"
-              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
             />
           </label>
         )}
@@ -494,7 +494,7 @@ function AddProviderModal({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="http://searxng:8080"
-              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
             />
           </label>
         )}
@@ -508,7 +508,7 @@ function AddProviderModal({
               type="text"
               value={cx}
               onChange={(e) => setCx(e.target.value)}
-              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
             />
           </label>
         )}

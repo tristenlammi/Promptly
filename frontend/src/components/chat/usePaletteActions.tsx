@@ -558,7 +558,7 @@ export function ActionRows({
                   }}
                   className={cn(
                     "max-w-[10rem] shrink-0 truncate rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]",
-                    a.target.count > 1 && "hover:border-[var(--accent)] hover:text-[var(--text)]"
+                    a.target.count > 1 && "hover:border-[var(--highlight)] hover:text-[var(--text)]"
                   )}
                 >
                   in {a.target.label}

@@ -28,7 +28,7 @@ export function NoteComposer({
     }
   };
   return (
-    <div className="border-y border-accent-border bg-surface px-3 py-2 font-sans">
+    <div className="border-y border-border-strong bg-surface px-3 py-2 font-sans">
       <div className="mb-1.5 text-xs text-fg-muted">
         Note for the agent{where ? <> on {where}</> : " on this file"}
       </div>
@@ -78,7 +78,7 @@ export function NoteCard({ threadId, note, detached }: { threadId: string; note:
       />
     );
   return (
-    <div className="flex items-start gap-2 border-y border-accent-border bg-accent-soft/40 px-3 py-1.5 font-sans text-sm">
+    <div className="flex items-start gap-2 border-y border-border-strong bg-subtle px-3 py-1.5 font-sans text-sm">
       <MessageSquare className="mt-0.5 size-3.5 shrink-0 text-accent-text" />
       <div className="min-w-0 flex-1">
         <div className="text-2xs text-fg-subtle">

@@ -230,7 +230,7 @@ export function Recorder({ onSave, onFiles, onClose }: { onSave: (r: Recording) 
   };
 
   const warn = elapsed >= WARN_MS;
-  const big = "flex h-14 w-14 items-center justify-center rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
+  const big = "flex h-14 w-14 items-center justify-center rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]";
 
   return (
     <Sheet title="Record a voice note" onClose={() => void discard()}>

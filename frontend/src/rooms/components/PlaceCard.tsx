@@ -79,7 +79,7 @@ export function PlaceCard({ place, own }: { place: SharedPlace; own?: boolean })
       )}
     >
       {withMap && (
-        <Link to={pin} aria-label={`${place.name} on the map`} className="relative block aspect-[7/3] w-full overflow-hidden bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]">
+        <Link to={pin} aria-label={`${place.name} on the map`} className="relative block aspect-[7/3] w-full overflow-hidden bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]">
           {img ? (
             <img src={img} alt="" draggable={false} className="rooms-place-map h-full w-full object-cover" />
           ) : (
@@ -109,14 +109,14 @@ export function PlaceCard({ place, own }: { place: SharedPlace; own?: boolean })
       <div className="flex gap-2 p-3 pt-2.5">
         <Link
           to={mapsDirectionsLink(place)}
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3 text-sm font-semibold text-white transition hover:bg-[var(--accent-strong-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] md:h-9"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3 text-sm font-semibold text-white transition hover:bg-[var(--accent-strong-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] md:h-9"
         >
           <Navigation className="h-4 w-4" />
           Directions
         </Link>
         <Link
           to={pin}
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] md:h-9"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:h-9"
         >
           Open in P Maps
           <ArrowUpRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
@@ -141,7 +141,7 @@ export function AttachedPlace({ place, onRemove }: { place: SharedPlace; onRemov
         type="button"
         aria-label="Remove the place"
         onClick={onRemove}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <X className="h-4 w-4" />
       </button>

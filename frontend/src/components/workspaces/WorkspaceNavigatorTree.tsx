@@ -634,7 +634,7 @@ export function WorkspaceNavigatorTree({
                 "flex flex-1 items-center justify-center gap-2 rounded-md bg-[var(--accent-strong)] px-3 py-2 text-sm font-medium text-white transition hover:bg-[var(--accent-strong-hover)]",
                 // Always solid orange — a constant anchor users can fall back
                 // to when they lose their place in the tree.
-                atHome && "ring-2 ring-[var(--accent)]/40"
+                atHome && "ring-2 ring-[var(--highlight)]"
               )}
               title="Workspace home — overview, board, and recent items"
             >
@@ -718,7 +718,7 @@ export function WorkspaceNavigatorTree({
           onKeyDown={handleTreeKeyDown}
           role="tree"
           aria-label="Workspace content"
-          className="min-h-0 flex-1 overflow-y-auto px-1 pb-3 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]/40"
+          className="min-h-0 flex-1 overflow-y-auto px-1 pb-3 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
         >
           <SortableContext
             items={[...pinnedIds, ...mainIds]}
@@ -979,7 +979,7 @@ function PinDropZone({ active }: { active: boolean }) {
       className={cn(
         "mb-2 flex items-center justify-center gap-1.5 rounded-md border border-dashed py-2 text-[11px] font-medium transition",
         active
-          ? "scale-[1.01] border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+          ? "scale-[1.01] border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
           : "border-[var(--border)] text-[var(--text-muted)]"
       )}
     >
@@ -1577,7 +1577,7 @@ function TreeRow({
           )}
           style={{ left: dropIndicator.depth * INDENT + 6 }}
         >
-          <span className="h-2 w-2 shrink-0 rounded-full border-2 border-[var(--accent)] bg-[var(--bg)]" />
+          <span className="h-2 w-2 shrink-0 rounded-full border-2 border-[var(--highlight)] bg-[var(--bg)]" />
           <span className="h-[3px] flex-1 rounded-full bg-[var(--accent-strong)]" />
         </div>
       )}
@@ -1601,14 +1601,14 @@ function TreeRow({
           focused &&
             !overlay &&
             !isSelected &&
-            "ring-1 ring-inset ring-[var(--accent)]/60",
+            "ring-1 ring-inset ring-[var(--highlight)]",
           isDropParent &&
-            "bg-[var(--accent)]/15 ring-2 ring-inset ring-[var(--accent)]/70",
+            "bg-[var(--highlight-soft)] ring-2 ring-inset ring-[var(--highlight)]",
           isDragging && !overlay && "opacity-40",
           // The lifted copy: shrink slightly (origin-left keeps it aligned to
           // the cursor) + shadow/ring so it reads as picked up.
           overlay &&
-            "origin-left scale-[0.98] cursor-grabbing rounded-md bg-[var(--surface)] shadow-lg ring-1 ring-[var(--accent)]/40",
+            "origin-left scale-[0.98] cursor-grabbing rounded-md bg-[var(--surface)] shadow-lg ring-1 ring-[var(--highlight)]",
           sortable && !renaming && "cursor-grab active:cursor-grabbing"
         )}
         style={{ paddingLeft: depth * INDENT + 2 }}
@@ -1672,7 +1672,7 @@ function TreeRow({
                   setDraftTitle(node.title);
                 }
               }}
-              className="min-w-0 flex-1 rounded border border-[var(--accent)] bg-[var(--surface)] px-1 py-0.5 text-sm outline-none"
+              className="min-w-0 flex-1 rounded border border-[var(--highlight)] bg-[var(--surface)] px-1 py-0.5 text-sm outline-none"
             />
           ) : (
             <span className="truncate">{node.title || "Untitled"}</span>

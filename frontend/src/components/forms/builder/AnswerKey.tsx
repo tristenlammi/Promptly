@@ -75,7 +75,7 @@ export function AnswerKey({
   const setKey = (k: QuizKey) => set({ key: k });
   const grid = item.kind === "choice_grid" || item.kind === "checkbox_grid";
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-3" role="group" aria-label="Answer key">
+    <div className="flex flex-col gap-3 rounded-md border border-[var(--highlight)] bg-[var(--highlight-soft)] p-3" role="group" aria-label="Answer key">
       {q.suggested && (
         <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-sm text-amber-800 dark:text-amber-300">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -165,8 +165,8 @@ function OptionsKey({ item, picked, onPick }: { item: FormItem; picked: string[]
           <label
             key={o.id}
             className={cn(
-              "flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md border px-2.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--accent)]",
-              on ? "border-[var(--accent)] bg-[var(--accent)]/10 font-medium" : "border-[var(--border)] hover:bg-[var(--hover)]"
+              "flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md border px-2.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--ring)]",
+              on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] font-medium" : "border-[var(--border)] hover:bg-[var(--hover)]"
             )}
           >
             <input
@@ -206,7 +206,7 @@ function GridKey({ item, rows, onRows }: { item: FormItem; rows: Record<string, 
                 {c.columns.map((col, ci) => {
                   const on = Array.isArray(cur) && cur.includes(col.id);
                   return (
-                    <label key={col.id} className={cn("flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm", on ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--border)]")}>
+                    <label key={col.id} className={cn("flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)]")}>
                       <input
                         type="checkbox"
                         className="accent-[var(--accent)]"

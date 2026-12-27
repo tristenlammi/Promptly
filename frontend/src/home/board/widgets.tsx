@@ -23,12 +23,12 @@ import { HOMES_KEY, iconOf, Tile, useFlip } from "./Tile";
 
 const shape = "flex h-full min-w-0 flex-col gap-3 rounded-2xl border p-3";
 const plain = "border-[var(--border)] bg-[var(--surface)]";
-const glow = "border-[var(--accent)]/50 bg-[color-mix(in_srgb,var(--accent)_9%,var(--surface))]";
+const glow = "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]";
 export const card = `${shape} ${plain}`;
 const more =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const round =
-  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 type Send = (e: HomeEntity, action: HomeAction, value?: unknown) => void;
 
@@ -97,11 +97,11 @@ export function DeviceWidget({ home, entity, size, onOpen }: { home: Home; entit
     <div className={cn(shape, on && !dead ? glow : plain, dead && "opacity-60")}>
       <div className="flex items-center gap-1">
         {switches ? (
-          <button type="button" role="switch" aria-checked={on} aria-label={entity.name} disabled={dead || flip.isPending} onClick={() => flip.mutate()} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed">
+          <button type="button" role="switch" aria-checked={on} aria-label={entity.name} disabled={dead || flip.isPending} onClick={() => flip.mutate()} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed">
             {head}
           </button>
         ) : (
-          <button type="button" aria-label={[entity.name, stateWords(entity)].filter(Boolean).join(", ")} onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+          <button type="button" aria-label={[entity.name, stateWords(entity)].filter(Boolean).join(", ")} onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
             {head}
           </button>
         )}
@@ -189,7 +189,7 @@ export function MusicWidget({ home, widget, onOpen, onPick }: { home: Home; widg
             aria-label="Speaker"
             value={keyOf(e)}
             onChange={(ev) => onPick?.(ev.target.value)}
-            className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             {speakers.map((s) => <option key={keyOf(s)} value={keyOf(s)}>{s.name}{s.state === "playing" && keyOf(s) !== keyOf(e) ? " (playing)" : ""}</option>)}
           </select>
@@ -218,7 +218,7 @@ export function ScenesWidget({ home, widget }: { home: Home; widget: Widget }) {
         disabled={isDead(e) || run.isPending}
         onClick={() => run.mutate(e)}
         aria-label={`${e.name}, scene`}
-        className="flex h-full min-h-24 w-full flex-col items-start rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left transition hover:border-[var(--accent)]/60 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="flex h-full min-h-24 w-full flex-col items-start rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left transition hover:border-[var(--highlight)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--hover)] text-[var(--accent-text,var(--accent))]"><Sparkles className="h-[18px] w-[18px]" aria-hidden /></span>
         <span className="mt-2 block w-full truncate text-sm font-medium text-[var(--text)]">{e.name}</span>
@@ -288,8 +288,8 @@ export function GroupWidget({ home, widget, onOpen }: { home: Home; widget: Widg
             disabled={all.isPending}
             onClick={() => all.mutate(!anyOn)}
             className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-              anyOn ? "border-[var(--accent)]/50 bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] text-[var(--accent-text,var(--accent))]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
+              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+              anyOn ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] text-[var(--accent-text,var(--accent))]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
             )}
           >
             <Power className="h-3.5 w-3.5" aria-hidden /> All {anyOn ? "on" : "off"}
@@ -318,7 +318,7 @@ export function GoneWidget({ name, what, onRemove }: { name: string; what: "devi
         {what === "devices" ? "Its devices are no longer in this home." : `This ${what} is no longer in this home.`}
       </p>
       {onRemove && (
-        <button type="button" onClick={onRemove} className="inline-flex h-11 items-center justify-center self-start rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+        <button type="button" onClick={onRemove} className="inline-flex h-11 items-center justify-center self-start rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
           Remove
         </button>
       )}

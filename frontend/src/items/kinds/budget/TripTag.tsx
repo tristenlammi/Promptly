@@ -33,7 +33,7 @@ export function TripTag({ item, txn, date }: { item: H; txn: Txn; date: string }
           <button
             type="button"
             onClick={() => set(during.ref)}
-            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-dashed border-[var(--item-accent)] px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]"
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-dashed border-[var(--highlight)] px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]"
           >
             <Plane className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
             <span className="min-w-0 flex-1 truncate">

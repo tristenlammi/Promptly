@@ -131,7 +131,7 @@ export function MyFilesPicker({
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter files in this folder..."
-            className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-3 text-sm outline-none focus:border-[var(--accent)]/60"
+            className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-3 text-sm outline-none focus:border-[var(--highlight)]"
           />
         </div>
 

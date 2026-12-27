@@ -346,7 +346,7 @@ function RecipeList({ recipes, selected, onSelect, fill }: { recipes: Recipe[]; 
       onClick={() => onSelect(r.id)}
       aria-current={r.id === selected ? "true" : undefined}
       className={cn(
-        "flex h-[68px] w-full items-center gap-3 rounded-xl px-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+        "flex h-[68px] w-full items-center gap-3 rounded-xl px-2 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         r.id === selected && "bg-[var(--hover)]",
       )}
     >

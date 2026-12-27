@@ -1233,7 +1233,7 @@ export function VoiceCard({ v }: { v: NonNullable<Sections["voice"]> }) {
                   navigate(c.url);
                   void joinVoice(c.room_id);
                 }}
-                className="shrink-0 rounded-lg bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-semibold text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1"
+                className="shrink-0 rounded-lg bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-semibold text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1"
                 aria-label={`Join ${c.name}`}
               >
                 Join

@@ -121,9 +121,9 @@ export function CalendarAnswerPage() {
                         aria-pressed={active}
                         className={`flex h-12 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition disabled:opacity-60 ${
                           active
-                            ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--text)]"
+                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                             : pending
-                              ? "border-dashed border-[var(--accent)] text-[var(--text)] ring-2 ring-[color-mix(in_srgb,var(--accent)_35%,transparent)] hover:bg-[var(--hover)]"
+                              ? "border-dashed border-[var(--highlight)] text-[var(--text)] ring-2 ring-[var(--highlight)] hover:bg-[var(--hover)]"
                               : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]"
                         }`}
                       >

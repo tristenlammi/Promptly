@@ -929,8 +929,8 @@ function ItemPillRow({
             title={`Open "${item.title}"`}
             className={cn(
               "inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border px-2.5 py-1",
-              "border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[12px] font-medium text-[var(--accent-text)]",
-              "transition hover:border-[var(--accent)]/50 hover:bg-[var(--accent)]/15",
+              "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[12px] font-medium text-[var(--accent-text)]",
+              "transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)]",
             )}
           >
             <Icon className="h-3 w-3 shrink-0" />

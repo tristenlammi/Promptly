@@ -207,7 +207,7 @@ describe("a project's row is its Main chat", () => {
     await user.click(notes);
     expect(window.location.hash).toBe(`#/t/${NOTES_MAIN}`);
     expect(projectLink("notes")).toHaveAttribute("aria-current", "page");
-    expect(projectLink("notes").parentElement).toHaveClass("bg-accent-soft");
+    expect(projectLink("notes").parentElement).toHaveClass("bg-active");
     expect(projectLink("acme-web")).not.toHaveAttribute("aria-current");
   });
 

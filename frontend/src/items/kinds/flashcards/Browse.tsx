@@ -248,7 +248,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
                   type="button"
                   onClick={() => (selecting ? toggle(c.id) : setOpenId(c.id))}
                   className={cn(
-                    "flex h-full w-full items-center gap-3 px-3 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+                    "flex h-full w-full items-center gap-3 px-3 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
                     (active || sel.has(c.id)) && "bg-[var(--hover)]",
                   )}
                   aria-pressed={selecting ? sel.has(c.id) : undefined}
@@ -431,9 +431,9 @@ function PillSelect({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          "h-9 max-w-[200px] appearance-none truncate rounded-full border pl-3 pr-8 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+          "h-9 max-w-[200px] appearance-none truncate rounded-full border pl-3 pr-8 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
           active
-            ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]"
+            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
             : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
         )}
       >

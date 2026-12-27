@@ -238,7 +238,7 @@ function NextVisit({ a, onOpen }: { a: Appointment; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="flex w-full flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--item-accent)_40%,var(--border))] bg-[color-mix(in_srgb,var(--item-accent)_7%,var(--surface))] p-4 text-left transition hover:border-[var(--item-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+      className="flex w-full flex-col gap-3 rounded-2xl border border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] p-4 text-left transition hover:border-[var(--highlight)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
     >
       <div className="flex items-start gap-3">
         <span className="flex w-12 shrink-0 flex-col items-center rounded-xl bg-[var(--surface)] py-1.5 text-center leading-tight">
@@ -605,7 +605,7 @@ function Cycle({ item }: ItemViewProps<HealthData>) {
                 aria-label={`${d}${flow ? `, ${flow} flow` : ""}${predicted(d) ? ", predicted period" : ""}${fertile(d) ? ", fertile window estimate" : ""}`}
                 className={cn(
                   "flex aspect-square items-center justify-center rounded-xl text-sm tabular-nums transition disabled:cursor-default",
-                  d === today && "ring-2 ring-[var(--item-accent)]",
+                  d === today && "ring-2 ring-[var(--highlight)]",
                   !flow && predicted(d) && "border-2 border-dashed border-[var(--item-accent)]",
                   flow ? "font-semibold text-white" : "text-[var(--text)] hover:bg-[var(--hover)]",
                 )}

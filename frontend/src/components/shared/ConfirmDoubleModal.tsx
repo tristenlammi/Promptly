@@ -129,7 +129,7 @@ export function ConfirmDoubleModal({
                     value={typed}
                     onChange={(e) => setTyped(e.target.value)}
                     placeholder={typeToConfirm}
-                    className="block w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)]/60 focus:outline-none"
+                    className="block w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
                   />
                 </label>
               )}

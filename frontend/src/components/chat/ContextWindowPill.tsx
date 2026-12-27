@@ -152,7 +152,7 @@ export function ContextWindowPill({
         title={`Context: ${pct}% of ${formatTokens(ctx)} window`}
         className={cn(
           "inline-flex items-center gap-1.5 rounded-full border font-medium transition",
-          "border-[var(--border)] hover:border-[var(--accent)]/50",
+          "border-[var(--border)] hover:border-[var(--highlight)]",
           mobileCompact ? "h-9 px-2.5 text-[10px]" : "h-8 px-2.5 text-xs",
           tone === "green" &&
             "text-[var(--text-muted)] hover:text-[var(--text)]",
@@ -268,7 +268,7 @@ export function ContextWindowPill({
                 disabled={!conversationId || messages.length < 8}
                 className={cn(
                   "mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition",
-                  "border-[var(--border)] hover:border-[var(--accent)]/60 hover:bg-[var(--surface-2)]",
+                  "border-[var(--border)] hover:border-[var(--highlight)] hover:bg-[var(--surface-2)]",
                   "disabled:cursor-not-allowed disabled:opacity-50"
                 )}
                 title={

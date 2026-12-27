@@ -132,8 +132,8 @@ export function ImportConversationsModal({
             className={cn(
               "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed px-4 py-8 text-center transition",
               dragActive
-                ? "border-[var(--accent)] bg-[var(--accent)]/5"
-                : "border-[var(--border)] hover:border-[var(--accent)]/60"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
+                : "border-[var(--border)] hover:border-[var(--highlight)]"
             )}
           >
             <FileUp className="h-6 w-6 text-[var(--text-muted)]" />
@@ -177,7 +177,7 @@ export function ImportConversationsModal({
             <select
               value={workspaceId ?? ""}
               onChange={(e) => setWorkspaceId(e.target.value || null)}
-              className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+              className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
               <option value="">None (top-level chats)</option>
               {workspaces?.map((p) => (

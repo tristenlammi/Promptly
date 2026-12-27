@@ -252,7 +252,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
               key={x.id}
               type="button"
               onClick={() => applyTemplate(x.id)}
-              className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 text-left transition hover:border-[var(--item-accent)]"
+              className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 text-left transition hover:border-[var(--highlight)]"
             >
               <span className="text-2xl" aria-hidden>
                 {x.emoji}

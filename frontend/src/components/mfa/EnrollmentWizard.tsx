@@ -211,7 +211,7 @@ export function EnrollmentWizard({
             value={emailAddress}
             onChange={(e) => setEmailAddress(e.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/60"
+            className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--highlight)]"
           />
         </label>
         {error && <ErrorBanner>{error}</ErrorBanner>}
@@ -393,7 +393,7 @@ function MethodCard({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition hover:border-[var(--accent)]/60 hover:bg-[var(--accent)]/5 disabled:opacity-60"
+      className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:opacity-60"
     >
       <div className="mt-0.5 text-[var(--accent-text)]">{icon}</div>
       <div className="min-w-0 flex-1">
@@ -423,7 +423,7 @@ function CodeInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder="123456"
-      className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-center text-lg tracking-[0.5em] outline-none focus:border-[var(--accent)]/60"
+      className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-center text-lg tracking-[0.5em] outline-none focus:border-[var(--highlight)]"
     />
   );
 }

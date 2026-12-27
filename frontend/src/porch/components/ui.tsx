@@ -157,7 +157,7 @@ export function PageHeader({
           type="button"
           aria-label="Back"
           onClick={() => (back === true ? (window.history.length > 1 ? navigate(-1) : navigate("/porch/")) : navigate(back))}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -280,7 +280,7 @@ export function ActionSheet({
                   a.onClick();
                 }}
                 className={cn(
-                  "flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--item-accent)]",
+                  "flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
                   a.danger ? "text-[var(--danger)]" : "text-[var(--text)]",
                 )}
               >

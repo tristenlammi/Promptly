@@ -186,7 +186,7 @@ export function StartSheet({
                 setGameId(g.id);
                 setStep("players");
               }}
-              className="flex min-h-[56px] items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+              className="flex min-h-[56px] items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <GameTile game={g} size={40} />
               <span className="min-w-0 flex-1">
@@ -231,7 +231,7 @@ export function StartSheet({
                 onClick={() => toggleSeat(p.id)}
                 className={cn(
                   "inline-flex h-11 items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-sm font-medium transition",
-                  i >= 0 ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
+                  i >= 0 ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]",
                 )}
               >
                 <PlayerBadge player={p} size={32} />

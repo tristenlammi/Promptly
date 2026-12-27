@@ -131,7 +131,7 @@ function PromptForm({ opts, onDone }: { opts: PromptOptions; onDone: (value: str
 
   const fieldClass = cn(
     "w-full rounded-xl border bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none transition",
-    "placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]",
+    "placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)]",
     problem && touched ? "border-[var(--danger)]" : "border-[var(--border)]",
   );
   const label = opts.label ?? opts.title;

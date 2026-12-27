@@ -72,7 +72,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
   );
 
   const unsavedCard = canEdit && unsaved.length > 0 && (
-    <Card className="flex flex-col gap-2 border-[var(--item-accent)]">
+    <Card className="flex flex-col gap-2 border-[var(--highlight)]">
       <p className="text-[15px] font-semibold text-[var(--text)]">
         {unsaved.length === 1 ? "You have unsaved writing on this device" : `You have ${unsaved.length} unsaved entries on this device`}
       </p>
@@ -131,7 +131,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
             key={t.id}
             type="button"
             onClick={() => write({ templateId: t.id })}
-            className="flex w-[200px] shrink-0 flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--item-accent)] md:w-auto"
+            className="flex w-[200px] shrink-0 flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--highlight)] md:w-auto"
           >
             <span className="text-sm font-semibold text-[var(--text)]">{t.name}</span>
             <span className="line-clamp-2 text-xs leading-snug text-[var(--text-muted)]">{t.description || t.prompts[0] || "Your template"}</span>
@@ -191,7 +191,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
             <span
               className={cn(
                 "flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
-                isToday && "ring-2 ring-[var(--item-accent)] ring-offset-2 ring-offset-[var(--surface)]",
+                isToday && "ring-2 ring-[var(--highlight)] ring-offset-2 ring-offset-[var(--surface)]",
                 !w.n && "border border-dashed border-[var(--border)]",
                 future && "opacity-40",
               )}
@@ -249,7 +249,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
             key={entry.id}
             type="button"
             onClick={() => setReading(entry.id)}
-            className="flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition hover:border-[var(--item-accent)]"
+            className="flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition hover:border-[var(--highlight)]"
           >
             <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--item-accent)]">
               <History className="h-3.5 w-3.5" /> {years === 1 ? "A year ago" : `${years} years ago`}

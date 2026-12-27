@@ -132,7 +132,7 @@ export function TodayView({ item, isPhone, ask, goTo }: ItemViewProps<HealthData
           type="button"
           disabled={!item.canEdit}
           onClick={() => openQuickLog(m.id)}
-          className="flex h-full min-h-[112px] w-full flex-col justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--item-accent)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:cursor-default"
+          className="flex h-full min-h-[112px] w-full flex-col justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--highlight)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-default"
           aria-label={`Log ${m.label}`}
         >
           <span className={cn("flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]", m.kind === "water" && item.canEdit && "pr-16")}>
@@ -184,7 +184,7 @@ export function TodayView({ item, isPhone, ask, goTo }: ItemViewProps<HealthData
             type="button"
             onClick={() => openQuickLog()}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[var(--border)] text-sm font-medium text-[var(--text-muted)] transition hover:border-[var(--item-accent)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
+              "flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[var(--border)] text-sm font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               tiles.length % tileCols === 0 ? "col-span-full h-12" : "min-h-[112px] flex-col",
             )}
           >

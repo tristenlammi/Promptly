@@ -208,7 +208,7 @@ export function AccountSecurityPage() {
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
                   active === s.id
-                    ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                     : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
                 )}
               >

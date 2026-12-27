@@ -149,7 +149,7 @@ function KeybindButton({ value, onChange }: { value: string; onChange: (code: st
       onClick={() => setListening((v) => !v)}
       aria-label={listening ? "Press the key to use for push to talk (Escape to cancel)" : `Push to talk key: ${keyName(value)}. Change`}
       className={cn(
-        "inline-flex h-10 min-w-[9rem] items-center justify-center gap-2 rounded-xl border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+        "inline-flex h-10 min-w-[9rem] items-center justify-center gap-2 rounded-xl border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         listening ? "border-[var(--danger)] text-[var(--danger)]" : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]",
       )}
       data-testid="ptt-keybind"
@@ -351,7 +351,7 @@ export function VoiceSettings() {
                 <button
                   type="button"
                   onClick={() => set({ input_mode: "vad" })}
-                  className="rounded font-medium text-[var(--accent-text)] underline underline-offset-2 hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  className="rounded font-medium text-[var(--accent-text)] underline underline-offset-2 hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   data-testid="use-voice-activity"
                 >
                   Use voice activity instead
@@ -374,8 +374,8 @@ export function VoiceSettings() {
               aria-checked={prefs.noise === o.value}
               onClick={() => set({ noise: o.value })}
               className={cn(
-                "flex items-start gap-3 rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-                prefs.noise === o.value ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_8%,transparent)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
+                "flex items-start gap-3 rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                prefs.noise === o.value ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]",
               )}
             >
               <span

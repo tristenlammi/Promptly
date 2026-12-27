@@ -44,7 +44,7 @@ function ModeSwitch({ label, value, onChange, disabled }: { label: string; value
           disabled={disabled}
           onClick={() => value !== m && onChange(m)}
           className={cn(
-            "h-9 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] disabled:opacity-60",
+            "h-9 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60",
             value === m ? "bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-sm)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
           )}
         >
@@ -227,7 +227,7 @@ export function SettingsPage() {
         <Section title="Quiet hours">
           <Link
             to="/account/notifications"
-            className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+            className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <Moon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
             <span className="min-w-0 flex-1">

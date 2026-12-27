@@ -49,7 +49,7 @@ export function GoalStrip({ thread, running }: { thread: Thread; running: boolea
       data-goal-state={goal.state}
       className={cn(
         "mb-1.5 rounded-lg border px-2.5 py-1.5 text-xs",
-        paused ? "border-warning-border bg-warning-soft" : "border-accent-border bg-accent-soft",
+        paused ? "border-warning-border bg-warning-soft" : "border-border bg-subtle",
       )}
     >
       <div className="flex min-w-0 items-center gap-2">

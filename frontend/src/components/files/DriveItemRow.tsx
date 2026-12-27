@@ -261,7 +261,7 @@ export function InlineRenameField({
       }}
       onBlur={commit}
       aria-label="New name"
-      className="min-w-0 flex-1 rounded border border-[var(--accent)] bg-[var(--bg)] px-1.5 py-0.5 text-sm text-[var(--text)] outline-none"
+      className="min-w-0 flex-1 rounded border border-[var(--highlight)] bg-[var(--bg)] px-1.5 py-0.5 text-sm text-[var(--text)] outline-none"
     />
   );
 }
@@ -291,7 +291,7 @@ function SelectCheckbox({
         "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition",
         checked
           ? "border-[var(--accent)] bg-[var(--accent-strong)] text-white"
-          : "border-[var(--border)] bg-[var(--surface)] text-transparent hover:border-[var(--accent)]/60",
+          : "border-[var(--border)] bg-[var(--surface)] text-transparent hover:border-[var(--highlight)]",
         !checked && !active && "opacity-0 group-hover:opacity-100 touch-reveal",
         className
       )}
@@ -490,10 +490,10 @@ export const DriveItemRow = memo(function DriveItemRow({
         {...rowHandlers}
         className={cn(
           "group relative flex h-full flex-col rounded-card border bg-[var(--surface)] p-3 transition",
-          "hover:border-[var(--accent)]/60 hover:shadow-sm",
-          selected ? "border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)]/40" : "border-[var(--border)]",
+          "hover:border-[var(--highlight)] hover:shadow-sm",
+          selected ? "border-[var(--highlight)] ring-1 ring-inset ring-[var(--highlight)]" : "border-[var(--border)]",
           draggable && "cursor-grab",
-          over && "border-[var(--accent)]/60 bg-[var(--accent)]/10 ring-1 ring-inset ring-[var(--accent)]/40"
+          over && "border-[var(--highlight)] bg-[var(--highlight-soft)] ring-1 ring-inset ring-[var(--highlight)]"
         )}
       >
         {selectable && (
@@ -593,7 +593,7 @@ export const DriveItemRow = memo(function DriveItemRow({
         "group flex items-center gap-3 px-3 py-2 transition",
         selected ? "bg-[var(--accent)]/10" : "hover:bg-[var(--hover)]",
         draggable && "cursor-grab",
-        over && "bg-[var(--accent)]/10 ring-1 ring-inset ring-[var(--accent)]/40"
+        over && "bg-[var(--highlight-soft)] ring-1 ring-inset ring-[var(--highlight)]"
       )}
     >
       {selectable ? (
@@ -699,7 +699,7 @@ export function DriveListHeader({
           className={cn(
             "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition",
             selectAll.state === "none"
-              ? "border-[var(--border)] bg-[var(--surface)] text-transparent hover:border-[var(--accent)]/60"
+              ? "border-[var(--border)] bg-[var(--surface)] text-transparent hover:border-[var(--highlight)]"
               : "border-[var(--accent)] bg-[var(--accent-strong)] text-white",
           )}
         >

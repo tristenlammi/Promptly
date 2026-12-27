@@ -1041,8 +1041,8 @@ export function InputBar({
         "inline-flex items-center rounded-full border transition",
         "disabled:cursor-not-allowed disabled:opacity-50",
         dictation.isRecording
-          ? "border-[var(--accent)]/60 bg-[var(--accent)]/10 text-[var(--accent-text)]"
-          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--accent)]/60 hover:text-[var(--text)]",
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--text)]",
         isMobile
           ? "h-9 w-9 shrink-0 justify-center"
           : dictation.isRecording || dictation.status === "transcribing"
@@ -1122,8 +1122,8 @@ export function InputBar({
           className={cn(
             "flex flex-col gap-2 rounded-card border px-3 py-2 shadow-sm transition",
             "border-[var(--border)] bg-[var(--surface)]",
-            "focus-within:border-[var(--accent)]/60",
-            isDragging && dropAllowed && "border-[var(--accent)]/60"
+            "focus-within:border-[var(--highlight)]",
+            isDragging && dropAllowed && "border-[var(--highlight)]"
           )}
         >
           {(attachments.length > 0 || pending.length > 0) && (
@@ -1327,7 +1327,7 @@ export function InputBar({
             <div
               className={cn(
                 "rounded-md border px-2.5 py-2 text-xs",
-                "border-[var(--accent)]/40 bg-[var(--accent)]/[0.06]"
+                "border-[var(--highlight)] bg-[var(--highlight-soft)]"
               )}
             >
               <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent-text)]">
@@ -1381,7 +1381,7 @@ export function InputBar({
                 className={cn(
                   "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition",
                   mobileActionsOpen
-                    ? "border-[var(--accent)]/60 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                     : "border-[var(--border)] text-[var(--text-muted)]"
                 )}
                 aria-label={
@@ -1454,8 +1454,8 @@ export function InputBar({
                         "inline-flex h-8 w-8 items-center justify-center rounded-full border transition",
                         "disabled:cursor-not-allowed disabled:opacity-50",
                         plusOpen
-                          ? "border-[var(--accent)]/60 bg-[var(--accent)]/10 text-[var(--accent-text)]"
-                          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--accent)]/60 hover:text-[var(--text)]"
+                          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--text)]"
                       )}
                     >
                       <Plus className={cn("h-4 w-4 transition-transform duration-200", plusOpen && "rotate-45")} />
@@ -1541,8 +1541,8 @@ export function InputBar({
                         "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition",
                         "disabled:cursor-not-allowed disabled:opacity-50",
                         enhanceStatus === "loading"
-                          ? "border-[var(--accent)]/60 text-[var(--accent-text)]"
-                          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--accent)]/60 hover:text-[var(--accent-text)]"
+                          ? "border-[var(--highlight)] text-[var(--accent-text)]"
+                          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
                       )}
                     >
                       {enhanceStatus === "loading" ? (
@@ -1567,7 +1567,7 @@ export function InputBar({
                     className={cn(
                       "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition",
                       "border-[var(--border)] text-[var(--text-muted)]",
-                      "hover:border-[var(--accent)]/60 hover:text-[var(--accent-text)]",
+                      "hover:border-[var(--highlight)] hover:text-[var(--accent-text)]",
                       "disabled:cursor-not-allowed disabled:opacity-50"
                     )}
                   >
@@ -1591,7 +1591,7 @@ export function InputBar({
                   className={cn(
                     "inline-flex items-center rounded-full border transition",
                     "border-[var(--border)] text-[var(--text-muted)]",
-                    "hover:border-[var(--accent)]/60 hover:text-[var(--text)]",
+                    "hover:border-[var(--highlight)] hover:text-[var(--text)]",
                     "disabled:cursor-not-allowed disabled:opacity-50",
                     // Mobile: icon-only circle, matching Web/Tools
                     // toggles for a consistent four-pill row.
@@ -1628,8 +1628,8 @@ export function InputBar({
                   "disabled:cursor-not-allowed disabled:opacity-50",
                   isMobile ? "h-9 w-9 justify-center" : "h-8 gap-1.5 px-2.5 text-xs",
                   enhanceStatus === "loading"
-                    ? "border-[var(--accent)]/60 text-[var(--accent-text)]"
-                    : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--accent)]/60 hover:text-[var(--accent-text)]"
+                    ? "border-[var(--highlight)] text-[var(--accent-text)]"
+                    : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
                 )}
               >
                 {enhanceStatus === "loading" ? (
@@ -1648,7 +1648,7 @@ export function InputBar({
                     "inline-flex items-center rounded-full border transition",
                     "disabled:cursor-not-allowed disabled:opacity-50",
                     "border-[var(--border)] text-[var(--text-muted)]",
-                    "hover:border-[var(--accent)]/60 hover:text-[var(--accent-text)]",
+                    "hover:border-[var(--highlight)] hover:text-[var(--accent-text)]",
                     isMobile
                       ? "h-9 w-9 justify-center"
                       : "h-8 gap-1.5 px-2.5 text-xs"
@@ -1675,7 +1675,7 @@ export function InputBar({
                 className={cn(
                   "inline-flex items-center rounded-full border transition",
                   "border-[var(--border)] text-[var(--text-muted)]",
-                  "hover:border-[var(--accent)]/60 hover:text-[var(--accent-text)]",
+                  "hover:border-[var(--highlight)] hover:text-[var(--accent-text)]",
                   "disabled:cursor-not-allowed disabled:opacity-50",
                   isMobile ? "h-9 w-9 justify-center" : "h-8 gap-1.5 px-2.5 text-xs"
                 )}
@@ -1871,7 +1871,7 @@ function ComposerMoreMenu({
               : "h-9 w-9 justify-center"
             : "h-8 gap-1.5 px-2.5 text-xs",
           open || nonDefault
-            ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
             : "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
         )}
       >
@@ -2124,7 +2124,7 @@ function QueuedPromptRow({
     <div
       className={cn(
         "group flex items-center gap-2 rounded-md border px-2 py-1 text-xs transition",
-        "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent)]/50"
+        "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--highlight)]"
       )}
     >
       <button
@@ -2168,7 +2168,7 @@ function DropOverlay() {
       <div
         className={cn(
           "flex flex-col items-center gap-3 rounded-card border-2 border-dashed px-10 py-8 text-center",
-          "border-[var(--accent)] bg-[var(--surface)] shadow-lg"
+          "border-[var(--highlight)] bg-[var(--surface)] shadow-lg"
         )}
       >
         <div

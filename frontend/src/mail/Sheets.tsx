@@ -122,7 +122,7 @@ export function ReminderSheet({ accountId, threadKey, subject, onClose }: { acco
 }
 
 const COLOURS = ["#D97757", "#4F7FE0", "#6B9E78", "#8E6FB5", "#C9A227", "#C2668A"];
-const FIELD = "w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]";
+const FIELD = "w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)]";
 
 /** Mail's sheets are the shared one: same handle, Esc and Close as the rest of Promptly. */
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -314,7 +314,7 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
           <>
             <div role="radiogroup" aria-labelledby="mail-layout-title" className="mt-2 grid grid-cols-2 gap-2">
               {LAYOUTS.map((l) => (
-                <button key={l.id} type="button" role="radio" aria-checked={layout === l.id} disabled={!data} onClick={() => { if (layout !== l.id) lay.mutate(l.id); }} className={`flex flex-col gap-2 rounded-xl border p-2 text-left transition-colors ${layout === l.id ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--border)] hover:bg-[var(--hover)]"}`}>
+                <button key={l.id} type="button" role="radio" aria-checked={layout === l.id} disabled={!data} onClick={() => { if (layout !== l.id) lay.mutate(l.id); }} className={`flex flex-col gap-2 rounded-xl border p-2 text-left transition-colors ${layout === l.id ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] hover:bg-[var(--hover)]"}`}>
                   <LayoutPicture layout={l.id} />
                   <span className="px-0.5">
                     <span className="block text-sm font-medium text-[var(--text)]">{l.name}</span>

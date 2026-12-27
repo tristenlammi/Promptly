@@ -227,7 +227,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
         aria-pressed={sidebar}
         title={sidebar ? "Hide recipes" : "Show recipes"}
         onClick={() => setSidebarPref(!sidebar)}
-        className={cn("flex h-9 w-9 items-center justify-center rounded-xl border transition hover:bg-[var(--hover)]", sidebar ? "border-[var(--item-accent)] text-[var(--item-accent)]" : "border-[var(--border)] text-[var(--text-muted)]")}
+        className={cn("flex h-9 w-9 items-center justify-center rounded-xl border transition hover:bg-[var(--hover)]", sidebar ? "border-[var(--highlight)] text-[var(--item-accent)]" : "border-[var(--border)] text-[var(--text-muted)]")}
       >
         <BookOpen className="h-4 w-4" />
       </button>
@@ -358,7 +358,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
           <Page wide className="!max-w-none">
             {header}
             {pickedRecipe && (
-              <div className="flex items-center gap-2 rounded-xl border border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)] px-3 py-2 text-sm text-[var(--text)]" role="status">
+              <div className="flex items-center gap-2 rounded-xl border border-[var(--highlight)] bg-[var(--highlight-soft)] px-3 py-2 text-sm text-[var(--text)]" role="status">
                 Tap a slot to place <b>{pickedRecipe.title}</b>.
                 <span className="flex-1" />
                 <button type="button" aria-label="Stop placing" onClick={() => setPicked(null)} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--hover)]">
@@ -438,7 +438,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
       </div>
       <DragOverlay dropAnimation={null}>
         {dragging && (
-          <div className="rounded-xl border border-[var(--item-accent)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--text)] shadow-[var(--shadow-lg)]">
+          <div className="rounded-xl border border-[var(--highlight)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--text)] shadow-[var(--shadow-lg)]">
             {dragging.kind === "recipe" ? recipes.get(dragging.id)?.title : data.plan.find((e) => e.id === dragging.id)?.title}
           </div>
         )}
@@ -478,7 +478,7 @@ function MealChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex min-h-[40px] w-full min-w-0 items-start gap-1.5 rounded-lg border px-2 py-1.5 text-left text-sm transition hover:border-[var(--item-accent)] [&>svg]:mt-0.5",
+        "flex min-h-[40px] w-full min-w-0 items-start gap-1.5 rounded-lg border px-2 py-1.5 text-left text-sm transition hover:border-[var(--highlight)] [&>svg]:mt-0.5",
         entry.leftovers_of ? "border-dashed border-[var(--border)] bg-[var(--surface-2)]" : "border-[var(--border)] bg-[var(--surface)]",
         entry.cooked && "opacity-60",
         drag.isDragging && "opacity-30",
@@ -581,8 +581,8 @@ function BoardCell({
       className={cn(
         "group/cell flex flex-col gap-1.5 rounded-xl border p-1.5 transition",
         compact ? "min-h-[64px]" : "min-h-[104px]",
-        today ? "border-[color-mix(in_srgb,var(--item-accent)_45%,var(--border))] bg-[color-mix(in_srgb,var(--item-accent)_5%,transparent)]" : "border-[var(--border)] bg-[var(--surface)]",
-        drop.isOver && "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]",
+        today ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] bg-[var(--surface)]",
+        drop.isOver && "border-[var(--highlight)] bg-[var(--highlight-soft)]",
         placing && "border-dashed",
       )}
     >
@@ -596,8 +596,8 @@ function BoardCell({
             onClick={() => onTap(date, slot)}
             aria-label={`Add ${SLOT_LABEL[slot].toLowerCase()} on ${date}`}
             className={cn(
-              "flex min-h-[2rem] w-full flex-1 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-60 transition hover:bg-[var(--hover)] hover:text-[var(--text)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]",
-              placing && "border border-dashed border-[var(--item-accent)] text-[var(--item-accent)] opacity-100",
+              "flex min-h-[2rem] w-full flex-1 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-60 transition hover:bg-[var(--hover)] hover:text-[var(--text)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+              placing && "border border-dashed border-[var(--highlight)] text-[var(--item-accent)] opacity-100",
             )}
           >
             <Plus className="h-4 w-4" />
@@ -615,7 +615,7 @@ function BoardCell({
               onClick={() => onTap(date, slot)}
               aria-label={`Add ${SLOT_LABEL[slot].toLowerCase()} on ${date}`}
               className={cn(
-                "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] opacity-0 transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)] group-hover/cell:opacity-100",
+                "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] opacity-0 transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] group-hover/cell:opacity-100",
                 placing && "text-[var(--item-accent)] opacity-100",
               )}
             >
@@ -659,7 +659,7 @@ function DayCard({
       aria-label={`${fmtLongWeekday(day)} ${fmtDayNum(day)}`}
       className={cn(
         "overflow-hidden rounded-2xl border bg-[var(--surface)] shadow-[var(--shadow-sm)]",
-        isToday ? "border-[color-mix(in_srgb,var(--item-accent)_60%,var(--border))]" : "border-[var(--border)]",
+        isToday ? "border-[var(--highlight)]" : "border-[var(--border)]",
       )}
     >
       <div className="flex items-baseline gap-2 px-4 pb-1 pt-3">
@@ -682,7 +682,7 @@ function DayCard({
               type="button"
               onClick={() => onAdd(day, s)}
               aria-label={`Add ${SLOT_LABEL[s].toLowerCase()} on ${fmtWeekday(day)}`}
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-dashed border-[var(--border)] px-3 text-sm text-[var(--text-muted)] transition hover:border-[var(--item-accent)] hover:text-[var(--text)] active:bg-[var(--hover)]"
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-dashed border-[var(--border)] px-3 text-sm text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)] active:bg-[var(--hover)]"
             >
               <Plus className="h-4 w-4" />
               {SLOT_LABEL[s]}
@@ -775,7 +775,7 @@ function SidebarRecipe({ recipe, active, onPick, disabled, warn }: { recipe: Rec
       aria-pressed={active}
       className={cn(
         "flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition hover:bg-[var(--hover)]",
-        active && "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] ring-1 ring-[var(--item-accent)]",
+        active && "bg-[var(--highlight-soft)] ring-1 ring-[var(--highlight)]",
         drag.isDragging && "opacity-40",
       )}
     >

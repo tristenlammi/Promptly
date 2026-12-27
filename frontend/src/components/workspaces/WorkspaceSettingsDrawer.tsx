@@ -392,7 +392,7 @@ function DriveStorageSection({
                     e.target.value === "" ? null : Number(e.target.value),
                 })
               }
-              className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]/60"
+              className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               aria-label="Drive storage cap"
             >
               {presets.map((p) => (
@@ -749,7 +749,7 @@ function SettingsTab({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             disabled={!canManage}
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] disabled:opacity-60"
+            className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)] disabled:opacity-60"
             maxLength={255}
           />
         </div>
@@ -762,7 +762,7 @@ function SettingsTab({
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             disabled={!canManage}
-            className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] disabled:opacity-60"
+            className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)] disabled:opacity-60"
             maxLength={2000}
           />
         </div>
@@ -1208,7 +1208,7 @@ function WorkspaceMemoryEditor({
                 ? "# Workspace overview\n\n## Durable facts\n- …\n\n## Decisions\n- …"
                 : "No memory stored yet."
             }
-            className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 font-mono text-xs leading-relaxed text-[var(--text)] outline-none focus:border-[var(--accent)] disabled:opacity-60"
+            className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 font-mono text-xs leading-relaxed text-[var(--text)] outline-none focus:border-[var(--highlight)] disabled:opacity-60"
             maxLength={40000}
           />
           {canManage && (
@@ -1354,7 +1354,7 @@ function WorkspaceInstructionsEditor({
           onClick={handleEnhance}
           disabled={disabled || enhancing || !value.trim()}
           title="Rewrite these instructions to be clearer and fit how workspaces work"
-          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)] transition hover:border-[var(--accent)]/50 hover:bg-[var(--accent)]/10 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)] transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {enhancing ? (
             <Loader2 className="h-3 w-3 animate-spin" />
@@ -1370,7 +1370,7 @@ function WorkspaceInstructionsEditor({
         rows={10}
         disabled={disabled || enhancing}
         placeholder={WORKSPACE_INSTRUCTIONS_PLACEHOLDER}
-        className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] disabled:opacity-60"
+        className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)] disabled:opacity-60"
         maxLength={20000}
       />
       {enhanceError && (
@@ -1455,7 +1455,7 @@ function TransferOwnership({ workspace }: { workspace: WorkspaceDetail }) {
             value={to}
             onChange={(e) => setTo(e.target.value)}
             aria-label="New owner"
-            className="rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]"
+            className="rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm outline-none focus:border-[var(--highlight)]"
           >
             <option value="">Choose an admin…</option>
             {admins.map((a) => (

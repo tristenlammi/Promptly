@@ -770,7 +770,7 @@ export function WorkspaceBoardPane({
                 className={cn(
                   "flex w-[270px] shrink-0 flex-col rounded-card border bg-[var(--surface)]/40 transition md:flex-1",
                   dropCol === col.id
-                    ? "border-[var(--accent)] bg-[var(--accent)]/5"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                     : "border-[var(--border)]"
                 )}
               >
@@ -1087,7 +1087,7 @@ function ViewsMenu({
         className={cn(
           "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition",
           open
-            ? "border-[var(--accent)] text-[var(--text)]"
+            ? "border-[var(--highlight)] text-[var(--text)]"
             : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
         )}
       >
@@ -1153,7 +1153,7 @@ function ViewsMenu({
                         if (e.key === "Escape") setNaming(false);
                       }}
                       placeholder="View name…"
-                      className="min-w-0 flex-1 rounded border border-[var(--accent)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text)] outline-none"
+                      className="min-w-0 flex-1 rounded border border-[var(--highlight)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text)] outline-none"
                     />
                     <button
                       type="button"
@@ -1434,7 +1434,7 @@ function BoardCard({
         onOpen();
       }}
       className={cn(
-        "group cursor-pointer overflow-hidden rounded-card border border-[var(--border)] bg-[var(--bg)] shadow-[var(--shadow-sm)] transition hover:border-[var(--accent)]",
+        "group cursor-pointer overflow-hidden rounded-card border border-[var(--border)] bg-[var(--bg)] shadow-[var(--shadow-sm)] transition hover:border-[var(--highlight)]",
         canEdit && "active:cursor-grabbing",
         dragging && "opacity-40"
       )}

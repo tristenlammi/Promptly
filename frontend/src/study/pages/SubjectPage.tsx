@@ -34,7 +34,7 @@ export function SubjectPage() {
       <TopNav
         title={
           <span className="flex min-w-0 items-center gap-1">
-            <Link to="/study" aria-label="All subjects" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+            <Link to="/study" aria-label="All subjects" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <span className="truncate text-base font-semibold text-[var(--text)]">{s?.title ?? "Study"}</span>
@@ -323,7 +323,7 @@ function Course({ subject, onChange }: { subject: SubjectFull; onChange: () => v
           <div className="min-w-0 flex-1">
             {subject.summary && <p className="text-sm leading-relaxed text-[var(--text-muted)]">{subject.summary}</p>}
           </div>
-          <button type="button" onClick={() => setSettings(true)} aria-label="Subject settings" className="-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]">
+          <button type="button" onClick={() => setSettings(true)} aria-label="Subject settings" className="-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
             <Settings2 className="h-5 w-5" />
           </button>
         </div>
@@ -347,7 +347,7 @@ function Course({ subject, onChange }: { subject: SubjectFull; onChange: () => v
             <Link
               to={`/study/${subject.id}/review`}
               data-testid="study-review-subject"
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
             >
               <CalendarClock className="h-4 w-4" aria-hidden />
               Review {subject.due_count} {subject.due_count === 1 ? "idea" : "ideas"}
@@ -356,7 +356,7 @@ function Course({ subject, onChange }: { subject: SubjectFull; onChange: () => v
           <Link
             to={`/study/${subject.id}/report`}
             data-testid="study-report-link"
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] hover:border-[var(--st-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <ScrollText className="h-4 w-4" aria-hidden />
             {complete ? "Your report" : "How you're doing"}
@@ -477,11 +477,11 @@ export function SourceList({ sources, className }: { sources: Source[]; classNam
         return (
           <li key={s.n}>
             {s.kind === "web" && s.url ? (
-              <a href={safeHref(s.url)} target="_blank" rel="noreferrer noopener" className={cn(cls, "hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]")}>
+              <a href={safeHref(s.url)} target="_blank" rel="noreferrer noopener" className={cn(cls, "hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]")}>
                 {inner}
               </a>
             ) : s.kind === "file" && s.file_id ? (
-              <Link to={`/files/f/${s.file_id}`} className={cn(cls, "hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]")}>
+              <Link to={`/files/f/${s.file_id}`} className={cn(cls, "hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]")}>
                 {inner}
               </Link>
             ) : (
@@ -682,7 +682,7 @@ function SettingsSheet({ open, onClose, subject, onChange }: { open: boolean; on
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 200))}
-              className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[var(--st-accent)] focus:outline-none"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
             />
             <Button onClick={() => void patch({ title: title.trim() }, "Renamed")} disabled={busy || title.trim().length < 2 || title.trim() === subject.title}>
               Save
@@ -703,8 +703,8 @@ function SettingsSheet({ open, onClose, subject, onChange }: { open: boolean; on
                 disabled={busy || levelLocked}
                 onClick={() => subject.level !== l && void patch({ level: l })}
                 className={cn(
-                  "rounded-xl border px-2 py-2.5 text-center text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]",
-                  subject.level === l ? "border-[var(--st-accent)] bg-[var(--st-soft)] font-semibold text-[var(--st-accent-text)]" : "border-[var(--border)] text-[var(--text)] hover:border-[var(--st-accent)]"
+                  "rounded-xl border px-2 py-2.5 text-center text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                  subject.level === l ? "border-[var(--highlight)] bg-[var(--st-soft)] font-semibold text-[var(--st-accent-text)]" : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
                 )}
               >
                 {LEVEL_WORDS[l].name}

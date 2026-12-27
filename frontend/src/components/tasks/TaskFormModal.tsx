@@ -254,7 +254,7 @@ export function TaskFormModal({
 
   const busy = create.isPending || update.isPending;
   const fieldCls =
-    "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]";
+    "w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--highlight)]";
   const labelCls = "mb-1 block text-xs font-medium text-[var(--text-muted)]";
 
   return (
@@ -472,7 +472,7 @@ export function TaskFormModal({
                         className={cn(
                           "rounded-md border px-2.5 py-1.5 text-xs font-medium transition",
                           on
-                            ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
                             : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                         )}
                       >

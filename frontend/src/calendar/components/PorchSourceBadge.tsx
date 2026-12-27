@@ -26,7 +26,7 @@ export function PorchSourceBadge({ postId, onNavigate }: { postId: string; onNav
         onNavigate?.();
         navigate(data.href);
       }}
-      className="flex w-full items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-sm hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--item-accent)]"
+      className="flex w-full items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-sm hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
     >
       {data.thumb ? (
         <img src={data.thumb} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" />

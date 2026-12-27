@@ -234,7 +234,7 @@ function Resizer({
       className={cn(
         "group relative h-full w-1.5 shrink-0 cursor-col-resize",
         "bg-[var(--border)] transition-colors hover:bg-[var(--accent-strong)]",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       )}
     >
       <span className="absolute inset-y-0 -left-1.5 -right-1.5" aria-hidden="true" />
@@ -354,7 +354,7 @@ function ArtifactEditBar({
           className={cn(
             "min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)]",
             "px-2.5 py-1.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]",
-            "focus:border-[var(--accent)]/60 focus:outline-none disabled:opacity-60"
+            "focus:border-[var(--highlight)] focus:outline-none disabled:opacity-60"
           )}
         />
         <button

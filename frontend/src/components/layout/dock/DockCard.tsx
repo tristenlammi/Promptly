@@ -42,7 +42,7 @@ function Elapsed({ since }: { since: number }) {
 
 const ACTION_CLASS =
   "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition md:h-8 md:w-8 " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
 
 export function actionClass(action: DockAction): string {
   return cn(
@@ -97,7 +97,7 @@ export function DockCard({ card }: { card: DockCardData }) {
             className={cn(
               bodyClass,
               "rounded-lg transition hover:bg-[var(--hover)]",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
             )}
           >
             {body}

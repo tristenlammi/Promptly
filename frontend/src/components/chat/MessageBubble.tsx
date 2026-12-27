@@ -244,8 +244,8 @@ function ThingMentionChip({ title, href }: { title: string; href: string }) {
       onClick={(e) => e.stopPropagation()}
       className={cn(
         "mx-[1px] inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0 align-baseline text-[12px] font-medium leading-5 no-underline transition",
-        "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent-text)]",
-        "hover:bg-[var(--accent)]/20 hover:border-[var(--accent)]/60"
+        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]",
+        "hover:bg-[var(--highlight-soft)] hover:border-[var(--highlight)]"
       )}
       title={clean}
     >
@@ -335,8 +335,8 @@ function MentionChip({
       }}
       className={cn(
         "mx-[1px] inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0 align-baseline text-[12px] font-medium leading-5 transition",
-        "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent-text)]",
-        "hover:bg-[var(--accent)]/20 hover:border-[var(--accent)]/60"
+        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]",
+        "hover:bg-[var(--highlight-soft)] hover:border-[var(--highlight)]"
       )}
       title={`Go to chat: ${clean}`}
     >
@@ -375,7 +375,7 @@ function ConnectorMentionChip({ title }: { title: string }) {
     <span
       className={cn(
         "mx-[1px] inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0 align-baseline text-[12px] font-medium leading-5",
-        "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
       )}
       title={`Connector invoked: ${clean}`}
     >
@@ -1153,7 +1153,7 @@ function MessageBubbleImpl({
                 cn(
                   "w-fit max-w-full whitespace-pre-wrap",
                   "rounded-2xl rounded-tr-md",
-                  "border border-[var(--accent)]/25",
+                  "border border-[var(--highlight)]",
                   "bg-[var(--accent)]/10 dark:bg-[var(--accent)]/15",
                   "px-4 py-2.5 shadow-sm"
                 )
@@ -1453,7 +1453,7 @@ function UserMessageEditor({
             )
           : cn(
               "rounded-2xl rounded-tr-md",
-              "border border-[var(--accent)]/40",
+              "border border-[var(--highlight)]",
               "bg-[var(--accent)]/10 dark:bg-[var(--accent)]/15",
               "shadow-sm"
             )

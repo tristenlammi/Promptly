@@ -99,7 +99,7 @@ function Picture({ colours, mode, on, own }: { colours: Colours; mode: Mode; on:
     <span
       className={cn(
         "relative block overflow-hidden rounded-lg border transition-[box-shadow,border-color] duration-200",
-        on ? "border-[var(--accent)] shadow-[0_0_0_1px_var(--accent)]" : "border-[var(--border)] group-hover:border-[var(--text-muted)]",
+        on ? "border-[var(--highlight)] shadow-[0_0_0_1px_var(--highlight)]" : "border-[var(--border)] group-hover:border-[var(--text-muted)]",
       )}
     >
       <svg viewBox="0 0 160 84" aria-hidden className="block w-full">
@@ -144,7 +144,7 @@ function Paint({ label, value, onChange }: { label: string; value: string; onCha
     }, 90);
   };
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--border)] px-2.5 py-2 text-sm transition focus-within:border-[var(--accent)] hover:bg-[var(--hover)]">
+    <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--border)] px-2.5 py-2 text-sm transition focus-within:border-[var(--highlight)] hover:bg-[var(--hover)]">
       <span className="relative h-7 w-7 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(128,128,128,0.35)]" style={{ background: now }}>
         <input type="color" aria-label={label} value={now} onChange={(e) => change(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
       </span>

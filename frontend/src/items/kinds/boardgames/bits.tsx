@@ -60,7 +60,7 @@ export function PlayerBadge({
     <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
       <span
         aria-hidden
-        className={cn("inline-flex h-full w-full items-center justify-center rounded-full font-semibold text-white", ring && "ring-2 ring-[var(--item-accent)] ring-offset-2 ring-offset-[var(--bg)]")}
+        className={cn("inline-flex h-full w-full items-center justify-center rounded-full font-semibold text-white", ring && "ring-2 ring-[var(--highlight)] ring-offset-2 ring-offset-[var(--bg)]")}
         style={{ background: player?.color ?? "var(--text-muted)", fontSize: size < 28 ? Math.max(10, size * 0.48) : Math.max(10, size * 0.38) }}
       >
         {initials(name, size < 28 ? 1 : 2)}

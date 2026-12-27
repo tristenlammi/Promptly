@@ -530,8 +530,8 @@ function RailButton({
         aria-current={active ? "page" : undefined}
         onClick={onClick}
         className={cn(
-          "relative flex h-12 w-12 items-center justify-center rounded-2xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-2)]",
-          active ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface-2)]" : "hover:brightness-95",
+          "relative flex h-12 w-12 items-center justify-center rounded-2xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-2)]",
+          active ? "ring-2 ring-[var(--highlight)] ring-offset-2 ring-offset-[var(--surface-2)]" : "hover:brightness-95",
         )}
       >
         {children}
@@ -564,7 +564,7 @@ function Rail({
 }) {
   const promptlyNav = useContext(PromptlyNavContext);
   const plainBtn =
-    "flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-muted)] transition hover:bg-[var(--accent-strong)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+    "flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-muted)] transition hover:bg-[var(--accent-strong)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
   return (
     <nav className="flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto bg-[var(--surface-2)] py-3" aria-label="Spaces">
       <RailButton label="Messages" active={sel === "dms"} onClick={onMessages} badge={t.dmUnread}>
@@ -906,7 +906,7 @@ function PhoneHome({
                   onClick={() => onSelectSpace(s)}
                   className="flex w-16 shrink-0 flex-col items-center gap-1"
                 >
-                  <span className={cn("relative rounded-[16px]", active && "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]")}>
+                  <span className={cn("relative rounded-[16px]", active && "ring-2 ring-[var(--highlight)] ring-offset-2 ring-offset-[var(--bg)]")}>
                     <SpaceIcon space={s} size={52} />
                     {st?.mentions ? (
                       <CountBadge n={st.mentions} className="absolute -right-1 -top-1 ring-2 ring-[var(--bg)]" />

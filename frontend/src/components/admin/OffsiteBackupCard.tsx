@@ -280,7 +280,7 @@ export function OffsiteBackupCard({ offsite }: { offsite: OffsiteOverview }) {
 }
 
 const inputClass =
-  "w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none";
+  "w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none";
 
 function ActionButton({
   children,

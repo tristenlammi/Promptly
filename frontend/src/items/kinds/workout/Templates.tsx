@@ -242,7 +242,7 @@ export function TemplatesSheet({ open, onClose, item, lib, onAdded }: { open: bo
               key={x.id}
               type="button"
               onClick={() => setPick(x.id)}
-              className="flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--item-accent)]"
+              className="flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--highlight)]"
             >
               <span className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[var(--text)]">{x.name}</span>
@@ -264,7 +264,7 @@ export function TemplatesSheet({ open, onClose, item, lib, onAdded }: { open: bo
           {t.id === "ppl" && (
             <div className="flex gap-2" role="group" aria-label="Days per week">
               {[3, 6].map((n) => (
-                <button key={n} type="button" aria-pressed={days === n} onClick={() => setPerWeek(n)} className={cn("h-10 flex-1 rounded-xl border text-sm font-medium", days === n ? "border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]")}>
+                <button key={n} type="button" aria-pressed={days === n} onClick={() => setPerWeek(n)} className={cn("h-10 flex-1 rounded-xl border text-sm font-medium", days === n ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]")}>
                   {n} days a week
                 </button>
               ))}

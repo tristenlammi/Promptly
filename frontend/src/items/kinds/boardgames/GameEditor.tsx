@@ -300,7 +300,7 @@ export function GameEditor({
                         type="button"
                         aria-pressed={on}
                         onClick={() => setScoring("bonuses", g.scoring.bonuses.map((x, j) => (j === i ? { ...x, categories: on ? x.categories.filter((y) => y !== c.id) : [...x.categories, c.id] } : x)))}
-                        className={`h-7 rounded-full border px-2.5 text-xs ${on ? "border-[var(--item-accent)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}
+                        className={`h-7 rounded-full border px-2.5 text-xs ${on ? "border-[var(--highlight)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}
                       >
                         {c.name}
                       </button>

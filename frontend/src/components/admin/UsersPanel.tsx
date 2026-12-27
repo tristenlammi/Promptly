@@ -322,7 +322,7 @@ export function UsersPanel() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name or email"
             aria-label="Search users"
-            className="h-8 w-48 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+            className="h-8 w-48 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
           />
           <select
             value={statusFilter}

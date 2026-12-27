@@ -346,7 +346,7 @@ export function TasksPage() {
             <div
               key={task.id}
               className={cn(
-                "group relative cursor-pointer rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--accent)]/50"
+                "group relative cursor-pointer rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--highlight)]"
               )}
               onClick={() => navigate(`/tasks/${task.id}`)}
             >
@@ -698,7 +698,7 @@ function TasksEmptyState({ onCreate }: { onCreate: (from?: TaskStarter | null) =
               <button
                 type="button"
                 onClick={() => onCreate(s)}
-                className="h-full w-full rounded-card border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--accent)]/50"
+                className="h-full w-full rounded-card border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--highlight)]"
               >
                 <span className="block text-sm font-medium text-[var(--text)]">{s.title}</span>
                 <span className="mt-1 block text-xs text-[var(--text-muted)]">{s.frequency === "weekly" ? "Once a week" : "Every morning"}</span>
