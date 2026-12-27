@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-27
+
 ### Added
 - Desktop app, Browser: a fourth layout, "Full height". The tabs take the whole height of the window, like Chrome's vertical tabs, with the address and the bookmarks beside them.
 - Desktop app: the browser's layout, the side of its tabs, the bookmarks bar and what a new tab shows can be chosen in the settings too, with a small picture of each layout.
