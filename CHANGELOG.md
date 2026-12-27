@@ -21,6 +21,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Fixed
+- Photos: "Understanding your photos" no longer sits at 99% when only descriptions are left and they are paused (this month's limit is reached, or no model is chosen), or when a damaged photo can never have a preview. While it waits for something, the card says what.
+
 ## [0.70.1] - 2026-12-27
 
 ### Changed

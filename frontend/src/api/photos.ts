@@ -124,6 +124,21 @@ export interface UnderstandingStage {
   total: number;
   failed: number;
   waiting?: string;
+  /** It's waiting on a choice or a limit (the month's descriptions are used
+   *  up), so what's left isn't under way. */
+  paused?: boolean;
+}
+
+/** How far the stages that are under way have got, 0 to 1 (null: nothing to
+ *  do), and what they're held up by when nothing else is left. */
+export function understandingProgress(stages: UnderstandingStage[]): { progress: number; waiting?: string } | null {
+  const active = stages.filter((s) => !s.paused);
+  const total = active.reduce((n, s) => n + s.total, 0);
+  if (total <= 0) return null;
+  const done = active.reduce((n, s) => n + s.done + s.failed, 0);
+  const left = active.filter((s) => s.done + s.failed < s.total);
+  const waiting = left.length > 0 && left.every((s) => s.waiting) ? left[0].waiting : undefined;
+  return { progress: Math.min(1, done / total), waiting };
 }
 
 export const photosApi = {

@@ -207,3 +207,37 @@ async def test_without_place_names_photos_wait_and_the_admin_is_told(client, db,
     await places.reset_failure()
     await tick(budget=10)
     assert (await db.get(PhotoUnderstanding, (fid, "place"), populate_existing=True)).state == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_photo_that_cant_have_a_preview_doesnt_hold_the_rest_up(client, db, user, root, monkeypatch):
+    """The stages that need a preview never get to a damaged file, and it used
+    to be counted as still to do: 99% for good."""
+    from app.files.models import FileMedia
+    from app.photos import ml
+    from app.photos.understanding import tick
+
+    async def not_here():
+        return "not here"
+
+    for name in ("waiting", "faces_waiting", "animals_waiting", "text_waiting"):
+        monkeypatch.setattr(ml, name, not_here)
+    fid = await _photo(db, user)
+    m = await db.get(FileMedia, fid)
+    m.derivative_state, m.attempts = "failed", 1
+    await db.commit()
+
+    async def stages():
+        got = (await client.get("/api/photos/understanding", headers=_auth(user))).json()
+        return got, {s["stage"]: s for s in got["stages"]}
+
+    got, by = await stages()
+    assert got["complete"] is False and by["embed"]["failed"] == 0  # its preview is tried again first
+    m = await db.get(FileMedia, fid, populate_existing=True)
+    m.attempts = 3
+    await db.commit()
+    await tick(budget=10)
+    got, by = await stages()
+    assert (by["embed"]["failed"], by["animals"]["failed"], by["text"]["failed"]) == (1, 1, 1)
+    # Quality runs without one, and says so itself: tried again, then given up on.
+    assert by["place"]["done"] == 1 and by["quality"]["failed"] == 0

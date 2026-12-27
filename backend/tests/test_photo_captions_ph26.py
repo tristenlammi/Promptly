@@ -69,6 +69,8 @@ async def test_photos_are_described_for_those_who_asked(client, db, user, root, 
     assert await db.scalar(text("SELECT count(*) FROM photo_captions")) == 1
     prog = {x["stage"]: x for x in (await client.get("/api/photos/understanding", headers=_auth(user))).json()["stages"]}
     assert prog["captions"]["done"] == 1 and "limit" in prog["captions"]["waiting"]
+    # Next month's work isn't under way: it's paused, and doesn't hold up "complete".
+    assert prog["captions"]["paused"] is True and not any(x.get("paused") for n, x in prog.items() if n != "captions")
 
     fake_vision["local"] = True  # on this server: no limit
     await tick(budget=10)

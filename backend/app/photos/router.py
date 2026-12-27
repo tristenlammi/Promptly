@@ -198,7 +198,9 @@ async def understanding(db: AsyncSession = Depends(get_db), user: User = Depends
     from app.photos.understanding import progress
 
     stages = await progress(db, user.id)
-    return {"stages": stages, "complete": all(s["done"] + s["failed"] >= s["total"] for s in stages)}
+    # A paused stage (descriptions, once the month's limit is reached) isn't
+    # under way, so it doesn't keep the rest from being complete.
+    return {"stages": stages, "complete": all(s.get("paused") or s["done"] + s["failed"] >= s["total"] for s in stages)}
 
 
 @router.get("/search")

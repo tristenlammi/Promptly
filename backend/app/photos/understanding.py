@@ -64,6 +64,10 @@ class Stage:
     # stages take one request's worth (reading text and describing photos
     # can take seconds a photo on a small server).
     batch: int = BATCH
+    # ``waiting`` is about a choice or a limit (no model chosen, the month's
+    # photos used up), which can last weeks: what's left isn't under way, so
+    # it doesn't keep "Understanding your photos" on screen.
+    pauses: bool = False
 
 
 # ------------------------------------------------------------------ rows
@@ -684,6 +688,7 @@ CAPTIONS = Stage(
     "captions", 1, "Descriptions", "m.derivative_state = 'ready'", _run_captions,
     waiting=_captions_waiting, prepare=_captions_prepare, batch=8,
     applies_sql="p.kind = 'image' AND EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND " + _CAPTIONS_ON + ")",
+    pauses=True,
 )
 STAGES: tuple[Stage, ...] = (PLACE, QUALITY, EMBED, FACES, FACE_CHECK, ANIMALS, TEXT, CAPTIONS)
 
@@ -753,6 +758,7 @@ async def tick(budget: float = TICK_SECONDS) -> dict[str, int]:
 async def progress(db: AsyncSession, user_id: uuid.UUID | None = None) -> list[dict[str, Any]]:
     """Per stage: done / total / failed over the live library (one user's,
     or everyone's for the admin)."""
+    from app.files.media_pipeline import MAX_ATTEMPTS as PREVIEW_ATTEMPTS
     from app.photos import places
     from app.photos.library import LIBRARY_CTES, LIBRARY_WHERE
 
@@ -764,13 +770,17 @@ async def progress(db: AsyncSession, user_id: uuid.UUID | None = None) -> list[d
                     LIBRARY_CTES
                     + "SELECT count(*), "
                     "count(*) FILTER (WHERE u.state IN ('done', 'skipped') AND u.version >= :v), "
-                    "count(*) FILTER (WHERE u.state = 'failed' AND u.attempts >= :max) "
+                    "count(*) FILTER (WHERE (u.state = 'failed' AND u.attempts >= :max) "
+                    # No preview to be had: a stage that needs one never gets to it.
+                    "  OR (u.file_id IS NULL AND m.derivative_state = 'failed' AND m.attempts >= :previews "
+                    "      AND NOT (" + stage.ready_sql + "))) "
                     "FROM photo_assets p JOIN files f ON f.id = p.file_id "
+                    "LEFT JOIN file_media m ON m.file_id = p.file_id "
                     "LEFT JOIN photo_understanding u ON u.file_id = p.file_id AND u.stage = :stage "
                     "WHERE f.trashed_at IS NULL AND (" + LIBRARY_WHERE + ") AND (" + stage.applies_sql + ")"
                     + (" AND p.user_id = :u" if user_id else "")
                 ),
-                {"v": stage.version, "max": MAX_ATTEMPTS, "stage": stage.name, **({"u": user_id} if user_id else {})},
+                {"v": stage.version, "max": MAX_ATTEMPTS, "previews": PREVIEW_ATTEMPTS, "stage": stage.name, **({"u": user_id} if user_id else {})},
             )
         ).one()
         total, ok, failed = int(row[0]), int(row[1]), int(row[2])
@@ -781,6 +791,8 @@ async def progress(db: AsyncSession, user_id: uuid.UUID | None = None) -> list[d
             reason = await stage.waiting()
             if reason:
                 item["waiting"] = reason
+                if stage.pauses:
+                    item["paused"] = True
         out.append(item)
     return out
 
