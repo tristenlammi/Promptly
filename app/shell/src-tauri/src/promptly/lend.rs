@@ -16,7 +16,7 @@ pub fn feed(shell_dir: &Path, providers: pp_providers::Registry) -> pp_feed::Fee
 }
 
 /// What this computer is called, for the person to know it by in Promptly.
-fn computer_name() -> String {
+pub fn computer_name() -> String {
     let named = if cfg!(windows) {
         std::env::var("COMPUTERNAME").ok()
     } else {

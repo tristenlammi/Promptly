@@ -40,6 +40,7 @@ use tokio::task::JoinHandle;
 pub use borrow::{Borrow, Ended};
 pub use offer::Choice;
 use saved::{Link, Saved};
+pub use there::{Said, There};
 
 /// Where things stand.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]

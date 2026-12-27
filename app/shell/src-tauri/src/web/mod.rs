@@ -1252,6 +1252,7 @@ pub fn sweep(app: &AppHandle) {
 /// Somebody signed out of Promptly: the vault does not stay open for whoever is next.
 pub async fn signed_out(app: &AppHandle) {
     sync::signed_out(app);
+    crate::promptly::there::forget(app);
     for app in &space::all(app) {
         if with(app, |i| i.extension.is_some()) {
             if let Err(e) = passwords::lock_now(app).await {

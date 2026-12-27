@@ -60,6 +60,17 @@ pub fn promptly(state: &str) -> String {
     )
 }
 
+/// The name of the DOM event that tells the page which other computers there are.
+pub const THERE_EVENT: &str = "pp-shell:there";
+
+/// Script that hands the page those (already JSON).
+pub fn there(places: &str) -> String {
+    format!(
+        "window.dispatchEvent(new CustomEvent({event}, {{ detail: {places} }}));",
+        event = serde_json::to_string(THERE_EVENT).unwrap_or_default(),
+    )
+}
+
 /// The name of the DOM event that tells the page where new versions of the app stand.
 pub const UPDATE_EVENT: &str = "pp-shell:update";
 
@@ -91,6 +102,23 @@ const TEMPLATE: &str = r#"(function () {
       return Promise.reject(new Error("The desktop app is not available."));
     }
     return tauri.invoke(command, args || {});
+  }
+  // What the shell sends on by itself, in its order: longer things take a slower way.
+  function channel(on) {
+    var tauri = window.__TAURI_INTERNALS__;
+    var next = 0, held = {}, end = -1;
+    var id = tauri.transformCallback(function (raw) {
+      if (!raw || typeof raw !== "object") return;
+      if (raw.end) end = raw.index;
+      else held[raw.index] = raw.message;
+      while (next in held) {
+        var message = held[next];
+        delete held[next++];
+        on(message);
+      }
+      if (next === end) tauri.unregisterCallback(id);
+    });
+    return "__CHANNEL__:" + id;
   }
   var engine = Object.freeze({ url: __URL__ });
   var shell = Object.freeze({
@@ -150,7 +178,12 @@ const TEMPLATE: &str = r#"(function () {
       useProjects: function (on) { return call("shell_promptly_use_projects", { on: !!on }); },
       projects: function (on) { return call("shell_promptly_projects", { on: !!on }); },
       answerDevice: function (id, yes) { return call("shell_promptly_device", { id: String(id), yes: yes === true }); },
-      removeDevice: function (id) { return call("shell_promptly_device_remove", { id: String(id) }); }
+      removeDevice: function (id) { return call("shell_promptly_device_remove", { id: String(id) }); },
+      there: function (op, args) { return call("shell_there", { op: String(op), args: args || {} }); },
+      openThere: function (computer, ask, on) {
+        if (!window.__TAURI_INTERNALS__) return call("shell_there_open");
+        return call("shell_there_open", { computer: String(computer), ask: ask === true, to: channel(on) });
+      }
     })
   });
   Object.defineProperty(window, "__PP_ENGINE__", { value: engine, enumerable: true });

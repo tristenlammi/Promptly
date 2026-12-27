@@ -17,6 +17,7 @@ mod layout;
 pub mod lend;
 pub mod pin;
 pub mod settings;
+pub mod there;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -96,6 +97,9 @@ pub struct Promptly {
     /// The other way round: an agent on another of the person's computers, for the chat beside
     /// the browser's pages.
     pub borrow: pp_feed::Borrow,
+    /// The projects of those computers, opened from here.
+    pub there: pp_feed::There,
+    pub held: there::Held,
     /// The agents of this computer, and that one.
     pub agents: pp_providers::Registry,
 }
@@ -106,6 +110,8 @@ impl Promptly {
         providers: pp_providers::Registry,
         borrow: pp_feed::Borrow,
     ) -> Self {
+        let feed = lend::feed(shell_dir, providers.clone());
+        let there = shell_dir.join("there");
         Self {
             settings: Mutex::new(settings::load(shell_dir)),
             live: Mutex::default(),
@@ -113,7 +119,9 @@ impl Promptly {
             watching: AtomicBool::new(false),
             notifications: Mutex::new(Limiter::new(6, Duration::from_secs(30))),
             vault_moves: Mutex::new(Limiter::new(40, Duration::from_secs(10))),
-            feed: lend::feed(shell_dir, providers.clone()),
+            there: pp_feed::There::new(&there, lend::computer_name(), feed.clone(), borrow.clone()),
+            held: Default::default(),
+            feed,
             borrow,
             agents: providers,
         }
@@ -487,6 +495,7 @@ pub async fn disconnect(app: &AppHandle) {
 }
 
 async fn leave(app: &AppHandle) {
+    there::forget(app);
     crate::web::signed_out(app).await;
     let shell = app.state::<Shell>();
     let _one = shell.promptly.changing.lock().await;

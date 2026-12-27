@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-there"
+description = "Enables the shell_there command without any pre-configured scope."
+commands.allow = ["shell_there"]
+
+[[permission]]
+identifier = "deny-shell-there"
+description = "Denies the shell_there command without any pre-configured scope."
+commands.deny = ["shell_there"]

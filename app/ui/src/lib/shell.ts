@@ -105,6 +105,37 @@ export interface PpPromptly {
   /** The answer to the device that is `asking`. */
   answerDevice?(id: string, yes: boolean): Promise<void>;
   removeDevice?(id: string): Promise<void>;
+  /** The other computers' projects. "begin" (once, as the page starts: ends what it had open)
+   *  answers with {@link PpPlaces}, told again with `pp-shell:there` when they change; "say", "look", "close" and "answer" are for a connection by
+   *  its `id`; "may_let_back" and "let_back": that `computer`, which let this one in just now,
+   *  opens this one's projects in turn. */
+  there?(op: string, args?: Record<string, unknown>): Promise<unknown>;
+  /** Connects to one. `ask`: the person wants in, so it may ask there about this computer. */
+  openThere?(computer: string, ask: boolean, on: (said: PpSaid) => void): Promise<number>;
+}
+
+/** The projects of the person's other computers. Times are ISO dates. */
+export interface PpPlaces {
+  /** `known`: opened from this computer before. */
+  computers: { id: string; name: string; page: string; known: boolean }[];
+  /** `seen` null: it is on, but does not let its projects be opened. */
+  asleep: { id: string; name: string; seen: string | null; known: boolean }[];
+}
+
+/** What comes of a connection to one of them; `closed` last, with why. */
+export type PpSaid =
+  | { asking: string }
+  | { open: { met: boolean } }
+  | { text: string }
+  | { door: { asking?: PpAtTheDoor | null } | null }
+  | { closed: string };
+
+/** A device that asks at that computer whether it may open its projects. */
+export interface PpAtTheDoor {
+  id: string;
+  name: string;
+  code: string;
+  device: string;
 }
 
 /** Where new versions of the app stand. Each change is told with the `pp-shell:update` event. */
@@ -592,6 +623,7 @@ declare global {
   interface WindowEventMap {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;
     "pp-shell:update": CustomEvent<PpUpdateState>;
+    "pp-shell:there": CustomEvent<PpPlaces>;
     "pp-shell:web": CustomEvent<PpWebState>;
     "pp-shell:web-key": CustomEvent<string>;
     "pp-shell:web-menu": CustomEvent<PpPageMenu>;

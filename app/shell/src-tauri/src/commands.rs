@@ -282,6 +282,27 @@ pub fn shell_promptly_device_remove(app: AppHandle, id: String) {
     app.state::<Shell>().promptly.feed.remove_device(&id);
 }
 
+/// Connects to another of the person's computers; what comes of it goes to `to`.
+#[tauri::command]
+pub async fn shell_there_open(
+    webview: tauri::Webview,
+    computer: String,
+    ask: bool,
+    to: tauri::ipc::Channel<pp_feed::Said>,
+) -> u64 {
+    promptly::there::open(&webview, &computer, ask, to)
+}
+
+/// The other calls for those computers' projects.
+#[tauri::command]
+pub async fn shell_there(
+    webview: tauri::Webview,
+    op: String,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    promptly::there::asked(&webview, &op, &args)
+}
+
 /// Writes an error of the page in the log. Past the limit it is dropped: a page that fails
 /// over and over says the same thing each time.
 #[tauri::command]
