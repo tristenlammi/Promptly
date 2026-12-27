@@ -11,6 +11,7 @@
 //!
 //! What an allowed device may then do is the engine's to say (`pp_engine::away`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -449,8 +450,12 @@ async fn talk(inner: &Arc<Inner>, computer: &str, pipe: &mut Pipe) -> Option<&'s
     let (out, id) = (pipe.out.clone(), pipe.id.clone());
     let (pipe_out, pipe_id) = (out.clone(), id.clone());
     // Each way on its own, so that a slow page does not hold up what it says.
+    let listing = AtomicBool::new(false);
     let down = async {
         while let Some(said) = from.recv().await {
+            if listing.load(Ordering::Relaxed) && !for_the_list(&said) {
+                continue;
+            }
             if say(&out, &id, &said).await.is_none() {
                 return None;
             }
@@ -463,6 +468,10 @@ async fn talk(inner: &Arc<Inner>, computer: &str, pipe: &mut Pipe) -> Option<&'s
             // Meant for this and not for the engine, whose requests never begin like it.
             if proof.door && asked.starts_with(DOOR) {
                 let said: Value = serde_json::from_str(&asked).unwrap_or_default();
+                if said["door"]["only"] == "list" {
+                    listing.store(true, Ordering::Relaxed);
+                    continue;
+                }
                 inner.answered_from(&proof.key, &said["door"]["answer"]);
                 inner.set(|_| {});
                 continue;
@@ -514,6 +523,25 @@ async fn talk(inner: &Arc<Inner>, computer: &str, pipe: &mut Pipe) -> Option<&'s
 
 /// How what is not for the engine begins.
 const DOOR: &str = "{\"door\":";
+
+/// What a list of the projects shows. Every word the agents say would be sent for nothing, over
+/// a phone's connection at that.
+const LISTED: [&str; 5] = [
+    "thread.updated",
+    "thread.deleted",
+    "thread.turn",
+    "projects.changed",
+    "settings.changed",
+];
+
+fn for_the_list(said: &str) -> bool {
+    match said.strip_prefix("{\"event\":\"") {
+        Some(rest) => LISTED
+            .iter()
+            .any(|e| rest.strip_prefix(e).is_some_and(|r| r.starts_with('"'))),
+        None => true,
+    }
+}
 
 /// The device's next words. `Err`: it says nothing for too long.
 async fn heard_soon(pipe: &mut Pipe) -> Result<Option<Value>, &'static str> {

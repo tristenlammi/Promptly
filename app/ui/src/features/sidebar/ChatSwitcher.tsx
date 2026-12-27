@@ -1,6 +1,7 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { navigate } from "@/app/router";
 import { DropdownMenu, type MenuEntry } from "@/components/ui";
+import { isBare } from "@/lib/away";
 import { cn } from "@/lib/cn";
 import { updateUiSettings, useProject, useThreads } from "@/stores";
 import { mainThreadId } from "./model";
@@ -9,6 +10,8 @@ import { StatusMark } from "./Rows";
 
 /** More chats than this are left to the sidebar. */
 const LISTED = 12;
+/** Where the list of projects is another page's, which has no chats in it. */
+const LISTED_BARE = 60;
 
 /**
  * The title of the open chat, in the top bar: a click lists the project's chats (Main first,
@@ -22,14 +25,15 @@ export function ChatSwitcher({ projectId, threadId, title }: { projectId: string
   const others = threads.filter((t) => t !== main).sort((a, b) => b.updated_at - a.updated_at);
   const chats = main ? [main, ...others] : others;
 
+  const listed = isBare() ? LISTED_BARE : LISTED;
   const items: MenuEntry[] = [
     { label: `Chats in ${project?.name ?? "this project"}`, heading: true },
-    ...chats.slice(0, LISTED).map((t) => ({
+    ...chats.slice(0, listed).map((t) => ({
       label: <span className={cn(t.id === threadId ? "font-semibold" : "text-fg-muted")}>{t === main ? "Main" : t.title}</span>,
       icon: <StatusMark thread={t} />,
       onSelect: () => navigate({ name: "thread", threadId: t.id }),
     })),
-    ...(chats.length > LISTED ? [{ label: `Show all ${chats.length} in the sidebar`, onSelect: () => updateUiSettings({ sidebar: { open: { [projectId]: true } }, layout: { sidebarOpen: true } }) }] : []),
+    ...(chats.length > listed && !isBare() ? [{ label: `Show all ${chats.length} in the sidebar`, onSelect: () => updateUiSettings({ sidebar: { open: { [projectId]: true } }, layout: { sidebarOpen: true } }) }] : []),
     {},
     { label: "New thread…", icon: <Plus />, onSelect: () => openNewThread(projectId) },
   ];

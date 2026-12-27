@@ -796,6 +796,22 @@ async fn one_computer_opens_the_projects_of_another() {
     let long = "\"é".repeat(300_000);
     there.say(id, long.clone());
     assert_eq!(next(&mut said).await, Said::Text(long));
+    // One that is only for the list hears what the list shows, and answers.
+    // Written out: the engine's begin with their name, which `json!` would not keep.
+    let event = |e: &str| format!("{{\"event\":\"{e}\",\"data\":{{}}}}");
+    there.say(id, event("item.delta"));
+    assert_eq!(next(&mut said).await, Said::Text(event("item.delta")));
+    there.say(id, json!({ "door": { "only": "list" } }).to_string());
+    for text in [
+        &event("item.delta"),
+        &event("thread.updated"),
+        &event("thread.updated.x"),
+        "{\"id\":1}",
+    ] {
+        there.say(id, text.to_string());
+    }
+    assert_eq!(next(&mut said).await, Said::Text(event("thread.updated")));
+    assert_eq!(next(&mut said).await, Said::Text("{\"id\":1}".into()));
 
     // Here the way back is offered, and that computer is let in with the key that was compared.
     assert!(there.may_let_back("7"));

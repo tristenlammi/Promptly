@@ -22,7 +22,7 @@ listenToPromptly({
   project: (projectId) => navigate({ name: "project", projectId }),
   around: ({ sidebar, colours }) => {
     if (typeof sidebar === "boolean") setLayout({ sidebarOpen: sidebar });
-    useAround.setState({ colours: coloursOf(colours) });
+    if (colours) useAround.setState({ colours: coloursOf(colours) });
   },
   theme: (theme) => {
     html.dataset.theme = theme;

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { computerModelsApi, type OpenComputer } from "@/api/computerModels";
+import { computerModelsApi, type AsleepComputer, type OpenComputer } from "@/api/computerModels";
 import { desktopInfo } from "@/lib/desktop";
 import { useAuthStore } from "@/store/authStore";
 
@@ -10,7 +10,7 @@ const LAST_KEY = "promptly.projects.computer";
 
 /** The person's computers whose projects can be opened now. None inside the
  *  desktop app with Projects turned on, which has its own beside this page. */
-export function useOpenComputers(): { computers: OpenComputer[]; known: boolean } {
+export function useOpenComputers(): { computers: OpenComputer[]; asleep: AsleepComputer[]; known: boolean } {
   const signedIn = useAuthStore((s) => !!s.user);
   const [outside, setOutside] = useState(false);
   useEffect(() => {
@@ -31,9 +31,9 @@ export function useOpenComputers(): { computers: OpenComputer[]; known: boolean 
     refetchOnWindowFocus: "always",
     retry: false,
   });
-  return { computers: data ?? NONE, known: data !== undefined };
+  return { computers: data?.computers ?? NONE, asleep: data?.asleep ?? NONE, known: data !== undefined };
 }
-const NONE: OpenComputer[] = [];
+const NONE: never[] = [];
 
 /** The computer looked at last, on this device. */
 export function lastComputer(): string | null {
@@ -48,7 +48,7 @@ export function rememberComputer(id: string): void {
   try {
     window.localStorage.setItem(LAST_KEY, id);
   } catch {
-    /* private window: the first one is shown again */
+    /* private window: they are in another order next time */
   }
 }
 

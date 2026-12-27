@@ -114,6 +114,7 @@ export const engineOf = (computer: string): EngineClient | null => lines.get(com
 function connect(id: string) {
   if (lines.has(id)) return;
   let why = "lost";
+  const now: { socket?: ThereSocket } = {};
   const Socket = class extends ThereSocket {
     constructor() {
       super(id, {
@@ -127,6 +128,7 @@ function connect(id: string) {
           else if (now?.at === id) useThere.setState({ asking: null });
         },
       });
+      now.socket = this;
     }
   };
   const gone = () => useThere.setState((s) => (s.asking?.at === id ? { asking: null } : s));
@@ -147,7 +149,11 @@ function connect(id: string) {
 
   const offs = [
     engine.onState((s) => {
-      if (s.status === "open") return void load();
+      if (s.status === "open") {
+        // Not every word the agents say: only what the list shows of it.
+        now.socket?.send(JSON.stringify({ door: { only: "list" } }));
+        return void load();
+      }
       if (s.status !== "closed" || lines.get(id)?.engine !== engine) return;
       if (LET_IN_FIRST.has(why)) {
         lines.get(id)?.end();

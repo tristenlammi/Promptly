@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Bridge } from "./bridge";
 import { Connection, cut, type Stand } from "./connection";
-import { deviceName } from "./device";
+import { codeFor, commitment, deviceName, gather, signedBy, vouchFor, type DeviceKey } from "./device";
 
 /** A server and a computer behind it, as far as the page can tell. */
 class FakeSocket {
@@ -39,6 +39,7 @@ class FakeSocket {
 }
 const last = () => FakeSocket.all[FakeSocket.all.length - 1];
 const settle = () => vi.advanceTimersByTimeAsync(0);
+const words = { ask: true, vouches: () => [], vouched: () => {} };
 const key = { key: "KEY", sign: (text: string) => Promise.resolve(`signed ${text}`) };
 
 beforeEach(() => {
@@ -57,11 +58,11 @@ describe("the connection to a computer", () => {
     const stands: Stand[] = [];
     const heard: string[] = [];
     const token = vi.fn((fresh: boolean) => Promise.resolve(fresh ? "new" : "old"));
-    const line = new Connection({ url: "wss://p/ws", computer: "c1", name: "Chrome on Android", token, key: () => Promise.resolve(key), stand: (s) => stands.push(s), heard: (s) => heard.push(s), ...over });
+    const line = new Connection({ ...words, url: "wss://p/ws", computer: "c1", name: "Chrome on Android", token, key: () => Promise.resolve(key), stand: (s) => stands.push(s), heard: (s) => heard.push(s), ...over });
     return { line, stands, heard, token };
   };
 
-  it("proves itself, waits for the person's yes, and then passes on what is said", async () => {
+  it("proves itself to an older app, waits for the person's yes, and then passes on what is said", async () => {
     const { line, stands, heard } = start();
     line.look(true);
     await settle();
@@ -75,7 +76,7 @@ describe("the connection to a computer", () => {
     // Whatever code comes along, the one shown is worked out here: `code` in `app/crates/feed/src/away.rs`.
     last().pc({ state: "asking", code: "000 000" });
     last().pc({ state: "open" });
-    await settle();
+    await vi.waitFor(() => expect(stands).toHaveLength(2));
     expect(stands).toEqual([{ is: "asking", code: "140 800" }, { is: "open" }]);
     expect(last().sent.slice(2)).toEqual([{ t: "seen", on: true }]);
     last().say({ t: "data", s: "one ", more: true });
@@ -128,13 +129,17 @@ describe("between the page in the frame and the connection", () => {
   const start = () => {
     const told: Record<string, unknown>[] = [];
     const stands: Stand[] = [];
-    const bridge = new Bridge({ url: "wss://p/ws", computer: "c1", name: "x", token: () => Promise.resolve("t"), key: () => Promise.resolve(key), tell: (m) => told.push(m), stand: (s) => stands.push(s), ready: () => {} });
+    const bridge = new Bridge({ ...words, url: "wss://p/ws", computer: "c1", name: "x", token: () => Promise.resolve("t"), key: () => Promise.resolve(key), tell: (m) => told.push(m), stand: (s) => stands.push(s), ready: () => {} });
     return { bridge, told, stands };
   };
   const letIn = async () => {
     await settle();
     last().open();
+    const { sent } = last();
+    last().pc({ challenge: "abc" });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
     last().pc({ state: "open" });
+    await settle();
     await settle();
   };
 
@@ -215,4 +220,82 @@ it("names a device the way a person would", () => {
   expect(deviceName(mac, 0)).toBe("Safari on Mac");
   expect(deviceName(mac, 5)).toBe("Safari on iPad");
   expect(deviceName("curl", 0)).toBe("A browser");
+});
+
+describe("the first words with an app that checks both ways", () => {
+  const newKey = async (): Promise<DeviceKey> => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+    const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
+    return { key: b64(await crypto.subtle.exportKey("raw", pair.publicKey)), sign: async (t) => b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(t))) };
+  };
+  const heard = (n: number) => JSON.parse(last().sent[n].s as string) as Record<string, string>;
+  const meet = async (over: Partial<ConstructorParameters<typeof Connection>[0]> = {}) => {
+    vi.useRealTimers();
+    const [mine, theirs] = [await newKey(), await newKey()];
+    const stands: Stand[] = [];
+    const door = vi.fn();
+    const vouched = vi.fn();
+    const line = new Connection({ ...words, vouched, door, url: "wss://p/ws", computer: "c1", name: "Phone", token: () => Promise.resolve("t"), key: () => Promise.resolve(mine), stand: (s) => stands.push(s), heard: () => {}, ...over });
+    await vi.waitFor(() => expect(last()).toBeDefined());
+    last().open();
+    last().pc({ challenge: "abc", name: "DESK", v: 2 });
+    await vi.waitFor(() => expect(last().sent).toHaveLength(2));
+    // The number is promised before the computer's is known, and only then told.
+    expect(Object.keys(heard(1))).toEqual(["commit"]);
+    last().pc({ nonce: "n2", key: theirs.key });
+    await vi.waitFor(() => expect(last().sent).toHaveLength(3));
+    const proof = heard(2);
+    expect(heard(1).commit).toBe(await commitment(mine.key, proof.nonce));
+    expect(await signedBy(mine.key, "promptly-projects:v1:c1:abc", proof.sig)).toBe(true);
+    const open = async (key = theirs) => last().pc({ state: "open", vouches: [{ by: "x", at: 1, sig: "s" }], sig: await key.sign(`promptly-projects:host:v1:c1:${proof.nonce}:n2`) });
+    return { line, stands, door, vouched, mine, theirs, proof, open };
+  };
+
+  it("works out the same digits and promise as the app does", async () => {
+    // The same words as in `app/crates/feed/src/trust.rs`.
+    expect(await codeFor(["KEY", "HOST"], ["abc", "def"])).toBe("009 927");
+    expect((await commitment("KEY", "abc")).slice(0, 16)).toBe("5deae584c5bda2f1");
+  });
+
+  it("shows digits made from both keys, and takes the computer's word only when it signed it", async () => {
+    const { stands, mine, theirs, proof, open, vouched } = await meet();
+    last().pc({ state: "asking", code: "000 000" });
+    await vi.waitFor(() => expect(stands).toHaveLength(1));
+    expect(stands[0]).toEqual({ is: "asking", code: await codeFor([mine.key, theirs.key], [proof.nonce, "n2"]) });
+    await open();
+    await vi.waitFor(() => expect(stands[1]).toEqual({ is: "open" }));
+    expect(vouched).toHaveBeenCalledWith([{ by: "x", at: 1, sig: "s" }]);
+  });
+
+  it("does not believe somebody else's yes", async () => {
+    const { stands, open, vouched } = await meet();
+    await open(await newKey());
+    await vi.waitFor(() => expect(stands).toEqual([{ is: "closed", why: "proof" }]));
+    expect(vouched).not.toHaveBeenCalled();
+  });
+
+  it("only looks when nobody wants in, and answers for another device with its own word", async () => {
+    const { line, stands, proof, open, door, mine } = await meet({ ask: false });
+    expect(proof).toMatchObject({ quiet: true, door: true });
+    await open();
+    await vi.waitFor(() => expect(stands).toEqual([{ is: "open" }]));
+    line.onlyList();
+    expect(heard(3)).toEqual({ door: { only: "list" } });
+    const asking = { id: "q1", name: "Office laptop", code: "482 913", device: "d1" };
+    last().pc({ door: { asking } });
+    expect(door).toHaveBeenLastCalledWith(asking);
+    await line.answer(asking, true);
+    const { answer } = heard(4).door as unknown as { answer: { id: string; yes: boolean; vouch: { at: number; sig: string } } };
+    expect(answer).toMatchObject({ id: "q1", yes: true });
+    expect(await signedBy(mine.key, `promptly-projects:vouch:v1:d1:${answer.vouch.at}`, answer.vouch.sig)).toBe(true);
+    await line.answer(asking, false);
+    expect(heard(5)).toEqual({ door: { answer: { id: "q1", yes: false } } });
+  });
+
+  it("keeps the newest word of each, and none that is old", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const v = (by: string, at: number) => ({ by, at, sig: "s" });
+    expect(gather([v("a", now - 50), v("old", 5)], [v("a", now), v("b", now - 9), { by: 3 }, null])).toEqual([v("a", now), v("b", now - 9)]);
+    expect((await vouchFor(await newKey(), "d")).by).toMatch(/^[0-9a-f]{24}$/);
+  });
 });
