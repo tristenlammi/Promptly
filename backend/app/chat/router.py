@@ -5022,6 +5022,19 @@ async def _stream_generator(
 
         allow_urls(turn_state, urls_in(triggering_text))
         allow_words(turn_state, triggering_text)
+        # What logs a meal or a workout goes on today unless these words name
+        # another day (items/days.py); a short answer counts with its question.
+        from app.items.days import ANSWER_WITHIN, words
+
+        asked_at = next((m.created_at for m in history_rows if m.id == triggering_user_msg_id), None)
+        turn_state["said"] = words(
+            triggering_text,
+            [
+                (m.role, m.content or "")
+                for m in history_rows
+                if m.id != triggering_user_msg_id and asked_at and m.created_at and timedelta(0) <= asked_at - m.created_at <= ANSWER_WITHIN
+            ][-2:],
+        )
         turn_state.saw_files(triggering_files, user_id=user.id, in_workspace=in_workspace)
         # Chunks retrieved from files attached on earlier turns: the same files.
         turn_state.saw_files(attachment_rag_files, user_id=user.id, in_workspace=in_workspace)

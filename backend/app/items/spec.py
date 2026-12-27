@@ -115,6 +115,9 @@ class ItemContext:
     # An action read something another person wrote (their shared file): a
     # chat then treats the turn as having read outside content.
     read_shared: bool = False
+    # What the person wrote, when an assistant acts for them: it logs on another
+    # day than today only when these words name one (``days.py``).
+    said: str | None = None
 
     @property
     def today(self):  # noqa: ANN201 — datetime.date

@@ -57,6 +57,11 @@ def _day_str(ctx: ItemContext, d: str | None) -> str:
     return d
 
 
+def _on(ctx: ItemContext, d: str) -> str:
+    """" on Sat 26 Dec", said whenever it isn't today: the wrong day is then seen at once."""
+    return "" if d == ctx.today.isoformat() else f" on {date.fromisoformat(d):%a} {date.fromisoformat(d).day} {date.fromisoformat(d):%b}"
+
+
 def _day(data: dict, d: str, create: bool = True) -> dict | None:
     day = data["days"].get(d)
     if day is None and create:
@@ -137,7 +142,7 @@ def _sync_weight(data: dict) -> None:
 
 
 class FoodLine(BaseModel):
-    name: str = Field(min_length=1, max_length=120, description="What was eaten, e.g. 'Scrambled eggs'")
+    name: str = Field(default="", max_length=120, description="What was eaten, e.g. 'Scrambled eggs'. Needed unless food_id or repeat_entry_id says it")
     food_id: str | None = Field(
         default=None,
         description="A library food id, built-in ref ('b:egg') or recipe ref ('r:…', servings only) from search_foods. When given, nutrition is "
@@ -223,6 +228,8 @@ def _portion(data: dict, line: FoodLine, recipe_foods: dict[str, dict] | None = 
             "n": science.scale(food["per100"], grams),
             "estimate": False,
         }
+    if not line.name.strip():
+        raise ActionError("Say what was eaten: every item needs a name, a food_id or a repeat_entry_id.")
     given = [line.kcal, line.protein, line.carbs, line.fat]
     if all(v is None for v in given):
         raise ActionError(f"“{line.name}” needs a food_id or its nutrition (at least kcal or macros).")
@@ -346,7 +353,7 @@ async def log_foods(ctx: ItemContext, data: dict, p: LogFoods) -> ActionOutcome:
     names = ", ".join(e["name"] for e in made[:4]) + (f" +{len(made) - 4}" if len(made) > 4 else "")
     slots = sorted({_slot_name(data, e["slot"]) for e in made})
     return ActionOutcome(
-        summary=f"Logged {names} to {' & '.join(slots)} — {'~' if est else ''}{round(kcal)} kcal",
+        summary=f"Logged {names} to {' & '.join(slots)}{_on(ctx, d)} — {'~' if est else ''}{round(kcal)} kcal",
         result={
             "date": d,
             "entries": [{"id": e["id"], "name": e["name"], "slot": e["slot"], **_brief_n(e["n"]), "estimate": e["estimate"]} for e in made],
@@ -794,7 +801,7 @@ def log_saved_meal(ctx: ItemContext, data: dict, p: LogSavedMeal) -> ActionOutco
         e.update(id=_mkid("e", taken, d, m["id"], i, ctx.now.isoformat()), slot=slot, source="meal", time=now_hm, note="")
         day["entries"].append(e)
     kcal = sum(i["n"]["kcal"] for i in m["items"]) * p.servings
-    return ActionOutcome(summary=f"Logged “{m['name']}” to {_slot_name(data, slot)} — {round(kcal)} kcal", result={"day_total": _brief_n(_day_totals(data, d)), "remaining": _remaining(data, d)})
+    return ActionOutcome(summary=f"Logged “{m['name']}” to {_slot_name(data, slot)}{_on(ctx, d)} — {round(kcal)} kcal", result={"day_total": _brief_n(_day_totals(data, d)), "remaining": _remaining(data, d)})
 
 
 class MealRef(BaseModel):

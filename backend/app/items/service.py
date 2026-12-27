@@ -566,6 +566,9 @@ async def run_action(
         req = action_schema(action).get("required", [])
         takes = ", ".join(f"{k}{' (required)' if k in req else ''}" for k in props)
         raise ActionError(f"Bad arguments for {name} ({where}: {first.get('msg', 'invalid')}). It takes: {takes}.") from e
+    from . import days  # imports the apps, which import this
+
+    days.check(ctx, spec.kind, name, args or {}, data)
     try:
         out = action.run(ctx, data, params)
         if inspect.isawaitable(out):
