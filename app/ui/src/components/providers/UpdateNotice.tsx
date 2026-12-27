@@ -1,6 +1,6 @@
 import { CircleArrowUp } from "lucide-react";
 import { Button, Callout, toast } from "@/components/ui";
-import { isAway } from "@/lib/away";
+import { isAway, theComputer } from "@/lib/away";
 import { errorMessage } from "@/lib/engine/types";
 import type { ProviderInfo } from "@/protocol";
 import { updateProvider, useProvidersStore } from "@/stores";
@@ -43,7 +43,7 @@ export function UpdateNotice({ provider: p, className }: { provider: ProviderInf
       }
     >
       {have ? `You have ${have}. ` : ""}New models often need the newest version.
-      {here ? "" : isAway() ? " Update it on your computer." : " Update it the way you installed it."}
+      {here ? "" : isAway() ? ` Update it on ${theComputer()}.` : " Update it the way you installed it."}
     </Callout>
   );
 }

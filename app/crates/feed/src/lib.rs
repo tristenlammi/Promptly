@@ -83,6 +83,7 @@ pub(crate) struct Inner {
     name: String,
     registry: Registry,
     saved: Mutex<Saved>,
+    pub(crate) keeper: saved::Keeper,
     status: watch::Sender<Status>,
     /// The one task there is: asking for a yes, or holding the line.
     work: Mutex<Option<Work>>,
@@ -125,6 +126,7 @@ impl Feed {
                 name,
                 registry,
                 saved: Mutex::new(saved),
+                keeper: Default::default(),
                 status: watch::Sender::new(Status::default()),
                 work: Mutex::new(None),
                 live: Mutex::default(),
@@ -272,6 +274,7 @@ impl Feed {
     /// Ends what is running, answers included, for the app to close.
     pub async fn stop(&self) {
         self.end(false).await;
+        self.inner.keeper.settle().await;
     }
 
     async fn end(&self, forget: bool) {
@@ -351,9 +354,7 @@ impl Inner {
     }
 
     fn keep(&self) {
-        if let Err(e) = saved::save(&self.dir, &lock(&self.saved)) {
-            tracing::warn!("could not save what Promptly may use: {e}");
-        }
+        saved::save(&self.keeper, &self.dir, &self.saved);
     }
 
     /// The server no longer knows this computer: somebody removed it there.

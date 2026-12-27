@@ -99,7 +99,16 @@ fn here(app: &AppHandle) -> bool {
 pub fn someone_asks(app: &AppHandle, asking: &pp_feed::away::Asking) {
     let title = format!("{} wants to open your projects", asking.name);
     let body = "If that is you, say yes in the Promptly app on this computer.";
-    if let Err(e) = notify::show(app, &title, body, Leads::Projects(None)) {
-        tracing::warn!("a notification could not be shown: {e}");
-    }
+    let app = app.clone();
+    // Windows can take half a minute over one, and this is called where the connections run.
+    tauri::async_runtime::spawn_blocking(move || {
+        let asked = std::time::Instant::now();
+        if let Err(e) = notify::show(&app, &title, body, Leads::Projects(None)) {
+            tracing::warn!("a notification could not be shown: {e}");
+        }
+        tracing::debug!(
+            ms = asked.elapsed().as_millis() as u64,
+            "a notification was shown"
+        );
+    });
 }

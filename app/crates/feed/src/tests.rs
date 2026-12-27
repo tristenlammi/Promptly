@@ -102,7 +102,7 @@ async fn feed(dir: &std::path::Path, server: &Server, on: bool) -> Feed {
         agents: [("fake".to_owned(), on)].into(),
         away: Default::default(),
     };
-    saved::save(dir, &saved).unwrap();
+    write_saved(dir, &saved);
     Feed::new(dir, "STUDY-PC".into(), registry)
 }
 
@@ -245,7 +245,20 @@ async fn a_dropped_line_is_dialled_again_and_a_removed_computer_forgets() {
     ws.close(Some(gone)).await.unwrap();
     until(&feed, Stage::Off).await;
     assert!(feed.status().ended.is_some());
+    feed.inner.keeper.settle().await;
     assert_eq!(saved::load(dir.path()).link, None);
+}
+
+#[tokio::test]
+async fn of_two_saves_the_newer_one_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let keeper = saved::Keeper::default();
+    for n in 0..200 {
+        keeper.keep(dir.path(), "it.json", || n.to_string().into_bytes());
+    }
+    keeper.settle().await;
+    let it = std::fs::read_to_string(dir.path().join("it.json"));
+    assert_eq!(it.unwrap(), "199");
 }
 
 #[tokio::test]
@@ -260,6 +273,7 @@ async fn disconnecting_tells_the_server_and_another_server_is_not_dialled() {
         heard(&mut ws, "forget")
     );
     assert_eq!(feed.status().stage, Stage::Off);
+    feed.inner.keeper.settle().await;
     assert_eq!(saved::load(dir.path()).link, None);
 }
 
@@ -739,8 +753,8 @@ async fn one_computer_opens_the_projects_of_another() {
         ..Default::default()
     };
     let (home_dir, office_dir) = (dir.path().join("home"), dir.path().join("office"));
-    saved::save(&home_dir, &link("7")).unwrap();
-    saved::save(&office_dir, &link("8")).unwrap();
+    write_saved(&home_dir, &link("7"));
+    write_saved(&office_dir, &link("8"));
     let home = Feed::new(&home_dir, "STUDY-PC".into(), registry());
     home.projects_are(Arc::new(Echo));
     home.open_projects(true);
@@ -749,6 +763,7 @@ async fn one_computer_opens_the_projects_of_another() {
     let office = Feed::new(&office_dir, "OFFICE".into(), registry());
     let borrow = crate::Borrow::new(&dir.path().join("borrow"));
     let there = There::new(&office_dir, "OFFICE".into(), office.clone(), borrow.clone());
+    let (borrow_too, borrow_late) = (borrow.clone(), borrow.clone());
     let mut places = there.changes();
     let at = server.clone();
     tokio::spawn(async move { borrow.hold(&at, "t", Some("8".into())).await });
@@ -760,6 +775,14 @@ async fn one_computer_opens_the_projects_of_another() {
     .unwrap()
     .unwrap();
     assert!(!there.places().computers[0].known);
+    // The one that is this computer itself is none of the others.
+    let itself = There::new(
+        &dir.path().join("itself"),
+        "STUDY-PC".into(),
+        home.clone(),
+        borrow_too,
+    );
+    assert!(itself.places().computers.is_empty());
     assert!(
         there.file("7", "away.html").await.is_none(),
         "not before it was opened"
@@ -815,7 +838,10 @@ async fn one_computer_opens_the_projects_of_another() {
 
     // Here the way back is offered, and that computer is let in with the key that was compared.
     assert!(there.may_let_back("7"));
-    there.let_back("7");
+    // Also later on, after the app was closed.
+    let later = There::new(&office_dir, "OFFICE".into(), office.clone(), borrow_late);
+    assert!(later.may_let_back("7") && !later.may_let_back("8"));
+    later.let_back("7");
     assert!(!there.may_let_back("7"));
     let let_in = office.status().projects;
     assert!(
@@ -1039,4 +1065,9 @@ async fn a_real_agent_uses_promptlys_tools() {
     let said = said.into_inner().unwrap();
     println!("{agent}: {said:?} {done:?}");
     assert!(done.is_ok() && said.contains("41") && said.contains("17"));
+}
+
+fn write_saved(dir: &std::path::Path, saved: &Saved) {
+    let what = serde_json::to_vec(saved).unwrap();
+    saved::write(dir, "models.json", &what).unwrap();
 }

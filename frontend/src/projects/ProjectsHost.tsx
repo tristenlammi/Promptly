@@ -58,7 +58,13 @@ const addressOf = (p: Place) => `/projects?${new URLSearchParams({ computer: p.c
 function Projects({ here }: { here: boolean }) {
   const { search, state } = useLocation();
   const navigate = useNavigate();
-  const { computers: open, asleep, known } = useOpenComputers();
+  const { computers: open, asleep, known } = useOpenComputers(here);
+  const queries = useQueryClient();
+  // One that was on doesn't answer any more: is it off?
+  const silent = useFar((s) => s.computers.filter((c) => c.standing === "connecting" && c.why).map((c) => c.id).join(" "));
+  useEffect(() => {
+    if (silent) void queries.invalidateQueries({ queryKey: COMPUTERS_KEY });
+  }, [silent, queries]);
   const keyboard = useKeyboardInset();
   const phone = useIsMobile();
   // In Promptly for Android it is an app of its own, without the switch. Opened inside Promptly

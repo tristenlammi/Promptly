@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { cn } from "@/utils/cn";
 
-import { iconOf, type Computer } from "./far";
+import { iconOf, useFar, type Computer } from "./far";
 import { rowsOf, type Project, type Row, type Tone } from "./standing";
 import { ago, since } from "./words";
 
@@ -95,6 +95,7 @@ export function ProjectList({ computers, at, onOpen, onLetIn }: { computers: Com
 
 function Heading({ c, folded, waiting, onClick }: { c: Computer; folded: boolean; waiting: number; onClick: () => void }) {
   const isNew = c.standing === "new";
+  const asking = useFar((s) => !!s.knock?.code && s.knock.computer === c.id);
   const says = c.standing === "off" ? `Off${since(c.since)}` : c.standing === "shut" ? "Not shared" : c.standing === "connecting" ? "Connecting…" : c.standing === "trouble" ? "Can't be opened" : null;
   return (
     <button type="button" aria-expanded={isNew ? undefined : !folded} onClick={onClick} className={cn("flex h-10 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold text-[var(--text-muted)] hover:bg-[var(--hover)]", ring)}>
@@ -103,7 +104,7 @@ function Heading({ c, folded, waiting, onClick }: { c: Computer; folded: boolean
       {isNew ? null : <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-transform duration-[var(--motion-base)]", !folded && "rotate-90")} aria-hidden />}
       <span className="flex-1" />
       {isNew ? (
-        <span className="shrink-0 text-xs font-semibold text-[var(--accent-text)]">Open</span>
+        <span className={cn("shrink-0 text-xs", asking ? "font-normal" : "font-semibold text-[var(--accent-text)]")}>{asking ? "Waiting for a yes" : "Open"}</span>
       ) : folded && waiting > 0 && !asleep(c) ? (
         <span className="shrink-0 rounded-full bg-[var(--warning-bg)] px-2 text-xs font-semibold text-[var(--warning-text)]">{waiting === 1 ? "1 needs you" : `${waiting} need you`}</span>
       ) : says ? (

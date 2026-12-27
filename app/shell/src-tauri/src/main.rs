@@ -172,6 +172,7 @@ fn main() {
             }
             if update::install_waiting(&data_dir.join("shell")) {
                 tracing::info!("{}", logs::END);
+                logs::settle();
                 std::process::exit(0);
             }
             let borrow = pp_feed::Borrow::new(&data_dir.join("shell").join("borrow"));
@@ -256,6 +257,7 @@ fn fatal(why: &str) -> ! {
     tracing::error!("{why}");
     // It could not start, and says so: not a crash.
     tracing::info!("{}", logs::END);
+    logs::settle();
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("Promptly")

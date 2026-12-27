@@ -9,8 +9,9 @@ export const COMPUTERS_KEY = ["computer-models", "projects"];
 const LAST_KEY = "promptly.projects.computer";
 
 /** The person's computers whose projects can be opened now. None inside the
- *  desktop app with Projects turned on, which has its own beside this page. */
-export function useOpenComputers(): { computers: OpenComputer[]; asleep: AsleepComputer[]; known: boolean } {
+ *  desktop app with Projects turned on, which has its own beside this page.
+ *  `watching`: the person looks at the list, where one that comes on is soon seen. */
+export function useOpenComputers(watching = false): { computers: OpenComputer[]; asleep: AsleepComputer[]; known: boolean } {
   const signedIn = useAuthStore((s) => !!s.user);
   const [outside, setOutside] = useState(false);
   useEffect(() => {
@@ -27,7 +28,7 @@ export function useOpenComputers(): { computers: OpenComputer[]; asleep: AsleepC
     queryFn: computerModelsApi.projects,
     enabled: signedIn && outside,
     staleTime: 15_000,
-    refetchInterval: 60_000,
+    refetchInterval: watching ? 10_000 : 60_000,
     refetchOnWindowFocus: "always",
     retry: false,
   });

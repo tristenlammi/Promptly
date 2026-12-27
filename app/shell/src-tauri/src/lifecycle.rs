@@ -87,6 +87,7 @@ pub fn quit_and(app: &AppHandle, installer: Option<PathBuf>) {
             update::run(&file);
         }
         tracing::info!("{}", crate::logs::END);
+        crate::logs::settle();
         if AGAIN.load(Ordering::SeqCst) {
             return handle.request_restart();
         }

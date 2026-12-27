@@ -1,4 +1,4 @@
-import { isAway } from "@/lib/away";
+import { isAway, theComputer } from "@/lib/away";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { addAttachment, getDraft, patchAttachment } from "./draftStore";
@@ -57,7 +57,7 @@ export function attachFile(threadId: string, file: File): string | null {
   }
   // A picture is made smaller on the way; a document goes as it is.
   if (isAway() && !picture && file.size > MAX_AWAY_BYTES) {
-    return `${nameFor(file)} is larger than 10 MB, the most that can be sent from here. Attach it at your computer.`;
+    return `${nameFor(file)} is larger than 10 MB, the most that can be sent from here. Attach it at ${theComputer()}.`;
   }
   if (file.size === 0) return `${nameFor(file)} is empty, so there is nothing to attach.`;
   const id = `att-${Date.now().toString(36)}-${++seq}`;

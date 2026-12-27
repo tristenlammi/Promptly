@@ -6,7 +6,7 @@ import { SettingsPage } from "@/features/settings";
 import { AppDialogs, Sidebar } from "@/features/sidebar";
 import { TerminalDrawer } from "@/features/terminal";
 import { ThereArea } from "@/features/there";
-import { isAway, isBare } from "@/lib/away";
+import { isAway, isBare, theComputer } from "@/lib/away";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useCurrentWorkspace } from "./context";
@@ -25,9 +25,9 @@ function Center({ route }: { route: Route }) {
     case "project":
       return <ProjectView projectId={route.projectId} />;
     case "project-setup":
-      return isAway() ? <HereOnly what="A project's orchestrator, helpers and limits are chosen in the Promptly app on your computer." /> : <ProjectSetupPage projectId={route.projectId} />;
+      return isAway() ? <HereOnly what={`A project's orchestrator, helpers and limits are chosen in the Promptly app on ${theComputer()}.`} /> : <ProjectSetupPage projectId={route.projectId} />;
     case "settings":
-      return isAway() ? <HereOnly what="Settings are changed in the Promptly app on your computer." /> : <SettingsPage section={route.section} />;
+      return isAway() ? <HereOnly what={`Settings are changed in the Promptly app on ${theComputer()}.`} /> : <SettingsPage section={route.section} />;
     // Its own page lies over this one (`ThereArea`).
     case "there":
       return null;

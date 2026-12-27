@@ -100,7 +100,7 @@ export interface PpPromptly {
   removeDevice?(id: string): Promise<void>;
   /** The other computers' projects. "begin" (once, as the page starts: ends what it had open)
    *  answers with {@link PpPlaces}, told again with `pp-shell:there` when they change; "say", "look", "close" and "answer" are for a connection by
-   *  its `id`; "may_let_back" and "let_back": that `computer`, which let this one in just now,
+   *  its `id`; "may_let_back" and "let_back": that `computer`, which let this one in,
    *  opens this one's projects in turn. */
   there?(op: string, args?: Record<string, unknown>): Promise<unknown>;
   /** Connects to one. `ask`: the person wants in, so it may ask there about this computer. */

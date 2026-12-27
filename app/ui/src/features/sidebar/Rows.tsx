@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { isTouch } from "@/lib/touch";
 import { plural, shortAgo } from "@/lib/format";
 import type { Project, Thread } from "@/protocol";
-import type { Computer } from "@/features/there/store";
+import { useThere, type Computer } from "@/features/there/store";
 import { since } from "@/features/there/words";
 import { useFixesReady, useJobsReady } from "@/stores";
 import { useSidebar } from "./context";
@@ -437,6 +437,7 @@ export function ArchivedProjectsRow({ count, expanded, onToggle }: { count: numb
  */
 export function ComputerRow({ name, here, computer, folded, waiting, onToggle }: { name: string; here: boolean; computer: Computer | null; folded: boolean; waiting: number; onToggle: () => void }) {
   const standing = computer?.standing ?? "on";
+  const asking = useThere((s) => !!s.knock?.code && s.knock.computer === computer?.id);
   const asleep = standing === "off" || standing === "shut";
   const says = here ? "This computer" : standing === "off" ? `Off${since(computer?.since ?? 0)}` : standing === "shut" ? "Not shared" : standing === "connecting" ? "Connecting…" : standing === "trouble" ? "Can't be opened" : null;
   return (
@@ -456,7 +457,7 @@ export function ComputerRow({ name, here, computer, folded, waiting, onToggle }:
         {folded && waiting > 0 && !asleep ? (
           <span className="shrink-0 rounded-full bg-warning-soft px-1.5 text-2xs font-medium text-warning-text">{plural(waiting, "needs you", "need you")}</span>
         ) : standing === "new" ? (
-          <span className="shrink-0 text-xs font-medium text-accent-text">Open</span>
+          <span className={cn("shrink-0 text-xs", asking ? "font-normal text-fg-subtle" : "font-medium text-accent-text")}>{asking ? "Waiting for a yes" : "Open"}</span>
         ) : says ? (
           <span className="shrink-0 whitespace-nowrap text-xs font-normal text-fg-subtle">{says}</span>
         ) : (

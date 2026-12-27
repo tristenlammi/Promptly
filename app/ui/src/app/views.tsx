@@ -9,7 +9,7 @@ import { ProviderSetupCallout, Welcome } from "@/features/onboarding";
 import { ProjectSetupPage } from "@/features/project-setup";
 import { useListed } from "@/features/there";
 import { Timeline } from "@/features/timeline";
-import { computerName, isAway } from "@/lib/away";
+import { computerName, isAway, theComputer } from "@/lib/away";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { getLastUsedProject, loadThreadDetail, upsertThread, useProject, useProjects, useSettingsStore, useThread, useThreadDetail } from "@/stores";
@@ -77,7 +77,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
       return <ErrorState title="This project is not here" message="It may have been removed." onRetry={() => navigate({ name: "home" })} />;
     return null;
   }
-  if (!project.setup.done && isAway()) return <HereOnly what={`${project.name} is not set up yet. Choose its orchestrator in the Promptly app on your computer, then carry on from here.`} />;
+  if (!project.setup.done && isAway()) return <HereOnly what={`${project.name} is not set up yet. Choose its orchestrator in the Promptly app on ${theComputer()}, then carry on from here.`} />;
   if (!project.setup.done) return <ProjectSetupPage projectId={projectId} />;
   return <OpenMain key={projectId} projectId={projectId} />;
 }
@@ -142,7 +142,7 @@ export function HomeView() {
     if (none && elsewhere) navigate({ name: "there", computer: elsewhere }, { replace: true });
   }, [none, elsewhere]);
   if (none && elsewhere) return null;
-  if (none) return isAway() ? <HereOnly what="There is no project yet. Add one in the Promptly app on your computer." /> : <Welcome />;
+  if (none) return isAway() ? <HereOnly what={`There is no project yet. Add one in the Promptly app on ${theComputer()}.`} /> : <Welcome />;
   if (status === "error") return <ErrorState title="Couldn't load your projects" />;
   return <EmptyState icon={<FolderOpen />} title="Loading your projects…" />;
 }

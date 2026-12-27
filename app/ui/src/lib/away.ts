@@ -17,6 +17,8 @@ let on: string | null = null;
 
 export const isBare = (): boolean => bare;
 export const computerName = (): string | null => on;
+/** The computer the work is on, in a sentence ("at …", "on …"). */
+export const theComputer = (): string => on ?? "your computer";
 export function setPlace(isBare: boolean, name: string | null): void {
   bare = isBare;
   on = name;

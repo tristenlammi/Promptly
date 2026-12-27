@@ -34,7 +34,7 @@ export function DeviceAsk({ asking, at, answer: say }: { asking: { id: string; n
       hideClose
       size="sm"
       title={`Let ${asking.name} open your projects?`}
-      description={`It is signed in to your Promptly account and asks to open the projects on ${at ?? "this computer"}.`}
+      description={`Only say yes if it shows this number. It asks at ${at ?? "this computer"}.`}
       footer={
         <>
           <Button disabled={busy} onClick={() => void answer(false)}>
@@ -46,11 +46,8 @@ export function DeviceAsk({ asking, at, answer: say }: { asking: { id: string; n
         </>
       }
     >
-      <p className="text-sm text-fg-muted">Say yes only if you are opening Projects on that device yourself, and it shows this same code:</p>
-      <p className="my-2 font-mono text-xl tracking-widest text-fg">{asking.code}</p>
-      <p className="text-sm text-fg-muted">
-        It can then open the projects of every computer that knows this one: read your chats and files, write to your agents and approve what they ask. You can remove it at each of them in Settings, General.
-      </p>
+      <p className="my-3 text-center font-mono text-3xl font-semibold tracking-[0.14em] text-fg">{asking.code}</p>
+      <p className="text-sm text-fg-subtle">A yes counts at all your computers: it can then read your chats and files there and tell your agents what to do. You can take it back in Settings, General.</p>
     </Dialog>
   );
 }

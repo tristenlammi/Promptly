@@ -30,6 +30,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: letting in a device is safer. The number is now made from the keys of both sides, so nothing in between can pass for one of them. Devices you let in before stay let in.
 
 ### Fixed
+- Promptly for Windows: the app could stand still for up to half a minute when a device asked to open its projects, because it waited for Windows to show the notification. Nor does it any more while the disk is busy, such as with a big copy: logs and small saves no longer hold up its connections.
 - Promptly for Windows, browser: with the Full height layout the page no longer disappears while a menu is open.
 - Photos: "Understanding your photos" no longer sits at 99% when only descriptions are left and they are paused (this month's limit is reached, or no model is chosen), or when a damaged photo can never have a preview. While it waits for something, the card says what.
 

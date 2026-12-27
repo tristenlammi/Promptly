@@ -6,8 +6,13 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
+
+use crate::lock;
 
 const FILE: &str = "models.json";
 
@@ -46,8 +51,66 @@ pub fn load(dir: &Path) -> Saved {
         .unwrap_or_default()
 }
 
-pub fn save(dir: &Path, saved: &Saved) -> std::io::Result<()> {
-    write(dir, FILE, &serde_json::to_vec_pretty(saved)?)
+/// Saves one file away from the threads the connections run on: while the disk is busy (a big
+/// copy) one small write can take many seconds, and the other side would take this computer
+/// for off.
+pub struct Keeper {
+    /// The number of the newest word.
+    next: Mutex<u64>,
+    /// The number of the one in the file.
+    last: Arc<Mutex<u64>>,
+    waiting: watch::Sender<usize>,
+}
+
+impl Default for Keeper {
+    fn default() -> Self {
+        Self {
+            next: Mutex::default(),
+            last: Arc::default(),
+            waiting: watch::Sender::new(0),
+        }
+    }
+}
+
+impl Keeper {
+    /// Writes what `what` gives now. Of two, the newer one stays, whichever is written last.
+    pub fn keep(&self, dir: &Path, file: &'static str, what: impl FnOnce() -> Vec<u8>) {
+        let (number, what) = {
+            let mut next = lock(&self.next);
+            *next += 1;
+            (*next, what())
+        };
+        let (dir, last, waiting) = (dir.to_owned(), self.last.clone(), self.waiting.clone());
+        waiting.send_modify(|n| *n += 1);
+        let write = move || {
+            let mut last = lock(&last);
+            if number > *last {
+                match write(&dir, file, &what) {
+                    Ok(()) => *last = number,
+                    Err(e) => tracing::warn!("could not save {file}: {e}"),
+                }
+            }
+            drop(last);
+            waiting.send_modify(|n| *n -= 1);
+        };
+        match tokio::runtime::Handle::try_current() {
+            Ok(on) => drop(on.spawn_blocking(write)),
+            Err(_) => write(),
+        }
+    }
+
+    /// All that was said is in the file; or the disk takes longer than anybody waits.
+    pub async fn settle(&self) {
+        let mut waiting = self.waiting.subscribe();
+        let done = waiting.wait_for(|n| *n == 0);
+        let _ = tokio::time::timeout(Duration::from_secs(3), done).await;
+    }
+}
+
+pub fn save(keeper: &Keeper, dir: &Path, saved: &Mutex<Saved>) {
+    keeper.keep(dir, FILE, || {
+        serde_json::to_vec_pretty(&*lock(saved)).unwrap_or_default()
+    });
 }
 
 /// Written beside and moved into place, readable by this person only.

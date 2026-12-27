@@ -89,6 +89,14 @@ pub enum Said {
 struct Kept {
     opened: Vec<String>,
     vouches: Vec<Vouch>,
+    /// Computers whose key the person compared, by the digits, when this one was let in there.
+    met: HashMap<String, Met>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Met {
+    key: String,
+    name: String,
 }
 
 enum Do {
@@ -103,10 +111,9 @@ struct Shared {
     borrow: Borrow,
     feed: Feed,
     kept: Mutex<Kept>,
+    keeper: crate::saved::Keeper,
     open: Mutex<HashMap<u64, mpsc::UnboundedSender<Do>>>,
     next: Mutex<u64>,
-    /// Computers whose key the person compared since the app started.
-    met: Mutex<HashMap<String, (Key, String)>>,
     /// The other apps' own files, by address: they never change under one.
     files: Mutex<(usize, HashMap<String, Arc<Vec<u8>>>)>,
     http: reqwest::Client,
@@ -130,9 +137,9 @@ impl There {
             borrow,
             feed,
             kept: Mutex::new(kept),
+            keeper: Default::default(),
             open: Mutex::default(),
             next: Mutex::default(),
-            met: Mutex::default(),
             files: Mutex::default(),
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
@@ -155,6 +162,11 @@ impl There {
 
     pub fn places(&self) -> Places {
         let mut places = self.0.borrow.places().borrow().clone();
+        // It may have been connected to the account after the line was opened.
+        if let Some(own) = self.0.feed.known_as() {
+            places.computers.retain(|c| c.id != own);
+            places.asleep.retain(|c| c.id != own);
+        }
         let opened = &lock(&self.0.kept).opened;
         for c in &mut places.computers {
             c.known = opened.contains(&c.id);
@@ -183,7 +195,9 @@ impl There {
         lock(&self.0.open).insert(id, tell);
         let (me, computer) = (self.clone(), computer.to_owned());
         tokio::spawn(async move {
+            tracing::debug!(id, ask, "going to another computer");
             let why = me.talk(&computer, ask, told, &to).await;
+            tracing::debug!(id, why, "the way to another computer ended");
             lock(&me.0.open).remove(&id);
             to(Said::Closed(why));
         });
@@ -224,17 +238,22 @@ impl There {
         self.say(id, json!({ "door": { "answer": answer } }).to_string());
     }
 
-    /// Is there a computer that let this one in just now, and could be let in here in turn?
+    fn met(&self, computer: &str) -> Option<(Key, String)> {
+        let met = lock(&self.0.kept).met.get(computer).cloned()?;
+        Some((Key::read(&met.key)?, met.name))
+    }
+
+    /// Is it a computer that let this one in, and could be let in here in turn?
     pub fn may_let_back(&self, computer: &str) -> bool {
         self.0.feed.known_as().is_some()
-            && lock(&self.0.met).get(computer).is_some_and(|(key, _)| {
+            && self.met(computer).is_some_and(|(key, _)| {
                 let here = self.0.feed.status().projects;
                 !here.on || !here.devices.iter().any(|d| d.id == key.id)
             })
     }
 
     pub fn let_back(&self, computer: &str) {
-        let met = lock(&self.0.met).remove(computer);
+        let met = self.met(computer);
         if let Some((key, name)) = met.filter(|_| self.0.feed.known_as().is_some()) {
             self.0.feed.let_in(&key, &name);
         }
@@ -244,15 +263,13 @@ impl There {
     pub fn forget(&self) {
         self.close_all();
         *lock(&self.0.kept) = Kept::default();
-        lock(&self.0.met).clear();
         self.keep();
     }
 
     fn keep(&self) {
-        let what = serde_json::to_vec_pretty(&*lock(&self.0.kept)).unwrap_or_default();
-        if let Err(e) = crate::saved::write(&self.0.dir, FILE, &what) {
-            tracing::warn!("could not save which computers were opened: {e}");
-        }
+        self.0.keeper.keep(&self.0.dir, FILE, || {
+            serde_json::to_vec_pretty(&*lock(&self.0.kept)).unwrap_or_default()
+        });
     }
 
     fn let_in(&self, computer: &str, words: Vec<Vouch>) {
@@ -343,10 +360,13 @@ impl There {
                                 Next::Say(s) => out.extend(data(&s)),
                                 Next::Show(code) => to(Said::Asking(code)),
                                 Next::Open(words) => {
+                                    tracing::debug!(asked = meet.asked, "let in at another computer");
                                     open = true;
                                     self.let_in(computer, words);
                                     if let (true, Some(key)) = (meet.asked, meet.key()) {
-                                        lock(&self.0.met).insert(computer.to_owned(), (key, meet.host.clone()));
+                                        let met = Met { key: key.text, name: meet.host.clone() };
+                                        lock(&self.0.kept).met.insert(computer.to_owned(), met);
+                                        self.keep();
                                     }
                                     to(Said::Open { met: meet.asked });
                                 }
