@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.70.1] - 2026-12-27
+
 ### Changed
 - Passwords in the browser: the list of logins on a page never opens by itself any more. There's only the icon in the box, and the logins show when you press it.
 
