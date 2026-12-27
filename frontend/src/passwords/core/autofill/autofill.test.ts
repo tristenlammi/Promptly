@@ -464,9 +464,11 @@ describe("filling as a page opens (plan 6.6, D153)", () => {
     expect(pick({}, [plain], all)).toBe("a");
   });
 
-  it("several logins: the one last used here, or none", () => {
+  it("several logins: the one last used here, and before that the one saved for the fewest addresses", () => {
     const two = [plain, { ...plain, id: "b", username: "bob" }];
-    expect(pick({}, two, all)).toBeNull();
+    expect(pick({}, two, all)).toBe("a");
+    expect(pick({}, [{ ...two[0], addresses: 12 }, { ...two[1], addresses: 1 }], all)).toBe("b");
+    expect(pick({}, [{ ...two[0], addresses: 12, usedAt: 3 }, { ...two[1], addresses: 1 }], all)).toBe("a");
     expect(pick({}, [{ ...two[0], usedAt: 5 }, { ...two[1], usedAt: 9 }], all)).toBe("b");
     expect(pick({}, [two[0], { ...two[1], usedAt: 9 }], all)).toBe("b");
     // The last used one asks for the master password again: not another one in its place.

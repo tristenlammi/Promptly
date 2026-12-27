@@ -43,7 +43,7 @@ const OPEN_STEPS: Record<string, string[]> = { signin: ["username", "password"],
 
 export const openSteps = (kind: string | undefined): string[] => OPEN_STEPS[kind ?? ""] ?? [];
 
-export type OpenLogin = { id: string; kind: string; optedIn: boolean; reprompt: boolean; downgrade: boolean; username?: string; usedAt?: number };
+export type OpenLogin = { id: string; kind: string; optedIn: boolean; reprompt: boolean; downgrade: boolean; username?: string; usedAt?: number; addresses?: number };
 export type OpenRules = {
   /** The setting for every login. Off, only a login that asks for it itself is filled. */
   everyLogin: boolean;
@@ -62,8 +62,9 @@ const sameUser = (a: string | undefined, b: string) => (a ?? "").trim().toLowerC
 
 /** Plan 6.6 and D153: which login goes in as a page opens, if any. Only the exact host and port,
  *  in the top frame, over https unless the caller allows this address. Anything looser needs a
- *  person. With several it's the one last used here, so a page can't pick between accounts by
- *  loading. */
+ *  person. With several it's the one last used here, and before any has been, the one saved for
+ *  the fewest addresses: a login for this alone rather than one for a dozen services (D185).
+ *  Either way a page has no say in it. */
 export function loginToFillOnOpen(page: { url: string; frameId: number; kind?: string }, matches: OpenLogin[], rules: OpenRules): { id: string; care: OpenCare } | null {
   if (page.frameId !== 0 || !openSteps(page.kind).length) return null;
   let url: URL;
@@ -86,8 +87,7 @@ export function loginToFillOnOpen(page: { url: string; frameId: number; kind?: s
     if (rules.flowItem !== undefined) here = here.filter((m) => m.id === rules.flowItem);
     else lone = true;
   }
-  const used = here.filter((m) => m.usedAt).sort((a, b) => b.usedAt! - a.usedAt!);
-  const m = here.length === 1 ? here[0] : used[0];
+  const [m] = [...here].sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0) || (a.addresses ?? 1) - (b.addresses ?? 1));
   if (!m || m.reprompt || m.downgrade) return null;
   return { id: m.id, care: lone && m.username ? "lone" : m.optedIn && page.kind === "signin" ? "asked" : "page" };
 }

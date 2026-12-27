@@ -3,7 +3,7 @@
 // on a lookalike. Local names only: *.localhost reaches the fixture server on 127.0.0.1.
 import { expect, type Page, test } from "@playwright/test";
 
-import { addItem, bg, connect, launch, makeUsers, menuFrame, popupFor, type Rig, startSite, tabIdOf, testHook, unlockExt } from "./lib";
+import { addItem, bg, connect, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, startSite, tabIdOf, testHook, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -37,6 +37,7 @@ const items = () => testHook<ItemOut[]>(rig, "items");
 
 async function openMenu(page: Page) {
   await page.click("#user");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();

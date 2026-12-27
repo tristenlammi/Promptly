@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { bg, connect, launch, makeUsers, menuFrame, type Rig, startSite, tabIdOf, unlockExt } from "./lib";
+import { bg, connect, launch, makeUsers, askMenu, menuFrame, type Rig, startSite, tabIdOf, unlockExt } from "./lib";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -102,6 +102,7 @@ test("the inline menu draws no backdrop in dark mode either", async () => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("http://barmenu.localhost:8111/login.html");
   await page.click("#pass");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   await menuFrame(page)!.waitForLoadState();
   await page.waitForTimeout(800);

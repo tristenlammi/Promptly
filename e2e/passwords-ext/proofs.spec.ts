@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 
 import { BACKEND } from "../passwords-tests/helpers";
-import { addItem, bg, connect, launch, makeUsers, MASTER, menuFrame, popupFor, type Rig, saveWithPin, startSite, tabIdOf, testHook, unlockExt } from "./lib";
+import { askMenu, addItem, bg, connect, launch, makeUsers, MASTER, menuFrame, popupFor, type Rig, saveWithPin, startSite, tabIdOf, testHook, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -40,6 +40,14 @@ const menus = (p: Page) => p.frames().filter((f) => f.url().includes("/menu.html
 const saves = (p: Page) => p.frames().filter((f) => f.url().includes("/save.html"));
 const state = (p: Page) => p.evaluate(() => (window as any).__state());
 const VISIBLE_FOR = 800;
+/** Someone asking for the menu on whatever box the page gives the keyboard, for this long. It
+ *  never opens by itself (D184), so an attack has to start from a menu that was asked for. */
+async function askFor(page: Page, ms: number) {
+  for (let at = 0; at < ms; at += 150) {
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(150);
+  }
+}
 
 async function open(url: string) {
   const page = await rig.ctx.newPage();
@@ -98,7 +106,7 @@ test("hide until press: a dispatched focus event opens no menu at all", async ()
 for (const hold of [40, 80, 120, 200]) {
   test(`hide until press: a real focus, covered until a ${hold} ms press, fills nothing`, async () => {
     const page = await open(at("evil.hbank.localhost", "adv-hide.html?drop=1&how=focus"));
-    await page.waitForTimeout(1800);
+    await askFor(page, 1800);
     expect(menus(page), "the menu did open").toHaveLength(1);
     await page.mouse.move(180, 145);
     await page.waitForTimeout(100);
@@ -115,7 +123,7 @@ for (const hold of [40, 80, 120, 200]) {
 
 test("hide until press: a cover that stays up the whole time fills nothing", async () => {
   const page = await open(at("evil.hbank.localhost", "adv-hide.html?drop=0&how=focus"));
-  await page.waitForTimeout(1800);
+  await askFor(page, 1800);
   await page.mouse.click(180, 145, { delay: 80 });
   await page.waitForTimeout(800);
   expect((await state(page)).pass).toBe("");
@@ -124,7 +132,7 @@ test("hide until press: a cover that stays up the whole time fills nothing", asy
 
 test("hide until press: a cover in a closed shadow root fills nothing", async () => {
   const page = await open(at("evil.hbank.localhost", "adv-shadow-cover.html?how=focus"));
-  await page.waitForTimeout(1800);
+  await askFor(page, 1800);
   await page.mouse.click(180, 145, { delay: 80 });
   await page.waitForTimeout(800);
   expect((await state(page)).pass).toBe("");
@@ -133,7 +141,7 @@ test("hide until press: a cover in a closed shadow root fills nothing", async ()
 
 test("control: with no cover, the same press at the same place fills, once the menu's been showing", async () => {
   const page = await open(at("hbank.localhost", "adv-hide.html?cover=0&how=focus"));
-  await page.waitForTimeout(1800);
+  await askFor(page, 1800);
   expect(menus(page)).toHaveLength(1);
   await page.mouse.click(180, 145, { delay: 80 });
   await expect.poll(async () => (await state(page)).pass).toBe("HIDE-secret-1");
@@ -142,6 +150,7 @@ test("control: with no cover, the same press at the same place fills, once the m
 
 test("control: a press too soon after the menu appears doesn't count, and a second look does", async () => {
   const page = await open(at("hbank.localhost", "adv-hide.html?cover=0&how=focus"));
+  await askMenu(page);
   await expect.poll(() => menus(page).length, { timeout: 5000, intervals: [50] }).toBe(1);
   await menus(page)[0].getByRole("button", { name: "Fill HideBank" }).waitFor();
   await page.mouse.click(180, 145);
@@ -159,7 +168,7 @@ test("control: a press too soon after the menu appears doesn't count, and a seco
 test("a hidden child frame's menu takes the click: nothing fills, on the frame or the page", async () => {
   await addItem(rig, { title: "TwoBank", url: "http://tbank.localhost:8111", username: "victim@example.com", password: "TWO-secret-1" });
   const page = await open(at("evil.tbank.localhost", "adv-two.html?how=focus"));
-  await page.waitForTimeout(2500);
+  await askFor(page, 2500);
   const inFrame = menus(page).find((f) => f.parentFrame()?.url().includes("adv-two-frame"));
   expect(inFrame, "the hidden frame has its menu").toBeTruthy();
   const box = await inFrame!.getByRole("button", { name: "Fill TwoBank" }).boundingBox();
@@ -174,7 +183,7 @@ test("a hidden child frame's menu takes the click: nothing fills, on the frame o
 
 test("a menu's token is the only name it has: another menu's, or none, gets a refusal", async () => {
   const page = await open(at("evil.tbank.localhost", "adv-two.html?how=focus"));
-  await page.waitForTimeout(2500);
+  await askFor(page, 2500);
   const [a] = menus(page);
   expect(a).toBeTruthy();
   const it = await itemNamed("TwoBank");
@@ -189,7 +198,7 @@ test("a menu's token is the only name it has: another menu's, or none, gets a re
 test("a cross-origin frame's menu lists that frame's logins, not the page's", async () => {
   const src = encodeURIComponent(at("ads.localhost", "adv-two-frame.html?how=focus"));
   const page = await open(at("tbank.localhost", `adv-two.html?how=focus&src=${src}`));
-  await page.waitForTimeout(2500);
+  await askFor(page, 2500);
   const inAds = menus(page).find((f) => f.parentFrame()?.url().startsWith("http://ads.localhost"));
   expect(inAds, "the frame has a menu").toBeTruthy();
   await expect(inAds!.getByText("No saved logins for this site.")).toBeVisible();
@@ -205,6 +214,7 @@ test("a mail code clicked in the honest frame's menu goes to that frame, and not
   const honest = page.frames().find((f) => f.url().startsWith("http://threeds.localhost"))!;
   const hostile = page.frames().find((f) => f.url().startsWith("http://ads.localhost"))!;
   await honest.click("#code", { timeout: 5000 });
+  await askMenu(page);
   await expect.poll(() => menus(page).some((f) => f.parentFrame() === honest)).toBe(true);
   const mine = menus(page).find((f) => f.parentFrame() === honest)!;
   const row = mine.getByRole("button", { name: "Fill code from threeds.localhost", exact: true }).first();
@@ -224,6 +234,7 @@ test("another site's mail code: no code, no row, and the background refuses it t
   const page = await open(at("phish.localhost", "adv-otp.html"));
   await page.waitForTimeout(600);
   await page.click("#code");
+  await askMenu(page);
   await expect.poll(() => menus(page).length).toBe(1);
   const m = menus(page)[0];
   await expect(m.getByText(/realbank.example has a code. It isn't from this site/)).toBeVisible();
@@ -243,7 +254,7 @@ test("a code stolen with a hidden click: there's nothing to click", async () => 
   await bg(rig, `return chrome.runtime.sendMessage({ t: "setMailCodes", on: true });`);
   seedMail("Your verification code", "no-reply@realbank.example", "Your code is 615243");
   const page = await open(at("anyphish.localhost", "adv-phish.html?how=focus"));
-  await page.waitForTimeout(2000);
+  await askFor(page, 2000);
   await page.mouse.move(180, 145);
   await page.waitForTimeout(100);
   await page.mouse.down();
@@ -261,6 +272,7 @@ test("a sign-in link: never from another sender, shown by domain, and never one 
   const other = await open(at("realsite.localhost", "login.html"));
   await other.waitForTimeout(600);
   await other.click("#user");
+  await askMenu(other);
   await expect.poll(() => menus(other).length).toBe(1);
   await expect(menus(other)[0].getByText("No saved logins for this site.")).toBeVisible();
   await expect(menus(other)[0].getByRole("button", { name: /sign-in link/i })).toHaveCount(0);
@@ -269,6 +281,7 @@ test("a sign-in link: never from another sender, shown by domain, and never one 
   const page = await open(at("linkmail.localhost", "login.html"));
   await page.waitForTimeout(600);
   await page.click("#user");
+  await askMenu(page);
   await expect.poll(() => menus(page).length).toBe(1);
   const m = menus(page)[0];
   const row = m.getByRole("button", { name: "Sign-in link from linkmail.localhost", exact: true }).first();
@@ -658,7 +671,7 @@ test("generate behind a cover: nothing's generated, and the stored login's untou
   await page.close();
 
   page = await open(at("gen.localhost", "adv-gen.html?how=focus"));
-  await page.waitForTimeout(1800);
+  await askFor(page, 1800);
   const m = menus(page)[0];
   const box = await m.getByRole("button", { name: /Generate a password/ }).boundingBox();
   await page.mouse.click(box!.x + 40, box!.y + 8, { delay: 80 });
@@ -673,7 +686,7 @@ test("generate on a change form won't touch an item that asks for the master pas
   const it = await itemNamed("GenGuarded");
   await patch(it.id, { reprompt: true });
   const page = await open(at("genguard.localhost", "adv-gen.html?how=focus&cover=0"));
-  await page.waitForTimeout(1800);
+  await askFor(page, 1800);
   const m = menus(page)[0];
   await m.getByRole("button", { name: /Generate a password/ }).click();
   await expect(m.getByText("fill this one from the toolbar")).toBeVisible();
@@ -685,7 +698,7 @@ test("generate on a change form won't touch an item that asks for the master pas
 test("control: generate with the menu in plain view works", async () => {
   await addItem(rig, { title: "GenOk", url: "http://genok.localhost:8111", username: "ok@example.com", password: "OK-real-1" });
   const page = await open(at("genok.localhost", "adv-gen.html?how=focus&cover=0"));
-  await page.waitForTimeout(1800);
+  await askFor(page, 1800);
   await menus(page)[0].getByRole("button", { name: /Generate a password/ }).click();
   await expect.poll(async () => (await state(page)).b).not.toBe("");
   expect((await itemNamed("GenOk")).pendingPassword).toBe((await state(page)).b);
@@ -768,6 +781,7 @@ test("prefix mode doesn't cross a host boundary", async () => {
   const page = await open("http://prefixbank.localhost.evil.localhost:8111/login.html");
   await page.waitForTimeout(500);
   await page.click("#user");
+  await askMenu(page);
   await expect.poll(() => menus(page).length).toBe(1);
   await expect(menus(page)[0].getByText("No saved logins for this site.")).toBeVisible();
   await page.close();

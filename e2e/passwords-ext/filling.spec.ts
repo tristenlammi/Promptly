@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, expect, type Page, test } from "@playwright/test";
 
 import { onboard as onboardWeb, signedIn } from "../passwords-tests/helpers";
-import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, menuFrame, popupFor, readClipboard, type Rig, siteA, startSite, tabIdOf, testHook, unlockExt, writeClipboard } from "./lib";
+import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, readClipboard, type Rig, siteA, startSite, tabIdOf, testHook, unlockExt, writeClipboard } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -53,6 +53,7 @@ async function saved(fields: { title: string; url: string; username: string; pas
 
 async function openMenu(page: Page, selector: string) {
   await page.click(selector);
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();
@@ -880,6 +881,7 @@ test("a parent frame hiding a whole frame: style checks can't see it, and Inters
 
   const strike = async (page: Page) => {
     await inner(page).click("#user");
+    await askMenu(page);
     await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
     const m = menuFrame(page)!;
     await m.waitForLoadState();
@@ -1127,11 +1129,12 @@ test("the popup bundle stays light, with no generator or site matching in it", a
 
 // ---- Steps that the page shows and focuses itself (D102) -----------------------------
 
-test("the menu comes up on a password step that slides in and focuses itself, and on the box a page focused at load", async () => {
+test("the menu can be asked for on a password step that slides in and focuses itself, and on the box a page focused at load", async () => {
   await saved({ title: "Slide", url: "http://slide.localhost:8111", username: "slide@example.com", password: "Slide-Pw-1" });
   const page = await rig.ctx.newPage();
   await page.goto("http://slide.localhost:8111/slide-step.html");
   // The identifier was focused by the page before the extension was ready.
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   await page.keyboard.press("Escape");
   await page.locator("#user").pressSequentially("slide@example.com");
@@ -1139,6 +1142,7 @@ test("the menu comes up on a password step that slides in and focuses itself, an
   await page.click("#next");
   await page.waitForSelector("body[data-settled]");
   // No click: the page put the focus there itself, after the slide.
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();
@@ -1150,14 +1154,45 @@ test("the menu comes up on a password step that slides in and focuses itself, an
   await page.close();
 });
 
-test("a press on a box that already has focus opens the menu", async () => {
+test("the menu never opens by itself: only the mark is in the box, and a press on it opens and closes the menu", async () => {
   const page = await rig.ctx.newPage();
   await page.goto("http://slide.localhost:8111/slide-step.html");
+  await page.waitForTimeout(1500);
+  expect(menuFrame(page), "on a box the page focused").toBeUndefined();
+  await page.click("#user");
+  await page.waitForTimeout(800);
+  expect(menuFrame(page), "on a click in the box").toBeUndefined();
+  const box = (await page.locator("#user").boundingBox())!;
+  const press = () => page.mouse.click(box.x + box.width - 18, box.y + box.height / 2);
+  await press();
+  await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
+  await press();
+  await expect.poll(() => !!menuFrame(page)).toBe(false);
+  await page.close();
+
+  // Moving on to the next box takes the menu away, and leaves only the mark there.
+  const both = await rig.ctx.newPage();
+  await both.goto("http://slide.localhost:8111/login.html");
+  await both.click("#user");
+  await askMenu(both);
+  await expect.poll(() => !!menuFrame(both), { timeout: 10_000 }).toBe(true);
+  await both.keyboard.press("Tab");
+  await expect.poll(() => !!menuFrame(both)).toBe(false);
+  await both.waitForTimeout(600);
+  expect(menuFrame(both)).toBeUndefined();
+  await both.close();
+});
+
+test("the menu can be asked for again on a box that kept the focus", async () => {
+  const page = await rig.ctx.newPage();
+  await page.goto("http://slide.localhost:8111/slide-step.html");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   await page.keyboard.press("Escape");
   await expect.poll(() => !!menuFrame(page)).toBe(false);
   // Still focused, so this click fires no focus event.
   await page.click("#user");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   await page.close();
 });

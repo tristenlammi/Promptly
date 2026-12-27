@@ -4,7 +4,7 @@
 // one test about home addresses turns that off and goes by the real rule.
 import { expect, type Page, test } from "@playwright/test";
 
-import { addItem, bg, connect, launch, lockExt, makeUsers, popupFor, type Rig, startSite, tabIdOf, testHook, unlockExt } from "./lib";
+import { addItem, bg, connect, launch, lockExt, makeUsers, menuFrame, popupFor, type Rig, startSite, tabIdOf, testHook, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -141,12 +141,12 @@ test("what someone types is never written over, and the keyboard stays where it 
   await kept.close();
 });
 
-test("several logins: the one last used there, and nothing until one has been", async () => {
+test("several logins: the first until one has been used there, then the last used", async () => {
   await login("many", "ana@example.com", "Many-A-1", "Many A");
   await login("many", "bob@example.com", "Many-B-1", "Many B");
   const none = await open(at("many", "login.html"));
-  await settle(none);
-  expect(await state(none)).toEqual({ user: "", pass: "" });
+  await expect.poll(async () => (await state(none)).pass, { timeout: 10_000 }).toBe("Many-A-1");
+  expect(menuFrame(none), "no menu unasked").toBeUndefined();
   const pop = await popupFor(rig, none);
   await pop.getByRole("button", { name: "Fill Many B" }).click();
   await expect.poll(async () => (await state(none)).pass).toBe("Many-B-1");
@@ -171,6 +171,20 @@ test("several logins: the one last used there, and nothing until one has been", 
   const fourth = await open(at("many", "login.html"));
   await expect.poll(async () => (await state(fourth)).user, { timeout: 10_000 }).toBe("ana@example.com");
   await fourth.close();
+});
+
+test("the same page in the same tab is filled again on a later visit, but not when it comes straight back", async () => {
+  const { password } = await login("return");
+  const page = await open(at("return", "login.html"));
+  await expect.poll(async () => (await state(page)).pass, { timeout: 10_000 }).toBe(password);
+  await page.reload();
+  await settle(page);
+  expect((await state(page)).pass, "a page that comes straight back was turned down").toBe("");
+  await flags({ openAgainMs: 1 });
+  await page.reload();
+  await expect.poll(async () => (await state(page)).pass, { timeout: 10_000 }).toBe(password);
+  await flags({ openAgainMs: 0 });
+  await page.close();
 });
 
 test("a sign-in in steps is filled at each, over a new page or in place", async () => {
@@ -436,6 +450,31 @@ test("on opening, plain http is filled at a private address only, and only with 
   await settle(name);
   expect((await state(name)).pass).toBe("");
   await name.close();
+  await onOpen(true, false);
+});
+
+test("Unraid's sign-in page at a home address, with two logins saved for it, fills by itself with no menu", async () => {
+  // The form as Unraid's own source has it.
+  const UNRAID = `<html lang="en"><head><meta http-equiv="Content-Security-Policy" content="block-all-mixed-content"><title>Tower/Login</title><style>#login{width:500px;margin:6rem auto}#login .form{width:65%}input{width:100%;padding:.75rem 1rem;box-sizing:border-box}</style></head><body><section id="login"><div class="content"><h1>Tower</h1><h2>Media server</h2><div class="form"><form action="/login" method="POST"><p><input name="username" type="text" placeholder="Username" autocapitalize="none" autocomplete="off" spellcheck="false" autofocus required><input name="password" type="password" placeholder="Password" required></p><p><button type="submit" class="button button--small">Login</button></p></form></div><a href="https://example.org/">Password recovery</a></div></section></body></html>`;
+  const at2 = HOME_IP.replace(/:\d+$/, ":8979");
+  await addItem(rig, { title: "Docker Containers", url: at2, username: "ana@example.com", password: "Pw-docker-1" });
+  const docker = await itemNamed("Docker Containers");
+  await testHook(rig, "patchItem", { id: docker.id, patch: { urls: [at2, `${at2.replace(":8979", ":7878")}`, `${at2.replace(":8979", ":8989")}`].map((url) => ({ url })) } });
+  await addItem(rig, { title: "Unraid GUI", url: at2, username: "root", password: "Pw-unraid-1" });
+  await onOpen(true, true);
+  const page = await open(`${at2}/login`, UNRAID);
+  await expect.poll(() => page.locator("[name=password]").inputValue(), { timeout: 10_000 }).toBe("Pw-unraid-1");
+  expect(await page.locator("[name=username]").inputValue()).toBe("root");
+  await settle(page);
+  expect(menuFrame(page)).toBeUndefined();
+  if (process.env.PW_SHOTS) await page.screenshot({ path: `${process.env.PW_SHOTS}/unraid.png` });
+  // The other one is a press on the icon away.
+  const box = (await page.locator("[name=username]").boundingBox())!;
+  await page.mouse.click(box.x + box.width - 18, box.y + box.height / 2);
+  await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
+  await expect(menuFrame(page)!.getByRole("button", { name: /Docker Containers/ }).first()).toBeVisible();
+  if (process.env.PW_SHOTS) await page.screenshot({ path: `${process.env.PW_SHOTS}/unraid-menu.png` });
+  await page.close();
   await onOpen(true, false);
 });
 

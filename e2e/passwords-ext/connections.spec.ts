@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 const QRCode = createRequire(import.meta.url)("../../frontend/node_modules/qrcode");
 
 import { BACKEND } from "../passwords-tests/helpers";
-import { addItem, connect, launch, lockExt, makeUsers, MASTER, menuFrame, popupFor, type Rig, siteA, startSite, tabIdOf, unlockExt } from "./lib";
+import { addItem, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, type Rig, siteA, startSite, tabIdOf, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
@@ -60,6 +60,7 @@ test.afterAll(async () => {
 
 async function openMenu(page: Page, selector: string) {
   await page.click(selector);
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();

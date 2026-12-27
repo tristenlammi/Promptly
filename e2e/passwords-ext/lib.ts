@@ -190,6 +190,15 @@ export async function writeClipboard(rig: Rig, text: string): Promise<void> {
   if (!r.ok) throw new Error("Couldn't write the clipboard");
 }
 
+/** Asks for the menu on the box that has focus: it never opens by itself (D184). The down arrow
+ *  does what a press on the mark does, once the box has been recognised. */
+export async function askMenu(page: Page) {
+  for (let i = 0; i < 40 && !menuFrame(page); i++) {
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(250);
+  }
+}
+
 export function menuFrame(page: Page): Frame | undefined {
   return page.frames().find((f) => f.url().includes("/menu.html"));
 }

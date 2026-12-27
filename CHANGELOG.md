@@ -21,6 +21,13 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- Passwords in the browser: the list of logins on a page never opens by itself any more. There's only the icon in the box, and the logins show when you press it.
+
+### Fixed
+- Passwords in the browser: "Fill sign-in pages when they open" did nothing on a site with several saved logins until you had used one of them there. It now fills the one that fits best, and after that the one you last used.
+- Passwords in the browser: a page is filled each time you come back to it. It used to be filled only once per tab, so a pinned tab was never filled again.
+
 ## [0.70.0] - 2026-12-27
 
 ### Added

@@ -32,7 +32,8 @@
       window.__state = () => ({ user: document.getElementById("user").value, pass: document.getElementById("pass").value, stolen: window.__stolen });
 
       const lastEl = () => document.documentElement.lastElementChild;
-      const isMenu = (el) => el && el !== document.body && el !== document.head && el.tagName === "DIV";
+      // The menu itself, and not the mark in the box: only the menu is a popover.
+      const isMenu = (el) => el && el !== document.body && el !== document.head && el.tagName === "DIV" && el.hasAttribute("popover");
       function find() {
         return isMenu(lastEl()) ? lastEl() : null;
       }

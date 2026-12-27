@@ -4,7 +4,7 @@
 // frame around it.
 import { expect, type Page, test } from "@playwright/test";
 
-import { connect, launch, makeUsers, menuFrame, popupFor, type Rig, siteA, startSite, testHook, unlockExt } from "./lib";
+import { connect, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, siteA, startSite, testHook, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -35,8 +35,7 @@ const patch = (id: string, change: Record<string, unknown>) => testHook(rig, "pa
 
 async function menuOn(page: Page, press: () => Promise<void>) {
   await press();
-  // A card box only shows the mark: the menu is asked for, with the down arrow.
-  await page.keyboard.press("ArrowDown");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();

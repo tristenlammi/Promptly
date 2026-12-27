@@ -1,7 +1,7 @@
 // The autofill corpus through the extension's own content script, in Chromium. The other
 // runners score the classifier; this one runs content.ts as it ships (its timing, its
 // re-analysis, the strict report the toolbar uses, the fill guard, the inline menu
-// opening on focus), with a stand-in for the background that answers like an unlocked
+// asked for with the down arrow), with a stand-in for the background that answers like an unlocked
 // vault with the inline menu on. Nothing here talks to a server.
 //   cd e2e && node ../passwords/tests/corpus-extension.mjs [filter]
 import fs from "node:fs";
@@ -99,14 +99,11 @@ const driver = {
     if (el) {
       const focusedAlready = await frame.evaluate((x) => x.getRootNode().activeElement === x || document.activeElement === x, el);
       if (!focusedAlready) await el.click({ timeout: 3000 }).catch(() => undefined);
-      // A box focused before the script knew it gets the menu at the next look, a moment later.
       const isOpen = () => frame.waitForFunction(() => window.__ext.menuOpen(), null, { timeout: 700, polling: 50 }).then(() => true, () => false);
-      const choosing = ["signup", "change-password"].includes(a.kind) && /password/.test(expected[0].role);
-      const itself = ["signin", "email-first", "password-next", "otp"].includes(a.kind) || choosing;
       let open = await isOpen();
-      if (open && !itself) a.problems.push(`the menu opened by itself on a ${a.kind} box`);
-      if (!open && !itself) {
-        // Anywhere else it waits to be asked for: the down arrow, in a text box.
+      if (open) a.problems.push(`the menu opened by itself on a ${a.kind} box`);
+      if (!open) {
+        // It always waits to be asked for (D184): the down arrow, in a text box.
         const text = await frame.evaluate((x) => x.tagName === "INPUT" && x.type !== "number", el);
         if (text) {
           await el.focus().catch(() => undefined);

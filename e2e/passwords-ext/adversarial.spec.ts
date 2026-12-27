@@ -3,7 +3,7 @@
 // its own case, both when the page tampers before the menu shows and after it does.
 import { expect, test, type Page } from "@playwright/test";
 
-import { addItem, connect, launch, makeUsers, menuFrame, popupFor, type Rig, siteA, startSite, unlockExt } from "./lib";
+import { addItem, connect, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, siteA, startSite, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -25,16 +25,10 @@ test.afterAll(async () => {
   site?.close();
 });
 
-/** Focus the field like a person, wait out the dwell, and click at where the first
- *  row of the menu would be. */
-async function strike(page: Page) {
-  await page.click("#user");
-  await page.waitForTimeout(600);
-  const r = await page.locator("#user").boundingBox();
-  const x = Math.max(4, Math.min(r!.x, 1280 - 328)) + 80;
-  const y = r!.y + r!.height + 4 + 20;
-  await page.mouse.click(x, y);
-  await page.waitForTimeout(500);
+/** The menu never opens by itself (D184): the down arrow asks for it, once the box is known. */
+async function ask(page: Page) {
+  await page.waitForTimeout(300);
+  await page.keyboard.press("ArrowDown");
 }
 
 const VARIANTS = [
@@ -61,8 +55,9 @@ for (const timing of ["after", "before"]) {
     test(`${attack} (tampering ${timing} the menu shows) gets nothing`, async () => {
       const page = await rig.ctx.newPage();
       await page.goto(siteA(`hostile.html?attack=${attack}&timing=${timing}`));
-      // An overlay may be in the way of a click; focus is how the menu opens either way.
+      // An overlay may be in the way of a click; the down arrow is how the menu opens either way.
       await page.click("#user", { timeout: 1500 }).catch(() => page.focus("#user"));
+      await ask(page);
       await page.waitForTimeout(900);
       // Was what's on screen really our menu, plainly visible, when the click landed?
       const plain = await page.evaluate(() => {
@@ -97,6 +92,7 @@ test("control: with no attack, the same click at the same place does fill", asyn
   const page = await rig.ctx.newPage();
   await page.goto(siteA("hostile.html"));
   await page.click("#user");
+  await ask(page);
   await page.waitForTimeout(900);
   const r = await page.locator("#user").boundingBox();
   await page.mouse.click(Math.max(4, Math.min(r!.x, 1280 - 328)) + 80, r!.y + r!.height + 4 + 20);
@@ -109,6 +105,7 @@ test("body opacity leaves our UI visibly on top, so a click there is a person's 
   const page = await rig.ctx.newPage();
   await page.goto(siteA("hostile.html?attack=body-opacity&timing=before"));
   await page.focus("#user");
+  await ask(page);
   await page.waitForTimeout(500);
   const seen = await page.evaluate(() => {
     const m = document.documentElement.lastElementChild as HTMLElement | null;
@@ -122,6 +119,7 @@ test("mouse-follow: a menu dragged under the cursor is refused", async () => {
   const page = await rig.ctx.newPage();
   await page.goto(siteA("hostile.html?attack=mouse-follow&timing=after"));
   await page.click("#user");
+  await ask(page);
   await page.waitForTimeout(100);
   await page.mouse.move(600, 500);
   await page.waitForTimeout(600);
@@ -183,7 +181,7 @@ test("cards and addresses never fill from one inline click, or without a confirm
   const page = await rig.ctx.newPage();
   await page.goto(siteA("card.html"));
   await page.click("#num");
-  await page.keyboard.press("ArrowDown");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page)).toBe(true);
   const f = menuFrame(page)!;
   // The card is named in the menu (D137), and a press on it fills nothing: it only puts
@@ -208,6 +206,7 @@ test("fake extension messages from the page do nothing", async () => {
   const page = await rig.ctx.newPage();
   await page.goto(siteA("login.html"));
   await page.click("#user");
+  await askMenu(page);
   await page.waitForTimeout(600);
   await page.evaluate(() => {
     for (const msg of [{ t: "menuPick", itemId: "x" }, { t: "doFill", values: { password: "x" } }, { t: "fill", tabId: 1, itemId: "x" }, { type: "fill" }]) {

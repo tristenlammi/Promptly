@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, menuFrame, popupFor, type Rig, signIn, siteA, startSite, unlockExt } from "./lib";
+import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, type Rig, signIn, siteA, startSite, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -29,6 +29,7 @@ test.afterAll(async () => {
 
 async function openMenuOn(page: Page, selector = "#user") {
   await page.click(selector);
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();

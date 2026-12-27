@@ -7,7 +7,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 
 import { fromBitwardenJson } from "../../frontend/src/passwords/core/importers";
-import { connect, holdBrowserPasskey, launch, makeUsers, menuFrame, popupFor, type Rig, signInWithPin, siteA, startSite, tabIdOf, testHook, unlockExt } from "./lib";
+import { connect, holdBrowserPasskey, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, signInWithPin, siteA, startSite, tabIdOf, testHook, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -236,6 +236,7 @@ test("the on-page menu offers it as well, and picking it goes through the same w
   await page.goto(`${siteA("webauthn.html")}?auto=${wanted}&rp=${RP}&m=conditional`);
   await page.waitForTimeout(800);
   await page.click("#user");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page)).toBe(true);
   const menu = menuFrame(page)!;
   const row = menu.getByRole("button", { name: `Sign in with a passkey as ${USER}` });

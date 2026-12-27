@@ -3,7 +3,7 @@
 // the page has a card form further down, and a card box isn't told about logins.
 import { expect, type Page, test } from "@playwright/test";
 
-import { connect, launch, makeUsers, menuFrame, type Rig, siteA, startSite, unlockExt } from "./lib";
+import { connect, launch, makeUsers, askMenu, menuFrame, type Rig, siteA, startSite, unlockExt } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -26,8 +26,7 @@ test.afterAll(async () => {
 
 async function menuOn(page: Page, box: string) {
   await page.click(box);
-  // Outside a sign-in box the menu is asked for, with the down arrow.
-  await page.keyboard.press("ArrowDown");
+  await askMenu(page);
   await expect.poll(() => !!menuFrame(page), { timeout: 10_000 }).toBe(true);
   const f = menuFrame(page)!;
   await f.waitForLoadState();

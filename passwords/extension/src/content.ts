@@ -95,8 +95,6 @@ function main() {
   let ruled: FormInfo | null = null;
   /** Only on a page the vault has a login for: which boxes someone types in, to learn from (D155). */
   let watch: TypingWatch | null = null;
-  /** While a fill nobody asked for goes in: our own focus doesn't open the menu. */
-  let quiet = false;
   let forms: FormInfo[] = [];
   let best: FormInfo | null = null;
   let lastAnalysis = 0;
@@ -268,7 +266,7 @@ function main() {
       // A box that took focus before it was ready: if it still has focus, now's its turn.
       const waiting = focusWaiting;
       focusWaiting = null;
-      if (waiting && inlineMenu && !host && !liftedFor && waiting.isConnected && focusedBox(document.activeElement) === waiting && roleOf(waiting)?.el === waiting && fieldIsFillable(waiting).ok) openMenu(waiting);
+      if (waiting && inlineMenu && !host && !liftedFor && waiting.isConnected && focusedBox(document.activeElement) === waiting && roleOf(waiting)?.el === waiting && fieldIsFillable(waiting).ok) showMark(waiting);
     }, wait);
   };
 
@@ -341,12 +339,7 @@ function main() {
     if (again) return;
     // A page that focused its own box before we were ready: that focus was its moment.
     const active = focusedBox(document.activeElement);
-    const open = () => {
-      if (active && inlineMenu && !host) menuFor(active);
-    };
-    // About to be filled: a menu would only flash up and go. If it wasn't, it's still offered.
-    if (active && r?.r?.fills) setTimeout(() => focusedBox(document.activeElement) === active && !(active as HTMLInputElement).value && open(), 900);
-    else open();
+    if (active && inlineMenu && !host) offerFor(active);
     if (r?.r?.pendingSave) arrived(r.r.submittedKind ?? "signin");
   }
 
@@ -557,16 +550,13 @@ function main() {
   // focuses its password box as it arrives. The next look at the page settles it.
   let focusWaiting: Element | null = null;
 
-  /** Where the menu opens by itself: a box for signing in or for a code, and a password box
-   *  where one is being chosen (that's where a new password is offered). Anywhere else a box
-   *  we know (a name, an email, an address, a card) only gets the small mark, and the menu
-   *  waits to be asked for: a press on the mark, or the down arrow. */
-  const OPENS_ITSELF = new Set(["signin", "email-first", "password-next", "otp"]);
-  const opensItself = (kind: string | undefined, role: string) => !!kind && (OPENS_ITSELF.has(kind) || ((kind === "signup" || kind === "change-password") && role.includes("password")));
-
   // ---- The mark in the box ---------------------------------------------------------------
   // One small button at the end of the box that has focus. It holds nothing and says nothing
-  // about the vault: it is there for any box we know, locked or not.
+  // about the vault: it is there for any box we know, locked or not. The menu never opens by
+  // itself (D184): it waits for a press on this, or the down arrow.
+  /** Where someone signs in. There the mark shows in a small frame too, as nothing else would. */
+  const WAYS_IN = new Set(["signin", "email-first", "password-next", "otp"]);
+  const kindOf = (el: Element) => forms.find((x) => x.fields.some((y) => y.el === el))?.kind;
   let mark: HTMLElement | null = null;
   let markField: Element | null = null;
 
@@ -601,7 +591,7 @@ function main() {
   }
 
   function showMark(field: Element) {
-    if (window !== window.top && frameTooSmall()) return;
+    if (window !== window.top && frameTooSmall() && !WAYS_IN.has(kindOf(field) ?? "")) return;
     if (markField === field && mark?.isConnected) return placeMark();
     hideMark();
     markField = field;
@@ -622,7 +612,7 @@ function main() {
       e.stopPropagation();
       if (host && menuField === field) return closeMenu();
       (field as HTMLElement).focus({ preventScroll: true });
-      menuFor(field, true);
+      offerFor(field, true);
     });
     shadow.appendChild(b);
     mark.setAttribute("style", "all:initial;position:fixed;z-index:2147483646;display:none;border:0;padding:0;margin:0;background:transparent");
@@ -644,7 +634,8 @@ function main() {
   window.addEventListener("scroll", moveMark, { capture: true, passive: true });
   window.addEventListener("resize", moveMark, { passive: true });
 
-  function menuFor(target: Element, asked = false) {
+  /** The mark for a box that's in use, and the menu too once it was `asked` for. */
+  function offerFor(target: Element, asked = false) {
     // A box we haven't seen classified may be new: look again rather than trust a reading
     // taken while it was still sliding in or hidden. A known box keeps the cheaper rule.
     if (!roleOf(target) ? Date.now() - lastAnalysis > 50 : Date.now() - lastAnalysis > 1500) analyze();
@@ -659,10 +650,10 @@ function main() {
     if (liftedFor === target) return;
     // Only into visible fields a person could have chosen.
     if (!fieldIsFillable(target).ok) return;
+    // On to another box: the menu for the one before is done with.
+    if (!asked && (host || liftedFor)) closeMenu();
     showMark(target);
-    const kind = forms.find((x) => x.fields.some((y) => y.el === target))?.kind;
-    if (!asked && !opensItself(kind, f.role)) return;
-    openMenu(target);
+    if (asked) openMenu(target);
   }
 
   /** The down arrow in a box we know asks for the menu, as it does for a browser's own list. */
@@ -670,24 +661,24 @@ function main() {
     if (!e.isTrusted || !inlineMenu || host || liftedFor || e.key !== "ArrowDown" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const target = focusedBox((e.composedPath()[0] ?? e.target) as Element);
     if (!target || target.tagName !== "INPUT" || (target as HTMLInputElement).type === "number" || !roleOf(target)) return;
-    menuFor(target, true);
+    offerFor(target, true);
   }
 
   function onFocus(e: Event) {
     // A page can dispatch a focus event any time it likes.
-    if (!e.isTrusted || !inlineMenu || quiet) return;
+    if (!e.isTrusted || !inlineMenu) return;
     const target = focusedBox((e.composedPath()[0] ?? e.target) as Element);
     if (!target) return;
-    menuFor(target);
+    offerFor(target);
   }
 
   /** A press on the box that already has focus fires no focus event: a page that focused
-   *  its own box first would otherwise never get the menu. */
+   *  its own box first would otherwise never get the mark. */
   function onPress(e: Event) {
     if (!e.isTrusted || !inlineMenu || host || liftedFor) return;
     const target = focusedBox((e.composedPath()[0] ?? e.target) as Element);
     if (!target || focusedBox(document.activeElement) !== target) return;
-    menuFor(target);
+    offerFor(target);
   }
 
   function onBlurOrEscape(e: Event) {
@@ -836,18 +827,13 @@ function main() {
     const inView = (el: FillableElement) => inViewport(el) && fieldIsFillable(el).ok && fieldIsClear(el, dom.shadowRoot).ok;
     if (!wanted.length || !wanted.every((f) => inView(f.el))) return none(false);
     closeMenu();
-    quiet = true;
-    try {
-      const results = await fillFields(wanted, values, undefined, (el) => keyAt <= began && seen() && !(el as HTMLInputElement).value && inView(el));
-      for (const r of results) if (r.ok) vouched.set(r.el, r.el.value);
-      const filled = wanted.filter((f) => results.some((r) => r.el === f.el && r.ok)).map((f) => f.role);
-      if (filled.some(isPassword)) markDirty(form);
-      // The page's own box had the keyboard, so it gets it back.
-      if (before?.isConnected && before !== document.activeElement && (!document.activeElement || document.activeElement === document.body)) before.focus({ preventScroll: true });
-      return { filled, left: [], done: results.some((r) => r.method !== "skipped") };
-    } finally {
-      quiet = false;
-    }
+    const results = await fillFields(wanted, values, undefined, (el) => keyAt <= began && seen() && !(el as HTMLInputElement).value && inView(el));
+    for (const r of results) if (r.ok) vouched.set(r.el, r.el.value);
+    const filled = wanted.filter((f) => results.some((r) => r.el === f.el && r.ok)).map((f) => f.role);
+    if (filled.some(isPassword)) markDirty(form);
+    // The page's own box had the keyboard, so it gets it back.
+    if (before?.isConnected && before !== document.activeElement && (!document.activeElement || document.activeElement === document.body)) before.focus({ preventScroll: true });
+    return { filled, left: [], done: results.some((r) => r.method !== "skipped") };
   }
 
   // ---- Noticing a submit --------------------------------------------------------------

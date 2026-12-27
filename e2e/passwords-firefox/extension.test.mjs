@@ -204,10 +204,17 @@ async function firstRow(sel = "#user") {
   );
 }
 
+/** The menu never opens by itself (D184): the down arrow asks for it, once the box is known. */
+async function askMenu() {
+  await driver.sleep(300);
+  await driver.actions().sendKeys("\uE015").perform();
+}
+
 /** Click a box like a person, wait for the menu, and click its first row. */
 async function strikeMenu(sel = "#user") {
   const r = await rectOf(sel);
   await clickAt(r.x + 10, r.y + 5);
+  await askMenu();
   await driver.sleep(1200);
   const at = await firstRow(sel);
   await clickAt(at.x, at.y);
@@ -228,6 +235,7 @@ test("Firefox: a pick in the on-page menu fills nothing there, and the panel fil
   const url = await driver.getCurrentUrl();
   const r = await rectOf("#user");
   await clickAt(r.x + 10, r.y + 5);
+  await askMenu();
   await driver.sleep(1200);
   // The page sees an empty box, with nothing in it to read.
   const seen = await driver.executeScript(`const el=document.documentElement.lastElementChild;return {tag:el.tagName,id:el.id,cls:el.className,shadow:!!el.shadowRoot,frames:document.querySelectorAll('iframe').length}`);
@@ -310,8 +318,9 @@ for (const [name, attack] of [
     const before = (await hook("handoff", { tabId: -1 })).pageOpenedAt;
     const pg = await page(`hostile.html?attack=${attack}&timing=after`);
     const url = await driver.getCurrentUrl();
-    // An overlay may be in the way of a click; focus is how the menu opens either way.
+    // An overlay may be in the way of a click; the down arrow is how the menu opens either way.
     await driver.executeScript(`document.getElementById("user").focus()`);
+    await askMenu();
     await driver.sleep(1200);
     const at = await firstRow();
     // The lure moves the menu to the corner; that's where the click goes then.
@@ -336,6 +345,7 @@ test("Firefox: a menu moved under the cursor gets no fill from a click on it", a
   const pg = await page("hostile.html?attack=mouse-follow&timing=after");
   const r = await rectOf("#user");
   await clickAt(r.x + 10, r.y + 5);
+  await askMenu();
   await driver.sleep(100);
   await driver.actions({ async: true }).move({ x: 600, y: 500 }).perform();
   await driver.sleep(600);

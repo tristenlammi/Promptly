@@ -1913,7 +1913,7 @@ async function handleContent(m: ContentRequest, sender: chrome.runtime.MessageSe
       // Secret Key or PIN boxes, and a menu there sits over the page's own buttons.
       const ownVault = isOwnVaultPage(sender.url ?? m.url);
       const here = top && !ownVault && !!sender.url && savedHere(sender.url);
-      return { ...(here ? { learn: await mayLearn(sender.url!), fills: await fillsHere(tabId, sender.url!) } : {}), rule, pendingSave: !!pending && top, submittedKind: pending?.submittedKind, unlocked: !!client?.unlocked, inlineMenu: !ownVault && !(await fillsOnClickOnly()) };
+      return { ...(here ? { learn: await mayLearn(sender.url!), fills: await fillsHere(tabId, sender.url!, (sender as { documentId?: string }).documentId) } : {}), rule, pendingSave: !!pending && top, submittedKind: pending?.submittedKind, unlocked: !!client?.unlocked, inlineMenu: !ownVault && !(await fillsOnClickOnly()) };
     }
     case "captured":
       await onCaptured(tabId, sender, m.capture, m.lesson);
@@ -2266,18 +2266,24 @@ async function openChoice(tabId: number, url: string, kind: string | undefined) 
   };
   const choice = loginToFillOnOpen(
     { url, frameId: 0, kind },
-    matches.map((m) => ({ id: m.item.id, kind: m.kind, optedIn: !!m.item.body.autofillOnLoad, reprompt: !!m.item.body.reprompt, downgrade: m.downgrade, username: m.item.body.username, usedAt: recents[m.item.id] })),
+    matches.map((m) => ({ id: m.item.id, kind: m.kind, optedIn: !!m.item.body.autofillOnLoad, reprompt: !!m.item.body.reprompt, downgrade: m.downgrade, username: m.item.body.username, usedAt: recents[m.item.id], addresses: m.item.body.urls?.length })),
     rules,
   );
   // "On click" means nothing goes in without one.
   return choice && !(await fillsOnClickOnly()) ? choice : null;
 }
 
-const openDone = async (): Promise<Record<string, string[]>> => ((await session.get("onLoadDone")).onLoadDone as Record<string, string[]>) ?? {};
+/** A step that was filled: where, in which document, and when. */
+type Opened = { step: string; doc?: string; at: number };
+const openDone = async (): Promise<Record<string, Opened[]>> => ((await session.get("onLoadDone")).onLoadDone as Record<string, Opened[]>) ?? {};
+/** A page that comes back this soon was most likely turned down: what was in it was wrong, so it
+ *  isn't put in again. Later it's another visit, and is filled like the first. */
+const OPEN_AGAIN_MS = 30_000;
+const thisVisit = (d: Opened, doc: string | undefined) => !doc || d.doc === doc || Date.now() - d.at < ((__TEST_BUILD__ && testFlags.openAgainMs) || OPEN_AGAIN_MS);
 
-/** For a page saying hello: is a fill about to come, so the menu needn't open first? */
-async function fillsHere(tabId: number, url: string): Promise<boolean> {
-  return !((await openDone())[String(tabId)] ?? []).some((d) => d.endsWith(` ${url}`)) && !!(await openChoice(tabId, url, "signin"));
+/** For a page saying hello: is a fill about to come? */
+async function fillsHere(tabId: number, url: string, doc: string | undefined): Promise<boolean> {
+  return !((await openDone())[String(tabId)] ?? []).some((d) => d.step.endsWith(` ${url}`) && thisVisit(d, doc)) && !!(await openChoice(tabId, url, "signin"));
 }
 
 async function maybeFillOnOpen(tabId: number, sender: chrome.runtime.MessageSender, report: PageReport) {
@@ -2301,12 +2307,12 @@ async function maybeFillOnOpen(tabId: number, sender: chrome.runtime.MessageSend
 async function fillOnOpen(tabId: number, url: string, origin: string, documentId: string | undefined, kind: string) {
   const choice = await openChoice(tabId, url, kind);
   if (!choice) return;
-  // Once per step, per address, per tab, across worker restarts: a page that blanks itself or
-  // keeps drawing itself again doesn't get filled over and over.
+  // Once per step and visit, across worker restarts: a page that blanks itself or keeps drawing
+  // itself again doesn't get filled over and over.
   const step = `${kind} ${url}`;
   const mine = (await openDone())[String(tabId)] ?? [];
-  const tried = `${tabId} ${step}`;
-  if (mine.includes(step) || mine.length >= OPEN_DONE || (openTries.get(tried) ?? 0) >= OPEN_TRIES) return;
+  const tried = `${tabId} ${documentId ?? ""} ${step}`;
+  if (mine.some((d) => d.step === step && thisVisit(d, documentId)) || mine.filter((d) => d.doc === documentId).length >= OPEN_DONE || (openTries.get(tried) ?? 0) >= OPEN_TRIES) return;
   // Not until someone's looking. The page reports again when they are.
   if (!(await send<boolean>(tabId, 0, { t: "whenSeen" }, documentId))) return;
   const body = client?.unlocked ? client.get(choice.id)?.body : undefined;
@@ -2321,7 +2327,7 @@ async function fillOnOpen(tabId: number, url: string, origin: string, documentId
   if (!out) return;
   if (out.done) {
     const done = await openDone();
-    done[String(tabId)] = [...(done[String(tabId)] ?? []), step];
+    done[String(tabId)] = [...(done[String(tabId)] ?? []), { step, doc: documentId, at: Date.now() }].slice(-2 * OPEN_DONE);
     await session.set({ onLoadDone: done });
   }
   if (!out.filled.length) return;
@@ -2602,7 +2608,7 @@ async function handleSave(m: SaveRequest, sender: chrome.runtime.MessageSender):
 
 // ---- Test builds only: esbuild drops all of this from a release ------------------------------
 
-const testFlags = { noDocumentId: false, fillDelayMs: 0, noLocalHttp: false };
+const testFlags = { noDocumentId: false, fillDelayMs: 0, noLocalHttp: false, openAgainMs: 0 };
 
 const testLog = {
   doFills: [] as { tabId: number; url: string; keys: string[]; filled?: string[] }[],

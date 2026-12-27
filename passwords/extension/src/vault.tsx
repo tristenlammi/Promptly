@@ -328,7 +328,7 @@ function ExtFilling() {
         <p className="text-xs text-[var(--text-muted)]">
           {s.onClickOnly
             ? "Not while filling waits for a click on the toolbar button."
-            : "Only on the exact site a login was saved for, and you still press Sign in yourself. With several logins for a site, it's the one you last used. A login that asks for your master password again always waits for you."}
+            : "Only on the exact site a login was saved for, and you still press Sign in yourself. With several logins for a site, it's the one you last used there, and you can pick another from the icon in the box. A login that asks for your master password again always waits for you."}
         </p>
         {s.fillOnOpen && !s.onClickOnly && (
           <div className="mt-1 flex flex-col gap-1 pl-6">
