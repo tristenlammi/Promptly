@@ -255,11 +255,14 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
 .right .over:not(.whole) { border-right-width: 1px; border-top-right-radius: 12px; }
 :is(.br, .win).tall {
   & .tabs { background: var(--frame); padding-top: 2px; }
-  & .main { background: var(--sidebar); border: 0 solid var(--border); }
+  & .main { border: 0 solid var(--border); }
   &.left .main { border-left-width: 1px; }
   &.right .main { border-right-width: 1px; }
   & .t.on { background: var(--thumb); box-shadow: var(--thumb-edge); }
 }
+
+/* Only its picture has a colour here: in the browser the page lies under this, and is seen through it while a menu is open. */
+.win.tall .main { background: var(--sidebar); }
 
 /* ---- the browser ---- */
 .br {
@@ -268,6 +271,8 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--accent-
   --edge: color-mix(in srgb, var(--fg) 15%, var(--sidebar));
   --edge-on: color-mix(in srgb, var(--fg) 46%, var(--sidebar));
 }
+/* Nothing of the app's lies under this line, so it can't be the see-through `--border`. */
+.br.tall .main { border-color: var(--edge); }
 .br.side .main { background: none; padding: 0; }
 .br.side .sheet { margin: 0 8px 8px; }
 .br.side.left .sheet { margin-left: 0; }
