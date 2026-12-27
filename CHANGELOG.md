@@ -21,6 +21,14 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Projects: work on the projects of any of your computers from any other. In Promptly for Windows they are listed under the computer they are on, with the one you are at on top; a click opens one, and the work goes on where the project is. A computer that is off folds away and says since when.
+- Projects on the phone and the web open on one list of all your computers' projects, and the way back from a project leads to it. It shows what each is doing and which needs you, and has a search.
+- Projects: a new device or computer can be let in from any that already is, such as your phone. You get a notification, compare a number, and say yes; that counts at all your computers.
+
+### Changed
+- Projects: letting in a device is safer. The number is now made from the keys of both sides, so nothing in between can pass for one of them. Devices you let in before stay let in.
+
 ### Fixed
 - Promptly for Windows, browser: with the Full height layout the page no longer disappears while a menu is open.
 - Photos: "Understanding your photos" no longer sits at 99% when only descriptions are left and they are paused (this month's limit is reached, or no model is chosen), or when a damaged photo can never have a preview. While it waits for something, the card says what.
