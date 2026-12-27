@@ -27,6 +27,7 @@ serde_json = "1"
 pp-engine.workspace = true
 pp-feed.workspace = true
 pp-proc.workspace = true
+pp-provider.workspace = true
 pp-providers.workspace = true
 pp-terminal.workspace = true
 anyhow.workspace = true

@@ -63,7 +63,8 @@ const unused = (t: Thread) => isBrowserChat(t) && !t.preview && t.status === "id
 export async function readySpare(want?: Choice): Promise<string | null> {
   const s = useChatStore.getState();
   if (s.starting) return s.spare;
-  const choice = want ?? defaultChoice(useProvidersStore.getState().providers, keptChoice());
+  const { providers, elsewhere } = useProvidersStore.getState();
+  const choice = want ?? defaultChoice([...providers, ...elsewhere], keptChoice());
   if (!choice) return null;
   useChatStore.setState({ starting: true });
   try {

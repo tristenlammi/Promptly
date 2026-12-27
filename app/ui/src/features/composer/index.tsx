@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/engine/types";
 import { isTouch } from "@/lib/touch";
 import { formatChord, useChord, useShortcut } from "@/lib/keys";
 import {
+  OTHER_COMPUTER,
   isProviderReady,
   updateUiSettings,
   useIsOnline,
@@ -74,6 +75,8 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
   const lead = useThreadSummary(thread?.helper?.of);
   const team = useTeam(thread);
   const provider = useProvider(thread?.provider_id);
+  // The agent is on another computer, which is off or not connected.
+  const away = !provider && thread?.provider_id === OTHER_COMPUTER;
   const providersReady = useProvidersStore((s) => s.status === "ready");
   const running = !!useRunningTurn(threadId);
   const online = useIsOnline();
@@ -328,13 +331,13 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
     <div className="@container/composer mx-auto w-full max-w-3xl px-4 pb-3 pt-1" data-side-composer={side || undefined}>
       <QueueChips threadId={threadId} />
       {/* With no agent ready at all, the thread view's setup callout says it once. */}
-      {(refusal && !(online && providersReady && !providers.some(isProviderReady))) || sendError ? (
+      {(refusal && (away || !(online && providersReady && !providers.some(isProviderReady)))) || sendError ? (
         <Callout
           tone={refusal && online ? "warning" : "danger"}
           className="mb-2 py-2"
-          title={refusal ? (online ? "Can't send with this agent yet" : "Offline") : "Couldn't send"}
+          title={refusal ? (!online ? "Offline" : away ? "Your other computer isn't connected" : "Can't send with this agent yet") : "Couldn't send"}
           action={
-            refusal && online ? (
+            refusal && online && !away ? (
               <a href={href({ name: "settings", section: "providers" })} className="text-xs font-medium text-accent-text hover:underline focus-ring rounded-xs">
                 Agent settings
               </a>

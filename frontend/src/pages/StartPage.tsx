@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { UNSAFE_NavigationContext as NavigationContext, createPath, type To } from "react-router-dom";
 
 import { tellTheme } from "@/store/themeStore";
+import { coloursOf } from "@/theme/palette";
 import { EditButton, TodayBody, useToday } from "./TodayPage";
 
 /**
@@ -19,16 +20,24 @@ interface Look {
   dark?: boolean;
   /** The colour of the app's own page around this one. */
   bg?: string;
+  /** The theme of the browser it lies in. */
+  colours?: unknown;
 }
 
 export function lookOf(search: string): Look {
   const q = new URLSearchParams(search);
   const bg = q.get("bg") ?? "";
-  return { dark: q.has("dark") ? q.get("dark") === "1" : undefined, bg: /^[0-9a-f]{6}$/i.test(bg) ? `#${bg}` : undefined };
+  let colours: unknown;
+  try {
+    colours = JSON.parse(q.get("colours") ?? "null") ?? undefined;
+  } catch {
+    /* an odd address: Promptly's own */
+  }
+  return { dark: q.has("dark") ? q.get("dark") === "1" : undefined, bg: /^[0-9a-f]{6}$/i.test(bg) ? `#${bg}` : undefined, ...(colours ? { colours } : {}) };
 }
 
-function wear({ dark, bg }: Look) {
-  if (typeof dark === "boolean") tellTheme(dark ? "dark" : "light");
+function wear({ dark, bg, colours }: Look) {
+  if (typeof dark === "boolean") tellTheme(dark ? "dark" : "light", colours ? coloursOf(colours) : undefined);
   if (bg && /^#[0-9a-f]{6}$/i.test(bg)) document.documentElement.style.setProperty("--bg", bg);
 }
 

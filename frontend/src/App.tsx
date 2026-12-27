@@ -24,6 +24,7 @@ import { useDrivePwaManifest } from "@/hooks/useDrivePwaManifest";
 import { useAuthStore } from "@/store/authStore";
 import { useModelStore } from "@/store/modelStore";
 import { applyTheme } from "@/store/themeStore";
+import { takeUp } from "@/theme/choose";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
 import { voiceHarnessEnabled } from "@/pages/dev/flags";
 import { useDesktopApp } from "@/hooks/useDesktopApp";
@@ -710,6 +711,14 @@ export default function App() {
   useEffect(() => {
     applyTheme();
   }, []);
+
+  // The theme is the account's: the same on every device.
+  const mine = useAuthStore((s) => s.user?.settings);
+  const [mode, colours] = [mine?.theme_mode, mine?.theme_colours];
+  const known = !!mine;
+  useEffect(() => {
+    if (known) takeUp({ theme_mode: mode, theme_colours: colours });
+  }, [known, mode, colours]);
 
   // Runtime companion to the manifest's ``orientation: portrait``.
   //

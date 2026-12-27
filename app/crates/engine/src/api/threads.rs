@@ -1,5 +1,6 @@
 //! `threads.*`.
 
+use pp_protocol::api::browser::BROWSER_PROJECT;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,6 +57,12 @@ async fn pick_provider(
     settings: &Settings,
 ) -> Result<String, ApiError> {
     if let Some(id) = asked {
+        // It has no hands for this computer's files.
+        if id == pp_provider::OTHER_COMPUTER && project.id != BROWSER_PROJECT {
+            return Err(ApiError::invalid(
+                "An agent on another computer can only answer in the browser's chat.",
+            ));
+        }
         if engine.providers.get(&id).is_none() {
             return Err(ApiError::invalid(format!(
                 "There is no agent called \"{id}\" in this app."
@@ -78,6 +85,7 @@ async fn pick_provider(
             .await
             .unwrap_or_default();
     }
+    known.retain(|p| p.id != pp_provider::OTHER_COMPUTER);
     if let Some(info) = known
         .iter()
         .find(|p| p.installed && p.problem.is_none() && engine.providers.get(&p.id).is_some())

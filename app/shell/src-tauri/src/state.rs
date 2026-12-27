@@ -48,11 +48,12 @@ impl Shell {
         shell_dir: PathBuf,
         engine: pp_engine::Running,
         providers: pp_providers::Registry,
+        borrow: pp_feed::Borrow,
         own_origins: Vec<String>,
         window: Option<WindowState>,
     ) -> Self {
         Self {
-            promptly: crate::promptly::Promptly::new(&shell_dir, providers),
+            promptly: crate::promptly::Promptly::new(&shell_dir, providers, borrow),
             update: crate::update::Update::new(&shell_dir),
             projects_unread: Mutex::new(0),
             shell_dir,

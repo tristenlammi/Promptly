@@ -63,7 +63,7 @@ export function startSync(engine: EngineClient): () => void {
     }),
     engine.on("settings.changed", (settings) => useSettingsStore.setState({ settings: withUnsentUi(settings), status: "ready", error: null })),
     engine.on("providers.changed", ({ providers }) =>
-      useProvidersStore.setState({ providers: forDisplay(providers), status: "ready", error: null }),
+      useProvidersStore.setState({ ...forDisplay(providers), status: "ready", error: null }),
     ),
     engine.on("providers.limits", (l) =>
       useProvidersStore.setState((s) => ({ limits: { ...s.limits, [l.provider_id]: l } })),

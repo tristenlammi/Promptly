@@ -12,6 +12,7 @@
 mod address;
 mod agent;
 mod alive;
+mod borrow;
 mod bridge;
 mod find;
 mod history;
@@ -780,7 +781,13 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             return Ok(Value::Null);
         }
         "start" => {
-            start::wanted(app, a.on == Some(true), a.text.as_deref().unwrap_or("")).await;
+            start::wanted(
+                app,
+                a.on == Some(true),
+                a.text.as_deref().unwrap_or(""),
+                &a.call,
+            )
+            .await;
             return Ok(Value::Null);
         }
         "lay" => {
@@ -1232,6 +1239,7 @@ pub fn close_private(app: &AppHandle) {
 
 /// The app has started: what the last run left to be deleted goes. Nothing waits for it.
 pub fn sweep(app: &AppHandle) {
+    borrow::follow(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         private::sweep(&app).await;

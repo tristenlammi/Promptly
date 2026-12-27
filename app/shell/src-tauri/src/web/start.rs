@@ -77,10 +77,10 @@ pub fn may_show(app: &Space) -> bool {
 }
 
 /// Only a colour is passed on to the page.
-fn look_of(dark: bool, colour: &str) -> Value {
+fn look_of(dark: bool, colour: &str, colours: &Value) -> Value {
     let colour = colour.trim_start_matches('#');
     let plain = colour.len() == 6 && colour.bytes().all(|b| b.is_ascii_hexdigit());
-    json!({ "dark": dark, "bg": plain.then(|| format!("#{colour}")) })
+    json!({ "dark": dark, "bg": plain.then(|| format!("#{colour}")), "colours": colours })
 }
 
 fn address(home: &Url, look: &Value) -> Option<Url> {
@@ -97,6 +97,10 @@ fn address(home: &Url, look: &Value) -> Option<Url> {
         url.query_pairs_mut()
             .append_pair("bg", bg.trim_start_matches('#'));
     }
+    if look["colours"].is_object() {
+        url.query_pairs_mut()
+            .append_pair("colours", &look["colours"].to_string());
+    }
     Some(url)
 }
 
@@ -105,14 +109,14 @@ fn is_it(home: &Url, to: &Url) -> bool {
 }
 
 /// A new tab is shown, and looks like this.
-pub async fn wanted(app: &Space, dark: bool, colour: &str) {
+pub async fn wanted(app: &Space, dark: bool, colour: &str, colours: &Value) {
     if app.is_private() {
         return;
     }
     let Some((home, _)) = crate::promptly::at_home(app) else {
         return gone(app);
     };
-    let look = look_of(dark, colour);
+    let look = look_of(dark, colour, colours);
     let server = home.origin().ascii_serialization();
     let (moved, failed, coming) = {
         let mut now = lock(&NOW);
@@ -322,21 +326,27 @@ mod tests {
     #[test]
     fn only_a_colour_is_a_colour() {
         assert_eq!(
-            look_of(true, "#1a1B1c"),
-            json!({ "dark": true, "bg": "#1a1B1c" })
+            look_of(true, "#1a1B1c", &Value::Null),
+            json!({ "dark": true, "bg": "#1a1B1c", "colours": null })
         );
         assert_eq!(
-            look_of(false, "red;}"),
-            json!({ "dark": false, "bg": null })
+            look_of(false, "red;}", &Value::Null),
+            json!({ "dark": false, "bg": null, "colours": null })
         );
-        assert_eq!(look_of(false, "#12345é")["bg"], Value::Null);
+        assert_eq!(look_of(false, "#12345é", &Value::Null)["bg"], Value::Null);
     }
 
     #[test]
     fn it_stays_where_it_is() {
         let home = Url::parse("https://home.example").unwrap();
-        let at = address(&home, &look_of(true, "#101112")).unwrap();
+        let at = address(&home, &look_of(true, "#101112", &Value::Null)).unwrap();
         assert_eq!(at.as_str(), "https://home.example/start?dark=1&bg=101112");
+        assert!(is_it(&home, &at));
+        let look = look_of(false, "", &json!({ "name": "ocean" }));
+        let at = address(&home, &look).unwrap();
+        assert!(at
+            .as_str()
+            .ends_with("&colours=%7B%22name%22%3A%22ocean%22%7D"));
         assert!(is_it(&home, &at));
         for other in [
             "https://home.example/login",

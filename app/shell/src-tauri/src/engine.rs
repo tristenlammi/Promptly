@@ -1,6 +1,7 @@
 //! The engine, run inside the shell's own process on Tauri's async runtime.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use pp_engine::{EngineConfig, Running};
@@ -14,12 +15,17 @@ pub fn fake_provider_wanted(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
-/// The agents on this computer. The engine and the lending of their models to Promptly
-/// (`promptly::lend`) share this one list.
-pub fn providers() -> Registry {
-    Registry::standard(fake_provider_wanted(
-        std::env::var("PP_FAKE_PROVIDER").ok().as_deref(),
-    ))
+/// The agents on this computer, and `other`: the one on another of the person's computers. The
+/// engine and the lending of their models to Promptly (`promptly::lend`) share this one list.
+pub fn providers(other: Arc<dyn pp_provider::Provider>) -> Registry {
+    let fake = fake_provider_wanted(std::env::var("PP_FAKE_PROVIDER").ok().as_deref());
+    // Only the browser's chat has a use for it.
+    let more = if cfg!(all(windows, feature = "browser")) {
+        vec![other]
+    } else {
+        Vec::new()
+    };
+    Registry::standard_and(fake, more)
 }
 
 /// Starts the engine on a port the system picks, with a fresh random token.

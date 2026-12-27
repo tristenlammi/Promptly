@@ -57,7 +57,7 @@ pub async fn ask(app: &Space, kind: &str, body: &Value) -> Result<Value, String>
         return Err("Not from a private window.".into());
     }
     // Rates are looked up unasked: nobody waits for them.
-    let v = promptly(app, !matches!(kind, "rates" | "whoami" | "find")).await?;
+    let v = promptly(app, !matches!(kind, "rates" | "whoami" | "find" | "borrow")).await?;
     let seconds = match kind {
         "translate" => 75,
         "recipe" | "pdf" => 120,

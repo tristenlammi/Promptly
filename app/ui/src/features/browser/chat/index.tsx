@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import type { PpWebState } from "@/lib/shell";
 import { longAgo } from "@/lib/format";
 import type { Thread } from "@/protocol";
-import { useProject, useProjects, useProviders, useProvidersStore, useSettingsStore, useThreads, useThreadSummary } from "@/stores";
+import { useProject, useProjects, useChatProviders, useProvidersStore, useSettingsStore, useThreads, useThreadSummary } from "@/stores";
 import { Fav } from "../Fav";
 import { setLook, useWebStore, web } from "../store";
 import { handle } from "../TopBar";
@@ -34,7 +34,7 @@ export function ChatPanel({ state }: { state: PpWebState }) {
   const project = useProject(group?.project);
   useProjects();
   const thread = useThreadSummary(placed);
-  const providers = useProviders();
+  const providers = useChatProviders();
   const looked = useProvidersStore((s) => s.status === "ready");
   // The person's own default is only known once the settings are here.
   const settled = useSettingsStore((s) => s.settings !== null);
@@ -117,7 +117,7 @@ export function ChatPanel({ state }: { state: PpWebState }) {
         <EmptyState
           icon={<Plug />}
           title="Connect Claude Code to chat here"
-          description="The chat runs on your own Claude subscription, through Claude Code on this computer. Other agents can't use the browser yet."
+          description="The chat runs on your own Claude subscription, through Claude Code: on this computer, or on another one of yours that is on and connected to your Promptly account."
           action={
             <Button
               variant="primary"
@@ -139,7 +139,7 @@ function Welcome({ project }: { project?: string }) {
 
 function Writing({ threadId, state, tied }: { threadId: string; state: PpWebState; tied: boolean }) {
   const off = useChatStore((s) => s.off);
-  const providers = useProviders();
+  const providers = useChatProviders();
   useSettingsStore((s) => s.settings?.ui);
   const pages = pagesHere(state, off);
   const thread = useThreadSummary(threadId);

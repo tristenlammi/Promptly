@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// By name: `layout`, `side`, `marks`, `never`, `search` (once it was chosen), and `site|<origin>|<kind>` for what a site was
+/// By name: `layout`, `side`, `marks`, `colours`, `mode`, `never`, `search` (once it was chosen), and `site|<origin>|<kind>` for what a site was
 /// answered (`null`: it is to ask again).
 pub type Now = BTreeMap<String, Value>;
 

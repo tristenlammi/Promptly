@@ -53,6 +53,11 @@ impl Registry {
     /// Every provider the app ships with. `with_fake` adds the scripted agent (development
     /// and tests; the released app leaves it out unless asked).
     pub fn standard(with_fake: bool) -> Self {
+        Self::standard_and(with_fake, Vec::new())
+    }
+
+    /// The same, with `more` after them.
+    pub fn standard_and(with_fake: bool, more: Vec<Arc<dyn Provider>>) -> Self {
         let mut providers: Vec<Arc<dyn Provider>> = vec![
             Arc::new(pp_provider_claude::ClaudeProvider::new()),
             Arc::new(pp_provider_codex::CodexProvider::new()),
@@ -63,6 +68,7 @@ impl Registry {
         if with_fake {
             providers.push(Arc::new(pp_provider_fake::FakeProvider::new()));
         }
+        providers.extend(more);
         Self::asking(providers, newest::PACKAGE_LIST)
     }
 

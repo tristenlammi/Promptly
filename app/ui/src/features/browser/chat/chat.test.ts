@@ -12,6 +12,7 @@ import { answer, forgetAsks, onBrowserAsked, onTurnOver, said, useAsks, WAITS, t
 import { chatHere, defaultChoice, pagesHere } from "./chats";
 import { forgetPages, pageBlock, pageNames } from "./page";
 import { browserStep } from "./steps";
+import { forDisplay } from "@/stores/providers";
 
 const ask = (over: Partial<Ask> = {}): Ask => ({ why: "confirm", label: "Send", tab: 3, url: "https://a.example/x", title: "A", host: "a.example", ...over });
 const shell = vi.fn();
@@ -150,6 +151,19 @@ describe("the model of a new chat", () => {
     expect(defaultChoice(all, { provider: "claude", model: "opus" })).toEqual({ provider: "claude", model: "opus" });
     expect(defaultChoice(all, { provider: "codex", model: "x" })?.provider).not.toBe("codex");
     expect(defaultChoice(all, { provider: "claude", model: "gone" })?.model).toBe("sonnet");
+  });
+
+  it("takes the agent of another computer when there is none here, and nothing but the chat sees it", () => {
+    const there = (installed: boolean) =>
+      ({ id: "computer", name: "Claude Code on STUDY-PC", installed, auth: { status: "signed_in" }, problem: null, capabilities: { agent_preview: true }, models: [{ id: "7/claude/opus", name: "Opus", is_default: true }, { id: "7/claude/sonnet", name: "Sonnet", is_default: false }] }) as unknown as ProviderInfo;
+    const here = { id: "claude", name: "Claude Code", installed: false, auth: { status: "unknown" }, problem: null, capabilities: { agent_preview: true }, models: [] } as unknown as ProviderInfo;
+    const s = forDisplay([here, there(true)]);
+    expect(s.providers.map((p) => p.id)).toEqual(["claude"]);
+    expect(defaultChoice([...s.providers, ...s.elsewhere], null)).toEqual({ provider: "computer", model: "7/claude/sonnet" });
+    // The one here comes first, and one that is off is not there at all.
+    const signedIn = { ...here, installed: true, auth: { status: "signed_in" } } as ProviderInfo;
+    expect(defaultChoice([signedIn, there(true)], null)?.provider).toBe("claude");
+    expect(forDisplay([here, there(false)]).elsewhere).toEqual([]);
   });
 });
 

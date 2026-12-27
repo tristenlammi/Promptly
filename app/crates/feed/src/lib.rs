@@ -20,6 +20,7 @@
 
 mod answer;
 pub mod away;
+mod borrow;
 mod line;
 mod offer;
 mod pair;
@@ -34,6 +35,7 @@ use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+pub use borrow::{Borrow, Ended};
 pub use offer::Choice;
 use saved::{Link, Saved};
 
@@ -197,6 +199,11 @@ impl Feed {
             saved.agents.insert(agent.to_owned(), on);
         }
         self.changed();
+    }
+
+    /// What the server knows this computer by, once it was allowed there.
+    pub fn known_as(&self) -> Option<String> {
+        lock(&self.inner.saved).link.as_ref().map(|l| l.id.clone())
     }
 
     /// What there is to open from away, once there is an engine.

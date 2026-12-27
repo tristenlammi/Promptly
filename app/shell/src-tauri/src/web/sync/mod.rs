@@ -1067,7 +1067,7 @@ pub async fn run(app: &Space, call: &Value) -> Result<Value, String> {
             set(app, tabs, settings, forget).await?;
         }
         Ask::Look { look } => {
-            let known = ["layout", "side", "marks"];
+            let known = ["layout", "side", "marks", "colours", "mode"];
             let look: Now = (look.into_iter())
                 .filter(|(k, _)| known.contains(&k.as_str()))
                 .collect();

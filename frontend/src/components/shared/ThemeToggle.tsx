@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 
 import { applyTheme, useThemeStore, type Theme } from "@/store/themeStore";
+import { chooseTheme } from "@/theme/choose";
 import { cn } from "@/utils/cn";
 
 const OPTIONS: Array<{ value: Theme; icon: typeof Sun; label: string }> = [
@@ -32,7 +33,6 @@ export function useThemeSync() {
 
 export function ThemeToggle() {
   const theme = useThemeStore((s) => s.theme);
-  const setTheme = useThemeStore((s) => s.setTheme);
   useThemeSync();
 
   return (
@@ -51,7 +51,7 @@ export function ThemeToggle() {
             aria-selected={active}
             aria-label={opt.label}
             title={opt.label}
-            onClick={() => setTheme(opt.value)}
+            onClick={() => chooseTheme({ mode: opt.value })}
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-full transition",
               active

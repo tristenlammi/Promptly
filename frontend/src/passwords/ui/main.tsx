@@ -9,6 +9,8 @@ import { showsPromptlyNav } from "../../lib/appLaunch";
 import { webPlatform } from "./platform";
 import { PromptlyFrame } from "./PromptlyNav";
 import { VaultApp } from "./VaultApp";
+import { coloursOf } from "../../theme/palette";
+import { readKept, wear } from "../../theme/wear";
 
 // Follow the theme the person chose in Promptly, else the system's.
 function applyTheme(): void {
@@ -21,6 +23,7 @@ function applyTheme(): void {
   const parsed = stored?.includes("dark") ? "dark" : stored?.includes("light") ? "light" : null;
   const dark = parsed ? parsed === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.classList.toggle("dark", dark);
+  wear(coloursOf(readKept()));
 }
 applyTheme();
 

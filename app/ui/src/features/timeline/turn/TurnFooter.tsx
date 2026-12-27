@@ -91,7 +91,7 @@ function Finished({ threadId, turn, fileChangeIds }: { threadId: string; turn: T
       <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1.5 text-xs text-fg-subtle">
         <span
           className={cn(
-            "inline-flex items-center gap-1 tabular-nums",
+            "tabular-nums [&>svg]:mr-1 [&>svg]:inline [&>svg]:align-[-0.125em]",
             outcome.tone === "warning" && "text-warning-text",
             outcome.tone === "danger" && "text-danger-text",
           )}

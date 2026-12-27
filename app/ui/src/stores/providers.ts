@@ -1,12 +1,18 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import type { ProviderInfo, RateLimits } from "@/protocol";
 import type { LoadStatus } from "./types";
 
+/** The agent on another of the person's computers. It only answers in the chat beside the browser's pages. */
+export const OTHER_COMPUTER = "computer";
+
 export interface ProvidersStore {
+  /** The agents on this computer. */
   providers: ProviderInfo[];
+  /** What is on the person's other computers, for the browser's chat alone. */
+  elsewhere: ProviderInfo[];
   status: LoadStatus;
   error: string | null;
   refreshing: boolean;
@@ -22,6 +28,7 @@ export interface ProvidersStore {
 
 export const useProvidersStore = create<ProvidersStore>(() => ({
   providers: [],
+  elsewhere: [],
   status: "idle",
   error: null,
   refreshing: false,
@@ -42,15 +49,18 @@ useProvidersStore.subscribe((s, prev) => {
  * The providers as the app shows them. The engine's scripted agent (`fake`, with `--fake` or
  * `PP_FAKE_PROVIDER=1`) calls itself "Fake agent"; people trying the app see it as the demo.
  */
-export function forDisplay(providers: ProviderInfo[]): ProviderInfo[] {
-  return providers.map((p) => (p.id === "fake" ? { ...p, name: "Demo agent" } : p));
+export function forDisplay(all: ProviderInfo[]): Pick<ProvidersStore, "providers" | "elsewhere"> {
+  return {
+    providers: all.filter((p) => p.id !== OTHER_COMPUTER).map((p) => (p.id === "fake" ? { ...p, name: "Demo agent" } : p)),
+    elsewhere: all.filter((p) => p.id === OTHER_COMPUTER && p.installed),
+  };
 }
 
 export async function loadProviders(): Promise<void> {
   if (useProvidersStore.getState().status === "idle") useProvidersStore.setState({ status: "loading" });
   try {
     const { providers } = await call("providers.list", {});
-    useProvidersStore.setState({ providers: forDisplay(providers), status: "ready", error: null });
+    useProvidersStore.setState({ ...forDisplay(providers), status: "ready", error: null });
   } catch (e) {
     useProvidersStore.setState({ status: "error", error: errorMessage(e) });
   }
@@ -103,7 +113,7 @@ export async function refreshProviders(): Promise<void> {
   useProvidersStore.setState({ refreshing: true });
   try {
     const { providers } = await call("providers.refresh", {}, { timeoutMs: 60_000 });
-    useProvidersStore.setState({ providers: forDisplay(providers), status: "ready", error: null });
+    useProvidersStore.setState({ ...forDisplay(providers), status: "ready", error: null });
   } finally {
     useProvidersStore.setState({ refreshing: false });
   }
@@ -115,7 +125,7 @@ export async function updateProvider(id: string): Promise<void> {
   useProvidersStore.setState({ updating: id });
   try {
     const { providers } = await call("providers.update", { provider_id: id }, { timeoutMs: 11 * 60_000 });
-    useProvidersStore.setState({ providers: forDisplay(providers), status: "ready", error: null });
+    useProvidersStore.setState({ ...forDisplay(providers), status: "ready", error: null });
   } finally {
     useProvidersStore.setState({ updating: null });
   }
@@ -131,7 +141,14 @@ export function useProviders(): ProviderInfo[] {
 }
 
 export function useProvider(id: string | null | undefined): ProviderInfo | undefined {
-  return useProvidersStore((s) => (id ? s.providers.find((p) => p.id === id) : undefined));
+  return useProvidersStore((s) => (id ? (s.providers.find((p) => p.id === id) ?? s.elsewhere.find((p) => p.id === id)) : undefined));
+}
+
+/** Every agent the browser's chat can be answered by: also those on the person's other computers. */
+export function useChatProviders(): ProviderInfo[] {
+  const here = useProviders();
+  const elsewhere = useProvidersStore((s) => s.elsewhere);
+  return useMemo(() => (elsewhere.length ? [...here, ...elsewhere] : here), [here, elsewhere]);
 }
 
 /** True when a turn could start with this provider now. */

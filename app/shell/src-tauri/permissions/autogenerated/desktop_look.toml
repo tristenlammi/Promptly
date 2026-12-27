@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-look"
+description = "Enables the desktop_look command without any pre-configured scope."
+commands.allow = ["desktop_look"]
+
+[[permission]]
+identifier = "deny-desktop-look"
+description = "Denies the desktop_look command without any pre-configured scope."
+commands.deny = ["desktop_look"]

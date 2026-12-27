@@ -43,6 +43,7 @@
   --subtle: #f2f0ec; /* insets: code, inputs at rest, table heads */
   --muted: #ebe8e3; /* stronger insets, tracks, skeletons */
   --overlay: #ffffff; /* popovers, menus, dialogs */
+  --frame: #ebe8e3; /* behind the panels, at the window's edge */
   --hover: rgb(0 0 0 / 0.04);
   --active: rgb(0 0 0 / 0.07);
   --backdrop: rgb(28 25 23 / 0.4);
@@ -127,6 +128,7 @@
   --subtle: #2e2a24;
   --muted: #36312a;
   --overlay: #2b2721;
+  --frame: #161311;
   --hover: rgb(255 255 255 / 0.06);
   --active: rgb(255 255 255 / 0.1);
   --backdrop: rgb(0 0 0 / 0.55);

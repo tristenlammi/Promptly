@@ -24,6 +24,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ### Added
 - Desktop app, Browser: a fourth layout, "Full height". The tabs take the whole height of the window, like Chrome's vertical tabs, with the address and the bookmarks beside them.
 - Desktop app: the browser's layout, the side of its tabs, the bookmarks bar and what a new tab shows can be chosen in the settings too, with a small picture of each layout.
+- Themes: Promptly, Graphite, Midnight, Ocean, Forest, Plum, Rose and Slate, each light and dark, or colours of your own. Promptly's goes with your account to every device (Account, Appearance, or the palette beside the theme button). In the desktop app the browser and Projects each have their own, and the browser's goes to your other computers. The switch and the settings take the colours of the side you are on.
+- Desktop app: a computer without Claude Code can use the Claude Code on another one of yours. Connect that computer to your Promptly account (Settings, General) and leave it on; its models are then in the chat beside the page on every computer you're signed in on. They read and use the tabs of the computer you're at, and get to no files on either one.
 
 ### Changed
 - Desktop app: the switch between Promptly, Projects and Browser is calmer, and what marks the side you are on slides to where you go.

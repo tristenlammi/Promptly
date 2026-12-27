@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { DropdownMenu, toast, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { coloursOf } from "@/lib/palette";
 import { getShell, type PpDevice, type PpSync, type PpSyncCall, type PpWebState, type PpWebTab } from "@/lib/shell";
 import { openAppSettings } from "@/features/promptly/store";
 import { LAYOUTS, setLook, useWebStore, web, type Layout, type Look } from "./store";
@@ -16,7 +17,7 @@ export const inStepHere = (state: PpWebState | null) => !state?.private && (stat
 /** Asks the shell. What it refuses is said in a toast. */
 export const sync = (call: PpSyncCall) => web("sync", { call });
 
-const shared = ({ layout, side, marks }: Look) => ({ layout, side, marks });
+const shared = ({ layout, side, marks, colours, mode }: Look) => ({ layout, side, marks, colours, mode });
 
 /** Keeps `useSync` with what the shell says, and tells it how this browser looks. Mounted once. */
 export function useFollowSync() {
@@ -27,11 +28,13 @@ export function useFollowSync() {
     const quietly = (call: PpSyncCall) => shell.web!("sync", { call }).catch(() => undefined);
     const now = (e: WindowEventMap["pp-shell:web-sync"]) => useSync.setState({ now: e.detail });
     const look = (e: WindowEventMap["pp-shell:web-look"]) => {
-      const { layout, side, marks } = e.detail;
+      const { layout, side, marks, colours, mode } = e.detail;
       setLook({
         ...(LAYOUTS.includes(layout as Layout) ? { layout: layout as Layout } : {}),
         ...(side === "left" || side === "right" ? { side } : {}),
         ...(typeof marks === "boolean" ? { marks } : {}),
+        ...(colours ? { colours: coloursOf(colours) } : {}),
+        ...(mode === "app" || mode === "system" || mode === "light" || mode === "dark" ? { mode } : {}),
       });
     };
     const came = ({ detail: d }: WindowEventMap["pp-shell:web-sent"]) =>

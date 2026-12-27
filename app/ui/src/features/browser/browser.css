@@ -161,8 +161,8 @@
 [data-theme="dark"] .pair .t.on { background: var(--muted); }
 
 /* What only the strip and the browser need: the switch, and the ground behind a tall column of tabs. */
-:root { --well: rgb(0 0 0 / .055); --thumb: #fff; --thumb-edge: 0 1px 2px rgb(0 0 0 / .13), 0 0 0 .5px rgb(0 0 0 / .07); --frame: #ebe8e3; }
-[data-theme="dark"] { --well: rgb(0 0 0 / .24); --thumb: rgb(255 255 255 / .13); --thumb-edge: inset 0 .5px 0 rgb(255 255 255 / .09), 0 1px 2px rgb(0 0 0 / .22); --frame: #161311; }
+:root { --well: rgb(0 0 0 / .055); --thumb: #fff; --thumb-edge: 0 1px 2px rgb(0 0 0 / .13), 0 0 0 .5px rgb(0 0 0 / .07); }
+[data-theme="dark"] { --well: rgb(0 0 0 / .24); --thumb: rgb(255 255 255 / .13); --thumb-edge: inset 0 .5px 0 rgb(255 255 255 / .09), 0 1px 2px rgb(0 0 0 / .22); }
 
 /* A site's icon, or its letter. Also in what floats over the window. */
 .fav { color: #fff; font-weight: 700; text-align: center; flex: none; user-select: none; }

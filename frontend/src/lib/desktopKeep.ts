@@ -5,7 +5,8 @@
  * address box and the chat beside the page (`find`: the names of notes and files that fit;
  * `POST /api/clips/apps`: a short list of tools, and a
  * change comes back as a question first). It also lets the app's own vault in,
- * and takes one of the person's devices off their list.
+ * takes one of the person's devices off their list, and gets a ticket for
+ * using the models on their other computers.
  *
  * The app's shell calls `window.__promptlyDesktopKeep(kind, body)`
  * (`app/shell/src-tauri/src/web/keep.rs`). It is a short, fixed list; what
@@ -70,6 +71,8 @@ const KINDS: Record<string, (body: Body) => Promise<unknown>> = {
     await apiClient.delete(`/passwords/devices/${id}`, { timeout: 20_000 });
     return {};
   },
+  // One connection to the person's other computers, for the chat beside the page.
+  borrow: async () => (await apiClient.post("/computer-models/borrow", undefined, { timeout: 15_000 })).data,
   whoami: async () => ({ id: (await apiClient.get<{ id: string }>("/auth/me", { timeout: 5_000 })).data.id }),
   pdf: async (b) => {
     const f = await filesApi.upload("mine", pdfFile(b), null);

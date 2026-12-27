@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use pp_protocol::api::providers::{AuthStatus, ModelInfo, ProviderInfo};
+use pp_provider::OTHER_COMPUTER;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -32,13 +33,17 @@ fn is_on(id: &str, chosen: &BTreeMap<String, bool>) -> bool {
 }
 
 fn ready(p: &ProviderInfo) -> bool {
-    p.installed && p.problem.is_none() && p.auth.status != AuthStatus::SignedOut
+    // One that is on another computer is offered by that one.
+    p.installed
+        && p.id != OTHER_COMPUTER
+        && p.problem.is_none()
+        && p.auth.status != AuthStatus::SignedOut
 }
 
 pub fn choices(found: &[ProviderInfo], chosen: &BTreeMap<String, bool>) -> Vec<Choice> {
     found
         .iter()
-        .filter(|p| p.installed)
+        .filter(|p| p.installed && p.id != OTHER_COMPUTER)
         .map(|p| Choice {
             id: p.id.clone(),
             name: p.name.clone(),

@@ -10,6 +10,7 @@ they are signed in, and the app collects a key of its own.
     POST /link/collect the app: the key, once, after a yes
     GET  /             the person's computers      DELETE /{id}  take one off
     WS   /ws           where a computer dials in
+    POST /borrow, WS /borrow/ws   using those models from another computer (``borrow.py``)
     /projects, /ui     Projects on it, from away (``projects.py``)
 
 The key opens the line in ``link.py`` and nothing else: it cannot read a
@@ -36,7 +37,7 @@ from app.auth.models import User
 from app.database import get_db
 from app.rate_limit import rate_limit
 
-from . import disabled, link, projects, service
+from . import borrow, disabled, link, projects, service
 from .models import ComputerLink
 
 router = APIRouter()
@@ -52,6 +53,7 @@ _CODE = "promptly:computer-code:{}"  # by the hash of the code: which one is ask
 
 _LIMIT_APP = rate_limit(parse("60/minute"), bucket="computer_link_app")
 _LIMIT_START = rate_limit(parse("10/minute"), bucket="computer_link_start")
+_LIMIT_BORROW = rate_limit(parse("30/minute"), bucket="computer_borrow")
 _LIMIT_CODE = rate_limit(parse("10/minute"), bucket="computer_link_code")
 GONE = "That code isn't right, or it has run out. Get a new one in the Promptly app."
 
@@ -175,6 +177,18 @@ async def remove(link_id: uuid.UUID, request: Request, user: User = Depends(get_
     await db.commit()
     await link.drop(link_id)
     return {"ok": True}
+
+
+@router.post("/borrow")
+async def borrow_ticket(request: Request, _user: User = Depends(_person), _rl: None = Depends(_LIMIT_BORROW)) -> dict[str, str]:
+    """For the app this page is shown in: lets it open one connection as this person."""
+    token = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
+    return {"ticket": borrow.ticket(await projects._sign_in(token))}
+
+
+@router.websocket("/borrow/ws")
+async def borrow_line(ws: WebSocket) -> None:
+    await borrow.serve(ws)
 
 
 @router.websocket("/ws")

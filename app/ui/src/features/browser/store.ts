@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { getShell, shellError, type PpBookmark, type PpWebArgs, type PpWebState, type PpWebTab } from "@/lib/shell";
 import { toast } from "@/components/ui";
+import { coloursOf, PLAIN as PROMPTLY, type Colours } from "@/lib/palette";
 import { named } from "./apps";
 
 export const LAYOUTS = ["row", "rows", "side", "tall"] as const;
@@ -12,6 +13,9 @@ export interface Look {
   layout: Layout;
   side: "left" | "right";
   marks: boolean;
+  /** Its theme, and light or dark: "app" is as is chosen for the whole app. */
+  colours: Colours;
+  mode: "app" | "system" | "light" | "dark";
   /** The tabs are icons only. */
   rail: boolean;
   /** The Promptly apps in the Promptly folder of the bookmarks. */
@@ -33,7 +37,7 @@ export interface Look {
 }
 
 const KEY = "pp.browser.look";
-const PLAIN: Look = { layout: "row", side: "right", marks: true, rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380, picked: "always", money: "", language: "", today: true, sites: "marks", own: true };
+const PLAIN: Look = { layout: "row", side: "right", marks: true, colours: PROMPTLY, mode: "app", rail: false, apps: ["rooms", "mail", "calendar", "tasks", "notes", "files", "photos"], chat: false, chatWidth: 380, picked: "always", money: "", language: "", today: true, sites: "marks", own: true };
 
 function readLook(): Look {
   try {
@@ -43,6 +47,8 @@ function readLook(): Look {
       // A private window starts with nothing kept, and is told (`openPrivate`).
       side: had.side === "left" || (window.__PP_PRIVATE__ && location.search === "?left") ? "left" : "right",
       marks: had.marks !== false,
+      colours: coloursOf(had.colours),
+      mode: had.mode === "system" || had.mode === "light" || had.mode === "dark" ? had.mode : "app",
       rail: had.rail === true,
       apps: Array.isArray(had.apps) ? had.apps.filter((a) => typeof a === "string") : PLAIN.apps,
       chat: had.chat === true,
@@ -76,6 +82,9 @@ interface Store {
 }
 
 export const useWebStore = create<Store>(() => ({ state: null, look: readLook(), icons: {}, marks: [], choosing: false, asked: 0, profiles: false, finding: null }));
+
+/** Another window of the app changed it. */
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.key === KEY && useWebStore.setState({ look: readLook() }));
 
 export function setLook(look: Partial<Look>) {
   useWebStore.setState((s) => {

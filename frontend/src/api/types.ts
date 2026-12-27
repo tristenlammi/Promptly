@@ -1,5 +1,7 @@
 // Shared API types mirroring the backend Pydantic schemas.
 
+import type { Colours } from "@/theme/palette";
+
 export type UserRole = "admin" | "user";
 
 /** Per-user preferences stored in the JSONB `users.settings` column.
@@ -65,6 +67,9 @@ export interface UserSettings {
   nav_apps?: string[];
   /** Pinned apps in the sidebar: simple line icons, or their colour icons. */
   nav_app_icons?: "line" | "color";
+  /** The theme, the same on every device (`theme/choose.ts`). */
+  theme_mode?: "light" | "dark" | "system";
+  theme_colours?: Colours;
   /** The desktop sidebar stays as you left it, everywhere. */
   sidebar_collapsed?: boolean;
   /** Notes as a grid of cards or one column. */
@@ -157,6 +162,9 @@ export interface UserPreferencesUpdate {
   nav_apps?: string[];
   /** Pinned apps in the sidebar: simple line icons, or their colour icons. */
   nav_app_icons?: "line" | "color";
+  /** The theme, the same on every device (`theme/choose.ts`). */
+  theme_mode?: "light" | "dark" | "system";
+  theme_colours?: Colours;
   /** The desktop sidebar stays as you left it, everywhere. */
   sidebar_collapsed?: boolean;
   /** Notes as a grid of cards or one column. */

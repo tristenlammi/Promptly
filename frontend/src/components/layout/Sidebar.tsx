@@ -7,6 +7,7 @@ import {
   LogOut,
   MessageSquare,
   MoreHorizontal,
+  Palette,
   Pencil,
   Pin,
   Plus,
@@ -926,7 +927,21 @@ function UserFooter({ onNewFolder }: { onNewFolder: () => void }) {
           </button>
           <div className={THEME_ROW_CLASS}>
             <span className="text-sm text-[var(--text)]">Theme</span>
-            <ThemeToggle />
+            <span className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Choose a theme"
+                title="Choose a theme"
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate("/account/appearance");
+                }}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+              >
+                <Palette className="h-4 w-4" />
+              </button>
+              <ThemeToggle />
+            </span>
           </div>
           <button role="menuitem" className={itemClass} onClick={onLogout}>
             <LogOut className={iconClass} />

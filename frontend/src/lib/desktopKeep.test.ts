@@ -60,6 +60,12 @@ describe("what the desktop app can ask for", () => {
     expect(await keep("whoami", {})).toEqual({ ok: true, data: { id: "u1" } });
   });
 
+  it("gets the app a ticket for the person's other computers", async () => {
+    post.mockResolvedValue({ data: { ticket: "t1" } });
+    expect(await keep("borrow", {})).toEqual({ ok: true, data: { ticket: "t1" } });
+    expect(post).toHaveBeenCalledWith("/computer-models/borrow", undefined, expect.anything());
+  });
+
   it("makes a PDF a file with a name a file can have", async () => {
     upload.mockResolvedValue({ id: "f1", filename: "A b.pdf" });
     const r = await keep("pdf", { data: btoa("%PDF-1.7 x"), title: 'A/ "b"?' });

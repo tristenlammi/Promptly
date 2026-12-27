@@ -2,7 +2,7 @@ import { toast } from "@/components/ui";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import type { Access, Effort, Mode, ModelInfo, ProviderInfo, Thread, ThreadsUpdateParams } from "@/protocol";
-import { applyTimelineEvents, upsertThread } from "@/stores";
+import { applyTimelineEvents, OTHER_COMPUTER, upsertThread } from "@/stores";
 
 /** What the pickers show and change about a thread, and the words for each value. */
 
@@ -37,6 +37,8 @@ export function currentModel(thread: Thread, provider: ProviderInfo | undefined)
 /** The model's name, or the raw id when the provider does not list it. */
 export function modelLabel(thread: Thread, provider: ProviderInfo | undefined): string {
   const m = currentModel(thread, provider);
+  // Its models are known only while it is there.
+  if (!m && thread.provider_id === OTHER_COMPUTER) return "Your other computer";
   if (thread.model && m?.id !== thread.model) return thread.model;
   return m?.name ?? thread.model ?? "Default model";
 }
@@ -50,6 +52,7 @@ export function currentEffort(thread: Thread, model: ModelInfo | undefined): Eff
 
 /** Why a provider cannot be used now, in a sentence; null when it can. */
 export function providerProblem(p: ProviderInfo | undefined, id?: string): string | null {
+  if (!p && id === OTHER_COMPUTER) return "Turn it on and open Promptly there, or choose another model to start a new chat.";
   if (!p) return id ? `The agent "${id}" is not known on this computer.` : "This agent is not known on this computer.";
   if (!p.installed) return `${p.name} is not installed on this computer.`;
   if (p.problem) return p.problem;

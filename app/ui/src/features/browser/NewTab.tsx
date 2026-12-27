@@ -31,17 +31,18 @@ function canvasColour(): string {
 function useToday(wanted: boolean): "coming" | "there" | "not" {
   const stage = useWebStore((s) => s.state?.start ?? "not");
   const dark = useResolvedTheme() === "dark";
+  const colours = useWebStore((s) => s.look.colours);
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     if (!wanted) return;
     let here = true;
     // Once the colours of a changed theme are on the page.
-    const at = requestAnimationFrame(() => void web("start", { on: dark, text: canvasColour() }).then(() => here && setAsked(true)));
+    const at = requestAnimationFrame(() => void web("start", { on: dark, text: canvasColour(), call: colours }).then(() => here && setAsked(true)));
     return () => {
       here = false;
       cancelAnimationFrame(at);
     };
-  }, [wanted, dark]);
+  }, [wanted, dark, colours]);
   if (!wanted) return "not";
   return stage === "not" && !asked ? "coming" : stage;
 }

@@ -52,6 +52,8 @@ export interface PpPromptlyState {
   lend?: PpLend;
   /** The sides that are in a window of their own. Missing in a shell built before it was added. */
   apart?: ("promptly" | "browser" | "projects")[];
+  /** The colours the page there wears, as it said: `{ dark, colours }`. Not from an older Promptly. */
+  look?: { dark?: unknown; colours?: unknown } | null;
 }
 
 /** Where lending this computer's models to the person's Promptly account stands. */
@@ -334,7 +336,7 @@ export interface PpWebArgs {
   kind?: string;
   chat?: string;
   project?: string;
-  call?: PpAgentCall | PpKeepCall | PpShieldCall | PpHistoryCall | PpImportCall | PpSyncCall | { offers?: string[] | null; saves?: string | null };
+  call?: PpAgentCall | PpKeepCall | PpShieldCall | PpHistoryCall | PpImportCall | PpSyncCall | { name: string } | { offers?: string[] | null; saves?: string | null };
 }
 
 /** Ads and trackers on the page in front (`web/shield`). */
@@ -426,7 +428,7 @@ export interface PpElsewhere {
 export type PpSyncCall =
   | { do: "state"; fresh?: boolean }
   | { do: "set"; tabs: boolean; settings: boolean; forget: boolean }
-  | { do: "look"; look: { layout: string; side: string; marks: boolean } }
+  | { do: "look"; look: { layout: string; side: string; marks: boolean; colours: unknown; mode: string } }
   | { do: "send"; target: string; tabs?: number[]; group?: number }
   | { do: "others" }
   | { do: "rename"; id: string; name: string }
@@ -599,7 +601,7 @@ declare global {
     "pp-shell:web-icon": CustomEvent<{ host: string; icon: string }>;
     "pp-shell:web-sync": CustomEvent<PpSync>;
     /** Another computer changed how the browser looks. */
-    "pp-shell:web-look": CustomEvent<{ layout?: unknown; side?: unknown; marks?: unknown }>;
+    "pp-shell:web-look": CustomEvent<{ layout?: unknown; side?: unknown; marks?: unknown; colours?: unknown; mode?: unknown }>;
     /** Tabs came from another device. `id`: the first one's. `place`: the profile they are in, when
      *  another one is shown. */
     "pp-shell:web-sent": CustomEvent<{ from: string; tabs: number; id: number; place?: string | null }>;

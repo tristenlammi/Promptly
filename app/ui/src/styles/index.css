@@ -62,6 +62,7 @@
   --color-fg-subtle: var(--fg-subtle);
   --color-fg-disabled: var(--fg-disabled);
 
+  --color-brand: #d97757; /* the marks: the same in every theme */
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-text: var(--accent-text);

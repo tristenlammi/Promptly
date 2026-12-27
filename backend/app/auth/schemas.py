@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -220,6 +220,36 @@ class VoicePrefs(BaseModel):
     tips_seen: bool | None = None
 
 
+_Hex = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
+
+
+class ThemeSurfaces(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    back: _Hex
+    panel: _Hex
+
+
+class ThemeOwn(BaseModel):
+    """A person's own colours: one accent, and what lies behind and on it for light and for dark."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    accent: _Hex
+    light: ThemeSurfaces
+    dark: ThemeSurfaces
+
+
+class ThemeColours(BaseModel):
+    """Which theme (``frontend/src/theme/palette.ts`` has the list), or ``own``. The person's own
+    colours stay beside the name of another, to go back to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(pattern=r"^[a-z]{2,20}$")
+    own: ThemeOwn | None = None
+
+
 class UserPreferencesUpdate(BaseModel):
     """Body for ``PATCH /api/auth/me/preferences``.
 
@@ -293,6 +323,9 @@ class UserPreferencesUpdate(BaseModel):
     # How pinned apps look in the sidebar: simple line icons matching the
     # rest of the nav, or the apps' own colour icons.
     nav_app_icons: Literal["line", "color"] | None = None
+    # The theme, the same on every device: light or dark, and which colours.
+    theme_mode: Literal["light", "dark", "system"] | None = None
+    theme_colours: ThemeColours | None = None
     # The desktop sidebar stays as you left it, everywhere, until you change it.
     sidebar_collapsed: bool | None = None
     # Notes: the grid of cards or one column (saved per person, every device).

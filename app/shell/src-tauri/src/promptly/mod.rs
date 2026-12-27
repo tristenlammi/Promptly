@@ -75,6 +75,8 @@ pub struct Live {
     pub unread: u32,
     /// The page has a place for the vault, so its own copy of it is not opened here.
     pub places_vault: bool,
+    /// The colours the page wears, as it said. What lies around it follows.
+    pub look: Option<serde_json::Value>,
     /// And it is there now, with this much room for the page's menus.
     pub vault: Option<bridge::Room>,
     /// Counts what the page said about it. An answer that took a while is for the last one only.
@@ -91,10 +93,19 @@ pub struct Promptly {
     vault_moves: Mutex<Limiter>,
     /// This computer's models, lent to the person's account there (see `lend`).
     pub feed: pp_feed::Feed,
+    /// The other way round: an agent on another of the person's computers, for the chat beside
+    /// the browser's pages.
+    pub borrow: pp_feed::Borrow,
+    /// The agents of this computer, and that one.
+    pub agents: pp_providers::Registry,
 }
 
 impl Promptly {
-    pub fn new(shell_dir: &Path, providers: pp_providers::Registry) -> Self {
+    pub fn new(
+        shell_dir: &Path,
+        providers: pp_providers::Registry,
+        borrow: pp_feed::Borrow,
+    ) -> Self {
         Self {
             settings: Mutex::new(settings::load(shell_dir)),
             live: Mutex::default(),
@@ -102,7 +113,9 @@ impl Promptly {
             watching: AtomicBool::new(false),
             notifications: Mutex::new(Limiter::new(6, Duration::from_secs(30))),
             vault_moves: Mutex::new(Limiter::new(40, Duration::from_secs(10))),
-            feed: lend::feed(shell_dir, providers),
+            feed: lend::feed(shell_dir, providers.clone()),
+            borrow,
+            agents: providers,
         }
     }
 
@@ -133,6 +146,8 @@ pub struct State {
     pub lend: pp_feed::Status,
     /// The sides that are in a window of their own.
     pub apart: Vec<&'static str>,
+    /// The colours of the page there, as it said (`desktop_look`).
+    pub look: Option<serde_json::Value>,
 }
 
 /// As one of the app's own pages sees it: a side shows only in the window it is in.
@@ -150,6 +165,7 @@ pub fn state(app: &AppHandle, page: &str) -> State {
         server: server.map(|s| s.strip_prefix("https://").map(str::to_owned).unwrap_or(s)),
         signing_in_at: live.signing_in_at.clone(),
         unread: live.unread,
+        look: live.look.clone(),
         projects_on,
         lend: shell.promptly.feed.status(),
         apart: apart::out(app).into_iter().map(Side::name).collect(),

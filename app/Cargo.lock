@@ -3553,6 +3553,7 @@ dependencies = [
 name = "pp-feed"
 version = "0.7.1"
 dependencies = [
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "flate2",
@@ -3749,6 +3750,7 @@ dependencies = [
  "pp-engine",
  "pp-feed",
  "pp-proc",
+ "pp-provider",
  "pp-providers",
  "pp-terminal",
  "reqwest",

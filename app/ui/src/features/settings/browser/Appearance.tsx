@@ -4,6 +4,7 @@ import { setLook, useWebStore, web, type Layout, type Look } from "@/features/br
 import { leaveAppSettings } from "@/features/promptly/store";
 import { Button, SegmentedControl, Select, Switch } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { ThemePicker } from "../ThemePicker";
 import { Heading, Row, SectionTitle } from "../ui";
 
 /** How the browser looks: its layout, its bar of bookmarks, and what a new tab shows. */
@@ -17,7 +18,9 @@ export function BrowserAppearance() {
   };
   return (
     <>
-      <SectionTitle title="Appearance" intro="How the browser is laid out on this computer." />
+      <SectionTitle title="Appearance" intro="The browser's own theme and layout." />
+      <ThemePicker look={look} onChange={setLook} />
+      <Heading>Layout</Heading>
       <div role="radiogroup" aria-label="Layout" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {LAYOUT_CHOICES.map((l) => (
           <button

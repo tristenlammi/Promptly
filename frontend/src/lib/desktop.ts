@@ -114,6 +114,12 @@ export async function desktopBadge(count: number): Promise<boolean> {
   return (await call("desktop_badge", { count: n })) !== null;
 }
 
+/** What this page wears, for the row the app draws above it. An older app has no such call. */
+export async function desktopLook(look: { dark: boolean; colours: object }): Promise<boolean> {
+  if (!(await desktopInfo())) return false;
+  return (await call("desktop_look", { look })) !== null;
+}
+
 /** Room for this page's own menus around the app's vault, in CSS pixels. */
 export interface VaultRoom {
   left: number;

@@ -21,6 +21,8 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import { CONVERSATION_PAGE_SIZE as PAGE, conversationCursor } from "../../api/chatPaging";
 import type { ConversationSummary } from "../../api/types";
+import { coloursOf } from "../../theme/palette";
+import { keep, wear } from "../../theme/wear";
 import { RAIL_MORE_ITEMS, visibleNavItems } from "../../components/layout/navItems";
 import {
   ACCOUNT_BUTTON_CLASS,
@@ -87,6 +89,8 @@ type Me = {
     nav_apps?: string[];
     nav_app_icons?: "line" | "color";
     sidebar_collapsed?: boolean;
+    theme_mode?: Theme;
+    theme_colours?: unknown;
   };
 };
 
@@ -256,6 +260,12 @@ function usePromptlySidebar(auth: Auth, isPhone: boolean) {
       });
     quietly(api<Me>("/auth/me"), (user) => {
       setMe(user);
+      // The theme chosen on another device since.
+      const { theme_mode: mode, theme_colours } = user.settings ?? {};
+      if ((mode === "light" || mode === "dark" || mode === "system") && mode !== readTheme()) saveTheme(mode);
+      const colours = coloursOf(theme_colours);
+      keep(colours);
+      wear(colours);
       if ((user.settings?.nav_apps ?? []).some((id) => !BUILT_IN_APPS.some((a) => a.id === id))) {
         quietly(api<{ apps?: { kind: string; name: string; icon?: string | null }[] }>("/items/launcher"), (body) => setLauncher(body.apps ?? []));
       }
@@ -750,7 +760,7 @@ function FolderRow({ folder, api, expanded, onToggle }: { folder: ChatFolder; ap
 // ---- The footer: you, your account menu, the inbox ----
 
 function UserFooter({ data }: { data: SidebarData }) {
-  const { me, isAdmin, invites, unread } = data;
+  const { api, me, isAdmin, invites, unread } = data;
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -815,7 +825,7 @@ function UserFooter({ data }: { data: SidebarData }) {
             <span id="promptly-theme-label" className="text-sm text-[var(--text)]">
               Theme
             </span>
-            <ThemeToggle />
+            <ThemeToggle api={api} />
           </div>
           <button type="button" role="menuitem" className={item} onClick={signOut}>
             <LogOut className={muted} />
@@ -853,7 +863,7 @@ const THEMES: { value: Theme; icon: LucideIcon; label: string }[] = [
 /** Light, dark or the system's, shared with the main app (ThemeToggle.tsx,
  *  whose store this page can't run). Inside the account menu, so its choices
  *  are menu radio items. */
-function ThemeToggle() {
+function ThemeToggle({ api }: { api: Api }) {
   const [theme, setTheme] = useState<Theme>(readTheme);
   return (
     <div className="inline-flex items-center gap-0.5 rounded-input border border-[var(--border)] p-0.5">
@@ -871,6 +881,8 @@ function ThemeToggle() {
             onClick={() => {
               setTheme(o.value);
               saveTheme(o.value);
+              // The account's, so that Promptly and the other devices follow.
+              void api("/auth/me/preferences", { method: "PATCH", body: JSON.stringify({ theme_mode: o.value }) }).catch(() => undefined);
             }}
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-full transition",

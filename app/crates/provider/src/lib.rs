@@ -267,6 +267,10 @@ pub struct TalkOnly {
     pub search: bool,
 }
 
+/// The [`Provider::id`] of an agent on another of the person's computers (`pp-feed`). It only
+/// talks: it answers in the browser's chat and is offered nowhere else.
+pub const OTHER_COMPUTER: &str = "computer";
+
 /// What the server of tools is called that a [`SessionConfig::talk_only`] session is given.
 pub const GIVEN_TOOLS: &str = "promptly";
 

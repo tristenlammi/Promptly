@@ -145,6 +145,7 @@ fn main() {
             promptly::bridge::desktop_open_external,
             promptly::bridge::desktop_notify,
             promptly::bridge::desktop_badge,
+            promptly::bridge::desktop_look,
             promptly::bridge::desktop_vault,
         ])
         .setup(move |app| {
@@ -165,7 +166,8 @@ fn main() {
                 tracing::info!("{}", logs::END);
                 std::process::exit(0);
             }
-            let providers = engine::providers();
+            let borrow = pp_feed::Borrow::new(&data_dir.join("shell").join("borrow"));
+            let providers = engine::providers(borrow.provider());
             let running = match engine::start(data_dir.clone(), providers.clone()) {
                 Ok(running) => running,
                 Err(e) => fatal(&format!(
@@ -187,6 +189,7 @@ fn main() {
                 shell_dir,
                 running,
                 providers,
+                borrow,
                 nav::own_origins(dev_url.as_ref()),
                 saved,
             ));

@@ -9,6 +9,7 @@ publish = false
 pp-protocol.workspace = true
 pp-provider.workspace = true
 pp-providers.workspace = true
+async-trait.workspace = true
 axum = "0.8"
 base64 = "0.22"
 flate2 = "1"

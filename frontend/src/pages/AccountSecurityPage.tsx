@@ -8,6 +8,7 @@ import {
   EyeOff,
   FolderInput,
   LayoutGrid,
+  Palette,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -28,6 +29,7 @@ import { PersonalContextPanel } from "@/components/account/PersonalContextPanel"
 import { BodyProfilePanel } from "@/components/account/BodyProfilePanel";
 import { UnitsPanel } from "@/components/account/UnitsPanel";
 import { ProfilePanel } from "@/components/account/ProfilePanel";
+import { ThemePanel } from "@/components/account/ThemePanel";
 import { PrivacyStatementPanel } from "@/components/account/PrivacyStatementPanel";
 import { RecentActivityPanel } from "@/components/account/RecentActivityPanel";
 import { SavedPromptsPanel } from "@/components/account/SavedPromptsPanel";
@@ -75,6 +77,7 @@ export function AccountSecurityPage() {
 
   const sections: Section[] = [
     { id: "profile", label: "Profile", icon: UserRound, node: <ProfilePanel /> },
+    { id: "appearance", label: "Appearance", icon: Palette, node: <ThemePanel /> },
     { id: "about", label: "About you", icon: UserRound, node: (
         <>
           <PersonalContextPanel />
@@ -193,7 +196,7 @@ export function AccountSecurityPage() {
         title="Account"
         subtitle="Personalisation, chat defaults, notifications, and security"
       />
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
         {/* Mobile: horizontal chip strip pinned under the top bar. */}
         <div className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 backdrop-blur md:hidden">
           <div className="promptly-scroll flex gap-1.5 overflow-x-auto">

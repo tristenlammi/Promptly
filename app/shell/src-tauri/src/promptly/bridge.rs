@@ -10,6 +10,7 @@
 //!   desktop_notify         show a notification (counted, cut to size); a click leads to a
 //!                          path inside this same server and nowhere else
 //!   desktop_badge          put a wrong unread number on the tray icon
+//!   desktop_look           give the row above it colours that do not suit it
 //!   desktop_vault          have the person's own vault lie over its page, or not (counted).
 //!                          It learns nothing of it and cannot reach into it. It says only how
 //!                          much room its menus need, and the vault takes no click in its first
@@ -29,11 +30,12 @@ use crate::notify::{self, Leads};
 use crate::state::{lock, Shell};
 use crate::{checks, tray};
 
-const PERMISSIONS: [&str; 5] = [
+const PERMISSIONS: [&str; 6] = [
     "allow-desktop-info",
     "allow-desktop-open-external",
     "allow-desktop-notify",
     "allow-desktop-badge",
+    "allow-desktop-look",
     "allow-desktop-vault",
 ];
 const PATH_MAX: usize = 512;
@@ -152,6 +154,25 @@ pub fn desktop_badge(webview: Webview, app: AppHandle, count: u32) -> Result<(),
     lock(&shell.promptly.live).unread = checks::badge(count.into());
     tray::refresh_badge(&app);
     super::tell(&app);
+    Ok(())
+}
+
+/// The colours the page wears, for the row above it. The app's own page takes from it what is a
+/// colour and nothing else (`app/ui/src/lib/palette.ts`).
+#[tauri::command]
+pub fn desktop_look(
+    webview: Webview,
+    app: AppHandle,
+    look: serde_json::Value,
+) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    from_server(&webview, &shell)?;
+    if !look.is_object() || look.to_string().len() > 1000 {
+        return Err("That is not a look.".into());
+    }
+    if lock(&shell.promptly.live).look.replace(look.clone()) != Some(look) {
+        super::tell(&app);
+    }
     Ok(())
 }
 

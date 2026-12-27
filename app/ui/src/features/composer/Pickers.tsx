@@ -8,7 +8,7 @@ import { PLANS_INFO, PLANS_ORDER, setPlansMode, useProposedPlan } from "@/featur
 import { useCoordinates } from "@/features/team/team";
 import type { Access, Mode, PlansMode, ProviderInfo, Thread } from "@/protocol";
 import { canUpdateHere, runUpdate, versionNumber } from "@/components/providers";
-import { updateUiSettings, useProject, useProviders, useProvidersStore, useUiSetting } from "@/stores";
+import { OTHER_COMPUTER, updateUiSettings, useChatProviders, useProject, useProviders, useProvidersStore, useUiSetting } from "@/stores";
 import { COMPOSER_SETTINGS } from "./actions";
 import { OptionList, type OptionGroup, type OptionItem } from "./OptionList";
 import {
@@ -110,7 +110,9 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
   const [open, setOpen] = useState(false);
   // The other agents whose every model is listed.
   const [all, setAll] = useState<Record<string, boolean>>({});
-  const providers = useProviders();
+  const here = useProviders();
+  const anywhere = useChatProviders();
+  const providers = choice ? anywhere : here;
   const updating = useProvidersStore((s) => s.updating);
   const model = currentModel(thread, provider);
   const others = providers.filter((p) => p.id !== thread.provider_id && (!choice || choice.fits(p)));
@@ -120,7 +122,7 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
   const own = provider ?? providers.find((p) => p.id === thread.provider_id);
   groups.push({
     id: `p-${thread.provider_id}`,
-    heading: own?.name ?? thread.provider_id,
+    heading: own?.name ?? (thread.provider_id === OTHER_COMPUTER ? "Your other computer isn't connected" : thread.provider_id),
     note: own && providerShortProblem(own) ? providerShortProblem(own) : undefined,
     items: [...updateItem(own, updating), ...(own?.models ?? []).map((m) => ({
       id: `${thread.provider_id}:${m.id}`,

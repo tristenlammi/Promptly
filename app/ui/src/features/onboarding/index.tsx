@@ -17,6 +17,7 @@ export { ProviderSetupCallout };
 export function Welcome() {
   const providers = useProviders();
   const status = useProvidersStore((s) => s.status);
+  const elsewhere = useProvidersStore((s) => s.elsewhere);
   const anyReady = providers.some(isProviderReady);
   const shell = getShell();
 
@@ -79,6 +80,14 @@ export function Welcome() {
               Install a coding agent such as Claude Code or Codex, sign in to it in a terminal, then press Check again.
             </Callout>
           ) : null}
+          {!anyReady
+            ? elsewhere.map((p) => (
+                <Callout key={p.id} tone="info" className="mb-3" title={p.name}>
+                  It already answers in the browser's chat here. To work on the files of this computer, an agent has to be on this
+                  computer. To work on the projects over there, open Projects in Promptly, on the Promptly side.
+                </Callout>
+              ))
+            : null}
           <ul className="flex flex-col divide-y divide-border-subtle rounded-lg border border-border bg-surface">
             {providers.map((p) => (
               <AgentRow key={p.id} provider={p} />

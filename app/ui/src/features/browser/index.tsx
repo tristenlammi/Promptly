@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import type { PpWebState } from "@/lib/shell";
-import { useResolvedTheme } from "@/app/ThemeController";
+import { useBrowserDark } from "@/app/ThemeController";
 import { Elsewhere } from "./Elsewhere";
 import { useBrowserKeys } from "./keys";
 import { ChatPanel } from "./chat";
@@ -48,7 +48,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
   useBrowserKeys();
   const body = useRef<HTMLElement>(null);
   useProfileChange(state, body);
-  const dark = useResolvedTheme() === "dark";
+  const dark = useBrowserDark();
   useEffect(() => void web("theme", { on: dark }), [dark]);
 
   useEffect(() => {

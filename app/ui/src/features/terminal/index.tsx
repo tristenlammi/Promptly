@@ -112,7 +112,7 @@ function Drawer({ workspace }: { workspace: WorkspaceRef }) {
   useEffect(() => {
     if (!mgr) return;
     const mo = new MutationObserver(() => mgr.retheme());
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
     return () => mo.disconnect();
   }, [mgr]);
 
