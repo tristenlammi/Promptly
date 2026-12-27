@@ -632,6 +632,7 @@ fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<
     )?;
     layout::place(&main, &pane, false);
     let handle = app.clone();
+    crate::web::watch(&pane);
     layout::watch_loads(&pane, app, |app, ok| {
         later(app, if ok { landed } else { unreachable });
     });
@@ -643,6 +644,26 @@ fn go(app: &AppHandle, to: Url) {
     if let Some(pane) = pane(app) {
         let _ = pane.navigate(to);
     }
+}
+
+/// Its web view is of no use any more (`web/alive.rs`): away with it, and `again` for a new one.
+#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+pub async fn lost(app: &AppHandle, again: bool) {
+    let shell = app.state::<Shell>();
+    {
+        let _one = shell.promptly.changing.lock().await;
+        if let Some(pane) = pane(app) {
+            let _ = pane.close();
+        }
+    }
+    let made = match again {
+        true => open(app).await.is_ok(),
+        false => false,
+    };
+    if !made {
+        set_status(app, Status::Unreachable);
+    }
+    later(app, arrange);
 }
 
 /// The server's start page.
@@ -660,6 +681,14 @@ pub fn home(app: &AppHandle) {
 /// Loads the page again; when the server was out of reach, tries it again.
 pub fn reload(app: &AppHandle) {
     let shell = app.state::<Shell>();
+    if pane(app).is_none() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = open(&app).await;
+            later(&app, arrange);
+        });
+        return;
+    }
     let (status, retry) = {
         let live = lock(&shell.promptly.live);
         (live.status, live.retry.clone())

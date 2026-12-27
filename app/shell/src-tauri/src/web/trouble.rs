@@ -40,6 +40,19 @@ pub struct Trouble {
     pub title: String,
 }
 
+impl Trouble {
+    pub fn crashed(url: &str) -> Self {
+        Self {
+            kind: "crashed",
+            why: None,
+            status: None,
+            url: url.to_owned(),
+            held: false,
+            title: String::new(),
+        }
+    }
+}
+
 /// What a `WebErrorStatus` means to a person. `None`: nothing went wrong, it was only stopped.
 fn kind_of(status: i32, http: i32) -> Option<(&'static str, Option<&'static str>)> {
     Some(match status {
@@ -170,14 +183,7 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
                 tracing::warn!("the page of a tab stopped working");
                 change(&at, id, |t| {
                     t.loading = false;
-                    t.trouble = Some(Trouble {
-                        kind: "crashed",
-                        why: None,
-                        status: None,
-                        url: t.url.clone(),
-                        held: false,
-                        title: String::new(),
-                    });
+                    t.trouble = Some(Trouble::crashed(&t.url));
                 });
             }
             Ok(())

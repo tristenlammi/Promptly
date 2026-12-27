@@ -149,10 +149,12 @@ fn open_at(app: &AppHandle, url: Url) -> Result<WebviewWindow, String> {
         // WebView2's own defaults, with its check of dangerous sites left on.
         builder = builder.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI");
     }
-    builder.build().map_err(|e| {
+    let made = builder.build().map_err(|e| {
         tracing::warn!("the browser window could not be opened: {e}");
         "The browser window could not be opened.".to_owned()
-    })
+    })?;
+    crate::web::watch(made.as_ref());
+    Ok(made)
 }
 
 async fn until_loaded(app: &AppHandle) {

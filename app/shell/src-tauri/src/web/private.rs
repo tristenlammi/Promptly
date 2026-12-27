@@ -221,6 +221,7 @@ fn show(app: &Space, left: bool) -> tauri::Result<()> {
     // Its tabs are in the same profile, and none of them is there yet.
     if let Some(page) = app.get_webview(&app.window_name()) {
         view::stop_trackers(&page);
+        super::alive::watch(&page);
     }
     let _ = window.show();
     let _ = window.set_focus();

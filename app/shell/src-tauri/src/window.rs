@@ -79,6 +79,9 @@ pub fn open(app: &AppHandle, engine_url: &str, shown: bool) -> tauri::Result<Web
         builder = builder.additional_browser_args(&browser_args());
     }
     let window = builder.build()?;
+    if let Some(page) = app.get_webview(MAIN) {
+        crate::web::watch(&page);
+    }
 
     // Without the system's frame the top edge is a strip the framework lays over the page. It
     // does so by itself only in a window with one web view, and otherwise when asked again.

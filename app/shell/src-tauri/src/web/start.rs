@@ -187,6 +187,12 @@ fn close(app: &AppHandle) {
     }
 }
 
+/// Its engine ended by itself. The next new tab asks for it again.
+pub fn lost(app: &AppHandle) {
+    close(app);
+    set(&front(app), Stage::Not);
+}
+
 fn gone(app: &Space) {
     close(app);
     lock(&NOW).failed = Some(Instant::now());
@@ -261,6 +267,7 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
         LogicalSize::new(1.0, 1.0),
     )?;
     let _ = v.hide();
+    super::alive::watch(&v);
     let (app, home) = (app.clone(), home.clone());
     let look = with(&app, |i| i.dark);
     if let Some(dark) = look {

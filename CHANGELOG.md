@@ -32,6 +32,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Desktop app: the browser has an icon like the others, in the switch at the top and on its own windows. A window with only the browser or only Projects shows that icon in the taskbar, and so does the list you get by right-clicking Promptly there.
 
 ### Fixed
+- Desktop app, Browser: when the engine behind the pages crashed, every tab stayed black until the app was quit. The pages, the passwords and the ad blocker now come back by themselves within a second, and so does the Promptly side.
 - Desktop app, Browser: opening bookmarks with the middle mouse button or Ctrl and click keeps their folder open, so you can open several in a row.
 - Desktop app, Browser: a page that opens in the background no longer takes the keyboard away from what you are typing.
 

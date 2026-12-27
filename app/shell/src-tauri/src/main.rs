@@ -148,6 +148,7 @@ fn main() {
             promptly::bridge::desktop_vault,
         ])
         .setup(move |app| {
+            lifecycle::begun();
             // From here on this is the only copy running, so the run before is over.
             tracing::info!(
                 version = %app.package_info().version,

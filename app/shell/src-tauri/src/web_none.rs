@@ -32,6 +32,9 @@ pub async fn asked(page: &tauri::Webview, op: &str, a: Args) -> Result<Value, St
 /// The vault is the Passwords extension, and so not here either: the server's page has its own.
 pub const HAS_VAULT: bool = false;
 
+/// The engine of a web view ending by itself is WebView2's way.
+pub fn watch(_: &tauri::Webview) {}
+
 pub async fn signed_out(_: &AppHandle) {}
 
 pub async fn whose_vault(_: &AppHandle) {}

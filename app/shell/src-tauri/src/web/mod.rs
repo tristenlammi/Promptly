@@ -11,6 +11,7 @@
 
 mod address;
 mod agent;
+mod alive;
 mod bridge;
 mod find;
 mod history;
@@ -60,6 +61,8 @@ use view::cdp;
 
 /// The web view of the Passwords extension's own pages. In what the page says of where things
 /// lie it is number 0.
+pub use alive::watch;
+
 const PANEL: &str = "web-panel";
 /// The app has the vault itself.
 pub const HAS_VAULT: bool = true;
@@ -930,6 +933,12 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         }
         "reload" => {
             let again = which.and_then(|id| trouble::again(app, id));
+            // Its engine ended, and it was not made again by itself.
+            if let (None, Some(id)) = (&view, which) {
+                make(app, id).await?;
+                arrange(app);
+                change(app, id, |t| t.trouble = None);
+            }
             if let Some(v) = view {
                 let _ = match again {
                     Some(url) => v.navigate(url),
@@ -1404,6 +1413,7 @@ async fn start(app: &Space) -> Result<(), String> {
         tell(&app);
         while !with(&app, |i| i.gone) {
             tokio::time::sleep(Duration::from_secs(30)).await;
+            alive::check(&app).await;
             agent::tidy(&app);
             save_memory(&app).await;
         }
@@ -1498,6 +1508,7 @@ async fn start_vault(app: &Space) -> Result<(), String> {
             )
             .map_err(|e| e.to_string())?;
         let _ = v.hide();
+        alive::watch(&v);
         Ok::<_, String>(())
     })
     .await
