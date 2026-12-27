@@ -24,6 +24,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ### Changed
 - The orange outlines are gone, in Promptly and in Promptly for Windows: what you type in, choose, drag to or reach with the keyboard now has a quiet grey line. Terracotta stays for buttons, ticks and small marks.
 - Promptly for Windows, browser: the Passwords icon shows a small grey dot when something is saved for the site, instead of an orange number that looked like a warning.
+- Promptly for Windows, browser: a middle click (or Ctrl+click) on Back, Forward or Load again opens that page in a new tab behind the one you are on.
 
 ### Fixed
 - Meals & Macros, Health, Habits, Workout and Journal: the assistant logs on today, and on another day only when your message names one ("yesterday", "on Friday"). In a conversation that had been going for days it could take the day from an older message. When something is logged on another day, it says which.

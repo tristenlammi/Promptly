@@ -931,6 +931,30 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
                 let _ = v.navigate(url);
             }
         }
+        // With the middle button: that page in a tab of its own, and this one stays.
+        "back" | "forward" | "reload" if a.back => {
+            let step = match op {
+                "back" => -1,
+                "forward" => 1,
+                _ => 0,
+            };
+            let held =
+                which.and_then(|id| with(app, |i| Some(i.book.get(id)?.trouble.as_ref()?.held)));
+            let url = match view {
+                _ if step == 0 => {
+                    which.and_then(|id| with(app, |i| Url::parse(&i.book.get(id)?.url).ok()))
+                }
+                // The page before the one that did not come is the one still there.
+                Some(v) if step < 0 && held == Some(true) => v.url().ok(),
+                Some(v) => view::cdp(&v, "Page.getNavigationHistory", json!({}))
+                    .await
+                    .and_then(|h| stepped(&h, step)),
+                None => None,
+            };
+            if let Some(url) = url {
+                open_tab(app, Some(url), false).await?;
+            }
+        }
         "back" | "forward" => {
             // The page before the one that did not come is still there.
             if op == "back" && which.is_some_and(|id| trouble::left(app, id)) {
@@ -1580,6 +1604,13 @@ pub fn open_link(app: &AppHandle, url: Url) {
     });
 }
 
+/// The page that many steps from this one, in what `Page.getNavigationHistory` says.
+fn stepped(history: &Value, step: i64) -> Option<Url> {
+    let at = usize::try_from(history["currentIndex"].as_i64()? + step).ok()?;
+    let url = Url::parse(history["entries"][at]["url"].as_str()?).ok()?;
+    matches!(url.scheme(), "http" | "https").then_some(url)
+}
+
 async fn open_tab(app: &Space, url: Option<Url>, front: bool) -> Result<u32, String> {
     if let Some(url) = &url {
         history::meant(app, url, false);
@@ -1865,6 +1896,25 @@ fn memory_used() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_before_and_the_one_after() {
+        let of = |at: i64, step| {
+            let pages = [
+                "about:blank",
+                "https://a.org/",
+                "https://a.org/b#c",
+                "https://b.org/",
+            ];
+            let entries: Vec<_> = pages.iter().map(|u| json!({ "url": u })).collect();
+            stepped(&json!({ "currentIndex": at, "entries": entries }), step).map(String::from)
+        };
+        assert_eq!(of(3, -1).as_deref(), Some("https://a.org/b#c"));
+        assert_eq!(of(2, 1).as_deref(), Some("https://b.org/"));
+        // Nothing before the first or after the last, and an empty page is none.
+        assert_eq!((of(0, -1), of(3, 1), of(1, -1)), (None, None, None));
+        assert_eq!(stepped(&json!({}), -1), None);
+    }
 
     #[test]
     fn a_port_is_a_site_of_its_own() {

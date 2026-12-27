@@ -51,12 +51,17 @@ const Copies = () => (
 );
 
 export function Nav({ tab }: { tab: PpWebTab | null }) {
+  // The middle button (or Ctrl) opens that page in a tab behind this one.
+  const to = (step: "back" | "forward" | "reload") => ({
+    onClick: (e: React.MouseEvent) => void (e.ctrlKey ? web(step, { back: true }) : web(step)),
+    onAuxClick: (e: React.MouseEvent) => void (e.button === 1 && web(step, { back: true })),
+  });
   return (
     <>
-      <Icon label="Back" hint="Alt+Left" disabled={!tab?.back && !tab?.trouble?.held} onClick={() => void web("back")}>
+      <Icon label="Back" hint="Alt+Left" disabled={!tab?.back && !tab?.trouble?.held} {...to("back")}>
         <ArrowLeft className="i" />
       </Icon>
-      <Icon label="Forward" hint="Alt+Right" disabled={!tab?.forward} onClick={() => void web("forward")}>
+      <Icon label="Forward" hint="Alt+Right" disabled={!tab?.forward} {...to("forward")}>
         <ArrowRight className="i" />
       </Icon>
       {tab?.loading ? (
@@ -64,7 +69,7 @@ export function Nav({ tab }: { tab: PpWebTab | null }) {
           <X className="i" />
         </Icon>
       ) : (
-        <Icon label="Load again" hint="Ctrl+R" disabled={!tab?.url} onClick={() => void web("reload")}>
+        <Icon label="Load again" hint="Ctrl+R" disabled={!tab?.url} {...to("reload")}>
           <RotateCw className="i" />
         </Icon>
       )}
