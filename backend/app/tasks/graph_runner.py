@@ -412,6 +412,13 @@ async def _run_fetch_node(
         if data.url.strip()
         else ctx.get("upstream_output", "")
     )
+    from app.tasks import outside
+
+    if not data.url.strip() and outside.own_words() is not None:
+        raise TaskRunError(
+            "An email or a calendar event started this run, so the fetch step doesn't open links by itself. "
+            "Give it the address to open."
+        )
     m = _URL_IN_TEXT_RE.search(raw)
     if not m:
         raise TaskRunError(

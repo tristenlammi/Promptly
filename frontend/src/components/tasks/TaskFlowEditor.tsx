@@ -464,6 +464,21 @@ const WORKSPACE_EVENTS: { value: string; label: string }[] = [
   { value: "card_moved", label: "A board card moves column" },
   { value: "item_created", label: "An item is created" },
 ];
+// What a personal automation can start from: your own Drive, mail and calendar.
+const PERSONAL_EVENTS: { value: string; label: string }[] = [
+  { value: "file_added", label: "A file is uploaded" },
+  { value: "email_received", label: "An email arrives" },
+  { value: "calendar_event", label: "A calendar event is coming up" },
+];
+const BEFORE_OPTIONS: { value: number; label: string }[] = [
+  { value: 0, label: "When it starts" },
+  { value: 5, label: "5 minutes before" },
+  { value: 10, label: "10 minutes before" },
+  { value: 30, label: "30 minutes before" },
+  { value: 60, label: "1 hour before" },
+  { value: 120, label: "2 hours before" },
+  { value: 1440, label: "1 day before" },
+];
 const ITEM_KINDS = ["note", "canvas", "board", "sheet", "chat"];
 /** What each kind is called (the workspace "note" is a Page in the UI; N1.7). */
 const ITEM_KIND_LABEL: Record<string, string> = { note: "Page", canvas: "Canvas", board: "Board", sheet: "Sheet", chat: "Chat" };
@@ -508,7 +523,13 @@ function scheduleSummary(d: ScheduleTriggerData): string {
 
 function eventSummary(d: EventTriggerData): string {
   const base =
-    WORKSPACE_EVENTS.find((e) => e.value === d.event)?.label ?? d.event;
+    [...WORKSPACE_EVENTS, ...PERSONAL_EVENTS].find((e) => e.value === d.event)?.label ?? d.event;
+  if (d.event === "email_received" && d.from_contains) return `An email from ${d.from_contains}`;
+  if (d.event === "email_received" && d.contains) return `An email about ${d.contains}`;
+  if (d.event === "calendar_event") {
+    const when = BEFORE_OPTIONS.find((o) => o.value === (d.minutes_before ?? 0))?.label ?? `${d.minutes_before} minutes before`;
+    return `${when}: ${d.contains || "any event"}`;
+  }
   if (d.event === "card_moved" && d.column) return `${base} → ${d.column}`;
   if (d.event === "item_created" && d.item_kind) return `${base} (${itemKindWord(d.item_kind)})`;
   return base;
@@ -4994,7 +5015,7 @@ function NodeInspector({
                 <option value="trigger.schedule">A schedule</option>
                 <option value="trigger.webhook">An inbound webhook</option>
                 <option value="trigger.event">
-                  {inWorkspace ? "A workspace event" : "Drive activity"}
+                  {inWorkspace ? "A workspace event" : "A file, email or event"}
                 </option>
               </select>
             </label>
@@ -5016,14 +5037,16 @@ function NodeInspector({
                         board_item_id: null,
                         item_kind: null,
                         folder_id: null,
+                        from_contains: null,
+                        contains: null,
+                        minutes_before: e.target.value === "calendar_event" ? 10 : null,
                       })
                     }
                   >
                     {(inWorkspace
                       ? WORKSPACE_EVENTS
-                      : // Personal automations listen to the owner's Drive —
-                        // boards/items only exist in workspaces.
-                        WORKSPACE_EVENTS.filter((w) => w.value === "file_added")
+                      : // Boards and items only exist in workspaces.
+                        PERSONAL_EVENTS
                     ).map((w) => (
                       <option key={w.value} value={w.value}>
                         {w.label}
@@ -5056,6 +5079,45 @@ function NodeInspector({
                       Subfolders count — a filter on a folder also catches
                       files dropped anywhere beneath it.
                     </span>
+                  </label>
+                )}
+                {ev.event === "email_received" && (
+                  <label className="text-xs font-medium text-[var(--text-muted)]">
+                    Only from
+                    <input
+                      type="text"
+                      value={ev.from_contains ?? ""}
+                      placeholder="Anyone, or a name or address"
+                      maxLength={200}
+                      onChange={(e) => onPatch({ from_contains: e.target.value || null })}
+                      className={selCls}
+                    />
+                  </label>
+                )}
+                {ev.event === "calendar_event" && (
+                  <label className="text-xs font-medium text-[var(--text-muted)]">
+                    When
+                    <select value={ev.minutes_before ?? 0} className={selCls} onChange={(e) => onPatch({ minutes_before: Number(e.target.value) })}>
+                      {BEFORE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-0.5 block text-[10px] font-normal leading-snug">An all-day event counts from 9:00 in the morning.</span>
+                  </label>
+                )}
+                {(ev.event === "email_received" || ev.event === "calendar_event") && (
+                  <label className="text-xs font-medium text-[var(--text-muted)]">
+                    {ev.event === "email_received" ? "Only with these words in the subject" : "Only with these words in the title or notes"}
+                    <input
+                      type="text"
+                      value={ev.contains ?? ""}
+                      placeholder={ev.event === "email_received" ? "Any subject, e.g. invoice" : "Any event, e.g. dentist"}
+                      maxLength={200}
+                      onChange={(e) => onPatch({ contains: e.target.value || null })}
+                      className={selCls}
+                    />
                   </label>
                 )}
                 {ev.event === "card_moved" && (
@@ -5113,10 +5175,14 @@ function NodeInspector({
                 <p className="text-[10px] leading-snug text-[var(--text-muted)]">
                   {inWorkspace
                     ? "Fires when this happens in the automation's home workspace."
-                    : "Fires when a file is uploaded to your personal Drive (chat uploads included)."}{" "}
+                    : ev.event === "email_received"
+                      ? "Fires when an email arrives in one of your inboxes, at most 30 times an hour. Emails from yourself don't count. Other people write your email, so AI steps read it but can't use connectors: add a Connector step for that."
+                      : ev.event === "calendar_event"
+                        ? "Fires for events you can see and haven't declined. Other people can put events in your calendar, so AI steps read them but can't use connectors: add a Connector step for that."
+                        : "Fires when a file is uploaded to your personal Drive (chat uploads included)."}{" "}
                   The event's details reach the flow as{" "}
                   <code>{"{{trigger.json.<field>}}"}</code> — e.g.{" "}
-                  <code>{"{{trigger.json.filename}}"}</code>
+                  <code>{ev.event === "email_received" ? "{{trigger.json.text}}" : ev.event === "calendar_event" ? "{{trigger.json.title}}" : "{{trigger.json.filename}}"}</code>
                   {inWorkspace && (
                     <>
                       {" "}or <code>{"{{trigger.json.card_title}}"}</code>

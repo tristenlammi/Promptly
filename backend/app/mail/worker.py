@@ -27,6 +27,7 @@ from app.database import SessionLocal
 from app.net.internal_hosts import may_reach_private_network
 
 from app.notifications.dispatch import notify_user
+from app.suggestions import scan as suggestions
 
 from . import aliases, imap, parse, rules, search, triage
 from .models import MailAccount, MailFolder, MailMessage, MailOp, MailOutbox, MailSnooze, MailThreadLabel
@@ -172,6 +173,22 @@ async def _keep_sent_copy(account_id: uuid.UUID, raw: bytes) -> str:
     return "kept"
 
 
+async def _start_automations(account_id: uuid.UUID, messages: list[MailMessage]) -> None:
+    """Automations of yours that start when an email arrives. Never from old mail."""
+    from app.tasks.life_events import email_arrived
+
+    now = datetime.now(timezone.utc)
+    fresh = [m for m in messages if now - m.sent_at < ANNOUNCE_WITHIN]
+    if not fresh:
+        return
+    async with SessionLocal() as db:
+        account = await db.get(MailAccount, account_id)
+        if account is None:
+            return
+        own = {e.lower() for e in (await db.execute(select(MailAccount.email).where(MailAccount.user_id == account.user_id))).scalars()}
+    email_arrived(account.user_id, own, fresh)
+
+
 async def _announce(account_id: uuid.UUID, messages: list[MailMessage]) -> None:
     """A few at once get a line each. A flood gets one line."""
     async with SessionLocal() as db:
@@ -258,6 +275,7 @@ async def _store(account_id: uuid.UUID, folder_id: uuid.UUID, items: list[tuple[
     # What a rule filed doesn't interrupt you. A reply in a labelled conversation does.
     if announce and folder.role == "inbox":
         await _announce(account_id, [m for m in arrived if m.id not in quiet])
+        await _start_automations(account_id, [m for m in arrived if m.id not in filed])
 
 
 async def _new_to_us(client, account_id: uuid.UUID, folder_id: uuid.UUID, uids: list[int]) -> list[int]:
@@ -827,7 +845,7 @@ async def _run_snoozes() -> None:
 async def main() -> None:
     running: dict[uuid.UUID, asyncio.Task] = {}
     # Each keeps going for as long as this does.
-    helpers = [asyncio.create_task(job()) for job in (search.run_indexer, triage.run_triage, _run_snoozes)]  # noqa: F841
+    helpers = [asyncio.create_task(job()) for job in (search.run_indexer, triage.run_triage, suggestions.run, _run_snoozes)]  # noqa: F841
     while True:
         async with SessionLocal() as db:
             ids = set((await db.execute(select(MailAccount.id))).scalars().all())

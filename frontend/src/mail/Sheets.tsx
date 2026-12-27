@@ -3,6 +3,7 @@ import { Loader2, MapPin } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ModelSelector } from "@/components/chat/ModelSelector";
+import { SuggestionsSheet } from "@/components/today/Suggestions";
 import { LocationInput } from "@/components/maps/LocationInput";
 import { Sheet as SharedSheet } from "@/items/ui";
 import { useSelectedModel } from "@/store/modelStore";
@@ -303,6 +304,8 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
     onError: (e) => toast.error(apiErrorMessage(e, "Couldn't change that.")),
   });
   const on = Boolean(data?.sorting);
+  const [suggestions, setSuggestions] = useState(false);
+  if (suggestions) return <SuggestionsSheet onClose={() => setSuggestions(false)} />;
   const layout = data?.layout ?? "split";
   return (
     <Sheet title="Mail settings" onClose={onClose}>
@@ -359,6 +362,14 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
           {[5, 10, 20, 30].map((s) => <option key={s} value={s}>{s} seconds</option>)}
         </select>
       </label>
+      <hr className="border-[var(--border)]" />
+      <div className="flex items-center gap-3 px-1 text-sm text-[var(--text)]">
+        <span className="min-w-0 flex-1">
+          Suggestions on Today
+          <span className="mt-1 block text-xs text-[var(--text-muted)]">Notices a dinner or a bill in an email and offers to add it, with one button.</span>
+        </span>
+        <button type="button" onClick={() => setSuggestions(true)} className="h-10 shrink-0 rounded-lg border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] md:h-8">Set up</button>
+      </div>
       <hr className="border-[var(--border)]" />
       <label className="flex items-start gap-3 px-1 text-sm text-[var(--text)]">
         <input type="checkbox" checked={on} disabled={change.isPending || (!on && !selected)} onChange={(e) => change.mutate(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />

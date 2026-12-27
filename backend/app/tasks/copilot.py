@@ -42,6 +42,7 @@ TRIGGERS (exactly one, no incoming edges):
 - trigger.manual    data: {}                         (run only on demand)
 - trigger.webhook   data: {}                         (an inbound URL starts it; body → {{trigger.payload}} / {{trigger.json.<field>}}, headers → {{trigger.headers.<name>}})
 - trigger.event     data: {event:"file_added|card_moved|item_created", folder_id:null, column:null, board_item_id:null, item_kind:null}   (details → {{trigger.json.*}}, e.g. {{trigger.json.file_id}})
+  personal automations only: {event:"email_received", from_contains:null, contains:null} (an email arrives; contains = in the subject; gives from_name, from, subject, text, url) or {event:"calendar_event", minutes_before:0, contains:null} (an event is about to start; gives title, start, end, location, description, url). After either of these, ai.prompt can't have connector_ids (use mcp.action) and fetch.page needs its own url.
 
 PROCESSING (each reads upstream text, emits text):
 - ai.prompt      data: {prompt, provider_id, model_id, use_web_search:false, connector_ids:[]}

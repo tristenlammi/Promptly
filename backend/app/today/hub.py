@@ -640,6 +640,18 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
     except Exception:  # noqa: BLE001
         logger.exception("today bookings section failed")
         out["bookings"] = []
+    # Suggestions (app/suggestions): off until turned on, and then a stay found
+    # in your mail is one of them instead of a line under Coming up.
+    try:
+        from app.suggestions import service as suggestions
+
+        out["suggestions"] = await suggestions.section(db, user, today, tz)
+        if out["suggestions"] and out["suggestions"]["on"]:
+            suggested = await suggestions.urls(db, user)
+            out["bookings"] = [b for b in out["bookings"] if b["url"] not in suggested]
+    except Exception:  # noqa: BLE001
+        logger.exception("today suggestions section failed")
+        out["suggestions"] = None
     try:
         from app.passwords.models import PwHealth
 

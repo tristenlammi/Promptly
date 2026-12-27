@@ -184,6 +184,8 @@ _EVENT_LABELS = {
     "file_added": "When a file is added",
     "card_moved": "When a card moves",
     "item_created": "When something is created",
+    "email_received": "When an email arrives",
+    "calendar_event": "When a calendar event is about to start",
 }
 
 

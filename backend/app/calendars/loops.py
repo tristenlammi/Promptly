@@ -166,6 +166,11 @@ async def _loop() -> None:
                 from .reach import send_room_due
 
                 await send_room_due(db)
+            # Automations that start from an event (app/tasks/life_events.py).
+            async with SessionLocal() as db:
+                from app.tasks.life_events import calendar_due
+
+                await calendar_due(db)
             if datetime.now(timezone.utc) - last_prune > timedelta(days=1):
                 last_prune = datetime.now(timezone.utc)
                 async with SessionLocal() as db:

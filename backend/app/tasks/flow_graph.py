@@ -247,8 +247,15 @@ class EventTriggerData(BaseModel):
 
     ``folder_id`` (optional, ``file_added`` only) narrows to files landing
     in one folder *or anywhere beneath it*. Personal automations (no home
-    workspace) listen to the owner's personal Drive instead — for those
-    only ``file_added`` is meaningful.
+    workspace) listen to the owner's personal Drive instead.
+
+    Personal automations only:
+
+    * ``email_received`` — an email arrives in one of the owner's inboxes.
+      ``from_contains`` (optional) looks in the sender's name and address,
+      ``contains`` (optional) in the subject.
+    * ``calendar_event`` — an event of the owner's starts, or is about to:
+      ``minutes_before``. ``contains`` (optional) looks in its title and notes.
     """
 
     event: str = "file_added"
@@ -256,6 +263,9 @@ class EventTriggerData(BaseModel):
     board_item_id: str | None = None
     item_kind: str | None = None
     folder_id: str | None = None
+    from_contains: str | None = Field(default=None, max_length=200)
+    contains: str | None = Field(default=None, max_length=200)
+    minutes_before: int | None = Field(default=None, ge=0, le=7 * 24 * 60)
 
 
 class AIPromptData(BaseModel):

@@ -100,6 +100,8 @@ class MailMessage(UUIDPKMixin, Base):
     triaged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     needs_reply: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     summary: Mapped[str] = mapped_column(String(240), nullable=False, default="", server_default="")
+    # Looked through for something to suggest on Today (``app/suggestions``).
+    looked_through: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class MailLabel(UUIDPKMixin, CreatedAtMixin, Base):

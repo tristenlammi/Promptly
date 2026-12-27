@@ -72,6 +72,7 @@ SOURCES: frozenset[str] = frozenset(
         "notes",
         "mail",  # mail Ask, drafting
         "mail_triage",  # sorting incoming mail (background)
+        "suggestions",  # finding dates and things to do in incoming mail (background)
         "maps",
         "study",
         "talk",  # voice conversations

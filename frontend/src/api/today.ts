@@ -130,6 +130,33 @@ export interface TodayComing {
 }
 
 /** A stay or booked day found in your mail that isn't on your calendar yet. */
+/** One thing Promptly noticed, with one button. */
+export interface Suggestion {
+  id: string;
+  /** "event" goes in the calendar, "task" in Tasks. */
+  kind: "event" | "task";
+  about: "mail" | "birthday";
+  title: string;
+  /** ISO days; the same day when it's one day. */
+  day: string;
+  end: string;
+  /** "HH:MM", or empty for all day. */
+  time: string;
+  end_time: string;
+  place: string;
+  note: string;
+  /** Opens the email, or the contact. */
+  url: string;
+  from: string;
+}
+
+export interface TodaySuggestions {
+  on: boolean;
+  items: Suggestion[];
+  /** How many come after these. */
+  more: number;
+}
+
 export interface TodayBooking {
   /** The email it was read from. */
   id: string;
@@ -302,6 +329,8 @@ export interface TodayData {
   attention: TodayAttention[];
   coming: TodayComing[];
   bookings?: TodayBooking[];
+  /** Null when they are off and were already offered (``app/suggestions``). */
+  suggestions?: TodaySuggestions | null;
   progress: { done: number; total: number; pct: number } | null;
   discover: { kind: string; name: string; why: string }[];
 }
@@ -332,6 +361,32 @@ export interface Briefing {
   greeting: string;
   sections: { key: "weather" | "events" | "tasks" | "bills" | "birthdays" | "mail"; text: string }[];
 }
+
+export interface SuggestionSettings {
+  /** The model that reads your email for them. None: they're off. */
+  model: { provider_id: string; model_id: string } | null;
+}
+
+export const suggestionsApi = {
+  async settings(): Promise<SuggestionSettings> {
+    return (await apiClient.get<SuggestionSettings>("/suggestions/settings")).data;
+  },
+  async set(model: SuggestionSettings["model"]): Promise<SuggestionSettings> {
+    return (await apiClient.put<SuggestionSettings>("/suggestions/settings", model ?? {})).data;
+  },
+  async notNow(): Promise<void> {
+    await apiClient.post("/suggestions/not-now");
+  },
+  async accept(id: string): Promise<{ url: string; undo: boolean }> {
+    return (await apiClient.post<{ url: string; undo: boolean }>(`/suggestions/${id}/accept`)).data;
+  },
+  async dismiss(id: string): Promise<void> {
+    await apiClient.post(`/suggestions/${id}/dismiss`);
+  },
+  async undo(id: string): Promise<void> {
+    await apiClient.post(`/suggestions/${id}/undo`);
+  },
+};
 
 export const todayApi = {
   async get(): Promise<TodayData> {
