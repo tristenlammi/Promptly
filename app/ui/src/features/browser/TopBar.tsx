@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, Fingerprint, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSearch, TextSelect, Undo2, X, ZoomIn } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSearch, TextSelect, Undo2, X, ZoomIn } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -136,9 +136,9 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
       {tab && host && typed === null ? <ZoomChip tab={tab} /> : null}
       {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
       {host && !state.private ? (
-        <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
+        <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : state.badge === "PK" ? "Passwords: a passkey for this site" : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
           <KeyRound className="i" />
-          {state.unlocked && state.badge ? <span className={cn("n", state.badge === "!" && "new")}>{state.badge === "PK" ? <Fingerprint className="i" /> : state.badge}</span> : null}
+          {state.unlocked && state.badge ? <span className={state.badge === "!" ? "asks" : "has"}>{state.badge === "!" ? "!" : null}</span> : null}
         </Icon>
       ) : null}
       {vault || state.private ? null : <SendButton tab={tab} />}
