@@ -22,6 +22,7 @@ Protocol (JSON text frames, each with a ``t``)::
     srv -> {"t":"file","id","path"}                 one of the app's own files
     pc  -> {"t":"file","id","ok":true,"s","more"?} | {"t":"file","id","ok":false}
     pc  -> {"t":"news","kind","title","project","thread"}
+    pc  -> {"t":"asks","name"}                      a device waits for the person's yes
     pc  -> {"t":"forget"}        disconnected there: take it off the person's list
     either side -> {"t":"ping"} / {"t":"pong"}
 
@@ -89,6 +90,7 @@ class Line:
     pages: dict[str, Any] = field(default_factory=dict)
     files: dict[str, asyncio.Queue] = field(default_factory=dict)
     news: list[float] = field(default_factory=list)
+    asked: list[float] = field(default_factory=list)
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     async def send(self, msg: dict[str, Any]) -> None:
@@ -379,7 +381,7 @@ async def _heard(line: Line, msg: dict[str, Any]) -> None:
             queue.put_nowait((t, msg))
         elif isinstance(msg.get("s"), str) and msg["s"]:
             queue.put_nowait((t, msg["s"]))
-    elif t in ("projects", "data", "close", "file", "news"):
+    elif t in ("projects", "data", "close", "file", "news", "asks"):
         from . import projects
 
         await projects.heard(line, msg)

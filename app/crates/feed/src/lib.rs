@@ -25,7 +25,9 @@ mod line;
 mod offer;
 mod pair;
 mod saved;
+pub mod there;
 mod tools;
+pub mod trust;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -84,6 +86,8 @@ pub(crate) struct Inner {
     /// The one task there is: asking for a yes, or holding the line.
     work: Mutex<Option<Work>>,
     live: Mutex<away::Live>,
+    /// This computer, to the person's others.
+    pub(crate) me: Arc<trust::Me>,
 }
 
 struct Work {
@@ -96,6 +100,8 @@ pub(crate) enum Tell {
     /// What is offered may have changed.
     Offers,
     News(away::News),
+    /// The device of this name waits for a yes.
+    Asks(String),
     /// End: `forget` also takes this computer off the server's list.
     End {
         forget: bool,
@@ -121,6 +127,7 @@ impl Feed {
                 status: watch::Sender::new(Status::default()),
                 work: Mutex::new(None),
                 live: Mutex::default(),
+                me: trust::Me::load(dir),
             }),
         }
     }
@@ -224,6 +231,19 @@ impl Feed {
         self.inner.set(|_| {});
     }
 
+    /// This computer's own key, by which its person's other computers know it.
+    pub fn me(&self) -> Arc<trust::Me> {
+        self.inner.me.clone()
+    }
+
+    /// The person, here, lets in a computer whose key they have just compared: the way back
+    /// from one that let this one in.
+    pub fn let_in(&self, key: &trust::Key, name: &str) {
+        self.inner.away_on(true);
+        self.inner.allow(key, name);
+        self.changed();
+    }
+
     pub fn remove_device(&self, id: &str) {
         self.inner.away_remove(id);
         self.changed();
@@ -245,9 +265,7 @@ impl Feed {
     }
 
     fn tell(&self, what: Tell) {
-        if let Some(work) = lock(&self.inner.work).as_ref() {
-            let _ = work.tell.send(what);
-        }
+        self.inner.tell(what);
     }
 
     /// Ends what is running, answers included, for the app to close.
@@ -305,6 +323,12 @@ impl Inner {
         s.agents = offer::choices(&self.registry.cached(), &lock(&self.saved).agents);
         s.projects = self.away_shown();
         s
+    }
+
+    pub(crate) fn tell(&self, what: Tell) {
+        if let Some(work) = lock(&self.work).as_ref() {
+            let _ = work.tell.send(what);
+        }
     }
 
     pub(crate) fn set(&self, change: impl FnOnce(&mut Status)) {

@@ -8,15 +8,16 @@ already holds open (``link.py``). Nothing of it is read, kept or logged here.
 * **Only the owner.** A computer is only ever looked up by the signed-in person
   it belongs to, admins included.
 * **The computer decides too.** The person turned this on there, and says yes
-  there, once, to each device. A device proves itself to the computer with a
-  key of its own, so a stolen Promptly password alone opens nothing.
+  once to each device: there, or on a device that computer already let in. A
+  device proves itself to the computer with a key of its own, so a stolen
+  Promptly password alone opens nothing.
 * **The page is a guest.** It comes from the computer, so it runs in a frame
   with no origin of its own (``sandbox``): it can't reach Promptly's sign-in,
   storage or API. The files hold the app and nothing of the person's.
 
 The page's socket::
 
-    page -> {"token","computer"}                       who, and which computer
+    page -> {"token"|"ticket","computer"}              who, and which computer
     page <-> pc   {"t":"data","s","more"?}             passed on as it is
     srv  -> {"t":"close","why"}                        the computer ended it
     page -> {"t":"seen","on":bool}                     the person is looking
@@ -49,7 +50,7 @@ logger = logging.getLogger("promptly.computer_models.projects")
 
 router = APIRouter()
 
-MAX_PAGES = 6  # open at once, for one computer
+MAX_PAGES = 20  # open at once, for one computer: each device has one for its list and one for the project it shows
 # What may wait for a page that takes it slower than the computer sends it.
 MAX_WAITING = 24 * 1024 * 1024
 MAX_WAITING_IN_ALL = 128 * 1024 * 1024  # for every page on this server
@@ -61,6 +62,7 @@ MAX_FILES_AT_ONCE = 200
 # The app's files, kept in memory so each opening isn't the home's upload.
 KEEP_FILES = 32 * 1024 * 1024
 NEWS_MOST, NEWS_WINDOW_S = 30, 600.0
+ASKS_MOST = 5  # of "let me in", in the same time
 
 CLOSE_OFFLINE = 4404
 
@@ -160,6 +162,8 @@ async def heard(line: link.Line, msg: dict[str, Any]) -> None:
             waiting.put_nowait(msg)
     elif t == "news":
         await _news(line, msg)
+    elif t == "asks":
+        await _asks(line, msg)
 
 
 def gone(line: link.Line) -> None:
@@ -197,6 +201,20 @@ async def _sign_in(token: str) -> Who:
         return Who(user.id, int(user.token_version or 0), sid if isinstance(sid, str) else None)
 
 
+async def _who(first: dict[str, Any]) -> Who:
+    """By the access token of a page, or by a ticket the desktop app got on its own line (``borrow.py``)."""
+    if "ticket" not in first:
+        return await _sign_in(str(first["token"]))
+    from . import borrow
+
+    who = borrow.redeem(str(first["ticket"]))
+    if who is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+    if not await _still(who):
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
+    return who
+
+
 async def _still(who: Who) -> bool:
     """Signed out, disabled or with a new password meanwhile: the page ends. (Its
     access token running out is no reason: the page would only fetch another.)"""
@@ -220,7 +238,7 @@ async def page_socket(ws: WebSocket) -> None:
     try:
         raw = await asyncio.wait_for(ws.receive_text(), timeout=link.HELLO_S)
         first = json.loads(raw) if len(raw) <= 8192 else None
-        who = await _sign_in(str(first["token"]))
+        who = await _who(first)
     except (asyncio.TimeoutError, WebSocketDisconnect, ValueError, KeyError, TypeError, RuntimeError):
         await link._close(ws, link.CLOSE_BAD)
         return
@@ -418,17 +436,37 @@ async def app_file(ticket: str, build: str, path: str, request: Request) -> Resp
     )
 
 
+def open_now(user_id: uuid.UUID) -> list[dict[str, Any]]:
+    """The person's computers whose projects can be opened now."""
+    return [
+        {"id": str(x.link_id), "name": x.name, "page": f"/api/computer-models/ui/{_ticket(x.link_id)}/{x.projects}/away.html"}
+        for x in sorted(link.of(user_id), key=lambda x: (x.name, str(x.link_id)))
+        if x.projects
+    ]
+
+
+async def not_now(user_id: uuid.UUID) -> list[dict[str, Any]]:
+    """Their other computers, and since when each is gone. ``seen`` is empty for one that is
+    connected but doesn't let its projects be opened."""
+    from sqlalchemy import select
+
+    from .models import ComputerLink
+
+    async with SessionLocal() as db:
+        rows = (await db.execute(select(ComputerLink).where(ComputerLink.user_id == user_id).order_by(ComputerLink.name, ComputerLink.id))).scalars().all()
+    lines = {x.link_id: x for x in link.of(user_id)}
+    return [
+        {"id": str(r.id), "name": r.name, "seen": None if r.id in lines or r.last_seen_at is None else r.last_seen_at.isoformat()}
+        for r in rows
+        if not (r.id in lines and lines[r.id].projects)
+    ]
+
+
 @router.get("/projects")
 async def open_computers(user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """The person's computers whose projects can be opened now."""
-    lines = link.of(user.id) if service.may_have(user) else []
-    return {
-        "computers": [
-            {"id": str(x.link_id), "name": x.name, "page": f"/api/computer-models/ui/{_ticket(x.link_id)}/{x.projects}/away.html"}
-            for x in sorted(lines, key=lambda x: x.name)
-            if x.projects
-        ]
-    }
+    if not service.may_have(user):
+        return {"computers": [], "asleep": []}
+    return {"computers": open_now(user.id), "asleep": await not_now(user.id)}
 
 
 # ------------------------------------------------------------------ news
@@ -466,4 +504,30 @@ async def _news(line: link.Line, msg: dict[str, Any]) -> None:
         inbox=False,
         # Something waits for them: the phone is woken for it.
         urgency="high" if msg.get("kind") == "needs_you" else None,
+    )
+
+
+async def _asks(line: link.Line, msg: dict[str, Any]) -> None:
+    """A device wants to be let in at a computer: its owner is told wherever they are, so that
+    they needn't go there. The yes is given to the computer itself, by a device it knows
+    (``frontend/src/projects``); nothing said here lets anybody in."""
+    from app.notifications.dispatch import notify_user
+
+    if line.projects is None:
+        return
+    now = time.monotonic()
+    line.asked = [t for t in line.asked if now - t < NEWS_WINDOW_S]
+    if len(line.asked) >= ASKS_MOST:
+        return
+    line.asked.append(now)
+    name = link._text(msg.get("name"), 60) or "A device"
+    await notify_user(
+        user_id=line.user_id,
+        category="projects",
+        title=f"{name} wants to open your projects",
+        body=f"On {line.name}. If that is you, tap to compare the number and let it in.",
+        url="/projects",
+        tag=f"projects-asks:{line.link_id}",
+        inbox=False,
+        urgency="high",
     )

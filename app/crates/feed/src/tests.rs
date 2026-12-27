@@ -297,10 +297,16 @@ impl crate::away::Projects for Echo {
     }
 }
 
+thread_local! {
+    /// What was said to one page while another was listened to.
+    static STASH: std::cell::RefCell<Vec<Value>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// A phone: its key, and one open page.
 struct Phone {
     key: p256::ecdsa::SigningKey,
     page: String,
+    more: Value,
 }
 
 impl Phone {
@@ -308,7 +314,31 @@ impl Phone {
         Self {
             key: p256::ecdsa::SigningKey::from_slice(&[seed; 32]).unwrap(),
             page: page.into(),
+            more: json!({}),
         }
+    }
+
+    /// The same, saying this as well when it proves its key.
+    fn with(mut self, more: Value) -> Self {
+        self.more = more;
+        self
+    }
+
+    fn id(&self) -> String {
+        use base64::Engine as _;
+        let key = self.key.verifying_key().to_encoded_point(false);
+        let text = base64::engine::general_purpose::STANDARD.encode(key.as_bytes());
+        crate::trust::Key::read(&text).unwrap().id
+    }
+
+    fn vouch(&self, device: &str) -> Value {
+        use base64::Engine as _;
+        use p256::ecdsa::signature::Signer;
+        let at = crate::trust::now();
+        let words = format!("promptly-projects:vouch:v1:{device}:{at}");
+        let sig: p256::ecdsa::Signature = self.key.sign(words.as_bytes());
+        let sig = base64::engine::general_purpose::STANDARD.encode(sig.to_bytes());
+        json!({ "by": self.id(), "at": at, "sig": sig })
     }
 
     async fn say(&self, ws: &mut Ws, s: &str) {
@@ -320,12 +350,25 @@ impl Phone {
         let mut whole = String::new();
         let next = async {
             loop {
-                let Message::Text(t) = ws.next().await.expect("the line ended").unwrap() else {
-                    continue;
+                let kept = STASH.with_borrow_mut(|s| {
+                    let at = s.iter().position(|m| m["id"] == self.page.as_str())?;
+                    Some(s.remove(at))
+                });
+                let msg = match kept {
+                    Some(msg) => msg,
+                    None => {
+                        let Message::Text(t) = ws.next().await.expect("the line ended").unwrap()
+                        else {
+                            continue;
+                        };
+                        assert!(t.len() < 512 * 1024, "a frame the server would drop");
+                        serde_json::from_str::<Value>(&t).unwrap()
+                    }
                 };
-                assert!(t.len() < 512 * 1024, "a frame the server would drop");
-                let msg: Value = serde_json::from_str(&t).unwrap();
                 if msg["id"] != self.page.as_str() {
+                    if msg["t"] == "data" {
+                        STASH.with_borrow_mut(|s| s.push(msg));
+                    }
                     continue;
                 }
                 if msg["t"] == "close" {
@@ -359,13 +402,31 @@ impl Phone {
         }
         let sig: p256::ecdsa::Signature = self.key.sign(words.as_bytes());
         let key = self.key.verifying_key().to_encoded_point(false);
-        let proof = json!({
-            "key": b64.encode(key.as_bytes()),
+        let key = b64.encode(key.as_bytes());
+        let mut proof = json!({
+            "key": key,
             "sig": b64.encode(sig.to_bytes()),
             "name": "Chrome on\nAndroid",
         });
+        for (k, v) in self.more.as_object().unwrap() {
+            proof[k] = v.clone();
+        }
+        let old = self.more["old"] == true;
+        let mut theirs = json!({});
+        if !old {
+            proof["nonce"] = "n1".into();
+            let commit = crate::trust::commitment(&key, "n1");
+            self.say(ws, &json!({ "commit": commit }).to_string()).await;
+            theirs = serde_json::from_str(&self.hear(ws).await?).unwrap();
+        }
         self.say(ws, &proof.to_string()).await;
-        Ok(serde_json::from_str(&self.hear(ws).await?).unwrap())
+        let mut said: Value = serde_json::from_str(&self.hear(ws).await?).unwrap();
+        if said["state"] == "asking" {
+            let host = theirs["key"].as_str().unwrap();
+            let nonce = theirs["nonce"].as_str().unwrap();
+            said["mine"] = crate::trust::code([&key, host], ["n1", nonce]).into();
+        }
+        Ok(said)
     }
 }
 
@@ -389,14 +450,15 @@ async fn projects_open_for_a_device_allowed_here_and_no_other() {
     // Not known yet: asked for here, with the same code on both ends.
     let asking = phone.open(&mut ws, false).await.unwrap();
     let here = feed.status().projects.asking.unwrap();
-    assert_eq!(asking["code"], here.code.as_str());
+    assert_eq!(asking["mine"], here.code.as_str());
     assert_eq!(here.name, "Chrome onAndroid");
     // One question at a time, and an answer to another question is none.
     let other = Phone::new(2, "p2");
     assert_eq!(other.open(&mut ws, false).await.unwrap_err(), "later");
     feed.answer_device("something else", true);
     feed.answer_device(&here.id, true);
-    assert_eq!(phone.hear(&mut ws).await.unwrap(), r#"{"state":"open"}"#);
+    let open: Value = serde_json::from_str(&phone.hear(&mut ws).await.unwrap()).unwrap();
+    assert_eq!(open["state"], "open");
     phone.say(&mut ws, "hello").await;
     assert_eq!(phone.hear(&mut ws).await.unwrap(), "hello");
     phone.say(&mut ws, "long").await;
@@ -440,6 +502,356 @@ async fn projects_open_for_a_device_allowed_here_and_no_other() {
     feed.stop().await;
     let kept = saved::load(dir.path()).away;
     assert!(kept.on && kept.devices.is_empty());
+}
+
+/// The next thing the page is told that is not the engine's.
+async fn door(phone: &Phone, ws: &mut Ws) -> Value {
+    let said: Value = serde_json::from_str(&phone.hear(ws).await.unwrap()).unwrap();
+    said["door"]["asking"].clone()
+}
+
+#[tokio::test]
+async fn one_yes_elsewhere_lets_a_device_in_at_every_computer() {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    feed.projects_are(Arc::new(Echo));
+    feed.open_projects(true);
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+
+    // Nobody knows it, and it only looks: no question. An older page's digits are worth nothing.
+    let looks = Phone::new(2, "q1").with(json!({ "quiet": true }));
+    assert_eq!(looks.open(&mut ws, false).await.unwrap_err(), "unknown");
+    let old = Phone::new(2, "q2").with(json!({ "old": true }));
+    assert_eq!(old.open(&mut ws, false).await.unwrap_err(), "proof");
+    assert!(feed.status().projects.asking.is_none());
+
+    let phone = Phone::new(1, "p1").with(json!({ "door": true }));
+    phone.open(&mut ws, false).await.unwrap();
+    feed.answer_device(&feed.status().projects.asking.unwrap().id, true);
+    phone.hear(&mut ws).await.unwrap();
+    phone.say(&mut ws, "hello").await;
+    // A page may say its first words before it hears the door; both come.
+    let first = [phone.hear(&mut ws).await.unwrap()];
+    assert_eq!(first, ["hello"]);
+
+    // A new computer asks: the phone is shown it, and the server is told that somebody waits.
+    let laptop = Phone::new(2, "l1");
+    let shown = laptop.open(&mut ws, false).await.unwrap();
+    let asking = door(&phone, &mut ws).await;
+    assert_eq!(asking["code"], shown["mine"]);
+    assert_eq!(asking["device"], laptop.id());
+    let answer = |yes: Value| json!({ "door": { "answer": yes } }).to_string();
+    // A yes that is not signed, signed for another device, or by another one, is none.
+    let id = &asking["id"];
+    for no in [
+        json!({ "id": id, "yes": true }),
+        json!({ "id": id, "yes": true, "vouch": phone.vouch("somebody") }),
+        json!({ "id": id, "yes": true, "vouch": laptop.vouch(&laptop.id()) }),
+    ] {
+        phone.say(&mut ws, &answer(no)).await;
+    }
+    phone.say(&mut ws, "still there").await;
+    assert_eq!(phone.hear(&mut ws).await.unwrap(), "still there");
+    assert!(feed.status().projects.asking.is_some());
+    let yes = json!({ "id": id, "yes": true, "vouch": phone.vouch(&laptop.id()) });
+    phone.say(&mut ws, &answer(yes)).await;
+    assert!(door(&phone, &mut ws).await.is_null());
+    let open: Value = serde_json::from_str(&laptop.hear(&mut ws).await.unwrap()).unwrap();
+    let words = open["vouches"].as_array().unwrap();
+    assert_eq!(words.len(), 2, "the phone's word and this computer's");
+    let words = json!(words);
+
+    // Another computer, which knows the phone, takes its word. Nobody is asked again.
+    let (dir2, server2) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let second = self::feed(dir2.path(), &server2, true).await;
+    second.projects_are(Arc::new(Echo));
+    second.open_projects(true);
+    second.server_is(Some(&server2.origin)).await;
+    let mut ws2 = server2.welcome().await;
+    let with = |words: &Value| json!({ "quiet": true, "vouches": words });
+    let stranger = Phone::new(2, "l2").with(with(&words));
+    assert_eq!(stranger.open(&mut ws2, false).await.unwrap_err(), "unknown");
+    let key = crate::trust::Key::read(&{
+        use base64::Engine as _;
+        let key = phone.key.verifying_key().to_encoded_point(false);
+        base64::engine::general_purpose::STANDARD.encode(key.as_bytes())
+    });
+    second.let_in(&key.unwrap(), "Phone");
+    let laptop2 = Phone::new(2, "l3").with(with(&words));
+    assert_eq!(
+        laptop2.open(&mut ws2, false).await.unwrap()["state"],
+        "open"
+    );
+    // The word is for the one device it was given for.
+    let thief = Phone::new(3, "l4").with(with(&words));
+    assert_eq!(thief.open(&mut ws2, false).await.unwrap_err(), "unknown");
+
+    // Taken off the list there, the same word does not bring it back.
+    second.remove_device(&laptop2.id());
+    let back = Phone::new(2, "l5").with(with(&words));
+    assert_eq!(back.open(&mut ws2, false).await.unwrap_err(), "unknown");
+    feed.stop().await;
+    second.stop().await;
+}
+
+/// Promptly's server, as far as two computers need it: a line each, and pages passed on from one
+/// to the other.
+mod relay {
+    use super::*;
+    use axum::extract::ws::{Message as M, WebSocket, WebSocketUpgrade};
+    use axum::extract::State;
+    use axum::routing::{any, get};
+    use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+
+    #[derive(Default)]
+    pub struct Relay {
+        pub pc: std::sync::Mutex<Option<UnboundedSender<Value>>>,
+        pages: std::sync::Mutex<std::collections::HashMap<String, UnboundedSender<Value>>>,
+        pub asked: std::sync::Mutex<Vec<String>>,
+    }
+
+    pub async fn start() -> (String, Arc<Relay>) {
+        let relay = Arc::new(Relay::default());
+        let app = axum::Router::new()
+            .route(
+                "/api/computer-models/ws",
+                any(
+                    |ws: WebSocketUpgrade, State(r): State<Arc<Relay>>| async move {
+                        ws.on_upgrade(move |ws| pc(ws, r))
+                    },
+                ),
+            )
+            .route(
+                "/api/computer-models/borrow/ws",
+                any(|ws: WebSocketUpgrade| async move { ws.on_upgrade(borrower) }),
+            )
+            .route(
+                "/api/computer-models/projects/ws",
+                any(
+                    |ws: WebSocketUpgrade, State(r): State<Arc<Relay>>| async move {
+                        ws.on_upgrade(move |ws| page(ws, r))
+                    },
+                ),
+            )
+            .route(
+                "/api/computer-models/ui/tk/ab/away.html",
+                get(|| async { "<p>there</p>" }),
+            )
+            .with_state(relay.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (at, relay)
+    }
+
+    fn text(v: Value) -> M {
+        M::Text(v.to_string().into())
+    }
+
+    async fn pc(mut ws: WebSocket, r: Arc<Relay>) {
+        let (to, mut out) = unbounded_channel();
+        ws.recv().await;
+        let _ = ws.send(text(json!({ "t": "welcome" }))).await;
+        *r.pc.lock().unwrap() = Some(to);
+        loop {
+            tokio::select! {
+                Some(m) = out.recv() => ws.send(text(m)).await.unwrap(),
+                Some(Ok(M::Text(t))) = ws.recv() => {
+                    let msg: Value = serde_json::from_str(&t).unwrap();
+                    match msg["t"].as_str().unwrap() {
+                        "data" | "close" => if let Some(p) = r.pages.lock().unwrap().get(msg["id"].as_str().unwrap()) { let _ = p.send(msg); },
+                        "asks" => r.asked.lock().unwrap().push(msg["name"].as_str().unwrap().into()),
+                        _ => {}
+                    }
+                }
+                else => return,
+            }
+        }
+    }
+
+    async fn borrower(mut ws: WebSocket) {
+        ws.recv().await;
+        let _ = ws.send(text(json!({ "t": "welcome" }))).await;
+        let there = json!([{ "id": "7", "name": "STUDY-PC", "page": "/api/computer-models/ui/tk/ab/away.html" }]);
+        let _ = ws
+            .send(text(
+                json!({ "t": "places", "computers": there, "asleep": [] }),
+            ))
+            .await;
+        while let Some(Ok(M::Text(t))) = ws.recv().await {
+            let msg: Value = serde_json::from_str(&t).unwrap();
+            if msg["t"] == "ticket" {
+                let _ = ws
+                    .send(text(
+                        json!({ "t": "ticket", "id": msg["id"], "ticket": "good" }),
+                    ))
+                    .await;
+            }
+        }
+    }
+
+    async fn page(mut ws: WebSocket, r: Arc<Relay>) {
+        let Some(Ok(M::Text(first))) = ws.recv().await else {
+            return;
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&first).unwrap()["ticket"],
+            "good"
+        );
+        let id = uuid::Uuid::new_v4().to_string();
+        let (to, mut out) = unbounded_channel();
+        r.pages.lock().unwrap().insert(id.clone(), to);
+        let pc = r.pc.lock().unwrap().clone().unwrap();
+        let _ = pc.send(json!({ "t": "open", "id": id }));
+        loop {
+            tokio::select! {
+                Some(m) = out.recv() => {
+                    let over = m["t"] == "close";
+                    if ws.send(text(m)).await.is_err() || over { return }
+                }
+                m = ws.recv() => match m {
+                    Some(Ok(M::Text(t))) => {
+                        let mut msg: Value = serde_json::from_str(&t).unwrap();
+                        if msg["t"] == "data" { msg["id"] = id.clone().into(); let _ = pc.send(msg); }
+                    }
+                    Some(Ok(M::Close(_)) | Err(_)) | None => { let _ = pc.send(json!({ "t": "close", "id": id })); return }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn one_computer_opens_the_projects_of_another() {
+    use crate::there::{Said, There};
+    let (server, relay) = relay::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let registry = || Registry::new(vec![Arc::new(FakeProvider::instant())]);
+    let link = |id: &str| Saved {
+        link: Some(Link {
+            server: server.clone(),
+            id: id.into(),
+            key: "k".into(),
+            username: "sam".into(),
+        }),
+        ..Default::default()
+    };
+    let (home_dir, office_dir) = (dir.path().join("home"), dir.path().join("office"));
+    saved::save(&home_dir, &link("7")).unwrap();
+    saved::save(&office_dir, &link("8")).unwrap();
+    let home = Feed::new(&home_dir, "STUDY-PC".into(), registry());
+    home.projects_are(Arc::new(Echo));
+    home.open_projects(true);
+    home.server_is(Some(&server)).await;
+    until(&home, Stage::On).await;
+    let office = Feed::new(&office_dir, "OFFICE".into(), registry());
+    let borrow = crate::Borrow::new(&dir.path().join("borrow"));
+    let there = There::new(&office_dir, "OFFICE".into(), office.clone(), borrow.clone());
+    let mut places = there.changes();
+    let at = server.clone();
+    tokio::spawn(async move { borrow.hold(&at, "t", Some("8".into())).await });
+    tokio::time::timeout(
+        Duration::from_secs(20),
+        places.wait_for(|p| p.computers.len() == 1),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(!there.places().computers[0].known);
+    assert!(
+        there.file("7", "away.html").await.is_none(),
+        "not before it was opened"
+    );
+
+    let (say, mut said) = tokio::sync::mpsc::unbounded_channel();
+    let open = |ask: bool| {
+        let say = say.clone();
+        there.open("7", ask, move |s| drop(say.send(s)))
+    };
+    async fn next(said: &mut tokio::sync::mpsc::UnboundedReceiver<Said>) -> Said {
+        tokio::time::timeout(Duration::from_secs(20), said.recv())
+            .await
+            .expect("something is said")
+            .unwrap()
+    }
+    open(false);
+    assert_eq!(next(&mut said).await, Said::Closed("unknown".into()));
+    let id = open(true);
+    let Said::Asking(code) = next(&mut said).await else {
+        panic!("it asks")
+    };
+    let asking = home.status().projects.asking.unwrap();
+    assert_eq!((asking.code, asking.name.as_str()), (code, "OFFICE"));
+    home.answer_device(&asking.id, true);
+    assert_eq!(next(&mut said).await, Said::Open { met: true });
+    assert!(there.places().computers[0].known);
+    assert_eq!(
+        &there.file("7", "away.html").await.unwrap()[..],
+        b"<p>there</p>"
+    );
+    assert!(there.file("7", "../ws").await.is_none());
+    // Long things in pieces, both ways.
+    let long = "\"é".repeat(300_000);
+    there.say(id, long.clone());
+    assert_eq!(next(&mut said).await, Said::Text(long));
+
+    // Here the way back is offered, and that computer is let in with the key that was compared.
+    assert!(there.may_let_back("7"));
+    there.let_back("7");
+    assert!(!there.may_let_back("7"));
+    let let_in = office.status().projects;
+    assert!(
+        let_in.on
+            && let_in.devices[0].id == home.me().key.id
+            && let_in.devices[0].name == "STUDY-PC"
+    );
+
+    // A third device asks at home, and the yes is given here.
+    let third = There::new(
+        &dir.path().join("third"),
+        "THIRD".into(),
+        Feed::new(&dir.path().join("third"), "THIRD".into(), registry()),
+        {
+            let b = crate::Borrow::new(&dir.path().join("borrow3"));
+            let (at, hold) = (server.clone(), b.clone());
+            tokio::spawn(async move { hold.hold(&at, "t", None).await });
+            b
+        },
+    );
+    third
+        .changes()
+        .wait_for(|p| p.computers.len() == 1)
+        .await
+        .unwrap();
+    let (say3, mut said3) = tokio::sync::mpsc::unbounded_channel();
+    third.open("7", true, move |s| drop(say3.send(s)));
+    let Said::Asking(code) = next(&mut said3).await else {
+        panic!("it asks")
+    };
+    let Said::Door(door) = next(&mut said).await else {
+        panic!("it is shown here")
+    };
+    assert_eq!(door["asking"]["code"], code.as_str());
+    let word = |k: &str| door["asking"][k].as_str().unwrap().to_owned();
+    there.answer(id, &word("id"), &word("device"), true);
+    assert_eq!(next(&mut said3).await, Said::Open { met: true });
+    assert_eq!(
+        *relay.asked.lock().unwrap(),
+        ["THIRD"],
+        "nobody was told of the first: there was no device yet"
+    );
+
+    // Known from now on; and out once it is taken off the list.
+    assert_eq!(next(&mut said).await, Said::Door(json!({ "asking": null })));
+    let again = open(false);
+    assert_eq!(next(&mut said).await, Said::Open { met: false });
+    there.close(again);
+    assert_eq!(next(&mut said).await, Said::Closed("ended".into()));
+    home.remove_device(&office.me().key.id);
+    assert_eq!(next(&mut said).await, Said::Closed("removed".into()));
+    home.stop().await;
 }
 
 #[tokio::test]

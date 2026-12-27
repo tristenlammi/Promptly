@@ -147,3 +147,43 @@ async def test_signing_out_ends_it(client, db, user, monkeypatch):
     await _until(lambda: ws.closed is not None)
     assert ws.closed == 4403
     await _over((ws, task))
+
+
+async def test_it_may_open_the_other_computers_projects(client, user, other):
+    """The desktop app's list of them, and a ticket for each connection to one."""
+    from app.computer_models import link, projects
+    from tests.test_computer_projects import BUILD
+
+    _, got = await _allow(client, user)
+    pc, line = await _dial(got)
+    _, mine = await _allow(client, user)
+    ws, task = await _borrow(await _ticket(client, user), own=mine["id"])
+    await _until(lambda: ws.said("places"))
+    assert ws.said("places")[-1]["computers"] == [] and [c["id"] for c in ws.said("places")[-1]["asleep"]] == [got["id"]]
+    link.online(__import__("uuid").UUID(got["id"])).projects = BUILD
+    ws2, task2 = await _borrow(await _ticket(client, user), own=mine["id"])
+    await _until(lambda: ws2.said("places"))
+    [c] = ws2.said("places")[-1]["computers"]
+    assert c["id"] == got["id"] and c["page"].endswith(f"/{BUILD}/away.html")
+
+    ws2.say({"t": "ticket", "id": "n1"})
+    await _until(lambda: ws2.said("ticket"))
+    ticket = ws2.said("ticket")[0]["ticket"]
+    for _ in range(2):  # good for one connection
+        page = PageWs()
+        page.say({"ticket": ticket, "computer": got["id"]})
+        opened = asyncio.create_task(projects.page_socket(page))
+        await _until(lambda: page.closed is not None or any(m["t"] == "open" for m in pc.got))
+        if _ == 0:
+            assert page.closed is None
+            page.up.put_nowait(None)
+        await asyncio.wait_for(opened, 5)
+        pc.got.clear()
+    assert page.closed == link.CLOSE_BAD
+
+    # Somebody else's ticket opens nothing of this person's.
+    page = PageWs()
+    page.say({"ticket": await _ticket(client, other), "computer": got["id"]})
+    await asyncio.wait_for(projects.page_socket(page), 5)
+    assert page.closed == projects.CLOSE_OFFLINE
+    await _over((ws, task), (ws2, task2), (pc, line))

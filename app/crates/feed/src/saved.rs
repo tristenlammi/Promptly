@@ -46,18 +46,21 @@ pub fn load(dir: &Path) -> Saved {
         .unwrap_or_default()
 }
 
-/// Written beside and moved into place, readable by this person only.
 pub fn save(dir: &Path, saved: &Saved) -> std::io::Result<()> {
+    write(dir, FILE, &serde_json::to_vec_pretty(saved)?)
+}
+
+/// Written beside and moved into place, readable by this person only.
+pub fn write(dir: &Path, file: &str, what: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
 
     std::fs::create_dir_all(dir)?;
-    let tmp = dir.join("models.tmp");
+    let tmp = dir.join(file).with_extension("tmp");
     let _ = std::fs::remove_file(&tmp);
     let mut open = std::fs::OpenOptions::new();
     open.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-    open.open(&tmp)?
-        .write_all(&serde_json::to_vec_pretty(saved)?)?;
-    std::fs::rename(&tmp, dir.join(FILE))
+    open.open(&tmp)?.write_all(what)?;
+    std::fs::rename(&tmp, dir.join(file))
 }
