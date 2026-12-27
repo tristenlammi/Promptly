@@ -362,6 +362,8 @@ def _editor_ai_reply(system: str, messages: list) -> str | None:
     prompt = next((_text_of(m.get("content"))[0] for m in reversed(messages) if m.get("role") == "user"), "")
     if system.startswith("You read one email for the person it was sent to"):
         # Suggestions on Today: the email itself says what to answer.
+        import re
+
         m = re.search(r"\[suggest (\{.*\})\]", prompt)
         return m.group(1) if m else '{"kind": "none"}'
     if system.startswith("You fill one column"):

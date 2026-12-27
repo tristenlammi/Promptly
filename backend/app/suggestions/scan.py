@@ -109,7 +109,7 @@ async def for_user(db, user: User, chosen: dict) -> int:
                     max_tokens=300, temperature=0.0, timeout=45.0, user=user,
                 )
             except Exception as e:  # noqa: BLE001 — again later, once the model is back
-                logger.info("Suggestions can't use that model now: %s", type(e).__name__)
+                logger.info("Suggestions can't use that model now: %s %s", type(e).__name__, getattr(e, "status_code", ""))
                 _failed[m.id] = _failed.get(m.id, 0) + 1
                 # One email a model won't take can't hold up the ones after it.
                 if _failed[m.id] < TRIES:

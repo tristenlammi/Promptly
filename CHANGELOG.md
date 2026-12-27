@@ -26,6 +26,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Automations can start when an email arrives (from someone, or with words in the subject) and when a calendar event is coming up. Because other people write those, AI steps in such a run can't use connectors or open links they were sent.
 
 ### Fixed
+- Automations: a run that came soon after an update or a restart could stop at once and stay "running".
+- Today: the page could stop with "This page hit a problem" when a card appeared or disappeared at the wrong moment.
 - Promptly for Windows, browser: with the Full height layout the page no longer disappears while a menu is open.
 - Photos: "Understanding your photos" no longer sits at 99% when only descriptions are left and they are paused (this month's limit is reached, or no model is chosen), or when a damaged photo can never have a preview. While it waits for something, the card says what.
 

@@ -30,6 +30,10 @@ TEXT_KEPT = 8000
 LATE = timedelta(minutes=10)  # the server was down: later than this, it isn't sent at all
 LONGEST_BEFORE = 7 * 24 * 60
 
+# What was started lately. The runs say so too, and survive a restart, but an
+# automation may keep as few as one of them. (One server process looks at these.)
+_started: dict[tuple[uuid.UUID, str], datetime] = {}
+
 
 def email_arrived(user_id: uuid.UUID, own: set[str], messages: list[Any]) -> None:
     """New email in an inbox. Never your own: an automation that ends in an
@@ -68,6 +72,8 @@ async def calendar_due(db: AsyncSession, now: datetime | None = None) -> int:
         select(Task).where(Task.enabled.is_(True), Task.workspace_id.is_(None), Task.home_id.is_(None), cast(Task.flow_graph, String).contains(EVENT_CALENDAR))
     )).scalars().all()
     fired: list[uuid.UUID] = []
+    for old in [k for k, at in _started.items() if at < now - 3 * LATE]:
+        del _started[old]
     for task in tasks:
         want = _wanted(task)
         user = await db.get(User, task.user_id) if want is not None else None
@@ -86,7 +92,7 @@ async def calendar_due(db: AsyncSession, now: datetime | None = None) -> int:
             if not now - LATE < _due(start, before, whole, str(zone), user) <= now:
                 continue
             key = f"{o['id']}@{start.isoformat()}"
-            if await db.scalar(select(TaskRun.id).where(TaskRun.task_id == task.id, TaskRun.trigger == "event", TaskRun.trigger_payload.contains(json.dumps(key), autoescape=True)).limit(1)):
+            if (task.id, key) in _started or await db.scalar(select(TaskRun.id).where(TaskRun.task_id == task.id, TaskRun.trigger == "event", TaskRun.trigger_payload.contains(json.dumps(key), autoescape=True)).limit(1)):
                 continue
             if int(await db.scalar(select(func.count()).where(TaskRun.task_id == task.id, TaskRun.status.in_(("pending", "running")))) or 0) >= _MAX_QUEUED:
                 continue
@@ -97,6 +103,7 @@ async def calendar_due(db: AsyncSession, now: datetime | None = None) -> int:
             }, default=str))
             db.add(run)
             await db.flush()
+            _started[(task.id, key)] = now
             fired.append(run.id)
     await db.commit()
     for run_id in fired:

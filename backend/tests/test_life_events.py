@@ -120,6 +120,19 @@ async def test_an_event_coming_up_starts_it_once(db, user, queue):
     assert await _runs(db, other) == [] and len(queue) == 1
 
 
+async def test_once_each_even_when_only_one_run_is_kept(db, user, queue):
+    from sqlalchemy import delete
+
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    task = await _automation(db, user, event="calendar_event")
+    for title in ("One", "Two"):
+        await _event(db, user, title=title, start=now.isoformat(), end=(now + timedelta(hours=1)).isoformat())
+    assert await life_events.calendar_due(db, now) == 2
+    await db.execute(delete(TaskRun).where(TaskRun.task_id == task.id))
+    await db.commit()
+    assert await life_events.calendar_due(db, now + timedelta(seconds=30)) == 0
+
+
 async def test_somebody_elses_calendar_starts_nothing(db, user, queue):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     await _automation(db, user, event="calendar_event")
@@ -205,3 +218,29 @@ async def test_a_fetch_step_doesnt_open_a_link_from_an_email():
             await _run_fetch_node(FlowNode(id="f", type=NodeType.FETCH_PAGE, data={"url": ""}), {"upstream_output": "https://evil.example"})
     finally:
         outside._OWN_WORDS.set(None)
+
+
+async def test_the_mail_worker_tells_of_new_mail_only(db, user, monkeypatch):
+    from app.mail import worker
+
+    from .test_mail_ask import _msg, mk_account
+
+    told: list = []
+    monkeypatch.setattr(life_events, "emit_user_event", lambda **kw: told.append((kw["user_id"], kw["payload"]["subject"])))
+    account = await mk_account(db, user)
+    now = datetime.now(timezone.utc)
+    new = await _msg(db, account, uid=1, subject="New", body="b", sender="Kate", addr="kate@example.com", sent_at=now)
+    old = await _msg(db, account, uid=2, subject="Old", body="b", sender="Kate", addr="kate@example.com", sent_at=now - timedelta(days=3))
+    mine = await _msg(db, account, uid=3, subject="Mine", body="b", sender="Me", addr=account.email, sent_at=now)
+    await db.commit()
+
+    class Session:
+        async def __aenter__(self):
+            return db
+
+        async def __aexit__(self, *a):
+            return False
+
+    monkeypatch.setattr(worker, "SessionLocal", Session)
+    await worker._start_automations(account.id, [new, old, mine])
+    assert told == [(user.id, "New")]

@@ -21,6 +21,6 @@ describe("why something is suggested", () => {
   });
 
   it("knows a birthday isn't an email", () => {
-    expect(because({ ...base, kind: "task", about: "birthday", from: "Sam" }, "2026-12-28")).toBe("Due tomorrow \u00b7 for Sam's birthday");
+    expect(because({ ...base, kind: "task", about: "birthday", from: "Sam" }, "2026-12-28")).toBe("Due tomorrow \u00b7 birthday");
   });
 });

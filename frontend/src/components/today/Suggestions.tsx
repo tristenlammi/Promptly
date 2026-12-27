@@ -16,7 +16,7 @@ import { dayName, hhmm } from "./HubCards";
 export function because(s: Suggestion, today: string): string {
   const nights = s.kind === "event" ? Math.round((Date.parse(s.end) - Date.parse(s.day)) / 86_400_000) : 0;
   const when = [s.kind === "task" ? `Due ${dayName(s.day, today).replace(/^To/, "to")}` : dayName(s.day, today), s.time ? hhmm(s.time) : "", nights > 0 ? `${nights} night${nights === 1 ? "" : "s"}` : ""];
-  const how = s.about === "birthday" ? `for ${s.from}'s birthday` : s.from ? `from ${s.from}'s email` : "from an email";
+  const how = s.about === "birthday" ? "birthday" : s.from ? `from ${s.from}'s email` : "from an email";
   return [...when, s.note && s.kind === "task" ? s.note : "", how].filter(Boolean).join(" · ");
 }
 
@@ -99,14 +99,14 @@ export function SuggestionStrip({ data, today }: { data: TodaySuggestions | null
         </button>
         {data.more > 0 && <span className="ml-auto text-xs text-[var(--text-muted)]">{data.more} more after these</span>}
       </div>
-      <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
         {shown.map((s) => {
           const Icon = s.about === "birthday" ? Cake : s.kind === "event" ? CalendarPlus : ListChecks;
           return (
             <li key={s.id} className="flex min-w-0 animate-in items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-3 pr-1.5 duration-300 fade-in slide-in-from-bottom-1">
               <Icon className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
               <Link to={s.url} className="min-w-0 flex-1" title={s.about === "birthday" ? "Open the contact" : "Open the email"}>
-                <span className="block truncate text-sm font-medium text-[var(--text)]">{s.title}</span>
+                <span className="line-clamp-2 text-sm font-medium text-[var(--text)]">{s.title}</span>
                 <span className="block truncate text-xs text-[var(--text-muted)]">{because(s, today)}</span>
               </Link>
               <button
@@ -160,26 +160,31 @@ export function SuggestionsSheet({ onClose }: { onClose: () => void }) {
         <li>Birthdays come from your Contacts. No model is needed for those.</li>
         <li>Nothing is added until you press the button, and you can undo it.</li>
       </ul>
-      <div className="flex flex-wrap items-center gap-3 px-1">
-        {on ? (
-          <button type="button" disabled={saving} onClick={() => void save(null)} className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] md:min-h-9">
-            Turn off
+      {/* The list of models opens downwards, over the space above the buttons. */}
+      <div className="flex min-h-[20rem] flex-col justify-between gap-4 px-1">
+        <div className="flex items-start justify-between gap-3">
+          <span className="min-w-0 text-sm text-[var(--text)]">
+            Model
+            <span className="mt-0.5 block text-xs text-[var(--text-muted)]">{on ? `Using ${data?.model?.model_id} now.` : "A small, cheap one is enough."}</span>
+          </span>
+          <div className="relative shrink-0">
+            <ModelSelector />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          {on ? (
+            <button type="button" disabled={saving} onClick={() => void save(null)} className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] md:min-h-9">
+              Turn off
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={saving || !data || !selected || same}
+            onClick={() => selected && void save({ provider_id: selected.provider_id, model_id: selected.model_id })}
+            className="min-h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 md:min-h-9"
+          >
+            {on ? "Use this model" : "Turn on"}
           </button>
-        ) : null}
-        <button
-          type="button"
-          disabled={saving || !data || !selected || same}
-          onClick={() => selected && void save({ provider_id: selected.provider_id, model_id: selected.model_id })}
-          className="min-h-10 rounded-lg bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 md:min-h-9"
-        >
-          {on ? "Use this model" : "Turn on"}
-        </button>
-        <span className="min-w-0 flex-1 text-xs text-[var(--text-muted)]">{on ? `Using ${data?.model?.model_id}. Pick another below to change it.` : `Uses ${selected?.model_id ?? "the model you pick here"}. A small, cheap one is enough.`}</span>
-      </div>
-      {/* The list of models opens downwards, inside the sheet: room for it to open into. */}
-      <div className="flex min-h-[22rem] items-start justify-end px-1">
-        <div className="relative">
-          <ModelSelector />
         </div>
       </div>
       </div>
