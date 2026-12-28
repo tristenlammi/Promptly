@@ -509,6 +509,8 @@ class HomeAutomationTool(Tool):
         if len(hits) > 1:
             raise ToolError("More than one automation could be that. Ask which they mean:\n" + "\n".join(line(t, h) for t, h in hits[:8]))
         task, _home = hits[0]
+        if task.home_opens and ((ctx.turn or {}).get("talk") or {}).get("locked"):
+            raise ToolError(automations.LOCKED)
         try:
             run = await automations.run_now(ctx.db, task, "phrase", wait=5.0)
         except automations.Problem as e:

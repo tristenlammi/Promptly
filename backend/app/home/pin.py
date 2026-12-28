@@ -12,7 +12,7 @@ entrance door (``relay.needs_confirm``), however it is asked for:
   such permission away;
 * **the assistant and voice**: never directly, PIN or not. Saying the phrase
   of an automation that was allowed is the one way to open something by
-  voice;
+  voice, and not to a locked phone;
 * **undo**: never opens or unlocks (``undo.py``).
 
 Locking and closing never ask.

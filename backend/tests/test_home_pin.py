@@ -290,6 +290,9 @@ async def test_an_automation_opens_only_what_was_allowed_with_the_pin(user, clie
     r, asked = await _said_yes(box, automations.said(mel.id, "Hey Promptly, let me in please"))
     assert asked[0]["action"] == "unlock" and r
     await _settled(db, made["id"])
+    # Said to a locked phone it opens nothing: whoever is near one can talk to it.
+    assert await automations.said(mel.id, "let me in please", locked=True) == (False, automations.LOCKED)
+    assert _quiet(box)
 
     # With the PIN gone, so is the permission; a new PIN doesn't bring it back.
     assert (await client.post(f"/api/home/{home_id}/pin/off", headers=_hdr(sam), json={"current": PIN})).status_code == 200
@@ -316,6 +319,12 @@ async def test_a_loose_name_never_runs_one_that_opens_something(user, client, db
     assert (await _save(client, user, home_id, made["id"], graph=graph, pin=PIN)).status_code == 200
     with pytest.raises(ToolError):
         await HomeAutomationTool().run(_ctx(db, user), {"name": "cleaner"})
+    assert _quiet(box)
+    # Its whole name would, but not from a locked phone.
+    ctx = _ctx(db, user)
+    ctx.turn = {**(ctx.turn or {}), "talk": {"locked": True}}
+    with pytest.raises(ToolError, match="Unlock your phone"):
+        await HomeAutomationTool().run(ctx, {"name": "Open up for the cleaner"})
     assert _quiet(box)
     await box.hang_up()
     await task

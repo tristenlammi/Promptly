@@ -30,7 +30,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: work on the projects of any of your computers from any other. In Promptly for Windows they are listed under the computer they are on, with the one you are at on top; a click opens one, and the work goes on where the project is. A computer that is off folds away and says since when.
 - Projects on the phone and the web open on one list of all your computers' projects, and the way back from a project leads to it. It shows what each is doing and which needs you, and has a search.
 - Home: a PIN for unlocking and opening. Off to begin with; whoever looks after a home sets it in Home settings. Then every unlock, and opening a garage door, a gate or an entrance door, asks for it, also in a scene. Locking and closing never do. It is kept as a slow hash, and five wrong tries bring a wait that grows to an hour.
-- Home: an automation can unlock or open something, in a home with a PIN and only once someone who looks after the home allows it by typing the PIN. That makes "let me in" possible by voice; the assistant itself still never unlocks or opens anything.
+- Home: an automation can unlock or open something, in a home with a PIN and only once someone who looks after the home allows it by typing the PIN. That makes "let me in" possible by voice; the assistant itself still never unlocks or opens anything. A locked phone can't start one of these.
 - Home: Undo after a scene, and after switching a room's lights or every light. It puts lights, fans and plugs back and never unlocks or opens anything.
 - Projects: a new device or computer can be let in from any that already is, such as your phone. You get a notification, compare a number, and say yes; that counts at all your computers.
 

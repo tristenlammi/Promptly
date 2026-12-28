@@ -743,7 +743,7 @@ class TalkSession:
         from app.home import automations
 
         try:
-            ran = await automations.said(self.user.id, turn.text)
+            ran = await automations.said(self.user.id, turn.text, locked=bool(self.hello.locked))
         except Exception:  # noqa: BLE001 - fail open: the model still answers
             logger.exception("talk: the home automation phrase failed")
             return False

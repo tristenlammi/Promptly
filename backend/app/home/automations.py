@@ -700,10 +700,15 @@ async def mine(db: AsyncSession, user_id: uuid.UUID) -> list[tuple[Task, Home]]:
     return [(t, h) for t, h in rows]
 
 
-async def said(user_id: uuid.UUID, text: str, *, wait: float = 4.0) -> tuple[bool, str] | None:
+# Anyone near a phone can talk to it while it's locked, so a door waits for its owner.
+LOCKED = "Unlock your phone for that. It opens something at home."
+
+
+async def said(user_id: uuid.UUID, text: str, *, wait: float = 4.0, locked: bool = False) -> tuple[bool, str] | None:
     """Someone said (or typed) this. If it is exactly one switched-on
     automation's phrase, run it: ``(it worked, what to say)``. None when it
-    isn't a phrase, or two homes of theirs use it (the model asks which)."""
+    isn't a phrase, or two homes of theirs use it (the model asks which).
+    ``locked``: said to a locked phone, which opens nothing."""
     if not phrase_key(text):
         return None
     async with SessionLocal() as db:
@@ -711,6 +716,8 @@ async def said(user_id: uuid.UUID, text: str, *, wait: float = 4.0) -> tuple[boo
         if len(hits) != 1:
             return None
         task = hits[0]
+        if locked and task.home_opens:
+            return False, LOCKED
         try:
             run = await run_now(db, task, "phrase", wait=wait)
         except Problem as e:
