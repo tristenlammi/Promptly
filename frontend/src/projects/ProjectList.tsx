@@ -11,7 +11,7 @@ const FOLDS = "promptly.projects.folds";
 const asleep = (c: Computer) => c.standing === "off" || c.standing === "shut";
 /** A computer that is off is folded of its own accord, whatever was chosen while it was on. */
 const foldKey = (c: Computer) => (asleep(c) ? `${c.id}:off` : c.id);
-const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
 function useFolds(): [Record<string, boolean>, (key: string, folded: boolean) => void] {
   const [folds, setFolds] = useState<Record<string, boolean>>(() => {
@@ -50,7 +50,7 @@ export function ProjectList({ computers, at, onOpen, onLetIn }: { computers: Com
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 px-3 pb-2 pt-1">
-        <label className="flex h-10 items-center gap-2 rounded-xl bg-[var(--hover)] px-3 text-[var(--text-muted)] focus-within:ring-2 focus-within:ring-[var(--accent)]">
+        <label className="flex h-10 items-center gap-2 rounded-xl bg-[var(--hover)] px-3 text-[var(--text-muted)] focus-within:ring-2 focus-within:ring-[var(--ring)]">
           <Search className="h-4 w-4 shrink-0" aria-hidden />
           <input
             type="text"

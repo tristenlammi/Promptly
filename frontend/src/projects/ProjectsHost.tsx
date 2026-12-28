@@ -117,7 +117,7 @@ function Projects({ here }: { here: boolean }) {
 
   const top = apart ? (
     own ? null : (
-      <button type="button" onClick={() => navigate("/chat")} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+      <button type="button" onClick={() => navigate("/chat")} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Promptly
       </button>
@@ -366,7 +366,7 @@ function Frame({ computer, page, place, here, beside, onMoved, onList, onBack }:
 function Back({ name, onClick }: { name: string; onClick: () => void }) {
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 border-b border-[var(--border)] px-1.5">
-      <button type="button" aria-label="Back to your projects" onClick={onClick} className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+      <button type="button" aria-label="Back to your projects" onClick={onClick} className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
         <ArrowLeft className="h-5 w-5" />
       </button>
       <span className="min-w-0 truncate text-sm font-medium">{name}</span>
