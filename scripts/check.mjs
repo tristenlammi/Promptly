@@ -417,7 +417,9 @@ function stepE2e() {
     const bash = gitBash();
     if (!bash) return record("e2e", "skip", {}, "needs bash (Git for Windows) to build the private test stack, or set E2E_BASE_URL", 0);
     const stack = "scripts/stack.sh";
-    const up = run("e2e", bash, [stack, "up", "check", "--e2e", "--with", "calls"], { pipe: true });
+    // The home-* specs switch things in a pretend house. This stack is thrown away and knows no
+    // other, so the limit that keeps test copies off real devices is lifted for it alone.
+    const up = run("e2e", bash, [stack, "up", "check", "--e2e", "--with", "calls"], { pipe: true, env: { HOME_ONLY_ENTITIES: "all" } });
     if (up.code !== 0) return record("e2e", "fail", {}, "the private test stack didn't come up: see the log", up.seconds, up.log);
     where = "a private stack built from this checkout";
     r = run("e2e", bash, [stack, "e2e", "check", ...pw], { env, pipe: true });
