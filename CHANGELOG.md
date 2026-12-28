@@ -30,7 +30,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: work on the projects of any of your computers from any other. In Promptly for Windows they are listed under the computer they are on, with the one you are at on top; a click opens one, and the work goes on where the project is. A computer that is off folds away and says since when.
 - Projects on the phone and the web open on one list of all your computers' projects, and the way back from a project leads to it. It shows what each is doing and which needs you, and has a search.
 - Home: a PIN for unlocking and opening. Off to begin with; whoever looks after a home sets it in Home settings. Then every unlock, and opening a garage door, a gate or an entrance door, asks for it, also in a scene. Locking and closing never do. It is kept as a slow hash, and five wrong tries bring a wait that grows to an hour.
-- Home: an automation can unlock or open something, in a home with a PIN and only once someone who looks after the home allows it by typing the PIN. That makes "let me in" possible by voice; the assistant itself still never unlocks or opens anything. A locked phone can't start one of these.
+- Home: an automation can unlock or open something, in a home with a PIN and only once someone who looks after the home allows it by typing the PIN. It then runs from its button, at a time or when a device changes. Starting one by voice, or through the assistant, stays off until you allow that too: a switch of its own that says which door and which words, and asks for the PIN again. It goes back to off when the automation changes, and a locked phone can never use it. The assistant itself still never unlocks or opens anything.
+- Home: connect the Home Assistant you already have, with its address and an access token. The page shows how to make one, tries it, and says in plain words what's wrong when it doesn't work. It can be on the same machine, elsewhere on your network, or at an https address. Promptly only reads it and switches what you ask for; nothing in it is ever changed. It reconnects by itself, and devices and rooms you add there appear by themselves.
+- Home: you choose what each card shows. While customising, tap a card: which sensor is this room's temperature, which speaker, which lights its lamp switches, and at the top of the page which doors, sensors and batteries to warn about. It's the same for everyone in the home, and for the assistant. Promptly never guesses between two sensors.
+- Home: "This is a door", for a garage door or gate that's wired as a plain switch. From then on it's treated as one everywhere: held to open, asked for the PIN, and never switched by a scene, an automation or the assistant by accident.
 - Home: Undo after a scene, and after switching a room's lights or every light. It puts lights, fans and plugs back and never unlocks or opens anything.
 - Projects: a new device or computer can be let in from any that already is, such as your phone. You get a notification, compare a number, and say yes; that counts at all your computers.
 
@@ -38,6 +41,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Home has a new page. It opens with how your home is in a few words ("All is well", or "Garage door is open" with the button that closes it), then your scenes, air con, doors, music and rooms. Each room is lit by its own lamps, in their colours and brightness: tap it to go in, tap its lamp for all its lights, or drag along it to dim them. Every device has a new panel with big, simple controls, and there is a search for finding one. If your home can't be reached, the page says so and shows how things were.
 - Home: unlocking, and opening a garage door or a gate, takes holding the button down.
 - Home: customising is by hand. Drag a widget to move it, pull its corner to resize it, and add from a gallery that shows your own devices as they are now. New widgets: every light at once, and your automations. The page you had set up is kept.
+- Home: playing music by name now goes through Home Assistant's own Music Assistant integration, with the music services linked there. Without it, play, pause and volume still work.
 - Home: automations have the new look, with what you say to start each one shown first and easy to change, also on a phone, and Run one tap away.
 - Promptly for Windows, Projects: a project's "Connectors" card is now "Plugins", with a switch for each one. Connectors you set up there before keep working.
 - The orange outlines are gone, in Promptly and in Promptly for Windows: what you type in, choose, drag to or reach with the keyboard now has a quiet grey line. Terracotta stays for buttons, ticks and small marks.
@@ -47,13 +51,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Fixed
 - Home: a scene that can unlock or open something asks "are you sure?" first, as the lock itself does.
-- Home: a Home Assistant that Promptly didn't set up can never be emptied when its box leaves a home. Only what Promptly set up itself is cleared.
+- Home: an automation whose devices are gone says which ones and doesn't run, instead of failing halfway. Open it to point it at another device.
 - Meals & Macros, Health, Habits, Workout and Journal: the assistant logs on today, and on another day only when your message names one ("yesterday", "on Friday"). In a conversation that had been going for days it could take the day from an older message. When something is logged on another day, it says which.
 - Promptly for Windows, browser: with the Full height layout the page no longer disappears while a menu is open.
 - Photos: "Understanding your photos" no longer sits at 99% when only descriptions are left and they are paused (this month's limit is reached, or no model is chosen), or when a damaged photo can never have a preview. While it waits for something, the card says what.
 - Automations: a run that came soon after an update or a restart could stop at once and stay "running".
 - Today: the page could stop with "This page hit a problem" when a card appeared or disappeared at the wrong moment.
 - Promptly for Windows: the app could stand still for up to half a minute when a device asked to open its projects, because it waited for Windows to show the notification. Nor does it any more while the disk is busy, such as with a big copy: logs and small saves no longer hold up its connections.
+
+### Removed
+- Home: the Home Assistant that came with Promptly, and its Music Assistant. The update stops and removes them; no other container is touched. Your home, its people, everyone's page, the PIN and your automations stay. What to do: open Home and connect your own Home Assistant, then point your automations at its devices, as anything that belonged to the old one is gone. The folder `data/home` is no longer used; the update leaves it for you to delete. `--with-home`, `--no-home` and the `HOME_…` settings for it do nothing any more.
+- Home: adding and removing brands, and renaming or making rooms, from Promptly. Do that in Home Assistant, and it shows here. Linking Tidal in Promptly is gone too.
+- Home: boxes for other homes, with a claim code. Connect a home elsewhere at its https address instead.
 
 ## [0.70.1] - 2026-12-27
 
