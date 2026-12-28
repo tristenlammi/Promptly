@@ -1,12 +1,13 @@
 """Music by name: "play Miles Davis in the lounge".
 
-A home's box can run a music service next to Home Assistant (Music Assistant,
-as out of sight as Home Assistant is). The home's owner links a streaming
-service to it (Tidal, on Tidal's own site: Promptly never sees a password),
-and the box plays what's asked for on a speaker the home already has.
+This is Home Assistant's own Music Assistant integration, in a home whose
+Home Assistant has it: it searches the services linked there and plays on
+the home's speakers (``ha.py``: ``music.*``). A home without it still has
+play, pause, volume and what's playing, and the assistant says in a sentence
+what playing by name takes (``NO_NAMES``).
 
-The box does the work (``music.*`` in ``relay.py``); this module is the
-server's side: what a box's answers may contain, and choosing what to play.
+This module is the server's side: what an answer may contain, and choosing
+what to play.
 
 Choosing never guesses. One search result is played only when it is plainly
 the thing asked for; otherwise the person is asked which one they meant.
@@ -19,19 +20,18 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import urlsplit
 
 from . import quick
 
 KINDS = ("artist", "album", "track", "playlist", "radio")
 # What a search looks through when the person didn't say which.
 DEFAULT_KINDS = ("artist", "album", "track", "playlist")
-# Where each service's "link your account" page lives. A box is someone's
-# computer: a link to anywhere else is never shown.
-LINK_HOSTS: dict[str, tuple[str, ...]] = {"tidal": ("link.tidal.com",)}
-_URI = re.compile(r"^[a-z0-9_]{1,40}(?:--[A-Za-z0-9]{1,24})?://(artist|album|track|playlist|radio)/[^\s?#]{1,200}$")
-_ID = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}$")
-NOT_LINKED = "No music service is linked to this home yet. The home's owner can link Tidal on the Home page: settings, then Music."
+_URI = re.compile(r"^[a-z0-9_]{1,40}(?:--[A-Za-z0-9]{1,24})?://(artist|album|track|playlist|radio)/[^\x00-\x1f\x7f]{1,200}$")
+# When a speaker can't play by name. For the person, by way of the assistant.
+NO_NAMES = (
+    "{who} can't play music by name: that takes the Music Assistant integration in the home's Home Assistant. "
+    "They can start music from their music app, and pause, skip and volume work from here."
+)
 MAX_OPTIONS = 6
 
 
@@ -40,7 +40,7 @@ def _text(v: Any, limit: int) -> str:
 
 
 def clean_results(raw: Any) -> list[dict[str, str]]:
-    """A box's search answer: only the fields we know, at sizes we choose."""
+    """What was found: only the fields we know, at sizes we choose."""
     out: list[dict[str, str]] = []
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
@@ -57,46 +57,6 @@ def clean_results(raw: Any) -> list[dict[str, str]]:
         if len(out) >= 40:
             break
     return out
-
-
-def clean_status(raw: Any) -> dict[str, Any]:
-    raw = raw if isinstance(raw, dict) else {}
-
-    def rows(key: str, fields: tuple[str, ...]) -> list[dict[str, str]]:
-        out = []
-        for r in raw.get(key) if isinstance(raw.get(key), list) else []:
-            if isinstance(r, dict) and all(_text(r.get(f), 80) for f in fields) and _ID.match(_text(r.get("id"), 80)):
-                out.append({f: _text(r[f], 80) for f in fields})
-        return out[:12]
-
-    speakers = [s for s in raw.get("speakers") if isinstance(s, str)][:200] if isinstance(raw.get("speakers"), list) else []
-    return {"brands": rows("brands", ("id", "name")), "sources": rows("sources", ("id", "brand", "name")), "speakers": speakers}
-
-
-def clean_link(raw: Any, brand: str) -> dict[str, Any]:
-    """One step of linking an account. The link is only ever the service's
-    own page (``LINK_HOSTS``)."""
-    raw = raw if isinstance(raw, dict) else {}
-    state = raw.get("state")
-    name = _text(raw.get("name"), 40) or brand.capitalize()
-    if state == "done":
-        return {"state": "done", "brand": brand, "name": name}
-    flow = _text(raw.get("flow"), 80)
-    if state == "wait" and _ID.match(flow):
-        return {"state": "wait", "brand": brand, "name": name, "flow": flow}
-    if state == "open" and _ID.match(flow):
-        url = _text(raw.get("url"), 300)
-        parts = urlsplit(url)
-        if parts.scheme == "https" and parts.hostname in LINK_HOSTS.get(brand, ()) and not parts.username and parts.port in (None, 443):
-            out: dict[str, Any] = {"state": "open", "brand": brand, "name": name, "flow": flow, "url": url, "site": parts.hostname}
-            code = _text(raw.get("code"), 12)
-            if re.fullmatch(r"[A-Za-z0-9-]{4,12}", code):
-                out["code"] = code
-            until = raw.get("until")
-            if isinstance(until, (int, float)) and not isinstance(until, bool) and 0 < until < 4_000_000_000:
-                out["until"] = int(until)
-            return out
-    return {"state": "stopped", "brand": brand, "text": _text(raw.get("text"), 200) or f"{name} couldn't be linked. Start again."}
 
 
 # ------------------------------------------------------------------ choosing
@@ -265,8 +225,8 @@ def pick_mix(results: list[dict[str, str]], about: str) -> tuple[dict[str, str],
 
 
 def pick_any(listed: list[dict[str, str]]) -> tuple[dict[str, str], bool] | None:
-    """What to put on when they only said "music": the first thing the box
-    offers (what was played here lately, then what the service suggests).
+    """What to put on when they only said "music": the first of what
+    was suggested (their own playlists, then their songs).
     A song or an artist grows into a mix; a playlist or album plays as it is."""
     for item in listed:
         if item["kind"] in ("playlist", "album"):

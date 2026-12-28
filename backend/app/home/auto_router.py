@@ -77,8 +77,10 @@ def _run_out(run: TaskRun, *, steps: bool = False) -> dict[str, Any]:
     return out
 
 
-async def _out(db: AsyncSession, task: Task, latest: TaskRun | None, can_edit: bool, *, graph: bool = False) -> dict[str, Any]:
+async def _out(db: AsyncSession, task: Task, latest: TaskRun | None, can_edit: bool, *, graph: bool = False, here: Any = False) -> dict[str, Any]:
     g = automations.graph_of(task)
+    if here is False and task.home_id:
+        here = await automations.around(db, task.home_id)
     doors = await automations.what_opens(db, task.home_id, g) if task.home_id else {}
     kind, words = automations.trigger_words(g)
     out: dict[str, Any] = {
@@ -96,6 +98,8 @@ async def _out(db: AsyncSession, task: Task, latest: TaskRun | None, can_edit: b
         "opens": bool(task.home_opens or doors),
         "opening": list(doors.values()),
         "voice": await automations.by_voice(db, task),
+        # What it uses that isn't in the home any more, by name.
+        "missing": automations.missing(g, here or None),
     }
     if graph:
         out["graph"] = g.model_dump(mode="json")
@@ -117,7 +121,8 @@ async def list_automations(home_id: uuid.UUID, db: AsyncSession = Depends(get_db
     rows = (await db.execute(select(Task).where(Task.home_id == home_id).order_by(func.lower(Task.title)))).scalars().all()
     latest = await _latest(db, [t.id for t in rows])
     can_edit = access.manages(role)
-    return {"can_edit": can_edit, "automations": [await _out(db, t, latest.get(t.id), can_edit) for t in rows]}
+    here = await automations.around(db, home_id)
+    return {"can_edit": can_edit, "automations": [await _out(db, t, latest.get(t.id), can_edit, here=here) for t in rows]}
 
 
 class NewBody(BaseModel):
@@ -359,18 +364,17 @@ async def find_music(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Music to pick for a "play music" step, from the home's own service."""
+    """Music to pick for a "play music" step, from Music Assistant."""
     await _manager(db, user, home_id)
     box = await db.get(HomeBox, box_id)
-    if box is None or box.home_id != home_id or box.revoked_at is not None:
+    if box is None or box.home_id != home_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Home not found")
-    # Nothing of ours holds a database connection while the box is asked.
+    # Nothing of ours holds a database connection while it's asked.
     await db.commit()
     from . import music
 
     try:
-        found = await assistant.music_search(box.id, q.strip())
+        found = await assistant.music_search({"box_id": box.id, "id": ""}, q.strip())
     except assistant.CantDo as e:
-        text = str(e)
-        raise HTTPException(status.HTTP_409_CONFLICT, music.NOT_LINKED if "No music service" in text else text) from e
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
     return {"results": [{"uri": r["uri"], "kind": r["kind"], "words": music.describe(r)} for r in found[: music.MAX_OPTIONS]]}

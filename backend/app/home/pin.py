@@ -8,8 +8,8 @@ entrance door (``relay.needs_confirm``), however it is asked for:
   the request (``router.act``);
 * **an automation** (a time, a device, the run button): only what it was
   allowed when someone typed the PIN to save it (``tasks.home_opens``,
-  ``automations.openings``). Turning the PIN off takes every such permission
-  away;
+  ``automations.openings``). Turning the PIN off, or connecting another
+  Home Assistant, takes every such permission away (:func:`take_back`);
 * **the assistant and voice**: never, PIN or not. The one exception is an
   automation somebody switched on for it, apart from saving it and with the
   PIN typed again (``tasks.home_voice``, ``automations.by_voice``). That
@@ -124,10 +124,16 @@ async def save(db: AsyncSession, home_id: uuid.UUID, typed: str) -> None:
 async def turn_off(db: AsyncSession, home_id: uuid.UUID) -> None:
     """No PIN any more, and nothing it allowed: an automation that opens
     something has to be allowed again. Commits nothing."""
-    from app.tasks.models import Task
-
     await db.execute(delete(HomePin).where(HomePin.home_id == home_id))
     await db.execute(delete(HomePinTry).where(HomePinTry.home_id == home_id))
+    await take_back(db, home_id)
+
+
+async def take_back(db: AsyncSession, home_id: uuid.UUID) -> None:
+    """Every automation of this home that was allowed to unlock or open
+    something has to be allowed again. Commits nothing."""
+    from app.tasks.models import Task
+
     await db.execute(update(Task).where(Task.home_id == home_id).values(home_opens=None, home_voice=None))
 
 

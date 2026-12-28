@@ -1,120 +1,70 @@
-"""The line to each box.
+"""What each home's Home Assistant last said, and the one way to ask it.
 
-A box's connector dials **out** to ``/api/home/box/ws`` and keeps the socket
-open, so nothing is opened on the home's router. This module holds those
-sockets and what each box last said about its devices, in this process's
-memory (one uvicorn worker, see CLAUDE.md). No database connection is held
-while a socket idles: the few reads and writes use their own short sessions.
+``connection.py`` holds the connections; each joins here (:func:`join`) with
+a way to ask it for something, and passes on what it hears (:func:`hear`).
+This module checks and keeps that, dresses it with what Promptly knows
+itself (``ours.py``), says what may be done with a device, and tells the
+page when something changed. All in this process's memory (one uvicorn
+worker, see CLAUDE.md). No database connection is held meanwhile: the few
+reads and writes use their own short sessions. In here, and in the
+addresses, a connected Home Assistant is a **box**.
 
-Protocol (JSON text frames, each with a ``t``)::
+What's heard, each a dict with a ``t``::
 
-    box  -> {"t":"hello","box":"<uuid>","key":"<key>","v":"<connector version>"}
-    srv  -> {"t":"welcome","claimed":true|false,"ping":25}
-    box  -> {"t":"snapshot","areas":[{"id","name"}],"entities":[Entity...],"note"?:Note}
-    box  -> {"t":"state","e":Entity}            one entity changed
-    box  -> {"t":"gone","id":"light.x"}         one entity removed
-    box  -> {"t":"down"}                        Home Assistant on the box went away
-                                                (restarting); a snapshot follows when it's back
-    srv  -> {"t":"req","id":"<req>","op":"<what>","args":{...}}
-    box  -> {"t":"res","id":"<req>","ok":true,"data":...} | {"ok":false,"error":"..."}
-    srv  -> {"t":"ping"}   box -> {"t":"pong"}  (either side may send either)
-    srv  -> {"t":"claimed"} | {"t":"released"}  told when it joins or leaves a home
+    {"t":"snapshot","areas":[{"id","name","temp"?,"hum"?}],"entities":[Entity...]}
+    {"t":"state","e":Entity}     one entity changed
+    {"t":"gone","id":"light.x"}  one entity removed
+    {"t":"down"}                 it went away (restarting, or the network); a
+                                 snapshot follows when it's back
 
+    area "temp"/"hum": the sensors the room's own settings in Home Assistant name.
     Entity = {"id","domain","name","state","area"?,"unit"?,"cls"?,"bri"?,"x"?,
               "dev"?: its device (several entities can be one device),
-              "grp"?: true for several speakers that play as one}
+              "grp"?: true for several speakers that play as one,
+              "aux"?: true for what's worth knowing and isn't a thing in the
+                      room (a battery, a hidden sensor a room is measured by)}
     x (what a device's controls need; all optional) holds, among others:
       "can":   what it says it can do ("play","next","vol","src","group",
-               "temp","fan","pos","stop","start","dock","preset"…). When a device
-               sends this, anything not in it is refused here.
+               "temp","fan","pos","stop","start","dock","preset","music"…).
+               When a device sends this, anything not in it is refused here.
       air con: "modes","target","cur","min","max","step","fans","fan","act",
                "last" (the mode it was last on in), and for ducted systems
-               "sys" (its unit's entity id) and "zone": true on each zone
-      speaker: "vol","muted","title","artist","src","srcs","members","art"
-               (changes when the picture does; the picture comes by ``art``)
-    Note   = {"n": how many, "what": "speakers"|"devices", "brands": [names]}:
-             things that had joined the home on their own and were put back
-             under "Found on your network". Said once; ``note.clear`` ends it.
+               "zone": true with "sys": the unit's entity ("sys" on the unit too).
+      speakers: "vol","title","artist","src","srcs","muted","members" (the
+               speakers playing together, itself first), "art" (changes when
+               the picture does; the picture is asked for with op "art").
 
-``op`` is one of: ``do`` (switch or set one device), ``art`` (the picture of
-what a speaker is playing: ``{"type","b64"}``), ``flows.found``,
-``brands``, ``flows.start``, ``flows.get``, ``flows.step``, ``flows.abort``
-(adding a device: Home Assistant's own set-up steps, in plain shapes),
-``entries.list``, ``entries.remove``, ``areas.create``, ``areas.rename``,
-``areas.delete``, ``areas.merge``, ``areas.order``, ``device.update``,
-``devices.place`` (several into a room at once), ``room.lights`` (all of a
-room's lights on or off), ``note.clear``.
-
-Music by name (a box with a music service; ``music.py``): ``music.status``
-(the services that can be linked, the ones that are, the speakers it can play
-to), ``music.link.start`` / ``music.link.get`` / ``music.link.abort`` (linking
-an account on the service's own site: ``{"state":"open","flow","url","code"}``
-then ``done``), ``music.unlink``, ``music.search`` (``{"q","kinds","limit"}``
--> ``[{"uri","kind","name","artist"?…}]``) and ``music.play``
-(``{"entity","uri","shuffle"?}``). A speaker it can play to says ``"music"``
-in its ``can``. A service's sign-in stays on the box: it never comes here.
-
-Rooms are Promptly's: the page makes, names, merges and orders them. The
-box keeps them (they are Home Assistant's areas underneath, which no one is
-told). A brand's own rooms and zones of lights, and its bridges, never come
-through as entities: the box leaves them out.
-
-The box does the Home Assistant work and sends plain shapes; the server
-never speaks Home Assistant. What someone types into a set-up step (a
-password, a key) goes straight through to the box: it is not stored or
-logged here.
+What can be asked (:func:`request`): ``do`` (switch one device), ``art`` (the
+picture of what a speaker is playing), ``room.lights`` and ``room.dim`` (these
+lights in one go), ``music.search``, ``music.suggest``, ``music.play``.
 """
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import re
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import WebSocket, WebSocketDisconnect
-
 from . import ours
+from .ha import HIDDEN, Away
 
 logger = logging.getLogger("promptly.home.relay")
 
-PING_S = 25.0
-SILENT_S = 70.0  # nothing heard for this long: the line is dead
-HELLO_S = 10.0
 CALL_S = 8.0
-# Setting a device up can mean the box talking to it, or to its maker's cloud.
-SETUP_S = 45.0
-# A house somebody has been filling for years says a lot at once.
-MAX_FRAME = 4 * 1024 * 1024
+# Searching for music can mean asking a service on the internet.
+MUSIC_S = 45.0
 MAX_ENTITIES = 3000
 MAX_AREAS = 300
-# Wrong-key hellos from one address before it's turned away for a while.
-MAX_BAD_HELLOS = 10
-BAD_WINDOW_S = 600.0
 
-CLOSE_BAD = 4401
-CLOSE_REVOKED = 4403
-CLOSE_REPLACED = 4409
-CLOSE_BUSY = 4429
-# "Dial again": the box was just wiped, and its next hello starts clean.
-CLOSE_AGAIN = 4412
-
-# What a page may be shown: any kind of device the box sends (it leaves out
-# Home Assistant's own odds and ends). One we have no controls for is shown
-# with its name and what it says. And what a tap on a tile may switch.
+# What a page may be shown: any kind of device but Home Assistant's own odds
+# and ends. One we have no controls for is shown with its name and what it
+# says. And what a tap on a tile may switch.
 _DOMAIN = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
-# Home Assistant's own odds and ends, which are nobody's device (the box
-# leaves them out too: ``HIDDEN`` in the connector).
-NEVER = frozenset({
-    "automation", "script", "person", "zone", "sun", "update", "tts", "stt", "conversation", "notify", "device_tracker", "weather",
-    "calendar", "todo", "camera", "image", "event", "button", "number", "select", "text", "date", "time", "datetime",
-    "input_number", "input_select", "input_text", "input_datetime", "input_button", "timer", "counter", "schedule", "tag",
-    "wake_word", "assist_satellite", "ai_task", "geo_location", "image_processing", "homeassistant", "group", "persistent_notification",
-})
 SWITCHABLE = frozenset({"light", "switch", "input_boolean", "fan", "humidifier", "remote"})
 # What each kind of device can be asked to do, and the value that goes with it.
 _ON_OFF = frozenset({"turn_on", "turn_off", "toggle"})
@@ -127,7 +77,7 @@ ACTIONS: dict[str, frozenset[str]] = {
     "fan": _ON_OFF | {"speed", "oscillate"},
     "cover": frozenset({"open", "close", "stop", "position"}),
     "valve": frozenset({"open", "close"}),
-    # On is "the way it was last on" (the box remembers), never "its first mode".
+    # On is "the way it was last on" (``ha.climate_on``), never "its first mode".
     "climate": frozenset({"turn_on", "turn_off", "temperature", "mode", "fan"}),
     "media_player": frozenset({"turn_on", "turn_off", "play", "pause", "stop", "next", "prev", "volume", "mute", "source", "join", "unjoin", "preset"}),
     "lock": frozenset({"lock", "unlock"}),
@@ -199,7 +149,7 @@ def switchable(entity: dict[str, Any]) -> bool:
 
 def can_do(entity: dict[str, Any], action: str) -> bool:
     """Whether this device says it can do this. One that doesn't say what it
-    can do (an older box) is taken at its word."""
+    can do is taken at its word."""
     can = (entity.get("x") or {}).get("can")
     if (entity.get("domain"), action) == ("media_player", "preset"):
         # A numbered favourite saved on the speaker: only one that says it has them (a WiiM).
@@ -210,7 +160,7 @@ def can_do(entity: dict[str, Any], action: str) -> bool:
 
 def clean_value(domain: str, action: str, value: Any, entity: dict[str, Any], others: dict[str, dict[str, Any]] | None = None) -> Any:
     """The value for an action, checked; raises ValueError when it won't do.
-    ``others`` is everything else on the same box (for grouping speakers)."""
+    ``others`` is everything else in the home (for grouping speakers)."""
     num = isinstance(value, (int, float)) and not isinstance(value, bool)
     x = entity.get("x") or {}
     if (domain, action) in (("media_player", "mute"), ("fan", "oscillate")):
@@ -230,7 +180,7 @@ def clean_value(domain: str, action: str, value: Any, entity: dict[str, Any], ot
             raise ValueError("one of its fan speeds")
         return value
     if (domain, action) == ("media_player", "join"):
-        # Speakers on the same box that can be grouped, and not itself.
+        # Speakers in the same home that can be grouped, and not itself.
         ids = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
         ok = [
             i for i in dict.fromkeys(ids[:16])
@@ -274,20 +224,12 @@ def clean_value(domain: str, action: str, value: Any, entity: dict[str, Any], ot
 @dataclass
 class Link:
     box_id: uuid.UUID
-    home_id: uuid.UUID | None
-    ws: WebSocket
-    version: str = ""
-    connected: float = field(default_factory=time.monotonic)
-    heard: float = field(default_factory=time.monotonic)
+    home_id: uuid.UUID
+    # Asks Home Assistant for one thing (``ha.HomeAssistant.op``).
+    ask: Callable[[str, dict[str, Any]], Awaitable[Any]]
     entities: dict[str, dict[str, Any]] = field(default_factory=dict)
     areas: list[dict[str, str]] = field(default_factory=list)
-    note: dict[str, Any] | None = None
-    # Promptly set up this box's Home Assistant itself. None: it hasn't said.
-    # Only on a plain yes is it ever emptied (``manage.wipe_box``).
-    mine: bool | None = None
-    # The bundled Home Assistant's own screens on the home network: {"can","on","at"?,"user"?}.
-    open: dict[str, Any] | None = None
-    # As the box said them (``entities`` and ``areas`` are these, dressed: ``ours.py``).
+    # As Home Assistant said them (``entities`` and ``areas`` are these, dressed: ``ours.py``).
     raw: dict[str, dict[str, Any]] = field(default_factory=dict)
     raw_areas: list[dict[str, str]] = field(default_factory=list)
     ours: dict[str, Any] = field(default_factory=lambda: ours.read(None))
@@ -296,34 +238,24 @@ class Link:
     telling: asyncio.TimerHandle | None = None
     # A device that stopped answering: (what it was, since when), for when it's back.
     away: dict[str, tuple[str, int | None]] = field(default_factory=dict)
-    pending: dict[str, asyncio.Future] = field(default_factory=dict)
+    # It's connected and has said what it has: what's here is how things are.
     got_snapshot: bool = False
-    # It has left a home and not yet forgotten that home's devices
-    # (``manage.py``): nothing it says is shown to anyone until it has.
-    hold: bool = False
-    send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def dress(self) -> None:
         self.doors = ours.doors_among(self.ours, self.raw)
         self.entities = {i: ours.dress(self.ours, e, self.doors, self.raw) for i, e in self.raw.items()}
         self.areas = ours.rooms(self.ours, self.raw_areas)
 
-    async def send(self, msg: dict[str, Any]) -> None:
-        async with self.send_lock:
-            await self.ws.send_text(json.dumps(msg, separators=(",", ":")))
-
 
 _links: dict[uuid.UUID, Link] = {}
 # A home's revision: goes up whenever anything a page shows may have changed.
 _revs: dict[uuid.UUID, int] = {}
-_bad: dict[str, list[float]] = {}
 
 
 def reset() -> None:
     """Tests."""
     _links.clear()
     _revs.clear()
-    _bad.clear()
 
 
 def bump(home_id: uuid.UUID | None) -> None:
@@ -335,12 +267,10 @@ def rev(home_id: uuid.UUID) -> int:
     return _revs.get(home_id, 0)
 
 
-def link(box_id: uuid.UUID) -> Link | None:
-    return _links.get(box_id)
-
-
-def online(box_id: uuid.UUID) -> bool:
-    return box_id in _links
+def ready(box_id: uuid.UUID) -> Link | None:
+    """The one whose devices are as they are now, or None."""
+    live = _links.get(box_id)
+    return live if live is not None and live.got_snapshot else None
 
 
 # ------------------------------------------------------------------ cleaning
@@ -351,13 +281,13 @@ def _text(v: Any, limit: int) -> str:
 
 
 def clean_entity(raw: Any) -> dict[str, Any] | None:
-    """Only the fields we know, at sizes we choose: a box is someone's
-    computer and what it sends is shown to people."""
+    """Only the fields we know, at sizes we choose: Home Assistant is
+    someone's own and what it sends is shown to people."""
     if not isinstance(raw, dict):
         return None
     eid = _text(raw.get("id"), 200)
     domain = _text(raw.get("domain"), 32)
-    if not eid or "." not in eid or not _DOMAIN.match(domain) or domain in NEVER or eid.split(".", 1)[0] != domain:
+    if not eid or "." not in eid or not _DOMAIN.match(domain) or domain in HIDDEN or eid.split(".", 1)[0] != domain:
         return None
     out: dict[str, Any] = {
         "id": eid,
@@ -370,8 +300,9 @@ def clean_entity(raw: Any) -> dict[str, Any] | None:
         v = _text(raw.get(key), limit)
         if v:
             out[key] = v
-    if raw.get("grp") is True:
-        out["grp"] = True
+    for key in ("grp", "aux"):
+        if raw.get(key) is True:
+            out[key] = True
     bri = raw.get("bri")
     if isinstance(bri, (int, float)) and not isinstance(bri, bool) and 0 <= bri <= 100:
         out["bri"] = int(bri)
@@ -388,8 +319,8 @@ _AWAY = ("unavailable", "unknown", "")
 
 
 def since(live: Link, old: dict[str, Any] | None, new: dict[str, Any]) -> None:
-    """When ``new`` last changed (``at``, in seconds), put right. The box
-    leaves it out when all it knows is that Home Assistant started; then
+    """When ``new`` last changed (``at``, in seconds), put right. It's
+    left out when all it knows is that it started; then
     it's what we already had, if the device is as we knew it. For one that
     isn't answering it's since when. One that comes back from that in the
     state it left in hasn't changed; in another state, nobody knows when,
@@ -425,29 +356,11 @@ def _clean_x(raw: Any) -> dict[str, Any]:
     return out
 
 
-def clean_note(raw: Any) -> dict[str, Any] | None:
-    if not isinstance(raw, dict):
-        return None
-    n = raw.get("n")
-    brands = [_text(b, 60) for b in raw.get("brands") if _text(b, 60)][:6] if isinstance(raw.get("brands"), list) else []
-    if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 10_000 or (n == 0 and not brands):
-        return None
-    return {"n": n, "what": "speakers" if raw.get("what") == "speakers" else "devices", "brands": brands}
-
-
-def note_of(box_id: uuid.UUID, saved: dict[str, Any] | None) -> dict[str, Any] | None:
-    """What this box has to say once, live or from what it last said."""
-    live = _links.get(box_id)
-    if live is not None and live.got_snapshot:
-        return live.note
-    return clean_note((saved or {}).get("note")) if isinstance(saved, dict) else None
-
-
 def _clean_areas(raw: Any) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     for a in raw if isinstance(raw, list) else []:
         if isinstance(a, dict) and _text(a.get("id"), 64) and _text(a.get("name"), 80):
-            out.append({"id": _text(a["id"], 64), "name": _text(a["name"], 80)})
+            out.append({"id": _text(a["id"], 64), "name": _text(a["name"], 80), **{k: _text(a[k], 200) for k in ("temp", "hum") if _text(a.get(k), 200)}})
         if len(out) >= MAX_AREAS:
             break
     return out
@@ -456,31 +369,22 @@ def _clean_areas(raw: Any) -> list[dict[str, str]]:
 # ------------------------------------------------------------------ the page's side
 
 
-def view(box: Any) -> tuple[bool, bool, list[dict[str, Any]], list[dict[str, str]]]:
-    """``(box online, devices live, entities, areas)`` for one ``HomeBox``. Live
-    when it's connected and has said what it has; otherwise what it last
-    said (``HomeBox.snapshot``), which can be looked at but not switched: a
-    box that has just dialled in is online a moment before its devices are."""
-    live = _links.get(box.id)
-    if live is not None and live.got_snapshot:
-        return True, True, list(live.entities.values()), list(live.areas)
+def view(box: Any) -> tuple[bool, list[dict[str, Any]], list[dict[str, str]]]:
+    """``(live, entities, areas)`` for one ``HomeBox``. Live when it's
+    connected and has said what it has; otherwise what it last said
+    (``HomeBox.snapshot``), which can be looked at but not switched."""
+    live = ready(box.id)
+    if live is not None:
+        return True, list(live.entities.values()), list(live.areas)
     saved = box.snapshot if isinstance(box.snapshot, dict) else {}
     entities = {str(e["id"]): e for e in saved.get("entities") or [] if isinstance(e, dict) and e.get("id")}
     areas = [a for a in saved.get("areas") or [] if isinstance(a, dict) and a.get("id") and a.get("name")]
     known = ours.read(box.ours)
-    return live is not None, False, list(ours.dress_all(known, entities).values()), ours.rooms(known, areas)
-
-
-def areas_said(box: Any) -> list[dict[str, str]]:
-    """The rooms the box itself has, as it said them."""
-    live = _links.get(box.id)
-    if live is not None and live.got_snapshot:
-        return live.raw_areas
-    return [a for a in (box.snapshot or {}).get("areas") or [] if isinstance(a, dict) and a.get("id") and a.get("name")]
+    return False, list(ours.dress_all(known, entities).values()), ours.rooms(known, areas)
 
 
 def redress(box_id: uuid.UUID, known: Any) -> None:
-    """What Promptly knows about this box's devices changed (it's saved)."""
+    """What Promptly knows about this home's devices changed (it's saved)."""
     live = _links.get(box_id)
     if live is None:
         return
@@ -489,12 +393,16 @@ def redress(box_id: uuid.UUID, known: Any) -> None:
     bump(live.home_id)
 
 
-def room_args(live: Link, area: str) -> dict[str, Any]:
-    """Which room, for the box. Somebody's own Home Assistant doesn't know
-    the rooms chosen here, so it's told the lights themselves."""
-    if live.mine is not False:
-        return {"area": area}
-    return {"area": area, "entities": [i for i, e in live.entities.items() if e.get("domain") == "light" and e.get("area") == area]}
+def lights_in(live: Link, area: str) -> list[str]:
+    """The lights a room's lamp switches: all of them, but for the ones left out."""
+    return [i for i, e in live.entities.items() if e.get("domain") == "light" and e.get("area") == area and not e.get("apart")]
+
+
+def all_lights(live: Link) -> list[str]:
+    """What "all the lights" means: every one, but for those left out of
+    their room or of the home's own count."""
+    out = set(live.ours["shows"]["home"].get("lights_out") or [])
+    return [i for i, e in live.entities.items() if e.get("domain") == "light" and not e.get("apart") and i not in out]
 
 
 class BoxOffline(Exception):
@@ -506,115 +414,25 @@ class BoxSaidNo(Exception):
 
 
 async def request(box_id: uuid.UUID, op: str, args: dict[str, Any] | None = None, *, timeout: float = CALL_S) -> Any:
-    """Ask the box for one thing and wait for its answer."""
+    """Ask for one thing and wait for the answer."""
     live = _links.get(box_id)
     if live is None:
         raise BoxOffline()
-    rid = uuid.uuid4().hex
-    fut: asyncio.Future = asyncio.get_running_loop().create_future()
-    live.pending[rid] = fut
     try:
-        await live.send({"t": "req", "id": rid, "op": op, "args": args or {}})
-        answer = await asyncio.wait_for(fut, timeout=timeout)
-    except (asyncio.TimeoutError, WebSocketDisconnect, RuntimeError) as e:
+        return await asyncio.wait_for(live.ask(op, args or {}), timeout=timeout)
+    except (asyncio.TimeoutError, Away) as e:
         raise BoxOffline() from e
-    finally:
-        live.pending.pop(rid, None)
-    if not (isinstance(answer, dict) and answer.get("ok") is True):
-        raise BoxSaidNo(_text((answer or {}).get("error"), 300) or "The box couldn't do that.")
-    return answer.get("data")
+    except RuntimeError as e:
+        raise BoxSaidNo(_text(str(e), 300) or "That didn't work.") from e
+    except Exception as e:  # noqa: BLE001 - never what it said: that can hold the address
+        logger.warning("asking a Home Assistant to %s: %s", op, type(e).__name__)
+        raise BoxOffline() from e
 
 
-async def tell(box_id: uuid.UUID, home_id: uuid.UUID | None) -> None:
-    """The box joined a home, or left one."""
-    live = _links.get(box_id)
-    if live is None:
-        return
-    bump(live.home_id)
-    live.home_id = home_id
-    bump(home_id)
-    try:
-        await live.send({"t": "claimed" if home_id else "released"})
-    except Exception:  # noqa: BLE001 - it'll find out when it next dials in
-        pass
+# ------------------------------------------------------------------ Home Assistant's side
 
 
-async def drop(box_id: uuid.UUID, code: int = CLOSE_REVOKED) -> None:
-    live = _links.get(box_id)
-    if live is None:
-        return
-    try:
-        await live.ws.close(code=code)
-    except Exception:  # noqa: BLE001
-        pass
-
-
-# ------------------------------------------------------------------ the box's side
-
-
-def _too_many_bad(ip: str, now: float) -> bool:
-    hits = [t for t in _bad.get(ip, []) if now - t < BAD_WINDOW_S]
-    _bad[ip] = hits
-    return len(hits) >= MAX_BAD_HELLOS
-
-
-def _note_bad(ip: str, now: float) -> None:
-    _bad.setdefault(ip, []).append(now)
-    if len(_bad) > 5000:
-        _bad.clear()
-
-
-def _caller(ws: WebSocket) -> str:
-    """Who is dialling, for counting wrong hellos. Behind nginx every socket's
-    peer is nginx itself, so the peer alone would put the whole internet (and
-    this server's own box) in one bucket: ten wrong hellos from anyone would
-    turn every box away. The same spoof-resistant address the rate limiter
-    uses: the forwarded one only when the peer is our own proxy."""
-    from app.auth.audit import request_meta
-
-    try:
-        ip, _ua = request_meta(ws)  # type: ignore[arg-type]  # reads .headers and .client only
-    except Exception:  # noqa: BLE001
-        ip = ""
-    return ip or (ws.client.host if ws.client else "?")
-
-
-async def _close(ws: WebSocket, code: int) -> None:
-    try:
-        await ws.close(code=code)
-    except Exception:  # noqa: BLE001
-        pass
-
-
-async def _known_box(box_id: uuid.UUID, key: str) -> tuple[str, uuid.UUID | None]:
-    """``("ok" | "bad" | "revoked", home_id)``. Its own short session."""
-    from app.database import SessionLocal
-
-    from . import builtin, codes
-    from .models import HomeBox
-
-    if builtin.is_builtin(box_id):
-        # This server's own box: no row to prepare, no code to claim.
-        if not builtin.key_ok(key):
-            return "bad", None
-        from .router import enabled
-
-        async with SessionLocal() as db:
-            box = await builtin.ensure_box(db)
-            if box.home_id is None and await enabled(db):
-                await builtin.ensure_home(db)  # Home was on before the box first dialled in
-            await db.commit()
-            return "ok", box.home_id
-    async with SessionLocal() as db:
-        box = await db.get(HomeBox, box_id)
-        if box is None or not codes.same(box.key_hash, codes.digest(key)):
-            return "bad", None
-        if box.revoked_at is not None:
-            return "revoked", None
-        return "ok", box.home_id
-
-
-async def _save(box_id: uuid.UUID, *, version: str | None = None, snapshot: dict[str, Any] | None = None) -> None:
+async def _save(box_id: uuid.UUID, *, snapshot: dict[str, Any] | None = None) -> None:
     from app.database import SessionLocal
 
     from .models import HomeBox
@@ -625,133 +443,50 @@ async def _save(box_id: uuid.UUID, *, version: str | None = None, snapshot: dict
             if box is None:
                 return
             box.last_seen_at = datetime.now(timezone.utc)
-            if version is not None:
-                box.version = version[:32]
-            if snapshot is not None and box.home_id is not None:
+            if snapshot is not None:
                 box.snapshot = snapshot
             await db.commit()
-    except Exception:  # noqa: BLE001 - a missed "last seen" must not drop the line
-        logger.exception("saving box %s failed", box_id)
+    except Exception:  # noqa: BLE001 - a missed "last seen" must not drop the connection
+        logger.exception("saving what a home last said failed")
 
 
-async def _last_known(live: Link) -> dict[str, dict[str, Any]]:
-    """What this box's devices were when it was last here, by id."""
-    from app.database import SessionLocal
-
-    from .models import HomeBox
-
-    try:
-        async with SessionLocal() as db:
-            box = await db.get(HomeBox, live.box_id)
-            saved = box.snapshot if box is not None and box.home_id == live.home_id else None
-    except Exception:  # noqa: BLE001 - only "since when" is lost
-        return {}
-    return {e["id"]: e for e in (saved or {}).get("entities") or [] if isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("state"), str)}
-
-
-async def _known(box_id: uuid.UUID) -> dict[str, Any]:
-    """What Promptly knows about this box's devices. Its own short session."""
+async def _before(live: Link) -> dict[str, dict[str, Any]]:
+    """Its devices as last heard, by id; and what Promptly knows about them,
+    read once it can be found, so a door marked meanwhile isn't missed. Its
+    own short session."""
     from app.database import SessionLocal
 
     from .models import HomeBox
 
     async with SessionLocal() as db:
-        box = await db.get(HomeBox, box_id)
-        return ours.read(box.ours if box is not None else None)
+        box = await db.get(HomeBox, live.box_id)
+        live.ours = ours.read(box.ours if box is not None else None)
+        saved = box.snapshot if box is not None else None
+    return {e["id"]: e for e in (saved or {}).get("entities") or [] if isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("state"), str)}
 
 
 def _snapshot_of(live: Link) -> dict[str, Any]:
-    out = {
-        "entities": list(live.raw.values()),
-        "areas": live.raw_areas,
-        "at": datetime.now(timezone.utc).isoformat(),
-    }
-    if live.note:
-        out["note"] = live.note
-    return out
+    return {"entities": list(live.raw.values()), "areas": live.raw_areas, "at": datetime.now(timezone.utc).isoformat()}
 
 
-async def serve(ws: WebSocket) -> None:
-    """One box's connection, start to finish."""
-    await ws.accept()
-    ip = _caller(ws)
-    now = time.monotonic()
-    if _too_many_bad(ip, now):
-        await _close(ws, CLOSE_BUSY)
-        return
-    try:
-        raw = await asyncio.wait_for(ws.receive_text(), timeout=HELLO_S)
-        hello = json.loads(raw) if len(raw) <= 4096 else None
-        box_id = uuid.UUID(str(hello["box"]))
-        key = hello["key"]
-        if hello.get("t") != "hello" or not isinstance(key, str) or not (16 <= len(key) <= 256):
-            raise ValueError("hello")
-    except (asyncio.TimeoutError, WebSocketDisconnect, ValueError, KeyError, TypeError, RuntimeError):
-        _note_bad(ip, now)
-        await _close(ws, CLOSE_BAD)
-        return
-    verdict, home_id = await _known_box(box_id, key)
-    if verdict != "ok":
-        _note_bad(ip, now)
-        await _close(ws, CLOSE_REVOKED if verdict == "revoked" else CLOSE_BAD)
-        return
-
-    await carry(ws, box_id, home_id, _text(hello.get("v"), 32))
-
-
-async def carry(ws: Any, box_id: uuid.UUID, home_id: uuid.UUID | None, version: str) -> None:
-    """A box's line once it's known whose it is, until it ends."""
-    old = _links.get(box_id)
-    if old is not None:  # the same box dialled again: the newer line wins
-        await _close(old.ws, CLOSE_REPLACED)
-    live = Link(box_id=box_id, home_id=home_id, ws=ws, version=version)
-    from . import manage
-
-    live.hold = await manage.pending(box_id)
+async def join(box_id: uuid.UUID, home_id: uuid.UUID, ask: Callable[[str, dict[str, Any]], Awaitable[Any]]) -> Link:
+    """A connection starts. What it last had is there until it speaks."""
+    live = Link(box_id=box_id, home_id=home_id, ask=ask)
     _links[box_id] = live
-    # Read once it can be found, so a door marked meanwhile isn't missed.
-    live.ours = await _known(box_id)
-    pinger = asyncio.create_task(_ping(live))
-    try:
-        await live.send({"t": "welcome", "claimed": home_id is not None, "ping": int(PING_S)})
-        await _save(box_id, version=live.version)
-        bump(home_id)
-        while True:
-            raw = await asyncio.wait_for(ws.receive_text(), timeout=SILENT_S)
-            live.heard = time.monotonic()
-            if len(raw) > MAX_FRAME:
-                continue
-            try:
-                msg = json.loads(raw)
-            except ValueError:
-                continue
-            if isinstance(msg, dict):
-                await _from_box(live, msg)
-    except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError):
-        pass
-    except Exception:  # noqa: BLE001
-        logger.exception("box %s line failed", box_id)
-    finally:
-        pinger.cancel()
-        if live.telling is not None:
-            live.telling.cancel()
-        if _links.get(box_id) is live:
-            _links.pop(box_id, None)
-        for fut in live.pending.values():
-            if not fut.done():
-                fut.set_exception(WebSocketDisconnect())
-        await _save(box_id, snapshot=_snapshot_of(live) if live.got_snapshot else None)
-        bump(live.home_id)
-        await _close(ws, 1000)
+    live.raw = await _before(live)
+    return live
 
 
-async def _ping(live: Link) -> None:
-    try:
-        while True:
-            await asyncio.sleep(PING_S)
-            await live.send({"t": "ping"})
-    except Exception:  # noqa: BLE001 - the reader notices a dead line
-        return
+async def leave(live: Link) -> None:
+    """…and ends: what it had is kept, to look at."""
+    if live.telling is not None:
+        live.telling.cancel()
+    if _links.get(live.box_id) is live:
+        _links.pop(live.box_id, None)
+    if live.got_snapshot:
+        live.got_snapshot = False
+        await _save(live.box_id, snapshot=_snapshot_of(live))
+    bump(live.home_id)
 
 
 def _way_in(e: dict[str, Any]) -> tuple[Any, ...]:
@@ -776,37 +511,20 @@ def _soon(live: Link) -> None:
         live.telling = asyncio.get_running_loop().call_later(left, tell_now)
 
 
-def clean_open(raw: Any) -> dict[str, Any] | None:
-    """Whether the bundled Home Assistant's own screens can be opened on the
-    home network, are, and where."""
-    if not isinstance(raw, dict) or raw.get("can") is not True:
-        return None
-    out: dict[str, Any] = {"can": True, "on": raw.get("on") is True}
-    at = _text(raw.get("at"), 80)
-    if out["on"]:
-        out["user"] = _text(raw.get("user"), 40)
-        # Only said once it has been seen to answer there.
-        if re.fullmatch(r"http://[0-9a-zA-Z.:\[\]-]{3,60}", at):
-            out["at"] = at
-    return out
+async def _changed(live: Link, old: dict[str, Any] | None, new: dict[str, Any]) -> None:
+    """An automation may be waiting for exactly this change."""
+    if old is not None and old.get("state") != new.get("state"):
+        from . import automations
+
+        await automations.on_state(live.home_id, live.box_id, old, new)
 
 
-async def _from_box(live: Link, msg: dict[str, Any]) -> None:
+async def hear(live: Link, msg: dict[str, Any]) -> None:
+    """What Home Assistant said (the shapes at the top)."""
     t = msg.get("t")
     if t == "snapshot":
-        live.mine = msg.get("mine") if isinstance(msg.get("mine"), bool) else None
-        live.open = clean_open(msg.get("open"))
-    if live.hold and t in ("snapshot", "state", "gone", "down"):
-        # Still to forget the home it left: its devices are nobody's to see.
-        if t == "snapshot":
-            from . import manage
-
-            live.areas = live.raw_areas = _clean_areas(msg.get("areas"))
-            manage.wipe_when_ready(live.box_id)
-        return
-    if t == "snapshot":
         first = not live.got_snapshot
-        before = live.raw or await _last_known(live)
+        before = live.raw
         entities: dict[str, dict[str, Any]] = {}
         for raw in msg.get("entities") if isinstance(msg.get("entities"), list) else []:
             e = clean_entity(raw)
@@ -818,11 +536,13 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
             since(live, before.get(e["id"]), e)
         live.raw, live.raw_areas = entities, _clean_areas(msg.get("areas"))
         live.dress()
-        live.note = clean_note(msg.get("note"))
         live.got_snapshot = True
         bump(live.home_id)
         if first:  # kept, so a crash before a clean goodbye still leaves the list
             await _save(live.box_id, snapshot=_snapshot_of(live))
+        else:  # read again while connected: a change it brought is news like any other
+            for e in entities.values():
+                await _changed(live, before.get(e["id"]), e)
     elif t == "state":
         e = clean_entity(msg.get("e"))
         if e is not None and (e["id"] in live.raw or len(live.raw) < MAX_ENTITIES):
@@ -838,14 +558,9 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
                     _soon(live)
                 else:
                     bump(live.home_id)
-                if old is not None and old.get("state") != e.get("state"):
-                    # An automation may be waiting for exactly this change.
-                    from . import automations
-
-                    await automations.on_state(live.home_id, live.box_id, old, e)
+                await _changed(live, old, e)
     elif t == "down":
-        # The box is here but its Home Assistant isn't: what we hold is
-        # last time's picture, to look at and not to switch.
+        # What we hold is last time's picture, to look at and not to switch.
         if live.got_snapshot:
             await _save(live.box_id, snapshot=_snapshot_of(live))
             live.got_snapshot = False
@@ -855,9 +570,3 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
         live.raw.pop(gone, None)
         if live.entities.pop(gone, None) is not None:
             bump(live.home_id)
-    elif t == "res":
-        fut = live.pending.get(_text(msg.get("id"), 64))
-        if fut is not None and not fut.done():
-            fut.set_result(msg)
-    elif t == "ping":
-        await live.send({"t": "pong"})

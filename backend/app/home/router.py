@@ -3,6 +3,10 @@
 Off for the whole server until an admin turns it on (``app_settings.
 home_enabled``); until then everything here is a 404. A home's devices are
 seen only by its members: not by other homes, and not by an admin.
+
+A home is connected to somebody's own Home Assistant (``connection.py``).
+Its access token comes in once, is sealed, and never goes out again: not in
+an answer, a log line or an error.
 """
 from __future__ import annotations
 
@@ -11,25 +15,28 @@ import base64
 import re
 import time
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket, status
-from pydantic import BaseModel, Field, SecretStr
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
+from app.net.internal_hosts import may_reach_private_network
 
-from . import access, builtin, codes, manage, music, ours, own, pin, relay, undo
+from . import access, connection, manage, ours, pin, relay, undo
 from .models import Home, HomeBox, HomeMember
 
 router = APIRouter()
 
 OFF = "Promptly Home isn't turned on"
 MAX_HOMES = 5
+AWAY = "Home Assistant can't be reached right now. Check it's running."
+NO_ANSWER = "Home Assistant didn't answer. Check it's running, then try again."
 
 
 async def enabled(db: AsyncSession) -> bool:
@@ -44,12 +51,12 @@ async def _on(db: AsyncSession = Depends(get_db)) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, OFF)
 
 
-async def _claim_limit(request: Request) -> None:
+async def _try_limit(request: Request) -> None:
     from limits import parse
 
     from app.rate_limit import rate_limit
 
-    await rate_limit(parse("10/minute"), bucket="home_claim")(request)
+    await rate_limit(parse("10/minute"), bucket="home_connect")(request)
 
 
 async def _act_limit(request: Request) -> None:
@@ -58,12 +65,6 @@ async def _act_limit(request: Request) -> None:
     from app.rate_limit import rate_limit
 
     await rate_limit(parse("240/minute"), bucket="home_act")(request)
-
-
-@router.websocket("/box/ws")
-async def box_line(ws: WebSocket) -> None:
-    """Where a box dials in. Not a person: the box's own key is the proof."""
-    await relay.serve(ws)
 
 
 @router.get("/available")
@@ -88,62 +89,49 @@ def _name(u: User) -> str:
 
 
 async def _devices(db: AsyncSession, home_id: uuid.UUID) -> dict[str, Any]:
-    boxes = (await db.execute(select(HomeBox).where(HomeBox.home_id == home_id).order_by(HomeBox.created_at))).scalars().all()
-    out_boxes: list[dict[str, Any]] = []
+    box = (await db.execute(select(HomeBox).where(HomeBox.home_id == home_id))).scalar_one_or_none()
+    boxes: list[dict[str, Any]] = []
     entities: list[dict[str, Any]] = []
-    areas: dict[str, dict[str, str]] = {}
-    for n, box in enumerate(boxes, start=1):
-        is_on, is_live, ents, box_areas = relay.view(box)
-        live = relay.link(box.id)
-        mine_is_own = await own.is_own(db, box.id)
-        out_boxes.append(
+    areas: list[dict[str, str]] = []
+    shows = None
+    if box is not None:
+        live, ents, areas = relay.view(box)
+        known = ours.read(box.ours)
+        shows = ours.shows(known, areas, ents)
+        boxes.append(
             {
                 "id": str(box.id),
-                "name": box.name or ("This server" if builtin.is_builtin(box.id) else f"Box {n}" if len(boxes) > 1 else "Home box"),
-                # Somebody's own Home Assistant is only here once it has answered.
-                "online": is_live if mine_is_own else is_on,
+                "name": "Home Assistant",
+                "online": live,
                 "last_seen_at": box.last_seen_at.isoformat() if box.last_seen_at else None,
-                "version": box.version,
-                "added_at": box.claimed_at.isoformat() if box.claimed_at else None,
-                # This server's own box: nothing to plug in, and it can't be moved.
-                "builtin": builtin.is_builtin(box.id),
-                # It has said what devices it has (a box is online a moment
-                # before that; a fresh one takes a minute or two to set up).
-                "ready": is_live,
-                # Said once: things that had joined on their own and went back
-                # under "Found on your network".
-                "note": relay.note_of(box.id, box.snapshot),
-                # A Home Assistant Promptly didn't set up: nothing in it is
-                # changed, so devices are added there, not here. ``connected``:
-                # from Promptly's own screen (``own.py``).
-                "theirs": mine_is_own or (live is not None and live.mine is False),
-                "connected": mine_is_own,
-                "trouble": own.trouble(box.id) if mine_is_own else None,
-                "open": live.open if live is not None and live.got_snapshot else None,
+                "added_at": box.created_at.isoformat() if box.created_at else None,
+                # Why it isn't connected, in words.
+                "trouble": None if live else connection.trouble(box.id),
             }
         )
-        for a in box_areas:
-            areas.setdefault(a["id"], a)
-        for e in ents:
-            entities.append(
-                {
-                    **e,
-                    "box_id": str(box.id),
-                    "online": is_live,
-                    "can_switch": relay.switchable(e),
-                    # "This is a door" can be said of it.
-                    "markable": e.get("domain") in ours.MARKABLE and not ours.plain_entrance(e),
-                    # Unlocking, or opening a garage door: the page asks first
-                    # (and so must anything that acts for a person later).
-                    "careful": relay.ask_first(e),
-                }
-            )
-    entities.sort(key=lambda e: (str(e.get("area") or "~"), str(e.get("name") or "").lower()))
+        entities = [
+            {
+                **e,
+                "box_id": str(box.id),
+                "online": live,
+                "can_switch": relay.switchable(e),
+                # "This is a door" can be said of it (or was). Not of a
+                # group that's one because of what's in it.
+                "markable": ours.markable(known, e),
+                # Unlocking, or opening a garage door: the page asks first
+                # (and so must anything that acts for a person later).
+                "careful": relay.ask_first(e),
+            }
+            for e in ents
+        ]
+        entities.sort(key=lambda e: (str(e.get("area") or "~"), str(e.get("name") or "").lower()))
     return {
         "rev": relay.rev(home_id),
-        "boxes": out_boxes,
-        "areas": list(areas.values()),
+        "boxes": boxes,
+        "areas": [{"id": a["id"], "name": a["name"]} for a in areas],
         "entities": entities,
+        # What each room's numbers come from (``ours.shows``).
+        "shows": shows or {"rooms": {}, "home": ours.shows(ours.read(None), [], [])["home"]},
         # Whether the home asks for a PIN to unlock or open (never the PIN).
         "pin": await pin.is_set(db, home_id),
         # The server's clock, which "changed at" (``at``) is told by.
@@ -153,13 +141,6 @@ async def _devices(db: AsyncSession, home_id: uuid.UUID) -> dict[str, Any]:
 
 @router.get("", dependencies=[Depends(_on)])
 async def my_homes(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    if builtin.deployed() and user.role == "admin":
-        # Home was turned on before this server had its own box (or its
-        # home's owner is gone): the first admin to look gets it going.
-        box = await db.get(HomeBox, builtin.BOX_ID)
-        if box is None or box.home_id is None:
-            await builtin.ensure_home(db, user)
-            await db.commit()
     mine = (
         await db.execute(
             select(Home, HomeMember.role)
@@ -183,14 +164,14 @@ async def my_homes(db: AsyncSession = Depends(get_db), user: User = Depends(get_
                 "id": str(home.id),
                 "name": home.name,
                 "role": role,
-                # Owners and co-owners set the home up; members use it.
+                # Owners and co-owners look after the home; members use it.
                 "can_manage": manage.can_manage(role),
                 "members": [{"id": str(u.id), "name": _name(u), "username": u.username, "role": r} for u, r in members],
                 **await _devices(db, home.id),
             }
         )
-    # ``bundled``: this server has its own box, so there's nothing to plug in.
-    return {"homes": homes, "bundled": builtin.deployed()}
+    # ``near``: this person may connect an address on the server's own network.
+    return {"homes": homes, "near": may_reach_private_network(user)}
 
 
 @router.get("/{home_id}/state", dependencies=[Depends(_on)])
@@ -209,47 +190,110 @@ async def state(
     return {"changed": True, **await _devices(db, home_id)}
 
 
-# ------------------------------------------------------------------ claiming a box
+# ------------------------------------------------------------------ connecting Home Assistant
 
 
-class ClaimBody(BaseModel):
-    code: str = Field(min_length=4, max_length=64)
-    # Into a home you already have; otherwise a new one is made.
+class ConnectBody(BaseModel):
+    # An answer about a missing or wrong part repeats what was sent, so here
+    # nothing is ever missing or of the wrong kind: it's just empty.
+    address: str = ""
+    token: SecretStr = SecretStr("")
+
+    @field_validator("address", "token", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> Any:
+        return v if isinstance(v, str) else ""
+
+
+class FirstBody(ConnectBody):
+    # Into a home they already have; otherwise a new one is made.
     home_id: uuid.UUID | None = None
-    home_name: str | None = Field(default=None, max_length=80)
 
 
-@router.post("/claim", dependencies=[Depends(_on), Depends(_claim_limit)])
-async def claim(body: ClaimBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """The code on the card makes the box yours. One use: the code is gone
-    once it has worked."""
-    wrong = HTTPException(status.HTTP_404_NOT_FOUND, "That code doesn't match a box. Check the card and try again.")
-    h = codes.claim_digest(body.code)
-    if h is None:
-        raise wrong
-    box = (await db.execute(select(HomeBox).where(HomeBox.claim_hash == h).with_for_update())).scalar_one_or_none()
-    if box is None or box.revoked_at is not None or box.home_id is not None:
-        raise wrong
-    if body.home_id is not None:
-        home = await _manager(db, user, body.home_id)
-    else:
-        count = len((await db.execute(select(HomeMember.home_id).where(HomeMember.user_id == user.id))).all())
-        if count >= MAX_HOMES:
-            raise HTTPException(status.HTTP_409_CONFLICT, "That's the most homes one person can be in.")
-        home = Home(name=(body.home_name or "").strip() or f"{_name(user)}'s home", owner_id=user.id)
+async def _tried(body: ConnectBody, *, private: bool) -> tuple[str, str]:
+    """The address as it's kept and the token, once they've worked."""
+    token = "".join(body.token.get_secret_value().split())
+    try:
+        address = connection.tidy(body.address[:500])
+        await connection.try_out(address, token, private=private)
+    except connection.Trouble as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from None
+    return address, token
+
+
+TRYING = [Depends(_on), Depends(_try_limit)]
+
+
+@router.post("/connect", dependencies=TRYING)
+async def connect(body: FirstBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, str]:
+    """Sign in to it once, and if that works keep it."""
+    home_id = body.home_id
+    if home_id is not None:
+        await _manager(db, user, home_id)
+        if (await db.execute(select(HomeBox.id).where(HomeBox.home_id == home_id))).first() is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This home already has a Home Assistant connected.")
+    elif len((await db.execute(select(HomeMember.home_id).where(HomeMember.user_id == user.id))).all()) >= MAX_HOMES:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That's the most homes one person can be in.")
+    private = may_reach_private_network(user)
+    await db.commit()  # nothing holds a database connection while it's tried
+    address, token = await _tried(body, private=private)
+    if home_id is None:
+        home = Home(name=f"{_name(user)}'s home", owner_id=user.id)
         db.add(home)
         await db.flush()
         db.add(HomeMember(home_id=home.id, user_id=user.id, role="owner"))
-    assert home is not None
-    box.home_id = home.id
-    box.claim_hash = None
-    box.claimed_by = user.id
-    box.claimed_at = datetime.now(timezone.utc)
-    box.snapshot = None
+        home_id = home.id
+    try:
+        box_id = (await connection.connect(db, home_id, user, address, token)).id
+        await db.commit()
+    except IntegrityError:  # two at once, or the home went meanwhile
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "This home already has a Home Assistant connected.") from None
+    connection.start(box_id)
+    relay.bump(home_id)
+    return {"home_id": str(home_id), "box_id": str(box_id)}
+
+
+@router.get("/{home_id}/boxes/{box_id}/connection", dependencies=[Depends(_on)])
+async def where(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Where it is and how it's going. Never the token."""
+    box = await _box_to_set_up(db, user, home_id, box_id)
+    return {"address": box.address, "trouble": None if relay.ready(box_id) else connection.trouble(box_id)}
+
+
+@router.put("/{home_id}/boxes/{box_id}/connection", dependencies=TRYING)
+async def change_connection(home_id: uuid.UUID, box_id: uuid.UUID, body: ConnectBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
+    """A new token, or a new address. The token is always typed again: the
+    saved one is never sent to an address somebody has just typed.
+    Automations that open something have to be allowed again."""
+    await _box_to_set_up(db, user, home_id, box_id)
+    private = may_reach_private_network(user)
     await db.commit()
-    await relay.tell(box.id, home.id)
-    relay.bump(home.id)
-    return {"home_id": str(home.id), "box_id": str(box.id), "online": relay.online(box.id)}
+    address, token = await _tried(body, private=private)
+    box = await db.get(HomeBox, box_id, populate_existing=True)
+    if box is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    await connection.change(db, box, user, address, token)
+    await db.commit()
+    await db.close()
+    await connection.stop(box_id)
+    connection.start(box_id)
+    relay.bump(home_id)
+    return {"ok": True}
+
+
+@router.delete("/{home_id}/boxes/{box_id}", dependencies=[Depends(_on)])
+async def disconnect(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
+    """The token and what was known about the devices are forgotten. The home,
+    its people, their pages and its automations stay. Home Assistant is told
+    nothing and keeps everything."""
+    box = await _box_to_set_up(db, user, home_id, box_id)
+    await connection.forget(db, box)
+    await db.commit()
+    await db.close()
+    await connection.stop(box_id)
+    relay.bump(home_id)
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ switching things
@@ -278,10 +322,10 @@ async def act(home_id: uuid.UUID, body: ActBody, db: AsyncSession = Depends(get_
     domain = body.entity_id.split(".", 1)[0]
     if body.action not in relay.ACTIONS.get(domain, ()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That can't be done from here yet.")
-    live = relay.link(box.id)
+    live = relay.ready(box.id)
     entity = live.entities.get(body.entity_id) if live is not None else None
-    if live is None or not live.got_snapshot or entity is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "The home box is offline. Check it has power and internet.")
+    if live is None or entity is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
     if not relay.can_do(entity, body.action):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This device can't do that.")
     try:
@@ -328,7 +372,7 @@ async def put_back(home_id: uuid.UUID, body: UndoBody, db: AsyncSession = Depend
     await db.close()
     done, failed = await undo.put_back(kept)
     if failed and not done:
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer, so nothing was put back.")
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "Home Assistant didn't answer, so nothing was put back.")
     return {"ok": True, "put_back": done, "failed": failed}
 
 
@@ -337,30 +381,31 @@ async def lights_off(home_id: uuid.UUID, db: AsyncSession = Depends(get_db), use
     """Every light in the home, off."""
     await _membership(db, user, home_id)
     user_id = user.id
-    boxes = (await db.execute(select(HomeBox.id).where(HomeBox.home_id == home_id, HomeBox.revoked_at.is_(None)))).scalars().all()
+    box_id = (await db.execute(select(HomeBox.id).where(HomeBox.home_id == home_id))).scalar_one_or_none()
     await db.close()
-    was: dict[uuid.UUID, undo.Before] = {}
-    asks = []
-    for box_id in boxes:
-        live = relay.link(box_id)
-        if live is None or not live.got_snapshot:
-            continue
-        lit = [e for e in live.entities.values() if e.get("domain") == "light" and e.get("state") == "on"]
-        was[box_id] = {e["id"]: e for e in lit[: undo.MAX_THINGS]}
-        asks += [relay.request(box_id, "room.lights", {**relay.room_args(live, a), "action": "turn_off"}) for a in sorted({str(e["area"]) for e in lit if e.get("area")})]
-        asks += [relay.request(box_id, "do", {"entity": e["id"], "action": "turn_off", "value": None}) for e in lit if not e.get("area")]
+    live = relay.ready(box_id) if box_id is not None else None
+    if box_id is None or live is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
+    lit = [live.entities[i] for i in relay.all_lights(live) if live.entities[i].get("state") == "on"]
+    was: dict[uuid.UUID, undo.Before] = {box_id: {e["id"]: e for e in lit[: undo.MAX_THINGS]}}
+    rooms: dict[str, list[str]] = {}
+    for e in lit:
+        rooms.setdefault(str(e.get("area") or ""), []).append(e["id"])
+    asks = [relay.request(box_id, "room.lights", {"entities": ids, "action": "turn_off"}) for ids in rooms.values()]
     done = await asyncio.gather(*asks, return_exceptions=True)
     if asks and all(isinstance(d, BaseException) for d in done):
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer. Check it has power and internet, then try again.")
+        if isinstance(done[0], relay.BoxSaidNo):
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(done[0]))
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, NO_ANSWER)
     return {"ok": True, "failed": sum(isinstance(d, BaseException) for d in done), "undo": undo.keep(home_id, user_id, was)}
 
 
 @router.get("/{home_id}/boxes/{box_id}/art/{entity_id}", dependencies=[Depends(_on), Depends(_act_limit)])
 async def art(home_id: uuid.UUID, box_id: uuid.UUID, entity_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Response:
-    """The picture of what a speaker is playing. The box fetches it; only a
+    """The picture of what a speaker is playing. Home Assistant fetches it; only a
     small image of a kind we know comes back, and never as anything else."""
     box = await _box_of(db, user, home_id, box_id)
-    live = relay.link(box.id)
+    live = relay.ready(box.id)
     entity = live.entities.get(entity_id) if live is not None and re.match(r"^media_player\.[a-z0-9_]+$", entity_id) else None
     if entity is None or not (entity.get("x") or {}).get("art"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No picture")
@@ -376,13 +421,13 @@ async def art(home_id: uuid.UUID, box_id: uuid.UUID, entity_id: str, db: AsyncSe
 
 
 async def _ask_box(db: AsyncSession, box_id: uuid.UUID, op: str, args: dict[str, Any], *, timeout: float = relay.CALL_S) -> Any:
-    """One question to the box. The wait mustn't hold a database connection,
+    """One question to Home Assistant. The wait mustn't hold a database connection,
     so the session is closed first: do every check before calling this."""
     await db.close()
     try:
         return await relay.request(box_id, op, args, timeout=timeout)
     except relay.BoxOffline as e:
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer. Check it has power and internet, then try again.") from e
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, NO_ANSWER) from e
     except relay.BoxSaidNo as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
 
@@ -405,7 +450,7 @@ async def _owner(db: AsyncSession, user: User, home_id: uuid.UUID) -> Home:
 
 
 async def _manager(db: AsyncSession, user: User, home_id: uuid.UUID) -> Home:
-    """Setting the home up: the owner, or a co-owner the owner picked."""
+    """Looking after the home: the owner, or a co-owner the owner picked."""
     member = await _membership(db, user, home_id)
     if not manage.can_manage(member.role):
         raise HTTPException(status.HTTP_403_FORBIDDEN, RUNS_IT_ONLY)
@@ -510,72 +555,22 @@ async def pass_home(home_id: uuid.UUID, body: PassBody, db: AsyncSession = Depen
 
 
 @router.delete("/{home_id}", dependencies=[Depends(_on)])
-async def delete_home(home_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """The owner deletes the home: everyone is out of it, and its boxes
-    forget its brands, sign-ins, linked music and rooms. ``waiting``: how
-    many boxes couldn't be reached and will do that when they next connect
-    (nothing on them is shown to anyone before then)."""
+async def delete_home(home_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
+    """The owner deletes the home: everyone is out of it, and its Home
+    Assistant is disconnected, with everything in it left as it is."""
     home = await _owner(db, user, home_id)
-    box_ids = await manage.wipe_home(db, home)
+    box_id = await manage.delete_home(db, home)
     await db.commit()
     await db.close()
-    waiting = await manage.after_wipe(home_id, box_ids)
-    return {"ok": True, "boxes": len(box_ids), "waiting": len(waiting)}
-
-
-class BoxPatch(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-
-
-@router.patch("/{home_id}/boxes/{box_id}", dependencies=[Depends(_on)])
-async def rename_box(home_id: uuid.UUID, box_id: uuid.UUID, body: BoxPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    await _manager(db, user, home_id)
-    box = await db.get(HomeBox, box_id)
-    if box is None or box.home_id != home_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Box not found")
-    box.name = body.name.strip()
-    await db.commit()
-    relay.bump(home_id)
+    await manage.after_delete(home_id, box_id)
     return {"ok": True}
 
 
-@router.delete("/{home_id}/boxes/{box_id}", dependencies=[Depends(_on)])
-async def release_box(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """Take a box out of this home, to move it or give it away. It forgets
-    this home's brands, sign-ins, linked music and rooms (now if it's
-    connected, otherwise the moment it next is, before it shows anyone
-    anything) and gets a fresh code, shown once, for whoever claims it
-    next."""
-    await _manager(db, user, home_id)
-    box = await db.get(HomeBox, box_id)
-    if box is None or box.home_id != home_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Box not found")
-    if builtin.is_builtin(box.id):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This box is part of the server, so it stays in this home.")
-    if await own.is_own(db, box.id):
-        # Disconnect: the token and what was known about the devices are
-        # forgotten. Home Assistant itself is told nothing and keeps everything.
-        await own.forget(db, box)
-        await db.commit()
-        await db.close()
-        await own.hang_up(box_id)
-        relay.bump(home_id)
-        return {"claim_code": None, "wiped": False}
-    code = await manage.release(db, box, new_code=True)
-    assert code is not None
-    await db.commit()
-    await db.close()
-    waiting = await manage.after_wipe(home_id, [box_id])
-    return {"claim_code": code, "wiped": not waiting}  # (or, somebody's own Home Assistant: let go as it is)
-
-
-# ------------------------------------------------------------------ adding devices, rooms
+# ------------------------------------------------------------------ the home's devices
 #
-# "Add a device" is Home Assistant's own set-up steps, done on the box and
-# shown here in plain shapes (the box turns them into forms: fields, a
-# "press the button on the bridge" pause, what went wrong). Whatever is typed
-# into a step goes to the box in the body of one request and is passed on as
-# it is: it isn't stored, and request bodies aren't logged.
+# Names and rooms are Home Assistant's own, and are changed there. What's set
+# here is kept by Promptly (``ours.py``) and is the same for everyone in the
+# home: the order of the rooms, what each card shows, and "this is a door".
 
 
 async def _setup_limit(request: Request) -> None:
@@ -587,186 +582,30 @@ async def _setup_limit(request: Request) -> None:
 
 
 async def _box_of(db: AsyncSession, user: User, home_id: uuid.UUID, box_id: uuid.UUID) -> HomeBox:
-    """A box of a home this person is in: for using the home."""
+    """The connection of a home this person is in: for using the home."""
     await _membership(db, user, home_id)
     box = await db.get(HomeBox, box_id)
     if box is None or box.home_id != home_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Box not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     return box
 
 
 async def _box_to_set_up(db: AsyncSession, user: User, home_id: uuid.UUID, box_id: uuid.UUID) -> HomeBox:
-    """A box of a home this person runs (owner or co-owner): for adding and
-    removing brands and devices, rooms, names, and music."""
+    """The connection of a home this person looks after (owner or co-owner)."""
     await _manager(db, user, home_id)
     box = await db.get(HomeBox, box_id)
     if box is None or box.home_id != home_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Box not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     return box
 
 
-# Ids of Home Assistant's own things (a set-up, an entry, a room). The box
-# puts some of them into a path, so never "." or "..": it starts with a
-# letter, a digit or an underscore.
+# A room's id, as Home Assistant makes them.
 _ID = r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}$"
 SETUP = [Depends(_on), Depends(_setup_limit)]
 
 
-@router.get("/{home_id}/boxes/{box_id}/setup/found", dependencies=SETUP)
-async def setup_found(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    """What the box has noticed on the home's network and could set up."""
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    return {"found": await _ask_box(db, box.id, "flows.found", {})}
-
-
-@router.get("/{home_id}/boxes/{box_id}/setup/brands", dependencies=SETUP)
-async def setup_brands(home_id: uuid.UUID, box_id: uuid.UUID, q: str = Query(default="", max_length=60), db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    return {"brands": await _ask_box(db, box.id, "brands", {"q": q.strip()})}
-
-
-class StartBody(BaseModel):
-    brand: str = Field(pattern=_ID)
-
-
-@router.post("/{home_id}/boxes/{box_id}/setup", dependencies=SETUP)
-async def setup_start(home_id: uuid.UUID, box_id: uuid.UUID, body: StartBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    return await _ask_box(db, box.id, "flows.start", {"brand": body.brand}, timeout=relay.SETUP_S)
-
-
-@router.get("/{home_id}/boxes/{box_id}/setup/{flow_id}", dependencies=SETUP)
-async def setup_get(home_id: uuid.UUID, box_id: uuid.UUID, flow_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if not re.match(_ID, flow_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    return await _ask_box(db, box.id, "flows.get", {"flow": flow_id}, timeout=relay.SETUP_S)
-
-
-# What's typed into one step is a few fields. The box's line carries a
-# megabyte at most: more than this would drop it for the whole home.
-MAX_STEP_BYTES = 16 * 1024
-
-
-def _too_big(given: dict[str, Any]) -> bool:
-    import json
-
-    try:
-        return len(json.dumps(given)) > MAX_STEP_BYTES
-    except (TypeError, ValueError):
-        return True
-
-
-class StepBody(BaseModel):
-    # What was typed into this step. Passed to the box as it is.
-    input: dict[str, Any] = Field(default_factory=dict)
-
-
-@router.post("/{home_id}/boxes/{box_id}/setup/{flow_id}", dependencies=SETUP)
-async def setup_step(home_id: uuid.UUID, box_id: uuid.UUID, flow_id: str, body: StepBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if not re.match(_ID, flow_id) or len(body.input) > 60 or _too_big(body.input):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "That step can't be sent.")
-    return await _ask_box(db, box.id, "flows.step", {"flow": flow_id, "input": body.input}, timeout=relay.SETUP_S)
-
-
-@router.delete("/{home_id}/boxes/{box_id}/setup/{flow_id}", dependencies=SETUP)
-async def setup_abort(home_id: uuid.UUID, box_id: uuid.UUID, flow_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if re.match(_ID, flow_id):
-        await _ask_box(db, box.id, "flows.abort", {"flow": flow_id})
-    return {"ok": True}
-
-
-@router.get("/{home_id}/boxes/{box_id}/connected", dependencies=SETUP)
-async def connected(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    """The brands and bridges this home has set up."""
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    return {"connected": await _ask_box(db, box.id, "entries.list", {})}
-
-
-@router.delete("/{home_id}/boxes/{box_id}/connected/{entry_id}", dependencies=SETUP)
-async def disconnect(home_id: uuid.UUID, box_id: uuid.UUID, entry_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    """Remove a brand or bridge, and with it the devices it brought."""
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if not re.match(_ID, entry_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    await _ask_box(db, box.id, "entries.remove", {"entry": entry_id}, timeout=relay.SETUP_S)
-    return {"ok": True}
-
-
-# ------------------------------------------------------------------ music
-#
-# A box with a music service can have a streaming service linked to it, so
-# the assistant can play music by name (``music.py``). Linking happens on the
-# service's own site, with a short code: no password is typed into Promptly,
-# and what the service hands back stays on the box. Anyone in the home sees
-# what's linked; only its owner or a co-owner links and unlinks.
-
-
-@router.get("/{home_id}/boxes/{box_id}/music", dependencies=SETUP)
-async def music_status(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    """What can be linked, what is, and which speakers it plays to; or
-    ``music: null`` for a box with no music service."""
-    box = await _box_of(db, user, home_id, box_id)
-    await db.close()
-    try:
-        return {"music": music.clean_status(await relay.request(box.id, "music.status", {}, timeout=relay.SETUP_S))}
-    except relay.BoxOffline as e:
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer. Check it has power and internet, then try again.") from e
-    except relay.BoxSaidNo as e:
-        return {"music": None, "why": str(e)[:200]}
-
-
-class LinkBody(BaseModel):
-    brand: str = Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")
-
-
-@router.post("/{home_id}/boxes/{box_id}/music/link", dependencies=SETUP)
-async def music_link(home_id: uuid.UUID, box_id: uuid.UUID, body: LinkBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if body.brand not in music.LINK_HOSTS:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    return music.clean_link(await _ask_box(db, box.id, "music.link.start", {"brand": body.brand}, timeout=relay.SETUP_S), body.brand)
-
-
-@router.get("/{home_id}/boxes/{box_id}/music/link/{brand}/{flow_id}", dependencies=SETUP)
-async def music_link_get(home_id: uuid.UUID, box_id: uuid.UUID, brand: str, flow_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if brand not in music.LINK_HOSTS or not re.match(_ID, flow_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    return music.clean_link(await _ask_box(db, box.id, "music.link.get", {"flow": flow_id}, timeout=relay.SETUP_S), brand)
-
-
-@router.delete("/{home_id}/boxes/{box_id}/music/link/{brand}/{flow_id}", dependencies=SETUP)
-async def music_link_abort(home_id: uuid.UUID, box_id: uuid.UUID, brand: str, flow_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if re.match(_ID, flow_id):
-        await _ask_box(db, box.id, "music.link.abort", {"flow": flow_id})
-    return {"ok": True}
-
-
-@router.delete("/{home_id}/boxes/{box_id}/music/sources/{source_id}", dependencies=SETUP)
-async def music_unlink(home_id: uuid.UUID, box_id: uuid.UUID, source_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if not re.match(_ID, source_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    await _ask_box(db, box.id, "music.unlink", {"source": source_id}, timeout=relay.SETUP_S)
-    return {"ok": True}
-
-
-# Rooms, names and their order. On a Home Assistant Promptly set up they are
-# Home Assistant's own. On one it didn't, they are kept here (``ours.py``)
-# and nothing is written into it.
-
-
-async def _theirs(db: AsyncSession, box: HomeBox) -> bool:
-    live = relay.link(box.id)
-    return (live is not None and live.mine is False) or await own.is_own(db, box.id)
-
-
 async def _keep_here(db: AsyncSession, box: HomeBox, change: Any) -> None:
-    """Change what Promptly knows about this box's devices: ``change`` takes
+    """Change what Promptly keeps about this home's devices: ``change`` takes
     what's stored and gives what to store."""
     row = await db.get(HomeBox, box.id, with_for_update=True, populate_existing=True)
     assert row is not None
@@ -781,40 +620,6 @@ async def _keep_here(db: AsyncSession, box: HomeBox, change: Any) -> None:
     relay.bump(home_id)
 
 
-def _has_room(box: HomeBox, area_id: str) -> None:
-    if not any(a["id"] == area_id for a in relay.view(box)[3]):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-
-
-def _with_its_parts(box: HomeBox, entity_ids: list[str]) -> list[str]:
-    """These, and everything else that is the same device."""
-    entities = relay.view(box)[2]
-    devices = {e["dev"] for e in entities if e.get("dev") and e["id"] in entity_ids}
-    return [e["id"] for e in entities if e["id"] in entity_ids or e.get("dev") in devices]
-
-
-class RoomBody(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
-
-
-@router.post("/{home_id}/boxes/{box_id}/rooms", dependencies=SETUP)
-async def add_room(home_id: uuid.UUID, box_id: uuid.UUID, body: RoomBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if await _theirs(db, box):
-        if not body.name.strip():
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give it a name.")
-        made: dict[str, str] = {}
-
-        def add(raw: Any) -> dict[str, Any]:
-            known, room = ours.add_room(raw, relay.areas_said(box), body.name)
-            made.update(room)
-            return known
-
-        await _keep_here(db, box, add)
-        return made
-    return await _ask_box(db, box.id, "areas.create", {"name": body.name.strip()})
-
-
 class OrderBody(BaseModel):
     order: list[str] = Field(max_length=300)
 
@@ -825,30 +630,34 @@ async def order_rooms(home_id: uuid.UUID, box_id: uuid.UUID, body: OrderBody, db
     box = await _box_to_set_up(db, user, home_id, box_id)
     if any(not re.match(_ID, a) for a in body.order):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That order can't be saved.")
-    if await _theirs(db, box):
-        await _keep_here(db, box, lambda raw: ours.order_rooms(raw, body.order))
-        return {"ok": True}
-    await _ask_box(db, box.id, "areas.order", {"order": body.order})
+    await _keep_here(db, box, lambda raw: ours.order_rooms(raw, body.order))
     return {"ok": True}
 
 
-class MergeBody(BaseModel):
-    into: str = Field(pattern=_ID)
+class ShowsBody(BaseModel):
+    # A room's id; "" is the whole home (the facts and the headline).
+    area: str = Field(max_length=80)
+    what: str = Field(max_length=16)
+    # A device's id, "" for nothing, null for "as it comes"; or the list of what's left out.
+    value: str | list[str] | None = None
 
 
-@router.post("/{home_id}/boxes/{box_id}/rooms/{area_id}/merge", dependencies=SETUP)
-async def merge_rooms(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, body: MergeBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    """Two rooms that are really one ("Lounge Room" and "Living Room"):
-    everything in this one moves to the other, and this one goes."""
+@router.put("/{home_id}/boxes/{box_id}/shows", dependencies=SETUP)
+async def choose_shows(home_id: uuid.UUID, box_id: uuid.UUID, body: ShowsBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
+    """What one value on the page comes from (``ours.choose``), for everyone
+    in the home."""
     box = await _box_to_set_up(db, user, home_id, box_id)
-    if not re.match(_ID, area_id) or area_id == body.into:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick two different rooms.")
-    if await _theirs(db, box):
-        _has_room(box, area_id)
-        _has_room(box, body.into)
-        await _keep_here(db, box, lambda raw: ours.drop_room(raw, area_id, body.into))
-        return {"ok": True}
-    await _ask_box(db, box.id, "areas.merge", {"area": area_id, "into": body.into}, timeout=relay.SETUP_S)
+    _live, entities, areas = relay.view(box)
+    if body.area and not any(a["id"] == body.area for a in areas):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Room not found")
+    by = {e["id"]: e for e in entities}
+    picked = [body.value] if isinstance(body.value, str) and body.value else body.value if isinstance(body.value, list) else []
+    before = ours.read(box.ours)["shows"]
+    had = (before["rooms"].get(body.area) or {} if body.area else before["home"]).get(body.what) or []
+    # (One that was left out and is gone from the home may stay left out.)
+    if any(i not in had and (i not in by or not ours.fits(body.what, by[i])) for i in picked):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "That device can't be used for this.")
+    await _keep_here(db, box, lambda raw: ours.choose(raw, body.area, body.what, body.value))
     return {"ok": True}
 
 
@@ -866,128 +675,18 @@ async def room_lights(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, body:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say on, off or how bright.")
     box = await _box_of(db, user, home_id, box_id)
     user_id = user.id
-    live = relay.link(box.id)
-    if not re.match(_ID, area_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    if live is None or not live.got_snapshot:
-        raise HTTPException(status.HTTP_409_CONFLICT, "The home box is offline. Check it has power and internet.")
-    if not any(e.get("domain") == "light" and e.get("area") == area_id for e in live.entities.values()):
+    live = relay.ready(box.id)
+    if live is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
+    lights = relay.lights_in(live, area_id)
+    if not lights:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There are no lights in that room.")
     was = undo.note(live, area=area_id)
     if body.bri is None or body.on is False:
-        await _ask_box(db, box.id, "room.lights", {**relay.room_args(live, area_id), "action": "turn_on" if body.on else "turn_off"})
+        await _ask_box(db, box.id, "room.lights", {"entities": lights, "action": "turn_on" if body.on else "turn_off"})
     else:
-        await _dim_room(db, live, area_id, body.bri)
+        await _ask_box(db, box.id, "room.dim", {"entities": lights, "bri": body.bri})
     return {"ok": True, "undo": undo.keep(home_id, user_id, {box_id: was})}
-
-
-async def _dim_room(db: AsyncSession, live: relay.Link, area_id: str, bri: int) -> None:
-    """One request to the box, so the room dims as one. A box from before it
-    knew how is asked a light at a time."""
-    try:
-        await _ask_box(db, live.box_id, "room.dim", {**relay.room_args(live, area_id), "bri": bri})
-        return
-    except HTTPException as e:
-        if "may need updating" not in str(e.detail):
-            raise
-    here = [e for e in live.entities.values() if e.get("domain") == "light" and e.get("area") == area_id and e.get("state") in ("on", "off")]
-    lit = [e for e in here if e["state"] == "on"] or here
-    done = await asyncio.gather(*(relay.request(live.box_id, "do", {"entity": e["id"], "action": "set", "value": {"bri": bri}}) for e in lit), return_exceptions=True)
-    if done and all(isinstance(d, BaseException) for d in done):
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer. Check it has power and internet, then try again.")
-
-
-@router.patch("/{home_id}/boxes/{box_id}/rooms/{area_id}", dependencies=SETUP)
-async def rename_room(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, body: RoomBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if not re.match(_ID, area_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    if await _theirs(db, box):
-        _has_room(box, area_id)
-        await _keep_here(db, box, lambda raw: ours.rename_room(raw, area_id, body.name))
-        return {"ok": True}
-    await _ask_box(db, box.id, "areas.rename", {"area": area_id, "name": body.name.strip()})
-    return {"ok": True}
-
-
-@router.delete("/{home_id}/boxes/{box_id}/rooms/{area_id}", dependencies=SETUP)
-async def delete_room(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if not re.match(_ID, area_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    if await _theirs(db, box):
-        _has_room(box, area_id)
-        await _keep_here(db, box, lambda raw: ours.drop_room(raw, area_id))
-        return {"ok": True}
-    await _ask_box(db, box.id, "areas.delete", {"area": area_id})
-    return {"ok": True}
-
-
-class PlaceBody(BaseModel):
-    entities: list[str] = Field(min_length=1, max_length=200)
-    # A room's id; "" takes them out of their room.
-    area: str = Field(max_length=80)
-
-
-@router.post("/{home_id}/boxes/{box_id}/devices/place", dependencies=SETUP)
-async def place_devices(home_id: uuid.UUID, box_id: uuid.UUID, body: PlaceBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    """Several devices into one room at once."""
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if any(not re.match(r"^[a-z0-9_]+\.[a-z0-9_]+$", e) or len(e) > 200 for e in body.entities) or (body.area and not re.match(_ID, body.area)):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Say which devices, and which room.")
-    if await _theirs(db, box):
-        if body.area:
-            _has_room(box, body.area)
-        moving = _with_its_parts(box, body.entities)
-        await _keep_here(db, box, lambda raw: ours.place(raw, moving, body.area))
-        return {"ok": True}
-    await _ask_box(db, box.id, "devices.place", {"entities": body.entities, "area": body.area}, timeout=relay.SETUP_S)
-    return {"ok": True}
-
-
-@router.delete("/{home_id}/boxes/{box_id}/note", dependencies=SETUP)
-async def clear_note(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    """"Got it": the one-time line about things that had joined on their own."""
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    live = relay.link(box.id)
-    if live is not None:
-        live.note = None
-        relay.bump(home_id)
-    await _ask_box(db, box.id, "note.clear", {})
-    return {"ok": True}
-
-
-class DeviceBody(BaseModel):
-    # One of these says which: a device from a finished set-up, or a tile.
-    device_id: str | None = Field(default=None, pattern=_ID)
-    entity_id: str | None = Field(default=None, max_length=200, pattern=r"^[a-z0-9_]+\.[a-z0-9_]+$")
-    name: str | None = Field(default=None, min_length=1, max_length=80)
-    # A room's id; "" takes it out of its room.
-    area: str | None = Field(default=None, max_length=80)
-
-
-@router.patch("/{home_id}/boxes/{box_id}/devices", dependencies=SETUP)
-async def update_device(home_id: uuid.UUID, box_id: uuid.UUID, body: DeviceBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    """Name a device, or put it in a room."""
-    box = await _box_to_set_up(db, user, home_id, box_id)
-    if not (body.device_id or body.entity_id) or (body.name is None and body.area is None) or (body.area and not re.match(_ID, body.area)):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Say which device, and its name or room.")
-    if await _theirs(db, box):
-        eid = body.entity_id
-        if eid is None or not any(e["id"] == eid for e in relay.view(box)[2]):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Device not found")
-        if body.area:
-            _has_room(box, body.area)
-        moving = _with_its_parts(box, [eid]) if body.area is not None else []
-
-        def put(raw: Any) -> dict[str, Any]:
-            known = ours.place(raw, moving, body.area or "")
-            return ours.rename(known, eid, body.name) if body.name and body.name.strip() else known
-
-        await _keep_here(db, box, put)
-        return {"ok": True}
-    await _ask_box(db, box.id, "device.update", body.model_dump(exclude_none=True))
-    return {"ok": True}
 
 
 class DoorBody(BaseModel):
@@ -1004,7 +703,7 @@ async def mark_door(home_id: uuid.UUID, box_id: uuid.UUID, body: DoorBody, db: A
     entrance everywhere. Taking that back lowers the guard, so it takes the
     home's PIN where there is one."""
     box = await _box_to_set_up(db, user, home_id, box_id)
-    found = next((e for e in relay.view(box)[2] if e["id"] == body.entity_id), None)
+    found = next((e for e in relay.view(box)[1] if e["id"] == body.entity_id), None)
     marked = body.entity_id in ours.read(box.ours)["doors"]
     if found is None and not (marked and not body.on):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Device not found")

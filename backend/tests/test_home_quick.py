@@ -224,7 +224,7 @@ def test_a_lock_a_garage_door_or_an_alarm_is_never_in_a_plan():
 def test_an_offline_box_is_said_not_tried():
     off = [{**d, "live": False} for d in house()]
     plan = quick.parse("turn off the kitchen lights", off)
-    assert plan is not None and plan.problem and not plan.steps and "offline" in plan.say
+    assert plan is not None and plan.problem and not plan.steps and "isn't answering" in plan.say
     plan = quick.parse("pause the music", off)
     assert plan is not None and plan.problem
 

@@ -17,7 +17,6 @@ from tests.test_maps_timeline import _hdr, _other
 PIN = "2580"
 
 
-OLD_BOX_SCENE = {k: v for k, v in MOVIE.items() if k != "x"}  # a box that doesn't say what its scenes set
 
 
 def _scene(**x):
@@ -72,7 +71,7 @@ async def test_who_sets_the_pin_and_what_is_kept_of_it(user, client, db, caplog)
 
     await _turn(client, user)
     sam, mel, out = [await _other(db) for _ in range(3)]
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     await _add(client, sam, home_id, mel)
 
     # Off to begin with. A member is told whether there is one, and can't set it; an outsider learns nothing.
@@ -105,7 +104,6 @@ async def test_who_sets_the_pin_and_what_is_kept_of_it(user, client, db, caplog)
     assert (await client.post(f"/api/home/{home_id}/pin/off", headers=_hdr(sam), json={"current": "9999"})).json() == {"set": False}
     assert (await client.get(f"/api/home/{home_id}/state", headers=_hdr(sam))).json()["pin"] is False
     await box.hang_up()
-    await task
 
 
 async def test_a_forgotten_pin_is_replaced_with_the_persons_own_password(user, client, db):  # noqa: F811
@@ -113,7 +111,7 @@ async def test_a_forgotten_pin_is_replaced_with_the_persons_own_password(user, c
 
     await _turn(client, user)
     sam = await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     assert (await _set(client, sam, home_id)).status_code == 200
     sam.password_hash = hash_password("a long enough one")
     await db.commit()
@@ -126,7 +124,6 @@ async def test_a_forgotten_pin_is_replaced_with_the_persons_own_password(user, c
     assert (await client.get(f"/api/home/{home_id}/pin", headers=_hdr(sam))).json()["forgot"] is None
     assert (await _set(client, sam, home_id, "5555", proof="!")).status_code == 403
     await box.hang_up()
-    await task
 
 
 # ------------------------------------------------------------------ on the page
@@ -134,7 +131,7 @@ async def test_a_forgotten_pin_is_replaced_with_the_persons_own_password(user, c
 
 async def test_unlocking_and_opening_need_it_and_locking_never_does(user, client, db):  # noqa: F811
     await _turn(client, user)
-    prepared, home_id, box, task = await _home(client, user, user, _plain())
+    prepared, home_id, box = await _home(client, user, _plain())
 
     # No PIN: "are you sure?" is all it takes, as before.
     assert (await _act(client, user, home_id, prepared, "lock.front", "unlock")).status_code == 428
@@ -157,7 +154,6 @@ async def test_unlocking_and_opening_need_it_and_locking_never_does(user, client
         r, asked = await _said_yes(box, _act(client, user, home_id, prepared, entity, action))
         assert r.status_code == 200 and asked[0]["entity"] == entity
     await box.hang_up()
-    await task
 
 
 async def test_wrong_guesses_run_out_and_the_right_one_doesnt_jump_the_wait(user, client, db):  # noqa: F811
@@ -167,7 +163,7 @@ async def test_wrong_guesses_run_out_and_the_right_one_doesnt_jump_the_wait(user
 
     await _turn(client, user)
     sam, mel = await _other(db), await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     await _add(client, sam, home_id, mel)
     await _set(client, sam, home_id)
 
@@ -194,47 +190,41 @@ async def test_wrong_guesses_run_out_and_the_right_one_doesnt_jump_the_wait(user
     # Something that can't be a PIN is a slip, not a guess.
     assert [await guess(mel, "12") for _ in range(8)] == [403] * 8
     await box.hang_up()
-    await task
 
 
 async def test_a_burst_of_guesses_is_counted_one_by_one(user, client, db):  # noqa: F811
     await _turn(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     await _set(client, user, home_id)
     got = await asyncio.gather(*(_act(client, user, home_id, prepared, "lock.front", "unlock", confirm=True, pin=f"{n:04d}") for n in range(20)))
     codes = sorted(r.status_code for r in got)
     assert codes == [403] * 4 + [429] * 16
     await box.hang_up()
-    await task
 
 
 async def test_a_scene_that_could_open_something_is_treated_as_opening_it(user, client, db):  # noqa: F811
     from app.home import assistant
 
     await _turn(client, user)
-    # One that says it does; and one on an older box that doesn't say, in a home with a lock.
-    for scene in (_scene(opens=True), OLD_BOX_SCENE):
-        prepared, home_id, box, task = await _home(client, user, user, [BENCH, LOCK, scene])
-        shown = next(e for e in (await client.get(f"/api/home/{home_id}/state", headers=_hdr(user))).json()["entities"] if e["id"] == "scene.movie")
-        assert shown["careful"] is True
-        assert (await _act(client, user, home_id, prepared, "scene.movie", "run")).status_code == 428
-        await _set(client, user, home_id)
-        assert (await _act(client, user, home_id, prepared, "scene.movie", "run", confirm=True)).status_code == 428
-        r, _ = await _said_yes(box, _act(client, user, home_id, prepared, "scene.movie", "run", confirm=True, pin=PIN))
-        assert r.status_code == 200
-        # Not from the assistant, whatever it's told.
-        dev = next(d for d in await assistant.devices_for(db, user.id) if d["id"] == "scene.movie" and str(d["box_id"]) == prepared["box"]["id"])
-        await db.commit()
-        with pytest.raises(assistant.CantDo):
-            await assistant.act(dev, "run")
-        await box.hang_up()
-        await task
-    # No lock and no entrance: an older box's scenes are just scenes.
-    prepared, home_id, box, task = await _home(client, user, user, [BENCH, OLD_BOX_SCENE])
+    prepared, home_id, box = await _home(client, user, [BENCH, LOCK, _scene(opens=True)])
+    shown = next(e for e in (await client.get(f"/api/home/{home_id}/state", headers=_hdr(user))).json()["entities"] if e["id"] == "scene.movie")
+    assert shown["careful"] is True
+    assert (await _act(client, user, home_id, prepared, "scene.movie", "run")).status_code == 428
+    await _set(client, user, home_id)
+    assert (await _act(client, user, home_id, prepared, "scene.movie", "run", confirm=True)).status_code == 428
+    r, _ = await _said_yes(box, _act(client, user, home_id, prepared, "scene.movie", "run", confirm=True, pin=PIN))
+    assert r.status_code == 200
+    # Not from the assistant, whatever it's told.
+    dev = next(d for d in await assistant.devices_for(db, user.id) if d["id"] == "scene.movie" and str(d["box_id"]) == prepared["box"]["id"])
+    await db.commit()
+    with pytest.raises(assistant.CantDo):
+        await assistant.act(dev, "run")
+    await box.hang_up()
+    # One that opens nothing is just a scene.
+    prepared, home_id, box = await _home(client, user, [BENCH, _scene(opens=False)])
     r, _ = await _said_yes(box, _act(client, user, home_id, prepared, "scene.movie", "run"))
     assert r.status_code == 200
     await box.hang_up()
-    await task
 
 
 # ------------------------------------------------------------------ automations
@@ -248,7 +238,7 @@ async def test_an_automation_opens_only_what_was_allowed_with_the_pin(user, clie
 
     await _turn(client, user)
     sam, mel = await _other(db), await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam, ALL)
+    prepared, home_id, box = await _home(client, sam, ALL)
     await _add(client, sam, home_id, mel)
     b = prepared["box"]["id"]
     made = await _make(client, sam, home_id, "Let me in")
@@ -286,12 +276,10 @@ async def test_an_automation_opens_only_what_was_allowed_with_the_pin(user, clie
     assert (await client.post(run, headers=_hdr(mel))).status_code == 428
     r, asked = await _said_yes(box, client.post(run, headers=_hdr(mel), json={"confirm": True}))
     assert r.status_code == 200 and asked == [{"entity": "lock.front", "action": "unlock", "value": None}]
-    # ...or by its phrase, exactly.
-    r, asked = await _said_yes(box, automations.said(mel.id, "Hey Promptly, let me in please"))
-    assert asked[0]["action"] == "unlock" and r
     await _settled(db, made["id"])
-    # Said to a locked phone it opens nothing: whoever is near one can talk to it.
-    assert await automations.said(mel.id, "let me in please", locked=True) == (False, automations.LOCKED)
+    # ...and never by saying its phrase: that takes a switch of its own (test_home_voice.py).
+    ok, words = await automations.said(mel.id, "Hey Promptly, let me in please")
+    assert ok is False and "can't be started by voice" in words
     assert _quiet(box)
 
     # With the PIN gone, so is the permission; a new PIN doesn't bring it back.
@@ -304,7 +292,6 @@ async def test_an_automation_opens_only_what_was_allowed_with_the_pin(user, clie
     assert runs[-1].status == "failed" and _quiet(box)
     assert (await _save(client, sam, home_id, made["id"], graph=flow())).status_code == 428
     await box.hang_up()
-    await task
 
 
 async def test_a_loose_name_never_runs_one_that_opens_something(user, client, db):  # noqa: F811
@@ -312,7 +299,7 @@ async def test_a_loose_name_never_runs_one_that_opens_something(user, client, db
     from app.chat.tools.home import HomeAutomationTool
 
     await _turn(client, user)
-    prepared, home_id, box, task = await _home(client, user, user, ALL)
+    prepared, home_id, box = await _home(client, user, ALL)
     await _set(client, user, home_id)
     made = await _make(client, user, home_id, "Open up for the cleaner")
     graph = _chain(_asked(), _node("a", "home.device", box=prepared["box"]["id"], entity="cover.garage", action="open"))
@@ -327,7 +314,6 @@ async def test_a_loose_name_never_runs_one_that_opens_something(user, client, db
         await HomeAutomationTool().run(ctx, {"name": "Open up for the cleaner"})
     assert _quiet(box)
     await box.hang_up()
-    await task
 
 
 # ------------------------------------------------------------------ undo, and a room as one
@@ -341,19 +327,13 @@ async def test_undo_puts_lights_back_and_nothing_else(user, client, db):  # noqa
     unlocked = {**LOCK, "state": "unlocked"}
     warm = {**BENCH, "x": {"k": 2700, "rgb": [255, 170, 90]}}
     sets = ["light.bench", "light.ceiling", "switch.plug", "switch.gate", "lock.front", "cover.garage"]
-    prepared, home_id, box, task = await _home(client, user, sam, [warm, CEILING, plug, gate, unlocked, {**GARAGE, "state": "open"}, _scene(opens=True, sets=sets)])
+    prepared, home_id, box = await _home(client, sam, [warm, CEILING, plug, gate, unlocked, {**GARAGE, "state": "open"}, _scene(opens=True, sets=sets)])
     await _add(client, sam, home_id, mel)
     r, _ = await _said_yes(box, _act(client, sam, home_id, prepared, "scene.movie", "run", confirm=True))
     token = r.json()["undo"]
     # The scene dims the bench, lights the ceiling, and locks and closes up.
     for e in ({**warm, "bri": 10}, {**CEILING, "state": "on", "bri": 5}, {**plug, "state": "off"}, {**gate, "state": "off"}, LOCK, GARAGE):
         await box.say({"t": "state", "e": e})
-    from app.home import relay
-
-    for _ in range(100):
-        if relay.link(uuid.UUID(prepared["box"]["id"])).entities["cover.garage"]["state"] == "closed":
-            break
-        await asyncio.sleep(0.02)
     undo = f"/api/home/{home_id}/undo"
     # Only the person who did it, and only once.
     assert (await client.post(undo, headers=_hdr(mel), json={"token": token})).status_code == 410
@@ -368,31 +348,21 @@ async def test_undo_puts_lights_back_and_nothing_else(user, client, db):  # noqa
     assert (await client.post(undo, headers=_hdr(sam), json={"token": token})).status_code == 410
     assert _quiet(box)
     await box.hang_up()
-    await task
 
 
-async def test_a_room_dims_in_one_request_or_light_by_light_on_an_older_box(user, client, db):  # noqa: F811
+async def test_a_room_dims_in_one_request_and_everything_goes_off_room_by_room(user, client, db):  # noqa: F811
     await _turn(client, user)
-    prepared, home_id, box, task = await _home(client, user, user, [BENCH, CEILING])
+    prepared, home_id, box = await _home(client, user, [BENCH, CEILING])
     url = f"/api/home/{home_id}/boxes/{prepared['box']['id']}/rooms/kitchen/lights"
     r, asked = await _said_yes(box, client.post(url, headers=_hdr(user), json={"bri": 40}))
-    assert r.status_code == 200 and r.json()["undo"] and asked == [{"area": "kitchen", "bri": 40}]
+    assert r.status_code == 200 and r.json()["undo"] and asked == [{"entities": ["light.bench", "light.ceiling"], "bri": 40}]
     for bad in ({}, {"bri": 0}, {"bri": 101}):
         assert (await client.post(url, headers=_hdr(user), json=bad)).status_code == 422
     assert (await client.post(url.replace("kitchen", "attic"), headers=_hdr(user), json={"bri": 40})).status_code == 404
-
-    # An older box doesn't know how: only the light that's on is dimmed.
-    call = asyncio.create_task(client.post(url, headers=_hdr(user), json={"bri": 25}))
-    ask = await box.hear("req")
-    await box.say({"t": "res", "id": ask["id"], "ok": False, "error": "This box doesn't know how to do that yet. It may need updating."})
-    asked = await _answer(box)
-    assert asked[0]["args"] == {"entity": "light.bench", "action": "set", "value": {"bri": 25}}
-    assert (await call).status_code == 200
-    # Everything off: one request for the room.
+    # Everything off: only what's on, and one request for a room.
     r, asked = await _said_yes(box, client.post(f"/api/home/{home_id}/lights/off", headers=_hdr(user)))
-    assert r.json()["undo"] and asked == [{"area": "kitchen", "action": "turn_off"}]
+    assert r.json()["undo"] and asked == [{"entities": ["light.bench"], "action": "turn_off"}]
     await box.hang_up()
-    await task
 
 
 # ------------------------------------------------------------------ since when
@@ -401,7 +371,7 @@ async def test_a_room_dims_in_one_request_or_light_by_light_on_an_older_box(user
 def test_when_it_last_changed_survives_restarts_and_says_nothing_it_doesnt_know():
     from app.home import relay
 
-    live = relay.Link(ws=None, box_id=uuid.uuid4(), home_id=uuid.uuid4())
+    live = relay.Link(ask=None, box_id=uuid.uuid4(), home_id=uuid.uuid4())
 
     def step(old, state, at=None):
         new = {"id": "lock.front", "state": state, **({"at": at} if at else {})}
@@ -411,7 +381,7 @@ def test_when_it_last_changed_survives_restarts_and_says_nothing_it_doesnt_know(
     then = 1_790_000_000
     locked = step(None, "locked", then)
     assert locked["at"] == then
-    # Home Assistant restarted, so the box doesn't know: we do.
+    # Home Assistant restarted, so it doesn't say: we know.
     assert step(locked, "locked")["at"] == then
     # It went away and came back as it was, then came back changed.
     gone = step(locked, "unavailable", then + 50)

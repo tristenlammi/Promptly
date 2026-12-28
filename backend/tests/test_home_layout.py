@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from tests.test_home import LAMP, _dial, _has_snapshot, _prepare, _turn_on, _wait, client  # noqa: F401
+from tests.test_home import LAMP, _connect, _home_with, _turn_on, client  # noqa: F401
 from tests.test_maps_timeline import _hdr, _other
 
 
@@ -15,16 +15,10 @@ def _w(i: int, **more) -> dict:
     return {"id": f"w{i}", "type": "device", "size": "s", "key": "box/light.lamp", **more}
 
 
-async def _home(client, admin, owner) -> tuple[str, dict]:
-    prepared = await _prepare(client, admin)
-    home_id = (await client.post("/api/home/claim", headers=_hdr(owner), json={"code": prepared["claim_code"]})).json()["home_id"]
-    return home_id, prepared
-
-
 async def test_nobody_has_a_layout_until_they_make_one_and_reset_takes_it_away(user, client, db):
     await _turn_on(client, user)
     sam = await _other(db)
-    home_id, _ = await _home(client, user, sam)
+    _, home_id = await _connect(client, sam)
     url = f"/api/home/{home_id}/layout"
     # Someone who was in the home before layouts existed: the page as it comes.
     assert (await client.get(url, headers=_hdr(sam))).json() == {"widgets": None}
@@ -58,8 +52,8 @@ async def test_each_person_has_their_own_and_nobody_outside_the_home_reaches_it(
     """``user`` is the admin: not in the home, so no layout to read or write."""
     await _turn_on(client, user)
     sam, kim, ann = await _other(db), await _other(db), await _other(db)
-    home_id, _ = await _home(client, user, sam)
-    other_home, _ = await _home(client, user, ann)
+    _, home_id = await _connect(client, sam)
+    _, other_home = await _connect(client, ann)
     assert (await client.post(f"/api/home/{home_id}/members", headers=_hdr(sam), json={"username": kim.username})).status_code == 200
     url = f"/api/home/{home_id}/layout"
 
@@ -88,11 +82,8 @@ async def test_each_person_has_their_own_and_nobody_outside_the_home_reaches_it(
 async def test_a_layout_is_only_ids_and_naming_another_homes_device_shows_nothing_of_it(user, client, db):
     await _turn_on(client, user)
     sam, ann = await _other(db), await _other(db)
-    sams, p1 = await _home(client, user, sam)
-    anns, _ = await _home(client, user, ann)
-    box, task = await _dial(p1)
-    await box.say({"t": "snapshot", "areas": [{"id": "lounge", "name": "Lounge"}], "entities": [{**LAMP, "name": "Sam's secret lamp"}]})
-    await _wait(lambda: _has_snapshot(p1["box"]["id"]))
+    p1, sams, box = await _home_with(client, sam, [{**LAMP, "name": "Sam's secret lamp"}], [{"id": "lounge", "name": "Lounge"}])
+    _, anns = await _connect(client, ann)
 
     # Ann puts Sam's lamp (by its ids) on her own page: she gets her ids back and nothing else.
     key = f"{p1['box']['id']}/light.lamp"
@@ -104,7 +95,6 @@ async def test_a_layout_is_only_ids_and_naming_another_homes_device_shows_nothin
     body = {"box_id": p1["box"]["id"], "entity_id": "light.lamp", "action": "turn_on"}
     assert (await client.post(f"/api/home/{anns}/act", headers=_hdr(ann), json=body)).status_code == 404
     await box.hang_up()
-    await task
     assert sams != anns
 
 
@@ -127,7 +117,7 @@ async def test_a_layout_is_only_ids_and_naming_another_homes_device_shows_nothin
 async def test_a_layout_that_is_not_one_is_refused_and_nothing_is_saved(user, client, db, widgets):
     await _turn_on(client, user)
     sam = await _other(db)
-    home_id, _ = await _home(client, user, sam)
+    _, home_id = await _connect(client, sam)
     url = f"/api/home/{home_id}/layout"
     assert (await client.put(url, headers=_hdr(sam), json={"widgets": widgets})).status_code == 422
     assert (await client.get(url, headers=_hdr(sam))).json() == {"widgets": None}
@@ -146,7 +136,7 @@ async def test_a_home_that_goes_takes_its_layouts_with_it(user, client, db):
 
     await _turn_on(client, user)
     sam = await _other(db)
-    home_id, _ = await _home(client, user, sam)
+    _, home_id = await _connect(client, sam)
     assert (await client.put(f"/api/home/{home_id}/layout", headers=_hdr(sam), json={"widgets": [_w(1)]})).status_code == 200
     assert (await db.execute(select(func.count()).select_from(HomeLayout))).scalar_one() == 1
     await db.execute(delete(Home).where(Home.id == Home.id))

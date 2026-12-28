@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from tests.test_home import _answer, _dial, _has_snapshot, _prepare, _turn_on, _wait, client  # noqa: F401
+from tests.test_home import _answer, _turn_on, _wait, client  # noqa: F401
 from tests.test_home_assistant import ALL, _ctx, _home, _quiet
 from tests.test_maps_timeline import _hdr, _other
 
@@ -188,7 +188,7 @@ async def test_the_owner_makes_them_everyone_in_the_home_runs_them_nobody_else_s
     """``user`` is the admin, and not in the home."""
     await _turn_on(client, user)
     sam, kim, ann = await _other(db), await _other(db), await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     assert (await client.post(f"/api/home/{home_id}/members", headers=_hdr(sam), json={"username": kim.username})).status_code == 200
 
     made = await _make(client, sam, home_id)
@@ -235,14 +235,13 @@ async def test_the_owner_makes_them_everyone_in_the_home_runs_them_nobody_else_s
     assert (await client.delete(f"/api/home/{home_id}/automations/{made['id']}", headers=_hdr(sam))).json() == {"ok": True}
     assert (await client.get(f"/api/home/{home_id}/automations", headers=_hdr(sam))).json()["automations"] == []
     await box.hang_up()
-    await task
 
 
 async def test_an_automation_of_one_home_is_not_another_homes(user, client, db):  # noqa: F811
     await _turn_on(client, user)
     sam, pat = await _other(db), await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
-    theirs, their_home, box2, task2 = await _home(client, user, pat)
+    prepared, home_id, box = await _home(client, sam)
+    theirs, their_home, box2 = await _home(client, pat)
     made = await _make(client, sam, home_id)
     # Pat owns a home too, and still can't touch Sam's, nor borrow Sam's lamp.
     assert (await client.get(f"/api/home/{their_home}/automations/{made['id']}", headers=_hdr(pat))).status_code == 404
@@ -250,9 +249,8 @@ async def test_an_automation_of_one_home_is_not_another_homes(user, client, db):
     own = await _make(client, pat, their_home, "Pat's")
     r = await _save(client, pat, their_home, own["id"], graph=_chain(_asked(), _light("a", prepared)))
     assert r.status_code == 422 and "isn't in this home" in r.json()["detail"]
-    for b, t in ((box, task), (box2, task2)):
+    for b in (box, box2):
         await b.hang_up()
-        await t
 
 
 # ------------------------------------------------------------------ what can be saved
@@ -260,7 +258,7 @@ async def test_an_automation_of_one_home_is_not_another_homes(user, client, db):
 
 async def test_what_a_flow_may_and_may_not_hold(user, client, db):  # noqa: F811
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user, ALL + [DOOR])
+    prepared, home_id, box = await _home(client, user, ALL + [DOOR])
     b = prepared["box"]["id"]
     made = await _make(client, user, home_id)
 
@@ -323,12 +321,11 @@ async def test_what_a_flow_may_and_may_not_hold(user, client, db):  # noqa: F811
     assert r.status_code == 422 and "before switching it on" in r.json()["detail"]
     assert _quiet(box)
     await box.hang_up()
-    await task
 
 
 async def test_two_automations_in_a_home_cannot_share_a_phrase(user, client, db):  # noqa: F811
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     one, two = await _make(client, user, home_id, "Movie time"), await _make(client, user, home_id, "Film night")
     assert (await _save(client, user, home_id, one["id"], phrases=["Movie time", "Let's watch a film"])).status_code == 200
     r = await _save(client, user, home_id, two["id"], phrases=["Hey Promptly, MOVIE time!"])
@@ -341,7 +338,6 @@ async def test_two_automations_in_a_home_cannot_share_a_phrase(user, client, db)
     r = await _save(client, user, home_id, one["id"], phrases=["ok"])
     assert r.status_code == 422 and "too short" in r.json()["detail"]
     await box.hang_up()
-    await task
 
 
 # ------------------------------------------------------------------ running
@@ -349,7 +345,7 @@ async def test_two_automations_in_a_home_cannot_share_a_phrase(user, client, db)
 
 async def test_a_run_does_its_steps_in_order_and_says_what_happened(user, client, db):  # noqa: F811
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     b = prepared["box"]["id"]
     made = await _make(client, user, home_id, "Evening")
     graph = _chain(
@@ -363,7 +359,7 @@ async def test_a_run_does_its_steps_in_order_and_says_what_happened(user, client
     side = asyncio.create_task(_answer(box, n=4))
     ran = (await client.post(f"/api/home/{home_id}/automations/{made['id']}/run", headers=_hdr(user))).json()
     assert [(a["op"], a["args"]) for a in await side] == [
-        ("room.lights", {"area": "kitchen", "action": "turn_off"}),
+        ("room.lights", {"entities": ["light.bench", "light.ceiling"], "action": "turn_off"}),
         ("do", {"entity": "light.lamp", "action": "set", "value": {"bri": 30, "k": 2700}}),
         ("do", {"entity": "media_player.kitchen", "action": "volume", "value": 20}),
         ("do", {"entity": "scene.movie", "action": "run", "value": None}),
@@ -380,12 +376,11 @@ async def test_a_run_does_its_steps_in_order_and_says_what_happened(user, client
     history = (await client.get(f"/api/home/{home_id}/automations/{made['id']}/runs", headers=_hdr(user))).json()["runs"]
     assert len(history) == 1 and len(history[0]["steps"]) == 4
     await box.hang_up()
-    await task
 
 
 async def test_one_step_that_fails_does_not_stop_the_rest_and_is_said(user, client, db):  # noqa: F811
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     made = await _make(client, user, home_id, "Evening")
     graph = _chain(_asked(), _light("a", prepared, entity="light.bench", action="turn_off"), _light("b", prepared))
     assert (await _save(client, user, home_id, made["id"], graph=graph)).status_code == 200
@@ -404,25 +399,23 @@ async def test_one_step_that_fails_does_not_stop_the_rest_and_is_said(user, clie
     assert ran["words"] == "Evening ran, but part of it didn't work. The bulb didn't answer."
     assert [(s["status"], s["text"]) for s in ran["run"]["steps"]] == [("error", "The bulb didn't answer."), ("success", "Floor lamp: turned on")]
     await box.hang_up()
-    await task
 
 
 async def test_with_the_box_offline_it_fails_in_plain_words_and_asks_nothing(user, client, db):  # noqa: F811
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     made = await _make(client, user, home_id, "Evening")
     assert (await _save(client, user, home_id, made["id"], graph=_chain(_asked(), _light("a", prepared)))).status_code == 200
     await box.hang_up()
-    await task
     ran = (await client.post(f"/api/home/{home_id}/automations/{made['id']}/run", headers=_hdr(user))).json()
     assert ran["ok"] is False and ran["run"]["status"] == "failed"
-    assert ran["words"] == "Evening didn't work. The home box is offline, so I can't reach it. Check it has power and internet."
+    assert ran["words"] == "Evening didn't work. I can't reach the home's Home Assistant right now. Check it's running."
 
 
 async def test_checks_send_a_run_down_one_branch(user, client, db):  # noqa: F811
     """If the kitchen speaker is playing: pause it. Otherwise: lamp on."""
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     b = prepared["box"]["id"]
     made = await _make(client, user, home_id, "Quiet")
     nodes = [
@@ -448,18 +441,17 @@ async def test_checks_send_a_run_down_one_branch(user, client, db):  # noqa: F81
     await box.say({"t": "state", "e": {"id": "media_player.kitchen", "domain": "media_player", "name": "Kitchen speaker", "state": "idle", "area": "kitchen", "x": {"vol": 30, "can": ["pause", "play"]}}})
     from app.home import relay
 
-    await _wait(lambda: relay.link(uuid.UUID(b)).entities["media_player.kitchen"]["state"] == "idle")
+    await _wait(lambda: relay.ready(uuid.UUID(b)).entities["media_player.kitchen"]["state"] == "idle")
     side = asyncio.create_task(_answer(box, n=1))
     ran = (await client.post(f"/api/home/{home_id}/automations/{made['id']}/run", headers=_hdr(user))).json()
     assert [a["args"]["entity"] for a in await side] == ["light.lamp"]
     assert ran["run"]["steps"][0]["text"] == "Kitchen speaker is idle: no"
     await box.hang_up()
-    await task
 
 
 async def test_a_second_run_waits_for_the_first_to_finish(user, client, db):  # noqa: F811
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     made = await _make(client, user, home_id, "Slow")
     assert (await _save(client, user, home_id, made["id"], graph=_chain(_asked(), _light("a", prepared)))).status_code == 200
     from app.home import automations
@@ -474,7 +466,6 @@ async def test_a_second_run_waits_for_the_first_to_finish(user, client, db):  # 
     runs = await _settled(db, made["id"])
     assert [r.status for r in runs] == ["success"] and runs[0].id == first.id
     await box.hang_up()
-    await task
 
 
 # ------------------------------------------------------------------ phrases, said and typed
@@ -485,7 +476,7 @@ async def test_saying_the_phrase_runs_it_without_a_model(user, client, db):  # n
 
     await _turn_on(client, user)
     sam, kim, ann = await _other(db), await _other(db), await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     assert (await client.post(f"/api/home/{home_id}/members", headers=_hdr(sam), json={"username": kim.username})).status_code == 200
     made = await _make(client, sam, home_id, "Morning routine")
     assert (await _save(client, sam, home_id, made["id"], graph=_chain(_asked(), _light("a", prepared)), phrases=["It's morning time"])).status_code == 200
@@ -507,7 +498,6 @@ async def test_saying_the_phrase_runs_it_without_a_model(user, client, db):  # n
     assert await automations.said(kim.id, "it's morning time") is None
     assert _quiet(box)
     await box.hang_up()
-    await task
 
 
 async def test_the_same_phrase_in_two_of_your_homes_is_left_for_the_model_to_ask_about(user, client, db):  # noqa: F811
@@ -515,16 +505,15 @@ async def test_the_same_phrase_in_two_of_your_homes_is_left_for_the_model_to_ask
 
     await _turn_on(client, user)
     sam = await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
-    prepared2, home2, box2, task2 = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
+    prepared2, home2, box2 = await _home(client, sam)
     for h, p in ((home_id, prepared), (home2, prepared2)):
         made = await _make(client, sam, h, "Movie time")
         assert (await _save(client, sam, h, made["id"], graph=_chain(_asked(), _light("a", p)), phrases=["movie time"])).status_code == 200
     assert await automations.said(sam.id, "movie time") is None
     assert _quiet(box) and _quiet(box2)
-    for b, t in ((box, task), (box2, task2)):
+    for b in (box, box2):
         await b.hang_up()
-        await t
 
 
 async def test_the_assistants_tool_runs_one_by_name_lists_them_and_never_guesses(user, client, db):  # noqa: F811
@@ -536,7 +525,7 @@ async def test_the_assistants_tool_runs_one_by_name_lists_them_and_never_guesses
 
     await _turn_on(client, user)
     sam, ann = await _other(db), await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     tool = HomeAutomationTool()
     assert "no automations yet" in (await tool.run(_ctx(db, sam), {})).content
     for name, phrases in (("Movie time", ["movie time"]), ("Movie night for the kids", []), ("Bedtime", ["goodnight"])):
@@ -571,7 +560,6 @@ async def test_the_assistants_tool_runs_one_by_name_lists_them_and_never_guesses
     assert "home_automation" in voice.voice_tool_names([], device="android") and not voice.is_write("home_automation")
     assert holds.question("home_automation", {"name": "movie time"}) == "At home: run “movie time”?"
     await box.hang_up()
-    await task
 
 
 # ------------------------------------------------------------------ a device starts it, and the clock
@@ -595,7 +583,7 @@ async def test_a_device_changing_starts_it_once_and_only_on_a_real_change(user, 
 
     automations.reset()
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user, ALL + [DOOR])
+    prepared, home_id, box = await _home(client, user, ALL + [DOOR])
     b = prepared["box"]["id"]
     made = await _make(client, user, home_id, "Door light")
     graph = _chain(_node("trigger", "trigger.home_state", box=b, entity="binary_sensor.door", state="on"), _light("a", prepared))
@@ -630,7 +618,6 @@ async def test_a_device_changing_starts_it_once_and_only_on_a_real_change(user, 
     await asyncio.sleep(0.2)
     assert _quiet(box) and len(await _settled(db, made["id"])) == 1
     await box.hang_up()
-    await task
 
 
 async def test_the_clock_starts_it_here_whoever_owns_it_and_never_queues_it(user, client, db, monkeypatch):  # noqa: F811
@@ -642,7 +629,7 @@ async def test_the_clock_starts_it_here_whoever_owns_it_and_never_queues_it(user
     await _turn_on(client, user)
     sam = await _other(db)
     assert not getattr(sam, "can_use_automations", False)
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     made = await _make(client, sam, home_id, "Sunrise")
     graph = _chain(_node("trigger", "trigger.schedule", frequency="daily", hour=6, minute=30, timezone="Australia/Brisbane"), _light("a", prepared))
     assert (await _save(client, sam, home_id, made["id"], graph=graph)).status_code == 200
@@ -663,7 +650,6 @@ async def test_the_clock_starts_it_here_whoever_owns_it_and_never_queues_it(user
     await db.refresh(row)
     assert row.next_run_at > datetime.now(timezone.utc)
     await box.hang_up()
-    await task
 
 
 async def test_a_run_cut_off_by_a_restart_is_closed_and_does_not_block_the_next(user, client, db):  # noqa: F811
@@ -671,7 +657,7 @@ async def test_a_run_cut_off_by_a_restart_is_closed_and_does_not_block_the_next(
     from app.tasks.models import Task, TaskRun
 
     await _turn_on(client, user)
-    prepared, home_id, box, task = await _home(client, user, user)
+    prepared, home_id, box = await _home(client, user)
     made = await _make(client, user, home_id, "Evening")
     assert (await _save(client, user, home_id, made["id"], graph=_chain(_asked(), _light("a", prepared)))).status_code == 200
     # As the last process left it: running, and nothing is running it.
@@ -692,7 +678,6 @@ async def test_a_run_cut_off_by_a_restart_is_closed_and_does_not_block_the_next(
     await side
     assert ran["ok"] is True
     await box.hang_up()
-    await task
 
 
 async def _own_task(db, who):
@@ -723,7 +708,7 @@ async def test_a_home_changing_hands_takes_its_automations_with_it(user, client,
 
     await _turn_on(client, user)
     sam, kim = await _other(db), await _other(db)
-    prepared, home_id, box, task = await _home(client, user, sam)
+    prepared, home_id, box = await _home(client, sam)
     made = await _make(client, sam, home_id)
     kim_id = kim.id
     await automations.rehome(db, uuid.UUID(home_id), kim_id)
@@ -732,4 +717,3 @@ async def test_a_home_changing_hands_takes_its_automations_with_it(user, client,
     await db.refresh(row)
     assert row.user_id == kim_id
     await box.hang_up()
-    await task

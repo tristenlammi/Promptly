@@ -82,10 +82,10 @@ async def lifespan(_: FastAPI):
     from app.home.automations import close_interrupted
 
     await close_interrupted()
-    # Home Assistants people already had, connected from here (app/home/own.py).
-    from app.home import own as home_own
+    # The Home Assistant each home is connected to (app/home/connection.py).
+    from app.home import connection as home_connection
 
-    await home_own.start_all()
+    await home_connection.start_all()
     # Study answers that were being marked when the server stopped.
     from app.background import spawn as _spawn
     from app.study.service import resume_marking
@@ -178,7 +178,7 @@ async def lifespan(_: FastAPI):
         except Exception:  # noqa: BLE001 — never block shutdown
             logger.exception("Error while flushing in-flight streams")
         await stop_wyoming()
-        await home_own.stop_all()
+        await home_connection.stop_all()
         for bg in (
             sweeper_task,
             scheduler_task,
@@ -763,9 +763,6 @@ from app.home.pin_router import router as home_pin_router  # noqa: E402
 
 app.include_router(home_auto_router, prefix="/api/home", tags=["home"])
 app.include_router(home_pin_router, prefix="/api/home", tags=["home"])
-from app.home.own_router import router as home_own_router  # noqa: E402
-
-app.include_router(home_own_router, prefix="/api/home", tags=["home"])
 app.include_router(home_admin_router, prefix="/api/admin/home", tags=["home"])
 # Models on your computer: a person's own subscriptions, from their own PC.
 # The Promptly desktop app dials in to /api/computer-models/ws.

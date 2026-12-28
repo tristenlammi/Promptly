@@ -18,7 +18,7 @@ history with every other automation, but:
   or through the assistant, takes a second yes of its own (:func:`by_voice`).
 * it runs **here**, in the server's main process, because that is where a
   home's box is connected (``relay.py``). The background worker can't reach
-  a box, so :func:`start` never queues these.
+  a home's Home Assistant, so :func:`start` never queues these.
 
 **Phrases.** Each automation can have phrases. Said or typed to the
 assistant, a phrase runs it without a model when it matches exactly after
@@ -91,6 +91,8 @@ ALLOWED = frozenset(
         NodeType.MERGE,
     }
 )
+# The steps (and starts) that point at a device or a room.
+USES = frozenset({NodeType.TRIGGER_HOME_STATE, NodeType.HOME_DEVICE, NodeType.HOME_LIGHTS, NodeType.HOME_MUSIC, NodeType.HOME_STATE})
 TRIGGERS = frozenset({NodeType.TRIGGER_MANUAL, NodeType.TRIGGER_SCHEDULE, NodeType.TRIGGER_HOME_STATE})
 
 
@@ -433,15 +435,42 @@ def same_flow(a: FlowGraph, b: FlowGraph) -> bool:
     return shape(a) == shape(b)
 
 
+async def around(db: AsyncSession, home_id: uuid.UUID) -> tuple[str, set[str], set[str]] | None:
+    """What this home has now, for :func:`missing`: its connection, its
+    devices and its rooms. None while nobody knows."""
+    box = (await db.execute(select(HomeBox).where(HomeBox.home_id == home_id))).scalar_one_or_none()
+    if box is None:
+        return None
+    _live, entities, areas = relay.view(box)
+    return (str(box.id), {str(e["id"]) for e in entities}, {str(a["id"]) for a in areas}) if entities else None
+
+
+def missing(graph: FlowGraph, here: tuple[str, set[str], set[str]] | None) -> list[str]:
+    """The devices and rooms this flow uses that aren't in the home any more,
+    by the names they had. It doesn't run until those steps are changed."""
+    if here is None:
+        return []
+    box_id, devices, rooms = here
+    out: list[str] = []
+    for n in graph.nodes:
+        d = n.data or {}
+        where, known = (d.get("area"), rooms) if n.type == NodeType.HOME_LIGHTS else (d.get("entity"), devices)
+        if n.type in USES and where and (str(d.get("box")) != box_id or str(where) not in known):
+            name = str(d.get("name") or "") or "a device"
+            if name not in out:
+                out.append(name)
+    return out
+
+
 async def _room_name(db: AsyncSession, home_id: uuid.UUID, box: Any, area: str) -> str | None:
     try:
         box_id = uuid.UUID(str(box))
     except (ValueError, TypeError):
         return None
     row = await db.get(HomeBox, box_id)
-    if row is None or row.home_id != home_id or row.revoked_at is not None:
+    if row is None or row.home_id != home_id:
         return None
-    _on, _live, _entities, areas = relay.view(row)
+    _live, _entities, areas = relay.view(row)
     return next((str(a.get("name") or "") for a in areas if str(a.get("id")) == area), None)
 
 
@@ -526,7 +555,7 @@ async def on_state(home_id: uuid.UUID | None, box_id: uuid.UUID, old: dict[str, 
                 continue
             _last_fired[task_id] = now
             spawn(_fire(task_id), name=f"home_auto_device_{task_id}")
-    except Exception:  # noqa: BLE001 - a device's news must never break the box's line
+    except Exception:  # noqa: BLE001 - a device's news must never break the connection
         logger.exception("home: a device trigger failed")
 
 
@@ -578,7 +607,7 @@ async def run_now(db: AsyncSession, task: Task, trigger: str, *, wait: float = 0
 
 
 def start(run_id: uuid.UUID) -> asyncio.Task[Any] | None:
-    """Run it here, now. Never queued: only this process can reach a box."""
+    """Run it here, now. Never queued: only this process can reach a home's Home Assistant."""
     return spawn(execute(run_id), name=f"home_auto_run_{run_id}")
 
 

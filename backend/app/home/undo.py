@@ -50,16 +50,15 @@ def undoable(e: dict[str, Any]) -> bool:
 
 
 def note(live: relay.Link, which: set[str] | None = None, area: str | None = None) -> Before:
-    """How things are now: the ones in ``which``, else the lights in a room,
-    else every light on the box."""
+    """How things are now: the ones in ``which``, else the lights a room's
+    lamp switches, else every light."""
+    if which is None:
+        which = set(relay.all_lights(live) if area is None else relay.lights_in(live, area))
     out: Before = {}
     for eid, e in live.entities.items():
         if not undoable(e):
             continue
-        if which is not None:
-            if eid not in which:
-                continue
-        elif e["domain"] != "light" or (area is not None and e.get("area") != area):
+        if eid not in which:
             continue
         out[eid] = e  # an entity is replaced when it changes, never edited
         if len(out) >= MAX_THINGS:
@@ -121,8 +120,8 @@ async def put_back(kept: Kept) -> tuple[int, int]:
     """``(put back, wouldn't go)``. Holds no database connection."""
     asks = []
     for box_id, was in kept.boxes.items():
-        live = relay.link(box_id)
-        if live is None or not live.got_snapshot or live.home_id != kept.home_id:
+        live = relay.ready(box_id)
+        if live is None or live.home_id != kept.home_id:
             asks.extend(_nothing() for _ in was)
             continue
         for eid, before in was.items():

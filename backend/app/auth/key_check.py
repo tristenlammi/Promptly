@@ -22,7 +22,7 @@ logger = logging.getLogger("promptly.keys")
 def _columns():
     from app.app_settings.models import AppSettings
     from app.breach_watch.models import BreachConfig
-    from app.home.models import HomeOwn
+    from app.home.models import HomeBox
     from app.mail.models import MailAccount
     from app.mcp.models import McpConnector
     from app.mfa.models import UserMfaSecret
@@ -43,7 +43,7 @@ def _columns():
         (MailAccount, "secret_encrypted"),
         (UserSecret, "value_encrypted"),
         (BreachConfig, "api_key_encrypted"),
-        (HomeOwn, "token_encrypted"),
+        (HomeBox, "token_encrypted"),
     ]
 
 

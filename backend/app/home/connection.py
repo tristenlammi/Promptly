@@ -1,17 +1,15 @@
-"""A Home Assistant somebody already has.
+"""Connecting a home to the Home Assistant somebody already runs.
 
 They type its address and an access token into Promptly, and this server
-connects to it itself: no box, no terminal. It runs the very connector a box
-runs (``box_connector.py``, a copy of ``home-box/connector/promptly_box.py``)
-inside this process, one for each such home, and joins it to ``relay.py``
-with a line in memory. To everything above the relay it's a box like any
-other whose Home Assistant isn't ours (``mine`` false).
+connects to it itself: nothing to install, no terminal. It may be on the
+same machine, elsewhere on the home's network, or at an https address
+somewhere else. One task for each home keeps the connection (``ha.py``) and
+passes on what it hears (``relay.py``); it comes back by itself after either
+side restarts.
 
-**Nothing in it is ever changed.** The connector refuses everything but
-reading it and switching its devices. The names, rooms and order somebody
-picks in Promptly are kept in Promptly (``ours.py``). Disconnecting forgets
-the token and what was known about the devices, and tells Home Assistant
-nothing.
+**Nothing in it is ever changed**: ``ha.py`` refuses everything but reading
+it and switching its devices. Disconnecting forgets the token and what was
+known about the devices, and tells Home Assistant nothing.
 
 **The token** is as good as the person's own sign-in to their home. It's
 sealed in the database (``encrypt_secret``), opened only to connect, never
@@ -24,24 +22,25 @@ never Promptly's own services or a cloud's metadata address. Names are
 looked up and checked by the connection itself (:class:`_Checked`), so an
 address that changes after the check gets nowhere, and it never follows Home
 Assistant to another address. Over the internet only https will do.
+
+**A new address or token** makes the old permissions void: an automation
+allowed to open something was allowed for the doors of what was connected
+then (``pin.take_back``).
 """
 from __future__ import annotations
 
 import asyncio
 import ipaddress
-import json
 import logging
 import re
 import socket
 import ssl
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
 import aiohttp
 from aiohttp.abc import AbstractResolver
-from fastapi import WebSocketDisconnect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,13 +48,11 @@ from app.auth.models import User
 from app.net.internal_hosts import INTERNAL_HOSTS, may_reach_private_network
 from app.net.safe_fetch import UnsafeURLError, _ip_is_blocked, assert_url_is_safe
 
-from . import box_connector, codes, relay
-from .models import HomeBox, HomeOwn
+from . import ha, ours, relay
+from .models import Home, HomeBox
 
-logger = logging.getLogger("promptly.home.own")
+logger = logging.getLogger("promptly.home.connection")
 
-LABEL = "Somebody's own Home Assistant"
-NAME = "Home Assistant"
 TRY_S = 15.0
 # A long-lived token is a JWT of a couple of hundred letters.
 _TOKEN = re.compile(r"\A[A-Za-z0-9_.\-]{20,4000}\Z")
@@ -67,11 +64,14 @@ NOT_ALLOWED = "That address is on this server's own network. An admin has to all
 NOT_THERE = "Promptly couldn't reach anything at {host}. Check the address, and that Home Assistant is running."
 NO_NAME = "Promptly couldn't find “{host}”. Try its number instead, like http://192.168.1.20:8123. In Home Assistant it's under Settings, System, Network."
 NOT_IT = "There's something at that address, but it isn't Home Assistant."
-WRONG_TOKEN = "Home Assistant doesn't accept that token. Make a new one and paste it here."
+WRONG_TOKEN = "Home Assistant doesn't accept that token. It may have been deleted there. Make a new one and paste it here."
 BANNED = "Home Assistant is refusing this server, most likely after too many wrong tries. Look for a banned address in Home Assistant, then try again."
 BAD_CERT = "The security certificate at that address isn't one Promptly can trust (it may be home-made, out of date or for another name), so your token wasn't sent. Use its plain http:// address on your own network, or an address with a proper certificate."
+NOT_HTTPS = "That address starts with https://, but Home Assistant doesn't answer that way there. On your own network it's usually http://."
 PLAIN = "That address is on the internet, so it has to start with https://. Over http:// anyone on the way could read your token."
 MOVED = "Home Assistant sends Promptly on to another address. Type that one instead."
+BACK_SOON = "Home Assistant went away. It may be restarting: Promptly keeps trying, and everything comes back by itself."
+IN_FRONT = "Something in front of Home Assistant turned Promptly away. If it's behind a reverse proxy, Home Assistant has to be told to trust that proxy. Its own address on your network works without that."
 LOST_KEY = "Promptly can't read the saved token any more. Paste a new one."
 
 
@@ -200,14 +200,15 @@ def _words(e: BaseException, address: str) -> str:
     address with everything in it."""
     if isinstance(e, Trouble):
         return str(e)
-    if isinstance(e, box_connector.Refused):
+    if isinstance(e, ha.Refused):
         return WRONG_TOKEN
     if isinstance(e, _Moved):
         return MOVED
     if isinstance(e, (aiohttp.ClientConnectorCertificateError, aiohttp.ClientSSLError, ssl.SSLError)):
-        return BAD_CERT
+        why = getattr(e, "certificate_error", None) or getattr(e, "os_error", None) or e
+        return BAD_CERT if isinstance(why, (ssl.SSLCertVerificationError, ssl.CertificateError)) else NOT_HTTPS
     if isinstance(e, aiohttp.WSServerHandshakeError):
-        return BANNED if e.status == 403 else NOT_THERE.format(host=_host(address)) if e.status >= 500 else NOT_IT
+        return BANNED if e.status == 403 else IN_FRONT if e.status == 400 else NOT_THERE.format(host=_host(address)) if e.status >= 500 else NOT_IT
     if isinstance(e, (aiohttp.ClientConnectorError, asyncio.TimeoutError, OSError, aiohttp.ServerDisconnectedError)):
         return NOT_THERE.format(host=_host(address))
     return "Home Assistant can't be reached right now."
@@ -229,63 +230,16 @@ async def try_out(address: str, token: str, *, private: bool) -> None:
                     raise Trouble(WRONG_TOKEN)
     except Trouble:
         raise
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:  # first: a bad certificate is a ValueError too
+        raise Trouble(_words(e, address)) from None
     except (TypeError, ValueError):  # it answered, with something else
         raise Trouble(NOT_IT) from None
-    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
-        raise Trouble(_words(e, address)) from None
-
-
-# ------------------------------------------------------------------ the line
-
-
-class _End:
-    """One end of a line in memory: what ``relay.carry`` asks of a WebSocket,
-    and what the connector asks of its own."""
-
-    def __init__(self, inbox: asyncio.Queue, outbox: asyncio.Queue) -> None:
-        self.inbox, self.outbox = inbox, outbox
-        self.closed = False
-        self.close_code: int | None = None
-
-    # -- the server's end
-    async def send_text(self, text: str) -> None:
-        if self.closed:
-            raise RuntimeError("closed")
-        self.outbox.put_nowait(text)
-
-    async def receive_text(self) -> str:
-        text = await self.inbox.get()
-        if text is None:
-            raise WebSocketDisconnect()
-        return text
-
-    async def close(self, code: int = 1000) -> None:
-        if not self.closed:
-            self.closed, self.close_code = True, code
-            self.outbox.put_nowait(None)
-            self.inbox.put_nowait(None)
-
-    # -- the connector's end
-    async def send_json(self, msg: dict[str, Any]) -> None:
-        await self.send_text(json.dumps(msg, separators=(",", ":")))
-
-    async def receive(self, timeout: float | None = None) -> Any:
-        text = await asyncio.wait_for(self.inbox.get(), timeout=timeout)
-        kind = aiohttp.WSMsgType.CLOSED if text is None else aiohttp.WSMsgType.TEXT
-        return aiohttp.WSMessage(kind, text, None)
-
-
-def line() -> tuple[_End, _End]:
-    a: asyncio.Queue = asyncio.Queue()
-    b: asyncio.Queue = asyncio.Queue()
-    return _End(a, b), _End(b, a)
 
 
 # ------------------------------------------------------------------ keeping them connected
 
 _running: dict[uuid.UUID, asyncio.Task[None]] = {}
 _trouble: dict[uuid.UUID, str] = {}
-_let_go: set[uuid.UUID] = set()  # forgotten, and still to be hung up on
 
 
 def trouble(box_id: uuid.UUID) -> str | None:
@@ -293,26 +247,25 @@ def trouble(box_id: uuid.UUID) -> str | None:
     return _trouble.get(box_id)
 
 
-async def _open(box_id: uuid.UUID) -> tuple[str, str, bool, dict[str, str]] | None:
-    """``(address, token, may be on the local network, air con modes)``.
+async def _open(box_id: uuid.UUID) -> tuple[uuid.UUID, str, str, bool, dict[str, str]] | None:
+    """``(home, address, token, may be on the local network, air con modes)``.
     Its own short session."""
     from app.auth.utils import decrypt_secret
     from app.database import SessionLocal
 
     async with SessionLocal() as db:
-        row = await db.get(HomeOwn, box_id)
-        if row is None:
-            return None
-        user = await db.get(User, row.user_id) if row.user_id is not None else None
         box = await db.get(HomeBox, box_id)
+        if box is None:
+            return None
+        user = await db.get(User, box.user_id) if box.user_id is not None else None
         try:
-            token = decrypt_secret(row.token_encrypted) or ""
+            token = decrypt_secret(box.token_encrypted) or ""
         except ValueError:
             token = ""
-        saved = (box.snapshot or {}).get("entities") if box is not None else None
+        saved = (box.snapshot or {}).get("entities")
         modes = {e["id"]: str(e["x"]["last"]) for e in saved or [] if isinstance(e, dict) and isinstance(e.get("x"), dict) and e["x"].get("last")}
         private = user is not None and not user.disabled and may_reach_private_network(user)
-        return row.address, token, private, modes
+        return box.home_id, box.address, token, private, modes
 
 
 async def _keep(box_id: uuid.UUID) -> None:
@@ -320,85 +273,53 @@ async def _keep(box_id: uuid.UUID) -> None:
     got = await _open(box_id)
     if got is None:
         return
-    address, token, private, modes = got
+    home_id, address, token, private, modes = got
     if not token:
-        _say(box_id, LOST_KEY)
+        _say(box_id, home_id, LOST_KEY)
         return
-    stopped = asyncio.Event()
+    refused, been = asyncio.Event(), asyncio.Event()
     resolver = _Checked(address, private)
 
     async def before() -> None:
+        if refused.is_set():
+            # Trying on would only get this server banned by it. A new token
+            # starts this afresh.
+            await asyncio.Event().wait()
         # Asked again every time: an admin can take back who may reach the network.
         now = await _open(box_id)
-        while now is None or stopped.is_set():
-            # Gone, or it won't take the token: trying on would only get this
-            # server banned by it. A new token starts this afresh.
-            await asyncio.sleep(3600)
-        resolver.private = now[2]
+        resolver.private = now is not None and now[3]
         await asyncio.to_thread(_check, address, resolver.private)
 
     def after(e: Exception | None) -> None:
-        if isinstance(e, box_connector.Refused):
-            stopped.set()
-        _say(box_id, None if e is None else _words(e, address))
+        if e is None:
+            been.set()
+        elif isinstance(e, ha.Refused):
+            refused.set()
+        words = None if e is None else _words(e, address)
+        gone = words == NOT_THERE.format(host=_host(address))
+        _say(box_id, home_id, BACK_SOON if gone and been.is_set() else words)
 
     async with _session(resolver) as session:
-        ha = box_connector.HomeAssistant(session, box_connector.Own(address, token, before, after, modes))
-        reading = asyncio.create_task(ha.run())
+        there = ha.HomeAssistant(session, address, token, before=before, after=after, modes=modes)
+        live = await relay.join(box_id, home_id, there.op)
+        reading = asyncio.create_task(there.run())
         try:
-            while True:
-                await ha.ready.wait()
-                await _carry(box_id, session, ha)
-                await asyncio.sleep(1)
+            async for msg in there.news():
+                await relay.hear(live, msg)
         finally:
             reading.cancel()
             await asyncio.gather(reading, return_exceptions=True)
+            await relay.leave(live)
 
 
-async def _carry(box_id: uuid.UUID, session: aiohttp.ClientSession, ha: Any) -> None:
-    from app.database import SessionLocal
-
-    async with SessionLocal() as db:
-        box = await db.get(HomeBox, box_id)
-        if box is None or box.home_id is None:
-            return
-        home_id = box.home_id
-    ours, theirs = line()
-    box_side = asyncio.create_task(box_connector.Server(session, {"server": "", "box": str(box_id), "key": ""}, ha)._serve(theirs))  # type: ignore[arg-type]
-    try:
-        await relay.carry(ours, box_id, home_id, box_connector.VERSION)
-    finally:
-        await ours.close()
-        await theirs.close()
-        box_side.cancel()
-        await asyncio.gather(box_side, return_exceptions=True)
-
-
-def _say(box_id: uuid.UUID, words: str | None) -> None:
+def _say(box_id: uuid.UUID, home_id: uuid.UUID, words: str | None) -> None:
     if words == _trouble.get(box_id):
         return
     if words is None:
         _trouble.pop(box_id, None)
     else:
         _trouble[box_id] = words
-    live = relay.link(box_id)
-    if live is not None:
-        relay.bump(live.home_id)
-    else:
-        _bump_soon(box_id)
-
-
-def _bump_soon(box_id: uuid.UUID) -> None:
-    async def run() -> None:
-        from app.database import SessionLocal
-
-        async with SessionLocal() as db:
-            box = await db.get(HomeBox, box_id)
-            relay.bump(box.home_id if box is not None else None)
-
-    from app.background import spawn
-
-    spawn(run(), name=f"home_own_news_{box_id}")
+    relay.bump(home_id)
 
 
 def start(box_id: uuid.UUID) -> None:
@@ -414,10 +335,10 @@ def start(box_id: uuid.UUID) -> None:
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001 - what it was, not what it said
-                logger.error("a home's own Home Assistant stopped being read: %s", type(e).__name__)
+                logger.error("a home's Home Assistant stopped being read: %s", type(e).__name__)
                 await asyncio.sleep(30)
 
-    _running[box_id] = asyncio.create_task(run(), name=f"home_own_{box_id}")
+    _running[box_id] = asyncio.create_task(run(), name=f"home_{box_id}")
 
 
 async def stop(box_id: uuid.UUID) -> None:
@@ -436,11 +357,11 @@ async def start_all() -> None:
 
     try:
         async with SessionLocal() as db:
-            ids = (await db.execute(select(HomeOwn.box_id))).scalars().all() if await enabled(db) else []
+            ids = (await db.execute(select(HomeBox.id))).scalars().all() if await enabled(db) else []
         for box_id in ids:
             start(box_id)
     except Exception as e:  # noqa: BLE001 - never the reason the server doesn't start
-        logger.error("connecting people's own Home Assistants: %s", type(e).__name__)
+        logger.error("connecting to people's Home Assistants: %s", type(e).__name__)
 
 
 async def stop_all() -> None:
@@ -454,43 +375,34 @@ async def connect(db: AsyncSession, home_id: uuid.UUID, user: User, address: str
     """Keep one that :func:`try_out` was happy with. Commits nothing."""
     from app.auth.utils import encrypt_secret
 
-    # (No box ever dials in with this key: nobody has it.)
-    box = HomeBox(label=LABEL, name=NAME, key_hash=codes.digest(codes.new_key()), home_id=home_id, claimed_by=user.id, claimed_at=datetime.now(timezone.utc))
+    home = await db.get(Home, home_id)
+    box = HomeBox(home_id=home_id, address=address, token_encrypted=encrypt_secret(token), user_id=user.id, ours=ours.carried(home.kept if home is not None else None))
     db.add(box)
-    await db.flush()
-    db.add(HomeOwn(box_id=box.id, home_id=home_id, address=address, token_encrypted=encrypt_secret(token), user_id=user.id))
     await db.flush()
     return box
 
 
-async def change(db: AsyncSession, row: HomeOwn, user: User, address: str, token: str) -> None:
-    """A new address or token for the same one. Commits nothing."""
+async def change(db: AsyncSession, box: HomeBox, user: User, address: str, token: str) -> None:
+    """A new address or token. Commits nothing."""
     from app.auth.utils import encrypt_secret
 
-    row.address, row.token_encrypted, row.user_id = address, encrypt_secret(token), user.id
+    from . import pin
+
+    box.address, box.token_encrypted, box.user_id = address, encrypt_secret(token), user.id
+    await pin.take_back(db, box.home_id)
     await db.flush()
 
 
-async def is_own(db: AsyncSession, box_id: uuid.UUID) -> bool:
-    return await db.get(HomeOwn, box_id) is not None
-
-
-async def hang_up(box_id: uuid.UUID) -> bool:
-    """After the commit that forgot it. False when it wasn't one of these."""
-    if box_id not in _let_go:
-        return False
-    _let_go.discard(box_id)
-    await stop(box_id)
-    return True
-
-
 async def forget(db: AsyncSession, box: HomeBox) -> None:
-    """Let one go: the token and everything known about its devices. Asks
-    Home Assistant for nothing. Commits nothing; :func:`hang_up` after."""
-    _let_go.add(box.id)
-    row = await db.get(HomeOwn, box.id)
-    if row is not None:
-        await db.delete(row)
-        await db.flush()
+    """Let it go: the token and everything known about its devices. Home
+    Assistant is told nothing. (What Promptly was told about them stays with
+    the home: which is a door, what a room's card shows.) Commits nothing;
+    :func:`stop` after."""
+    from . import pin
+
+    await pin.take_back(db, box.home_id)
+    home = await db.get(Home, box.home_id)
+    if home is not None:
+        home.kept = box.ours
     await db.delete(box)
     await db.flush()

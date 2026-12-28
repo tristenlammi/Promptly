@@ -7,7 +7,7 @@
   scenes, speakers).
 * ``home_music``: play a kind of music ("some jazz": it just starts a mix) or
   an artist, album, song or playlist by name on one of
-  the home's speakers, from the streaming service the home has linked
+  the home's speakers, through Music Assistant in the home's Home Assistant
   (``app/home/music.py``). It plays only what is plainly the thing asked
   for; otherwise it hands back a short list to ask the person about.
 
@@ -17,8 +17,8 @@
 Only the person's own homes (``app/home/assistant.py``); an admin gets no
 more than anyone. Locks, garage doors, gates and alarms are listed but never
 operated from here: the tool says to use the Home page. (An automation that
-was allowed to open something, with the home's PIN, can be run by its exact
-name or phrase.) On a turn that read
+opens something can be run from here only when somebody switched that on for
+it, apart from saving it, and then by its exact name or phrase.) On a turn that read
 outside content, a change waits for the person's yes like any other write
 (``guard_write``).
 
@@ -51,6 +51,15 @@ def _where(d: dict[str, Any], many_homes: bool) -> str:
     if many_homes:
         bits.append(str(d["home"]))
     return f" ({', '.join(bits)})" if bits else ""
+
+
+def _measures(d: dict[str, Any]) -> str:
+    """A room's temperature or humidity, and which device says so."""
+    x = d.get("x") or {}
+    value = d.get("state") if d["domain"] == "sensor" else x.get("hum") if "hum" in (d.get("gauge") or ()) and "temp" not in d["gauge"] else x.get("cur")
+    if value is None or str(value) in ("unavailable", "unknown", "") or d.get("state") == "unavailable":
+        return f"isn't known: {d['name']} isn't answering"
+    return f"{value}{d.get('unit') or '°'} from {d['name']}"
 
 
 def _doing(d: dict[str, Any]) -> str:
@@ -133,7 +142,7 @@ class HomeDevicesTool(Tool):
 
         devices = await assistant.devices_for(ctx.db, ctx.user.id)
         if not devices:
-            raise ToolError("They aren't in a home with any devices yet. Devices are added on the Home page.")
+            raise ToolError("They aren't in a home with any devices yet. A home is connected to its Home Assistant on the Home page.")
         many_homes = len({d["home_id"] for d in devices}) > 1
         want = quick.key(args.get("room")) if args.get("room") else ""
         if want:
@@ -146,9 +155,13 @@ class HomeDevicesTool(Tool):
             rooms.setdefault(head, []).append(d)
         lines: list[str] = []
         if any(not d.get("live") for d in devices):
-            lines.append("(The home box is offline: this is what it last said, and nothing can be switched right now.)")
+            lines.append("(Their Home Assistant can't be reached: this is what it last said, and nothing can be switched right now.)")
+        if whole := next((d for d in devices if "home" in (d.get("gauge") or ())), None):
+            lines.append(f"The home's temperature: {_measures(whole)}")
         for head, items in rooms.items():
-            lines.append(f"{head}:")
+            # What somebody chose the room's numbers to come from: the answer to "how warm is it in here".
+            said = [f"{word} {_measures(d)}" for k, word in (("temp", "temperature"), ("hum", "humidity")) for d in items if k in (d.get("gauge") or ())]
+            lines.append(f"{head}{' (' + ', '.join(said) + ')' if said else ''}:")
             for d in sorted(items, key=lambda d: (d["domain"], d["name"].lower())):
                 kind = {"media_player": "speaker", "input_boolean": "switch", "binary_sensor": "sensor"}.get(d["domain"], d["domain"].replace("_", " "))
                 note = " · Home page only" if d.get("careful") or d["domain"] not in assistant.CONTROLLED and d["domain"] not in ("sensor", "binary_sensor") else ""
@@ -190,10 +203,10 @@ class HomeControlTool(Tool):
             raise ToolError("Unknown action.")
         target = str(args.get("target") or "").strip()[:120]
         devices = await assistant.devices_for(ctx.db, ctx.user.id)
-        # Nothing of ours holds a database connection while a box is asked.
+        # Nothing of ours holds a database connection while Home Assistant is asked.
         await ctx.db.commit()
         if not devices:
-            raise ToolError("They aren't in a home with any devices yet. Devices are added on the Home page.")
+            raise ToolError("They aren't in a home with any devices yet. A home is connected to its Home Assistant on the Home page.")
         many_homes = len({d["home_id"] for d in devices}) > 1
         try:
             if action in ("turn_on", "turn_off", "set_light"):
@@ -225,7 +238,7 @@ class HomeControlTool(Tool):
         ) if setting else ("off" if action == "turn_off" else "on")
         on = action != "turn_off"
         if quick.key(target) in ("all lights", "all the lights", "every light", "lights", "the lights", "all"):
-            lights = [d for d in devices if d["domain"] == "light" and not d.get("careful")]
+            lights = [d for d in devices if d["domain"] == "light" and not d.get("careful") and not d.get("apart") and not d.get("left_out")]
             if len({d["home_id"] for d in lights}) != 1:
                 raise ToolError("Say which room or light." if not lights else "They're in more than one home: ask which home.")
             if quick.key(target) in ("lights", "the lights") and len({d.get("area") for d in lights}) > 1:
@@ -243,7 +256,7 @@ class HomeControlTool(Tool):
             return f"{d['name']} {said}."
         if len(rooms) == 1:
             _home, box, area, name = rooms[0]
-            lights = [d for d in devices if d["domain"] == "light" and d["box_id"] == box and str(d.get("area")) == area]
+            lights = [d for d in devices if d["domain"] == "light" and d["box_id"] == box and str(d.get("area")) == area and not d.get("apart")]
             if setting:
                 await self._many(assistant, lights, True, value, True)
             else:
@@ -321,7 +334,7 @@ class HomeMusicTool(Tool):
     timeout_seconds = 60.0
     max_content_chars = 4_000
     description = (
-        "Play music by name on a speaker in the user's home, from the streaming service the home has linked (Tidal): an "
+        "Play music by name on a speaker in the user's home, through Music Assistant: an "
         "artist, an album, a song or a playlist. `query` is what to play, in their words ('Miles Davis', 'Kind of Blue', "
         "'Yesterday by The Beatles'); set `kind` when they said which it is. `target` is the speaker's or room's name. "
         "It starts straight away when one result is plainly what they asked for. Otherwise it returns a short list: ask "
@@ -355,10 +368,10 @@ class HomeMusicTool(Tool):
         if not query and not uri and not loose:
             raise ToolError("Say what to play.")
         devices = await assistant.devices_for(ctx.db, ctx.user.id)
-        # Nothing of ours holds a database connection while a box is asked.
+        # Nothing of ours holds a database connection while Home Assistant is asked.
         await ctx.db.commit()
         if not devices:
-            raise ToolError("They aren't in a home with any devices yet. Devices are added on the Home page.")
+            raise ToolError("They aren't in a home with any devices yet. A home is connected to its Home Assistant on the Home page.")
         many_homes = len({d["home_id"] for d in devices}) > 1
         speaker = self._speaker(assistant, devices, target, many_homes)
         try:
@@ -371,14 +384,14 @@ class HomeMusicTool(Tool):
             elif loose:
                 return await self._mix(assistant, music, speaker, query)
             else:
-                results = await assistant.music_search(speaker["box_id"], query, [kind] if kind else None)
+                results = await assistant.music_search(speaker, query, [kind] if kind else None)
                 item, options = music.choose(results, query, kind)
                 if item is None and kind is None and music.vague(query) and not music.named(results, query):
                     # "90s rock music": reads like a kind of music, and nothing is called that.
                     return await self._mix(assistant, music, speaker, query)
                 if item is None:
                     if not options:
-                        raise ToolError(f"Nothing called “{query}” was found in their music service. Ask them to say it another way.")
+                        raise ToolError(f"Nothing called “{query}” was found. Ask them to say it another way.")
                     lines = [f"- {music.describe(o)}  (uri: {o['uri']})" for o in options]
                     return ToolResult(
                         content=(
@@ -391,8 +404,7 @@ class HomeMusicTool(Tool):
                 said = f"Playing {music.describe(item)} on {speaker['name']}."
             await assistant.music_play(speaker, item["uri"], args.get("shuffle") is True)
         except assistant.CantDo as e:
-            text = str(e)
-            raise ToolError(music.NOT_LINKED if "linked" in text and "No music service" in text else text) from e
+            raise ToolError(str(e)) from e
         return ToolResult(content=f"Done: {said}", meta={"summary": said, "spoken": said})
 
     @staticmethod
@@ -404,18 +416,18 @@ class HomeMusicTool(Tool):
         picked = None
         if about:
             if whole != about:  # "roxy music" could be the band, not a kind of music
-                picked = music.pick_called(await assistant.music_search(speaker["box_id"], whole, ["playlist", "artist"]), whole)
+                picked = music.pick_called(await assistant.music_search(speaker, whole, ["playlist", "artist"]), whole)
             if picked is None:
-                picked = music.pick_mix(await assistant.music_search(speaker["box_id"], about, ["playlist", "artist", "track"]), about)
+                picked = music.pick_mix(await assistant.music_search(speaker, about, ["playlist", "artist", "track"]), about)
             if picked is None:
-                raise ToolError(f"Their music service found nothing for “{about}”. Tell them so in a few words; they can say it another way.")
+                raise ToolError(f"Music Assistant found nothing for “{about}”. Tell them so in a few words; they can say it another way.")
         else:
-            picked = music.pick_any(await assistant.music_suggest(speaker["box_id"]))
+            picked = music.pick_any(await assistant.music_suggest(speaker))
             if picked is None:
                 # Nothing played here yet and nothing suggested: something everyone knows.
-                picked = music.pick_mix(await assistant.music_search(speaker["box_id"], "top hits", ["playlist"]), "hits")
+                picked = music.pick_mix(await assistant.music_search(speaker, "top hits", ["playlist"]), "hits")
             if picked is None:
-                raise ToolError("There's nothing to go on yet: nothing has been played here before. Ask what kind of music they'd like.")
+                raise ToolError("There's nothing to go on yet: their music library has nothing in it. Ask what kind of music they'd like.")
         item, grow = picked
         await assistant.music_play(speaker, item["uri"], shuffle=not grow and item["kind"] in ("playlist", "artist"), mix=grow)
         said = f"Playing {music.describe_mix(item, grow)} on {speaker['name']}."
@@ -445,7 +457,7 @@ class HomeMusicTool(Tool):
             if len(able) != 1:
                 names = ", ".join(f"{d['name']}{_where(d, many_homes)}" for d in (able or speakers)[:8])
                 if not speakers:
-                    raise ToolError("There are no speakers in their home yet. They're added on the Home page.")
+                    raise ToolError("There are no speakers in their home. They're added in Home Assistant.")
                 raise ToolError(f"Which speaker? Ask them. Speakers: {names}." if able else _no_music(speakers))
             d = able[0]
         if not d.get("live"):
@@ -456,12 +468,9 @@ class HomeMusicTool(Tool):
 
 
 def _no_music(speakers: list[dict[str, Any]]) -> str:
-    who = speakers[0]["name"] if len(speakers) == 1 else "Their speakers"
-    return (
-        f"{who} can't play music by name yet: the home's music service hasn't found "
-        f"{'it' if len(speakers) == 1 else 'them'}, or isn't set up. They can still start music from their music app and "
-        "ask me to pause, skip or change the volume."
-    )
+    from app.home import music
+
+    return music.NO_NAMES.format(who=speakers[0]["name"] if len(speakers) == 1 else "Their speakers")
 
 
 class HomeAutomationTool(Tool):

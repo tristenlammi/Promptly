@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 
-from tests.test_home import _answer, _dial, _has_snapshot, _home_with, _prepare, _turn_on, _wait, client  # noqa: F401
+from tests.test_home import _answer, _home_with, _turn_on, _wait, client  # noqa: F401
 from tests.test_maps_timeline import _hdr, _other
 from tests.test_talk_turns import sidecars, talk_app  # noqa: F401
 
@@ -25,13 +25,8 @@ AC = {"id": "climate.ac", "domain": "climate", "name": "Air con", "state": "off"
 ALL = [BENCH, CEILING, LAMP, SPEAKER, CAST, MOVIE, LOCK, GARAGE, AC]
 
 
-async def _home(client, admin, who, entities=ALL):  # noqa: F811
-    prepared = await _prepare(client, admin)
-    home_id = (await client.post("/api/home/claim", headers=_hdr(who), json={"code": prepared["claim_code"]})).json()["home_id"]
-    box, task = await _dial(prepared)
-    await box.say({"t": "snapshot", "areas": AREAS, "entities": entities})
-    await _wait(lambda: _has_snapshot(prepared["box"]["id"]))
-    return prepared, home_id, box, task
+async def _home(client, who, entities=ALL):  # noqa: F811
+    return await _home_with(client, who, entities, AREAS)
 
 
 def _quiet(box) -> bool:
@@ -66,7 +61,7 @@ async def test_only_the_people_in_a_home_see_or_switch_it(user, client, db):  # 
 
     await _turn_on(client, user)
     sam, ann = await _other(db), await _other(db)
-    _prepared, _home_id, box, task = await _home(client, user, sam)
+    _prepared, _home_id, box = await _home(client, sam)
 
     assert await assistant.has_home(db, sam.id) is True
     assert await assistant.has_home(db, ann.id) is False
@@ -79,14 +74,13 @@ async def test_only_the_people_in_a_home_see_or_switch_it(user, client, db):  # 
     with pytest.raises(ToolError):
         await HomeDevicesTool().run(_ctx(db, ann), {})
     await box.hang_up()
-    await task
 
 
 async def test_the_list_says_what_everything_is_doing(user, client, db):  # noqa: F811
     from app.chat.tools.home import HomeDevicesTool
 
     await _turn_on(client, user)
-    _p, _h, box, task = await _home(client, user, user)
+    _p, _h, box = await _home(client, user)
     text = (await HomeDevicesTool().run(_ctx(db, user), {})).content
     assert "Kitchen:" in text and "- Bench [light] on at 80%" in text and "- Kitchen ceiling [light] off" in text
     assert "- Kitchen speaker [speaker] playing, “Song” by Band, volume 30" in text
@@ -96,20 +90,19 @@ async def test_the_list_says_what_everything_is_doing(user, client, db):  # noqa
     only = (await HomeDevicesTool().run(_ctx(db, user), {"room": "lounge"})).content
     assert "Floor lamp" in only and "Bench" not in only
     await box.hang_up()
-    await task
 
 
 async def test_lights_scenes_and_speakers_are_switched_through_the_box(user, client, db):  # noqa: F811
     from app.chat.tools.home import HomeControlTool
 
     await _turn_on(client, user)
-    _p, _h, box, task = await _home(client, user, user)
+    _p, _h, box = await _home(client, user)
     tool = HomeControlTool()
 
     result, asked = await _run(tool, db, user, {"action": "turn_off", "target": "Kitchen"}, box, 1)
-    assert asked == [("room.lights", {"area": "kitchen", "action": "turn_off"})] and result.content == "Done: Kitchen lights off."
+    assert asked == [("room.lights", {"entities": ["light.bench", "light.ceiling"], "action": "turn_off"})] and result.content == "Done: Kitchen lights off."
     _r, asked = await _run(tool, db, user, {"action": "turn_on", "target": "kitchen lights"}, box, 1)
-    assert asked == [("room.lights", {"area": "kitchen", "action": "turn_on"})]
+    assert asked == [("room.lights", {"entities": ["light.bench", "light.ceiling"], "action": "turn_on"})]
     result, asked = await _run(tool, db, user, {"action": "set_light", "target": "Kitchen", "brightness": 40, "colour": "warm white"}, box, 2)
     assert sorted(a[1]["entity"] for a in asked) == ["light.bench", "light.ceiling"]
     assert all(a == ("do", {"entity": a[1]["entity"], "action": "set", "value": {"bri": 40, "k": 2700}}) for a in asked)
@@ -131,7 +124,6 @@ async def test_lights_scenes_and_speakers_are_switched_through_the_box(user, cli
     _r, asked = await _run(tool, db, user, {"action": "play_preset", "target": "kitchen speaker", "preset": 2}, box, 1)
     assert asked == [("do", {"entity": "media_player.kitchen", "action": "preset", "value": 2})]
     await box.hang_up()
-    await task
 
 
 async def test_what_it_will_not_do_and_what_it_asks_about(user, client, db):  # noqa: F811
@@ -140,7 +132,7 @@ async def test_what_it_will_not_do_and_what_it_asks_about(user, client, db):  # 
     from app.home import assistant
 
     await _turn_on(client, user)
-    _p, _h, box, task = await _home(client, user, user)
+    _p, _h, box = await _home(client, user)
     tool = HomeControlTool()
 
     async def refused(args, **turn) -> str:
@@ -186,20 +178,19 @@ async def test_what_it_will_not_do_and_what_it_asks_about(user, client, db):  # 
     assert _quiet(box)
     # ...and the yes runs it.
     _r, asked = await _run(tool, db, user, {"action": "turn_off", "target": "Kitchen"}, box, 1, untrusted=True, user_approved=True)
-    assert asked == [("room.lights", {"area": "kitchen", "action": "turn_off"})]
+    assert asked == [("room.lights", {"entities": ["light.bench", "light.ceiling"], "action": "turn_off"})]
     from app.chat import holds
 
     assert holds.holdable("home_control")
     assert holds.question("home_control", {"action": "set_volume", "target": "Kitchen speaker", "volume": 80}) == "At home: set volume Kitchen speaker, volume 80?"
     await box.hang_up()
-    await task
 
 
 async def test_a_simple_command_is_done_without_a_model(user, client, db):  # noqa: F811
     from app.home import assistant
 
     await _turn_on(client, user)
-    _p, _h, box, task = await _home(client, user, user)
+    _p, _h, box = await _home(client, user)
 
     async def said(text: str, n: int = 1):
         side = asyncio.create_task(_answer(box, n=n))
@@ -207,7 +198,7 @@ async def test_a_simple_command_is_done_without_a_model(user, client, db):  # no
         return ran, [(a["op"], a["args"]) for a in await side]
 
     ran, asked = await said("Turn off the kitchen lights.")
-    assert ran == (True, "Kitchen lights off.") and asked == [("room.lights", {"area": "kitchen", "action": "turn_off"})]
+    assert ran == (True, "Kitchen lights off.") and asked == [("room.lights", {"entities": ["light.bench", "light.ceiling"], "action": "turn_off"})]
     ran, asked = await said("Set the lounge lights to 30%")
     assert ran == (True, "Lounge lights at 30%.") and asked == [("do", {"entity": "light.lamp", "action": "set", "value": {"bri": 30}})]
     ran, asked = await said("pause the music")
@@ -231,9 +222,8 @@ async def test_a_simple_command_is_done_without_a_model(user, client, db):  # no
 
     # The box is gone: said, not hung on.
     await box.hang_up()
-    await task
     ran = await assistant.quick_command(user.id, "turn off the kitchen lights")
-    assert ran is not None and ran[0] is False and "offline" in ran[1]
+    assert ran is not None and ran[0] is False and "isn't answering" in ran[1]
 
 
 async def test_with_home_switched_off_there_is_nothing(user, client, db):  # noqa: F811
@@ -263,7 +253,7 @@ async def test_spoken_a_simple_command_never_reaches_the_model(db, user, convers
     from .test_talk_turns import finish, messages, open_talk, use_model
 
     await _turn_on(client, user)
-    _p, _h, box, task = await _home(client, user, user)
+    _p, _h, box = await _home(client, user)
     model = use_model(monkeypatch, Model(["The model should never be asked."]))
     c = await open_talk(talk_app, user, conversation)
     live = await sidecars.live()
@@ -271,7 +261,7 @@ async def test_spoken_a_simple_command_never_reaches_the_model(db, user, convers
     await live.say(1, "Turn off the kitchen lights.")
     await c.until_audio()
     await c.expect("state", state="listening", timeout=15)
-    assert [(a["op"], a["args"]) for a in await side] == [("room.lights", {"area": "kitchen", "action": "turn_off"})]
+    assert [(a["op"], a["args"]) for a in await side] == [("room.lights", {"entities": ["light.bench", "light.ceiling"], "action": "turn_off"})]
     assert model.calls == []
     assert sidecars.spoken == ["Kitchen lights off."]
     rows = await messages(db, conversation)
@@ -280,7 +270,6 @@ async def test_spoken_a_simple_command_never_reaches_the_model(db, user, convers
     assert rows[1].voice["fast_path"] is True
     await finish(c)
     await box.hang_up()
-    await task
 
 
 async def test_spoken_anything_else_goes_to_the_model_with_the_home_tools(db, user, conversation, sidecars, talk_app, client, monkeypatch):  # noqa: F811
@@ -288,7 +277,7 @@ async def test_spoken_anything_else_goes_to_the_model_with_the_home_tools(db, us
     from .test_talk_turns import finish, open_talk, use_model
 
     await _turn_on(client, user)
-    _p, _h, box, task = await _home(client, user, user)
+    _p, _h, box = await _home(client, user)
     model = use_model(monkeypatch, Model([{"tool": "home_control", "args": {"action": "set_light", "target": "Lounge", "brightness": 20, "colour": "warm white"}}, "The lounge is cosy now."]))
     c = await open_talk(talk_app, user, conversation)
     live = await sidecars.live()
@@ -301,7 +290,6 @@ async def test_spoken_anything_else_goes_to_the_model_with_the_home_tools(db, us
     assert "The lounge is cosy now." in " ".join(sidecars.spoken)
     await finish(c)
     await box.hang_up()
-    await task
 
 
 async def test_someone_with_no_home_is_not_offered_the_home_tools(db, user, conversation, sidecars, talk_app, monkeypatch):  # noqa: F811

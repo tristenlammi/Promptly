@@ -58,7 +58,7 @@ MAX_STEPS = 40
 
 @dataclass
 class Step:
-    """One thing to ask a box. ``device`` is the entity (as ``assistant.py``
+    """One thing to ask Home Assistant. ``device`` is the entity (as ``assistant.py``
     gives it) for a ``do``; ``area`` the room for ``lights``."""
 
     kind: str  # "do" | "lights"
@@ -73,7 +73,7 @@ class Step:
 class Plan:
     say: str
     steps: list[Step] = field(default_factory=list)
-    # Nothing to do, and why (the box is offline): said, not run.
+    # Nothing to do, and why (it isn't connected): said, not run.
     problem: bool = False
 
 
@@ -160,7 +160,7 @@ class _Home:
 
 
 def _offline(what: str) -> Plan:
-    return Plan(f"I can't reach {what} right now. The home box is offline.", problem=True)
+    return Plan(f"I can't reach {what} right now. Home Assistant isn't answering.", problem=True)
 
 
 def _label(room_name: str) -> str:
@@ -204,7 +204,7 @@ def _lights_target(home: _Home, target: str, *, needs_word: bool) -> tuple[str, 
 
 
 def _room_lights(home: _Home, room: tuple[str, str]) -> list[dict[str, Any]]:
-    return home.in_room(room, {"light"})
+    return [d for d in home.in_room(room, {"light"}) if not d.get("apart")]
 
 
 def _lights_on_off(home: _Home, target: str, on: bool, *, needs_word: bool = True) -> Plan | None:
@@ -224,16 +224,18 @@ def _lights_on_off(home: _Home, target: str, on: bool, *, needs_word: bool = Tru
             return _offline(f"the {home.rooms[which]} lights")
         boxes = dict.fromkeys(d["box_id"] for d in lights)
         return Plan(f"{_label(home.rooms[which])} lights {word}.", [Step("lights", b, area=which[1], action="turn_on" if on else "turn_off") for b in boxes])
-    lights = [d for d in home.devices if d["domain"] == "light"]
+    lights = [d for d in home.devices if d["domain"] == "light" and not d.get("apart") and not d.get("left_out")]
     if not lights:
         return None
     if not all(d.get("live") for d in lights):
         return _offline("the lights")
     steps: list[Step] = []
     seen: set[tuple[Any, str]] = set()
+    # A room with a light that's left out of the home's: not switched as one.
+    parted = {(d["box_id"], str(d.get("area") or "")) for d in home.devices if d.get("left_out")}
     for d in lights:
         area = str(d.get("area") or "")
-        if area:
+        if area and (d["box_id"], area) not in parted:
             if (d["box_id"], area) not in seen:
                 seen.add((d["box_id"], area))
                 steps.append(Step("lights", d["box_id"], area=area, action="turn_on" if on else "turn_off"))

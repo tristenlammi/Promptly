@@ -295,7 +295,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
     has_voice = hears or speaks
     has_photos = photos_health is not None
     has_search = searchers > 0 or bool(get_settings().SEARXNG_ENABLED and "search" in profs)
-    has_home = bool(profs & {"home", "home-desktop"}) or bool(row.home_enabled)
+    has_home = bool(row.home_enabled)
 
     out = Checklist()
     out.services = {

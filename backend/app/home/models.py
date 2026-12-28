@@ -1,13 +1,14 @@
-"""Promptly Home (``app/home``): homes, who lives in them, and their boxes.
+"""Promptly Home (``app/home``): homes, who lives in them, and the Home
+Assistant each one is connected to.
 
-A **home** is a household: its members see and control its devices. A **box**
-is the small computer in that home which runs Home Assistant (out of sight)
-and our connector; the connector dials out to this server
-(``relay.py``). A box is prepared by an admin, handed over, and **claimed**
-into a home with the code on its card.
+A **home** is a household: its members see and control its devices. Its
+devices come from a Home Assistant somebody in it already runs, connected
+from Promptly's own screen with an address and an access token
+(``connection.py``): one for each home. In the code, and in the addresses
+the phone apps ask, that connection is called a **box**.
 
-Everything about a home's devices is the home's own: an admin can prepare,
-revoke and list boxes, and never sees which home one went to or what's in it.
+Everything about a home's devices is the home's own: an admin turns Home on
+for the server and never sees which homes there are or what's in them.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,6 +31,9 @@ class Home(UUIDPKMixin, CreatedAtMixin, Base):
 
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # What Promptly kept about its devices (``HomeBox.ours``) while no Home
+    # Assistant is connected, for the next one (``ours.carried``).
+    kept: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class HomeMember(Base):
@@ -48,52 +52,27 @@ class HomeMember(Base):
 
 
 class HomeBox(UUIDPKMixin, CreatedAtMixin, Base):
+    """The Home Assistant a home is connected to: where it is, and the access
+    token somebody made for it. The token is sealed (``encrypt_secret``),
+    opened only to connect, and never sent to a browser. A home that
+    disconnects and connects another gets a new row, so nothing that was
+    allowed on the old one (opening a door, say) holds for the new one."""
+
     __tablename__ = "home_boxes"
 
-    # The admin's own note when preparing it ("Sam's box"). Never shown to the home.
-    label: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
-    # What the home calls it ("Hallway cupboard").
-    name: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    # sha256 of the key baked into the box when it was prepared: how the box
-    # proves itself each time it dials in. Replaced by "new setup".
-    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
-    # sha256 of the code on the card. NULL once claimed (single use).
-    claim_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
-    home_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("homes.id", ondelete="SET NULL"), nullable=True, index=True)
-    claimed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    version: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    # The home's devices as last heard, so the page can show them greyed
-    # while the box is offline. The home's own; cleared when it leaves a home.
-    snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # What Promptly knows about them that the box doesn't: which are a door,
-    # and (somebody's own Home Assistant) their names and rooms. ``ours.py``.
-    ours: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    # It has left a home and still has that home's brands, sign-ins and rooms
-    # on it. Cleared once the box has forgotten them (``manage.py``); until
-    # then nothing it says is shown to anyone.
-    wipe_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-
-
-class HomeOwn(Base):
-    """A Home Assistant somebody already had, connected from Promptly's own
-    screen (``own.py``): where it is, and the access token they made for it.
-    The token is sealed (``encrypt_secret``), opened only to connect, and
-    never sent to a browser. Goes with its box, and with its home."""
-
-    __tablename__ = "home_own"
-
-    box_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("home_boxes.id", ondelete="CASCADE"), primary_key=True)
-    home_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("homes.id", ondelete="CASCADE"), nullable=False, index=True)
+    home_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("homes.id", ondelete="CASCADE"), nullable=False, unique=True)
     address: Mapped[str] = mapped_column(String(300), nullable=False)
     token_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
     # Who typed it: whether this server may reach into the local network for
     # them is asked each time (``internal_hosts.may_reach_private_network``).
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The home's devices as last heard, so the page can show them greyed
+    # while Home Assistant is away.
+    snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # What Promptly keeps about them itself: which are a door, the order of
+    # the rooms, and what each room's numbers come from. ``ours.py``.
+    ours: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class HomeLayout(Base):

@@ -41,6 +41,7 @@ import asyncio
 import ipaddress
 import logging
 import socket
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlparse
 
@@ -186,12 +187,17 @@ def _deny_check(hostname: str, addresses, deny_hosts: frozenset[str]) -> None:
         return
     if hostname in deny_hosts:
         raise UnsafeURLError("blocked_internal", f"Refusing to fetch {hostname!r} — an internal Promptly service")
-    denied: set = set()
-    for name in deny_hosts:
+
+    def answers(name: str) -> list:
         try:
-            denied.update(_resolve_all(name))
+            return _resolve_all(name)
         except Exception:  # noqa: BLE001 — not resolvable here = nothing to block
-            continue
+            return []
+
+    # All at once: with the internet out, a name that isn't running here takes
+    # seconds to say so, and one after another that was over a minute.
+    with ThreadPoolExecutor(max_workers=len(deny_hosts)) as pool:
+        denied = {ip for found in pool.map(answers, deny_hosts) for ip in found}
     for ip in addresses:
         if ip in denied:
             raise UnsafeURLError("blocked_internal", f"Refusing to fetch {hostname!r} — an internal Promptly service")

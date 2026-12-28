@@ -15,12 +15,12 @@ import uuid
 from sqlalchemy import select
 
 from tests.test_home import _turn_on, client  # noqa: F401
-from tests.test_home_manage import HUE, LOUNGE, _add, _boxes_stop_answering, _delete_account, _home  # noqa: F401
+from tests.test_home_manage import _add, _boxes_stop_answering, _delete_account, _home  # noqa: F401
 from tests.test_maps_timeline import _hdr, _other
 
 PAGE = {"widgets": [{"id": "w1", "type": "rest", "size": "l"}]}
 
-# (method, path, body). {h} the home, {a} an automation in it, {b} its box.
+# (method, path, body). {h} the home, {a} an automation in it, {b} its Home Assistant.
 # Anyone in the home: their own page, and seeing and running its automations.
 USING = [
     ("GET", "/api/home/{h}/layout", None),
@@ -64,6 +64,7 @@ def test_every_page_and_automation_endpoint_is_in_the_table():
         (m, p.split("?")[0].replace("{h}", "{home_id}").replace("{a}", "{auto_id}"))
         for m, p, _ in USING + SETTING_UP + [DELETING]
     }
+    listed.add(("PUT", "/api/home/{home_id}/automations/{auto_id}/voice"))  # test_home_voice.py
     real = {(m, "/api/home" + r.path) for rt in (autos, layouts) for r in rt.routes if hasattr(r, "methods") for m in r.methods if m != "HEAD"}
     assert real - listed == set(), f"not in the permission table: {sorted(real - listed)}"
     assert listed - real == set(), f"in the table but gone: {sorted(listed - real)}"
@@ -80,7 +81,7 @@ async def test_members_use_and_owners_and_co_owners_set_up_pages_and_automations
     ``user`` is this server's admin, and in no home."""
     await _turn_on(client, user)
     sam, cora, mel, out = [await _other(db) for _ in range(4)]
-    prepared, home_id, box = await _home(client, user, sam, areas=[LOUNGE])
+    prepared, home_id, box = await _home(client, sam)
     await _add(client, sam, home_id, cora, "coowner")
     await _add(client, sam, home_id, mel)
     auto_id = await _automation(client, sam, home_id)
@@ -119,7 +120,7 @@ async def test_a_home_that_changes_hands_keeps_its_automations(user, client, db)
 
     await _turn_on(client, user)
     sam, cora, mel = [await _other(db) for _ in range(3)]
-    prepared, home_id, box = await _home(client, user, sam, entries=[HUE])
+    prepared, home_id, box = await _home(client, sam)
     await _add(client, sam, home_id, cora, "coowner")
     await _add(client, sam, home_id, mel)
     auto_id = await _automation(client, sam, home_id)
@@ -146,7 +147,7 @@ async def test_a_deleted_home_takes_its_automations_and_pages_with_it(user, clie
 
     await _turn_on(client, user)
     sam, mel = [await _other(db) for _ in range(2)]
-    prepared, home_id, box = await _home(client, user, sam, areas=[LOUNGE])
+    prepared, home_id, box = await _home(client, sam)
     await _add(client, sam, home_id, mel)
     auto_id = await _automation(client, sam, home_id)
     for who in (sam, mel):
@@ -158,4 +159,4 @@ async def test_a_deleted_home_takes_its_automations_and_pages_with_it(user, clie
     for who in (sam, mel):
         assert (await client.get(f"/api/home/{home_id}/automations", headers=_hdr(who))).status_code == 404
         assert (await client.get(f"/api/home/{home_id}/layout", headers=_hdr(who))).status_code == 404
-    await box.task
+    await box.stop()

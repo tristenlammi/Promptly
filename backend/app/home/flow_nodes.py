@@ -11,7 +11,7 @@ that's wired as a plain switch may not be switched at all without that, since
 either way can open it. Never an alarm.
 
 Only ever for a home automation (``tasks.home_id``), and only this server's
-main process can reach a home's box, so that is where these runs happen
+main process can reach a home's Home Assistant, so that is where these runs happen
 (``automations.execute``).
 """
 from __future__ import annotations
@@ -35,6 +35,7 @@ from app.tasks.flow_graph import (
 
 from . import assistant, relay
 from .models import Home, HomeBox
+from .music import NO_NAMES
 
 # What a step may switch: the everyday things, as the assistant does, and
 # locks and covers (blinds, garage doors, gates).
@@ -60,14 +61,14 @@ def _uuid(raw: Any) -> uuid.UUID | None:
 
 async def device(db: AsyncSession, home_id: uuid.UUID, box: Any, entity: str, name: str = "") -> dict[str, Any]:
     """One device of this home as ``assistant.act`` takes it, or
-    :class:`StepFailed`. From what its box says now, or last said."""
+    :class:`StepFailed`. From what Home Assistant says now, or last said."""
     called = name or "That device"
     box_id = _uuid(box)
     row = await db.get(HomeBox, box_id) if box_id is not None else None
-    if row is None or row.home_id != home_id or row.revoked_at is not None:
+    if row is None or row.home_id != home_id:
         raise StepFailed(GONE.format(name=called))
     home = await db.get(Home, home_id)
-    _online, live, entities, areas = relay.view(row)
+    live, entities, areas = relay.view(row)
     found = next((e for e in entities if e.get("id") == entity), None)
     if found is None:
         raise StepFailed(GONE.format(name=called))
@@ -184,7 +185,7 @@ async def may_open(db: AsyncSession, home_id: uuid.UUID, dev: dict[str, Any], ac
 
 def check_step(dev: dict[str, Any], action: str, value: Any) -> Any:
     """A step's value, cleaned, or :class:`StepFailed`: the rules of a tap on
-    the Home page, without needing the box to be online (saving a flow).
+    the Home page, without needing it to be connected (saving a flow).
     (Whether it may open something is asked apart: :func:`may_open`.)"""
     domain = str(dev.get("domain"))
     if domain not in CONTROLLED:
@@ -208,15 +209,15 @@ async def _play(dev: dict[str, Any], data: HomeMusicData) -> str:
     about = music.topic(data.query) if data.query.strip() else ""
     picked = None
     if about:
-        picked = music.pick_mix(await assistant.music_search(dev["box_id"], about, ["playlist", "artist", "track"]), about)
+        picked = music.pick_mix(await assistant.music_search(dev, about, ["playlist", "artist", "track"]), about)
         if picked is None:
-            raise StepFailed(f"The music service found nothing for “{about}”.")
+            raise StepFailed(f"Music Assistant found nothing for “{about}”.")
     else:
-        picked = music.pick_any(await assistant.music_suggest(dev["box_id"]))
+        picked = music.pick_any(await assistant.music_suggest(dev))
         if picked is None:
-            picked = music.pick_mix(await assistant.music_search(dev["box_id"], "top hits", ["playlist"]), "hits")
+            picked = music.pick_mix(await assistant.music_search(dev, "top hits", ["playlist"]), "hits")
         if picked is None:
-            raise StepFailed("There was nothing to play: nothing has been played here before. Say what kind of music in this step.")
+            raise StepFailed("There was nothing to play: the music library is empty. Say what kind of music in this step.")
     item, grow = picked
     await assistant.music_play(dev, item["uri"], shuffle=not grow and item["kind"] in ("playlist", "artist"), mix=grow)
     return f"playing {music.describe_mix(item, grow)}"
@@ -224,14 +225,14 @@ async def _play(dev: dict[str, Any], data: HomeMusicData) -> str:
 
 async def act(node: FlowNode, *, home_id: uuid.UUID, db: AsyncSession, opens: Collection[str] = ()) -> str:
     """Do one step; what it did, in words. No database connection is held
-    while the box is asked. ``opens``: what this automation was allowed to
+    while Home Assistant is asked. ``opens``: what this automation was allowed to
     unlock or open (``tasks.home_opens``)."""
     try:
         if node.type == NodeType.HOME_LIGHTS:
             data = HomeLightsData.model_validate(node.data)
             box_id = _uuid(data.box)
             row = await db.get(HomeBox, box_id) if box_id is not None else None
-            if row is None or row.home_id != home_id or row.revoked_at is not None:
+            if row is None or row.home_id != home_id:
                 raise StepFailed(GONE.format(name=data.name or "That room"))
             await db.commit()
             await assistant.room_lights(row.id, data.area, bool(data.on))
@@ -241,7 +242,7 @@ async def act(node: FlowNode, *, home_id: uuid.UUID, db: AsyncSession, opens: Co
             dev = await device(db, home_id, music.box, music.entity, music.name)
             await db.commit()
             if dev.get("careful") or not assistant.plays_music(dev):
-                raise StepFailed(f"{dev['name']} can't play from a music service.")
+                raise StepFailed(NO_NAMES.format(who=dev["name"]))
             if isinstance(music.volume, int) and 0 <= music.volume <= 100:
                 await assistant.act(dev, "volume", music.volume)
             return f"{dev['name']}: {await _play(dev, music)}"

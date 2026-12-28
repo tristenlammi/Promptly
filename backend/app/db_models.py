@@ -171,8 +171,8 @@ from app.notes.models import (  # noqa: F401
 )
 # Feedback to this server's admins (0424).
 from app.feedback.models import FeedbackMessage  # noqa: F401
-# Promptly Home: homes, members, boxes (0476).
-from app.home.models import Home, HomeBox, HomeLayout, HomeMember, HomeOwn  # noqa: F401
+# Promptly Home: homes, members, the Home Assistant each is connected to (0476, 0511).
+from app.home.models import Home, HomeBox, HomeLayout, HomeMember  # noqa: F401
 # Models on your computer: the computers people allowed (0505).
 from app.computer_models.models import ComputerLink  # noqa: F401
 # Study: subjects, the concept map, lessons (0483).

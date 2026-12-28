@@ -522,7 +522,7 @@ class HomeLightsData(BaseModel):
 
 class HomeMusicData(BaseModel):
     """Play music on one speaker. ``uri`` + ``label``: one thing picked from
-    the home's music service when the automation was made. Without a
+    Music Assistant when the automation was made. Without a
     ``uri``, ``query`` is a kind of music ("jazz", or empty for "something")
     and a fitting mix is started."""
 

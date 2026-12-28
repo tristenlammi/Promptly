@@ -20,7 +20,7 @@ Now deletion is an offboarding step:
   workspaces that survive are handed to that workspace's owner;
 * a home they own (Promptly Home) passes to someone in it: its
   longest-standing co-owner, else its longest-standing member. A home with
-  nobody else in it is wiped, and its box forgets its devices
+  nobody else in it is deleted, and its connection with it
   (:mod:`app.home.manage`). The admin is told how many, never which;
 * the user's own bytes are tombstoned, not unlinked — recoverable for 14 days;
 * an ``user_deleted`` audit event records who did it and what went.
@@ -239,8 +239,8 @@ async def purge_user(
         is_dir=True,
     )
 
-    # Homes they own: passed to someone in them, or wiped (before the
-    # account's own cascade would take the home and strand its box).
+    # Homes they own: passed to someone in them, or deleted (before the
+    # account's own cascade would take a home somebody else is in).
     from app.home import manage as home_manage
 
     homes = await home_manage.before_user_deleted(db, user)
@@ -275,7 +275,7 @@ async def purge_user(
     # can edit) cascade with the user.
     await db.delete(user)
     await db.commit()
-    home_manage.after_user_deleted(homes)
+    await home_manage.after_user_deleted(homes)
     logger.info("purged user %s: transferred=%d deleted_workspaces=%d", uid, transferred, deleted_ws)
     return True
 
