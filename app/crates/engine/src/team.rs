@@ -2427,6 +2427,9 @@ pub async fn own_tool_allowed(
     thread: &Thread,
     request: &pp_protocol::timeline::ApprovalRequest,
 ) -> bool {
+    if engine.plugins.allowed(thread, request) {
+        return true;
+    }
     let Some(tool) = own_tool(request) else {
         return false;
     };

@@ -26,6 +26,11 @@ mod busy;
 mod copies;
 mod core;
 mod done;
+// Sealing for one Windows user, shared with Promptly Passwords for Windows. One source.
+#[cfg(windows)]
+#[rustfmt::skip]
+#[path = "../../../../passwords/desktop/native/src/dpapi.rs"]
+mod dpapi;
 mod grants;
 mod icons;
 mod issues;
@@ -36,6 +41,7 @@ mod look;
 mod map;
 mod merge_patch;
 mod plan_limit;
+mod plugins;
 mod preview;
 pub mod redact;
 mod resume;
@@ -243,7 +249,8 @@ pub async fn start_tuned(config: EngineConfig, tuning: Tuning) -> anyhow::Result
         agent_preview::routes(engine.clone())
             .merge(team::routes(engine.clone()))
             .merge(map::routes(engine.clone()))
-            .merge(web_chat::routes(engine.clone())),
+            .merge(web_chat::routes(engine.clone()))
+            .merge(plugins::routes(engine.clone())),
     );
     engine.set_port(port);
     awake::watch(&engine);
@@ -252,6 +259,7 @@ pub async fn start_tuned(config: EngineConfig, tuning: Tuning) -> anyhow::Result
     limits::watch(&engine);
     jobs::watch(&engine);
     icons::watch(&engine);
+    plugins::watch(&engine);
     resume::after_restart(&engine, cut_off);
     tracing::info!("engine listening on 127.0.0.1:{port}");
     Ok(Running {

@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { PanelGroup, PanelHandle, ResizablePanel } from "@/components/ui";
 import type { PanelImperativeHandle } from "@/components/ui/Panels";
+import { PluginsPage } from "@/features/plugins";
 import { ProjectSetupPage } from "@/features/project-setup";
 import { SettingsPage } from "@/features/settings";
 import { AppDialogs, Sidebar } from "@/features/sidebar";
@@ -25,6 +26,8 @@ function Center({ route }: { route: Route }) {
       return <ProjectView projectId={route.projectId} />;
     case "project-setup":
       return isAway() ? <HereOnly what="A project's orchestrator, helpers and limits are chosen in the Promptly app on your computer." /> : <ProjectSetupPage projectId={route.projectId} />;
+    case "plugins":
+      return isAway() ? <HereOnly what="Plugins are connected in the Promptly app on your computer." /> : <PluginsPage />;
     case "settings":
       return isAway() ? <HereOnly what="Settings are changed in the Promptly app on your computer." /> : <SettingsPage section={route.section} />;
     default:

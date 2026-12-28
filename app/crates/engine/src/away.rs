@@ -109,6 +109,7 @@ const EVENTS_HERE: &[&str] = &[
     "terminal.exited",
     "preview.command",
     "browser.asked",
+    "plugins.changed",
 ];
 
 /// Whether a request from away may be answered.
@@ -385,6 +386,13 @@ mod tests {
         "mcp.add",
         "mcp.remove",
         "memory.write",
+        // What agents can reach, and what it is signed in with, is this computer's.
+        "plugins.add",
+        "plugins.connect",
+        "plugins.list",
+        "plugins.remove",
+        "plugins.sign_in",
+        "plugins.update",
         "preview.answer",
         "preview.open",
         // Programs are installed and updated at the computer.

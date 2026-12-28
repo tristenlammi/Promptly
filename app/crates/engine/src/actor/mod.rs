@@ -714,6 +714,7 @@ impl Actor {
             crate::plan_limit::look(&engine, &thread, busy).await;
             let hands_off = crate::team::hands_off(&engine, &thread).await;
             let mut brief = crate::brief::words(&engine, &thread.project_id, true, true).await;
+            brief.push_str(&engine.plugins.words(&thread));
             brief.push_str(&crate::skills::words(&engine, &thread, true).await);
             let plans = crate::team::plans_mode(&engine, &thread).await;
             let now = format!("{hands_off} {plans:?}\n{brief}");
@@ -978,6 +979,10 @@ impl Actor {
         } else {
             Vec::new()
         };
+        let plugins = match takes_tools {
+            true => engine.plugins.given(thread),
+            false => Vec::new(),
+        };
         // The person's own tabs, for a chat beside them and for a project they are tied to.
         let chat = crate::web_chat::is_chat(thread);
         let placed = !chat && takes_tools && engine.placed.has(&self.thread_id);
@@ -1008,6 +1013,7 @@ impl Actor {
                     tabs: placed,
                 },
                 &connectors,
+                &plugins,
             )
             .await;
         let (sink, events) = mpsc::unbounded_channel();

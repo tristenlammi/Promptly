@@ -21,7 +21,11 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Promptly for Windows, Projects: **Plugins**. Connect other apps to your agents from one screen, such as Blender, Unreal Engine, Unity, Godot, Figma, GitHub, Linear and Notion, or add any MCP server yourself by its address or command. You sign in (or give a key) once, and it stays locked on your computer: agents never see it. For each plugin you choose the projects it is used in, and for each of its tools whether agents may use it, ask first, or not at all. Codex can't use plugins yet.
+
 ### Changed
+- Promptly for Windows, Projects: a project's "Connectors" card is now "Plugins", with a switch for each one. Connectors you set up there before keep working.
 - The orange outlines are gone, in Promptly and in Promptly for Windows: what you type in, choose, drag to or reach with the keyboard now has a quiet grey line. Terracotta stays for buttons, ticks and small marks.
 - Promptly for Windows, browser: the Passwords icon shows a small grey dot when something is saved for the site, instead of an orange number that looked like a warning.
 - Promptly for Windows, browser: a middle click (or Ctrl+click) on Back, Forward or Load again opens that page in a new tab behind the one you are on.

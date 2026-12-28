@@ -5,6 +5,7 @@ import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import type { McpScope, McpServer, McpServerSpec, McpStatus } from "@/protocol";
 import { useProjects, useProviders } from "@/stores";
+import { href } from "@/app/router";
 import { SectionTitle } from "./ui";
 
 const EVERY_PROJECT = "*";
@@ -116,7 +117,12 @@ export function McpSection() {
         intro={
           <>
             Tools that other programs give your agents: a database, a browser, your issue tracker. {provider?.name} keeps these itself, so a server added
-            here also works in its terminal. New threads use it; a thread already open picks it up when its agent next starts.
+            here also works in its terminal. New threads use it; a thread already open picks it up when its agent next starts. To give one to every agent,
+            use{" "}
+            <a href={href({ name: "plugins" })} className="text-fg underline underline-offset-2 focus-ring">
+              Plugins
+            </a>
+            .
           </>
         }
         action={

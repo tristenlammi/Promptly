@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
  *   #/p/<project id>      a project
  *   #/p/<project id>/setup  its orchestrator, team and limits
  *   #/t/<thread id>       a thread
+ *   #/plugins             the connectors every agent gets
  *   #/settings/<section>  settings ("general" when left out)
  *   #/dev/components      the component gallery
  */
@@ -14,6 +15,7 @@ export type Route =
   | { name: "project"; projectId: string }
   | { name: "project-setup"; projectId: string }
   | { name: "thread"; threadId: string }
+  | { name: "plugins" }
   | { name: "settings"; section: string }
   | { name: "dev-components" };
 
@@ -23,6 +25,7 @@ export function parseHash(hash: string): Route {
   if (a === "p" && b && c === "setup") return { name: "project-setup", projectId: b };
   if (a === "p" && b) return { name: "project", projectId: b };
   if (a === "t" && b) return { name: "thread", threadId: b };
+  if (a === "plugins") return { name: "plugins" };
   if (a === "settings") return { name: "settings", section: b || "general" };
   if (a === "dev" && b === "components") return { name: "dev-components" };
   return { name: "home" };
@@ -39,6 +42,8 @@ export function href(route: Route): string {
       return `#/p/${encodeURIComponent(route.projectId)}/setup`;
     case "thread":
       return `#/t/${encodeURIComponent(route.threadId)}`;
+    case "plugins":
+      return "#/plugins";
     case "settings":
       return `#/settings/${encodeURIComponent(route.section)}`;
     case "dev-components":

@@ -11,6 +11,7 @@ mod jobs;
 mod map;
 mod mcp;
 mod memory;
+mod plugins;
 mod projects;
 mod running;
 mod team;
@@ -51,6 +52,7 @@ pub fn register(router: &mut Router, engine: &Arc<Engine>) {
     issues::register(router, engine);
     jobs::register(router, engine);
     running::register(router, engine);
+    plugins::register(router, engine);
 }
 
 /// A project's Main thread, made when there is none yet.

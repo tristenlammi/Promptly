@@ -4,6 +4,7 @@ import { useConnectionStore } from "./connection";
 import { putGitStatus, reloadGitStatuses } from "./git";
 import { issuesChanged, reloadIssues } from "./issues";
 import { jobsChanged, reloadJobs } from "./jobs";
+import { reloadPlugins, usePluginsStore } from "./plugins";
 import { loadProjects, useProjectsStore } from "./projects";
 import { forDisplay, loadProviders, useProvidersStore } from "./providers";
 import { loadSettings, useSettingsStore, withUnsentUi } from "./settings";
@@ -72,6 +73,7 @@ export function startSync(engine: EngineClient): () => void {
     engine.on("git.changed", (g) => putGitStatus(g)),
     engine.on("issues.changed", (d) => issuesChanged(d.project_id)),
     engine.on("jobs.changed", (d) => jobsChanged(d.project_id)),
+    engine.on("plugins.changed", ({ plugins }) => usePluginsStore.setState({ plugins })),
   );
 
   // Key bindings follow the settings.
@@ -120,6 +122,7 @@ export async function resyncAll(): Promise<void> {
       reloadGitStatuses(),
       reloadIssues(),
       reloadJobs(),
+      reloadPlugins(),
     ]);
   } finally {
     useConnectionStore.setState({ resyncing: false });

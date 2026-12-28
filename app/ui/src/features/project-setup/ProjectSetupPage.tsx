@@ -675,7 +675,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
               <Skills projectId={project.id} />
             </Card>
 
-            <Card title="Connectors" aside="Optional" hint="Tools from outside the project, for every helper whichever agent it runs on.">
+            <Card title="Plugins" aside="Optional" hint="The apps and services this project's agents may use.">
               <Connectors projectId={project.id} />
             </Card>
 

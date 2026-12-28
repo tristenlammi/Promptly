@@ -83,6 +83,13 @@ import type { MemoryListResult } from "./generated/MemoryListResult";
 import type { MemoryReadParams } from "./generated/MemoryReadParams";
 import type { MemoryReadResult } from "./generated/MemoryReadResult";
 import type { MemoryWriteParams } from "./generated/MemoryWriteParams";
+import type { Plugin } from "./generated/Plugin";
+import type { PluginAddParams } from "./generated/PluginAddParams";
+import type { PluginRef } from "./generated/PluginRef";
+import type { PluginSignInResult } from "./generated/PluginSignInResult";
+import type { PluginUpdateParams } from "./generated/PluginUpdateParams";
+import type { PluginsChangedEvent } from "./generated/PluginsChangedEvent";
+import type { PluginsListResult } from "./generated/PluginsListResult";
 import type { PreviewAnswerParams } from "./generated/PreviewAnswerParams";
 import type { PreviewCommandEvent } from "./generated/PreviewCommandEvent";
 import type { PreviewOpenParams } from "./generated/PreviewOpenParams";
@@ -268,6 +275,12 @@ export interface Methods {
   "running.start": { params: RunningStartParams; result: RunningStartResult };
   "running.list": { params: Empty; result: RunningListResult };
   "running.stop": { params: RunningStopParams; result: Empty };
+  "plugins.list": { params: Empty; result: PluginsListResult };
+  "plugins.add": { params: PluginAddParams; result: Plugin };
+  "plugins.connect": { params: PluginRef; result: Plugin };
+  "plugins.sign_in": { params: PluginRef; result: PluginSignInResult };
+  "plugins.update": { params: PluginUpdateParams; result: Plugin };
+  "plugins.remove": { params: PluginRef; result: PluginsListResult };
 }
 
 /** Every event the engine pushes, and what it carries. */
@@ -291,6 +304,7 @@ export interface Events {
   "terminal.exited": TerminalExitedEvent;
   "issues.changed": IssuesChangedEvent;
   "jobs.changed": JobsChangedEvent;
+  "plugins.changed": PluginsChangedEvent;
 }
 
 export type MethodName = keyof Methods;
@@ -408,6 +422,12 @@ export const METHOD_NAMES = [
   "running.start",
   "running.list",
   "running.stop",
+  "plugins.list",
+  "plugins.add",
+  "plugins.connect",
+  "plugins.sign_in",
+  "plugins.update",
+  "plugins.remove",
 ] as const satisfies readonly MethodName[];
 
 export const EVENT_NAMES = [
@@ -430,4 +450,5 @@ export const EVENT_NAMES = [
   "terminal.exited",
   "issues.changed",
   "jobs.changed",
+  "plugins.changed",
 ] as const satisfies readonly EventName[];

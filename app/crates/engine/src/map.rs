@@ -1219,6 +1219,9 @@ pub async fn for_brief(engine: &Engine, thread: &Thread, tools: bool) -> String 
     // The person's preferences, the shelf and the playbooks come after the map, whole: the
     // map is cut short for a helper, and these are what it must not miss.
     let mut brief = crate::brief::words(engine, &thread.project_id, false, tools).await;
+    if tools {
+        brief.push_str(&engine.plugins.words(thread));
+    }
     brief.push_str(&crate::skills::words(engine, thread, tools).await);
     format!(
         "\n\n{how}\n\n{}\n{}",
@@ -1357,6 +1360,7 @@ async fn serve(
                         top.push_str(
                             &crate::brief::words(&engine, &thread.project_id, leads, true).await,
                         );
+                        top.push_str(&engine.plugins.words(&thread));
                         top.push_str(&crate::skills::words(&engine, &thread, true).await);
                         Ok(top)
                     } else {

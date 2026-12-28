@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import {
+import { Blocks,
   CalendarClock,
   Component,
   FileDiff,
@@ -52,6 +52,7 @@ const STATIC_COMMANDS: Command[] = [
   { id: "view.jobs", title: "Show repeat jobs", group: "View", keywords: ["nightly", "schedule", "audit", "security", "every night", "recurring"], shortcut: APP_ACTIONS.showJobs, icon: <CalendarClock />, run: () => showRightTab("jobs", { toggle: false }) },
   { id: "view.overview", title: "Show the project overview", group: "View", keywords: ["status", "waiting", "needs me", "ready", "review", "everything"], shortcut: APP_ACTIONS.showOverview, icon: <LayoutList />, run: () => showRightTab("overview", { toggle: false }) },
   { id: "view.side", title: "Show Ask", group: "View", keywords: ["side chat", "question"], shortcut: APP_ACTIONS.showSide, icon: <MessagesSquare />, run: () => showRightTab("side", { toggle: false }) },
+  { id: "app.plugins", title: "Open plugins", group: "General", keywords: ["connectors", "mcp", "tools", "blender", "unreal", "github"], icon: <Blocks />, run: () => navigate({ name: "plugins" }) },
   { id: "app.settings", title: "Open settings", group: "General", shortcut: APP_ACTIONS.settings, icon: <Settings />, run: () => navigate({ name: "settings", section: "general" }) },
   { id: "theme.light", title: "Theme: light", group: "General", keywords: ["appearance"], icon: <Sun />, run: () => void updateSettings({ theme: "light" }) },
   { id: "theme.dark", title: "Theme: dark", group: "General", keywords: ["appearance"], icon: <Moon />, run: () => void updateSettings({ theme: "dark" }) },

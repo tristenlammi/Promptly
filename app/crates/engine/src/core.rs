@@ -127,6 +127,8 @@ pub struct Engine {
     pub agent_preview: crate::agent_preview::AgentPreview,
     /// The threads that have tabs in the browser side.
     pub placed: crate::web_chat::Placed,
+    /// The connectors every agent gets.
+    pub plugins: crate::plugins::Plugins,
     /// The app being built, where an agent asked for it to be started.
     pub runs: crate::runs::Runs,
     /// Held while a question of an agent's to the person is ended (see `asks`).
@@ -146,6 +148,7 @@ impl Engine {
         tuning: Tuning,
     ) -> Arc<Self> {
         let limits = Mutex::new(crate::limits::kept(&data_dir));
+        let plugins = crate::plugins::Plugins::new(&data_dir);
         Arc::new(Self {
             checkpoints: Checkpoints::open(&data_dir),
             sessions: LiveSessions::new(tuning.max_live_sessions),
@@ -175,6 +178,7 @@ impl Engine {
             previews: crate::preview::Previews::default(),
             agent_preview: Default::default(),
             placed: Default::default(),
+            plugins,
             runs: Default::default(),
             asks_lock: Default::default(),
             port: std::sync::atomic::AtomicU16::new(0),
@@ -234,6 +238,13 @@ impl Engine {
             .map(|h| h.tx.clone())
     }
 
+    /// Every thread's actor that is running.
+    pub fn all_actors(&self) -> Vec<mpsc::Sender<Cmd>> {
+        let actors = self.actors();
+        let open = actors.values().filter(|h| !h.tx.is_closed());
+        open.map(|h| h.tx.clone()).collect()
+    }
+
     /// How long an actor has to stop: its provider's grace to end the turn and to send what
     /// is left, then closing the session and the saved point after the turn.
     fn stop_limit(&self) -> Duration {
@@ -254,6 +265,7 @@ impl Engine {
     pub async fn stop(&self, limit: Duration) {
         self.stopping.store(true, Ordering::SeqCst);
         self.runs.stop_all();
+        self.plugins.stop();
         let handles: Vec<_> = self.actors().drain().map(|(_, h)| h).collect();
         let aborts: Vec<_> = handles.iter().map(|h| h.abort_handle()).collect();
         let each = self.stop_limit().min(limit);
@@ -302,6 +314,7 @@ impl Engine {
                 .iter()
                 .map(|t| format!("mcp__{}__{t}", crate::map::SERVER_NAME))
                 .chain(tabs)
+                .chain(self.plugins.no_ask(thread))
                 .collect(),
             ..Default::default()
         });

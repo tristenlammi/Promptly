@@ -7,6 +7,7 @@ import { fileHandlers } from "./files";
 import { gitHandlers } from "./git";
 import { issueHandlers } from "./issues";
 import { jobHandlers } from "./jobs";
+import { pluginHandlers } from "./plugins";
 import { projectHandlers } from "./projects";
 import { providerHandlers } from "./providers";
 import { runningHandlers } from "./running";
@@ -37,5 +38,6 @@ export function createHandlers(ctx: HandlerContext): Handlers {
     ...fileHandlers(ctx),
     ...terminalHandlers(ctx),
     ...runningHandlers(ctx),
+    ...pluginHandlers(ctx),
   };
 }

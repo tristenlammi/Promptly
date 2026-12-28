@@ -832,14 +832,21 @@ fn app_tool_servers(file: Option<&std::path::Path>) -> Vec<Value> {
             }
             let url = server.get("url")?.as_str()?;
             let auth = server.get("headers")?.get("Authorization")?.as_str()?;
+            let mut env = vec![
+                serde_json::json!({"name": "PP_MCP_URL", "value": url}),
+                serde_json::json!({"name": "PP_MCP_AUTH", "value": auth}),
+            ];
+            // A plugin's tools go by the plugin's name, not as the app's own.
+            if url.contains("/agent/plugin/") {
+                env.push(
+                    serde_json::json!({"name": "PP_MCP_PREFIX", "value": format!("{name}__")}),
+                );
+            }
             Some(serde_json::json!({
                 "name": name,
                 "command": program.to_string_lossy(),
                 "args": ["mcp-bridge"],
-                "env": [
-                    {"name": "PP_MCP_URL", "value": url},
-                    {"name": "PP_MCP_AUTH", "value": auth},
-                ],
+                "env": env,
             }))
         })
         .collect()
