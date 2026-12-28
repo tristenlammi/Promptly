@@ -24,6 +24,8 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ScriptDir
 
+. (Join-Path $ScriptDir "scripts/old-home.ps1")
+
 function Write-Section($m) { Write-Host "`n==> $m" -ForegroundColor Cyan }
 function Write-Ok($m)      { Write-Host "  OK  $m" -ForegroundColor Green }
 function Write-Warn($m)    { Write-Host "  !!  $m" -ForegroundColor Yellow }
@@ -142,6 +144,13 @@ if ($Rollback) {
     Write-Warn "This replaces the database with its state before the update. Anything done since is lost."
     if (-not $Yes -and (Read-Host "Type 'rollback' to continue") -ne "rollback") { exit 1 }
     Restore-Dump $st.dump
+    if (Test-Path "$($st.dump).env") {
+        # If that version came with a Home Assistant.
+        $envPath = Join-Path $PWD ".env"
+        $envText = [System.IO.File]::ReadAllText($envPath)
+        $envNow = Restore-OldHomeToEnv $envText ([System.IO.File]::ReadAllText((Join-Path $PWD "$($st.dump).env")))
+        if ($envNow -cne $envText) { [System.IO.File]::WriteAllText($envPath, $envNow) }
+    }
     git checkout --quiet $st.prev_sha
     docker compose build
     docker compose up -d --remove-orphans
@@ -265,21 +274,6 @@ if ((Test-Path ".env") -and -not (Select-String -Path ".env" -Pattern "^LIVEKIT_
     [System.IO.File]::WriteAllText((Join-Path $PWD ".env"), $envText)
     Write-Ok "Calls: made a key pair and turned the calls service on (calls-desktop). Turn voice on in Admin -> Calls."
 }
-# Promptly Home (smart devices) is something you add: .\install.ps1 -WithHome
-# An update never turns it on. An install that has "home-desktop" (or "home")
-# in COMPOSE_PROFILES keeps it; one that doesn't stays without. All an update
-# does is make the secret Home's bundled box proves itself with, when there
-# isn't one, so adding Home later is that one command.
-if ((Test-Path ".env") -and -not (Select-String -Path ".env" -Pattern "^HOME_BOX_SECRET=." -Quiet)) {
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $b = New-Object byte[] 32; $rng.GetBytes($b); $rng.Dispose()
-    $homeSecret = -join ($b | ForEach-Object { $_.ToString('x2') })
-    $envText = [System.IO.File]::ReadAllText((Join-Path $PWD ".env")) -replace "`r`n", "`n"
-    $envText = [regex]::Replace($envText, "(?m)^HOME_BOX_SECRET=\s*\n", "")
-    if ($envText -and -not $envText.EndsWith("`n")) { $envText += "`n" }
-    $envText += "HOME_BOX_SECRET=$homeSecret`n"
-    [System.IO.File]::WriteAllText((Join-Path $PWD ".env"), $envText)
-}
 # Shared secrets that later versions need and older .env files lack (or still
 # hold the .env.example placeholder for): made once, before anything is
 # rebuilt, so the backend's boot check never trips. Real values are kept.
@@ -358,6 +352,13 @@ if ($LASTEXITCODE -ne 0) {
 # --remove-orphans also clears containers of services that no longer exist
 # (the old code sandbox, Promptly-Sandbox). Its empty network is left behind
 # by compose, so tidy that too; harmless when it isn't there.
+# Home connects to a Home Assistant of your own now: the one that used to come
+# with Promptly goes (scripts\old-home.ps1). Only once the new version is built.
+$envPath = Join-Path $PWD ".env"
+$envText = [System.IO.File]::ReadAllText($envPath)
+$envNow = Remove-OldHomeFromEnv $envText
+if ($envNow -cne $envText) { [System.IO.File]::WriteAllText($envPath, $envNow) }
+Remove-OldHome
 docker compose up -d --remove-orphans
 if ($LASTEXITCODE -ne 0) { throw "docker compose up failed" }
 Invoke-Quiet { docker network rm promptly-sandbox } | Out-Null

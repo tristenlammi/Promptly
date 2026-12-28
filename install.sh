@@ -31,12 +31,6 @@
 #   ./install.sh --no-calls     # skip the calls server (LiveKit) behind voice
 #                               # channels in Rooms. On by default; voice stays
 #                               # off for people until an admin turns it on.
-#   ./install.sh --with-home    # add Promptly Home: lights, plugs and other
-#                               # smart devices, through a bundled Home
-#                               # Assistant (about 7 GB of disk and 0.6 GB of
-#                               # memory). Off unless you ask for it. On an
-#                               # install you already have, this adds it and
-#                               # leaves your other choices as they are.
 #   ./install.sh --no-start     # set the folder up (.env, secrets, choices) but
 #                               # don't build or start anything yet.
 #
@@ -200,31 +194,28 @@ if [[ -z "$ROOT_DIR" || ! -f "$ROOT_DIR/docker-compose.yml" || ! -f "$ROOT_DIR/.
   exit 1
 fi
 cd "$ROOT_DIR"
+# shellcheck source=scripts/old-home.sh
+source scripts/old-home.sh
 
 # ---------- argument parsing ----------
 WITH_OLLAMA=false
 NO_SEARCH=false
 NO_MAPS=false
 NO_CALLS=false
-WITH_HOME=false
-NO_HOME=false
 NO_START=false
 PROFILE_FLAGS_GIVEN=false
-# A profile flag other than --with-home was given.
-OTHER_PROFILE_FLAGS=false
 for arg in "$@"; do
   case "$arg" in
-    --with-ollama) WITH_OLLAMA=true; PROFILE_FLAGS_GIVEN=true; OTHER_PROFILE_FLAGS=true ;;
-    --no-search)   NO_SEARCH=true;   PROFILE_FLAGS_GIVEN=true; OTHER_PROFILE_FLAGS=true ;;
-    --no-maps)     NO_MAPS=true;     PROFILE_FLAGS_GIVEN=true; OTHER_PROFILE_FLAGS=true ;;
-    --no-calls)    NO_CALLS=true;    PROFILE_FLAGS_GIVEN=true; OTHER_PROFILE_FLAGS=true ;;
-    --with-home)   WITH_HOME=true;   PROFILE_FLAGS_GIVEN=true ;;
-    # Back-compat: Home used to be on unless --no-home was given. It is now
-    # off unless --with-home is, so on a new install this changes nothing; on
-    # a re-run it still takes Home out.
-    --no-home)     NO_HOME=true;     PROFILE_FLAGS_GIVEN=true; OTHER_PROFILE_FLAGS=true ;;
+    --with-ollama) WITH_OLLAMA=true; PROFILE_FLAGS_GIVEN=true ;;
+    --no-search)   NO_SEARCH=true;   PROFILE_FLAGS_GIVEN=true ;;
+    --no-maps)     NO_MAPS=true;     PROFILE_FLAGS_GIVEN=true ;;
+    --no-calls)    NO_CALLS=true;    PROFILE_FLAGS_GIVEN=true ;;
+    # From when a Home Assistant came with Promptly. Nothing to do any more.
+    --with-home|--no-home)
+      yellow "$arg does nothing any more: Promptly doesn't come with a Home Assistant."
+      yellow "Turn Home on in Admin -> Home, then connect the Home Assistant you have." ;;
     # Back-compat: --no-ollama is now the default; accept it silently.
-    --no-ollama)   PROFILE_FLAGS_GIVEN=true; OTHER_PROFILE_FLAGS=true ;;
+    --no-ollama)   PROFILE_FLAGS_GIVEN=true ;;
     --no-start)    NO_START=true ;;
     -h|--help)
       sed -n '/^# Usage/,/^# ====/p' "$ROOT_DIR/$(basename "$SELF")" | sed '$d' | sed 's/^# //; s/^#//'
@@ -312,11 +303,6 @@ for k in TUS_HOOK_SECRET; do
   grep -qE "^${k}=." .env || { sed -i.bak "/^${k}=\$/d" .env; rm -f .env.bak; printf '%s=change-me\n' "$k" >> .env; }
 done
 seed_secret TUS_HOOK_SECRET   "$(rand_hex 32)"
-# Promptly Home: what its bundled home box proves itself with. Made whether
-# or not Home is installed (it is off unless --with-home), so adding it later
-# is one command: ./install.sh --with-home
-grep -qE "^HOME_BOX_SECRET=." .env || { sed -i.bak "/^HOME_BOX_SECRET=\$/d" .env; rm -f .env.bak; printf 'HOME_BOX_SECRET=change-me\n' >> .env; }
-seed_secret HOME_BOX_SECRET "$(rand_hex 32)"
 # Calls (LiveKit). An .env from before Calls has no such lines: add them.
 for k in LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
   grep -qE "^${k}=" .env || printf '%s=change-me\n' "$k" >> .env
@@ -396,6 +382,10 @@ else
   OLLAMA_NOTE="Want local models? Install Ollama natively (https://ollama.com) and re-run, or use --with-ollama to bundle it."
 fi
 
+# Home connects to a Home Assistant of your own now: the part that used to
+# bring one goes out of .env here, and its containers before the start below.
+old_home_out_of_env
+
 profiles=()
 [[ "$OLLAMA_MODE" == "bundled" ]] && profiles+=("$OLLAMA_PROFILE")
 $NO_SEARCH || profiles+=("search")
@@ -408,33 +398,7 @@ docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -qi 'docker deskt
 if ! $NO_CALLS; then
   if $DOCKER_DESKTOP; then profiles+=("calls-desktop"); else profiles+=("calls"); fi
 fi
-# Promptly Home: only when asked for (--with-home), or when this install
-# already has it and --no-home wasn't given. On the host's network on Linux
-# (devices are found by broadcast); bridged on Docker Desktop
-# (docker-compose.yml, "Promptly Home").
-HAD_HOME=false
-if ! $FRESH_ENV && grep -qE '^COMPOSE_PROFILES=(.*,)?home(-desktop)?(,|$)' .env; then HAD_HOME=true; fi
-HOME_VARIANT=home
-$DOCKER_DESKTOP && HOME_VARIANT=home-desktop
-HOME_ON=false
-if $WITH_HOME || { $HAD_HOME && ! $NO_HOME; }; then
-  HOME_ON=true
-  profiles+=("$HOME_VARIANT")
-fi
 profiles_csv=$(IFS=,; printf '%s' "${profiles[*]-}")
-# Just "--with-home" on an install that's already set up: add Home to what is
-# there, rather than putting every other part back to its default.
-if $WITH_HOME && ! $OTHER_PROFILE_FLAGS && ! $FRESH_ENV && grep -qE '^COMPOSE_PROFILES=' .env; then
-  existing="$(grep -E '^COMPOSE_PROFILES=' .env | tail -n1 | cut -d= -f2-)"
-  if $HAD_HOME; then
-    profiles_csv="$existing"
-  else
-    profiles_csv="${existing:+$existing,}$HOME_VARIANT"
-  fi
-  # Keep the search switch as it was (it follows the "search" token).
-  if ! grep -qE '(^|,)search(,|$)' <<<"$existing"; then NO_SEARCH=true; fi
-  if ! grep -qE '(^|,)calls(-desktop)?(,|$)' <<<"$existing"; then NO_CALLS=true; fi
-fi
 
 if $PROFILE_FLAGS_GIVEN || $FRESH_ENV || ! grep -qE '^COMPOSE_PROFILES=' .env; then
   bold "Configuring optional services"
@@ -444,7 +408,6 @@ if $PROFILE_FLAGS_GIVEN || $FRESH_ENV || ! grep -qE '^COMPOSE_PROFILES=' .env; t
   green "  Ollama: ${OLLAMA_LABEL}"
   [[ -n "$OLLAMA_NOTE" ]] && yellow "  ${OLLAMA_NOTE}"
   $NO_SEARCH && yellow "  Bundled web search (SearXNG) is off (add Brave/Tavily keys in the admin panel for web search)"
-  $HOME_ON && green "  Promptly Home: included (${HOME_VARIANT}; about 7 GB to download once)"
   green "  COMPOSE_PROFILES=${profiles_csv:-<none>}"
   if ! $NO_CALLS && $DOCKER_DESKTOP && ! grep -qE '^LIVEKIT_NODE_IP=' .env; then
     calls_ip="$(lan_ip)"
@@ -494,6 +457,7 @@ if ! docker compose build; then
   exit 1
 fi
 
+old_home_remove
 bold "Starting Promptly (downloads a few more parts, then starts everything)"
 if ! docker compose up -d; then
   red ""
@@ -606,14 +570,6 @@ if grep -qE '^COMPOSE_PROFILES=.*calls' .env; then
   echo
   yellow "  Voice channels: turn them on in Admin -> Calls. For voice from outside"
   yellow "  your home, forward UDP 7882 and TCP 7881 on your router to this machine."
-fi
-if grep -qE '^COMPOSE_PROFILES=(.*,)?home(-desktop)?(,|$)' .env; then
-  echo
-  yellow "  Promptly Home (smart devices): turn it on in Admin -> Home, then open Home."
-else
-  echo
-  echo "  Smart devices (Promptly Home) aren't part of this install. To add them"
-  echo "  later (about 7 GB of disk): ./install.sh --with-home"
 fi
 if $NO_SEARCH; then
   echo

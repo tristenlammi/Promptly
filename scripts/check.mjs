@@ -218,6 +218,10 @@ function stepStatic() {
     if (run("static", pwsh, ["-NoProfile", "-NonInteractive", "-Command", script]).code !== 0) problems.push("a PowerShell script doesn't parse (see the log)");
   } else fs.appendFileSync(log, "PowerShell not found: .ps1 scripts not checked\n");
 
+  // Taking out the Home Assistant that used to come with Promptly, on a made-up Docker.
+  ran++;
+  if (run("static", process.execPath, ["--test", "scripts/old-home.test.mjs"]).code !== 0) problems.push("scripts/old-home.test.mjs fails (see the log)");
+
   // The compose file loads.
   if (has("docker")) {
     ran++;
@@ -302,7 +306,6 @@ function stepBackend() {
   const r = run("backend", "docker", [
     "run", "--rm", "--network", "promptly",
     "-v", `${path.join(ROOT, "backend")}:/app`,
-    "-v", `${path.join(ROOT, "home-box")}:/home-box`,
     // Read by a few tests that check the app against the map scripts and
     // the frontend's own data files; without them those tests skip.
     "-v", `${path.join(ROOT, "maps")}:/maps:ro`,

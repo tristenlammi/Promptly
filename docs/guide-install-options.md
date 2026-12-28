@@ -12,7 +12,7 @@ install. On Linux, your user must be allowed to use Docker.
 curl -fsSL https://raw.githubusercontent.com/tristenlammi/Promptly/main/install.sh | bash
 
 # with options
-curl -fsSL https://raw.githubusercontent.com/tristenlammi/Promptly/main/install.sh | bash -s -- --with-home --no-maps
+curl -fsSL https://raw.githubusercontent.com/tristenlammi/Promptly/main/install.sh | bash -s -- --with-ollama --no-maps
 ```
 
 ```powershell
@@ -35,8 +35,7 @@ Measured on a 4-core, 8 GB Linux test box: installing takes about 10 minutes
 (longer on a slow connection) and an update 1 to 4 minutes. Idle memory is
 about 5.1 GB by default and about 4.8 GB with every optional part off. Disk is
 about 19 GB by default before any map data, and about 17 GB without Maps; 5 to
-7 GB of that is build cache that `docker builder prune` gives back. Promptly
-Home adds about 7 GB of disk and 0.6 GB of memory.
+7 GB of that is build cache that `docker builder prune` gives back.
 
 By default Promptly is **cloud-first**: connect your API keys (OpenAI,
 Anthropic, OpenRouter, …) in the wizard. It does not bundle an Ollama
@@ -47,30 +46,31 @@ installer detects it and wires the stack to it automatically.
 
 | Install option | Effect |
 | :-- | :-- |
-| `--with-home` | Add Promptly Home: smart devices through a bundled Home Assistant and its connector (about 7 GB of disk, 0.6 GB of memory). Not installed unless you ask |
 | `--with-ollama` | Bundle a local-model container. GPU auto-detected: NVIDIA (CUDA), AMD (ROCm), else CPU |
 | `--no-search` | Skip the bundled SearXNG web search. Add Brave/Tavily keys later in Admin |
 | `--no-maps` | Skip P Maps. It is on by default but downloads no map data until an admin chooses a country |
 | `--no-calls` | Skip the calls service (LiveKit) behind voice channels in Rooms |
 | `--no-start` | Set the folder up (`.env`, secrets, your choices) without building or starting, so you can change the port first |
 
-PowerShell spelling: `-WithHome`, `-WithOllama`, `-NoSearch`, `-NoMaps`,
+PowerShell spelling: `-WithOllama`, `-NoSearch`, `-NoMaps`,
 `-NoCalls`, `-NoStart`.
 
 The choice persists in `COMPOSE_PROFILES` in `.env`.
 
 ## Promptly Home
 
-Home is an add-on, so a new install doesn't have it. Add it at install time
-with `--with-home`, or later by running the installer again in the Promptly
-folder with just that option (`./install.sh --with-home`, Windows
-`.\install.ps1 -WithHome`): it adds Home and leaves your other choices as they
-are. Then turn it on in Admin → Home.
+Home shows and runs the Home Assistant you already have. Nothing is installed
+for it. Turn it on in Admin → Home, open Home, and type your Home Assistant's
+address and an access token; the page shows how to make one. The address can be
+on the same machine, on your home network, or an `https://` address elsewhere.
 
-An install that already has Home keeps it across updates. An update never
-adds it. To take it out, run the installer with `--no-home` together with the
-other options you use, or remove the `home` (or `home-desktop`) word from
-`COMPOSE_PROFILES` in `.env` and run `docker compose up -d --remove-orphans`.
+Up to v0.71 Promptly could bring a Home Assistant of its own. It no longer
+does. An update takes that one out: its containers, its images if nothing else
+uses them, and the `home` word in `COMPOSE_PROFILES`. Other Home Assistants on
+the machine are left alone. The old folder `data/home` stays where it is and is
+no longer used; delete it when you like. Your home, the people in it, your page
+and your automations stay. Automations have to be pointed at the devices of the
+Home Assistant you connect. `--with-home` and `--no-home` do nothing any more.
 
 ## Local models
 

@@ -27,6 +27,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
 
+# shellcheck source=scripts/old-home.sh
+source scripts/old-home.sh
+
 bold()  { printf '\033[1m%s\033[0m\n' "$*"; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
 yellow(){ printf '\033[33m%s\033[0m\n' "$*"; }
@@ -196,20 +199,6 @@ setup_calls() {
   green "  UDP 7882 and TCP 7881 on your router to this machine."
 }
 
-# Promptly Home (smart devices) is something you add: ./install.sh --with-home
-# An update never turns it on. An install that has "home" or "home-desktop"
-# in COMPOSE_PROFILES keeps it; one that doesn't stays without. All an update
-# does is make the secret Home's bundled box proves itself with, when there
-# isn't one, so adding Home later is that one command.
-setup_home() {
-  [[ -f .env ]] || return 0
-  grep -qE '^HOME_BOX_SECRET=.' .env && return 0
-  command -v openssl >/dev/null 2>&1 || return 0
-  [[ -n "$(tail -c1 .env)" ]] && printf '\n' >> .env
-  sed -i.bak '/^HOME_BOX_SECRET=$/d' .env && rm -f .env.bak
-  printf 'HOME_BOX_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
-}
-
 # Shared secrets that later versions need and older .env files lack (or
 # still hold the .env.example placeholder for): make them once. Lines with
 # a real value are left alone. Runs before anything is rebuilt, so the new
@@ -292,6 +281,7 @@ if $ROLLBACK; then
   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U promptly -d postgres \
     -c "DROP DATABASE IF EXISTS promptly WITH (FORCE)" -c "CREATE DATABASE promptly OWNER promptly" >/dev/null
   docker compose exec -T postgres pg_restore --no-owner --exit-on-error -U promptly -d promptly < "$DUMP"
+  old_home_back "$DUMP.env"  # if that version came with a Home Assistant
   git checkout --quiet "$PREV_SHA"
   make_room_to_build
   docker compose build
@@ -387,7 +377,6 @@ else
   bold "4/6  Applying the update (continuing with the new update script)"
 fi
 setup_calls
-setup_home
 ensure_secrets
 # Refresh third-party images (nginx, postgres, redis…) and the base images
 # ours build FROM, so security fixes in them actually arrive.
@@ -423,6 +412,10 @@ fi
 # --remove-orphans also clears containers of services that no longer exist
 # (the old code sandbox, Promptly-Sandbox). Its empty network is left behind
 # by compose, so tidy that too; harmless when it isn't there.
+# Home connects to a Home Assistant of your own now: the one that used to come
+# with Promptly goes (scripts/old-home.sh). Only once the new version is built.
+old_home_out_of_env
+old_home_remove
 docker compose up -d --remove-orphans
 docker network rm promptly-sandbox >/dev/null 2>&1 || true
 

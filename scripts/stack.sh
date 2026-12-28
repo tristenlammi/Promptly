@@ -22,8 +22,6 @@
 #                           convert    Office previews (Gotenberg)
 #                           search     SearXNG
 #                           calls      LiveKit (voice channels), bridged; media ports not published
-#                           home       Promptly Home: the bundled Home Assistant and its connector
-#                                      (about 7 GB on disk, pulled once)
 #                           all        everything above except maps-full
 #         --e2e           add what the e2e suite exercises (media, photos-ml, maps, convert, voice)
 #         --build-extras  build whisper/tts/photos-ml/maps from this worktree
@@ -32,7 +30,7 @@
 #         --no-build      start with the images already built for this stack
 #       HOME_ONLY_ENTITIES=light.x in front of it: the only device(s) of a
 #       connected Home Assistant this stack may switch. Without it, none
-#       (home-box/README.md, "Testing on a real house").
+#       (docs/guide-home-testing.md).
 #
 #   scripts/stack.sh down <name> [--keep-images]
 #       Stop it and delete its containers, volumes (all its data), network,
