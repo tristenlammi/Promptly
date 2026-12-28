@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-28
+
 ### Added
 - Promptly for Windows, Projects: **Plugins**. Connect other apps to your agents from one screen, such as Blender, Unreal Engine, Unity, Godot, Figma, GitHub, Linear and Notion, or add any MCP server yourself by its address or command. You sign in (or give a key) once, and it stays locked on your computer: agents never see it. For each plugin you choose the projects it is used in, and for each of its tools whether agents may use it, ask first, or not at all. Codex can't use plugins yet.
 - Today: Suggestions. Promptly notices a dinner or an appointment in your email, a bill to pay, or a birthday coming up, and offers it with one button: into your calendar, or a reminder in Tasks. Nothing is added until you press it, and every one can be undone. Off until you turn it on and choose which model reads the email; only email in your inbox that names a day is read.
