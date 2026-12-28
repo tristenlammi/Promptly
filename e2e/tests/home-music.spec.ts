@@ -57,8 +57,9 @@ async function ask(page: Page, text: string, fresh = true): Promise<void> {
 async function openMusic(page: Page) {
   await page.goto("/home");
   await ready(page);
-  await page.getByRole("button", { name: /settings/i }).first().click();
-  const music = page.getByRole("region", { name: "Music" });
+  await page.getByRole("button", { name: "Home settings" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Music/ }).click();
+  const music = page.getByRole("dialog").getByRole("region", { name: "Music" });
   await expect(music).toBeVisible({ timeout: 20_000 });
   await music.scrollIntoViewIfNeeded();
   return music;
@@ -234,7 +235,7 @@ test("music by name: the owner links Tidal on Tidal's own site, and the assistan
     // ---- the Home page shows what it started.
     await alice.goto("/home");
     await ready(alice);
-    await expect(alice.getByText(/Playing · (So What|Jazz Essentials)/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(alice.getByTestId("home-board").getByRole("button", { name: /Lounge speaker.*Open$/ }).first()).toBeVisible({ timeout: 20_000 });
     if (shots) await alice.screenshot({ path: `${shots}/music-06-home-playing.png` });
 
     // ---- unlinking takes it away again.

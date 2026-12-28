@@ -4,7 +4,7 @@
 // driven end to end: devices by room, a tap that changes one, going offline.
 import { BASE_URL } from "./stack";
 
-export type Entity = { id: string; domain: string; name: string; state: string; area?: string; unit?: string; cls?: string; dev?: string; x?: Record<string, unknown> };
+export type Entity = { id: string; domain: string; name: string; state: string; area?: string; unit?: string; cls?: string; dev?: string; bri?: number; grp?: boolean; at?: number; x?: Record<string, unknown> };
 type Setup = { s: string; b: string; k: string };
 export type Found = { uri: string; kind: string; name: string; artist?: string; album?: string; by?: string };
 /** A box with a music service: what's linked, and what a search finds for each set of words. */
@@ -57,7 +57,7 @@ export class FakeBox {
   }
 
   snapshot() {
-    this.send({ t: "snapshot", areas: this.areas, entities: this.entities });
+    this.send({ t: "snapshot", mine: true, areas: this.areas, entities: this.entities });
   }
 
   private answer(id: string, op: string, args: Record<string, unknown>) {
@@ -72,6 +72,22 @@ export class FakeBox {
       else if (a === "pause") e.state = "paused";
       else if (a === "play") e.state = "playing";
       else if (a === "toggle") e.state = e.state === "on" ? "off" : "on";
+      else if (a === "lock" || a === "unlock") e.state = `${a}ed`;
+      else if (a === "open" || a === "close") {
+        e.state = a === "open" ? "open" : "closed";
+        if (typeof e.x?.pos === "number") e.x = { ...e.x, pos: a === "open" ? 100 : 0 };
+      } else if (a === "position") {
+        e.state = Number(args.value) > 0 ? "open" : "closed";
+        e.x = { ...e.x, pos: Number(args.value) };
+      } else if (a === "temperature") e.x = { ...e.x, target: Number(args.value) };
+      else if (a === "volume") e.x = { ...e.x, vol: Number(args.value) };
+      else if (a === "set") {
+        const v = (args.value ?? {}) as { bri?: number; k?: number };
+        e.state = "on";
+        if (v.bri !== undefined) e.bri = v.bri;
+        if (v.k !== undefined) e.x = { ...e.x, k: v.k };
+      }
+      this.touched(e);
       this.send({ t: "res", id, ok: true, data: null });
       return this.send({ t: "state", e });
     }
@@ -79,8 +95,21 @@ export class FakeBox {
       const lights = this.entities.filter((x) => x.domain === "light" && x.area === args.area);
       if (!lights.length) return this.send({ t: "res", id, ok: false, error: "There are no lights in that room." });
       for (const e of lights) e.state = args.action === "turn_on" ? "on" : "off";
+      lights.forEach((e) => this.touched(e));
       this.send({ t: "res", id, ok: true, data: null });
       for (const e of lights) this.send({ t: "state", e });
+      return;
+    }
+    if (op === "room.dim") {
+      const all = this.entities.filter((x) => x.domain === "light" && x.area === args.area && x.state !== "unavailable");
+      const lit = all.filter((x) => x.state === "on");
+      for (const e of lit.length ? lit : all) {
+        e.state = "on";
+        if (!((e.x?.modes as string[] | undefined) ?? []).includes("onoff")) e.bri = Number(args.bri);
+        this.touched(e);
+      }
+      this.send({ t: "res", id, ok: true, data: null });
+      for (const e of all) this.send({ t: "state", e });
       return;
     }
     if (op.startsWith("music.")) return this.musicOp(id, op, args);
@@ -148,7 +177,13 @@ export class FakeBox {
     const e = this.entities.find((x) => x.id === entityId);
     if (!e) throw new Error(`no ${entityId}`);
     e.state = state;
+    this.touched(e);
     this.send({ t: "state", e });
+  }
+
+  /** When it last changed, as a real box says it (seconds). */
+  private touched(e: Entity) {
+    e.at = Math.floor(Date.now() / 1000);
   }
 
   down() {

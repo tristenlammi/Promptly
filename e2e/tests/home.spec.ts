@@ -75,29 +75,41 @@ test("a box is added from its card, its devices switch and update live, and nobo
     await expect(alice.getByRole("dialog", { name: "Box added" })).toContainText("It's connected");
     await alice.getByRole("button", { name: "Done" }).click();
 
-    // Devices, by room.
-    const lounge = alice.getByRole("region", { name: "Lounge" });
-    const lamp = lounge.getByRole("switch", { name: `Lamp ${stamp}` });
-    await expect(lamp).toBeVisible({ timeout: 20_000 });
-    await expect(lamp).toContainText("Off");
-    await expect(lounge).toContainText("21.5 °C");
-    const kettle = alice.getByRole("region", { name: "Kitchen" }).getByRole("switch", { name: "Kettle", exact: true });
-    await expect(kettle).toContainText("Off");
+    // The home in a few words, and a card for each room.
+    const board = alice.getByTestId("home-board");
+    const loungeCard = board.getByRole("button", { name: "Lounge: Lights off, 21.5°. Open" });
+    await expect(loungeCard).toBeVisible({ timeout: 20_000 });
+    await expect(alice.getByRole("heading", { name: "All is well" })).toBeVisible();
+    await expect(alice.getByRole("group", { name: "At a glance" })).toContainText("All off");
+    // Into a room: its devices.
+    const into = async (room: string) => {
+      const out = alice.getByRole("button", { name: "Back to Home" });
+      if (await out.count()) await out.click();
+      await board.getByRole("button", { name: new RegExp(`^${room}: .*Open$`) }).click();
+      await expect(alice.getByRole("heading", { name: room, exact: true })).toBeVisible();
+    };
+    await into("Lounge");
+    const lamp = alice.getByRole("switch", { name: `Lamp ${stamp}` });
+    await expect(lamp).toHaveAttribute("aria-checked", "false");
+    await expect(alice.getByRole("button", { name: "Temperature 21.5°" })).toBeVisible();
 
     // A tap switches it: the box is asked, and says it's on.
     await lamp.click();
     await expect.poll(() => box!.asked.filter((q) => q.op === "do").map((q) => q.args)).toEqual([{ entity: "light.lamp", action: "turn_on", value: null }]);
-    await expect(lamp).toContainText("On");
+    await expect(lamp).toHaveAttribute("aria-checked", "true");
+    await into("Kitchen");
+    const kettle = alice.getByRole("switch", { name: /^Kettle/ });
+    await expect(kettle).toHaveAttribute("aria-checked", "false");
     // Switched at the kettle itself: the page follows with no reload.
     box.change("switch.kettle", "on");
-    await expect(kettle).toContainText("On", { timeout: 15_000 });
+    await expect(kettle).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
 
     // Air con: the unit opens its controls and lists its zone; "on" is the way it was, by name.
-    const kitchen = alice.getByRole("region", { name: "Kitchen" });
-    await expect(kitchen.getByRole("switch", { name: "Kitchen zone", exact: true })).toContainText("Zone · On · 22°");
-    await expect(kitchen.getByRole("button", { name: "Mower, Docked" })).toBeVisible(); // shown, though there's nothing to press
-    await lounge.getByRole("button", { name: "Air con, Off" }).click();
-    const ac = alice.getByRole("dialog", { name: "Air con" });
+    await expect(alice.getByRole("switch", { name: /^Kitchen zone/ })).toHaveAttribute("aria-checked", "true");
+    await expect(alice.getByRole("button", { name: "Mower, Docked" })).toBeVisible(); // shown, though there's nothing to press
+    await into("Lounge");
+    await alice.getByRole("button", { name: /^Air con, Off/ }).first().click();
+    const ac = alice.getByRole("dialog", { name: /^Air con/ });
     await expect(ac.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
     await ac.getByRole("button", { name: "Turn on (Cool, as it was)" }).click();
     await expect(ac.getByRole("radio", { name: "Cool" })).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
@@ -109,8 +121,9 @@ test("a box is added from its card, its devices switch and update live, and nobo
       .toEqual(["climate.ac turn_on", "climate.kitchen turn_off", "climate.ac mode heat"]);
     await ac.getByRole("button", { name: "Close" }).last().click();
     // A speaker shows what's playing and only what it can do.
-    await kitchen.getByRole("button", { name: /^Speaker, Playing/ }).click();
-    const speaker = alice.getByRole("dialog", { name: "Speaker" });
+    await into("Kitchen");
+    await alice.getByRole("button", { name: /^Speaker, A song.*Open$/ }).click();
+    const speaker = alice.getByRole("dialog", { name: /^Speaker/ });
     await expect(speaker).toContainText("A song");
     await expect(speaker.getByRole("button", { name: "Next" })).toBeVisible();
     await expect(speaker.getByRole("button", { name: "Previous" })).toHaveCount(0);
@@ -138,8 +151,14 @@ test("a box is added from its card, its devices switch and update live, and nobo
 
     // The box drops off: the page says so, and keeps what it last knew.
     box.down();
-    await expect(alice.getByText("Your home box is offline")).toBeVisible({ timeout: 30_000 });
-    await expect(lamp).toBeVisible();
+    await into("Lounge");
+    await expect(alice.getByRole("heading", { name: "Can't reach your home" }).or(alice.getByText(/Can't reach your home/).first())).toBeVisible({ timeout: 30_000 });
+    await expect(lamp).toHaveAttribute("aria-checked", "true");
+    const asked = box.asked.length;
+    await lamp.click(); // nothing is pretended
+    await expect(alice.getByText("Nothing was changed. Your home can't be reached right now.").first()).toBeVisible();
+    await expect(lamp).toHaveAttribute("aria-checked", "true");
+    expect(box.asked.length).toBe(asked);
   } finally {
     box?.down();
     await tidy();

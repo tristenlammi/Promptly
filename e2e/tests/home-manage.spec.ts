@@ -48,24 +48,29 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
     const open = async (page: Page) => {
       await page.goto("/home");
       await page.getByRole("tab", { name }).click({ timeout: 20_000 }).catch(() => undefined); // only shown with more than one home
-      await expect(page.getByRole("switch", { name: `Lamp ${stamp}` })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("button", { name: /^Lounge: .*Open$/ })).toBeVisible({ timeout: 20_000 });
     };
-    const settings = async (page: Page) => {
+    const settings = async (page: Page, view?: string) => {
       await page.getByRole("button", { name: "Home settings" }).click();
-      return page.getByRole("dialog", { name: "Home settings" });
+      const sheet = page.getByRole("dialog");
+      await expect(sheet).toContainText(name);
+      if (view) await sheet.getByRole("button", { name: new RegExp(`^${view}`) }).click();
+      return sheet;
     };
 
     // A member: the devices, and nothing for setting the home up.
     await open(bob);
     await expect(bob.getByRole("button", { name: "Add a device" })).toHaveCount(0);
-    await expect(bob.getByRole("button", { name: "Rooms" })).toHaveCount(0);
-    await bob.getByRole("switch", { name: `Lamp ${stamp}` }).click();
-    await expect.poll(() => box!.asked.filter((q) => q.op === "do").length).toBe(1);
+    await bob.getByRole("switch", { name: "All lights in Lounge" }).click();
+    await expect.poll(() => box!.asked.filter((q) => q.op === "room.lights").length).toBe(1);
     let sheet = await settings(bob);
-    await expect(sheet).toContainText("You can use everything in this home");
-    await expect(sheet.getByLabel("Home's name")).toHaveCount(0);
-    await expect(sheet.getByLabel("Username to add")).toHaveCount(0);
+    for (const theirs of ["Rooms", "PIN", "Name", "Add a device"]) await expect(sheet.getByRole("button", { name: new RegExp(`^${theirs}`) })).toHaveCount(0);
+    await sheet.getByRole("button", { name: /^Home box/ }).click();
     await expect(sheet.getByRole("button", { name: "Move or give away" })).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Back", exact: true }).click();
+    await sheet.getByRole("button", { name: /^People/ }).click();
+    await expect(sheet).toContainText("You can use everything in this home");
+    await expect(sheet.getByLabel("Username to add")).toHaveCount(0);
     await expect(sheet.getByRole("button", { name: "Leave this home" })).toBeVisible();
     if (shots) await bob.screenshot({ path: `${shots}/hmanage-01-member-settings.png` });
     // ...and the server refuses what the page doesn't offer.
@@ -81,7 +86,7 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
 
     // The owner makes them a co-owner.
     await open(alice);
-    sheet = await settings(alice);
+    sheet = await settings(alice, "People");
     await expect(sheet).toContainText("You own this home");
     if (shots) await alice.screenshot({ path: `${shots}/hmanage-02-owner-people.png` });
     await sheet.getByRole("button", { name: /^Make .* a co-owner$/ }).click();
@@ -92,10 +97,10 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
     // The co-owner sets the home up, and can't take it.
     await open(bob);
     await expect(bob.getByRole("button", { name: "Add a device" })).toBeVisible();
-    await expect(bob.getByRole("button", { name: "Rooms" })).toBeVisible();
     sheet = await settings(bob);
+    for (const theirs of ["Rooms", "PIN", "Name"]) await expect(sheet.getByRole("button", { name: new RegExp(`^${theirs}`) })).toBeVisible();
+    await sheet.getByRole("button", { name: /^People/ }).click();
     await expect(sheet).toContainText("You're a co-owner");
-    await expect(sheet.getByLabel("Home's name")).toBeVisible();
     await expect(sheet.getByRole("button", { name: /co-owner$/ })).toHaveCount(0);
     await expect(sheet.getByRole("button", { name: "Leave or delete this home…" })).toHaveCount(0);
     if (shots) await bob.screenshot({ path: `${shots}/hmanage-04-co-owner-settings.png` });
@@ -104,7 +109,7 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
 
     // The owner goes: pass it on (staying as a co-owner), or delete it.
     await open(alice);
-    sheet = await settings(alice);
+    sheet = await settings(alice, "People");
     await sheet.getByRole("button", { name: "Leave or delete this home…" }).click();
     const going = sheet.getByRole("group", { name: "Leave or delete this home" });
     await expect(going).toContainText("A home always has an owner");
@@ -119,7 +124,7 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
 
     // The new owner deletes the home: its box forgets the brand that was added.
     await open(bob);
-    sheet = await settings(bob);
+    sheet = await settings(bob, "People");
     await sheet.getByRole("button", { name: "Leave or delete this home…" }).click();
     const deleting = sheet.getByRole("group", { name: "Leave or delete this home" });
     await deleting.getByLabel("Home's name, to delete it").fill(name);
