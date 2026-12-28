@@ -88,6 +88,7 @@ import type { PluginAddParams } from "./generated/PluginAddParams";
 import type { PluginRef } from "./generated/PluginRef";
 import type { PluginSignInResult } from "./generated/PluginSignInResult";
 import type { PluginUpdateParams } from "./generated/PluginUpdateParams";
+import type { PluginsAskedEvent } from "./generated/PluginsAskedEvent";
 import type { PluginsChangedEvent } from "./generated/PluginsChangedEvent";
 import type { PluginsListResult } from "./generated/PluginsListResult";
 import type { PreviewAnswerParams } from "./generated/PreviewAnswerParams";
@@ -305,6 +306,7 @@ export interface Events {
   "issues.changed": IssuesChangedEvent;
   "jobs.changed": JobsChangedEvent;
   "plugins.changed": PluginsChangedEvent;
+  "plugins.asked": PluginsAskedEvent;
 }
 
 export type MethodName = keyof Methods;
@@ -451,4 +453,5 @@ export const EVENT_NAMES = [
   "issues.changed",
   "jobs.changed",
   "plugins.changed",
+  "plugins.asked",
 ] as const satisfies readonly EventName[];

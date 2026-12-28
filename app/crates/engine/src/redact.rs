@@ -47,7 +47,7 @@ const NAMES: &[&str] = &[
     "private_key",
 ];
 
-fn names_a_secret(word: &str) -> bool {
+pub(crate) fn names_a_secret(word: &str) -> bool {
     let lower = word.to_ascii_lowercase();
     NAMES.iter().any(|n| lower.contains(n))
 }

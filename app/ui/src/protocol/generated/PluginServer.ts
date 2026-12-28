@@ -3,4 +3,4 @@
 /**
  * Where a connector is.
  */
-export type PluginServer = { "type": "program", command: string, args: Array<string>, } | { "type": "address", url: string, };
+export type PluginServer = { "type": "program", command: string, args: Array<string>, } | { "type": "address", url: string, } | { "type": "promptly" };

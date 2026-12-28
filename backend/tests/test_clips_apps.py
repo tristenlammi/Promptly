@@ -125,3 +125,95 @@ async def test_other_people_and_strangers(client, db):  # noqa: F811
     assert (await client.post("/api/clips/apps", json={"tool": ""})).status_code == 401
     assert (await client.post("/api/clips/apps", headers=mine, json={"tool": "", "who": "x"})).status_code == 422
     assert (await _use(client, mine, "add_to_note", {"note": "x", "items": ["y" * 50_000]})).status_code == 413
+
+
+# ------------------------------------------------------- the agents of a project
+
+
+async def _project(client, h, tool="", args=None, **kw):  # noqa: F811
+    return await _use(client, h, tool, args, place="projects", **kw)
+
+
+async def _upload(client, h, name, text, folder=None):  # noqa: F811
+    r = await client.post(
+        "/api/files/", headers=h, data={"scope": "mine", **({"folder_id": folder} if folder else {})},
+        files={"file": (name, text.encode(), "text/plain")},
+    )
+    assert r.status_code < 300, r.text
+    return r.json()["id"]
+
+
+async def test_a_project_gets_its_tools_one_by_one_and_the_chat_does_not(client, db):  # noqa: F811
+    from app.clips.apps import LOOKS, PROJECT_TOOLS
+
+    h = H(await mk_user(db, "project"))
+    await _app(client, h, "meals", "My food")
+    await _app(client, h, "journal", "Secret journal")
+    out = (await _project(client, h)).json()
+    tools = {t["name"]: t for t in out["tools"]}
+    assert list(tools) == list(PROJECT_TOOLS)
+    assert "My food" in out["text"] and "Secret" not in out["text"]
+    for t in tools.values():
+        assert t["title"] and t["description"] and t["parameters"]["type"] == "object"
+        # It would name the private apps as well.
+        assert "list_my_items" not in t["description"]
+    assert {n for n, t in tools.items() if t["looks"]} == LOOKS
+    assert not LOOKS & {"use_item", "create_note", "add_to_note", "tick_note_items", "calendar_add_event", "calendar_change_event"}
+    assert "tools" not in (await _use(client, h)).json()
+    assert (await _use(client, h, "create_note", {"title": "x"})).status_code == 400
+    assert (await _use(client, h, place="elsewhere")).status_code == 422
+
+
+@pytest.mark.parametrize("tool", [
+    "mail_search", "mail_read", "timeline_day", "timeline_visits", "post_to_room", "recall", "remember", "search_apps", "my_day",
+    "list_my_items", "find_my_files", "search_photos", "fetch_url", "home_control", "passwords", "nothing",
+])
+async def test_a_project_gets_nothing_else(client, db, tool):  # noqa: F811
+    h = H(await mk_user(db, "project"))
+    r = await _project(client, h, tool, {}, allowed=True)
+    assert r.status_code == 400 and "no such tool" in r.json()["detail"]
+
+
+async def test_a_project_asks_before_it_changes_and_not_before_it_looks(client, db):  # noqa: F811
+    h = H(await mk_user(db, "project"))
+    fid = await _app(client, h, "meals", "My food")
+    args = {"file_id": fid, "action": "log_foods", "args": FOOD}
+    before = await _data(client, h, fid)
+    assert (await _project(client, h, "use_item", args)).json()["ask"]["title"].startswith("Log Quarter chicken")
+    assert await _data(client, h, fid) == before
+    note = {"title": "Roof", "text": "Call the roofer"}
+    r = await _project(client, h, "create_note", note)
+    assert "Roof" in r.json()["ask"]["title"]
+    assert "Roof" not in (await _project(client, h, "find_notes", {"query": "Roof"})).json()["text"].replace("“Roof”", "").replace("'Roof'", "")
+    r = await _project(client, h, "create_note", note, allowed=True)
+    assert r.status_code == 200 and "Made a note" in r.json()["text"]
+    assert "Roof" in (await _project(client, h, "find_notes", {})).json()["text"]
+    for kind in ("health", "journal", "contacts"):
+        private = await _app(client, h, kind, f"Secret {kind}")
+        for tool, a in (("read_item", {"file_id": private}), ("use_item", {"file_id": private, "action": "x"})):
+            r = await _project(client, h, tool, a, allowed=True)
+            assert r.status_code == 400 and "private" in r.json()["detail"]
+
+
+async def test_files_are_there_without_the_private_ones(client, db):  # noqa: F811
+    from sqlalchemy import text
+
+    h = H(await mk_user(db, "project"))
+    plain = await _upload(client, h, "roof.txt", "The roof needs tiles")
+    secret = await _app(client, h, "journal", "Secret journal")
+    folder = (await db.execute(text("SELECT folder_id FROM files WHERE id = :i"), {"i": secret})).scalar_one()
+    inside = await _upload(client, h, "scan.txt", "A private thought", str(folder))
+    hidden = await _upload(client, h, "talk.txt", "What people said")
+    await db.execute(text("UPDATE files SET source_kind = 'discussion_text' WHERE id = :i"), {"i": hidden})
+    await db.commit()
+
+    listed = (await _project(client, h, "list_my_files", {})).json()["text"]
+    assert "roof.txt" in listed
+    for name in ("Secret journal", "scan.txt", "talk.txt"):
+        assert name not in listed, listed
+    r = await _project(client, h, "read_file", {"file_id": plain})
+    assert r.status_code == 200 and "needs tiles" in r.json()["text"], r.text
+    other = H(await mk_user(db, "stranger"))
+    for who, fid in ((h, secret), (h, inside), (h, hidden), (h, str(uuid.uuid4())), (h, "x"), (other, plain)):
+        r = await _project(client, who, "read_file", {"file_id": fid}, allowed=True)
+        assert r.status_code == 400, r.text

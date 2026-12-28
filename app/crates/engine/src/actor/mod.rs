@@ -112,6 +112,13 @@ pub enum Cmd {
     Tell {
         note: String,
     },
+    /// Ask the person before the app does something for the thread's agent. `always`: also
+    /// when the agent has full access. No answer comes when the turn ends first.
+    AskHere {
+        request: Box<pp_protocol::timeline::ApprovalRequest>,
+        always: bool,
+        reply: oneshot::Sender<ApprovalDecision>,
+    },
     /// Put an item of the app's own on the running turn's timeline. Answers its id.
     ShowItem {
         kind: Box<ItemKind>,
@@ -403,6 +410,11 @@ impl Actor {
             Cmd::SendQueued { turn_id, reply } => {
                 let _ = reply.send(self.send_queued(&turn_id).await);
             }
+            Cmd::AskHere {
+                request,
+                always,
+                reply,
+            } => self.ask_here(*request, always, reply).await,
             Cmd::ShowItem { kind, reply } => {
                 let shown = match &self.turn {
                     Some(state) => {
@@ -467,6 +479,7 @@ impl Actor {
                     .map(|s| {
                         s.requests
                             .iter()
+                            .filter(|(id, _)| !s.own_requests.contains_key(*id))
                             .filter(|(_, item)| {
                                 matches!(&item.kind, ItemKind::Approval { request, decision: None, .. }
                                     if !matches!(request, pp_protocol::timeline::ApprovalRequest::Plan { .. }))
@@ -1321,7 +1334,19 @@ impl Actor {
             .as_ref()
             .map(|l| l.session.clone())
             .ok_or_else(not_open)?;
+        // One of the app's own is answered here, and the agent hears of it from what it asked.
+        let own = self
+            .turn
+            .as_mut()
+            .and_then(|s| s.own_requests.remove(request_id));
+        let is_own = own.is_some();
         let call = match &response {
+            Response::Decision(d) if is_own => {
+                if let Some(tx) = own {
+                    let _ = tx.send(d.clone());
+                }
+                Ok(Ok(()))
+            }
             Response::Decision(ApprovalDecision::Deny { message: Some(why) }) if by_app => {
                 timeout(
                     self.engine.tuning.provider_call,
@@ -1365,7 +1390,7 @@ impl Actor {
         }) = &response
         {
             let note = note.trim();
-            if !by_app && !note.is_empty() && session.denial_note_needs_a_message() {
+            if !is_own && !by_app && !note.is_empty() && session.denial_note_needs_a_message() {
                 let parts = vec![pp_protocol::timeline::InputPart::Text {
                     text: note.to_owned(),
                 }];
@@ -1966,6 +1991,35 @@ impl Actor {
         ))
     }
 
+    async fn ask_here(
+        &mut self,
+        request: pp_protocol::timeline::ApprovalRequest,
+        always: bool,
+        reply: oneshot::Sender<ApprovalDecision>,
+    ) {
+        if self.turn.is_none() || self.live.is_none() {
+            return;
+        }
+        let Ok(thread) = self.engine.thread(&self.thread_id).await else {
+            return;
+        };
+        let free = !always && self.access_meant(&thread).await == pp_protocol::Access::FullAccess;
+        if free || self.team_allows(&request).await {
+            let _ = reply.send(ApprovalDecision::Approve);
+            return;
+        }
+        let id = crate::util::new_id();
+        let kind = ItemKind::Approval {
+            request_id: id.clone(),
+            request,
+            decision: None,
+        };
+        if let Some(state) = self.turn.as_mut() {
+            state.own_requests.insert(id.clone(), reply);
+        }
+        self.request_opened(id, None, kind, false).await;
+    }
+
     async fn request_opened(
         &mut self,
         request_id: String,
@@ -2015,6 +2069,21 @@ impl Actor {
     // ---- clocks ---------------------------------------------------------------------------
 
     async fn tick(&mut self) {
+        // The agent gave up waiting for something the app asks about: nothing comes of a yes.
+        let given_up: Vec<String> = self
+            .turn
+            .iter()
+            .flat_map(|s| &s.own_requests)
+            .filter(|(_, tx)| tx.is_closed())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in given_up {
+            if let Some(state) = self.turn.as_mut() {
+                state.own_requests.remove(&id);
+            }
+            self.request_withdrawn(&id).await;
+        }
+
         let late = self
             .turn
             .as_ref()

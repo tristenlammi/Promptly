@@ -25,6 +25,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Windows app, browser: a quick look at a link. Hold Shift and click it, or right-click it and choose Quick look, and its page slides up over the one you're on. Close it to carry on where you were, or keep it as a tab.
 - Windows app, browser: a whole page can be translated where it stands, with one button in the address bar on pages in another language, or from the menu. Links and buttons keep working, one press shows the original again, and only what you scroll to is translated. Uses your Promptly's chat model.
 - Windows app, browser: what's playing in a tab you're not looking at is shown under the tabs, with its name, pause, next where there is one, and a way to that tab.
+- Promptly for Windows, Projects: a **Promptly** plugin. Your agents can use your own notes, tasks, calendar, files and other apps, with no key to give. A change is put to you first, also in a chat with full access, until you allow it. Agents never get Passwords, Rooms, Porch, Mail, Journal, Contacts, Body & Health or your browsing history. Your Promptly server needs this version too.
+- Promptly for Windows, Projects: plugins for **Home Assistant**, **Unraid**, **GitLab** (also your own GitLab server) and **Databases** (Postgres, MySQL, SQLite and others; it only reads). You give the address of your own server on the same screen, and are told when a key would travel unencrypted.
 
 ### Changed
 - Windows app, browser: a card or an address is filled right from the icon in the box, also in shops whose card boxes come from a payment company. It asks first and says what goes to which site. Before, you had to finish in the Passwords panel.

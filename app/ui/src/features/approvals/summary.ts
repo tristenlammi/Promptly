@@ -1,5 +1,12 @@
 import type { ApprovalDecision, ApprovalRequest } from "@/protocol";
 
+/** A use of the person's own Promptly, in the words their server asks it with. */
+export function promptlyAsk(r: ApprovalRequest): { title: string; text: string } | null {
+  if (r.type !== "tool" || r.server !== "promptly-apps" || !r.reason) return null;
+  const [title = "", ...rest] = r.reason.split("\n");
+  return { title, text: rest.join("\n") };
+}
+
 /** One short phrase for what a request is about. */
 export function requestSummary(r: ApprovalRequest): string {
   switch (r.type) {
@@ -8,7 +15,7 @@ export function requestSummary(r: ApprovalRequest): string {
     case "file_change":
       return r.changes.length === 1 ? (r.changes[0]?.path ?? "1 file") : `${r.changes.length} files`;
     case "tool":
-      return r.server ? `${r.server} · ${r.name}` : r.name;
+      return promptlyAsk(r)?.title.replace(/\?$/, "") ?? (r.server ? `${r.server} · ${r.name}` : r.name);
     case "plan":
       return "the plan";
   }
@@ -21,7 +28,7 @@ export function requestTitle(r: ApprovalRequest): string {
     case "file_change":
       return r.changes.length === 1 ? "Change a file?" : `Change ${r.changes.length} files?`;
     case "tool":
-      return `Use ${r.server ? `${r.server} · ` : ""}${r.name}?`;
+      return promptlyAsk(r)?.title ?? `Use ${r.server ? `${r.server} · ` : ""}${r.name}?`;
     case "plan":
       return "Start building from this plan?";
   }
@@ -35,6 +42,7 @@ export function forThreadExplanation(r: ApprovalRequest): string | null {
     case "file_change":
       return "Later file changes inside this project are made without asking again in this thread. Outside it, you are still asked.";
     case "tool":
+      if (promptlyAsk(r)) return "Later uses of this kind of your Promptly go ahead without asking again in this thread.";
       return `Later calls to ${r.name} run without asking again in this thread.`;
     case "plan":
       return null;

@@ -150,6 +150,11 @@ pub async fn run(app: &Space, tab: Option<u32>, call: &Value) -> Result<Value, S
         });
         return Ok(Value::Array(told.collect()));
     }
+    // The person's apps for the agents of their projects. What comes back is for the engine,
+    // which puts what would change to the person itself (`plugins/promptly.rs`).
+    if kind == "apps" {
+        return ask(app, "apps", &for_projects(call)).await;
+    }
     // The rooms and the vault stay where they are.
     let home = crate::promptly::at_home(app).map(|(u, _)| u);
     let url = with(app, |i| {
@@ -169,6 +174,14 @@ pub async fn run(app: &Space, tab: Option<u32>, call: &Value) -> Result<Value, S
         "source" => Ok(json!(source(app, Some(id)).map(|s| s.0))),
         _ => Err("The browser does not know how to do that.".into()),
     }
+}
+
+/// A yes is a plain `true` and nothing else, and who asks is not the caller's to say.
+fn for_projects(call: &Value) -> Value {
+    json!({
+        "tool": call["tool"].as_str().unwrap_or(""), "args": call["args"],
+        "allowed": call["allowed"] == json!(true), "place": "projects",
+    })
 }
 
 /// An address at the person's Promptly, to open what was kept.
@@ -215,6 +228,13 @@ pub fn recipe_told(r: &Value, link: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_asks_as_a_project() {
+        let call = json!({ "kind": "apps", "tool": "use_item", "args": { "a": 1 }, "allowed": "yes", "place": "browser" });
+        let told = json!({ "tool": "use_item", "args": { "a": 1 }, "allowed": false, "place": "projects" });
+        assert_eq!(for_projects(&call), told);
+    }
 
     #[test]
     fn an_agent_is_told_what_came_of_a_recipe() {

@@ -1,8 +1,9 @@
 import { ChevronRight, FileMinus, FilePlus, FilePen } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Button, DiffView, Markdown } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { ApprovalRequest, FileDiff } from "@/protocol";
+import { promptlyAsk } from "./summary";
 
 const SMALL_DIFF = 40;
 const FILES_SHOWN = 8;
@@ -87,6 +88,36 @@ function ToolInput({ input }: { input: unknown }) {
   );
 }
 
+const inWords = (k: string) => k.replace(/_/g, " ");
+/** What is sent, in full and without brackets. */
+function plain(v: unknown): string {
+  if (Array.isArray(v)) return v.map(plain).join("\n");
+  if (v && typeof v === "object") return Object.entries(v).map(([k, x]) => `${inWords(k)}: ${plain(x)}`).join(", ");
+  return String(v);
+}
+const isGroup = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Something in one of the person's own apps: their server's words, and under them all that would be sent. */
+function OwnApps({ text, input }: { text: string; input: unknown }) {
+  // An action of an app has what it is given inside it.
+  const rows = Object.entries(isGroup(input) ? input : {}).flatMap(([k, v]) => (k === "args" && isGroup(v) ? Object.entries(v) : [[k, v] as const])).filter(([k, v]) => v !== null && v !== "" && !/(?:^|_)id$/.test(k));
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="whitespace-pre-line text-fg-muted [overflow-wrap:anywhere]">{text || "From your Promptly."}</p>
+      {rows.length ? (
+        <dl className="grid max-h-60 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 overflow-auto rounded-md bg-subtle px-2.5 py-2 text-xs">
+          {rows.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt className="text-fg-subtle">{inWords(k)}</dt>
+              <dd className="whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">{plain(v)}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  );
+}
+
 /** What exactly is being asked for, per kind. The plan is left out when `hidePlan` is set. */
 export function RequestBody({ request, hidePlan }: { request: ApprovalRequest; hidePlan?: boolean }) {
   switch (request.type) {
@@ -111,7 +142,9 @@ export function RequestBody({ request, hidePlan }: { request: ApprovalRequest; h
           <FileChanges changes={request.changes} />
         </div>
       );
-    case "tool":
+    case "tool": {
+      const own = promptlyAsk(request);
+      if (own) return <OwnApps text={own.text} input={request.input} />;
       return (
         <div className="flex flex-col gap-1.5">
           <p className="text-sm">
@@ -122,6 +155,7 @@ export function RequestBody({ request, hidePlan }: { request: ApprovalRequest; h
           <Reason text={request.reason} />
         </div>
       );
+    }
     case "plan":
       return hidePlan ? null : (
         <div className="max-h-80 overflow-auto rounded-md border border-border-subtle px-3 py-2">

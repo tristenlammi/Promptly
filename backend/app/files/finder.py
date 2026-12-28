@@ -267,11 +267,11 @@ def listing_where(alias: str = "f") -> str:
 
 
 async def list_files(
-    db: AsyncSession, reader_id: uuid.UUID, filters: FileFilters, *, limit: int = 30
+    db: AsyncSession, reader_id: uuid.UUID, filters: FileFilters, *, limit: int = 30, without: str = ""
 ) -> tuple[list[dict[str, Any]], int]:
-    """Matching files, newest first: (rows, total)."""
+    """Matching files, newest first: (rows, total). ``without``: SQL about ``f`` for ones to leave out."""
     extra, params = filters.sql("f")
-    where = listing_where("f") + (f" AND {extra}" if extra else "")
+    where = listing_where("f") + (f" AND {extra}" if extra else "") + (f" AND NOT coalesce({without}, false)" if without else "")
     params = {**params, "ff_reader": str(reader_id)}
     total = (await db.execute(text(f"SELECT count(*) FROM files AS f WHERE {where}"), params)).scalar() or 0
     rows = (

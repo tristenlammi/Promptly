@@ -68,10 +68,14 @@ enum Line {
         session: Mutex<Option<HeaderValue>>,
         version: Mutex<Option<HeaderValue>>,
     },
+    /// The person's own Promptly: each thing is asked of its page (`promptly`).
+    Promptly,
 }
 
 pub struct Client {
     line: Line,
+    /// What it was given in confidence. None of it comes back from here.
+    hide: Vec<String>,
     next: AtomicU64,
     used: Mutex<Instant>,
     /// Calls that are being answered.
@@ -134,6 +138,7 @@ impl Client {
         server: &PluginServer,
         values: &BTreeMap<String, String>,
         bearer: Option<&str>,
+        hide: Vec<String>,
     ) -> Result<(Client, Hello), Trouble> {
         let (line, limit) = match server {
             PluginServer::Program { command, args } => {
@@ -160,9 +165,11 @@ impl Client {
                 };
                 (line, ADDRESS_START)
             }
+            PluginServer::Promptly => return Err(Trouble::Said("That is not a server.".into())),
         };
         let client = Client {
             line,
+            hide,
             next: AtomicU64::new(1),
             used: Mutex::new(Instant::now()),
             busy: AtomicU64::new(0),
@@ -172,6 +179,42 @@ impl Client {
             Err(_) => Err(Trouble::Said(
                 client.last_words("It did not answer in time."),
             )),
+        }
+    }
+
+    /// Stands for the person's own Promptly, once it answered.
+    pub fn promptly() -> Client {
+        Client {
+            line: Line::Promptly,
+            hide: Vec::new(),
+            next: AtomicU64::new(1),
+            used: Mutex::new(Instant::now()),
+            busy: AtomicU64::new(0),
+        }
+    }
+
+    /// A server can say what it was given: in what it finds, or in what goes wrong.
+    fn hidden(&self, text: &str) -> Option<String> {
+        let mut out: Option<String> = None;
+        for secret in &self.hide {
+            let now = out.as_deref().unwrap_or(text);
+            if now.contains(secret.as_str()) {
+                out = Some(now.replace(secret.as_str(), "[hidden]"));
+            }
+        }
+        out
+    }
+
+    fn hide_in(&self, value: &mut Value) {
+        match value {
+            Value::String(s) => {
+                if let Some(clean) = self.hidden(s) {
+                    *s = clean;
+                }
+            }
+            Value::Array(all) => all.iter_mut().for_each(|v| self.hide_in(v)),
+            Value::Object(all) => all.values_mut().for_each(|v| self.hide_in(v)),
+            _ => {}
         }
     }
 
@@ -317,7 +360,7 @@ impl Client {
     pub fn alive(&self) -> bool {
         match &self.line {
             Line::Program { ended, .. } => !ended.load(Ordering::SeqCst),
-            Line::Address { .. } => true,
+            Line::Address { .. } | Line::Promptly => true,
         }
     }
 
@@ -335,7 +378,10 @@ impl Client {
         };
         let errors = lock(errors);
         match errors.lines().rev().map(str::trim).find(|l| !l.is_empty()) {
-            Some(last) => format!("{what} It said: {}", crate::redact::for_log(last, 300)),
+            Some(last) => {
+                let last = self.hidden(last).unwrap_or_else(|| last.to_owned());
+                format!("{what} It said: {}", crate::redact::for_log(&last, 300))
+            }
             None => what.to_owned(),
         }
     }
@@ -347,7 +393,7 @@ impl Client {
                 .send_json(&message)
                 .await
                 .map_err(|e| Trouble::Gone(self.last_words(&e.to_string()))),
-            Line::Address { .. } => self.post(&message, None).await.map(|_| ()),
+            Line::Address { .. } | Line::Promptly => self.post(&message, None).await.map(|_| ()),
         }
     }
 
@@ -379,16 +425,21 @@ impl Client {
                     }
                 }
             }
-            Line::Address { .. } => self
+            Line::Address { .. } | Line::Promptly => self
                 .post(&message, Some(id))
                 .await?
                 .ok_or_else(|| Trouble::Said("It gave no answer.".into()))?,
         };
         if let Some(e) = answer.get("error").filter(|e| !e.is_null()) {
             let why = e["message"].as_str().unwrap_or("It could not do that.");
-            return Err(Trouble::Said(crate::util::clip(why, 1_000)));
+            let why = self.hidden(why).unwrap_or_else(|| why.to_owned());
+            return Err(Trouble::Said(crate::util::clip(&why, 1_000)));
         }
-        Ok(answer["result"].take())
+        let mut result = answer["result"].take();
+        if !self.hide.is_empty() {
+            self.hide_in(&mut result);
+        }
+        Ok(result)
     }
 
     /// Posts a message; the answer to `id`, when there is one.
@@ -443,6 +494,11 @@ impl Client {
                 ))
             }
             404 if had.is_some() => return Err(Trouble::Gone("It forgot the session.".into())),
+            404 | 405 => {
+                return Err(Trouble::Said(format!(
+                    "There is something at that address, but no MCP server ({status}). Is it turned on there, and is the address right?"
+                )))
+            }
             300..=399 => {
                 return Err(Trouble::Said(
                     "It sent the app on to another address, which is not followed. Use that address instead.".into(),
@@ -533,6 +589,8 @@ fn unreachable_words(url: &str, e: &reqwest::Error) -> String {
         "Nothing answers there. Is the program open, with its server on?".into()
     } else if e.is_timeout() {
         "It did not answer in time.".into()
+    } else if reqwest::Url::parse(url).is_ok_and(|u| super::nearby(u.host_str().unwrap_or(""))) {
+        "It could not be reached. Check the address, that it is on, and that this computer is on the same network.".into()
     } else {
         "It could not be reached. Check the address and your connection.".into()
     }

@@ -243,7 +243,10 @@ impl AgentPreview {
     }
 
     /// Sends a request with an id of its own and waits for its answer. `None`: none came.
-    async fn answered(&self, send: impl FnOnce(String)) -> Option<Result<String, String>> {
+    pub(crate) async fn answered(
+        &self,
+        send: impl FnOnce(String),
+    ) -> Option<Result<String, String>> {
         let request_id = new_id();
         let (tx, rx) = oneshot::channel();
         self.waiting

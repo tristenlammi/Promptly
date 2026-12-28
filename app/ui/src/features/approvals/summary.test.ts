@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { commandSummary } from "./summary";
+import type { ApprovalRequest } from "@/protocol";
+import { commandSummary, requestSummary, requestTitle } from "./summary";
 
 describe("a command in one line", () => {
   it("is itself when it is one line", () => {
@@ -22,4 +23,12 @@ describe("a command in one line", () => {
     // An unfinished here-document swallows the rest, and says how much.
     expect(commandSummary("cat <<EOF\none\ntwo")).toBe("cat <<EOF (2 lines of text)");
   });
+});
+
+it("asks about the person's own Promptly in its server's words", () => {
+  const r = (server: string): ApprovalRequest => ({ type: "tool", name: "use_item", server, input: {}, reason: "Log soup to Dinner?\nIn My food." });
+  expect(requestTitle(r("promptly-apps"))).toBe("Log soup to Dinner?");
+  expect(requestSummary(r("promptly-apps"))).toBe("Log soup to Dinner");
+  // Nobody else gets to put words of its own there.
+  expect(requestTitle(r("other"))).toBe("Use other · use_item?");
 });

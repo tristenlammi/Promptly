@@ -12,9 +12,10 @@
 pub mod client;
 mod keep;
 pub mod offers;
+mod promptly;
 mod signin;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -61,6 +62,8 @@ pub struct Plugins {
     /// One for each plugin: held while it is connected to.
     doors: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     begun: Mutex<HashMap<String, signin::Begun>>,
+    /// The tools of the person's Promptly they said yes to for a whole thread.
+    agreed: Mutex<HashSet<(String, String)>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -141,11 +144,12 @@ pub fn server_fault(server: &PluginServer) -> Option<String> {
             }
             None
         }
+        PluginServer::Promptly => None,
     }
 }
 
 /// On this computer or in the person's own network.
-fn nearby(host: &str) -> bool {
+pub(crate) fn nearby(host: &str) -> bool {
     let bare = host.trim_matches(['[', ']']);
     if let Ok(ip) = bare.parse::<std::net::IpAddr>() {
         return match ip {
@@ -187,6 +191,7 @@ fn values_fault(server: &PluginServer, values: &BTreeMap<String, String>) -> Opt
             PluginServer::Address { .. } => {
                 reqwest::header::HeaderName::from_bytes(k.as_bytes()).is_ok()
             }
+            PluginServer::Promptly => false,
         };
         if !ok {
             return Some(format!("“{}” can't be a name here.", clip(k, 40)));
@@ -217,6 +222,7 @@ impl Kept {
             name: self.name.clone(),
             offer: self.offer.clone(),
             server: self.server.clone(),
+            address: self.address.clone(),
             on: self.on,
             everywhere: self.everywhere,
             projects: self.projects.clone(),
@@ -250,6 +256,7 @@ impl Plugins {
             live: Default::default(),
             doors: Default::default(),
             begun: Default::default(),
+            agreed: Default::default(),
         }
     }
 
@@ -333,10 +340,18 @@ impl Plugins {
             .iter()
             .filter(|k| given.contains(&k.id))
             .flat_map(|k| {
-                k.says
+                // The person's Promptly asks at its own door, in its own words: the agent's
+                // question would be the same one twice.
+                let own = k.server == PluginServer::Promptly;
+                k.tools
                     .iter()
-                    .filter(|(_, s)| **s == PluginSay::Allow)
-                    .map(|(t, _)| format!("mcp__{}__{t}", k.id))
+                    .map(tool_name)
+                    .filter(move |t| match k.says_of(t) {
+                        PluginSay::Allow => true,
+                        PluginSay::Ask => own,
+                        PluginSay::Block => false,
+                    })
+                    .map(|t| format!("mcp__{}__{t}", k.id))
             })
             .collect()
     }
@@ -501,17 +516,147 @@ fn tidied(tool: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+/// Of what the person filled in, where it is: the rest is kept sealed.
+fn place(
+    offer: Option<&offers::Offer>,
+    values: &mut BTreeMap<String, String>,
+) -> Result<Option<String>, String> {
+    let Some((o, f)) = offer.and_then(|o| Some((o, o.place()?))) else {
+        return Ok(None);
+    };
+    let at = f.address(&values.remove(f.key).unwrap_or_default())?;
+    if !o.takes_a_key() && at.starts_with("http://") && !client::is_here(&at) {
+        return Err("Signing in works over https:// only. Use that address of it.".into());
+    }
+    Ok(Some(at))
+}
+
+fn unescaped(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let two = s.get(i + 1..i + 3).filter(|_| b[i] == b'%');
+        match two.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// What must not come back from a server in any words: the keys it was given, and the
+/// password in a connection string.
+fn in_confidence(offer: Option<&offers::Offer>, secrets: &Secrets) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (k, v) in &secrets.values {
+        let secret = match offer.and_then(|o| o.fields.iter().find(|f| f.key == k)) {
+            Some(f) => f.secret(),
+            None => crate::redact::names_a_secret(k),
+        };
+        if !secret {
+            continue;
+        }
+        out.push(v.clone());
+        // "Bearer abc"
+        out.extend(v.split_once(' ').map(|(_, key)| key.to_owned()));
+        let who = v
+            .split_once("://")
+            .and_then(|(_, rest)| rest.rsplit_once('@'))
+            .map(|(who, _)| who);
+        if let Some(who) = who {
+            out.push(format!("{who}@"));
+            if let Some((_, password)) = who.split_once(':') {
+                out.push(password.to_owned());
+                out.push(unescaped(password));
+            }
+        }
+    }
+    if let Some(t) = &secrets.token {
+        out.push(t.access.clone());
+        out.extend(t.refresh.clone());
+    }
+    // As they are inside JSON that is itself text.
+    let quoted: Vec<String> = out
+        .iter()
+        .filter(|s| s.contains(['"', '\\']))
+        .map(|s| s.replace('\\', "\\\\").replace('"', "\\\""))
+        .collect();
+    out.extend(quoted);
+    // A word this short is in everything, and hides nothing.
+    out.retain(|s| s.len() >= 6);
+    // The longest first: one may be a part of another.
+    out.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    out.dedup();
+    out
+}
+
+/// Why the Node.js on this computer will not do.
+async fn node_fault(name: &str, (major, minor): (u32, u32)) -> Option<String> {
+    let node = client::program("node")?;
+    let mut cmd = pp_provider::process::command_for(&node, &["--version"]).ok()?;
+    cmd.kill_on_drop(true);
+    let out = tokio::time::timeout(Duration::from_secs(10), cmd.output());
+    let out = out.await.ok()?.ok()?;
+    let said = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    let mut parts = said
+        .trim_start_matches('v')
+        .split('.')
+        .map(str::parse::<u32>);
+    let has = (parts.next()?.ok()?, parts.next()?.ok()?);
+    (has < (major, minor)).then(|| {
+        format!("{name} needs Node.js {major}.{minor} or newer, and this computer has {}. Get it on nodejs.org.", clip(&said, 20))
+    })
+}
+
 async fn open(engine: &Engine, kept: &Kept) -> Result<(Client, client::Hello), Trouble> {
+    if kept.server == PluginServer::Promptly {
+        return Ok((Client::promptly(), promptly::hello(engine).await?));
+    }
     let data = &engine.plugins.data;
     let mut secrets = keep::secrets(data, &kept.id);
     let mut values = secrets.values.clone();
-    if let Some(offer) = kept.offer.as_deref().and_then(offers::find) {
+    let offer = kept.offer.as_deref().and_then(offers::find);
+    let mut server = kept.server.clone();
+    if let Some(offer) = offer {
+        if let PluginServer::Program { command, args } = &mut server {
+            // As this version of the app starts it, not as the one did that added it.
+            if let PluginServer::Program {
+                command: c,
+                args: a,
+            } = offer.server()
+            {
+                (*command, *args) = (c, a);
+            }
+            if let (Some(f), Some(address)) = (offer.place(), &kept.address) {
+                values.insert(f.key.to_owned(), address.clone());
+            }
+            if let Some(s) = &offer.settings {
+                if let Some(fault) = node_fault(&kept.name, s.node).await {
+                    return Err(Trouble::Said(fault));
+                }
+                let text = (s.file)(&values).map_err(Trouble::Said)?;
+                let at = keep::settings(data, &kept.id, &text).map_err(Trouble::Said)?;
+                for a in args.iter_mut().filter(|a| *a == offers::SETTINGS) {
+                    a.clone_from(&at);
+                }
+            }
+        }
         for (k, v) in offer.env {
             values.insert((*k).to_owned(), (*v).to_owned());
         }
         for f in offer.fields {
-            if let Some(v) = values.get_mut(f.key).filter(|v| !v.starts_with(f.before)) {
-                *v = format!("{}{v}", f.before);
+            let offers::Kind::Secret { before } = f.kind else {
+                continue;
+            };
+            if let Some(v) = values.get_mut(f.key).filter(|v| !v.starts_with(before)) {
+                *v = format!("{before}{v}");
             }
         }
     }
@@ -519,12 +664,19 @@ async fn open(engine: &Engine, kept: &Kept) -> Result<(Client, client::Hello), T
         renew(data, &kept.id, &mut secrets, &t).await?;
     }
     let with = |s: &Secrets| s.token.as_ref().map(|t| t.access.clone());
-    let first = Client::open(&kept.server, &values, with(&secrets).as_deref()).await;
+    let hide = in_confidence(offer, &secrets);
+    let first = Client::open(&server, &values, with(&secrets).as_deref(), hide).await;
     match (first, secrets.token.clone()) {
         // It may have been taken back before its time.
         (Err(Trouble::SignIn(_)), Some(t)) => {
             renew(data, &kept.id, &mut secrets, &t).await?;
-            Client::open(&kept.server, &values, with(&secrets).as_deref()).await
+            let hide = in_confidence(offer, &secrets);
+            Client::open(&server, &values, with(&secrets).as_deref(), hide).await
+        }
+        (Err(Trouble::SignIn(_)), None) if offer.is_some_and(|o| o.takes_a_key()) => {
+            Err(Trouble::Said(
+                "It did not take the key. Check that you copied all of it and that it still holds, then give it again under Plugins.".into(),
+            ))
         }
         (first, _) => first,
     }
@@ -566,7 +718,7 @@ pub async fn add(engine: &Arc<Engine>, p: PluginAddParams) -> Result<Plugin, Api
         ),
         None => None,
     };
-    let (name, server) = match offer {
+    let (name, mut server) = match offer {
         Some(o) => (o.name().to_owned(), o.server()),
         None => {
             let name = clip(p.name.as_deref().unwrap_or("").trim(), 60);
@@ -579,21 +731,29 @@ pub async fn add(engine: &Arc<Engine>, p: PluginAddParams) -> Result<Plugin, Api
             (name, server)
         }
     };
-    let values: BTreeMap<String, String> = p
+    let mut values: BTreeMap<String, String> = p
         .values
         .into_iter()
         .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
         .filter(|(_, v)| !v.is_empty())
         .collect();
+    let address = place(offer, &mut values).map_err(ApiError::invalid)?;
+    if let (PluginServer::Address { url }, Some(address)) = (&mut server, &address) {
+        url.clone_from(address);
+    }
     if let Some(f) = server_fault(&server).or_else(|| values_fault(&server, &values)) {
         return Err(ApiError::invalid(f));
     }
     if let Some(f) = offer
         .iter()
         .flat_map(|o| o.fields)
+        .filter(|f| !matches!(f.kind, offers::Kind::Address { .. }))
         .find(|f| !f.optional && !values.contains_key(f.key))
     {
-        return Err(ApiError::invalid(format!("{name} needs “{}”.", f.key)));
+        return Err(ApiError::invalid(format!("Fill in “{}”.", f.label)));
+    }
+    if let Some(s) = offer.and_then(|o| o.settings.as_ref()) {
+        (s.file)(&values).map_err(ApiError::invalid)?;
     }
     let id = {
         let mut kept = lock(&plugins.kept);
@@ -614,6 +774,7 @@ pub async fn add(engine: &Arc<Engine>, p: PluginAddParams) -> Result<Plugin, Api
             name,
             offer: offer.map(|o| o.id.to_owned()),
             server,
+            address,
             on: true,
             everywhere: true,
             projects: Vec::new(),
@@ -656,16 +817,33 @@ pub async fn update(engine: &Arc<Engine>, p: PluginUpdateParams) -> Result<Plugi
     let before = plugins.one(&p.id).ok_or_else(missing)?;
     let mut again = false;
     let mut keeps = before.keeps.clone();
+    let (mut server, mut address) = (before.server.clone(), before.address.clone());
+    let mut signed_in = before.signed_in;
     if !p.values.is_empty() {
-        let new: BTreeMap<String, String> = p
+        let mut new: BTreeMap<String, String> = p
             .values
             .iter()
             .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
             .collect();
+        let offer = before.offer.as_deref().and_then(offers::find);
+        if offer
+            .and_then(|o| o.place())
+            .is_some_and(|f| new.contains_key(f.key))
+        {
+            address = place(offer, &mut new).map_err(ApiError::invalid)?;
+        }
         if let Some(f) = values_fault(&before.server, &new) {
             return Err(ApiError::invalid(f));
         }
         let mut secrets = keep::secrets(&plugins.data, &p.id);
+        if address != before.address {
+            if let (PluginServer::Address { url }, Some(address)) = (&mut server, &address) {
+                url.clone_from(address);
+            }
+            // Signed in at one server is not signed in at another, which must not get it.
+            secrets.token = None;
+            signed_in = false;
+        }
         // An empty one takes it away.
         for (k, v) in new {
             match v.is_empty() {
@@ -673,12 +851,18 @@ pub async fn update(engine: &Arc<Engine>, p: PluginUpdateParams) -> Result<Plugi
                 false => secrets.values.insert(k, v),
             };
         }
+        if let Some(s) = offer.and_then(|o| o.settings.as_ref()) {
+            (s.file)(&secrets.values).map_err(ApiError::invalid)?;
+        }
         keep::seal(&plugins.data, &p.id, &secrets).map_err(ApiError::internal)?;
         keeps = secrets.values.into_keys().collect();
         again = true;
     }
     plugins.change(&p.id, |k| {
         k.keeps = keeps;
+        k.server = server;
+        k.address = address;
+        k.signed_in = signed_in;
         k.on = p.on.unwrap_or(k.on);
         k.everywhere = p.everywhere.unwrap_or(k.everywhere);
         if let Some(mut projects) = p.projects {
@@ -715,19 +899,24 @@ pub async fn update(engine: &Arc<Engine>, p: PluginUpdateParams) -> Result<Plugi
 
 pub async fn remove(engine: &Arc<Engine>, id: &str) -> Result<PluginsListResult, ApiError> {
     let plugins = &engine.plugins;
-    {
+    let was_promptly = {
         let mut kept = lock(&plugins.kept);
         let at = kept.iter().position(|k| k.id == id).ok_or_else(missing)?;
         // The key first: one must not be left behind for something that is not shown.
         keep::forget(&plugins.data, id).map_err(ApiError::internal)?;
         let was = kept.remove(at);
+        let promptly = was.server == PluginServer::Promptly;
         if let Err(e) = keep::write(&plugins.data, &kept) {
             kept.insert(at, was);
             return Err(ApiError::internal(e));
         }
-    }
+        promptly
+    };
     plugins.let_go(id);
     lock(&plugins.begun).retain(|_, b| b.plugin != id);
+    if was_promptly {
+        lock(&plugins.agreed).clear();
+    }
     changed(engine);
     tools_changed(engine).await;
     Ok(plugins.list())
@@ -938,6 +1127,9 @@ async fn serve(
                 }
                 Some(k) if k.says_of(tool) == PluginSay::Block => {
                     Err("The person has blocked this tool.".to_owned())
+                }
+                Some(k) if k.server == PluginServer::Promptly => {
+                    promptly::call(&engine, &thread, &k, tool, args).await
                 }
                 Some(k) => use_tool(&engine, &k, tool, args).await,
             };

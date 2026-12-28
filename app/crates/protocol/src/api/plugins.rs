@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use crate::common::Empty;
@@ -76,6 +77,9 @@ pub enum PluginServer {
     Address {
         url: String,
     },
+    /// The person's own Promptly, reached through the Promptly page of the desktop app, which
+    /// is signed in there. No key is kept for it.
+    Promptly,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -97,6 +101,9 @@ pub struct Plugin {
     /// Why it does not work, in words for the person.
     #[serde(default)]
     pub trouble: Option<String>,
+    /// The address the person gave of their own server, where one is asked for.
+    #[serde(default)]
+    pub address: Option<String>,
     /// The names of what is kept for it (a key, a header). Never what they hold.
     #[serde(default)]
     pub keeps: Vec<String>,
@@ -111,11 +118,27 @@ pub struct Plugin {
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum PluginCategory {
+    /// The person's own Promptly.
+    Yours,
     Games,
     Design,
     Code,
     Work,
+    /// What runs in the person's home.
+    Home,
     Docs,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PluginFieldKind {
+    /// Kept sealed, and never shown again.
+    #[default]
+    Secret,
+    Text,
+    /// Where the person's own server is. Told in `Plugin::address`.
+    Address,
 }
 
 /// Something the person fills in to connect.
@@ -130,6 +153,11 @@ pub struct PluginField {
     pub link: Option<String>,
     #[serde(default)]
     pub optional: bool,
+    #[serde(default)]
+    pub kind: PluginFieldKind,
+    /// What one looks like.
+    #[serde(default)]
+    pub example: Option<String>,
 }
 
 /// A program a connector is started with, that has to be on this computer.
@@ -221,8 +249,23 @@ pub struct PluginsChangedEvent {
     pub plugins: Vec<Plugin>,
 }
 
+/// Something for the person's own Promptly, which only the desktop app's page can reach.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginsAskedEvent {
+    pub request_id: String,
+    /// One of the server's tools for projects; empty to hear which there are.
+    pub tool: String,
+    #[ts(type = "Record<string, unknown>")]
+    pub args: Value,
+    /// The person said yes to it. Set by the app, never by an agent.
+    pub allowed: bool,
+}
+
 events! {
     PluginsChanged = "plugins.changed": PluginsChangedEvent;
+    /// Answered with `preview.answer`: what the server said, as JSON.
+    PluginsAsked = "plugins.asked": PluginsAskedEvent;
 }
 
 methods! {

@@ -110,6 +110,7 @@ const EVENTS_HERE: &[&str] = &[
     "preview.command",
     "browser.asked",
     "plugins.changed",
+    "plugins.asked",
 ];
 
 /// Whether a request from away may be answered.

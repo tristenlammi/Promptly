@@ -12,10 +12,12 @@ import { PluginIcon } from "./PluginIcon";
 import { standing } from "./words";
 
 const CATEGORIES: { id: PluginCategory; name: string }[] = [
+  { id: "yours", name: "Your own apps" },
   { id: "games", name: "3D and games" },
   { id: "design", name: "Design" },
   { id: "code", name: "Building and running apps" },
   { id: "work", name: "Planning and notes" },
+  { id: "home", name: "Your home" },
   { id: "docs", name: "Documentation" },
 ];
 
@@ -32,7 +34,7 @@ export function PluginsPage() {
   useEffect(() => {
     if (looked.current || status !== "ready") return;
     looked.current = true;
-    for (const p of plugins) if (p.on && p.status === "ready" && p.server.type === "address") void call("plugins.connect", { id: p.id }).catch(() => {});
+    for (const p of plugins) if (p.on && p.status === "ready" && p.server.type !== "program") void call("plugins.connect", { id: p.id }).catch(() => {});
   }, [status, plugins]);
 
   const words = query.trim().toLowerCase();

@@ -21,6 +21,10 @@ everywhere: boolean, projects: Array<string>, status: PluginStatus,
  */
 trouble?: string | null, 
 /**
+ * The address the person gave of their own server, where one is asked for.
+ */
+address?: string | null, 
+/**
  * The names of what is kept for it (a key, a header). Never what they hold.
  */
 keeps: Array<string>, 

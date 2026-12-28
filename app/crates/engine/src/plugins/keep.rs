@@ -18,6 +18,9 @@ pub struct Kept {
     #[serde(default)]
     pub offer: Option<String>,
     pub server: PluginServer,
+    /// Where the person's own server is, when they were asked.
+    #[serde(default)]
+    pub address: Option<String>,
     pub on: bool,
     pub everywhere: bool,
     #[serde(default)]
@@ -83,6 +86,17 @@ pub fn write(data: &Path, all: &[Kept]) -> Result<(), String> {
     put(&dir(data).join("plugins.json"), &bytes)
 }
 
+fn settings_at(data: &Path, id: &str) -> PathBuf {
+    dir(data).join(format!("{id}.toml"))
+}
+
+/// The file a program is told in how to be. Written each time it is started.
+pub fn settings(data: &Path, id: &str, text: &str) -> Result<String, String> {
+    let at = settings_at(data, id);
+    put(&at, text.as_bytes())?;
+    Ok(at.display().to_string())
+}
+
 const PURPOSE: &str = "Promptly/plugins";
 
 fn sealed(data: &Path, id: &str) -> PathBuf {
@@ -123,6 +137,7 @@ pub fn seal(data: &Path, id: &str, secrets: &Secrets) -> Result<(), String> {
 }
 
 pub fn forget(data: &Path, id: &str) -> Result<(), String> {
+    let _ = std::fs::remove_file(settings_at(data, id));
     match std::fs::remove_file(sealed(data, id)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err(format!("What it signed in with could not be removed: {e}"))
