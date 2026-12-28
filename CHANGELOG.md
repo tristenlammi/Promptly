@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-29
+
 ### Added
 - Windows app, browser: a quick look at a link. Hold Shift and click it, or right-click it and choose Quick look, and its page slides up over the one you're on. Close it to carry on where you were, or keep it as a tab.
 - Windows app, browser: a whole page can be translated where it stands, with one button in the address bar on pages in another language, or from the menu. Links and buttons keep working, one press shows the original again, and only what you scroll to is translated. Uses your Promptly's chat model.
