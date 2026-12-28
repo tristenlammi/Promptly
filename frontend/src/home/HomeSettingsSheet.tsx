@@ -84,7 +84,7 @@ export function HomeSettingsSheet({
         {at === "rooms" && <RoomsPanel home={home} />}
         {at === "people" && <PeopleSection open home={home} onLeft={onLeft} />}
         {at === "automations" && <AutomationsPanel home={home} one={auto?.id ?? null} onOne={setAuto} />}
-        {at === "music" && home.boxes.map((b) => <MusicSection key={b.id} home={home} box={b} owner={home.can_manage} />)}
+        {at === "music" && <section aria-label="Music">{home.boxes.map((b) => <MusicSection key={b.id} home={home} box={b} owner={home.can_manage} />)}</section>}
         {at === "pin" && <PinPanel home={home} />}
         {at === "box" && <BoxPanel home={home} onAddBox={onAddBox} />}
       </div>

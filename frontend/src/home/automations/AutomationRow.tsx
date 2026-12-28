@@ -30,7 +30,7 @@ export function AutomationRow({ a, busy, onRun, onOpen, children }: { a: HomeAut
   return (
     <div className="hm-li">
       <span className={cn("hm-ic", !a.enabled && "opacity-60")}><Icon width={18} height={18} aria-hidden /></span>
-      {onOpen ? <button type="button" className="hm-grow min-h-11 rounded-lg text-left" aria-label={`Change ${a.name}`} onClick={onOpen}>{words}</button> : <div className="hm-grow">{words}</div>}
+      {onOpen ? <button type="button" className="hm-grow min-h-11 rounded-lg text-left" aria-label={`${a.can_edit ? "Change" : "Look at"} ${a.name}`} onClick={onOpen}>{words}</button> : <div className="hm-grow">{words}</div>}
       <button type="button" className="hm-rb" aria-label={`Run ${a.name}`} title={a.steps === 0 ? "It has no steps yet" : `Run ${a.name}`} disabled={a.steps === 0 || busy} onClick={(e) => onRun(e.currentTarget)}>
         {busy ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden /> : <Play className="h-[18px] w-[18px]" aria-hidden />}
       </button>

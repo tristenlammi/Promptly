@@ -577,6 +577,19 @@ async def test_the_assistants_tool_runs_one_by_name_lists_them_and_never_guesses
 # ------------------------------------------------------------------ a device starts it, and the clock
 
 
+def test_what_starts_it_is_said_in_the_devices_own_words():
+    from app.home.automations import trigger_words
+    from app.tasks.flow_graph import FlowGraph
+
+    def words(entity, state):
+        return trigger_words(FlowGraph.model_validate(_chain(_node("t", "trigger.home_state", box=str(uuid.uuid4()), entity=entity, name="It", state=state))))[1]
+
+    assert words("lock.back", "on") == "When It is unlocked"
+    assert words("cover.garage", "off") == "When It closes"
+    assert words("media_player.tv", "on") == "When It starts playing"
+    assert words("switch.kettle", "off") == "When It turns off"
+
+
 async def test_a_device_changing_starts_it_once_and_only_on_a_real_change(user, client, db):  # noqa: F811
     from app.home import automations
 

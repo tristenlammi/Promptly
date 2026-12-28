@@ -15,7 +15,7 @@ export function Toggle({ on, label, disabled, onFlip }: { on: boolean; label: st
 /** One of a few choices. */
 export function Seg({ label, options, value, disabled, onPick }: { label: string; options: { value: string; label: string }[]; value: string; disabled?: boolean; onPick: (v: string) => void }) {
   return (
-    <div className="hm-seg" role="radiogroup" aria-label={label}>
+    <div className={cn("hm-seg", options.length > 5 && "many")} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} disabled={disabled} onClick={() => o.value !== value && onPick(o.value)}>
           <span className="hm-cut">{o.label}</span>

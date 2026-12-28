@@ -6,7 +6,7 @@ import { cn } from "@/utils/cn";
 import { useDo } from "../act";
 import { Careful, carefulWords } from "../Careful";
 import { iconOf } from "../icons";
-import { can, isMoving, shut } from "../kinds";
+import { batteryOf, can, isMoving, shut } from "../kinds";
 import { Slider } from "../Slider";
 import { sinceWords, stateWords } from "../words";
 import type { Go } from "./parts";
@@ -21,6 +21,8 @@ export function DoorControls({ home, e, dead, go }: { home: Home; e: HomeEntity;
   const words = carefulWords(e);
   const moving = isMoving(e);
   const since = sinceWords(e.at, home.now);
+  const battery = batteryOf(home.entities, e);
+  const said = [battery !== null && `Battery ${battery}%`, since && !moving && isShut !== null && `${stateWords(e)} ${since}`].filter(Boolean);
   const close = (main: boolean) => (
     <button type="button" className={cn("hm-btn wide !min-h-[60px] !rounded-[20px]", main && "go")} disabled={dead} onClick={() => go(lock ? "lock" : "close")}>
       {lock && <Lock className="h-[18px] w-[18px]" aria-hidden />}{lock ? "Lock" : "Close"}
@@ -44,7 +46,7 @@ export function DoorControls({ home, e, dead, go }: { home: Home; e: HomeEntity;
         // It hasn't said which way it is: both ways are there.
         <>{close(false)}{open}</>
       )}
-      {since && !moving && isShut !== null && <p className="hm-muted text-center">{stateWords(e)} {since}</p>}
+      {said.length > 0 && <p className="hm-muted text-center">{said.join(". ")}</p>}
     </>
   );
 }

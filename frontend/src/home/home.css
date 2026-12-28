@@ -94,6 +94,9 @@ html.dark .hm-tile.on > .hm-lvl { opacity: 0.2; }
 .hm-tile.side { flex-direction: row; align-items: stretch; gap: 10px; }
 .hm-lead { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; flex: 1; }
 .hm-ctl { display: flex; align-items: center; gap: 2px; }
+/* On a tile, between and around the buttons is still the tile. */
+.hm-tile .hm-ctl { pointer-events: none; }
+.hm-tile .hm-ctl > :not(.hm-deg) { pointer-events: auto; }
 .hm-rb { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--highlight-soft); flex: none; transition: background var(--motion-fast), transform var(--motion-fast); }
 .hm-rb:hover { background: var(--hover-strong); }
 .hm-rb:active { transform: scale(0.92); }
@@ -219,6 +222,7 @@ html.dark .hm-tg[aria-checked="true"] i::after { background: #1C1917; }
 .hm-tg:disabled { opacity: 0.5; }
 .hm-seg { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 15px; background: var(--hm-track); }
 .hm-seg button { flex: 1 1 56px; min-height: 44px; padding: 0 6px; border-radius: 12px; font-weight: 500; color: var(--text-muted); display: flex; align-items: center; justify-content: center; transition: background 0.2s, color 0.2s; min-width: 0; }
+.hm-seg.many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hm-seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 html.dark .hm-seg button[aria-checked="true"] { background: #4A443B; }
 .hm-seg button:disabled { opacity: 0.6; }
@@ -235,7 +239,7 @@ html.dark .hm-seg button[aria-checked="true"] { background: #4A443B; }
 /* the thermostat: a ruler you slide under a mark */
 .hm-therm { text-align: center; }
 .hm-therm .big { font-size: 68px; font-weight: 500; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
-.hm-therm .big sup { font-size: 0.5em; vertical-align: 0.62em; line-height: 0; letter-spacing: 0; }
+.hm-therm .big sup { position: static; font-size: 0.5em; vertical-align: 0.62em; line-height: 0; letter-spacing: 0; }
 .hm-ruler { position: relative; height: 74px; margin: 10px -20px 0; overflow: hidden; touch-action: pan-y; cursor: grab; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
 .hm-ruler:active { cursor: grabbing; }
 .hm-ruler .in { position: absolute; left: 50%; top: 14px; height: 60px; transform: translateX(var(--tx)); transition: transform 0.3s var(--ease-out); }

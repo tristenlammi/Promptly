@@ -40,6 +40,12 @@ export function ventOf(all: HomeEntity[], zone: HomeEntity): HomeEntity | null {
   return all.find((c) => c.domain === "cover" && c.cls === "damper" && c.box_id === zone.box_id && c.dev === zone.dev) ?? null;
 }
 
+/** How full its battery is, when the device says so in a reading of its own. */
+export function batteryOf(all: HomeEntity[], e: HomeEntity): number | null {
+  const b = e.dev && all.find((o) => o.domain === "sensor" && o.cls === "battery" && o.box_id === e.box_id && o.dev === e.dev);
+  return b && b.state !== "" && Number.isFinite(Number(b.state)) ? Math.round(Number(b.state)) : null;
+}
+
 /** Shown as a tile. Not: readings and scenes (their own rows), or a zone's vent. */
 export function isTile(e: HomeEntity, all: HomeEntity[]): boolean {
   if (isReading(e) || isScene(e)) return false;
