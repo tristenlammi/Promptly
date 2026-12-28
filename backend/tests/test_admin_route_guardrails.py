@@ -161,12 +161,6 @@ ADMIN_ROUTES: dict[str, str] = {
     # devices (tests/test_home.py checks the list for those).
     "GET /api/admin/home/settings": "config",
     "PATCH /api/admin/home/settings": "config",
-    "GET /api/admin/home/boxes": "config",
-    "POST /api/admin/home/boxes": "config",
-    "POST /api/admin/home/boxes/{box_id}/claim-code": "config",
-    "POST /api/admin/home/boxes/{box_id}/setup": "config",
-    "POST /api/admin/home/boxes/{box_id}/revoke": "config",
-    "DELETE /api/admin/home/boxes/{box_id}": "config",
     "PATCH /api/admin/forms/settings": "config",
     # --- the admin's own knowledge bases (own files only, AP3)
     "GET /api/admin/custom-models": "own",

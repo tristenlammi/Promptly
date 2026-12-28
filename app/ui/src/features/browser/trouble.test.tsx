@@ -59,3 +59,11 @@ it("closes the lock only when the page is private on the way", () => {
   expect(safety(tab({ exposed: true }))).toBe("exposed");
   expect(safety(tab({ trouble: { kind: "unsafe", url: "https://example.org/" } }))).toBe("exposed");
 });
+
+it("says that a tab opened for a download has no page, and closes it", () => {
+  show({ kind: "saved", url: "https://example.org/a.zip" });
+  expect(screen.getByRole("heading").textContent).toBe("This is a download");
+  expect(screen.queryByText("Try again")).toBeNull();
+  fireEvent.click(screen.getByText("Close this tab"));
+  expect(web).toHaveBeenCalledWith("close", { id: 4 });
+});

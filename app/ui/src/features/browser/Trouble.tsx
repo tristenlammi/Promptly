@@ -1,4 +1,4 @@
-import { CloudOff, Compass, Hourglass, PlugZap, RefreshCcwDot, RotateCw, ServerCrash, ShieldAlert, Unplug, Wrench, type LucideIcon } from "lucide-react";
+import { CloudOff, Compass, Download, Hourglass, PlugZap, RefreshCcwDot, RotateCw, ServerCrash, ShieldAlert, Unplug, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 import type { PpTrouble, PpWebTab } from "@/lib/shell";
@@ -26,7 +26,7 @@ export const atHome = (host: string) => /^(10|127|192\.168|172\.(1[6-9]|2\d|3[01
 export function told({ kind, why, status, url }: PpTrouble, online: boolean): Said {
   const host = hostOf(url).replace(/^www\./, "") || "This page";
   const home = atHome(host);
-  if (!online && !home && kind !== "unsafe" && kind !== "crashed") return { icon: CloudOff, title: "You're offline", text: "This page opens by itself as soon as the connection is back." };
+  if (!online && !home && kind !== "unsafe" && kind !== "crashed" && kind !== "saved") return { icon: CloudOff, title: "You're offline", text: "This page opens by itself as soon as the connection is back." };
   switch (kind) {
     case "name":
       return { icon: Compass, title: `There is no site at ${host}`, text: "Check the address for a slip, or search for it." };
@@ -36,6 +36,8 @@ export function told({ kind, why, status, url }: PpTrouble, online: boolean): Sa
       return { icon: Hourglass, title: `${host} takes too long`, text: home ? "The machine may be off, or on another network than this computer." : "The site may be busy, or your connection slow." };
     case "cut":
       return { icon: PlugZap, title: "The connection was cut", text: `${host} hung up before the page was here.` };
+    case "saved":
+      return { icon: Download, title: "This is a download", text: "You'll find it under Downloads, at the top." };
     case "loop":
       return { icon: RefreshCcwDot, title: `${host} goes round in circles`, text: "It keeps sending the browser from one address to the next. Clearing what it saved here usually helps, and signs you out there." };
     case "crashed":
@@ -56,7 +58,7 @@ export function Trouble({ tab, trouble }: { tab: PpWebTab; trouble: PpTrouble })
   const [online, setOnline] = useState(navigator.onLine);
   const [sure, setSure] = useState(false);
   const { kind, url } = trouble;
-  const waits = !online && kind !== "unsafe" && kind !== "crashed";
+  const waits = !online && kind !== "unsafe" && kind !== "crashed" && kind !== "saved";
   useEffect(() => {
     const now = () => setOnline(navigator.onLine);
     window.addEventListener("online", now);
@@ -115,6 +117,12 @@ export function Trouble({ tab, trouble }: { tab: PpWebTab; trouble: PpTrouble })
               </p>
             )}
           </>
+        ) : kind === "saved" ? (
+          <div className="do">
+            <Button variant="primary" onClick={() => void web("close", { id: tab.id })}>
+              Close this tab
+            </Button>
+          </div>
         ) : (
           <div className="do">
             <Button variant="primary" icon={<RotateCw />} loading={tab.loading} onClick={again}>

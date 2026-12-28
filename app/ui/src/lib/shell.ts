@@ -226,7 +226,7 @@ export interface PpPlaying {
 
 /** What went wrong with a page (`web/trouble.rs`). */
 export interface PpTrouble {
-  kind: "unsafe" | "refused" | "slow" | "cut" | "name" | "loop" | "http" | "crashed" | "other";
+  kind: "unsafe" | "refused" | "slow" | "cut" | "name" | "loop" | "http" | "crashed" | "saved" | "other";
   /** What is wrong with its certificate: `name`, `expired`, `revoked` or `invalid`. */
   why?: string | null;
   status?: number | null;

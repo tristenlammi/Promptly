@@ -252,12 +252,15 @@ function main() {
 
   // ---- A budgeted observer: SPAs add fields late, and some pages never stop changing. ----
 
+  /** When the page has a moment: it comes first, above all while it is still loading. */
+  const whenFree = (f: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(f, { timeout: 500 }) : setTimeout(f, 0));
+
   let pending = false;
   const schedule = () => {
     if (pending) return;
     pending = true;
     const wait = analyses > 60 ? 4000 : analyses > 20 ? 1200 : 250;
-    setTimeout(() => {
+    setTimeout(() => whenFree(() => {
       pending = false;
       if (Date.now() - lastAnalysis < wait / 2) return schedule();
       analyze();
@@ -267,7 +270,7 @@ function main() {
       const waiting = focusWaiting;
       focusWaiting = null;
       if (waiting && inlineMenu && !host && !liftedFor && waiting.isConnected && focusedBox(document.activeElement) === waiting && roleOf(waiting)?.el === waiting && fieldIsFillable(waiting).ok) showMark(waiting);
-    }, wait);
+    }), wait);
   };
 
   const hasField = (n: Node) => n.nodeType === 1 && ((n as Element).tagName === "INPUT" || !!(n as Element).querySelector?.("input,select,textarea"));
@@ -334,6 +337,7 @@ function main() {
     else watch ??= new TypingWatch(document);
     // A tab nobody has looked at yet may be too small for its boxes to count as there at all.
     if (r?.r?.fills) whenSeen();
+    if (!again) await new Promise<void>((done) => whenFree(done));
     analyze();
     publish();
     if (again) return;

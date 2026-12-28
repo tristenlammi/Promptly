@@ -6,6 +6,7 @@
 //! so that a machine of their own asks once, and another certificate there asks again.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -24,6 +25,21 @@ use super::{change, dir, label, load, site_of, with, Space};
 const FILE: &str = "certs.json";
 /// So many certificates the person let pass are kept.
 const MOST: usize = 200;
+/// A load that broke off is tried once more after so long.
+const AGAIN: Duration = Duration::from_millis(250);
+/// One that was dropped is mostly followed by another. So long that one has to begin.
+const NEXT: Duration = Duration::from_millis(400);
+
+/// A load that is under way.
+#[derive(Debug)]
+pub struct Going {
+    nav: u64,
+    to: String,
+    /// It sends a form. That is not done twice by itself.
+    posts: bool,
+    /// The browser itself has stopped it.
+    no: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Trouble {
@@ -73,6 +89,32 @@ fn kind_of(status: i32, http: i32) -> Option<(&'static str, Option<&'static str>
     })
 }
 
+/// How a load that brought no page is taken.
+#[derive(Debug, PartialEq)]
+enum Ends {
+    /// It was dropped: another came in its place, it was stopped, or it became a download. The
+    /// page the tab was at is still there.
+    Dropped,
+    /// It broke off, which is mostly over at once: old connections do that, and networks that change.
+    Again,
+    Told(&'static str, Option<&'static str>),
+    /// Stopped, and nothing more to say.
+    Quiet,
+}
+
+/// `blank`: the engine put an empty page in its place, which it does when a load fails, and not
+/// when it is dropped. The status alone does not tell: 9 is said of both.
+fn ends(status: i32, http: i32, blank: bool, may_try: bool) -> Ends {
+    if !blank && matches!(status, 9 | 14) {
+        return Ends::Dropped;
+    }
+    match kind_of(status, http) {
+        None => Ends::Quiet,
+        Some(("cut" | "refused" | "other", _)) if blank && may_try => Ends::Again,
+        Some((kind, why)) => Ends::Told(kind, why),
+    }
+}
+
 /// Follows a tab's web view. Called on its own thread.
 ///
 /// # Safety
@@ -88,13 +130,19 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             args.Uri(&mut uri)?;
             args.Cancel(&mut no)?;
             let to = take_pwstr(uri);
+            let (mut nav, mut posts) = (0, BOOL::default());
+            args.NavigationId(&mut nav)?;
+            let _ = args
+                .RequestHeaders()
+                .and_then(|h| h.Contains(windows_core::w!("Content-Type"), &mut posts));
             // From here on, not only once the first of it arrives.
             if !no.as_bool() && (to.starts_with("http") || to.starts_with("file")) {
                 change(&at, id, |t| t.loading = true);
             }
             with(&at, |i| {
                 i.stopped.remove(&id);
-                i.going.insert(id, to);
+                let (posts, no) = (posts.as_bool(), no.as_bool());
+                i.going.insert(id, Going { nav, to, posts, no });
             });
             Ok(())
         })),
@@ -131,22 +179,50 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             if let Ok(more) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
                 more.HttpStatusCode(&mut http)?;
             }
+            let mut nav = 0;
+            args.NavigationId(&mut nav)?;
+            // Another is under way by now, and this one is no longer what the tab is about.
+            if with(&at, |i| i.going.get(&id).is_some_and(|g| g.nav != nav)) {
+                if with(&at, |i| i.book.get(id).is_some_and(|t| !t.loading)) {
+                    change(&at, id, |t| t.loading = true);
+                }
+                return Ok(());
+            }
+            let going = with(&at, |i| i.going.remove(&id));
             // A server can say no with a page of its own, which is shown as it is.
             let blank = with(&at, |i| i.failed.remove(&id));
             if with(&at, |i| i.book.get(id).is_some_and(|t| t.loading)) {
                 change(&at, id, |t| t.loading = false);
             }
             if good.as_bool() || (!blank && !(1..=15).contains(&status.0)) {
+                with(&at, |i| i.tried.remove(&id));
                 over(&at, id);
                 return Ok(());
             }
             // One that was stopped for its certificate says only that it was stopped.
-            let (to, met) = with(&at, |i| (i.going.remove(&id), i.stopped.remove(&id)));
+            let met = with(&at, |i| i.stopped.remove(&id));
             let status = met.unwrap_or(status.0);
+            let (posts, no) = going.as_ref().map_or((false, false), |g| (g.posts, g.no));
+            // One that began before it was followed is known by where the tab was sent.
+            let to = going
+                .map(|g| g.to)
+                .or_else(|| with(&at, |i| Some(i.book.get(id)?.url.clone())));
+            let once = with(&at, |i| i.tried.get(&id) == to.as_ref());
             tracing::debug!(status, http, blank, "a page did not come");
-            let Some((kind, why)) = kind_of(status, http) else {
-                return Ok(());
+            let (kind, why) = match (ends(status, http, blank, !posts && !once), to.clone()) {
+                (Ends::Quiet, _) => return Ok(()),
+                (Ends::Dropped, to) => {
+                    dropped(&at, id, to.filter(|_| status == 9 && !no && !posts));
+                    return Ok(());
+                }
+                (Ends::Again, Some(to)) => {
+                    once_more(&at, id, to);
+                    return Ok(());
+                }
+                (Ends::Again, None) => ("cut", None),
+                (Ends::Told(kind, why), _) => (kind, why),
             };
+            with(&at, |i| i.tried.remove(&id));
             let mut s = PWSTR::null();
             core.Source(&mut s)?;
             let held = !blank && take_pwstr(s) != "about:blank";
@@ -181,6 +257,7 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             args.ProcessFailedKind(&mut kind)?;
             if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
                 tracing::warn!("the page of a tab stopped working");
+                with(&at, |i| i.going.remove(&id));
                 change(&at, id, |t| {
                     t.loading = false;
                     t.trouble = Some(Trouble::crashed(&t.url));
@@ -219,7 +296,7 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
                         with(&at, |i| {
                             i.refused.insert(site, print);
                             // Not a picture or a script of the page's.
-                            if i.going.get(&id) == Some(&to) {
+                            if i.going.get(&id).is_some_and(|g| g.to == to) {
                                 i.stopped.insert(id, status.0);
                             }
                         });
@@ -234,6 +311,64 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             })),
             &mut token,
         )
+}
+
+/// A load broke off before anything of it was there: once more, before the person is told.
+fn once_more(app: &Space, id: u32, to: String) {
+    with(app, |i| i.tried.insert(id, to.clone()));
+    change(app, id, |t| t.loading = true);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(AGAIN).await;
+        // They have gone somewhere else meanwhile.
+        if with(&app, |i| i.going.contains_key(&id)) {
+            return;
+        }
+        if let (Some(v), Ok(to)) = (app.get_webview(&label(id)), Url::parse(&to)) {
+            let _ = v.navigate(to);
+        }
+    });
+}
+
+/// A load was dropped. The page under it stays as it is, and the address is that page's again. A
+/// tab that has no page yet goes where it was sent (`to`) once more, unless that was a download.
+fn dropped(app: &Space, id: u32, to: Option<String>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(NEXT).await;
+        let busy = with(&app, |i| {
+            i.going.contains_key(&id) || i.book.get(id).is_none_or(|t| t.trouble.is_some())
+        });
+        let Some(v) = app.get_webview(&label(id)).filter(|_| !busy) else {
+            return;
+        };
+        let now = v.url().map(|u| u.to_string()).unwrap_or_default();
+        if !now.is_empty() && now != "about:blank" {
+            let now = super::shield::plain(now);
+            if with(&app, |i| i.book.get(id).is_some_and(|t| t.url != now)) {
+                change(&app, id, |t| t.url = now);
+            }
+            return;
+        }
+        let Some(to) = to.filter(|to| to.starts_with("http")) else {
+            return;
+        };
+        let (saved, once) = with(&app, |i| {
+            let saved = i.downloads.iter().any(|d| d.url == to);
+            (saved, i.tried.get(&id) == Some(&to))
+        });
+        if !saved && !once {
+            return once_more(&app, id, to);
+        }
+        with(&app, |i| i.tried.remove(&id));
+        change(&app, id, |t| {
+            t.trouble = Some(Trouble {
+                kind: if saved { "saved" } else { "cut" },
+                url: to,
+                ..Trouble::crashed("")
+            });
+        });
+    });
 }
 
 /// The page is there again.
@@ -368,6 +503,7 @@ pub fn told(t: &Trouble) -> String {
         "name" => "No site was found at this address.".into(),
         "slow" => "The site took too long to answer.".into(),
         "refused" => "The site does not answer.".into(),
+        "saved" => "This address is a file, which was downloaded. There is no page to see.".into(),
         "cut" => "The connection was cut before the page was there.".into(),
         "loop" => "The site keeps sending the browser from one address to another.".into(),
         "crashed" => "The page stopped working. It can be loaded again.".into(),
@@ -379,6 +515,30 @@ pub fn told(t: &Trouble) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_load_that_was_dropped_is_not_one_that_broke_off() {
+        // The engine says 9 of a link pressed before the last one came, of a download, and of an
+        // answer without a page. The page under it is still there.
+        assert_eq!(ends(9, 0, false, true), Ends::Dropped);
+        assert_eq!(ends(14, 0, false, true), Ends::Dropped);
+        assert_eq!(ends(14, 0, true, true), Ends::Quiet);
+        for status in [0, 8, 9, 10, 11, 12, 16] {
+            assert_eq!(ends(status, 0, true, true), Ends::Again, "{status}");
+            assert!(
+                matches!(ends(status, 0, true, false), Ends::Told(..)),
+                "{status}"
+            );
+        }
+        // What will be the same the next time is said at once.
+        assert_eq!(ends(13, 0, true, true), Ends::Told("name", None));
+        assert_eq!(ends(7, 0, true, true), Ends::Told("slow", None));
+        assert_eq!(ends(0, 503, true, true), Ends::Told("http", None));
+        assert_eq!(
+            ends(2, 0, false, true),
+            Ends::Told("unsafe", Some("expired"))
+        );
+    }
 
     #[test]
     fn what_was_stopped_is_no_trouble() {

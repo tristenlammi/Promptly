@@ -101,7 +101,12 @@ function phrase(text: string, list: readonly string[]): boolean {
 
 // ---- Walking the DOM ---------------------------------------------------------
 
+/** The only elements of HTML itself that can have a shadow root. Asking after it is most of what a
+ *  look at a page costs, and most of a page is none of these. */
+const HOSTS = new Set("article aside blockquote body div footer h1 h2 h3 h4 h5 h6 header main nav p section span".split(" "));
+
 function shadowOf(el: Element, dom: DomAdapter): ShadowRoot | null {
+  if (!HOSTS.has(el.localName) && !el.localName.includes("-")) return null;
   try {
     return dom.shadowRoot?.(el) ?? el.shadowRoot ?? null;
   } catch {
@@ -524,11 +529,22 @@ function textOf(el: Element): string {
   return parts.join(" | ");
 }
 
+/** The first heading in a box, kept while one page is looked at: many forms have the same boxes
+ *  above them, up to the page's own, and each would read all of it. */
+let headings: Map<Element, Element | null> | null = null;
+function firstHeading(box: Element): Element | null {
+  const had = headings?.get(box);
+  if (had !== undefined) return had;
+  const found = box.querySelector("h1,h2,h3,[role=heading]");
+  headings?.set(box, found);
+  return found;
+}
+
 /** The nearest headings above a box, for forms whose title sits outside them. */
 function headingAbove(el: Element): string {
   let n: Element | null = el;
   for (let i = 0; i < 4 && n; i++) {
-    const heading = n.parentElement?.querySelector("h1,h2,h3,[role=heading]");
+    const heading = n.parentElement && firstHeading(n.parentElement);
     if (heading) return (heading.textContent ?? "").slice(0, 120);
     n = n.parentElement;
   }
@@ -1068,6 +1084,15 @@ export function detailForm(doc: Document, dom: DomAdapter = {}): FormInfo | null
 }
 
 export function analyzePage(doc: Document, dom: DomAdapter = {}): PageInfo {
+  headings = new Map();
+  try {
+    return lookAt(doc, dom);
+  } finally {
+    headings = null;
+  }
+}
+
+function lookAt(doc: Document, dom: DomAdapter): PageInfo {
   const fields: FillableElement[] = [];
   for (const el of walk(doc, dom)) {
     if (isField(el)) {

@@ -29,10 +29,14 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Promptly for Windows, Projects: plugins for **Home Assistant**, **Unraid**, **GitLab** (also your own GitLab server) and **Databases** (Postgres, MySQL, SQLite and others; it only reads). You give the address of your own server on the same screen, and are told when a key would travel unencrypted.
 
 ### Changed
+- Windows app, browser, and the browser extension: pages load faster, above all long ones and ones with many boxes. Passwords looks for boxes to fill when the page has a moment, and reads far less of it.
 - Windows app, browser: a card or an address is filled right from the icon in the box, also in shops whose card boxes come from a payment company. It asks first and says what goes to which site. Before, you had to finish in the Passwords panel.
 - Windows app, browser: links lose the bits that only follow you around (utm, fbclid and the like) when you open them in a tab or copy them. With ad blocking on, "Tracking in links" is now on from the start. Addresses on your home network, and links that are signed, are left alone.
 
 ### Fixed
+- Windows app, browser: "The connection was cut" no longer covers a page that is fine. It came up when a load was only replaced by the next one, for a download, and for a link that answers with nothing. The page you were on now stays, and its address with it.
+- Windows app, browser: a page whose connection really breaks off is tried once more by itself before you are told. A form you sent is never sent again that way.
+- Windows app, browser: a tab that was opened only for a download says so, with a button to close it.
 - Windows app and browser extension: the text in the Passwords menu and in the bar that offers to save was a quarter smaller than meant.
 
 ## [0.72.0] - 2026-12-28

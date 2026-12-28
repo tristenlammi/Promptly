@@ -170,7 +170,9 @@ struct Inner {
     /// The site the person goes on to, whose certificate was not seen the first time.
     trusting: Option<String>,
     /// Where a tab is on its way to, and what is wrong with the certificate it met there.
-    going: HashMap<u32, String>,
+    going: HashMap<u32, trouble::Going>,
+    /// The address a tab was sent to a second time by itself, as the first load broke off.
+    tried: HashMap<u32, String>,
     stopped: HashMap<u32, i32>,
     /// How large sites are shown (`zoom`).
     zooms: Option<HashMap<String, f64>>,
@@ -1789,6 +1791,7 @@ fn drop_view(app: &Space, id: u32) {
         i.at_work.remove(&id);
         i.failed.remove(&id);
         i.going.remove(&id);
+        i.tried.remove(&id);
         i.stopped.remove(&id);
         i.searched.remove(&id);
     });
