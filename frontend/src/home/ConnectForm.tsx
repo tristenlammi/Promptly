@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown, Loader2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { homeApi } from "@/api/home";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -31,6 +31,11 @@ export function ConnectForm({
   const { data: near = true } = useQuery({ queryKey: ["home", "near"], queryFn: homeApi.near, staleTime: 5 * 60_000 });
   // What went wrong is said under the fields, so not in a toast as well.
   const send = useMutation({ mutationFn: () => onSend({ address: address.trim(), token: token.trim() }), onSuccess: () => setToken(""), meta: { silent: true } });
+  // On a small screen what went wrong would be below the edge.
+  const end = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (send.isError) end.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [send.isError, send.failureReason]);
   const ready = address.trim() !== "" && token.trim() !== "";
   return (
     <form
@@ -64,7 +69,7 @@ export function ConnectForm({
         <p className="hm-muted mt-1.5 text-[13px]">Safest: make a separate Home Assistant user for Promptly, one that isn't an administrator, and use its token.</p>
       </div>
       {send.isError && <p role="alert" className="hm-wrong">{apiErrorMessage(send.error, "Couldn't connect. Try again.")}</p>}
-      <div className="flex gap-2">
+      <div ref={end} className="flex scroll-mb-6 gap-2">
         {onCancel && <button type="button" className="hm-btn hm-grow" onClick={onCancel}>Cancel</button>}
         <button type="submit" className={cn("hm-btn go", onCancel ? "hm-grow" : "wide")} disabled={!ready || send.isPending}>
           {send.isPending && <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden />}{send.isPending ? "Trying it" : verb}

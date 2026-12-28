@@ -154,12 +154,14 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
     setDirty(true);
     setProblem(null);
   };
-  const fit = () => window.setTimeout(() => flow.current?.fitView({ padding: 0.3, duration: 200, maxZoom: 1 }), 30);
+  // The buttons lie over the top of the flow, in two rows on a phone: the first step goes under them, not behind.
+  const buttons = useRef<HTMLDivElement | null>(null);
+  const fit = (wait = 30) => window.setTimeout(() => flow.current?.fitView({ padding: { top: `${(buttons.current?.offsetHeight ?? 48) + 28}px`, x: 0.3, bottom: 0.3 }, duration: 200, maxZoom: 1 }), wait);
 
   // The step's panel opening or closing changes how much room the flow has.
   const panelOpen = picked !== null;
   useEffect(() => {
-    const timer = window.setTimeout(() => flow.current?.fitView({ padding: 0.3, duration: 200, maxZoom: 1 }), 60);
+    const timer = fit(60);
     return () => window.clearTimeout(timer);
   }, [panelOpen]);
 
@@ -339,7 +341,7 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
 
         {/* The flow */}
         <div className="relative min-h-[420px] min-w-0 flex-1">
-          <div className="absolute left-3 right-3 top-3 z-10 flex flex-wrap items-start gap-2">
+          <div ref={buttons} className="absolute left-3 right-3 top-3 z-10 flex flex-wrap items-start gap-2">
             {canEdit && (
               <div className="relative">
                 <button type="button" className="hm-btn hm-float" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>

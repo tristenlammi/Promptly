@@ -70,7 +70,7 @@ BAD_CERT = "The security certificate at that address isn't one Promptly can trus
 NOT_HTTPS = "That address starts with https://, but Home Assistant doesn't answer that way there. On your own network it's usually http://."
 PLAIN = "That address is on the internet, so it has to start with https://. Over http:// anyone on the way could read your token."
 MOVED = "Home Assistant sends Promptly on to another address. Type that one instead."
-BACK_SOON = "Home Assistant went away. It may be restarting: Promptly keeps trying, and everything comes back by itself."
+BACK_SOON = "Home Assistant went away. It may be restarting."
 IN_FRONT = "Something in front of Home Assistant turned Promptly away. If it's behind a reverse proxy, Home Assistant has to be told to trust that proxy. Its own address on your network works without that."
 LOST_KEY = "Promptly can't read the saved token any more. Paste a new one."
 
