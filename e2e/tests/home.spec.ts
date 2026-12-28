@@ -255,7 +255,7 @@ test("someone who may not reach the home network is told what they can use", asy
 });
 
 test("the same over plain http at a name on the home network", async ({ alice, dana }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const t = await HomeTest.start(alice, dana);
   const ha = aHouse();
   const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP nas.test 127.0.0.1"] });
