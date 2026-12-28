@@ -7,7 +7,7 @@ things are now and sets only what differs.
 
 It never unlocks, opens, or starts anything: only lights, fans, and plugs
 that say they are plugs are put back. A plain switch isn't (it can be wired
-to a gate), and neither is a blind, an air con or a speaker.
+to a gate), nor anything somebody said is a door, and neither is a blind, an air con or a speaker.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def reset() -> None:
 
 
 def undoable(e: dict[str, Any]) -> bool:
-    if e.get("state") not in ("on", "off"):
+    if e.get("state") not in ("on", "off") or relay.entrance(e):
         return False
     return e.get("domain") in ("light", "fan") or (e.get("domain") == "switch" and e.get("cls") == "outlet")
 
@@ -127,7 +127,7 @@ async def put_back(kept: Kept) -> tuple[int, int]:
             continue
         for eid, before in was.items():
             now = live.entities.get(eid)
-            step = step_back(before, now) if now is not None and undoable(before) else None
+            step = step_back(before, now) if now is not None and undoable(before) and not relay.entrance(now) else None
             if step is not None:
                 asks.append(relay.request(box_id, "do", {"entity": eid, "action": step[0], "value": step[1]}))
     done = await asyncio.gather(*asks, return_exceptions=True)

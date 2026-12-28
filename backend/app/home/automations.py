@@ -13,7 +13,9 @@ history with every other automation, but:
 * its steps are home steps only (``flow_nodes.py``): everyday devices, and no
   AI steps. It can lock and close anything; to unlock or open something it
   has to be allowed to, by typing the home's PIN when it's saved, and again
-  whenever what it does or what starts it changes (:func:`openings`).
+  whenever what it does or what starts it changes (:func:`openings`). That
+  lets it be started from the Home page, at a time or by a device. By voice,
+  or through the assistant, takes a second yes of its own (:func:`by_voice`).
 * it runs **here**, in the server's main process, because that is where a
   home's box is connected (``relay.py``). The background worker can't reach
   a box, so :func:`start` never queues these.
@@ -23,7 +25,8 @@ assistant, a phrase runs it without a model when it matches exactly after
 levelling (case, punctuation, "hey Promptly", "please", number words,
 "it's"/"its"/"it is"). Nothing looser: a near miss goes to the model, which
 has a tool to run one by name and can ask. Two automations in a home can't
-share a phrase (refused when saving).
+share a phrase (refused when saving). A phrase never opens a door unless
+somebody switched that on for this automation, on purpose and with the PIN.
 """
 from __future__ import annotations
 
@@ -375,6 +378,49 @@ async def openings(db: AsyncSession, home_id: uuid.UUID, graph: FlowGraph) -> li
     return sorted(out)
 
 
+async def what_opens(db: AsyncSession, home_id: uuid.UUID, graph: FlowGraph) -> dict[str, str]:
+    """What this flow would unlock or open as things are now (a device may
+    have been marked as a door since it was saved): how each is written down,
+    and in words. Never raises: a step whose device is gone opens nothing."""
+    out: dict[str, str] = {}
+    for n in graph.nodes:
+        if n.type != NodeType.HOME_DEVICE:
+            continue
+        d = HomeDeviceData.model_validate(n.data)
+        try:
+            dev = await flow_nodes.device(db, home_id, d.box, d.entity, d.name)
+        except flow_nodes.StepFailed:
+            continue
+        key = flow_nodes.opening(dev, d.action)
+        if key is not None:
+            out[key] = flow_nodes.opens_words(dev)
+    return out
+
+
+async def opens(db: AsyncSession, task: Task) -> bool:
+    """It unlocks or opens something: as it was saved, or as things are now."""
+    return bool(task.home_opens) or bool(task.home_id and await what_opens(db, task.home_id, graph_of(task)))
+
+
+async def by_voice(db: AsyncSession, task: Task) -> bool:
+    """Whether a phrase, or the assistant, may start this one. Anything that
+    opens nothing, yes. One that does, only when somebody turned that on
+    (``tasks.home_voice``) and it still opens exactly what it did then."""
+    from . import pin
+
+    if task.home_id is None:
+        return False
+    now = set(await what_opens(db, task.home_id, graph_of(task)))
+    if not now and not task.home_opens:
+        return True
+    yes = set(task.home_voice or [])
+    return bool(yes) and now == yes and yes <= set(task.home_opens or []) and await pin.is_set(db, task.home_id)
+
+
+def not_by_voice(task: Task) -> str:
+    return f"“{task.title}” opens something at home, so it can't be started by voice or from a chat. Run it on the Home page."
+
+
 def same_flow(a: FlowGraph, b: FlowGraph) -> bool:
     """The same steps, joined the same way (where they sit doesn't matter)."""
 
@@ -395,7 +441,7 @@ async def _room_name(db: AsyncSession, home_id: uuid.UUID, box: Any, area: str) 
     row = await db.get(HomeBox, box_id)
     if row is None or row.home_id != home_id or row.revoked_at is not None:
         return None
-    _on, _live, _entities, areas = relay.view(row.id, row.snapshot)
+    _on, _live, _entities, areas = relay.view(row)
     return next((str(a.get("name") or "") for a in areas if str(a.get("id")) == area), None)
 
 
@@ -708,7 +754,9 @@ async def said(user_id: uuid.UUID, text: str, *, wait: float = 4.0, locked: bool
     """Someone said (or typed) this. If it is exactly one switched-on
     automation's phrase, run it: ``(it worked, what to say)``. None when it
     isn't a phrase, or two homes of theirs use it (the model asks which).
-    ``locked``: said to a locked phone, which opens nothing."""
+    One that opens something is refused, unless it was let be started this
+    way (:func:`by_voice`). ``locked``: said to a locked phone, which opens
+    nothing whatever was allowed."""
     if not phrase_key(text):
         return None
     async with SessionLocal() as db:
@@ -716,8 +764,10 @@ async def said(user_id: uuid.UUID, text: str, *, wait: float = 4.0, locked: bool
         if len(hits) != 1:
             return None
         task = hits[0]
-        if locked and task.home_opens:
+        if locked and await opens(db, task):
             return False, LOCKED
+        if not await by_voice(db, task):
+            return False, not_by_voice(task)
         try:
             run = await run_now(db, task, "phrase", wait=wait)
         except Problem as e:

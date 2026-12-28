@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 
-from . import builtin, codes, relay
+from . import builtin, codes, own, relay
 from .access import COOWNER, MEMBER, OWNER, RUNS_IT, manages  # noqa: F401
 from .models import Home, HomeBox, HomeMember
 
@@ -161,7 +161,7 @@ async def wipe_marked(box_ids: list[uuid.UUID]) -> list[uuid.UUID]:
             waiting.append(box_id)
             continue
         live.hold = True
-        live.entities, live.note, live.got_snapshot = {}, None, False  # its rooms are kept: they're what to delete
+        live.raw, live.entities, live.note, live.got_snapshot = {}, {}, None, False  # its rooms are kept: they're what to delete
         # Somebody's own Home Assistant is theirs to keep, devices and all:
         # it's only let go. (Its new code was shown to who took it out.)
         if live.mine is False or await wipe_box(box_id):
@@ -212,6 +212,7 @@ async def release(db: AsyncSession, box: HomeBox, *, new_code: bool) -> str | No
     box.home_id = None
     box.name = None
     box.snapshot = None
+    box.ours = None
     box.claimed_by = None
     box.claimed_at = None
     box.wipe_pending = True
@@ -227,6 +228,9 @@ async def wipe_home(db: AsyncSession, home: Home) -> list[uuid.UUID]:
     boxes = (await db.execute(select(HomeBox).where(HomeBox.home_id == home.id).with_for_update())).scalars().all()
     ids = [b.id for b in boxes]
     for box in boxes:
+        if await own.is_own(db, box.id):  # somebody's own Home Assistant: only forgotten
+            await own.forget(db, box)
+            continue
         # No code is shown to anyone here: an admin makes a new setup for a
         # separate box before it's used again.
         await release(db, box, new_code=False)
@@ -243,6 +247,7 @@ async def wipe_home(db: AsyncSession, home: Home) -> list[uuid.UUID]:
 
 async def after_wipe(home_id: uuid.UUID, box_ids: list[uuid.UUID]) -> list[uuid.UUID]:
     """Tell the boxes they've left, then wipe the ones that are connected."""
+    box_ids = [b for b in box_ids if not await own.hang_up(b)]
     for box_id in box_ids:
         await relay.tell(box_id, None)
     relay.bump(home_id)

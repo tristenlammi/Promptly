@@ -6,8 +6,9 @@ time of day, a device's state). Each step is checked exactly as a tap on the
 Home page is (``assistant.act``): what the device says it can do, a cleaned
 value. A lock, a garage door or a gate can always be locked or closed; to
 unlock or open one, the automation must have been allowed to by someone who
-typed the home's PIN when they saved it (``may_open``, ``pin.py``). Never an
-alarm.
+typed the home's PIN when they saved it (``may_open``, ``pin.py``). A door
+that's wired as a plain switch may not be switched at all without that, since
+either way can open it. Never an alarm.
 
 Only ever for a home automation (``tasks.home_id``), and only this server's
 main process can reach a home's box, so that is where these runs happen
@@ -66,11 +67,12 @@ async def device(db: AsyncSession, home_id: uuid.UUID, box: Any, entity: str, na
     if row is None or row.home_id != home_id or row.revoked_at is not None:
         raise StepFailed(GONE.format(name=called))
     home = await db.get(Home, home_id)
-    _online, live, entities, areas = relay.view(row.id, row.snapshot)
+    _online, live, entities, areas = relay.view(row)
     found = next((e for e in entities if e.get("id") == entity), None)
     if found is None:
         raise StepFailed(GONE.format(name=called))
     rooms = {str(a.get("id")): str(a.get("name") or "") for a in areas}
+    called_of = {e.get("id"): str(e.get("name") or e.get("id")) for e in entities}
     return {
         **found,
         "name": str(found.get("name") or name or entity),
@@ -80,6 +82,8 @@ async def device(db: AsyncSession, home_id: uuid.UUID, box: Any, entity: str, na
         "room": rooms.get(str(found.get("area") or ""), ""),
         "live": live,
         "careful": relay.ask_first(found),
+        # A scene's doors, by name.
+        "through": [called_of.get(i, i) for i in found.get("doors") or []],
     }
 
 
@@ -137,13 +141,30 @@ def will(domain: str, action: str, value: Any) -> str:
 
 def opening(dev: dict[str, Any], action: str) -> str | None:
     """How an unlock or an opening is written down (``tasks.home_opens``), or
-    None when this step is neither."""
-    return f"{dev['box_id']}/{dev['id']}/{action}" if relay.needs_confirm(dev, action) else None
+    None when this step is neither. A scene is written down with the doors in
+    it, so one that gains a door isn't the one that was allowed."""
+    if not relay.needs_confirm(dev, action):
+        return None
+    through = ">" + ",".join(dev.get("doors") or []) if dev.get("domain") == "scene" else ""
+    return f"{dev['box_id']}/{dev['id']}/{action}{through}"
+
+
+def opens_words(dev: dict[str, Any]) -> str:
+    """What that is, for the person ("unlocks Front door")."""
+    name = dev["name"]
+    if dev.get("domain") == "lock":
+        return f"unlocks {name}"
+    if dev.get("domain") == "scene":
+        doors = dev.get("through") or []
+        return f"runs {name}, which opens {' and '.join([', '.join(doors[:-1]), doors[-1]] if len(doors) > 1 else doors)}" if doors else f"runs {name}, which can open something"
+    return f"opens {name}" if dev.get("domain") in ("cover", "valve") else f"opens or closes {name}"
 
 
 def _open_word(dev: dict[str, Any], *, done: bool = False) -> str:
     if dev.get("domain") == "scene":
         return "run"
+    if dev.get("domain") in ("switch", "input_boolean"):
+        return "switched" if done else "switch"
     return ("unlocked" if done else "unlock") if dev.get("domain") == "lock" else ("opened" if done else "open")
 
 

@@ -77,8 +77,9 @@ def _run_out(run: TaskRun, *, steps: bool = False) -> dict[str, Any]:
     return out
 
 
-def _out(task: Task, latest: TaskRun | None, can_edit: bool, *, graph: bool = False) -> dict[str, Any]:
+async def _out(db: AsyncSession, task: Task, latest: TaskRun | None, can_edit: bool, *, graph: bool = False) -> dict[str, Any]:
     g = automations.graph_of(task)
+    doors = await automations.what_opens(db, task.home_id, g) if task.home_id else {}
     kind, words = automations.trigger_words(g)
     out: dict[str, Any] = {
         "id": str(task.id),
@@ -90,8 +91,11 @@ def _out(task: Task, latest: TaskRun | None, can_edit: bool, *, graph: bool = Fa
         "next_run_at": task.next_run_at.isoformat() if task.next_run_at else None,
         "last": _run_out(latest) if latest is not None else None,
         "can_edit": can_edit,
-        # It unlocks or opens something (allowed with the home's PIN).
-        "opens": bool(task.home_opens),
+        # It unlocks or opens something (allowed with the home's PIN), what
+        # ("unlocks Front door"), and whether a phrase may start it all the same.
+        "opens": bool(task.home_opens or doors),
+        "opening": list(doors.values()),
+        "voice": await automations.by_voice(db, task),
     }
     if graph:
         out["graph"] = g.model_dump(mode="json")
@@ -113,7 +117,7 @@ async def list_automations(home_id: uuid.UUID, db: AsyncSession = Depends(get_db
     rows = (await db.execute(select(Task).where(Task.home_id == home_id).order_by(func.lower(Task.title)))).scalars().all()
     latest = await _latest(db, [t.id for t in rows])
     can_edit = access.manages(role)
-    return {"can_edit": can_edit, "automations": [_out(t, latest.get(t.id), can_edit) for t in rows]}
+    return {"can_edit": can_edit, "automations": [await _out(db, t, latest.get(t.id), can_edit) for t in rows]}
 
 
 class NewBody(BaseModel):
@@ -155,7 +159,7 @@ async def create_automation(home_id: uuid.UUID, body: NewBody, db: AsyncSession 
     await db.commit()
     await db.refresh(task)
     relay.bump(home_id)
-    return _out(task, None, True, graph=True)
+    return await _out(db, task, None, True, graph=True)
 
 
 def _zone(given: str, user: User) -> str:
@@ -176,7 +180,7 @@ async def get_automation(home_id: uuid.UUID, auto_id: uuid.UUID, db: AsyncSessio
     role = await _role(db, user, home_id)
     task = await _task(db, home_id, auto_id)
     latest = await _latest(db, [task.id])
-    return _out(task, latest.get(task.id), access.manages(role), graph=True)
+    return await _out(db, task, latest.get(task.id), access.manages(role), graph=True)
 
 
 class SaveBody(BaseModel):
@@ -196,6 +200,7 @@ async def save_automation(
     await _manager(db, user, home_id)
     task = await _task(db, home_id, auto_id)
     await _allow(db, home_id, user, task, body)
+    was = (task.title, list(task.phrases or []), automations.graph_of(task), set(task.home_opens or []))
     try:
         if body.name is not None:
             name = " ".join(body.name.split())
@@ -217,6 +222,10 @@ async def save_automation(
             await snapshot_flow_version(db, task, checked)
             automations.apply(task, checked)
             task.home_opens = await automations.openings(db, home_id, checked) or None
+        title, phrases_were, flow, opened = was
+        if task.title != title or list(task.phrases or []) != phrases_were or set(task.home_opens or []) != opened or not automations.same_flow(flow, automations.graph_of(task)):
+            # Not the automation that was let be started by voice any more.
+            task.home_voice = None
         if body.enabled is not None:
             task.enabled = bool(body.enabled)
         elif first:
@@ -233,7 +242,46 @@ async def save_automation(
     await db.refresh(task)
     relay.bump(home_id)
     latest = await _latest(db, [task.id])
-    return _out(task, latest.get(task.id), True, graph=True)
+    return await _out(db, task, latest.get(task.id), True, graph=True)
+
+
+class VoiceBody(BaseModel):
+    on: bool = False
+    # "Yes, by voice": asked for apart from the PIN, which is typed again.
+    confirm: bool = False
+    pin: SecretStr = SecretStr("")
+
+
+@router.put("/{home_id}/automations/{auto_id}/voice", dependencies=AUTO)
+async def by_voice(home_id: uuid.UUID, auto_id: uuid.UUID, body: VoiceBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Let one that unlocks or opens something be started by its phrase and
+    by the assistant, or take that back. Never part of saving it: its own
+    question, its own yes, and the PIN again."""
+    await _manager(db, user, home_id)
+    task = await _task(db, home_id, auto_id)
+    if body.on:
+        doors = set(await automations.what_opens(db, home_id, automations.graph_of(task)))
+        if not doors:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This automation doesn't open anything, so its phrase already works.")
+        if not await pin.is_set(db, home_id) or not doors <= set(task.home_opens or []):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Save this automation with the home's PIN first.")
+        if not body.confirm:
+            raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, "Say you're sure first.")
+        seen = task.updated_at
+        await _with_pin(db, home_id, user.id, body.pin)
+        # (Checking the PIN commits: what's allowed is what was asked about.)
+        await db.refresh(task, with_for_update=True)
+        if task.updated_at != seen:
+            await db.rollback()
+            raise HTTPException(status.HTTP_409_CONFLICT, "This automation was changed just now. Look at it again first.")
+        task.home_voice = sorted(doors)
+    else:
+        task.home_voice = None
+    await db.commit()
+    await db.refresh(task)
+    relay.bump(home_id)
+    latest = await _latest(db, [task.id])
+    return await _out(db, task, latest.get(task.id), True, graph=True)
 
 
 async def _allow(db: AsyncSession, home_id: uuid.UUID, user: User, task: Task, body: SaveBody) -> None:
@@ -283,7 +331,7 @@ async def run_automation(home_id: uuid.UUID, auto_id: uuid.UUID, body: RunBody |
     """Anyone in the home, switched on or not (trying one out)."""
     await _role(db, user, home_id)
     task = await _task(db, home_id, auto_id)
-    if task.home_opens and not (body is not None and body.confirm):
+    if not (body is not None and body.confirm) and await automations.opens(db, task):
         raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, "Say you're sure first.")
     try:
         run = await automations.run_now(db, task, "manual", wait=3.0)

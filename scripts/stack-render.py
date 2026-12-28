@@ -289,10 +289,20 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
                 "STT_BACKEND": "local",
                 "WYOMING_ENABLED": "false",
                 "SINGLE_USER_MODE": "false",
+                # A real house may be connected here to try things on: nothing
+                # in it can be switched but what `stack.sh up` was told
+                # (home-box/README.md, "Testing on a real house").
+                "HOME_ONLY_ENTITIES": opts.only_entities or "none",
             })
             if opts.e2e:
                 # Same reason as nginx's roomier limit below: one address, many "people".
                 e["RATE_LIMIT_DEFAULT"] = "6000/minute"
+
+        if isinstance(spec.get("environment"), dict) and svc.startswith("home-connector"):
+            spec["environment"].pop("HOME_ONLY_ENTITIES", None)
+            spec["environment"].pop("HA_OPEN_PORT", None)  # only nginx publishes a port
+            if opts.only_entities:
+                spec["environment"]["HOME_ONLY_ENTITIES"] = opts.only_entities
 
         if svc == "nginx" and opts.e2e:
             # The e2e suite is one address standing in for a household: several
@@ -447,6 +457,7 @@ def main() -> None:
     if "maps-full" in want and "maps" in want:
         want.remove("maps")
     opts.with_ = sorted(set(want))
+    opts.only_entities = os.environ.get("HOME_ONLY_ENTITIES", "").strip()
     opts.maps = "full" if "maps-full" in opts.with_ else ("stub" if "maps" in opts.with_ else "none")
 
     state = Path(opts.state)

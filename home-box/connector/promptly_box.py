@@ -30,12 +30,29 @@ Configuration, in this order:
   ``http://homeassistant:8123``) and ``HA_TOKEN``; with no token it sets up a
   fresh Home Assistant by itself (owner account, a long-lived token) and
   keeps the token in ``DATA_DIR`` (default ``/data``).
+* ``HOME_ONLY_ENTITIES`` (developers, testing on a real house): the only
+  devices that may be switched, as entity ids with commas between. Set and
+  empty, or ``none``: nothing at all. Not set: no such limit.
+* ``HA_OPEN_PORT`` (optional): the port to show the bundled Home Assistant's
+  own screens on when somebody in the home asks for that (:class:`Door`).
+
+**Somebody's own Home Assistant** (reached with ``HA_TOKEN``, or with a token
+typed into Promptly, which runs this same file inside its server:
+``backend/app/home/own.py``, :class:`Own`) is only ever read, and its devices
+switched. Nothing in it is added, removed, renamed, moved or set: every
+question to it goes through :meth:`HomeAssistant._may`, which lets through
+what is known to only read, and the switching of a device.
+
+``backend/app/home/box_connector.py`` is a copy of this file (the backend's
+image is built from its own folder). ``home-box/sync.sh`` makes it, and a test
+fails when they differ.
 """
 from __future__ import annotations
 
 import asyncio
 import base64
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -43,14 +60,17 @@ import random
 import re
 import secrets
 import signal
+import socket
 import time
+from collections.abc import Awaitable, Callable, Collection, Iterable
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 log = logging.getLogger("promptly-box")
 
 # Kinds of thing Promptly has controls for. Anything else a brand brings is
@@ -104,6 +124,8 @@ SERVICES: dict[tuple[str, str], tuple[str, str]] = {
     ("lock", "unlock"): ("lock", "unlock"),
     ("light", "set"): ("light", "turn_on"),
 }
+# Every service that switches a device, and nothing else Home Assistant can do.
+DEVICE_SERVICES = frozenset(SERVICES.values()) | {("homeassistant", a) for a in ("turn_on", "turn_off", "toggle")} | {("light", "turn_on"), ("light", "turn_off"), ("climate", "turn_on"), ("climate", "turn_off")}
 ON_OFF = {"light", "switch", "input_boolean", "fan", "humidifier", "remote"}
 # What a device says it can do (Home Assistant's ``supported_features`` bits),
 # in our words. The page draws only these; the server refuses the rest.
@@ -219,6 +241,28 @@ DEVELOPER_STEPS = {"create_cloud_project", "cloud_project", "device_project", "p
 OUR_LABELS = {"Host": "Address", "IP address": "Address", "IP Address": "Address", "Hostname or IP address": "Address"}
 CLIENT_ID = "http://promptly-box.local/"
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
+
+NOT_OURS = "This is your own Home Assistant, so Promptly doesn't change anything in it. Do that in Home Assistant, and it shows here."
+ONLY_THESE = "This copy of Promptly is for testing: it can't switch that device."
+# Questions that only read. Anything else asked of a Home Assistant Promptly
+# didn't set up is refused, unless it switches a device.
+READS = frozenset({
+    "get_states", "get_config", "http/config", "subscribe_events", "integration/descriptions", "frontend/get_translations",
+    "config/area_registry/list", "config/device_registry/list", "config/entity_registry/list", "config_entries/flow/progress",
+})
+# What the server may ask of a Home Assistant that isn't ours, and in a test
+# that is limited to a few devices.
+FOR_THEIRS = frozenset({"do", "art", "brands", "entries.list", "room.lights", "room.dim", "note.clear"})
+FOR_A_TEST = frozenset({"do", "art", "brands", "entries.list", "flows.found", "music.status"})
+
+
+def only_entities() -> frozenset[str] | None:
+    """``HOME_ONLY_ENTITIES``: the only devices that may be switched, or None
+    for no limit. Set but empty is a limit too: nothing may be."""
+    raw = os.environ.get("HOME_ONLY_ENTITIES")
+    if raw is None:
+        return None
+    return frozenset(i for i in re.split(r"[\s,;]+", raw.strip().lower()) if re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", i))
 # Close codes the server uses to say "don't keep trying like this".
 CLOSE_BAD, CLOSE_REVOKED = 4401, 4403
 
@@ -434,11 +478,11 @@ def lights_target(lights: list[str], groups: dict[str, dict[str, Any]]) -> list[
     return sorted(lights)
 
 
-def lights_to_dim(entities: dict[str, dict[str, Any]], area: str) -> list[str]:
+def lights_to_dim(entities: dict[str, dict[str, Any]], area: str | None) -> list[str]:
     """Which of a room's lights a new brightness is for: the ones that are
     on (dimming a room doesn't light its dark corners), or, with none on,
     all of them."""
-    here = {eid: e for eid, e in entities.items() if e["domain"] == "light" and e.get("area") == area and e.get("state") != "unavailable"}
+    here = {eid: e for eid, e in entities.items() if e["domain"] == "light" and (area is None or e.get("area") == area) and e.get("state") != "unavailable"}
     return [eid for eid, e in here.items() if e.get("state") == "on"] or list(here)
 
 
@@ -467,14 +511,37 @@ def entrance(entity_id: str, attrs: dict[str, Any]) -> bool:
     return domain in ("lock", "alarm_control_panel") or (domain == "cover" and attrs.get("device_class") in ("garage", "door", "gate"))
 
 
-def scene_opens(attrs: dict[str, Any], entry: str, doors: dict[str, str]) -> bool:
+def scene_opens(attrs: dict[str, Any], entry: str, doors: dict[str, str], members: dict[str, list[str]] | None = None) -> bool:
     """Whether a scene could unlock or open something. One of Home
     Assistant's own says what it sets. A brand's doesn't: it could when that
     brand also brought a lock or an entrance."""
     sets = attrs.get("entity_id")
     if isinstance(sets, (list, tuple)) and sets:
-        return any(str(i) in doors or str(i).startswith(("lock.", "alarm_control_panel.")) for i in sets)
+        return any(i in doors or i.startswith(("lock.", "alarm_control_panel.")) for i in everything_in((str(i) for i in sets), members or {}))
     return bool(entry) and entry in doors.values()
+
+
+def everything_in(ids: Iterable[str], members: dict[str, list[str]]) -> list[str]:
+    """These, and what's in the ones that are groups, and in those."""
+    out: dict[str, None] = {}
+    left = list(ids)
+    while left:
+        eid = left.pop(0)
+        if eid not in out:
+            out[eid] = None
+            left.extend(members.get(eid) or [])
+    return list(out)
+
+
+def groups_in(states: Iterable[dict[str, Any]]) -> dict[str, list[str]]:
+    """Everything that is several others in one ("All garage doors", a switch
+    group), and what's in it. Not scenes: they set things, and aren't them."""
+    out: dict[str, list[str]] = {}
+    for s in states:
+        eid, inside = str(s.get("entity_id") or ""), (s.get("attributes") or {}).get("entity_id")
+        if isinstance(inside, (list, tuple)) and not eid.startswith("scene."):
+            out[eid] = [str(i) for i in inside if isinstance(i, str)]
+    return out
 
 
 def devices_of(entry_id: str, devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -803,11 +870,36 @@ def shape_flow(r: dict[str, Any], words: dict[str, str], brand_name: str) -> dic
 # ------------------------------------------------------------------ Home Assistant
 
 
+class Refused(RuntimeError):
+    """Home Assistant doesn't take the token."""
+
+
+@dataclass
+class Own:
+    """Somebody's own Home Assistant, connected from Promptly's screen: where
+    it is, and the token they made for it. Nothing about it is written down
+    here."""
+
+    base: str
+    token: str = field(repr=False)
+    # Asked before each attempt to reach it. Raises when it may not be.
+    before: Callable[[], Awaitable[None]]
+    # Told how that went: None, or what went wrong.
+    after: Callable[[Exception | None], None]
+    # What each air con was last on in, from last time.
+    modes: dict[str, str] = field(default_factory=dict)
+
+
 class HomeAssistant:
-    def __init__(self, session: aiohttp.ClientSession) -> None:
+    def __init__(self, session: aiohttp.ClientSession, own: Own | None = None) -> None:
         self.session = session
-        self.supervised = bool(os.environ.get("SUPERVISOR_TOKEN"))
-        self.base = "http://supervisor/core" if self.supervised else os.environ.get("HA_URL", "http://homeassistant:8123").rstrip("/")
+        self.own = own
+        self.supervised = own is None and bool(os.environ.get("SUPERVISOR_TOKEN"))
+        self.base = own.base if own is not None else "http://supervisor/core" if self.supervised else os.environ.get("HA_URL", "http://homeassistant:8123").rstrip("/")
+        # Reached with a token somebody gave: their Home Assistant, not ours.
+        self.given = own is not None or (not self.supervised and bool(os.environ.get("HA_TOKEN")))
+        self.members: dict[str, list[str]] = {}  # a group of things -> what's in it
+        self.door: Door | None = None
         self.ws: aiohttp.ClientWebSocketResponse | None = None
         self.ready = asyncio.Event()
         self._id = 0
@@ -839,7 +931,7 @@ class HomeAssistant:
         self._floor = 0.0  # when Home Assistant started, near enough (see changed_at)
         self.mine: bool | None = None  # Promptly set this Home Assistant up itself (see _whose)
         # The mode each air con was last on in, so "on" means "as it was" (last_modes.json).
-        self._last_mode: dict[str, str] | None = None
+        self._last_mode: dict[str, str] | None = dict(own.modes) if own is not None else None
         # Just made its own account on a fresh Home Assistant.
         self._fresh = False
         # Set-ups someone chose, and what to tell them once (policy.json).
@@ -854,6 +946,8 @@ class HomeAssistant:
         return ("ws://supervisor/core/websocket") if self.supervised else self.base.replace("http", "ws", 1) + "/api/websocket"
 
     async def token(self) -> str:
+        if self.own is not None:
+            return self.own.token
         if self.supervised:
             return os.environ["SUPERVISOR_TOKEN"]
         if os.environ.get("HA_TOKEN"):
@@ -909,9 +1003,37 @@ class HomeAssistant:
                 raise RuntimeError("Home Assistant wouldn't make a token")
             return str(answer["result"])
 
+    # -- what may be asked of it
+
+    def _may(self, msg: dict[str, Any]) -> None:
+        """Everything sent to Home Assistant's line comes through here. One
+        that Promptly set up may be told anything. Somebody's own, and any
+        during a test that is limited to a few devices, is only read, and its
+        devices switched. Raises for the rest."""
+        kind = str(msg.get("type") or "")
+        only = only_entities()
+        if kind in READS or (self.mine is True and only is None):
+            return
+        if kind != "call_service":
+            raise RuntimeError(NOT_OURS if only is None else ONLY_THESE)
+        call = (str(msg.get("domain")), str(msg.get("service")))
+        data = msg.get("service_data") or {}
+        target = msg.get("target") or {}
+        ids = target.get("entity_id")
+        ids = [ids] if isinstance(ids, str) else list(ids) if isinstance(ids, (list, tuple)) else []
+        # Only named devices: never a whole room, a label or "all", and none slipped in beside them.
+        plain = bool(ids) and set(target) == {"entity_id"} and not {"entity_id", "device_id", "area_id", "floor_id", "label_id"} & set(data)
+        if call not in DEVICE_SERVICES or not plain or not all(i in self.entities or i in self.groups for i in ids):
+            raise RuntimeError(NOT_OURS if only is None else ONLY_THESE)
+        if only is not None:
+            touched = [*ids, *(data.get("group_members") or [])]
+            if any(i not in only or i.startswith("scene.") for i in touched):
+                raise RuntimeError(ONLY_THESE)
+
     # -- talking
 
     async def ask(self, msg: dict[str, Any], timeout: float = 15.0) -> Any:
+        self._may(msg)
         if self.ws is None or self.ws.closed:
             raise RuntimeError("Home Assistant isn't running on the box yet.")
         self._id += 1
@@ -931,15 +1053,18 @@ class HomeAssistant:
         attempt = 0
         while True:
             try:
+                if self.own is not None:
+                    await self.own.before()
                 token = await self.token()
                 async with self.session.ws_connect(self.ws_url, heartbeat=30, max_msg_size=0) as ws:
-                    await ws.receive_json()  # auth_required
+                    await ws.receive_json(timeout=20)  # auth_required
                     await ws.send_json({"type": "auth", "access_token": token})
-                    if (await ws.receive_json()).get("type") != "auth_ok":
-                        raise RuntimeError("Home Assistant refused the box's token")
+                    if (await ws.receive_json(timeout=20)).get("type") != "auth_ok":
+                        raise Refused("Home Assistant refused the box's token")
                     self.ws = ws
                     reader = asyncio.create_task(self._read(ws))
                     try:
+                        await self._whose()
                         if await self._restart_to_listen():
                             try:  # it goes away now; the loop comes back for it
                                 await asyncio.wait_for(asyncio.shield(reader), timeout=90)
@@ -948,13 +1073,14 @@ class HomeAssistant:
                                 log.warning("Home Assistant didn't restart; carrying on without it looking for devices")
                         await self._enforce()
                         await self._no_rooms_of_its_own()
-                        await self._whose()
                         await self._load()
                         for event in ("state_changed", "area_registry_updated", "entity_registry_updated", "device_registry_updated"):
                             await self.ask({"type": "subscribe_events", "event_type": event})
                         await self._check_listening()
                         self.ready.set()
                         attempt = 0
+                        if self.own is not None:
+                            self.own.after(None)
                         log.info("Home Assistant: %d devices in %d rooms", len(self.entities), len(self.areas))
                         await reader
                     finally:
@@ -962,7 +1088,10 @@ class HomeAssistant:
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001
-                log.warning("Home Assistant line: %s", e)
+                # (Somebody's own: its address stays out of the server's log.)
+                log.warning("Home Assistant line: %s", type(e).__name__ if self.own is not None else e)
+                if self.own is not None:
+                    self.own.after(e)
             self.ws = None
             if self.ready.is_set():
                 # The server should know its picture is stale until we're back.
@@ -982,7 +1111,7 @@ class HomeAssistant:
         we looked. Never one that was reached with someone's own token."""
         if self.mine is not None:
             return
-        if os.environ.get("HA_TOKEN"):
+        if self.given:
             self.mine = False
         elif not self.supervised:
             self.mine = (DATA_DIR / "ha_token").exists()
@@ -1001,7 +1130,7 @@ class HomeAssistant:
         account, it would set up whatever it found without asking. Now that
         it has one, restart it once so it starts looking."""
         # Only a Home Assistant this box set up itself, and not over and over.
-        if self.supervised or os.environ.get("HA_TOKEN") or not (DATA_DIR / "ha_token").exists():
+        if self.supervised or self.mine is not True or only_entities() is not None:
             return False
         tries = DATA_DIR / "listen_restarts"
         try:
@@ -1028,7 +1157,7 @@ class HomeAssistant:
         """A fresh Home Assistant comes with three rooms of its own (Living
         Room, Kitchen, Bedroom). Rooms are made in Promptly, or come with a
         brand's devices: a new home starts with none."""
-        if not self._fresh:
+        if not self._fresh or self.mine is not True or only_entities() is not None:
             return
         self._fresh = False
         try:
@@ -1066,7 +1195,7 @@ class HomeAssistant:
         goes back to "Found on your network", and note it to say once."""
         if self._enforcing or any(not ended for _, ended in self._steps):
             return
-        if self.supervised or os.environ.get("HA_TOKEN"):
+        if self.supervised or self.mine is not True or only_entities() is not None:
             return  # somebody's own Home Assistant: what they add there is theirs
         self._enforcing = True
         try:
@@ -1085,12 +1214,18 @@ class HomeAssistant:
                     self._policy = {"chosen": first_chosen(entries, devices, token.stat().st_mtime if token.exists() else None), "note": None}
                     self._save_policy()
             chosen: set[str] = self._policy["chosen"]
+            knew = len(chosen)
             # Chosen a moment ago, in a step whose answer we never saw (it timed out).
             for e in uninvited(entries, chosen):
                 made = float(e.get("created_at") or 0)
                 if any(start - 2 <= made <= (end or time.time()) + 90 for start, end in self._steps):
                     chosen.add(str(e["entry_id"]))
+                # Added by somebody in Home Assistant's own screens, which are open to them.
+                if self.door is not None and self.door.was_open(made):
+                    chosen.add(str(e["entry_id"]))
             out = uninvited(entries, chosen)
+            if len(chosen) != knew:
+                self._save_policy()
             if not out:
                 return
             registry = await self.ask({"type": "config/entity_registry/list"}) or []
@@ -1126,7 +1261,7 @@ class HomeAssistant:
         address, port 8123) if it can't use the ones it was given, e.g. the
         port is taken. Bundled with Promptly on a Linux host that would put
         its own screens on the home network: say so, loudly."""
-        if self.supervised:
+        if self.supervised or self.given:
             return
         try:
             got = await self.ask({"type": "http/config"})
@@ -1216,10 +1351,11 @@ class HomeAssistant:
             if str(s.get("entity_id") or "").startswith("climate.") and str(s.get("entity_id")) not in self._skip
         })
         self._floor = min((t for t in (stamp(s.get("last_changed")) for s in states or []) if t), default=0.0)
+        self.members = groups_in(states or [])
         self._doors = {
             str(s.get("entity_id")): self._entry_of.get(str(s.get("entity_id")), "")
-            for s in states or []
-            if entrance(str(s.get("entity_id") or ""), s.get("attributes") or {}) and str(s.get("entity_id")) not in self._skip
+            for s in states or []  # (hidden ones too: a scene or a group can still open them)
+            if entrance(str(s.get("entity_id") or ""), s.get("attributes") or {})
         }
         entities: dict[str, dict[str, Any]] = {}
         for s in states or []:
@@ -1274,6 +1410,8 @@ class HomeAssistant:
         device = self._device_of.get(eid)
         if device:
             out["dev"] = device
+        if domain in ("switch", "cover", "scene") and self._entry_of.get(eid):
+            out["by"] = self._entry_of[eid]  # so a scene of the brand that brought a door is known to be able to open it
         if domain == "media_player" and speaker_group(attrs, self._model_of.get(device or "")):
             out["grp"] = True
         at = changed_at(s.get("last_changed"), self._floor)
@@ -1281,7 +1419,13 @@ class HomeAssistant:
             out["at"] = at
         x = extras(domain, attrs)
         if domain == "scene":
-            x["opens"] = scene_opens(attrs, self._entry_of.get(eid, ""), self._doors)
+            x["opens"] = scene_opens(attrs, self._entry_of.get(eid, ""), self._doors, self.members)
+        if x.get("sets") or (eid in self.members and domain in ("switch", "cover", "lock", "valve")):
+            # All of it, through any groups: the server looks for doors in here.
+            inside = everything_in(self.members.get(eid) or attrs.get("entity_id") or [], self.members)
+            x["sets"] = inside[:200]
+            if domain != "scene" and any(i in self._doors or i.startswith("lock.") for i in inside):
+                x["opens"] = True  # "All garage doors" is a garage door
         if eid in self._presets and isinstance(x.get("can"), list):
             x["can"].append("preset")
         if eid in self.music_of and isinstance(x.get("can"), list):
@@ -1312,6 +1456,8 @@ class HomeAssistant:
         if modes.get(eid) == mode:
             return
         modes[eid] = mode
+        if self.own is not None:
+            return
         try:
             DATA_DIR.mkdir(parents=True, exist_ok=True)
             tmp = DATA_DIR / "last_modes.tmp"
@@ -1354,6 +1500,8 @@ class HomeAssistant:
     # -- Home Assistant's REST API (set-up steps live there)
 
     async def rest(self, method: str, path: str, body: Any = None) -> Any:
+        if method != "GET" and (self.mine is not True or only_entities() is not None):
+            raise RuntimeError(NOT_OURS if only_entities() is None else ONLY_THESE)
         token = await self.token()
         async with self.session.request(method, f"{self.base}/api{path}", json=body, headers={"Authorization": f"Bearer {token}"}, timeout=aiohttp.ClientTimeout(total=40)) as r:
             text = await r.text()
@@ -1388,6 +1536,12 @@ class HomeAssistant:
         if a.get("wipe") is True and self.mine is not True:
             # The server checks this too (``manage.wipe_box``).
             raise RuntimeError("Promptly didn't set this Home Assistant up, so it isn't emptied.")
+        # Refused here in words; ``_may`` and ``rest`` refuse whatever gets past.
+        if only_entities() is not None:
+            if op not in FOR_A_TEST:
+                raise RuntimeError(ONLY_THESE)
+        elif self.mine is not True and op not in FOR_THEIRS and not op.startswith("music."):
+            raise RuntimeError(NOT_OURS)
         if op == "do":
             await self.do(str(a.get("entity") or ""), str(a.get("action") or ""), a.get("value"))
             return None
@@ -1478,15 +1632,15 @@ class HomeAssistant:
                 raise RuntimeError(CANT_PLACE)
             return None
         if op == "room.lights":
-            area, action = str(a.get("area") or ""), str(a.get("action") or "")
-            lights = [eid for eid, e in self.entities.items() if e["domain"] == "light" and e.get("area") == area]
+            action = str(a.get("action") or "")
+            lights = list(self.lights_in(a))
             if not lights or action not in ("turn_on", "turn_off"):
                 raise RuntimeError("There are no lights in that room.")
             await self.ask({"type": "call_service", "domain": "light", "service": action, "service_data": {}, "target": {"entity_id": lights_target(lights, self.groups)}})
             return None
         if op == "room.dim":
             bri = a.get("bri")
-            lights = lights_to_dim(self.entities, str(a.get("area") or ""))
+            lights = lights_to_dim(self.lights_in(a), None)
             if not lights or not isinstance(bri, int) or not 1 <= bri <= 100:
                 raise RuntimeError("There are no lights in that room.")
             # (A light that can't be dimmed takes this as "on": Home Assistant leaves the number out for it.)
@@ -1501,11 +1655,28 @@ class HomeAssistant:
         if op == "device.update":
             await self._device_update(a)
             return None
+        if op == "ha.open":
+            if self.door is None:
+                raise RuntimeError("That isn't possible on this computer.")
+            await self.door.switch(a.get("on") is True, str(a.get("password") or ""))
+            self.changes.put_nowait(("snapshot", None))
+            return self.door.shape()
         if op.startswith("music."):
             if self.music is None:
                 raise RuntimeError(NO_MUSIC)
             return await self.music.op(op, a)
         raise RuntimeError("This box doesn't know how to do that yet. It may need updating.")
+
+    def lights_in(self, a: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        """A room's lights: the ones named (the server keeps the rooms of a
+        Home Assistant that isn't ours), else Home Assistant's own room."""
+        named = a.get("entities")
+        area = str(a.get("area") or "")
+        return {
+            eid: e
+            for eid, e in self.entities.items()
+            if e["domain"] == "light" and (eid in named if isinstance(named, list) else bool(area) and e.get("area") == area)
+        }
 
     async def _merge_rooms(self, gone: str, into: str) -> None:
         """Everything in one room moves to another, and the first goes."""
@@ -2124,6 +2295,187 @@ class Music:
             pass  # already over
 
 
+# ------------------------------------------------------------------ Home Assistant's own screens
+
+
+HA_USER = "home"
+PASSWORD_MIN = 10
+
+
+def at_home(peer: str) -> bool:
+    """An address on the home's own network (or this computer). Never one
+    from the internet, whatever the router lets through."""
+    try:
+        ip = ipaddress.ip_address(peer.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_private or ip.is_loopback or ip.is_link_local
+
+
+class Door:
+    """The bundled Home Assistant's own screens, on the home network.
+
+    Home Assistant itself only answers on this computer (``ha_config.py``).
+    When somebody who looks after the home turns this on, the connector
+    passes connections on to it from a port of its own, to addresses on the
+    home network and no others; off, the port is closed. (So where Home
+    Assistant itself listens never changes: it treats that as a five-minute
+    trial, and the connector relies on it.) They sign in there as "home"
+    with a password they chose: it goes straight into Home Assistant and
+    isn't kept here. Only for one Promptly set up.
+
+    ``at``: the address people open, where this can't tell by itself (on
+    Docker Desktop, the computer's own "localhost")."""
+
+    def __init__(self, ha: HomeAssistant, port: int, host: str = "0.0.0.0", at: str = "") -> None:
+        self.ha, self.port, self.host, self.at = ha, port, host, at.rstrip("/")
+        self.answers = False  # seen to work, so the address can be shown
+        self.since = self.until = 0.0  # when it was last open
+        self.server: asyncio.Server | None = None
+        self._lines: set[asyncio.StreamWriter] = set()
+        self._lock = asyncio.Lock()
+
+    @property
+    def _saved(self) -> Path:
+        return DATA_DIR / "ha_open.json"
+
+    def shape(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"can": self.ha.mine is True and not self.ha.supervised, "on": self.server is not None}
+        if self.server is not None:
+            out["user"] = HA_USER
+            if self.answers:
+                out["at"] = self.at or f"http://{_our_address()}:{self.port}"
+        return out
+
+    def was_open(self, when: float) -> bool:
+        """Whether somebody could have been in Home Assistant's screens then."""
+        return bool(self.since) and self.since - 2 <= when and (self.server is not None or when <= self.until + 2)
+
+    def _save(self) -> None:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        self._saved.write_text(json.dumps({"on": self.server is not None, "since": self.since, "until": self.until}))
+
+    async def _look(self) -> None:
+        """Does it really answer, the way somebody at home would reach it?"""
+        host = "127.0.0.1" if self.at else _our_address()
+        for n in range(6):
+            try:
+                async with self.ha.session.get(f"http://{host}:{self.port}/manifest.json", timeout=aiohttp.ClientTimeout(total=5), allow_redirects=False) as r:
+                    self.answers = r.status == 200
+            except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+                self.answers = False
+            if self.answers or self.server is None:
+                return
+            await asyncio.sleep(0.5 * n)
+        log.warning("Home Assistant's own screens don't answer on port %d", self.port)
+
+    async def run(self) -> None:
+        """After a restart: as it was left."""
+        await self.ha.ready.wait()
+        try:
+            saved = json.loads(self._saved.read_text())
+            was, self.since, self.until = saved.get("on") is True, float(saved.get("since") or 0), float(saved.get("until") or 0)
+        except (OSError, ValueError, AttributeError, TypeError):
+            was = False
+        if was and self.ha.mine is True and only_entities() is None:
+            try:
+                await self._listen()
+                await self._look()
+                self.ha.changes.put_nowait(("snapshot", None))
+            except RuntimeError as e:
+                log.warning("Home Assistant's own screens: %s", e)
+
+    async def switch(self, on: bool, password: str) -> None:
+        async with self._lock:
+            if not on:
+                if self.server is not None:
+                    self.until = time.time()
+                await self._close()
+            else:
+                if self.ha.mine is not True or self.ha.supervised or only_entities() is not None:
+                    raise RuntimeError(NOT_OURS)
+                await self._account(password)
+                if self.server is None:
+                    self.since = time.time()
+                await self._listen()
+                await self._look()
+            self._save()
+
+    async def _account(self, password: str) -> None:
+        """The sign-in for a person, apart from Promptly's own."""
+        if len(password) < PASSWORD_MIN or len(password) > 200:
+            raise RuntimeError(f"Pick a password of {PASSWORD_MIN} letters or more.")
+        users = await self.ha.ask({"type": "config/auth/list"}) or []
+        mine = next((u for u in users if u.get("username") == HA_USER), None)
+        if mine is not None:
+            await self.ha.ask({"type": "config/auth_provider/homeassistant/admin_change_password", "user_id": mine["id"], "password": password})
+            return
+        made = await self.ha.ask({"type": "config/auth/create", "name": "Home", "group_ids": ["system-admin"], "local_only": True})
+        user = str((made.get("user") or {}).get("id") or "")
+        try:
+            await self.ha.ask({"type": "config/auth_provider/homeassistant/create", "user_id": user, "username": HA_USER, "password": password})
+        except RuntimeError:
+            await self.ha.ask({"type": "config/auth/delete", "user_id": user})
+            raise
+
+    async def _listen(self) -> None:
+        if self.server is not None:
+            return
+        try:
+            self.server = await asyncio.start_server(self._pass_on, self.host, self.port)
+        except OSError as e:
+            raise RuntimeError(f"Port {self.port} on this computer is taken. Set HOME_OPEN_PORT in .env to a free one.") from e
+        log.info("Home Assistant's own screens can be opened on the home network, port %d", self.port)
+
+    async def _close(self) -> None:
+        server, self.server = self.server, None
+        self.answers = False
+        if server is not None:
+            server.close()
+        for line in list(self._lines):
+            line.close()
+
+    async def _pass_on(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        peer = str((writer.get_extra_info("peername") or ("",))[0])
+        if self.server is None or not at_home(peer) or len(self._lines) > 400:
+            writer.close()
+            return
+        host, _, port = self.ha.base.split("://", 1)[-1].partition("/")[0].partition(":")
+        try:
+            up_reader, up_writer = await asyncio.wait_for(asyncio.open_connection(host, int(port or 80)), timeout=10)
+        except (OSError, asyncio.TimeoutError):
+            writer.close()
+            return
+        self._lines |= {writer, up_writer}
+
+        async def copy(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:
+            try:
+                while data := await src.read(65536):
+                    dst.write(data)
+                    await dst.drain()
+            except (OSError, asyncio.CancelledError):
+                pass
+            finally:
+                dst.close()
+
+        try:
+            await asyncio.gather(copy(reader, up_writer), copy(up_reader, writer))
+        finally:
+            self._lines -= {writer, up_writer}
+
+
+def _our_address() -> str:
+    """This computer on the home network. (Asks the routing table; nothing is sent.)"""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return str(s.getsockname()[0])
+        except OSError:
+            return "127.0.0.1"
+
+
 # ------------------------------------------------------------------ the Promptly server
 
 
@@ -2203,6 +2555,8 @@ class Server:
         msg: dict[str, Any] = {"t": "snapshot", "mine": ha.mine is True, "areas": ha.areas, "entities": list(ha.entities.values())}
         if ha.note():
             msg["note"] = ha.note()
+        if ha.door is not None:
+            msg["open"] = ha.door.shape()
         return msg
 
     async def _send(self, ws: aiohttp.ClientWebSocketResponse) -> None:
@@ -2250,8 +2604,14 @@ async def main() -> None:
     log.info("Promptly box %s, server %s", VERSION, setup["server"])
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=15)) as session:
         ha = HomeAssistant(session)
+        only = only_entities()
+        if only is not None:
+            log.warning("testing: nothing can be switched but %s", ", ".join(sorted(only)) or "(nothing: HOME_ONLY_ENTITIES names no device)")
         tasks = [asyncio.create_task(ha.run()), asyncio.create_task(Server(session, setup, ha).run())]
-        if os.environ.get("MUSIC_URL", "").strip():
+        if os.environ.get("HA_OPEN_PORT", "").strip():
+            ha.door = Door(ha, int(os.environ["HA_OPEN_PORT"]), at=os.environ.get("HA_OPEN_AT", "").strip())
+            tasks.append(asyncio.create_task(ha.door.run()))
+        if os.environ.get("MUSIC_URL", "").strip() and only is None:
             ha.music = Music(session, ha, os.environ["MUSIC_URL"].strip())
             tasks.append(asyncio.create_task(ha.music.run()))
         stop = asyncio.Event()

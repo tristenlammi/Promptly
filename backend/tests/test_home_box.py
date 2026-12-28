@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ def _load():
         if path and path.exists():
             spec = importlib.util.spec_from_file_location("promptly_box", path)
             mod = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = mod  # (its dataclasses look themselves up there)
             spec.loader.exec_module(mod)
             return mod
     return None

@@ -76,6 +76,10 @@ class Task(UUIDPKMixin, TimestampMixin, Base):
     # What a home automation was allowed to unlock or open, by someone who
     # typed the home's PIN when saving it ("box/lock.front/unlock"). NULL: nothing.
     home_opens: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    # What it may open when it's started by voice or by the assistant: a
+    # second, separate yes with the PIN. NULL: it can't be. Back to NULL
+    # whenever what it does, what it's called or what it answers to changes.
+    home_voice: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
 
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     # The instruction the model runs each period.

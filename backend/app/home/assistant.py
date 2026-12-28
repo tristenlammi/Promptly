@@ -10,7 +10,7 @@ Never from here: locks, garage doors, gates and alarms, or a scene that sets
 one (``relay.ask_first``), whether or not the home has a PIN. Those stay on
 the Home page, where the person is asked "are you sure?" (and the PIN) on the
 screen. The one way to open something by voice is an automation somebody
-allowed to, with the PIN, when they saved it (``pin.py``).
+switched on for exactly that, apart from saving it (``automations.by_voice``).
 
 Nothing here reads who else is in a home, and an admin gets no more than
 anyone: only their own homes.
@@ -70,7 +70,7 @@ async def devices_for(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, An
     ).all()
     out: list[dict[str, Any]] = []
     for home, box in rows:
-        _online, live, entities, areas = relay.view(box.id, box.snapshot)
+        _online, live, entities, areas = relay.view(box)
         names = {str(a.get("id")): str(a.get("name") or "") for a in areas}
         for e in entities:
             if not isinstance(e.get("id"), str) or not isinstance(e.get("domain"), str):
@@ -106,6 +106,8 @@ def _checked(device: dict[str, Any], action: str, value: Any, *, settled: bool =
     entity = live.entities.get(device["id"]) if live is not None else None
     if live is None or not live.got_snapshot or entity is None:
         raise CantDo(OFFLINE)
+    if not settled and relay.ask_first(entity):
+        raise CantDo(NOT_FROM_HERE)  # (marked as a door since the devices were read)
     if not relay.can_do(entity, action):
         raise CantDo(f"{device['name']} can't do that.")
     try:
@@ -133,7 +135,7 @@ async def room_lights(box_id: uuid.UUID, area: str, on: bool) -> None:
     if not any(e.get("domain") == "light" and e.get("area") == area for e in live.entities.values()):
         raise CantDo("There are no lights in that room.")
     try:
-        await relay.request(box_id, "room.lights", {"area": area, "action": "turn_on" if on else "turn_off"})
+        await relay.request(box_id, "room.lights", {**relay.room_args(live, area), "action": "turn_on" if on else "turn_off"})
     except relay.BoxOffline as e:
         raise CantDo(NO_ANSWER) from e
     except relay.BoxSaidNo as e:

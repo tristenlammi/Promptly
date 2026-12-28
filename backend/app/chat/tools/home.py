@@ -59,6 +59,8 @@ def _doing(d: dict[str, Any]) -> str:
     state = str(d.get("state") or "")
     if state in ("unavailable", "unknown", ""):
         return "not reachable"
+    if d.get("door") is True and d["domain"] in ("switch", "input_boolean"):
+        return "a door or gate; whether it's open isn't known"
     if d["domain"] == "light":
         if state != "on":
             return "off"
@@ -485,10 +487,15 @@ class HomeAutomationTool(Tool):
         rows = await automations.mine(ctx.db, ctx.user.id)
         many_homes = len({h.id for _t, h in rows}) > 1
 
+        # Which of them unlock or open something, and which of those may be started from here.
+        doors = {t.id for t, _h in rows if await automations.opens(ctx.db, t)}
+        allowed = {t.id for t, _h in rows if t.id in doors and await automations.by_voice(ctx.db, t)}
+
         def line(t: Any, h: Any) -> str:
+            note = "" if t.id not in doors else " [opens something: only by its exact name or phrase]" if t.id in allowed else " [opens something: only from the Home page, never from here]"
             phrases = ", ".join(f"“{p}”" for p in (t.phrases or [])[:4])
             where = f" ({h.name})" if many_homes else ""
-            return f"- {t.title}{where}" + (f": say {phrases}" if phrases else "") + (" [unlocks or opens something: only by its exact name or phrase]" if t.home_opens else "") + ("" if t.enabled else " [switched off]")
+            return f"- {t.title}{where}" + (f": say {phrases}" if phrases else "") + note + ("" if t.enabled else " [switched off]")
 
         if not name:
             if not rows:
@@ -502,15 +509,17 @@ class HomeAutomationTool(Tool):
         hits = [(t, h) for t, h in rows if automations.said_for(name, t) or automations.phrase_key(t.title) == want]
         if not hits and want:
             # Near enough will do, except for one that unlocks or opens something.
-            hits = [(t, h) for t, h in rows if want in automations.phrase_key(t.title) and not t.home_opens]
+            hits = [(t, h) for t, h in rows if want in automations.phrase_key(t.title) and t.id not in doors]
         if not hits:
             listed = "\n".join(line(t, h) for t, h in rows) or "(none)"
             raise ToolError(f"“{name}” isn't one of their home's automations, so nothing ran. Carry on and answer them normally. Theirs:\n{listed}")
         if len(hits) > 1:
             raise ToolError("More than one automation could be that. Ask which they mean:\n" + "\n".join(line(t, h) for t, h in hits[:8]))
         task, _home = hits[0]
-        if task.home_opens and ((ctx.turn or {}).get("talk") or {}).get("locked"):
+        if task.id in doors and ((ctx.turn or {}).get("talk") or {}).get("locked"):
             raise ToolError(automations.LOCKED)
+        if task.id in doors and task.id not in allowed:
+            raise ToolError(automations.not_by_voice(task))
         try:
             run = await automations.run_now(ctx.db, task, "phrase", wait=5.0)
         except automations.Problem as e:

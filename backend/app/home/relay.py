@@ -78,6 +78,8 @@ from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+from . import ours
+
 logger = logging.getLogger("promptly.home.relay")
 
 PING_S = 25.0
@@ -86,8 +88,8 @@ HELLO_S = 10.0
 CALL_S = 8.0
 # Setting a device up can mean the box talking to it, or to its maker's cloud.
 SETUP_S = 45.0
-MAX_ANSWER = 512 * 1024
-MAX_FRAME = 512 * 1024
+# A house somebody has been filling for years says a lot at once.
+MAX_FRAME = 4 * 1024 * 1024
 MAX_ENTITIES = 3000
 MAX_AREAS = 300
 # Wrong-key hellos from one address before it's turned away for a while.
@@ -144,15 +146,15 @@ NEEDS: dict[tuple[str, str], str] = {
     ("fan", "speed"): "speed", ("fan", "oscillate"): "osc",
     ("vacuum", "start"): "start", ("vacuum", "pause"): "pause", ("vacuum", "stop"): "stop", ("vacuum", "dock"): "dock", ("vacuum", "locate"): "locate",
 }
-# A door that lets someone in: the page asks "are you sure?" and says so here.
-ENTRANCES = frozenset({"garage", "door", "gate"})
+# Sensors never stop talking: a page is told of their news this often at most.
+SENSORS_S = 10.0
 # Extras an entity may carry (``x``), by kind of value.
 _X_NUM = frozenset({"k", "kmin", "kmax", "pct", "pos", "target", "cur", "min", "max", "step", "vol", "hum", "bat"})
 _X_TEXT = {"title": 120, "artist": 120, "src": 60, "fan": 24, "act": 24, "last": 24, "art": 16, "sys": 200}
-# (``opens``: a scene that sets a lock or an entrance, or could: see ``mark_scenes``.)
+# (``opens``: a scene that sets a lock or an entrance, or could, or a group with one in it.)
 _X_BOOL = frozenset({"muted", "osc", "zone", "opens"})
 # name -> (most items, longest item)
-_X_LISTS = {"modes": (16, 24), "colours": (16, 24), "fans": (16, 24), "can": (24, 16), "srcs": (40, 60), "members": (32, 200), "sets": (60, 200)}
+_X_LISTS = {"modes": (16, 24), "colours": (16, 24), "fans": (16, 24), "can": (24, 16), "srcs": (40, 60), "members": (32, 200), "sets": (ours.MAX_SETS, 200)}
 ART_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 ART_MAX = 300 * 1024
 
@@ -166,26 +168,33 @@ def ask_first(entity: dict[str, Any]) -> bool:
 
 
 def entrance(entity: dict[str, Any]) -> bool:
-    domain = entity.get("domain")
-    return domain in ("lock", "alarm_control_panel") or (domain == "cover" and entity.get("cls") in ENTRANCES)
-
-
-def mark_scene(entity: dict[str, Any], others: dict[str, dict[str, Any]]) -> None:
-    """A box says of each scene whether it could open something. An older
-    one doesn't: then, in a home with a lock or an entrance on that box, any
-    of its scenes could."""
-    if entity.get("domain") == "scene" and "opens" not in (entity.get("x") or {}) and any(entrance(o) for o in others.values()):
-        entity["x"] = {**(entity.get("x") or {}), "opens": True}
+    """A lock, an alarm, a garage door, a gate, or something somebody said is
+    a door (``door``: ``ours.py`` puts it on)."""
+    return ours.plain_entrance(entity) or entity.get("door") is True
 
 
 def needs_confirm(entity: dict[str, Any], action: str) -> bool:
     """Doing this could let someone in: the page asks first, and a home with
-    a PIN asks for that (``pin.py``). Never locking or closing."""
-    if entity.get("domain") == "lock":
-        return action == "unlock"
-    if entity.get("domain") == "scene":
+    a PIN asks for that (``pin.py``). Never locking or closing.
+
+    A door wired as a plain switch is most often a button: a short pulse that
+    starts the door whichever way it goes, so on and off can both open it.
+    Both ask."""
+    domain = entity.get("domain")
+    if domain == "scene":
         return action == "run" and ask_first(entity)
-    return entity.get("domain") == "cover" and entity.get("cls") in ENTRANCES and action in ("open", "position")
+    if not entrance(entity):
+        return False
+    if domain == "lock":
+        return action == "unlock"
+    if domain in ("cover", "valve"):
+        return action in ("open", "position")
+    return action in _ON_OFF
+
+
+def switchable(entity: dict[str, Any]) -> bool:
+    """A tap on its tile may switch it."""
+    return entity.get("domain") in SWITCHABLE and not entrance(entity)
 
 
 def can_do(entity: dict[str, Any], action: str) -> bool:
@@ -276,6 +285,15 @@ class Link:
     # Promptly set up this box's Home Assistant itself. None: it hasn't said.
     # Only on a plain yes is it ever emptied (``manage.wipe_box``).
     mine: bool | None = None
+    # The bundled Home Assistant's own screens on the home network: {"can","on","at"?,"user"?}.
+    open: dict[str, Any] | None = None
+    # As the box said them (``entities`` and ``areas`` are these, dressed: ``ours.py``).
+    raw: dict[str, dict[str, Any]] = field(default_factory=dict)
+    raw_areas: list[dict[str, str]] = field(default_factory=list)
+    ours: dict[str, Any] = field(default_factory=lambda: ours.read(None))
+    doors: set[str] = field(default_factory=set)
+    told: float = -1e9  # when a sensor's news last went to the page
+    telling: asyncio.TimerHandle | None = None
     # A device that stopped answering: (what it was, since when), for when it's back.
     away: dict[str, tuple[str, int | None]] = field(default_factory=dict)
     pending: dict[str, asyncio.Future] = field(default_factory=dict)
@@ -284,6 +302,11 @@ class Link:
     # (``manage.py``): nothing it says is shown to anyone until it has.
     hold: bool = False
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def dress(self) -> None:
+        self.doors = ours.doors_among(self.ours, self.raw)
+        self.entities = {i: ours.dress(self.ours, e, self.doors, self.raw) for i, e in self.raw.items()}
+        self.areas = ours.rooms(self.ours, self.raw_areas)
 
     async def send(self, msg: dict[str, Any]) -> None:
         async with self.send_lock:
@@ -342,7 +365,8 @@ def clean_entity(raw: Any) -> dict[str, Any] | None:
         "name": _text(raw.get("name"), 120) or eid,
         "state": _text(raw.get("state"), 64),
     }
-    for key, limit in (("area", 64), ("unit", 16), ("cls", 32), ("dev", 64)):
+    # (``by``: the brand's set-up it came with.)
+    for key, limit in (("area", 64), ("unit", 16), ("cls", 32), ("dev", 64), ("by", 64)):
         v = _text(raw.get(key), limit)
         if v:
             out[key] = v
@@ -432,18 +456,45 @@ def _clean_areas(raw: Any) -> list[dict[str, str]]:
 # ------------------------------------------------------------------ the page's side
 
 
-def view(box_id: uuid.UUID, saved: dict[str, Any] | None) -> tuple[bool, bool, list[dict[str, Any]], list[dict[str, str]]]:
-    """``(box online, devices live, entities, areas)`` for one box. Live
+def view(box: Any) -> tuple[bool, bool, list[dict[str, Any]], list[dict[str, str]]]:
+    """``(box online, devices live, entities, areas)`` for one ``HomeBox``. Live
     when it's connected and has said what it has; otherwise what it last
     said (``HomeBox.snapshot``), which can be looked at but not switched: a
     box that has just dialled in is online a moment before its devices are."""
-    live = _links.get(box_id)
+    live = _links.get(box.id)
     if live is not None and live.got_snapshot:
         return True, True, list(live.entities.values()), list(live.areas)
-    saved = saved if isinstance(saved, dict) else {}
-    entities = [e for e in saved.get("entities") or [] if isinstance(e, dict)]
-    areas = [a for a in saved.get("areas") or [] if isinstance(a, dict)]
-    return live is not None, False, entities, areas
+    saved = box.snapshot if isinstance(box.snapshot, dict) else {}
+    entities = {str(e["id"]): e for e in saved.get("entities") or [] if isinstance(e, dict) and e.get("id")}
+    areas = [a for a in saved.get("areas") or [] if isinstance(a, dict) and a.get("id") and a.get("name")]
+    known = ours.read(box.ours)
+    return live is not None, False, list(ours.dress_all(known, entities).values()), ours.rooms(known, areas)
+
+
+def areas_said(box: Any) -> list[dict[str, str]]:
+    """The rooms the box itself has, as it said them."""
+    live = _links.get(box.id)
+    if live is not None and live.got_snapshot:
+        return live.raw_areas
+    return [a for a in (box.snapshot or {}).get("areas") or [] if isinstance(a, dict) and a.get("id") and a.get("name")]
+
+
+def redress(box_id: uuid.UUID, known: Any) -> None:
+    """What Promptly knows about this box's devices changed (it's saved)."""
+    live = _links.get(box_id)
+    if live is None:
+        return
+    live.ours = ours.read(known)
+    live.dress()
+    bump(live.home_id)
+
+
+def room_args(live: Link, area: str) -> dict[str, Any]:
+    """Which room, for the box. Somebody's own Home Assistant doesn't know
+    the rooms chosen here, so it's told the lights themselves."""
+    if live.mine is not False:
+        return {"area": area}
+    return {"area": area, "entities": [i for i, e in live.entities.items() if e.get("domain") == "light" and e.get("area") == area]}
 
 
 class BoxOffline(Exception):
@@ -598,10 +649,21 @@ async def _last_known(live: Link) -> dict[str, dict[str, Any]]:
     return {e["id"]: e for e in (saved or {}).get("entities") or [] if isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("state"), str)}
 
 
+async def _known(box_id: uuid.UUID) -> dict[str, Any]:
+    """What Promptly knows about this box's devices. Its own short session."""
+    from app.database import SessionLocal
+
+    from .models import HomeBox
+
+    async with SessionLocal() as db:
+        box = await db.get(HomeBox, box_id)
+        return ours.read(box.ours if box is not None else None)
+
+
 def _snapshot_of(live: Link) -> dict[str, Any]:
     out = {
-        "entities": list(live.entities.values()),
-        "areas": live.areas,
+        "entities": list(live.raw.values()),
+        "areas": live.raw_areas,
         "at": datetime.now(timezone.utc).isoformat(),
     }
     if live.note:
@@ -634,14 +696,21 @@ async def serve(ws: WebSocket) -> None:
         await _close(ws, CLOSE_REVOKED if verdict == "revoked" else CLOSE_BAD)
         return
 
+    await carry(ws, box_id, home_id, _text(hello.get("v"), 32))
+
+
+async def carry(ws: Any, box_id: uuid.UUID, home_id: uuid.UUID | None, version: str) -> None:
+    """A box's line once it's known whose it is, until it ends."""
     old = _links.get(box_id)
     if old is not None:  # the same box dialled again: the newer line wins
         await _close(old.ws, CLOSE_REPLACED)
-    live = Link(box_id=box_id, home_id=home_id, ws=ws, version=_text(hello.get("v"), 32))
+    live = Link(box_id=box_id, home_id=home_id, ws=ws, version=version)
     from . import manage
 
     live.hold = await manage.pending(box_id)
     _links[box_id] = live
+    # Read once it can be found, so a door marked meanwhile isn't missed.
+    live.ours = await _known(box_id)
     pinger = asyncio.create_task(_ping(live))
     try:
         await live.send({"t": "welcome", "claimed": home_id is not None, "ping": int(PING_S)})
@@ -664,6 +733,8 @@ async def serve(ws: WebSocket) -> None:
         logger.exception("box %s line failed", box_id)
     finally:
         pinger.cancel()
+        if live.telling is not None:
+            live.telling.cancel()
         if _links.get(box_id) is live:
             _links.pop(box_id, None)
         for fut in live.pending.values():
@@ -683,21 +754,59 @@ async def _ping(live: Link) -> None:
         return
 
 
+def _way_in(e: dict[str, Any]) -> tuple[Any, ...]:
+    """What makes a device an entrance, or part of one."""
+    x = e.get("x") or {}
+    return e.get("cls"), x.get("opens"), x.get("sets")
+
+
+def _soon(live: Link) -> None:
+    """A sensor has news: now, or once the last news is old enough."""
+    if live.telling is not None:
+        return
+    left = live.told + SENSORS_S - time.monotonic()
+
+    def tell_now() -> None:
+        live.telling, live.told = None, time.monotonic()
+        bump(live.home_id)
+
+    if left <= 0:
+        tell_now()
+    else:
+        live.telling = asyncio.get_running_loop().call_later(left, tell_now)
+
+
+def clean_open(raw: Any) -> dict[str, Any] | None:
+    """Whether the bundled Home Assistant's own screens can be opened on the
+    home network, are, and where."""
+    if not isinstance(raw, dict) or raw.get("can") is not True:
+        return None
+    out: dict[str, Any] = {"can": True, "on": raw.get("on") is True}
+    at = _text(raw.get("at"), 80)
+    if out["on"]:
+        out["user"] = _text(raw.get("user"), 40)
+        # Only said once it has been seen to answer there.
+        if re.fullmatch(r"http://[0-9a-zA-Z.:\[\]-]{3,60}", at):
+            out["at"] = at
+    return out
+
+
 async def _from_box(live: Link, msg: dict[str, Any]) -> None:
     t = msg.get("t")
     if t == "snapshot":
         live.mine = msg.get("mine") if isinstance(msg.get("mine"), bool) else None
+        live.open = clean_open(msg.get("open"))
     if live.hold and t in ("snapshot", "state", "gone", "down"):
         # Still to forget the home it left: its devices are nobody's to see.
         if t == "snapshot":
             from . import manage
 
-            live.areas = _clean_areas(msg.get("areas"))
+            live.areas = live.raw_areas = _clean_areas(msg.get("areas"))
             manage.wipe_when_ready(live.box_id)
         return
     if t == "snapshot":
         first = not live.got_snapshot
-        before = live.entities or await _last_known(live)
+        before = live.raw or await _last_known(live)
         entities: dict[str, dict[str, Any]] = {}
         for raw in msg.get("entities") if isinstance(msg.get("entities"), list) else []:
             e = clean_entity(raw)
@@ -707,9 +816,8 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
                 break
         for e in entities.values():
             since(live, before.get(e["id"]), e)
-            mark_scene(e, entities)
-        live.entities = entities
-        live.areas = _clean_areas(msg.get("areas"))
+        live.raw, live.raw_areas = entities, _clean_areas(msg.get("areas"))
+        live.dress()
         live.note = clean_note(msg.get("note"))
         live.got_snapshot = True
         bump(live.home_id)
@@ -717,13 +825,19 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
             await _save(live.box_id, snapshot=_snapshot_of(live))
     elif t == "state":
         e = clean_entity(msg.get("e"))
-        if e is not None and (e["id"] in live.entities or len(live.entities) < MAX_ENTITIES):
-            old = live.entities.get(e["id"])
+        if e is not None and (e["id"] in live.raw or len(live.raw) < MAX_ENTITIES):
+            old = live.raw.get(e["id"])
             since(live, old, e)
-            mark_scene(e, live.entities)
             if old != e:
-                live.entities[e["id"]] = e
-                bump(live.home_id)
+                live.raw[e["id"]] = e
+                if old is None or _way_in(old) != _way_in(e):
+                    live.dress()  # which scenes open something may have changed
+                else:
+                    live.entities[e["id"]] = ours.dress(live.ours, e, live.doors, live.raw)
+                if e["domain"] == "sensor":
+                    _soon(live)
+                else:
+                    bump(live.home_id)
                 if old is not None and old.get("state") != e.get("state"):
                     # An automation may be waiting for exactly this change.
                     from . import automations
@@ -737,7 +851,9 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
             live.got_snapshot = False
             bump(live.home_id)
     elif t == "gone":
-        if live.entities.pop(_text(msg.get("id"), 200), None) is not None:
+        gone = _text(msg.get("id"), 200)
+        live.raw.pop(gone, None)
+        if live.entities.pop(gone, None) is not None:
             bump(live.home_id)
     elif t == "res":
         fut = live.pending.get(_text(msg.get("id"), 64))

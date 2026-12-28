@@ -22,8 +22,8 @@ from app.auth.deps import require_admin
 from app.auth.models import User
 from app.database import get_db
 
-from . import builtin, codes, relay
-from .models import HomeBox
+from . import builtin, codes, own, relay
+from .models import HomeBox, HomeOwn
 from .router import enabled
 
 router = APIRouter()
@@ -85,13 +85,15 @@ async def patch_settings(body: SettingsPatch, request: Request, db: AsyncSession
     await db.commit()
     if home is not None:
         await relay.tell(builtin.BOX_ID, home.id)
+    await (own.start_all() if body.enabled else own.stop_all())
     return await _settings_out(db, body.enabled)
 
 
 @router.get("/boxes")
 async def list_boxes(db: AsyncSession = Depends(get_db), _admin: User = Depends(require_admin)) -> dict[str, Any]:
-    # Boxes prepared for other homes. This server's own box isn't one of them.
-    rows = (await db.execute(select(HomeBox).where(HomeBox.id != builtin.BOX_ID).order_by(HomeBox.created_at.desc()))).scalars().all()
+    # Boxes prepared for other homes. This server's own box isn't one of them,
+    # nor is a Home Assistant somebody connected themselves: that's theirs.
+    rows = (await db.execute(select(HomeBox).where(HomeBox.id != builtin.BOX_ID, HomeBox.id.not_in(select(HomeOwn.box_id))).order_by(HomeBox.created_at.desc()))).scalars().all()
     return {"boxes": [_box_out(b) for b in rows]}
 
 
@@ -144,7 +146,7 @@ async def _box(db: AsyncSession, box_id: uuid.UUID) -> HomeBox:
     """A box an admin prepared. This server's own box isn't managed here:
     it has no card, no setup string, and can't be cut off or deleted."""
     box = await db.get(HomeBox, box_id)
-    if box is None or builtin.is_builtin(box_id):
+    if box is None or builtin.is_builtin(box_id) or await own.is_own(db, box_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Box not found")
     return box
 

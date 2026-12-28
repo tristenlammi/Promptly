@@ -30,6 +30,9 @@
 #                         too (default: reuse the main app's promptly-<svc>:latest
 #                         image when there is one, read-only)
 #         --no-build      start with the images already built for this stack
+#       HOME_ONLY_ENTITIES=light.x in front of it: the only device(s) of a
+#       connected Home Assistant this stack may switch. Without it, none
+#       (home-box/README.md, "Testing on a real house").
 #
 #   scripts/stack.sh down <name> [--keep-images]
 #       Stop it and delete its containers, volumes (all its data), network,

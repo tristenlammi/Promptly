@@ -1234,6 +1234,12 @@ services:
       - MUSIC_BIND=${HOME_MUSIC_BIND-127.0.0.1}
       # Advanced: more of Music Assistant's own sources to allow (its ids, comma-separated).
       - MUSIC_EXTRA=${HOME_MUSIC_EXTRA:-}
+      # Where Home Assistant's own screens answer on the home network when
+      # somebody turns that on in Home settings (the port is closed until
+      # then, and to anyone from the internet).
+      - HA_OPEN_PORT=${HOME_OPEN_PORT:-8124}
+      # Developers: the only devices that may be switched (home-box/README.md).
+      - HOME_ONLY_ENTITIES
     volumes:
       - ./data/home/box:/data
     <<: *hardened
@@ -1316,6 +1322,14 @@ services:
       - MUSIC_URL=${HOME_MUSIC_URL-http://home-music:8095}
       # Advanced: more of Music Assistant's own sources to allow (its ids, comma-separated).
       - MUSIC_EXTRA=${HOME_MUSIC_EXTRA:-}
+      # Home Assistant's own screens, when somebody turns them on in Home
+      # settings. Docker Desktop hides who is asking, so on this computer only.
+      - HA_OPEN_PORT=8124
+      - HA_OPEN_AT=http://localhost:${HOME_OPEN_PORT:-8124}
+      # Developers: the only devices that may be switched (home-box/README.md).
+      - HOME_ONLY_ENTITIES
+    ports:
+      - "127.0.0.1:${HOME_OPEN_PORT:-8124}:8124"
     volumes:
       - ./data/home/box:/data
     <<: *hardened

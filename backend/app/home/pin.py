@@ -6,16 +6,19 @@ entrance door (``relay.needs_confirm``), however it is asked for:
 
 * **the page, a widget, a scene that opens something**: the PIN goes with
   the request (``router.act``);
-* **an automation**, whatever starts it (a phrase, a time, a device, the run
-  button): only what it was allowed when someone typed the PIN to save it
-  (``tasks.home_opens``, :func:`openings`). Turning the PIN off takes every
-  such permission away;
-* **the assistant and voice**: never directly, PIN or not. Saying the phrase
-  of an automation that was allowed is the one way to open something by
-  voice, and not to a locked phone;
+* **an automation** (a time, a device, the run button): only what it was
+  allowed when someone typed the PIN to save it (``tasks.home_opens``,
+  ``automations.openings``). Turning the PIN off takes every such permission
+  away;
+* **the assistant and voice**: never, PIN or not. The one exception is an
+  automation somebody switched on for it, apart from saving it and with the
+  PIN typed again (``tasks.home_voice``, ``automations.by_voice``). That
+  falls back to off when the automation changes or the PIN is turned off,
+  and never counts on a locked phone;
 * **undo**: never opens or unlocks (``undo.py``).
 
-Locking and closing never ask.
+Locking and closing never ask. (A door that's wired as a plain switch asks
+both ways: either can open it. ``relay.needs_confirm``.)
 
 The PIN is kept as a slow hash, is never logged and never sent back. Wrong
 tries are counted per person and home, in the database: five, then a wait
@@ -125,7 +128,7 @@ async def turn_off(db: AsyncSession, home_id: uuid.UUID) -> None:
 
     await db.execute(delete(HomePin).where(HomePin.home_id == home_id))
     await db.execute(delete(HomePinTry).where(HomePinTry.home_id == home_id))
-    await db.execute(update(Task).where(Task.home_id == home_id, Task.home_opens.is_not(None)).values(home_opens=None))
+    await db.execute(update(Task).where(Task.home_id == home_id).values(home_opens=None, home_voice=None))
 
 
 # ------------------------------------------------------------------ forgotten
