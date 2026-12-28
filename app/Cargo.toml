@@ -58,6 +58,15 @@ tracing = "0.1"
 ts-rs = { version = "12", features = ["serde-json-impl"] }
 uuid = { version = "1", features = ["v7"] }
 
+# Test builds: several worktrees share one target folder, and the rebuild cache
+# and full debug files grew past 200 GB there. File and line numbers in a crash stay.
+[profile.dev]
+incremental = false
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true
