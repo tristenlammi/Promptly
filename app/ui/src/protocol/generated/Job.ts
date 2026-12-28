@@ -38,13 +38,21 @@ reviewer?: JobAgent | null,
  */
 web: boolean, 
 /**
+ * Sites it may open pages of besides those, each as a host. What is below one counts too.
+ */
+sites: Array<string>, 
+/**
  * It may install the project's packages and move them to other versions.
  */
 packages: boolean, 
 /**
  * A second agent reads the work before it is proposed.
  */
-review: boolean, created_at: number, 
+review: boolean, 
+/**
+ * It only finds something out: it changes nothing, and its answer is what the person gets.
+ */
+report: boolean, created_at: number, 
 /**
  * When it is next due. In the past: it is due, and starts when it can.
  */

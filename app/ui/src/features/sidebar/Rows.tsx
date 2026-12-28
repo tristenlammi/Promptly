@@ -1,12 +1,14 @@
-import { Archive, ChevronDown, ChevronRight, CircleAlert, GitBranch, MoreHorizontal, Pin, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { ContextMenu, DropdownMenu, IconButton, Input, Spinner } from "@/components/ui";
+import { Archive, ChevronDown, ChevronRight, CircleAlert, GitBranch, Monitor, MoreHorizontal, Pin, Plus } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ContextMenu, DropdownMenu, IconButton, Input, Spinner, type MenuEntry } from "@/components/ui";
 import { showRightTab } from "@/app/layout";
-import { href, navigate } from "@/app/router";
+import { href, navigate, type Route } from "@/app/router";
 import { cn } from "@/lib/cn";
 import { isTouch } from "@/lib/touch";
 import { plural, shortAgo } from "@/lib/format";
 import type { Project, Thread } from "@/protocol";
+import { useThere, type Computer } from "@/features/there/store";
+import { since } from "@/features/there/words";
 import { useFixesReady, useJobsReady } from "@/stores";
 import { useSidebar } from "./context";
 import { projectMenu, threadMenu } from "./menus";
@@ -15,6 +17,15 @@ import { renameProject, updateThread } from "./ops";
 import { ProjectTile } from "./ProjectTile";
 
 const focusRing = "focus-ring";
+
+/** What a right click offers. Nothing for another computer's rows: that is done in its own page. */
+const RowMenu = ({ items, children }: { items: MenuEntry[]; children: ReactNode }) => (items.length ? <ContextMenu items={items}>{children}</ContextMenu> : <>{children}</>);
+
+/** Where a row leads: on this computer, or to the same on the one it is on. */
+function placed(there: string | null, route: { name: "thread"; threadId: string } | { name: "project"; projectId: string }): Route {
+  if (!there) return route;
+  return { name: "there", computer: there, at: route.name === "thread" ? { thread: route.threadId } : { project: route.projectId } };
+}
 
 /** The mark at the start of a thread's row: what it is doing, readable at a glance. */
 export function StatusMark({ thread }: { thread: Thread }) {
@@ -122,9 +133,10 @@ export function ThreadRow({ thread }: { thread: Thread }) {
   const current = a.currentThreadId === thread.id;
   const renaming = a.renamingId === thread.id;
   const worktree = thread.workspace.kind === "worktree";
-  const items = threadMenu(thread, a);
+  const items = a.there ? [] : threadMenu(thread, a);
+  const to = placed(a.there, { name: "thread", threadId: thread.id });
   return (
-    <ContextMenu items={items}>
+    <RowMenu items={items}>
       <div className={cn("group/row", nested(1))} data-thread-id={thread.id}>
         <div className={nestedRule}>
           {renaming ? (
@@ -142,16 +154,16 @@ export function ThreadRow({ thread }: { thread: Thread }) {
             <>
               <a
                 data-primary
-                href={href({ name: "thread", threadId: thread.id })}
+                href={href(to)}
                 aria-current={current ? "page" : undefined}
                 title={thread.title}
                 onClick={(e) => {
                   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
                   e.preventDefault();
-                  navigate({ name: "thread", threadId: thread.id });
+                  navigate(to);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "F2") {
+                  if (e.key === "F2" && !a.there) {
                     e.preventDefault();
                     a.setRenamingId(thread.id);
                   }
@@ -171,14 +183,14 @@ export function ThreadRow({ thread }: { thread: Thread }) {
                   </span>
                 ) : null}
               </a>
-              <div className={hoverActions}>
+              <div className={hoverActions} hidden={items.length === 0}>
                 <DropdownMenu trigger={<IconButton size="xs" label={`Actions for ${thread.title}`} icon={<MoreHorizontal />} />} items={items} />
               </div>
             </>
           )}
         </div>
       </div>
-    </ContextMenu>
+    </RowMenu>
   );
 }
 
@@ -187,6 +199,7 @@ export function HelperRow({ thread, depth = 1 }: { thread: Thread; depth?: 1 | 2
   const a = useSidebar();
   const current = a.currentThreadId === thread.id;
   const mark = helperMark(thread);
+  const to = placed(a.there, { name: "thread", threadId: thread.id });
   const task = helperTask(thread);
   const name = thread.helper?.name ?? "";
   return (
@@ -194,13 +207,13 @@ export function HelperRow({ thread, depth = 1 }: { thread: Thread; depth?: 1 | 2
       <div className={nestedRule}>
         <a
           data-primary
-          href={href({ name: "thread", threadId: thread.id })}
+          href={href(to)}
           aria-current={current ? "page" : undefined}
           title={`${task} · ${name}`}
           onClick={(e) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
             e.preventDefault();
-            navigate({ name: "thread", threadId: thread.id });
+            navigate(to);
           }}
           className={cn(
             "flex h-full items-center gap-1.5 rounded-md px-2 text-sm text-fg-muted",
@@ -265,18 +278,18 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
   const page = main && a.currentThreadId ? a.currentThreadId === main.id : here && a.currentThreadId === null;
   // One of its other chats is open: the row stands for it while they are folded away.
   const active = page || (here && !expanded);
-  const items = projectMenu(project, a, main);
+  const items = a.there ? [] : projectMenu(project, a, main);
   // Fixes that wait to be merged, counted only where issues are on.
-  const fixes = useFixesReady(project.id, !!project.setup?.issues?.enabled);
-  const jobs = useJobsReady(project.id);
+  const fixes = useFixesReady(project.id, !a.there && !!project.setup?.issues?.enabled);
+  const jobs = useJobsReady(a.there ? null : project.id);
   // Main, when it is known here; else the project, which sets it up or goes on to it.
-  const route = main ? ({ name: "thread", threadId: main.id } as const) : ({ name: "project", projectId: project.id } as const);
+  const route = placed(a.there, main ? { name: "thread", threadId: main.id } : { name: "project", projectId: project.id });
   const line = standingLine(project, standing);
   const tone = STANDING[line.tone];
   const waiting = standing.waiting;
   const tile = (
     <span className={cn("relative shrink-0", archived && "opacity-50")}>
-      <ProjectTile project={project} />
+      <ProjectTile project={project} there={a.there} />
       {tone.dot ? <span aria-hidden data-standing={line.tone} className={cn("absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-sidebar", tone.dot)} /> : null}
     </span>
   );
@@ -294,7 +307,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
       </div>
     );
   return (
-    <ContextMenu items={items}>
+    <RowMenu items={items}>
       <div className="group/row relative h-full px-2 py-px" data-project-id={project.id}>
         <div className={cn("relative flex h-full items-center gap-2 rounded-lg px-2", active ? "bg-active" : "hover:bg-hover")}>
           {/* The link is the whole row (its ::after covers it); the buttons sit above it. */}
@@ -309,7 +322,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
               navigate(route);
             }}
             onKeyDown={(e) => {
-              if (e.key === "F2") {
+              if (e.key === "F2" && !a.there) {
                 e.preventDefault();
                 a.setRenamingId(project.id);
               }
@@ -349,7 +362,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                 {jobs > 0 ? (
                   <button
                     type="button"
-                    title={`${jobs === 1 ? "A repeat job's work is" : `The work of ${jobs} repeat jobs is`} ready to merge. Show the jobs.`}
+                    title={`${jobs === 1 ? "A repeat job has" : `${jobs} repeat jobs have`} something for you. Show the jobs.`}
                     onClick={() => {
                       navigate(route);
                       showRightTab("jobs", { toggle: false });
@@ -364,7 +377,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                     type="button"
                     aria-label={`${plural(waiting.length, "chat needs", "chats need")} you in ${project.name}`}
                     title={`Open “${waiting[0].title}”`}
-                    onClick={() => navigate({ name: "thread", threadId: waiting[0]!.id })}
+                    onClick={() => navigate(placed(a.there, { name: "thread", threadId: waiting[0]!.id }))}
                     className={cn("relative inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-2xs font-semibold tabular-nums text-on-accent hover:bg-accent-hover", focusRing)}
                   >
                     {waiting.length > 9 ? "9+" : waiting.length}
@@ -388,12 +401,12 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
               />
             ) : null}
             {/* Under a finger it is in the menu beside it, which leaves the name its room. */}
-            {isTouch ? null : <IconButton size="xs" label={`New thread in ${project.name}`} icon={<Plus />} onClick={() => a.newThread(project.id)} />}
-            <DropdownMenu trigger={<IconButton size="xs" label={`Actions for ${project.name}`} icon={<MoreHorizontal />} />} items={items} />
+            {isTouch || a.there ? null : <IconButton size="xs" label={`New thread in ${project.name}`} icon={<Plus />} onClick={() => a.newThread(project.id)} />}
+            {items.length ? <DropdownMenu trigger={<IconButton size="xs" label={`Actions for ${project.name}`} icon={<MoreHorizontal />} />} items={items} /> : null}
           </div>
         </div>
       </div>
-    </ContextMenu>
+    </RowMenu>
   );
 }
 
@@ -413,6 +426,43 @@ export function ArchivedProjectsRow({ count, expanded, onToggle }: { count: numb
         <span className="flex-1">Archived</span>
         <span className="tabular-nums">{count}</span>
         {expanded ? <ChevronDown aria-hidden className="size-3.5 shrink-0" /> : <ChevronRight aria-hidden className="size-3.5 shrink-0" />}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A computer, over the projects on it: this one first, then the person's others. One that is off
+ * is folded up, and says since when.
+ */
+export function ComputerRow({ name, here, computer, folded, waiting, onToggle }: { name: string; here: boolean; computer: Computer | null; folded: boolean; waiting: number; onToggle: () => void }) {
+  const standing = computer?.standing ?? "on";
+  const asking = useThere((s) => !!s.knock?.code && s.knock.computer === computer?.id);
+  const asleep = standing === "off" || standing === "shut";
+  const says = here ? "This computer" : standing === "off" ? `Off${since(computer?.since ?? 0)}` : standing === "shut" ? "Not shared" : standing === "connecting" ? "Connecting…" : standing === "trouble" ? "Can't be opened" : null;
+  return (
+    <div className="flex h-full items-end px-2 pb-0.5">
+      <button
+        type="button"
+        data-primary
+        data-computer={computer?.id ?? "here"}
+        aria-expanded={standing === "new" ? undefined : !folded}
+        onClick={onToggle}
+        className={cn("flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold text-fg-muted hover:bg-hover hover:text-fg", asleep && "opacity-70", focusRing)}
+      >
+        <Monitor aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">{name}</span>
+        {standing === "new" ? null : <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-subtle motion-safe:transition-transform motion-safe:duration-200", !folded && "rotate-90")} />}
+        <span className="flex-1" />
+        {folded && waiting > 0 && !asleep ? (
+          <span className="shrink-0 rounded-full bg-warning-soft px-1.5 text-2xs font-medium text-warning-text">{plural(waiting, "needs you", "need you")}</span>
+        ) : standing === "new" ? (
+          <span className={cn("shrink-0 text-xs", asking ? "font-normal text-fg-subtle" : "font-medium text-accent-text")}>{asking ? "Waiting for a yes" : "Open"}</span>
+        ) : says ? (
+          <span className="shrink-0 whitespace-nowrap text-xs font-normal text-fg-subtle">{says}</span>
+        ) : (
+          <span role="img" aria-label="Connected" className="mr-1 size-2 shrink-0 rounded-full bg-success" />
+        )}
       </button>
     </div>
   );

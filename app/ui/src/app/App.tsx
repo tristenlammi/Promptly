@@ -5,13 +5,16 @@ import { BehindPreviews } from "@/features/preview";
 import { promptly, Sides, usePromptlyStore, useProjectsOn } from "@/features/promptly";
 import { SettingsPage } from "@/features/settings";
 import { useFollowUpdates } from "@/features/updates";
-import { isAway } from "@/lib/away";
+import { followThere } from "@/features/there";
+import { isAway, isBare } from "@/lib/away";
+import { tell } from "@/lib/engine/frame";
 import { installKeyListener } from "@/lib/keys";
 import { useHolds } from "@/lib/windows";
 import { useConnectionStore } from "@/stores/connection";
 import { useSettingsStore } from "@/stores/settings";
 import { AppCommands } from "./AppCommands";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { useCurrentProjectId, useCurrentThreadId } from "./context";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Frame } from "./Frame";
 import { useRoute } from "./router";
@@ -52,6 +55,8 @@ function Page() {
   const route = useRoute();
   const waiting = usePromptlyStore((s) => s.state === null) && !!promptly();
   const alone = usePromptlyStore((s) => s.alone !== null) && route.name === "settings";
+  const listing = on && here && !waiting;
+  useEffect(() => (listing ? followThere() : undefined), [listing]);
   // Gone somewhere else, by a notification say: the next visit is a new one.
   useEffect(() => {
     if (route.name !== "settings") usePromptlyStore.setState({ alone: null });
@@ -73,9 +78,20 @@ function Page() {
     <>
       <Frame />
       {isAway() ? null : <BehindPreviews />}
+      {isBare() ? <TellAt /> : null}
       <CommandPalette />
     </>
   );
+}
+
+/** The list around this page marks what is open in it. */
+function TellAt() {
+  const project = useCurrentProjectId();
+  const thread = useCurrentThreadId();
+  useEffect(() => {
+    if (project || thread) tell({ pp: "at", project, thread });
+  }, [project, thread]);
+  return null;
 }
 
 /** Waits for the settings (they hold the layout) before drawing the frame. */

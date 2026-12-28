@@ -25,6 +25,11 @@ export function jobHandlers(ctx: HandlerContext): HandlerGroup<JobMethods> {
   const play = async (run: JobRun, review: boolean) => {
     await ctx.sleep(2000);
     if (run.state !== "working") return;
+    if (ctx.state.jobs.find((j) => j.id === run.job_id)?.report) {
+      Object.assign(run, { state: "reported", ended_at: now(), note: "Two features are new this week.", refused: ["open https://blog.google/products/"] } satisfies Partial<JobRun>);
+      changed(run.project_id);
+      return;
+    }
     if (review) {
       run.state = "reviewing";
       changed(run.project_id);
@@ -84,7 +89,7 @@ export function jobHandlers(ctx: HandlerContext): HandlerGroup<JobMethods> {
     "jobs.dismiss": ({ run_id }) => {
       const run = findRun(run_id);
       if (run.state === "merged") fail("conflict", "This work is merged already.");
-      run.state = "dismissed";
+      run.state = run.state === "reported" || run.state === "read" ? "read" : "dismissed";
       run.ended_at ??= now();
       changed(run.project_id);
       return run;

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { create } from "zustand";
 import { useWebStore } from "@/features/browser/store";
 import { usePromptlyStore } from "@/features/promptly/store";
 import { isAway } from "@/lib/away";
@@ -13,6 +14,9 @@ import { useRoute } from "./router";
  * that it is the same on the person's other computers), and Promptly's is its page's own, which
  * says what it wears (`desktop_look`).
  */
+
+/** The colours of the page around this one, on another computer: they are worn here too. */
+export const useAround = create<{ colours: Colours | null }>(() => ({ colours: null }));
 
 export type Wearing = "promptly" | "projects" | "browser";
 /** "app": as is chosen for the whole app. */
@@ -64,7 +68,9 @@ export function useLook(): { side: Wearing; colours: Colours; mode: "system" | M
   const shade = useWebStore((s) => s.look.mode);
   const told = usePromptlyStore((s) => s.state?.look);
   const promptly = useMemo(() => ({ colours: told ? coloursOf(told.colours) : PLAIN, mode: told ? (told.dark ? ("dark" as const) : ("light" as const)) : app }), [told, app]);
+  const around = useAround((s) => s.colours);
   const mode = (m: Shade) => (m === "app" ? app : m);
+  if (around) return { side, colours: around, mode: app };
   if (side === "promptly") return { side, ...promptly };
   if (side === "browser") return { side, colours: browser, mode: mode(shade) };
   return { side, colours: projects.colours, mode: mode(projects.mode) };

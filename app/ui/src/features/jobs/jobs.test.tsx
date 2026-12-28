@@ -9,7 +9,7 @@ import { useProjectsStore } from "@/stores";
 import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { setupMockEngine } from "@/test/mockEngine";
 import { JobsPanel } from "./JobsPanel";
-import { ASLEEP, ASLEEP_RESET, fromTimeField, nextText, timeField, whenText } from "./words";
+import { ASLEEP, ASLEEP_RESET, fromTimeField, nextText, refusedSites, siteOf, timeField, whenText } from "./words";
 
 let env: Awaited<ReturnType<typeof setupMockEngine>>;
 const NOTES = PROJECT_IDS.notes;
@@ -33,7 +33,7 @@ function open() {
   return user;
 }
 
-const audit = { project_id: NOTES, name: "Audit", task: "Look.", days: [0, 1, 2, 3, 4, 5, 6], at_minute: 120, enabled: true, web: false, packages: false, review: true };
+const audit = { project_id: NOTES, name: "Audit", task: "Look.", days: [0, 1, 2, 3, 4, 5, 6], at_minute: 120, enabled: true, web: false, packages: false, review: true, sites: [], report: false };
 
 function aRun(patch: Partial<JobRun>): JobRun {
   return { id: "r1", job_id: "j", project_id: NOTES, name: "Audit", state: "proposed", started_at: Date.now() - 600_000, ended_at: Date.now() - 60_000, late: false, refused: [], rounds: 0, used: [], limits: [], ...patch };
@@ -128,6 +128,35 @@ describe("the Jobs panel", () => {
     await waitFor(() => expect(env.engine.data.jobRuns[0]!.state).toBe("dismissed"));
   });
 
+  it("can just find something out: a report to read, with nothing to merge", async () => {
+    const user = open();
+    await user.click(await screen.findByRole("button", { name: "Your own job" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: "A report" }));
+    expect(within(dialog).queryByRole("checkbox", { name: /second agent/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: /packages/ })).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Name"), "New features");
+    await user.type(within(dialog).getByLabelText("What to do"), "What is new?");
+    await user.click(within(dialog).getByRole("checkbox", { name: /Look things up/ }));
+    await user.type(within(dialog).getByLabelText("Another site it may open"), "https://claude.com/blog{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove claude.com" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(env.engine.data.jobs[0]).toMatchObject({ report: true, web: true, sites: ["claude.com"] }));
+
+    await user.click(await screen.findByRole("button", { name: "Do it now" }));
+    const ready = await screen.findByRole("region", { name: "Ready for you" });
+    expect(within(ready).getByText("Two features are new this week.")).toBeInTheDocument();
+    for (const name of ["Merge", "Set aside"]) expect(within(ready).queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(within(ready).queryByText(/second agent/)).not.toBeInTheDocument();
+    // What it could not open is one click away for the next time.
+    await user.click(within(ready).getByRole("button", { name: "Allow blog.google" }));
+    await waitFor(() => expect(env.engine.data.jobs[0]!.sites).toEqual(["claude.com", "blog.google"]));
+    await waitFor(() => expect(within(ready).queryByRole("button", { name: "Allow blog.google" })).not.toBeInTheDocument());
+    await user.click(within(ready).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(env.engine.data.jobRuns[0]!.state).toBe("read"));
+    expect(screen.queryByRole("region", { name: "Ready for you" })).not.toBeInTheDocument();
+  });
+
   it("is switched off, and from another device it is only looked at", async () => {
     await env.engine.call("jobs.save", audit);
     const user = open();
@@ -145,6 +174,12 @@ describe("the Jobs panel", () => {
 });
 
 describe("words", () => {
+  it("reads sites as the engine does", () => {
+    expect(siteOf(" https://Blog.Google/products?x ")).toBe("blog.google");
+    for (const bad of ["", "com", "*.com", "127.0.0.1", "me@evil.example", "x.com:8443", ".com"]) expect(siteOf(bad)).toBeNull();
+    expect(refusedSites(["open https://a.example.com/x", "open https://a.example.com/y", "open http://b.com/", "npm publish", "open https://www.ok.com/"], ["ok.com"])).toEqual(["a.example.com"]);
+  });
+
   it("says when a job is done", () => {
     expect(whenText({ days: [6, 0, 1, 2, 3, 4, 5], at_minute: 0 })).toMatch(/^Every day at /);
     expect(whenText({ days: [0, 1, 2, 3, 4], at_minute: 0 })).toMatch(/^Weekdays at /);

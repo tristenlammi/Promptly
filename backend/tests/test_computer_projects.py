@@ -114,7 +114,7 @@ async def test_only_the_owner_and_only_while_it_is_on(client, user, other):
         return ws.closed
 
     assert await refused(_token(user)) == 4404  # not turned on there
-    assert (await client.get("/api/computer-models/projects", headers=_auth(user))).json() == {"computers": []}
+    assert (await client.get("/api/computer-models/projects", headers=_auth(user))).json()["computers"] == []
     pc.say({"t": "projects", "on": True, "build": BUILD})
     from app.computer_models import link
 
@@ -123,7 +123,7 @@ async def test_only_the_owner_and_only_while_it_is_on(client, user, other):
     assert await refused(_token(other)) == 4404
     assert await refused("nonsense") == 4401
     assert await refused(_token(user), str(uuid.uuid4())) == 4404
-    assert (await client.get("/api/computer-models/projects", headers=_auth(other))).json() == {"computers": []}
+    assert (await client.get("/api/computer-models/projects", headers=_auth(other))).json()["computers"] == []
     listed = (await client.get("/api/computer-models/projects", headers=_auth(user))).json()["computers"]
     assert [c["name"] for c in listed] == ["STUDY-PC"]
     ws, task = await _open(got, user, pc)
@@ -277,3 +277,40 @@ async def test_a_file_that_trickles_in_or_never_ends_is_given_up(monkeypatch):
     monkeypatch.setattr(projects, "MAX_COMING", 1000)
     assert await projects._fetch(Line(0), "away.html") is None
     assert projects._held.files == 0
+
+
+async def test_a_computer_that_is_off_is_still_listed(client, user, other):
+    async def listed(who):
+        return (await client.get("/api/computer-models/projects", headers=_auth(who))).json()
+
+    got, pc, task = await _ready(client, user)
+    assert [c["id"] for c in (await listed(user))["computers"]] == [got["id"]]
+    assert (await listed(user))["asleep"] == []
+    pc.say({"t": "projects", "on": False})
+    await asyncio.sleep(0.05)
+    # Connected, but it lets nobody open them: not gone since any time.
+    assert await listed(user) == {"computers": [], "asleep": [{"id": got["id"], "name": "STUDY-PC", "seen": None}]}
+    pc.up.put_nowait(None)
+    await asyncio.wait_for(task, 5)
+    [off] = (await listed(user))["asleep"]
+    assert off["seen"] and await listed(other) == {"computers": [], "asleep": []}
+
+
+async def test_a_device_that_asks_is_told_of_but_not_over_and_over(client, user, monkeypatch):
+    from app.computer_models import projects
+
+    sent = []
+
+    async def notify(**kw):
+        sent.append(kw)
+
+    monkeypatch.setattr("app.notifications.dispatch.notify_user", notify)
+    got, pc, _ = await _ready(client, user)
+    for _ in range(projects.ASKS_MOST + 3):
+        pc.say({"t": "asks", "name": "OFFICE\n\n" + "x" * 200})
+    await _until(lambda: len(sent) == projects.ASKS_MOST)
+    await asyncio.sleep(0.05)
+    assert len(sent) == projects.ASKS_MOST
+    first = sent[0]
+    assert first["user_id"] == user.id and first["url"] == "/projects" and first["urgency"] == "high"
+    assert first["title"].startswith("OFFICE xxx") and "STUDY-PC" in first["body"] and len(first["title"]) < 100

@@ -28,7 +28,7 @@ const LOOK: Duration = Duration::from_secs(15);
 const PROBE: Duration = Duration::from_secs(30 * 60);
 const AT_ONCE: usize = 2;
 /// Pages with projects open at once; the server allows fewer.
-const MOST_PAGES: usize = 12;
+const MOST_PAGES: usize = 30;
 /// Files of the page: this many are asked for at once at most, and so many are read at a time.
 const MOST_FILES: usize = 200;
 const FILES_AT_ONCE: usize = 4;
@@ -79,7 +79,7 @@ pub async fn hold(inner: Arc<Inner>, link: Link, mut tell: mpsc::UnboundedReceiv
 
 /// While there is no line, news is dropped and offers are looked at when there is one.
 fn goes_on(told: &Option<Tell>) -> bool {
-    matches!(told, Some(Tell::Offers | Tell::News(_)))
+    matches!(told, Some(Tell::Offers | Tell::News(_) | Tell::Asks(_)))
 }
 
 fn address(server: &str) -> String {
@@ -197,6 +197,10 @@ async fn dial(inner: &Arc<Inner>, link: &Link, tell: &mut mpsc::UnboundedReceive
                 Some(Tell::Offers) => { offers = true; Ok(()) }
                 Some(Tell::News(n)) => match welcome {
                     true => send.send(text(&away::news(&n))).await,
+                    false => Ok(()),
+                },
+                Some(Tell::Asks(name)) => match welcome {
+                    true => send.send(text(&json!({ "t": "asks", "name": name }))).await,
                     false => Ok(()),
                 },
                 Some(Tell::End { forget: true }) => {

@@ -7,6 +7,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useThreadsStore } from "@/stores/threads";
 import { isBrowserChat } from "@/lib/browserChat";
 import { openChat, watching } from "@/features/browser/chat/chats";
+import { computerOfThread } from "@/features/there/store";
 import { usePromptlyStore } from "@/features/promptly/store";
 import { answerLooking, lookedAtElsewhere, only } from "@/lib/windows";
 import { navigate, parseHash } from "./router";
@@ -70,7 +71,10 @@ export function startDesktop(engine: EngineClient, shell: PpShell | null = getSh
     const id = e.detail?.threadId;
     if (typeof id !== "string" || !id) return;
     if (isBrowserChat(useThreadsStore.getState().byId[id])) void openChat(id);
-    else navigate({ name: "thread", threadId: id });
+    else {
+      const there = useThreadsStore.getState().byId[id] ? null : computerOfThread(id);
+      navigate(there ? { name: "there", computer: there, at: { thread: id } } : { name: "thread", threadId: id });
+    }
   };
   window.addEventListener("pp-shell:open-thread", onOpen);
   offs.push(() => window.removeEventListener("pp-shell:open-thread", onOpen));

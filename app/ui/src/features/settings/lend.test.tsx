@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui";
 import { usePromptlyStore } from "@/features/promptly";
+import { useThere } from "@/features/there";
 import type { PpLend } from "@/lib/shell";
 import { LendModels } from "./LendModels";
 
@@ -73,4 +74,21 @@ it("is not there without a server that can be asked", () => {
   stand();
   const { container } = show();
   expect(container).toBeEmptyDOMElement();
+});
+
+it("offers to let in the computers that let this one in", async () => {
+  const there = vi.fn(async (op: string, args?: Record<string, unknown>) => op === "may_let_back" && args?.computer === "7");
+  Object.defineProperty(window, "__PP_SHELL__", { configurable: true, value: { promptly: { ...calls, there } } });
+  const one = { standing: "on" as const, since: null, projects: [], threads: [] };
+  act(() => useThere.setState({ computers: [{ ...one, id: "7", name: "Home PC" }, { ...one, id: "8", name: "Attic" }] as never }));
+  stand({ state: "on", projects: { on: false, devices: [], asking: null } });
+  show();
+  await act(async () => {});
+  expect(screen.queryByText(/open them too/)).toBeNull();
+  stand({ state: "on", projects: { on: true, devices: [], asking: null } });
+  expect(await screen.findByText("Let Home PC open them too?")).toBeInTheDocument();
+  expect(screen.queryByText(/Attic/)).toBeNull();
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Let it in" })));
+  expect(there).toHaveBeenCalledWith("let_back", { computer: "7" });
+  act(() => useThere.setState({ computers: [] }));
 });

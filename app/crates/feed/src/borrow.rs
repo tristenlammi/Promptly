@@ -36,6 +36,7 @@ use tokio::task::JoinSet;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::lock;
+use crate::there::Places;
 
 const DIAL_LIMIT: Duration = Duration::from_secs(20);
 const PING: Duration = Duration::from_secs(25);
@@ -92,6 +93,12 @@ struct Shared {
     dir: PathBuf,
     computers: watch::Sender<Vec<Computer>>,
     line: Mutex<Option<mpsc::UnboundedSender<Value>>>,
+    /// The server the line goes to.
+    server: Mutex<Option<String>>,
+    /// Whose projects may be opened from here ([`crate::there`]).
+    places: watch::Sender<Places>,
+    /// Tickets asked for, by the name each was asked under.
+    tickets: Mutex<HashMap<String, oneshot::Sender<String>>>,
     /// The messages being answered, by their ids.
     turns: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
 }
@@ -111,6 +118,9 @@ impl Borrow {
                 dir: dir.to_owned(),
                 computers: watch::Sender::new(Vec::new()),
                 line: Mutex::default(),
+                server: Mutex::default(),
+                places: watch::Sender::new(Places::default()),
+                tickets: Mutex::default(),
                 turns: Mutex::default(),
             }),
         }
@@ -126,6 +136,38 @@ impl Borrow {
         self.shared.computers.subscribe()
     }
 
+    pub(crate) fn places(&self) -> watch::Receiver<Places> {
+        self.shared.places.subscribe()
+    }
+
+    /// Wakes whoever follows them: what is known of one changed.
+    pub(crate) fn places_again(&self) {
+        self.shared.places.send_modify(|_| {});
+    }
+
+    pub(crate) fn server(&self) -> Option<String> {
+        lock(&self.shared.server).clone()
+    }
+
+    /// The server, and a ticket for one connection there. `None` without a line to it.
+    pub(crate) async fn ticket(&self) -> Option<(String, String)> {
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let (to, got) = oneshot::channel();
+        lock(&self.shared.tickets).insert(id.clone(), to);
+        let asked = lock(&self.shared.line)
+            .as_ref()
+            .is_some_and(|l| l.send(json!({ "t": "ticket", "id": id })).is_ok());
+        let ticket = match asked {
+            true => match tokio::time::timeout(DIAL_LIMIT, got).await {
+                Ok(got) => got.ok(),
+                Err(_) => None,
+            },
+            false => None,
+        };
+        lock(&self.shared.tickets).remove(&id);
+        Some((self.server()?, ticket?))
+    }
+
     pub fn connected(&self) -> bool {
         lock(&self.shared.line).is_some()
     }
@@ -133,8 +175,13 @@ impl Borrow {
     /// Holds one connection to `server` for as long as it lasts. `own`: what the server knows
     /// this computer by when it lends its agents too, so that it is not offered itself.
     pub async fn hold(&self, server: &str, ticket: &str, own: Option<String>) -> Ended {
+        *lock(&self.shared.server) = Some(server.to_owned());
         let ended = self.dial(server, ticket, own).await;
         *lock(&self.shared.line) = None;
+        lock(&self.shared.tickets).clear();
+        self.shared
+            .places
+            .send_if_modified(|p| std::mem::take(p) != Places::default());
         // Whoever waits is told by the end of what they listen to.
         lock(&self.shared.turns).clear();
         self.shared
@@ -175,6 +222,21 @@ impl Borrow {
                             match msg["t"].as_str() {
                                 Some("welcome") => *lock(&self.shared.line) = Some(out.clone()),
                                 Some("offers") => self.offered(&msg["computers"]),
+                                Some("places") => {
+                                    let mut now: Places = serde_json::from_value(msg).unwrap_or_default();
+                                    now.up = true;
+                                    self.shared.places.send_if_modified(|p| {
+                                        let new = *p != now;
+                                        *p = now;
+                                        new
+                                    });
+                                }
+                                Some("ticket") => {
+                                    let to = msg["id"].as_str().and_then(|id| lock(&self.shared.tickets).remove(id));
+                                    if let (Some(to), Some(ticket)) = (to, msg["ticket"].as_str()) {
+                                        let _ = to.send(ticket.to_owned());
+                                    }
+                                }
                                 Some("ping") => { let _ = out.send(json!({ "t": "pong" })); }
                                 Some("text" | "think" | "call" | "end") => {
                                     let turn = msg["id"].as_str().and_then(|id| lock(&self.shared.turns).get(id).cloned());

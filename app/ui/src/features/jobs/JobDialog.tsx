@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Button, Callout, Checkbox, Dialog, Field, Input, SegmentedControl, Select, Textarea } from "@/components/ui";
 import { mergeTeam } from "@/features/team/team";
@@ -7,7 +8,7 @@ import { errorMessage } from "@/lib/engine/types";
 import type { JobLimitResult, Project } from "@/protocol";
 import { useProviders, useSettings } from "@/stores";
 import { AgentChoice, agentName } from "./AgentChoice";
-import { ASLEEP, ASLEEP_RESET, auditName, BEFORE, dayText, DAYS, fromTimeField, hoursText, isAuditName, timeField, type JobDraft } from "./words";
+import { ASLEEP, ASLEEP_RESET, auditName, BEFORE, dayText, DAYS, fromTimeField, hoursText, isAuditName, siteOf, timeField, type JobDraft } from "./words";
 
 /** Select items need a value: this one stands for "as the project does it". */
 const USUAL = "usual";
@@ -54,7 +55,7 @@ export function JobDialog({ project, draft, onClose, onSaved }: { project: Proje
       }}
       size="lg"
       title={draft.job_id ? "Change the job" : "New repeat job"}
-      description="It works by itself in a copy of the project. You decide afterwards whether to merge what it did."
+      description={job.report ? "It looks into something by itself and writes you a report. It changes nothing." : "It works by itself in a copy of the project. You decide afterwards whether to merge what it did."}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -67,6 +68,18 @@ export function JobDialog({ project, draft, onClose, onSaved }: { project: Proje
       }
     >
       <div className="flex flex-col gap-4 pb-1">
+        <div className="flex flex-col items-start gap-1">
+          <span className="text-xs font-medium text-fg-muted">What you get</span>
+          <SegmentedControl
+            aria-label="What you get"
+            value={job.report ? "report" : "changes"}
+            onChange={(v) => set({ report: v === "report" })}
+            segments={[
+              { value: "changes", label: "Changes to the project" },
+              { value: "report", label: "A report" },
+            ]}
+          />
+        </div>
         <Field label="Name" htmlFor={`${id}-name`}>
           <Input id={`${id}-name`} value={job.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} />
         </Field>
@@ -149,17 +162,20 @@ export function JobDialog({ project, draft, onClose, onSaved }: { project: Proje
             checked={job.web}
             onChange={(web) => set({ web })}
             label="Look things up"
-            description="Search the web, and open pages from places like GitHub, the NVD, OSV and the package registries. Other addresses are refused."
+            description="Search the web, and open pages from places like GitHub, the NVD, OSV and the package registries. Other sites are refused, unless you add them."
           />
-          <Checkbox
-            checked={job.packages}
-            onChange={(packages) => set({ packages })}
-            label="Install and update packages"
-            description="Needed to fix a package with a known hole. Installing one can run its maker's code on this computer."
-          />
+          {job.web ? <Sites id={`${id}-sites`} sites={job.sites} onChange={(sites) => set({ sites })} /> : null}
+          {job.report ? null : (
+            <Checkbox
+              checked={job.packages}
+              onChange={(packages) => set({ packages })}
+              label="Install and update packages"
+              description="Needed to fix a package with a known hole. Installing one can run its maker's code on this computer."
+            />
+          )}
         </fieldset>
-        <Checkbox checked={job.review} onChange={(review) => set({ review })} label="Have a second agent check the work" description="Its verdict is shown to you with the result. Uses more of your limit." />
-        {job.review ? (
+        {job.report ? null : <Checkbox checked={job.review} onChange={(review) => set({ review })} label="Have a second agent check the work" description="Its verdict is shown to you with the result. Uses more of your limit." />}
+        {job.review && !job.report ? (
           <div className="-mt-2 pl-6">
             <AgentChoice
               id={`${id}-check`}
@@ -172,7 +188,11 @@ export function JobDialog({ project, draft, onClose, onSaved }: { project: Proje
             />
           </div>
         ) : null}
-        <Callout tone="neutral">Nobody has to say yes while it works. It can edit its own copy, commit there and run the project's tests; anything else is refused, and listed in the result.</Callout>
+        <Callout tone="neutral">
+          {job.report
+            ? "Nobody has to say yes while it works. It can look through the project and run its tests; anything else is refused, and listed in the result. It knows its earlier reports, so it doesn't tell you the same twice."
+            : "Nobody has to say yes while it works. It can edit its own copy, commit there and run the project's tests; anything else is refused, and listed in the result."}
+        </Callout>
         {error ? (
           <p role="alert" className="text-sm text-danger-text">
             {error}
@@ -180,6 +200,53 @@ export function JobDialog({ project, draft, onClose, onSaved }: { project: Proje
         ) : null}
       </div>
     </Dialog>
+  );
+}
+
+/** The sites a job may open pages of besides the usual ones: typed, one after another. */
+function Sites({ id, sites, onChange }: { id: string; sites: string[]; onChange: (sites: string[]) => void }) {
+  const [text, setText] = useState("");
+  const [wrong, setWrong] = useState(false);
+  const add = () => {
+    const parts = text.split(/[\s,]+/).filter(Boolean);
+    const found = parts.flatMap((p) => siteOf(p) ?? []);
+    setWrong(found.length < parts.length);
+    if (found.length) onChange([...new Set([...sites, ...found])]);
+    if (found.length === parts.length) setText("");
+  };
+  return (
+    <div className="flex flex-col gap-1.5 pl-6">
+      <Input
+        id={id}
+        aria-label="Another site it may open"
+        placeholder="Add a site, such as blog.google"
+        value={text}
+        invalid={wrong}
+        onChange={(e) => {
+          setText(e.target.value);
+          setWrong(false);
+        }}
+        onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          add();
+        }}
+      />
+      {wrong ? <p className="text-xs text-danger-text">Write it like example.com.</p> : null}
+      {sites.length ? (
+        <ul aria-label="Sites it may open" className="flex flex-wrap gap-1">
+          {sites.map((s) => (
+            <li key={s} className="flex h-6 items-center gap-1 rounded-full border border-border bg-subtle pl-2 pr-1 text-xs text-fg-muted">
+              {s}
+              <button type="button" aria-label={`Remove ${s}`} className="rounded-full p-0.5 text-fg-subtle hover:bg-hover hover:text-fg focus-ring" onClick={() => onChange(sites.filter((x) => x !== s))}>
+                <X className="size-3" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

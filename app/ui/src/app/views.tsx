@@ -1,14 +1,15 @@
 import { HelperThreadBar } from "@/features/team/HelperThreadBar";
 import { HelpersStrip } from "@/features/team/HelpersStrip";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Monitor } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EmptyState, ErrorState, Spinner } from "@/components/ui";
 import { Composer } from "@/features/composer";
 import { NeedsYouBar } from "@/features/approvals";
 import { ProviderSetupCallout, Welcome } from "@/features/onboarding";
 import { ProjectSetupPage } from "@/features/project-setup";
+import { useListed } from "@/features/there";
 import { Timeline } from "@/features/timeline";
-import { isAway } from "@/lib/away";
+import { computerName, isAway, theComputer } from "@/lib/away";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { getLastUsedProject, loadThreadDetail, upsertThread, useProject, useProjects, useSettingsStore, useThread, useThreadDetail } from "@/stores";
@@ -46,8 +47,21 @@ export function ThreadView({ threadId }: { threadId: string }) {
           <NeedsYouBar threadId={threadId} />
         </div>
         <Composer threadId={threadId} />
+        <WorksOn />
       </div>
     </div>
+  );
+}
+
+/** Under the message box of a page opened from elsewhere: where the work is done. */
+function WorksOn() {
+  const name = computerName();
+  if (!name) return null;
+  return (
+    <p className="mx-auto -mt-1 flex w-full max-w-3xl items-center gap-1.5 px-5 pb-2 text-xs text-fg-subtle">
+      <Monitor aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">Works on {name}</span>
+    </p>
   );
 }
 
@@ -63,7 +77,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
       return <ErrorState title="This project is not here" message="It may have been removed." onRetry={() => navigate({ name: "home" })} />;
     return null;
   }
-  if (!project.setup.done && isAway()) return <HereOnly what={`${project.name} is not set up yet. Choose its orchestrator in the Promptly app on your computer, then carry on from here.`} />;
+  if (!project.setup.done && isAway()) return <HereOnly what={`${project.name} is not set up yet. Choose its orchestrator in the Promptly app on ${theComputer()}, then carry on from here.`} />;
   if (!project.setup.done) return <ProjectSetupPage projectId={projectId} />;
   return <OpenMain key={projectId} projectId={projectId} />;
 }
@@ -121,7 +135,14 @@ export function HomeView() {
       navigate({ name: "project", projectId: last.id }, { replace: true });
     }
   }, [status, settled, projects]);
-  if (status === "ready" && projects.length === 0) return isAway() ? <HereOnly what="There is no project yet. Add one in the Promptly app on your computer." /> : <Welcome />;
+  // None here, but on another computer: the one that is there.
+  const elsewhere = useListed().find((c) => c.standing === "on" && c.projects.length > 0)?.id;
+  const none = status === "ready" && projects.length === 0;
+  useEffect(() => {
+    if (none && elsewhere) navigate({ name: "there", computer: elsewhere }, { replace: true });
+  }, [none, elsewhere]);
+  if (none && elsewhere) return null;
+  if (none) return isAway() ? <HereOnly what={`There is no project yet. Add one in the Promptly app on ${theComputer()}.`} /> : <Welcome />;
   if (status === "error") return <ErrorState title="Couldn't load your projects" />;
   return <EmptyState icon={<FolderOpen />} title="Loading your projects…" />;
 }

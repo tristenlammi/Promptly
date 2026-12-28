@@ -5,7 +5,7 @@ import { navigate } from "@/app/router";
 import { Button, Callout, ConfirmDialog, EmptyState, ErrorState, SegmentedControl, Skeleton, toast } from "@/components/ui";
 import { languageFromPath } from "@/components/ui";
 import { call } from "@/lib/engine";
-import { isAway } from "@/lib/away";
+import { isAway, theComputer } from "@/lib/away";
 import { errorMessage } from "@/lib/engine/types";
 import { useShortcut } from "@/lib/keys";
 import { useSettings } from "@/stores";
@@ -92,7 +92,7 @@ export function Viewer({ workspace, memoryKey, path, panelRef }: Props) {
   const textual = !!file && sourceText != null && !picture && (!file.binary || svg);
   const canEdit = textual && !file.truncated && !isAway();
   const editHint = isAway()
-    ? "Files are edited at your computer."
+    ? `Files are edited at ${theComputer()}.`
     : file?.truncated
     ? "Editing is off: this file is too large to open fully."
     : file?.binary && !svg

@@ -53,6 +53,21 @@ describe("SocketEngine", () => {
     await expect(q).rejects.toMatchObject({ code: "not_found", message: "No such thread." });
   });
 
+  it("stays closed when whoever hears that it closed ends it", () => {
+    vi.useFakeTimers();
+    const e = make();
+    e.onState((st) => {
+      if (st.status === "closed" && st.retryAt) e.close();
+    });
+    e.connect();
+    const first = FakeSocket.last!;
+    first.open();
+    first.close();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.last).toBe(first);
+    expect(e.state.status).toBe("closed");
+  });
+
   it("delivers events to listeners", () => {
     const e = make();
     e.connect();

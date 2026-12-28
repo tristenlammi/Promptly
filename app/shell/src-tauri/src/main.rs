@@ -106,6 +106,12 @@ fn main() {
         }));
     }
     let app = builder
+        .register_asynchronous_uri_scheme_protocol(promptly::there::SCHEME, |ctx, ask, to| {
+            let (app, page) = (ctx.app_handle().clone(), ctx.webview_label().to_owned());
+            tauri::async_runtime::spawn(async move {
+                to.respond(promptly::there::file(app, page, ask).await);
+            });
+        })
         .invoke_handler(tauri::generate_handler![
             commands::shell_pick_folder,
             commands::shell_pick_file,
@@ -141,6 +147,8 @@ fn main() {
             commands::shell_promptly_use_projects,
             commands::shell_promptly_device,
             commands::shell_promptly_device_remove,
+            commands::shell_there_open,
+            commands::shell_there,
             promptly::bridge::desktop_info,
             promptly::bridge::desktop_open_external,
             promptly::bridge::desktop_notify,
@@ -164,6 +172,7 @@ fn main() {
             }
             if update::install_waiting(&data_dir.join("shell")) {
                 tracing::info!("{}", logs::END);
+                logs::settle();
                 std::process::exit(0);
             }
             let borrow = pp_feed::Borrow::new(&data_dir.join("shell").join("borrow"));
@@ -196,6 +205,7 @@ fn main() {
             promptly::settle(app.handle(), has_projects);
             autostart::carry_over();
             promptly::away::follow(app.handle(), away);
+            promptly::there::follow(app.handle());
             web::sweep(app.handle());
             tray::build(app.handle())?;
             #[cfg(windows)]
@@ -247,6 +257,7 @@ fn fatal(why: &str) -> ! {
     tracing::error!("{why}");
     // It could not start, and says so: not a crash.
     tracing::info!("{}", logs::END);
+    logs::settle();
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("Promptly")

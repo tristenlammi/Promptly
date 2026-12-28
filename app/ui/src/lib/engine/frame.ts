@@ -1,15 +1,22 @@
-import type { AwayTheme } from "@/lib/away";
+import { isBare, type AwayTheme } from "@/lib/away";
 
 /**
  * The engine as a page inside Promptly reaches it. That page has the sign-in, the device's key
  * and the socket; this one runs in a frame without an origin and only trades messages with it:
  *
- *   here  -> { pp: "ready" }                   the page is up and listens
+ *   here  -> { pp: "ready", bare }             the page is up and listens
  *            { pp: "open" }                    connect, please
  *            { pp: "send", s }  { pp: "close" }
  *   there -> { pp: "opened" }  { pp: "said", s }  { pp: "closed" }
  *            { pp: "wake" }                    the person is back: do not wait to try again
  *            { pp: "thread", id }  { pp: "theme", theme }
+ *
+ * Where the page around it has the list of projects (`bare`):
+ *
+ *   here  -> { pp: "at", project, thread }     what is open now
+ *            { pp: "back" }  { pp: "sidebar" } to the list; the list shown or hidden
+ *   there -> { pp: "project", id }
+ *            { pp: "around", sidebar, colours } whether the list is there; its colours
  *
  * The other side of it is `frontend/src/projects/bridge.ts`.
  */
@@ -20,9 +27,17 @@ type FromPromptly =
   | { pp: "closed" }
   | { pp: "wake" }
   | { pp: "thread"; id: string }
+  | { pp: "project"; id: string }
+  | { pp: "around"; sidebar?: unknown; colours?: unknown }
   | { pp: "theme"; theme: AwayTheme };
 
-function tell(msg: { pp: "ready" | "open" | "close" } | { pp: "send"; s: string }): void {
+type ToPromptly =
+  | { pp: "open" | "close" | "back" | "sidebar" }
+  | { pp: "ready"; bare: boolean }
+  | { pp: "send"; s: string }
+  | { pp: "at"; project: string | null; thread: string | null };
+
+export function tell(msg: ToPromptly): void {
   // The parent's address is not known here. Only Promptly's own page can be it: the server
   // lets no other frame this one (`frame-ancestors`).
   window.parent.postMessage(msg, "*");
@@ -66,7 +81,7 @@ export class FrameSocket {
 }
 
 /** Listens to Promptly's page. Returns the function that stops it. */
-export function listenToPromptly(on: { wake(): void; thread(id: string): void; theme(theme: AwayTheme): void }): () => void {
+export function listenToPromptly(on: { wake(): void; thread(id: string): void; project?(id: string): void; around?(what: { sidebar?: unknown; colours?: unknown }): void; theme(theme: AwayTheme): void }): () => void {
   const heard = (e: MessageEvent) => {
     if (e.source !== window.parent) return;
     const msg = e.data as FromPromptly | null;
@@ -90,12 +105,18 @@ export function listenToPromptly(on: { wake(): void; thread(id: string): void; t
       case "thread":
         if (typeof msg.id === "string") on.thread(msg.id);
         break;
+      case "project":
+        if (typeof msg.id === "string") on.project?.(msg.id);
+        break;
+      case "around":
+        on.around?.(msg);
+        break;
       case "theme":
         if (msg.theme === "light" || msg.theme === "dark") on.theme(msg.theme);
         break;
     }
   };
   window.addEventListener("message", heard);
-  tell({ pp: "ready" });
+  tell({ pp: "ready", bare: isBare() });
   return () => window.removeEventListener("message", heard);
 }

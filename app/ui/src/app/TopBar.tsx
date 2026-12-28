@@ -1,8 +1,9 @@
-import { CalendarClock, FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, PanelLeft, PanelRight, Search, SquareTerminal, Users } from "lucide-react";
+import { ArrowLeft, CalendarClock, FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, Monitor, PanelLeft, PanelRight, Search, SquareTerminal, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton, Kbd } from "@/components/ui";
 import { APP_ACTIONS, runAction, useChord } from "@/lib/keys";
-import { isAway } from "@/lib/away";
+import { computerName, isAway, isBare } from "@/lib/away";
+import { tell } from "@/lib/engine/frame";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import { useFixesReady, useGitStatus, useJobsReady, useProject, useProvider, useThread, useThreadSummary } from "@/stores";
@@ -63,6 +64,7 @@ export function TopBar() {
   const provider = useProvider(thread?.provider_id);
   const leadModel = thread?.model ? provider?.models.find((m) => m.id === thread.model) : provider?.models.find((m) => m.is_default && m.id !== "default");
   const phone = useWindowWidth() < PHONE_WIDTH;
+  const on = computerName();
   const lead = coordinates ? (leadModel?.name ?? thread?.model ?? null) : null;
 
   return (
@@ -70,10 +72,23 @@ export function TopBar() {
       className="@container flex h-[var(--topbar-height)] shrink-0 items-center gap-1 border-b border-border bg-canvas pl-2 pr-2"
     >
       {/* The sidebar has its own button to hide it. */}
-      {layout.sidebarOpen && !phone ? null : <IconButton className="no-drag" label="Show sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />}
+      {phone && isBare() ? (
+        <IconButton className="no-drag" label="Back to your projects" icon={<ArrowLeft />} onClick={() => tell({ pp: "back" })} />
+      ) : layout.sidebarOpen && !phone ? null : <IconButton className="no-drag" label="Show sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />}
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-base">
         {project ? <ProjectTile project={project} size="sm" /> : null}
-        {project ? (
+        {project && phone && on ? (
+          // Two lines on a phone: the project, and under it the computer it is on.
+          <span className="flex min-w-0 flex-col leading-tight">
+            <a href={href({ name: "project", projectId: project.id })} className="no-drag truncate rounded-sm font-medium text-fg focus-ring">
+              {project.name}
+            </a>
+            <span className="flex min-w-0 items-center gap-1 text-2xs text-fg-subtle">
+              <Monitor aria-hidden className="size-2.5 shrink-0" />
+              <span className="truncate">{on}</span>
+            </span>
+          </span>
+        ) : project ? (
           <a href={href({ name: "project", projectId: project.id })} className="no-drag min-w-0 shrink-0 truncate rounded-sm font-medium text-fg hover:text-accent-text focus-ring">
             {project.name}
           </a>
@@ -89,12 +104,18 @@ export function TopBar() {
           </>
         ) : null}
         {branch ? (
-          <span className="no-drag hidden min-w-0 shrink items-center gap-1.5 overflow-hidden text-fg-muted @xl:flex" title={`On the branch ${branch}`}>
+          <span className={cn("no-drag hidden min-w-0 shrink items-center gap-1.5 overflow-hidden text-fg-muted", on ? "@4xl:flex" : "@xl:flex")} title={`On the branch ${branch}`}>
             <span aria-hidden className="text-fg-subtle">
               ·
             </span>
             <span className="hidden shrink-0 @6xl:inline">branch</span>
             <span className="min-w-0 truncate font-mono text-sm">{branch}</span>
+          </span>
+        ) : null}
+        {on && !phone ? (
+          <span title={`This project is on ${on}, and is worked on there`} className="no-drag flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-xs font-medium text-accent-text">
+            <Monitor aria-hidden className="size-3.5" />
+            <span className="hidden max-w-40 truncate @2xl:inline">{on}</span>
           </span>
         ) : null}
       </nav>
@@ -104,7 +125,9 @@ export function TopBar() {
         onClick={openPalette}
         className={cn(
           "no-drag hidden h-7 w-52 items-center gap-2 rounded-lg border border-border bg-hover px-2.5 text-xs text-fg-subtle",
-          "hover:border-border-strong hover:text-fg-muted focus-ring @3xl:flex",
+          "hover:border-border-strong hover:text-fg-muted focus-ring",
+          // The computer's name takes its room while there is little.
+          on ? "@4xl:flex" : "@3xl:flex",
         )}
       >
         <Search className="size-3.5" />

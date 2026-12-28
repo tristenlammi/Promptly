@@ -6,7 +6,8 @@ import { ProjectSetupPage } from "@/features/project-setup";
 import { SettingsPage } from "@/features/settings";
 import { AppDialogs, Sidebar } from "@/features/sidebar";
 import { TerminalDrawer } from "@/features/terminal";
-import { isAway } from "@/lib/away";
+import { ThereArea } from "@/features/there";
+import { isAway, isBare, theComputer } from "@/lib/away";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useCurrentWorkspace } from "./context";
@@ -25,11 +26,14 @@ function Center({ route }: { route: Route }) {
     case "project":
       return <ProjectView projectId={route.projectId} />;
     case "project-setup":
-      return isAway() ? <HereOnly what="A project's orchestrator, helpers and limits are chosen in the Promptly app on your computer." /> : <ProjectSetupPage projectId={route.projectId} />;
+      return isAway() ? <HereOnly what={`A project's orchestrator, helpers and limits are chosen in the Promptly app on ${theComputer()}.`} /> : <ProjectSetupPage projectId={route.projectId} />;
     case "plugins":
-      return isAway() ? <HereOnly what="Plugins are connected in the Promptly app on your computer." /> : <PluginsPage />;
+      return isAway() ? <HereOnly what={`Plugins are connected in the Promptly app on ${theComputer()}.`} /> : <PluginsPage />;
     case "settings":
-      return isAway() ? <HereOnly what="Settings are changed in the Promptly app on your computer." /> : <SettingsPage section={route.section} />;
+      return isAway() ? <HereOnly what={`Settings are changed in the Promptly app on ${theComputer()}.`} /> : <SettingsPage section={route.section} />;
+    // Its own page lies over this one (`ThereArea`).
+    case "there":
+      return null;
     default:
       return <HomeView />;
   }
@@ -88,7 +92,7 @@ export function Frame() {
       <ConnectionBanner />
       <div className="min-h-0 flex-1">
         <PanelGroup orientation="horizontal" onLayoutChanged={save("sidebarWidth", sidebarRef)}>
-          {layout.sidebarOpen ? (
+          {layout.sidebarOpen && !isBare() ? (
             <>
               <ResizablePanel
                 id="sidebar"
@@ -106,7 +110,8 @@ export function Frame() {
             </>
           ) : null}
           <ResizablePanel id="main" minSize={360}>
-            <div className="flex h-full min-w-0 flex-col">
+            <div className="relative h-full min-w-0">
+            <div className="flex h-full min-w-0 flex-col" inert={route.name === "there"}>
               <TopBar />
               <div className="min-h-0 flex-1">
                 <PanelGroup orientation="vertical" onLayoutChanged={save("terminalHeight", terminalRef)}>
@@ -155,6 +160,10 @@ export function Frame() {
                   ) : null}
                 </PanelGroup>
               </div>
+            </div>
+            <ErrorBoundary what="The other computer">
+              <ThereArea />
+            </ErrorBoundary>
             </div>
           </ResizablePanel>
         </PanelGroup>

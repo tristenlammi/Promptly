@@ -68,7 +68,7 @@ export function useJobRuns(projectId: string | null | undefined): JobRun[] {
   return useJobsEntry(projectId)?.data?.runs ?? NO_RUNS;
 }
 
-/** How many jobs' work waits to be merged in a project: the count for a badge. */
+/** How many jobs' work waits to be merged, or report to be read, in a project: the count for a badge. */
 export function useJobsReady(projectId: string | null | undefined): number {
-  return useJobRuns(projectId).reduce((n, r) => n + (r.state === "proposed" ? 1 : 0), 0);
+  return useJobRuns(projectId).reduce((n, r) => n + (r.state === "proposed" || r.state === "reported" ? 1 : 0), 0);
 }

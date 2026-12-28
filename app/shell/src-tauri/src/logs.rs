@@ -19,7 +19,9 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
 
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::EnvFilter;
@@ -222,6 +224,69 @@ impl Write for LogFile {
     }
 }
 
+enum Line {
+    Text(Vec<u8>),
+    Done(SyncSender<()>),
+}
+
+/// The log file, written on a thread of its own: while the disk is busy (a big copy) a line can
+/// take many seconds, and whoever logs it is often a thread the connections run on.
+#[derive(Clone)]
+struct Aside(SyncSender<Line>);
+
+static ASIDE: OnceLock<Aside> = OnceLock::new();
+
+impl Aside {
+    fn new(mut to: LogFile) -> Self {
+        // More lines than this waiting: the rest is lost, not waited for.
+        let (say, said) = sync_channel(4096);
+        let _ = std::thread::Builder::new()
+            .name("log".into())
+            .spawn(move || {
+                for line in said {
+                    match line {
+                        Line::Text(t) => drop(to.write_all(&t)),
+                        Line::Done(tell) => drop(tell.try_send(())),
+                    }
+                }
+            });
+        Self(say)
+    }
+
+    fn settle(&self) {
+        let (tell, told) = sync_channel(1);
+        if self.0.try_send(Line::Done(tell)).is_ok() {
+            let _ = told.recv_timeout(Duration::from_secs(2));
+        }
+    }
+}
+
+/// Waits until what was logged is in the file, for whoever ends the app next.
+pub fn settle() {
+    if let Some(aside) = ASIDE.get() {
+        aside.settle();
+    }
+}
+
+impl Write for Aside {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let _ = self.0.try_send(Line::Text(buf.to_vec()));
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for Aside {
+    type Writer = Aside;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
 impl<'a> MakeWriter<'a> for LogFile {
     type Writer = LogFile;
 
@@ -247,7 +312,11 @@ pub fn init(shell_dir: Option<&Path>) {
     });
     let file = shell_dir.map(|d| {
         tracing_subscriber::fmt::layer()
-            .with_writer(LogFile::new(dir(d)))
+            .with_writer(
+                ASIDE
+                    .get_or_init(|| Aside::new(LogFile::new(dir(d))))
+                    .clone(),
+            )
             .with_ansi(false)
             .with_filter(filter(rust_log.as_deref(), release))
     });
@@ -278,6 +347,7 @@ pub fn init(shell_dir: Option<&Path>) {
             thread = thread.name().unwrap_or("unnamed"),
             "the app panicked: {said}\n{trace}"
         );
+        settle();
     }));
 }
 
@@ -330,6 +400,19 @@ mod tests {
         );
         let last = fs::read_to_string(dir.join("run-1.10.log")).unwrap();
         assert!(last.contains("line 19") && last.len() <= 100);
+    }
+
+    #[test]
+    fn what_was_logged_is_there_once_it_is_settled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = LogFile::with_limits(tmp.path().join("logs"), "run-1", 9000, 3);
+        let mut aside = Aside::new(log);
+        for i in 0..500 {
+            aside.write_all(format!("line {i}\n").as_bytes()).unwrap();
+        }
+        aside.settle();
+        let text = fs::read_to_string(tmp.path().join("logs/run-1.log")).unwrap();
+        assert!(text.lines().count() == 500 && text.ends_with("line 499\n"));
     }
 
     #[test]

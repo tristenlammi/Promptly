@@ -86,6 +86,22 @@ export interface UseThreadsOptions {
   includeHelpers?: boolean;
 }
 
+/** Threads as a list shows them, newest activity first. */
+export function asListed(all: Thread[], projectId: string | null, includeArchived: boolean, includeHelpers: boolean): Thread[] {
+  // A helper waiting for a yes makes the thread it works for wait for one. What a thread
+  // left open for the person counts as well, though its agent has come to rest.
+  const waiting = new Set(all.filter((t) => t.helper && needsYou(t)).map((t) => t.helper!.of));
+  return (
+    all
+      // A side chat and a helper's run belong to their thread's view, not to any list
+      // (but the one that asks for helpers, to draw them under their thread).
+      // So does a chat of the browser side, to its tabs.
+      .filter((t) => (projectId === BROWSER_PROJECT || !isBrowserChat(t)) && !t.side_of && (includeHelpers || !t.helper) && (!projectId || t.project_id === projectId) && (includeArchived || !t.archived))
+      .map((t) => (needsYou(t) || (!t.helper && waiting.has(t.id) && t.status !== "failed") ? { ...t, status: "needs_you" as const } : t))
+      .sort((a, b) => b.updated_at - a.updated_at)
+  );
+}
+
 /**
  * The threads of a project (or of all when `projectId` is null), newest activity first.
  * Loads the list the first time it is asked for.
@@ -100,21 +116,7 @@ export function useThreads(
   useEffect(() => {
     if (!list) void loadThreads(projectId, includeArchived);
   }, [list, projectId, includeArchived]);
-  const threads = useMemo(() => {
-    const all = Object.values(byId);
-    // A helper waiting for a yes makes the thread it works for wait for one. What a thread
-    // left open for the person counts as well, though its agent has come to rest.
-    const waiting = new Set(all.filter((t) => t.helper && needsYou(t)).map((t) => t.helper!.of));
-    return (
-      all
-        // A side chat and a helper's run belong to their thread's view, not to any list
-        // (but the one that asks for helpers, to draw them under their thread).
-        // So does a chat of the browser side, to its tabs.
-        .filter((t) => (projectId === BROWSER_PROJECT || !isBrowserChat(t)) && !t.side_of && (includeHelpers || !t.helper) && (!projectId || t.project_id === projectId) && (includeArchived || !t.archived))
-        .map((t) => (needsYou(t) || (!t.helper && waiting.has(t.id) && t.status !== "failed") ? { ...t, status: "needs_you" as const } : t))
-        .sort((a, b) => b.updated_at - a.updated_at)
-    );
-  }, [byId, projectId, includeArchived, includeHelpers]);
+  const threads = useMemo(() => asListed(Object.values(byId), projectId ?? null, includeArchived, includeHelpers), [byId, projectId, includeArchived, includeHelpers]);
   return { threads, status: list?.status ?? "loading", error: list?.error ?? null };
 }
 

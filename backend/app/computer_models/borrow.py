@@ -17,6 +17,10 @@ is signed in, a ticket for one connection. Then::
     srv -> {"t":"text"|"think","id","s"} | {"t":"call","id","call","name","args"}
     pc2 -> {"t":"result","id","call","s"} | {"t":"stop","id"}
     srv -> {"t":"end","id","ok",...}
+    srv -> {"t":"places","computers":[{"id","name","page"}],"asleep":[{"id","name","seen"}]}   whose projects it
+           may open (``projects.py``), its own left out; again when that changes
+    pc2 -> {"t":"ticket","id"}
+    srv -> {"t":"ticket","id","ticket"}       for one connection to one of those
     either side -> {"t":"ping"} / {"t":"pong"}
 
 Only ever the person's own computers: the lines are looked up by the user the
@@ -48,6 +52,7 @@ ALLOWED_S = 60.0
 AT_ONCE = 2
 MAX_LINES = 5  # per person
 MAX_TOOLS = 64
+MAX_TICKETS, TICKETS_S = 60, 60.0  # one line may ask for so many in that time
 MAX_RESULT = 200_000
 _ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 _TOOL = re.compile(r"^[A-Za-z0-9_\-]{1,100}$")
@@ -71,7 +76,7 @@ def ticket(who: projects.Who) -> str:
     return t
 
 
-def _redeem(t: str) -> projects.Who | None:
+def redeem(t: str) -> projects.Who | None:
     who, until = _tickets.pop(link.digest(t), (None, 0.0))
     return who if until >= time.monotonic() else None
 
@@ -105,6 +110,7 @@ class _Borrower:
         self.lock = asyncio.Lock()
         self.asks: dict[str, link.Ask] = {}
         self.tasks: set[asyncio.Task] = set()
+        self.tickets: list[float] = []
 
     async def send(self, msg: dict[str, Any]) -> None:
         async with self.lock:
@@ -113,12 +119,21 @@ class _Borrower:
     async def watch(self) -> None:
         """Says what there is, and again when that changes. Ends the connection of somebody who may no longer."""
         told, asked = None, time.monotonic()
+        places, there, looked = None, None, 0.0
         try:
             while True:
                 now = offers(self.user_id, self.own)
                 if now != told:
                     await self.send({"t": "offers", "computers": now})
                     told = now
+                # Who is asleep is in the database: asked again when somebody came or went, and now and then.
+                can = [c for c in projects.open_now(self.user_id) if c["id"] != self.own]
+                if can != there or time.monotonic() - looked > ALLOWED_S:
+                    there, looked = can, time.monotonic()
+                    now_places = {"computers": can, "asleep": [c for c in await projects.not_now(self.user_id) if c["id"] != self.own]}
+                    if now_places != places:
+                        await self.send({"t": "places", **now_places})
+                        places = now_places
                 await asyncio.sleep(LOOK_S)
                 if time.monotonic() - asked > ALLOWED_S:
                     asked = time.monotonic()
@@ -188,6 +203,12 @@ class _Borrower:
             self.begin(msg)
         elif t == "ping":
             await self.send({"t": "pong"})
+        elif t == "ticket" and isinstance(msg.get("id"), str) and _ID.match(msg["id"]):
+            now = time.monotonic()
+            self.tickets = [x for x in self.tickets if now - x < TICKETS_S]
+            if len(self.tickets) < MAX_TICKETS:
+                self.tickets.append(now)
+                await self.send({"t": "ticket", "id": msg["id"], "ticket": ticket(self.who)})
         elif t in ("result", "stop") and (ask := self.asks.get(str(msg.get("id")))) is not None:
             if t == "stop":
                 ask._queue.put_nowait(("end", {"ok": False, "error": "stopped"}))
@@ -212,7 +233,7 @@ async def serve(ws: WebSocket) -> None:
     try:
         raw = await asyncio.wait_for(ws.receive_text(), timeout=link.HELLO_S)
         hello = json.loads(raw) if len(raw) <= 4096 else None
-        who = _redeem(str(hello["ticket"])) if hello.get("t") == "hello" else None
+        who = redeem(str(hello["ticket"])) if hello.get("t") == "hello" else None
         own = hello.get("link")
     except (asyncio.TimeoutError, WebSocketDisconnect, ValueError, KeyError, TypeError, AttributeError, RuntimeError):
         who, own = None, None

@@ -7,7 +7,7 @@ const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 /** What the person fills in for a job. */
 export type JobDraft = Omit<JobSaveParams, "project_id">;
 
-export const BLANK: JobDraft = { name: "", task: "", days: EVERY_DAY, at_minute: 120, before_reset: null, enabled: true, helper: null, agent: null, reviewer: null, web: false, packages: false, review: true };
+export const BLANK: JobDraft = { name: "", task: "", days: EVERY_DAY, at_minute: 120, before_reset: null, enabled: true, helper: null, agent: null, reviewer: null, web: false, sites: [], packages: false, review: true, report: false };
 
 /** What the audit is called until the person names it: before a weekly reset it is not nightly. */
 export const auditName = (weekly: boolean) => (weekly ? "Weekly security audit" : "Nightly security audit");
@@ -29,8 +29,25 @@ Fix the ones that are real, the most serious first, with the smallest change tha
 };
 
 export function draftOf(job: Job): JobDraft {
-  const { name, task, days, at_minute, before_reset, enabled, helper, agent, reviewer, web, packages, review } = job;
-  return { job_id: job.id, name, task, days, at_minute, before_reset, enabled, helper, agent, reviewer, web, packages, review };
+  const { name, task, days, at_minute, before_reset, enabled, helper, agent, reviewer, web, sites, packages, review, report } = job;
+  return { job_id: job.id, name, task, days, at_minute, before_reset, enabled, helper, agent, reviewer, web, sites, packages, review, report };
+}
+
+/** "https://Blog.Google/x" as "blog.google"; null when it is no site. The engine judges the same way. */
+export function siteOf(text: string): string | null {
+  const host = text
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, "")
+    .split(/[/?#]/)[0]!
+    .replace(/\.+$/, "");
+  return /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?=[0-9-]*[a-z])[a-z0-9-]*[a-z0-9]$/.test(host) ? host : null;
+}
+
+/** The sites a run wanted to open a page of and was refused, that the job may not open yet. */
+export function refusedSites(refused: readonly string[], allowed: readonly string[]): string[] {
+  const wanted = refused.flatMap((r) => /^open (https:\/\/[^\s]+)$/.exec(r)?.[1] ?? []).flatMap((u) => siteOf(u) ?? []);
+  return [...new Set(wanted)].filter((h) => !allowed.some((a) => h === a || h.endsWith(`.${a}`)));
 }
 
 /** Said when a job is set up, and for as long as one is switched on. */

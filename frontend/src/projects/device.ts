@@ -1,6 +1,6 @@
 /**
- * This device's own key, by which the person's computer knows it again. The
- * person allows a device once, at the computer; after that only whoever holds
+ * This device's own key, by which the person's computers know it again. The
+ * person allows a device once, at a computer or on a device that is in already; after that only whoever holds
  * this key gets in, whatever became of the Promptly password. The private half
  * can't be read out, not by this page either: the browser only signs with it.
  */
@@ -67,15 +67,68 @@ export async function deviceKey(): Promise<DeviceKey> {
   };
 }
 
+const sha = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const bytesOf = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+async function sixDigits(text: string): Promise<string> {
+  const digits = String(new DataView(await sha(text)).getUint32(0) % 1_000_000).padStart(6, "0");
+  return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+}
+
+/** The digits as the app had them before it knew `codeFor`; only for a computer that is behind. */
+export const codeOf = (key: string, challenge: string): Promise<string> => sixDigits(`${key}${challenge}`);
+
 /**
  * The six digits to compare with the computer's, worked out here and not taken from the server:
- * they are the same only when the key the computer was shown is this device's own. The other
- * half is `code` in `app/crates/feed/src/away.rs`.
+ * they are the same only when each side was shown the other's own key. The first of each pair is
+ * this device's. The other half of all this is `app/crates/feed/src/trust.rs`.
  */
-export async function codeOf(key: string, challenge: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${key}${challenge}`));
-  const digits = String(new DataView(d).getUint32(0) % 1_000_000).padStart(6, "0");
-  return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+export const codeFor = (keys: [string, string], nonces: [string, string]): Promise<string> =>
+  sixDigits(`promptly-projects:code:v2:${keys[0]}:${keys[1]}:${nonces[0]}:${nonces[1]}`);
+
+/** What this device says of its key and number before it hears the computer's. */
+export const commitment = async (key: string, nonce: string): Promise<string> => hex(new Uint8Array(await sha(`promptly-projects:commit:v2:${key}:${nonce}`)));
+
+/** A number nobody can guess. */
+export const newNonce = (): string => hex(crypto.getRandomValues(new Uint8Array(32)));
+
+/** Did the holder of `key` sign `text`? */
+export async function signedBy(key: string, text: string, sig: string): Promise<boolean> {
+  try {
+    const theirs = await crypto.subtle.importKey("raw", bytesOf(key), KIND, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, theirs, bytesOf(sig), new TextEncoder().encode(text));
+  } catch {
+    return false;
+  }
+}
+
+/** One device's word that another one is the person's own. */
+export interface Vouch {
+  by: string;
+  at: number;
+  sig: string;
+}
+
+/** This device's word for `device`, which the person compared the number of just now. */
+export async function vouchFor(mine: DeviceKey, device: string): Promise<Vouch> {
+  const at = Math.floor(Date.now() / 1000);
+  const by = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytesOf(mine.key))).slice(0, 12));
+  return { by, at, sig: await mine.sign(`promptly-projects:vouch:v1:${device}:${at}`) };
+}
+
+const VOUCH_FOR_S = 90 * 24 * 60 * 60;
+const MOST_VOUCHES = 12;
+
+/** The newest word of each, and not too many. */
+export function gather(kept: Vouch[], more: unknown): Vouch[] {
+  const all = new Map<string, Vouch>();
+  for (const v of [...kept, ...(Array.isArray(more) ? (more as Vouch[]) : [])]) {
+    if (typeof v?.by !== "string" || typeof v.sig !== "string" || typeof v.at !== "number") continue;
+    if ((all.get(v.by)?.at ?? 0) < v.at) all.set(v.by, { by: v.by, at: v.at, sig: v.sig });
+  }
+  const now = Date.now() / 1000;
+  return [...all.values()].filter((v) => now - v.at < VOUCH_FOR_S).sort((a, b) => b.at - a.at).slice(0, MOST_VOUCHES);
 }
 
 /** What this device is called in the question at the computer: "Chrome on Android". */

@@ -25,12 +25,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Promptly for Windows, Projects: **Plugins**. Connect other apps to your agents from one screen, such as Blender, Unreal Engine, Unity, Godot, Figma, GitHub, Linear and Notion, or add any MCP server yourself by its address or command. You sign in (or give a key) once, and it stays locked on your computer: agents never see it. For each plugin you choose the projects it is used in, and for each of its tools whether agents may use it, ask first, or not at all. Codex can't use plugins yet.
 - Today: Suggestions. Promptly notices a dinner or an appointment in your email, a bill to pay, or a birthday coming up, and offers it with one button: into your calendar, or a reminder in Tasks. Nothing is added until you press it, and every one can be undone. Off until you turn it on and choose which model reads the email; only email in your inbox that names a day is read.
 - Automations can start when an email arrives (from someone, or with words in the subject) and when a calendar event is coming up. Because other people write those, AI steps in such a run can't use connectors or open links they were sent.
+- Projects: a repeat job can be one that only looks into something. It changes nothing and leaves a report to read, with nothing to merge, and it knows its earlier reports, so it does not tell you the same twice.
+- Projects: you choose which other websites a repeat job may open. Ones it was refused can be allowed for the next time with one click.
+- Projects: work on the projects of any of your computers from any other. In Promptly for Windows they are listed under the computer they are on, with the one you are at on top; a click opens one, and the work goes on where the project is. A computer that is off folds away and says since when.
+- Projects on the phone and the web open on one list of all your computers' projects, and the way back from a project leads to it. It shows what each is doing and which needs you, and has a search.
+- Projects: a new device or computer can be let in from any that already is, such as your phone. You get a notification, compare a number, and say yes; that counts at all your computers.
 
 ### Changed
 - Promptly for Windows, Projects: a project's "Connectors" card is now "Plugins", with a switch for each one. Connectors you set up there before keep working.
 - The orange outlines are gone, in Promptly and in Promptly for Windows: what you type in, choose, drag to or reach with the keyboard now has a quiet grey line. Terracotta stays for buttons, ticks and small marks.
 - Promptly for Windows, browser: the Passwords icon shows a small grey dot when something is saved for the site, instead of an orange number that looked like a warning.
 - Promptly for Windows, browser: a middle click (or Ctrl+click) on Back, Forward or Load again opens that page in a new tab behind the one you are on.
+- Projects: letting in a device is safer. The number is now made from the keys of both sides, so nothing in between can pass for one of them. Devices you let in before stay let in.
 
 ### Fixed
 - Meals & Macros, Health, Habits, Workout and Journal: the assistant logs on today, and on another day only when your message names one ("yesterday", "on Friday"). In a conversation that had been going for days it could take the day from an older message. When something is logged on another day, it says which.
@@ -38,6 +44,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Photos: "Understanding your photos" no longer sits at 99% when only descriptions are left and they are paused (this month's limit is reached, or no model is chosen), or when a damaged photo can never have a preview. While it waits for something, the card says what.
 - Automations: a run that came soon after an update or a restart could stop at once and stay "running".
 - Today: the page could stop with "This page hit a problem" when a card appeared or disappeared at the wrong moment.
+- Promptly for Windows: the app could stand still for up to half a minute when a device asked to open its projects, because it waited for Windows to show the notification. Nor does it any more while the disk is busy, such as with a big copy: logs and small saves no longer hold up its connections.
 
 ## [0.70.1] - 2026-12-27
 

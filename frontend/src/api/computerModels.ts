@@ -18,9 +18,16 @@ export interface OpenComputer {
   page: string;
 }
 
+/** One that is off since `seen`, or (null) on without letting its projects be opened. */
+export interface AsleepComputer {
+  id: string;
+  name: string;
+  seen: string | null;
+}
+
 export const computerModelsApi = {
-  async projects(): Promise<OpenComputer[]> {
-    return (await apiClient.get<{ computers: OpenComputer[] }>("/computer-models/projects")).data.computers;
+  async projects(): Promise<{ computers: OpenComputer[]; asleep: AsleepComputer[] }> {
+    return (await apiClient.get<{ computers: OpenComputer[]; asleep: AsleepComputer[] }>("/computer-models/projects")).data;
   },
   async mine(): Promise<{ available: boolean; computers: Computer[] }> {
     return (await apiClient.get<{ available: boolean; computers: Computer[] }>("/computer-models")).data;

@@ -185,11 +185,12 @@ export class SocketEngine implements EngineClient {
     const wait = Math.min(this.opts.maxRetryMs, this.opts.minRetryMs * 2 ** Math.max(0, this.attempt - 1));
     const jitter = Math.round(wait * 0.2 * Math.random());
     const retryAt = Date.now() + wait + jitter;
-    this.setState({ status: "closed", reason, retryAt, attempt: this.attempt });
+    // Before it is told: whoever hears it may close this for good.
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       this.connect();
     }, wait + jitter);
+    this.setState({ status: "closed", reason, retryAt, attempt: this.attempt });
   }
 
   private setState(s: ConnectionState) {
