@@ -16,7 +16,7 @@ interface Joined {
   sourceHandle?: string | null;
 }
 
-export const COLUMN = 300;
+export const COLUMN = 320;
 export const ROW = 130;
 
 const ORDER: Record<string, number> = { true: 0, "": 1, false: 2 };

@@ -58,11 +58,31 @@ export function byKind(a: HomeEntity, b: HomeEntity): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name);
 }
 
+/** Its box hasn't heard from it, or the home can't be reached. */
+export const isDead = (e: HomeEntity) => e.state === "unavailable";
+
+export const isLightOn = (e: HomeEntity) => e.domain === "light" && e.state === "on";
+
+/** Its brightness can be set. A light that doesn't say how is taken to be one that can. */
+export const canDim = (e: HomeEntity) => e.domain === "light" && (!e.x?.modes || e.x.modes.some((m) => m !== "onoff"));
+
+/** A garage door, a gate or an entrance door: a blind is not one. */
+export const isEntrance = (e: HomeEntity) => e.domain === "cover" && e.careful;
+
+/** Which way a lock or an entrance is; null while it isn't known. */
+export function shut(e: HomeEntity): boolean | null {
+  if (e.domain === "lock") return ["locked", "locking"].includes(e.state) ? true : ["unlocked", "unlocking", "open", "opening", "jammed"].includes(e.state) ? false : null;
+  return ["closed", "closing"].includes(e.state) ? true : ["open", "opening"].includes(e.state) ? false : null;
+}
+export const isMoving = (e: HomeEntity) => ["locking", "unlocking", "opening", "closing"].includes(e.state);
+
 /** "On" for the tile's look: lit, open, unlocked, playing, running. */
 export function lit(e: HomeEntity): boolean {
   const s = e.state;
-  if (e.domain === "cover" || e.domain === "valve") return s === "open" || s === "opening";
-  if (e.domain === "lock") return s === "unlocked";
+  // (An open blind is just an open blind; an open garage door stands out.)
+  if (e.domain === "cover") return isEntrance(e) && shut(e) === false;
+  if (e.domain === "valve") return s === "open" || s === "opening";
+  if (e.domain === "lock") return shut(e) === false;
   if (e.domain === "climate") return s !== "off" && s !== "unavailable" && s !== "unknown";
   if (e.domain === "media_player") return e.cls === "tv" || e.cls === "receiver" ? !["off", "standby", "unavailable", "unknown"].includes(s) : s === "playing";
   if (e.domain === "vacuum") return s === "cleaning" || s === "returning";
@@ -71,8 +91,9 @@ export function lit(e: HomeEntity): boolean {
 
 /** A tap on the tile switches it (anything else opens its controls). A zone is a switch; a whole air con isn't. */
 export function tapSwitches(e: HomeEntity): boolean {
-  return e.can_switch || isZone(e);
+  return e.can_switch || isZone(e) || (isTv(e) && Array.isArray(e.x?.can) && can(e, "on") && can(e, "off"));
 }
+export const isTv = (e: HomeEntity) => e.domain === "media_player" && (e.cls === "tv" || e.cls === "receiver");
 
 /** The speakers this one could play together with. */
 export function groupable(all: HomeEntity[], e: HomeEntity): HomeEntity[] {

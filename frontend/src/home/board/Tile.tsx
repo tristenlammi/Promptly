@@ -1,110 +1,78 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  AirVent,
-  BatteryMedium,
-  Blinds,
-  Bot,
-  DoorClosed,
-  Droplet,
-  Droplets,
-  Fan,
-  Lightbulb,
-  Lock,
-  MoreHorizontal,
-  Plug,
-  Power,
-  Radio,
-  Shield,
-  Speaker,
-  Thermometer,
-  Tv,
-  type LucideIcon,
-} from "lucide-react";
+import { Ellipsis } from "lucide-react";
+import { createContext, useContext, useRef, useState, type CSSProperties } from "react";
 
-import { homeApi, type Home, type HomeEntity } from "@/api/home";
-import { toast } from "@/store/toastStore";
-import { apiErrorMessage } from "@/utils/apiError";
+import type { HomeEntity } from "@/api/home";
 import { cn } from "@/utils/cn";
 
-import { isZone, lit, tapSwitches } from "../kinds";
-import { stateWords } from "../words";
+import { reachable, useDo } from "../act";
+import { still } from "../alike";
+import { colourOf } from "../colour";
+import { playButton } from "../controls/media";
+import { Eq, Round } from "../icons";
+import { canDim, isDead, keyOf, lit, shut, tapSwitches } from "../kinds";
+import { usePress } from "../press";
+import { reading } from "../state";
+import { isReading, stateWords } from "../words";
 
 /**
- * One device as a tile: lights, plugs, switches, fans and an air con's zones
- * turn on and off with a tap, and "…" opens the rest; a blind, an air con, a
- * lock, a speaker or a vacuum opens its controls (which is where a lock or a
- * garage door asks "are you sure?").
+ * One device as a tile. A tap does the obvious thing (a light, a plug, a
+ * fan, a zone switches; music pauses; an open lock locks) or else opens its
+ * controls; holding it, or its "…", always opens them. A light is dimmed by
+ * dragging along its tile. Nothing is ever unlocked or opened from here.
  */
 
-/** The query that holds the person's homes and their devices. */
-export const HOMES_KEY = ["home", "homes"];
-
-const ICONS: Record<string, LucideIcon> = {
-  light: Lightbulb, switch: Plug, input_boolean: Power, fan: Fan, lock: Lock, cover: Blinds, climate: Thermometer, media_player: Speaker,
-  vacuum: Bot, humidifier: Droplets, valve: Droplet, remote: Power, alarm_control_panel: Shield, water_heater: Thermometer, lawn_mower: Bot, siren: Radio,
-};
-
-export function iconOf(e: HomeEntity): LucideIcon {
-  if (e.domain === "media_player") return e.cls === "tv" || e.cls === "receiver" ? Tv : Speaker;
-  if (e.domain === "climate") return isZone(e) ? AirVent : Thermometer;
-  if (e.cls === "temperature") return Thermometer;
-  if (e.cls === "humidity" || e.cls === "moisture") return Droplets;
-  if (e.cls === "battery") return BatteryMedium;
-  if (e.cls === "door" || e.cls === "window" || e.cls === "opening" || e.cls === "garage_door") return DoorClosed;
-  if (e.domain === "cover" && (e.cls === "garage" || e.cls === "door" || e.cls === "gate")) return DoorClosed;
-  return ICONS[e.domain] ?? Radio;
-}
-
-/** Switch one device on or off: shows at once, and the box's own word follows within a moment. */
-export function useFlip(homeId: string, entity: HomeEntity) {
-  const qc = useQueryClient();
-  const on = lit(entity);
-  return useMutation({
-    mutationFn: () => homeApi.act(homeId, { box_id: entity.box_id, entity_id: entity.id, action: on ? "turn_off" : "turn_on" }),
-    onMutate: () => {
-      qc.setQueryData<Home[]>(HOMES_KEY, (old) =>
-        old?.map((h) => (h.id === homeId ? { ...h, entities: h.entities.map((x) => (x.id === entity.id && x.box_id === entity.box_id ? { ...x, state: on ? "off" : isZone(entity) ? "fan_only" : "on" } : x)) } : h)),
-      );
-      navigator.vibrate?.(8);
-    },
-    onError: (e) => {
-      toast.error(apiErrorMessage(e, "That didn't work. Try again."));
-      void qc.invalidateQueries({ queryKey: HOMES_KEY });
-    },
+export function useTile(e: HomeEntity) {
+  const act = useDo();
+  const el = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState<number | null>(null);
+  const key = keyOf(e);
+  const switches = tapSwitches(e);
+  const music = e.domain === "media_player" && !switches && ["playing", "paused", "buffering"].includes(e.state) ? playButton(e) : null;
+  const locks = e.domain === "lock" && shut(e) === false && e.state !== "locking";
+  const open = () => act.open(key);
+  const tap = () => {
+    if (!switches && !music && !locks) return open();
+    if (!reachable(e, el.current)) return;
+    if (isDead(e)) return open();
+    if (switches) act.flip(e);
+    else void act.send(e, music ? music.action : "lock");
+  };
+  const press = usePress({
+    onTap: tap,
+    onHold: open,
+    dim: canDim(e) && e.state !== "unavailable" ? { from: () => (e.state === "on" ? (e.bri ?? 100) : 0), live: setHeld, end: (v) => { act.dim(e, v); setHeld(null); } } : undefined,
+    onStart: () => reachable(e, el.current),
   });
+  return { el, held, press, open, switches, music, locks };
 }
 
-export function Tile({ homeId, entity, onOpen }: { homeId: string; entity: HomeEntity; onOpen: () => void }) {
-  const on = lit(entity);
-  const dead = !entity.online || entity.state === "unavailable";
-  const flip = useFlip(homeId, entity);
-  const Icon = iconOf(entity);
-  const body = (
-    <>
-      <span className={cn("flex h-9 w-9 items-center justify-center rounded-full", on && !dead ? "bg-[var(--accent)]/20 text-[var(--accent-text,var(--accent))]" : "bg-[var(--hover)] text-[var(--text-muted)]")}>
-        <Icon className="h-[18px] w-[18px]" aria-hidden />
-      </span>
-      <span className="mt-2 block w-full truncate text-sm font-medium text-[var(--text)]">{entity.name}</span>
-      <span className="block w-full truncate text-xs text-[var(--text-muted)]">{entity.grp ? "Group · " : isZone(entity) ? "Zone · " : ""}{stateWords(entity) || " "}</span>
-    </>
-  );
-  const shell = cn(
-    "flex h-full min-h-24 w-full flex-col items-start rounded-2xl border px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-    on && !dead ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]" : "border-[var(--border)] bg-[var(--surface)]",
-    dead && "opacity-60",
-  );
-  // A blind, an air con, a lock, a speaker: the tile opens its controls.
-  if (!tapSwitches(entity)) {
-    return <button type="button" aria-label={[entity.name, stateWords(entity)].filter(Boolean).join(", ")} onClick={onOpen} className={cn(shell, "hover:border-[var(--highlight)]")}>{body}</button>;
-  }
+export const says = (e: HomeEntity) => (isReading(e) && !isDead(e) ? reading(e) : stateWords(e));
+
+/** Says which room each device is in as well: set where devices are picked, and two "Ceiling light"s sit side by side. */
+export const Where = createContext<((e: HomeEntity) => string | undefined) | null>(null);
+
+function TileBody({ e, heat }: { e: HomeEntity; /** For an air con's zone: its unit is heating. */ heat?: boolean }) {
+  const { el, held, press, open, switches, music, locks } = useTile(e);
+  const light = e.domain === "light";
+  const on = held !== null || (lit(e) && !isDead(e));
+  const room = useContext(Where)?.(e);
+  const words = held !== null ? `${held}%` : room ? `${says(e)}, ${room}` : says(e);
+  const act = switches ? "" : music ? `. ${music.words}` : locks ? ". Lock it" : "";
   return (
-    <div className="relative h-full">
-      <button type="button" role="switch" aria-checked={on} aria-label={entity.name} disabled={dead || flip.isPending} onClick={() => flip.mutate()} className={cn(shell, "hover:border-[var(--highlight)] disabled:cursor-not-allowed")}>
-        {body}
-      </button>
-      <button type="button" aria-label={`${entity.name}: more`} onClick={onOpen} className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-        <MoreHorizontal className="h-4 w-4" aria-hidden />
-      </button>
+    <div
+      ref={el}
+      className={cn("hm-tile", on && "on", held !== null && "live", !e.online && "hm-dead")}
+      style={light ? ({ "--v": (held ?? e.bri ?? 100) / 100, "--c": colourOf(e) } as CSSProperties) : undefined}
+    >
+      {light && <i className="hm-lvl" aria-hidden />}
+      <button type="button" className="hm-hit" {...(switches ? { role: "switch", "aria-checked": on } : {})} aria-label={`${e.name}, ${words}${act}`} {...press} />
+      <Round e={e} heat={heat} />
+      {(switches || music || locks) && <button type="button" className="hm-more" aria-label={`${e.name}, more`} onClick={open}><Ellipsis className="h-[18px] w-[18px]" aria-hidden /></button>}
+      <div className="hm-tx">
+        <b>{e.name}</b>
+        <span className={cn(e.online && isDead(e) && "warn")}>{e.domain === "media_player" && e.state === "playing" && <Eq />}{words}</span>
+      </div>
     </div>
   );
 }
+export const Tile = still(TileBody);

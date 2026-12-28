@@ -27,6 +27,8 @@ export interface HomeEntity {
   can_switch: boolean;
   /** A lock, or a garage door or gate: ask "are you sure?" before letting someone in. */
   careful: boolean;
+  /** When it last changed (or stopped answering), in seconds by the server's clock (``now``). Missing: nobody knows. */
+  at?: number;
   /** Its device: a device can have several parts (a plug and its power reading). */
   dev?: string;
   /** Several speakers that play as one. */
@@ -75,6 +77,8 @@ export interface HomeEntity {
     art?: string;
     /** Fan: turning its head. */
     osc?: boolean;
+    /** Scene: it sets a lock, a garage door or a gate (or could), so it asks first. */
+    opens?: boolean;
     /** Vacuum: battery, 0–100. */
     bat?: number;
     /**
@@ -185,7 +189,14 @@ export interface HomeDevices {
   boxes: HomeBox[];
   areas: { id: string; name: string }[];
   entities: HomeEntity[];
+  /** The home asks for its PIN before anything is unlocked or opened. */
+  pin?: boolean;
+  /** The server's clock, in seconds, when it said this. */
+  now?: number;
 }
+
+/** What to send to put lights back as they were; missing when there's nothing to. */
+export type Undoable = { undo?: string | null };
 
 export interface Home extends HomeDevices {
   id: string;
@@ -221,8 +232,8 @@ export const homeApi = {
   state: (homeId: string, after: number) => apiClient.get<HomeState>(`/home/${homeId}/state`, { params: { after } }).then((r) => r.data),
   claim: (body: { code: string; home_id?: string; home_name?: string }) =>
     apiClient.post<{ home_id: string; box_id: string; online: boolean }>("/home/claim", body).then((r) => r.data),
-  act: (homeId: string, body: { box_id: string; entity_id: string; action: HomeAction; value?: unknown; confirm?: boolean }) =>
-    apiClient.post(`/home/${homeId}/act`, body).then(() => undefined),
+  act: (homeId: string, body: { box_id: string; entity_id: string; action: HomeAction; value?: unknown; /** "Yes, I'm sure", and the home's PIN if it has one: for unlocking and opening. */ confirm?: boolean; pin?: string }) =>
+    apiClient.post<Undoable>(`/home/${homeId}/act`, body).then((r) => r.data),
   rename: (homeId: string, name: string) => apiClient.patch(`/home/${homeId}`, { name }).then(() => undefined),
   addMember: (homeId: string, username: string) => apiClient.post(`/home/${homeId}/members`, { username }).then(() => undefined),
   removeMember: (homeId: string, userId: string) => apiClient.delete(`/home/${homeId}/members/${userId}`).then(() => undefined),
@@ -264,7 +275,16 @@ export const homeApi = {
   mergeRooms: (h: string, b: string, area: string, into: string) => apiClient.post(`/home/${h}/boxes/${b}/rooms/${area}/merge`, { into }).then(() => undefined),
   orderRooms: (h: string, b: string, order: string[]) => apiClient.put(`/home/${h}/boxes/${b}/rooms/order`, { order }).then(() => undefined),
   /** All of a room's lights, on or off. */
-  roomLights: (h: string, b: string, area: string, on: boolean) => apiClient.post(`/home/${h}/boxes/${b}/rooms/${area}/lights`, { on }).then(() => undefined),
+  roomLights: (h: string, b: string, area: string, to: { on: boolean } | { bri: number }) => apiClient.post<Undoable>(`/home/${h}/boxes/${b}/rooms/${area}/lights`, to).then((r) => r.data),
+  /** Every light in the home, off. */
+  lightsOff: (h: string) => apiClient.post<Undoable & { failed: number }>(`/home/${h}/lights/off`).then((r) => r.data),
+  /** Lights as they were before a scene, a room or the whole home was switched. Never unlocks or opens. */
+  undo: (h: string, token: string) => apiClient.post(`/home/${h}/undo`, { token }).then(() => undefined),
+  // ---- the PIN asked for before anything is unlocked or opened ----
+  /** ``forgot``: what this person can use instead of a forgotten PIN. */
+  pin: (h: string) => apiClient.get<{ set: boolean; forgot: "code" | "password" | null }>(`/home/${h}/pin`).then((r) => r.data),
+  setPin: (h: string, body: { pin: string; current?: string; proof?: string }) => apiClient.put(`/home/${h}/pin`, body).then(() => undefined),
+  pinOff: (h: string, body: { current?: string; proof?: string }) => apiClient.post(`/home/${h}/pin/off`, body).then(() => undefined),
   /** Several devices into one room ("" = out of their room). */
   placeDevices: (h: string, b: string, entities: string[], area: string) => apiClient.post(`/home/${h}/boxes/${b}/devices/place`, { entities, area }).then(() => undefined),
   clearNote: (h: string, b: string) => apiClient.delete(`/home/${h}/boxes/${b}/note`).then(() => undefined),

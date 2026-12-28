@@ -35,6 +35,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: a new device or computer can be let in from any that already is, such as your phone. You get a notification, compare a number, and say yes; that counts at all your computers.
 
 ### Changed
+- Home has a new page. It opens with how your home is in a few words ("All is well", or "Garage door is open" with the button that closes it), then your scenes, air con, doors, music and rooms. Each room is lit by its own lamps, in their colours and brightness: tap it to go in, tap its lamp for all its lights, or drag along it to dim them. Every device has a new panel with big, simple controls, and there is a search for finding one. If your home can't be reached, the page says so and shows how things were.
+- Home: unlocking, and opening a garage door or a gate, takes holding the button down.
+- Home: customising is by hand. Drag a widget to move it, pull its corner to resize it, and add from a gallery that shows your own devices as they are now. New widgets: every light at once, and your automations. The page you had set up is kept.
+- Home: automations have the new look, with what you say to start each one shown first and easy to change, also on a phone, and Run one tap away.
 - Promptly for Windows, Projects: a project's "Connectors" card is now "Plugins", with a switch for each one. Connectors you set up there before keep working.
 - The orange outlines are gone, in Promptly and in Promptly for Windows: what you type in, choose, drag to or reach with the keyboard now has a quiet grey line. Terracotta stays for buttons, ticks and small marks.
 - Promptly for Windows, browser: the Passwords icon shows a small grey dot when something is saved for the site, instead of an orange number that looked like a warning.

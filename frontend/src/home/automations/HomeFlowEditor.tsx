@@ -16,8 +16,8 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, Hourglass, Lightbulb, Music, Play, Plus, Power, Split, Trash2, X, Zap } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Clock, Hourglass, KeyRound, Lightbulb, Loader2, Music, Play, Plus, Power, Split, Trash2, Zap } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { Home } from "@/api/home";
@@ -28,10 +28,14 @@ import { useThemeStore } from "@/store/themeStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-import { AUTOMATIONS_KEY } from "./AutomationsSection";
+import { useDo } from "../act";
+import { Toggle } from "../controls/parts";
+import { iconOf } from "../icons";
 import { tidy } from "./layout";
+import { Phrases } from "./Phrases";
 import { StepForm } from "./StepForm";
-import { isCheck, newStep, runWords, STEP_KINDS, stepWords, type StepKind } from "./steps";
+import { isCheck, newStep, opensSomething, runWords, STEP_KINDS, stepWords, type StepKind } from "./steps";
+import { AUTOMATIONS_KEY, useAutomations } from "./useAutomations";
 
 /**
  * The flow editor for one home automation. A "When…" at the top, then the
@@ -39,7 +43,8 @@ import { isCheck, newStep, runWords, STEP_KINDS, stepWords, type StepKind } from
  * out: Yes and No. The same node graph and engine as every other automation
  * in Promptly, with only the steps a home needs.
  *
- * Left: its name, what to say to run it, and how its last runs went.
+ * Left: what to say to run it, first, then its name and how its last runs
+ * went. A flow that unlocks or opens something is saved with the home's PIN.
  * Middle: the flow. Right: the step that's picked.
  */
 
@@ -60,37 +65,30 @@ const ICONS: Record<string, typeof Zap> = {
 function StepNode({ id, type, data, selected }: NodeProps) {
   const home = useContext(HomeContext);
   const words = stepWords({ id, type: type ?? "", position: { x: 0, y: 0 }, data: data as Record<string, unknown> }, home);
-  const Icon = ICONS[type ?? ""] ?? Power;
+  const it = home?.entities.find((e) => e.id === data.entity && e.box_id === data.box);
+  const Icon = it && type === "home.device" ? iconOf(it) : (ICONS[type ?? ""] ?? Power);
   const start = (type ?? "").startsWith("trigger.");
   const check = isCheck(type);
+  const dot = "!h-3 !w-3 !border-2 !border-[var(--bg)] !bg-[var(--text-muted)]";
   return (
-    <div
-      className={cn(
-        "w-64 rounded-2xl border bg-[var(--surface)] px-3 py-2.5 shadow-sm transition",
-        selected ? "border-[var(--highlight)] ring-2 ring-[var(--highlight)]" : words.unset ? "border-dashed border-[var(--warning)]" : "border-[var(--border)]",
-      )}
-    >
-      {!start && <Handle type="target" position={Position.Top} className="!h-3 !w-3 !border-2 !border-[var(--surface)] !bg-[var(--accent)]" />}
-      <div className="flex items-start gap-2.5">
-        <span className={cn("mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full", start ? "bg-[var(--accent-strong)] text-white" : "bg-[var(--accent)]/15 text-[var(--accent-text,var(--accent))]")}>
-          <Icon className="h-3.5 w-3.5" aria-hidden />
-        </span>
+    <div className={cn("hm hm-step", start && "start", selected && "picked", words.unset && "unset")}>
+      {!start && <Handle type="target" position={Position.Top} className={dot} />}
+      <div className="flex items-center gap-3">
+        <span className="hm-ic"><Icon width={18} height={18} aria-hidden /></span>
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{words.title}</p>
-          <p className={cn("text-sm leading-snug", words.unset ? "text-[var(--warning)]" : "text-[var(--text)]")}>{words.line}</p>
+          <p className="hm-muted text-[13px]">{words.title}</p>
+          <p className={cn("font-medium leading-snug", words.unset && "text-[var(--warning-text)]")}>{words.line}</p>
         </div>
+        {type === "home.device" && opensSomething(it, data.action) && <KeyRound className="ml-auto h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-label="Allowed with the home's PIN" />}
       </div>
       {check ? (
         <>
-          <div className="mt-2 flex justify-between px-6 text-[11px] font-medium text-[var(--text-muted)]">
-            <span>Yes</span>
-            <span>No</span>
-          </div>
-          <Handle id="true" type="source" position={Position.Bottom} style={{ left: "22%" }} className="!h-3 !w-3 !border-2 !border-[var(--surface)] !bg-[var(--success)]" />
-          <Handle id="false" type="source" position={Position.Bottom} style={{ left: "78%" }} className="!h-3 !w-3 !border-2 !border-[var(--surface)] !bg-[var(--text-muted)]" />
+          <div className="hm-muted mt-1.5 flex justify-between px-7 text-[13px] font-medium"><span>Yes</span><span>No</span></div>
+          <Handle id="true" type="source" position={Position.Bottom} style={{ left: "22%" }} className={dot} />
+          <Handle id="false" type="source" position={Position.Bottom} style={{ left: "78%" }} className={dot} />
         </>
       ) : (
-        <Handle type="source" position={Position.Bottom} className="!h-3 !w-3 !border-2 !border-[var(--surface)] !bg-[var(--accent)]" />
+        <Handle type="source" position={Position.Bottom} className={dot} />
       )}
     </div>
   );
@@ -125,13 +123,6 @@ function fromCanvas(nodes: Node[], edges: Edge[]): FlowGraph {
   };
 }
 
-const quiet =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
-const strong =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
-const field =
-  "h-9 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
-
 export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home; automation: HomeAutomation; onDirtyChange?: (dirty: boolean) => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -142,13 +133,14 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
   const [name, setName] = useState(automation.name);
   const [phrases, setPhrases] = useState<string[]>(automation.phrases);
-  const [phrase, setPhrase] = useState("");
   const [enabled, setEnabled] = useState(automation.enabled);
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const canEdit = automation.can_edit;
+  const { careful } = useDo();
+  const autos = useAutomations(home);
   const key = ["home", "automation", home.id, automation.id];
 
   const runs = useQuery({ queryKey: [...key, "runs"], queryFn: () => homeAutomationsApi.runs(home.id, automation.id) });
@@ -235,50 +227,50 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
     touch();
   };
 
+  const saved = (now: HomeAutomation) => {
+    setDirty(false);
+    setProblem(null);
+    setEnabled(now.enabled);
+    setPhrases(now.phrases);
+    qc.setQueryData(key, now);
+    void qc.invalidateQueries({ queryKey: AUTOMATIONS_KEY(home.id) });
+    toast.success("Saved");
+  };
+  const put = (pin?: string) => homeAutomationsApi.save(home.id, automation.id, { name: name.trim() || automation.name, phrases, graph: fromCanvas(nodes, edges), enabled: automation.steps > 0 ? enabled : undefined, pin });
   const save = useMutation({
-    mutationFn: () => homeAutomationsApi.save(home.id, automation.id, { name: name.trim() || automation.name, phrases, graph: fromCanvas(nodes, edges), enabled: automation.steps > 0 ? enabled : undefined }),
-    onSuccess: (saved) => {
-      setDirty(false);
-      setProblem(null);
-      setEnabled(saved.enabled);
-      setPhrases(saved.phrases);
-      qc.setQueryData(key, saved);
-      void qc.invalidateQueries({ queryKey: AUTOMATIONS_KEY(home.id) });
-      toast.success("Saved");
-    },
-    onError: (e) => setProblem(apiErrorMessage(e, "Couldn't save it. Try again.")),
-  });
-  const run = useMutation({
-    mutationFn: async () => {
-      if (dirty) await save.mutateAsync();
-      return homeAutomationsApi.run(home.id, automation.id);
-    },
-    onSuccess: (r) => {
-      if (r.ok) toast.success(r.words);
-      else toast.error(r.words);
-      void runs.refetch();
-      void qc.invalidateQueries({ queryKey: AUTOMATIONS_KEY(home.id) });
-    },
+    mutationFn: () => put(),
+    onSuccess: saved,
     onError: (e) => {
-      if (!problem) toast.error(apiErrorMessage(e, "That didn't run. Try again."));
+      // It unlocks or opens something: that is allowed with the home's PIN, here and now.
+      if ((e as { response?: { status?: number } }).response?.status === 428) {
+        careful({ title: `Allow ${name.trim() || automation.name}`, say: "It unlocks or opens something by itself. Once it's allowed, anyone in this home who says its phrase or runs it can do that.", verb: "Allow and save", hold: "", sure: true, run: async (pin) => saved(await put(pin)) });
+      } else setProblem(apiErrorMessage(e, "Couldn't save it. Try again."));
     },
   });
+  // Changed since it was saved: it's saved first, so what runs is what you see.
+  const run = async (el: Element) => {
+    if (dirty) {
+      const ok = await save.mutateAsync().catch(() => null);
+      if (!ok) return;
+      autos.run(ok, el);
+    } else autos.run({ ...automation, steps: Math.max(1, automation.steps) }, el);
+  };
+  const running = autos.busy === automation.id;
+  // Its last runs, again once this one is over.
+  const ran = useRef(false);
+  useEffect(() => {
+    if (ran.current && !running) void runs.refetch();
+    ran.current = running;
+  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
   const remove = useMutation({
     mutationFn: () => homeAutomationsApi.remove(home.id, automation.id),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: AUTOMATIONS_KEY(home.id) });
-      navigate("/home");
+      onDirtyChange?.(false);
+      navigate("/home?open=automations");
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Couldn't delete it.")),
   });
-
-  const addPhrase = () => {
-    const text = phrase.trim().replace(/\s+/g, " ");
-    if (!text) return;
-    if (!phrases.some((p) => p.toLowerCase() === text.toLowerCase())) setPhrases([...phrases, text]);
-    setPhrase("");
-    touch();
-  };
 
   const pickedNode = nodes.find((n) => n.id === picked) ?? null;
   const pickedModel: FlowNode | null = pickedNode ? { id: pickedNode.id, type: pickedNode.type ?? "", position: pickedNode.position, data: pickedNode.data as Record<string, unknown> } : null;
@@ -286,92 +278,50 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
 
   return (
     <HomeContext.Provider value={home}>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* Its name, its phrases, its runs */}
-        <aside aria-label="About this automation" className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-b border-[var(--border)] p-4 md:w-72 md:border-b-0 md:border-r">
+      <div className="hm flex min-h-0 flex-1 flex-col max-md:overflow-y-auto md:flex-row">
+        {/* What to say, its name, its runs */}
+        <aside aria-label="About this automation" className="hm-stack w-full shrink-0 overflow-y-auto border-b border-[var(--border)] p-5 !pt-5 md:w-80 md:border-b-0 md:border-r">
+          <div><h3>Say this to run it</h3><Phrases value={phrases} canEdit={canEdit} onChange={(p) => { setPhrases(p); touch(); }} /></div>
           <div>
-            <label htmlFor="auto-name" className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">Name</label>
-            <input id="auto-name" className={field} value={name} maxLength={80} disabled={!canEdit} onChange={(e) => { setName(e.target.value); touch(); }} />
+            <h3><label htmlFor="auto-name">Name</label></h3>
+            <input id="auto-name" className="hm-field" value={name} maxLength={80} disabled={!canEdit} onChange={(e) => { setName(e.target.value); touch(); }} />
           </div>
-
-          <div>
-            <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">Say this to run it</p>
-            <p className="mb-2 text-xs text-[var(--text-muted)]">
-              To the assistant, out loud or typed. “Hey Promptly” in front is fine. Anyone in this home can say it.
-            </p>
-            {phrases.length > 0 && (
-              <ul className="mb-2 flex flex-col gap-1.5" aria-label="Phrases">
-                {phrases.map((p) => (
-                  <li key={p} className="flex items-center gap-2 rounded-xl bg-[var(--hover)] py-1 pl-3 pr-1 text-sm text-[var(--text)]">
-                    <span className="min-w-0 flex-1 truncate">“{p}”</span>
-                    {canEdit && (
-                      <button type="button" aria-label={`Remove the phrase ${p}`} onClick={() => { setPhrases(phrases.filter((x) => x !== p)); touch(); }} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--border)]">
-                        <X className="h-3.5 w-3.5" aria-hidden />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {canEdit && (
-              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addPhrase(); }}>
-                <label htmlFor="auto-phrase" className="sr-only">A phrase</label>
-                <input id="auto-phrase" className={field} value={phrase} maxLength={80} placeholder="e.g. it's morning time" onChange={(e) => setPhrase(e.target.value)} />
-                <button type="submit" className={quiet} disabled={!phrase.trim()}>Add</button>
-              </form>
-            )}
-            {!canEdit && phrases.length === 0 && <p className="text-xs text-[var(--text-muted)]">No phrase yet.</p>}
-          </div>
-
           {canEdit && automation.steps > 0 && (
-            <label className="flex items-center justify-between gap-3 text-sm text-[var(--text)]">
-              <span>
-                Switched on
-                <span className="block text-xs text-[var(--text-muted)]">Off: its phrase, time or device won't start it.</span>
-              </span>
-              <input type="checkbox" className="h-5 w-5 accent-[var(--accent-strong)]" checked={enabled} onChange={(e) => { setEnabled(e.target.checked); touch(); }} />
-            </label>
+            <div className="hm-list">
+              <div className="hm-li">
+                <div className="hm-grow"><span className="nm">Switched on</span><span className="st">Off: its phrase, time or device won't start it</span></div>
+                <Toggle on={enabled} label="Switched on" onFlip={() => { setEnabled(!enabled); touch(); }} />
+              </div>
+            </div>
           )}
-
           <div>
-            <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">Last runs</p>
+            <h3>Last runs</h3>
             {(runs.data ?? []).length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">It hasn't run yet.</p>
+              <p className="hm-muted">It hasn't run yet.</p>
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="hm-list">
                 {(runs.data ?? []).slice(0, 5).map((r) => {
                   const w = runWords(r);
                   return (
-                    <li key={r.id} className="rounded-xl border border-[var(--border)] px-3 py-2">
-                      <p className={cn("text-xs font-medium", w.tone === "bad" ? "text-[var(--danger)]" : w.tone === "warn" ? "text-[var(--warning)]" : "text-[var(--text)]")}>{w.words}</p>
-                      {(r.steps ?? []).length > 0 ? (
-                        <ul className="mt-1 flex flex-col gap-0.5">
-                          {(r.steps ?? []).map((s, i) => (
-                            <li key={i} className={cn("text-xs", s.status === "error" ? "text-[var(--danger)]" : "text-[var(--text-muted)]")}>
-                              {s.status === "error" ? "Didn't work: " : ""}
-                              {s.text}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        r.error && <p className="mt-1 text-xs text-[var(--danger)]">{r.error}</p>
-                      )}
+                    <li key={r.id} className="px-4 py-2.5">
+                      <p className={cn("font-medium", w.tone === "bad" ? "text-[var(--danger)]" : w.tone === "warn" && "text-[var(--warning-text)]")}>{w.words}</p>
+                      {(r.steps ?? []).map((s, i) => <p key={i} className={cn("text-[13px]", s.status === "error" ? "text-[var(--danger)]" : "hm-muted")}>{s.status === "error" ? "Didn't work: " : ""}{s.text}</p>)}
+                      {(r.steps ?? []).length === 0 && r.error && <p className="text-[13px] text-[var(--danger)]">{r.error}</p>}
                     </li>
                   );
                 })}
               </ul>
             )}
           </div>
-
           {canEdit && (
             <button
               type="button"
-              className="mt-auto inline-flex h-9 items-center gap-1.5 self-start rounded-xl px-2 text-xs font-medium text-[var(--danger)] hover:bg-[var(--hover)]"
+              className="hm-link !ml-0 mt-auto self-start !px-0 !text-[var(--danger)]"
               onClick={async () => {
                 if (await confirm({ title: `Delete “${automation.name}”?`, message: "Its steps, phrases and run history go with it. This can't be undone.", confirmLabel: "Delete", danger: true })) remove.mutate();
               }}
             >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete this automation
+              <Trash2 className="h-4 w-4" aria-hidden />Delete this automation
             </button>
           )}
         </aside>
@@ -381,23 +331,20 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
           <div className="absolute left-3 right-3 top-3 z-10 flex flex-wrap items-start gap-2">
             {canEdit && (
               <div className="relative">
-                <button type="button" className={strong} aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
-                  <Plus className="h-3.5 w-3.5" aria-hidden /> Add a step
+                <button type="button" className="hm-btn hm-float" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+                  <Plus className="h-[18px] w-[18px]" aria-hidden />Add a step
                 </button>
                 {adding && (
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setAdding(false)} aria-hidden />
-                    <ul role="menu" aria-label="Kinds of step" className="absolute left-0 top-11 z-20 w-72 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-xl">
+                    <ul role="menu" aria-label="Kinds of step" className="hm-menu absolute left-0 top-12 z-20 w-80">
                       {STEP_KINDS.map((k) => {
                         const Icon = ICONS[k.kind];
                         return (
                           <li key={k.kind} role="none">
-                            <button type="button" role="menuitem" onClick={() => addStep(k.kind)} className="flex w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-[var(--hover)]">
-                              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text,var(--accent))]" aria-hidden />
-                              <span className="min-w-0">
-                                <span className="block text-sm font-medium text-[var(--text)]">{k.name}</span>
-                                <span className="block text-xs text-[var(--text-muted)]">{k.about}</span>
-                              </span>
+                            <button type="button" role="menuitem" onClick={() => addStep(k.kind)} className="hm-li">
+                              <span className="hm-ic"><Icon width={18} height={18} aria-hidden /></span>
+                              <span className="hm-grow"><span className="nm">{k.name}</span><span className="st">{k.about}</span></span>
                             </button>
                           </li>
                         );
@@ -408,32 +355,29 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
               </div>
             )}
             {canEdit && (
-              <button type="button" className={quiet} onClick={() => { setNodes((old) => tidy(old, edges)); touch(); fit(); }}>
+              <button type="button" className="hm-btn hm-float" onClick={() => { setNodes((old) => tidy(old, edges)); touch(); fit(); }}>
                 Tidy up
               </button>
             )}
             <span className="flex-1" />
-            <button type="button" className={quiet} disabled={!hasSteps || run.isPending || save.isPending} onClick={() => run.mutate()} title={dirty ? "Saves it first, then runs it" : "Run it now"}>
-              <Play className="h-3.5 w-3.5" aria-hidden /> {run.isPending ? "Running…" : "Run it now"}
+            <button type="button" className="hm-btn hm-float" disabled={!hasSteps || running || save.isPending} onClick={(e) => void run(e.currentTarget)} title={dirty ? "Saves it first, then runs it" : "Run it now"}>
+              {running ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden /> : <Play className="h-[18px] w-[18px]" aria-hidden />}{running ? "Running" : "Run it now"}
             </button>
-            {canEdit && (
-              <button type="button" className={strong} disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
-                {save.isPending ? "Saving…" : dirty ? "Save" : "Saved"}
-              </button>
-            )}
+            {canEdit && <button type="button" className={cn("hm-btn hm-float", dirty && "go")} disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : dirty ? "Save" : "Saved"}</button>}
           </div>
           {problem && (
-            <p role="alert" className="absolute left-3 right-3 top-14 z-10 rounded-xl border border-[var(--danger)]/50 bg-[var(--surface)] px-3 py-2 text-sm text-[var(--danger)] shadow">
+            <p role="alert" className="absolute left-3 right-3 top-16 z-10 rounded-2xl border border-[var(--danger)]/50 bg-[var(--surface)] px-4 py-3 text-[var(--danger)] shadow-md">
               {problem}
             </p>
           )}
           {!hasSteps && canEdit && (
-            <p className="pointer-events-none absolute inset-x-0 bottom-6 z-10 mx-auto max-w-sm rounded-xl bg-[var(--surface)]/90 px-4 py-2 text-center text-sm text-[var(--text-muted)]">
+            <p className="hm-muted pointer-events-none absolute inset-x-0 bottom-6 z-10 mx-auto max-w-sm px-4 text-center">
               Tap “Add a step” to say what happens. Tap the “When” box to change how it starts.
             </p>
           )}
           <ReactFlow
             colorMode={colorMode}
+            style={{ "--xy-background-color": "transparent" } as CSSProperties}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -467,7 +411,7 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
 
         {/* The picked step */}
         {pickedModel && (
-          <aside aria-label="This step" className="w-full shrink-0 overflow-y-auto border-t border-[var(--border)] p-4 md:w-80 md:border-l md:border-t-0">
+          <aside aria-label="This step" className="w-full shrink-0 overflow-y-auto border-t border-[var(--border)] p-5 md:w-80 md:border-l md:border-t-0">
             <StepForm
               key={pickedModel.id}
               home={home}

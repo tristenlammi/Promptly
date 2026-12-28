@@ -10,7 +10,7 @@ import type { AutomationRun, FlowNode } from "@/api/homeAutomations";
 export type StepKind = "home.device" | "home.lights" | "home.music" | "flow.delay" | "control.home_state" | "control.time";
 
 export const STEP_KINDS: { kind: StepKind; name: string; about: string }[] = [
-  { kind: "home.device", name: "A device", about: "Turn a light, plug, fan, scene or speaker on, off or to a setting." },
+  { kind: "home.device", name: "A device", about: "A light, plug, fan, scene, speaker, blind or lock: on, off, or to a setting." },
   { kind: "home.lights", name: "A room's lights", about: "All the lights in one room, on or off." },
   { kind: "home.music", name: "Play music", about: "A kind of music, or something you pick, on one speaker." },
   { kind: "flow.delay", name: "Wait", about: "Pause before the next step." },
@@ -20,11 +20,20 @@ export const STEP_KINDS: { kind: StepKind; name: string; about: string }[] = [
 
 export const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** Devices a step may switch: the everyday ones, never a lock, door or alarm. */
-export const SWITCHED = ["light", "switch", "input_boolean", "fan", "scene", "media_player"];
+/** Devices a step may use: the everyday ones, blinds, locks and doors. Never an alarm. */
+export const SWITCHED = ["light", "switch", "input_boolean", "fan", "scene", "media_player", "cover", "lock"];
 
+/** (A zone's vent is part of its zone, and does as the zone needs.) */
 export function canBeStep(e: HomeEntity): boolean {
-  return SWITCHED.includes(e.domain) && !e.careful;
+  return SWITCHED.includes(e.domain) && e.cls !== "damper";
+}
+
+/** Whether a step would let someone in: that takes the home's PIN to allow. (The server decides; this only says so beforehand.) */
+export function opensSomething(e: HomeEntity | undefined, action: unknown): boolean {
+  if (!e?.careful) return false;
+  if (e.domain === "lock") return action === "unlock";
+  if (e.domain === "cover") return action === "open" || action === "position";
+  return e.domain === "scene";
 }
 
 export const COLOURS: { name: string; value: Record<string, unknown> }[] = [
@@ -67,6 +76,14 @@ export function actionsFor(e: HomeEntity | undefined): ActionChoice[] {
       { action: "turn_off", name: "Turn off" },
       { action: "set", name: "Set brightness or colour", needs: "light" },
       { action: "toggle", name: "Switch (on if off, off if on)" },
+    ];
+  }
+  if (e.domain === "lock") return [{ action: "lock", name: "Lock" }, { action: "unlock", name: "Unlock" }];
+  if (e.domain === "cover") {
+    return [
+      ...(able("close") ? [{ action: "close", name: "Close" }] : []),
+      ...(able("open") ? [{ action: "open", name: "Open" }] : []),
+      ...(can?.includes("pos") ? [{ action: "position", name: "Open part of the way", needs: "percent" as const }] : []),
     ];
   }
   if (e.domain === "fan") {
@@ -211,12 +228,17 @@ export function stepWords(node: FlowNode, home?: Home): { title: string; line: s
         mute: `${value === false ? "Unmute" : "Mute"} ${name}`,
         speed: `${name}: speed ${value ?? ""}%`,
         preset: `${name}: play preset ${value ?? ""}`,
+        lock: `Lock ${name}`,
+        unlock: `Unlock ${name}`,
+        open: `Open ${name}`,
+        close: `Close ${name}`,
+        position: `Open ${name} to ${value ?? ""}%`,
       };
       if (d.action === "set" && value && typeof value === "object") {
         const bits = [typeof value.bri === "number" ? `${value.bri}%` : "", colourName(value).toLowerCase()].filter(Boolean);
         return { title: e?.domain === "light" ? "Light" : "Device", line: `Set ${name} to ${bits.join(", ") || "…"}`, unset: bits.length === 0 };
       }
-      return { title: e?.domain === "media_player" ? "Speaker" : e?.domain === "scene" ? "Scene" : e?.domain === "light" ? "Light" : "Device", line: say[String(d.action)] ?? name, unset: false };
+      return { title: e?.domain === "media_player" ? "Speaker" : e?.domain === "scene" ? "Scene" : e?.domain === "light" ? "Light" : e?.domain === "lock" ? "Lock" : e?.domain === "cover" ? (e.careful ? "Door" : "Blind") : "Device", line: say[String(d.action)] ?? name, unset: false };
     }
     case "home.lights": {
       if (!d.area) return { title: "Room lights", line: "Pick a room", unset: true };

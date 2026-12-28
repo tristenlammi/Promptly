@@ -217,7 +217,12 @@ def trigger_words(graph: FlowGraph) -> tuple[str, str]:
         except Exception:  # noqa: BLE001
             return "schedule", "On a schedule"
     d = HomeStateTriggerData.model_validate(trig.data)
-    return "device", f"When {d.name or 'a device'} turns {d.state}"
+    # (What a sensor's "on" means depends on what it senses, which isn't in the flow.)
+    on, off = _CHANGES.get(str(d.entity).partition(".")[0], ("turns on", "turns off"))
+    return "device", f"When {d.name or 'a device'} {off if d.state == 'off' else on}"
+
+
+_CHANGES = {"lock": ("is unlocked", "is locked"), "cover": ("opens", "closes"), "media_player": ("starts playing", "stops playing")}
 
 
 _DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

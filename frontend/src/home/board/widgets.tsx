@@ -1,308 +1,204 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Music, Pause, Play, Power, SkipBack, SkipForward, Sparkles, Volume2, VolumeX } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, Lightbulb, Power } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import { homeApi, type Home, type HomeAction, type HomeEntity } from "@/api/home";
-import { toast } from "@/store/toastStore";
-import { apiErrorMessage } from "@/utils/apiError";
+import type { Home, HomeEntity } from "@/api/home";
 import { cn } from "@/utils/cn";
 
-import { Art, Slide } from "../DeviceControls";
-import { can, isZone, keyOf, lit, tapSwitches } from "../kinds";
-import { isReading, stateWords } from "../words";
-import { itemsOf, speakerFor, speakersOf, type Widget } from "./layout";
-import { sceneButton, useScene } from "./RoomSection";
-import { HOMES_KEY, iconOf, Tile, useFlip } from "./Tile";
+import { reachable, useDo } from "../act";
+import { still } from "../alike";
+import { kelvin } from "../colour";
+import { iconOf, sceneIcon } from "../icons";
+import { byKind, isDead, isLightOn, isScene, isTile, isZone, keyOf, lit, tapSwitches, unitOf, zonesOf } from "../kinds";
+import { looseDevices } from "../SortSheet";
+import { follows } from "../state";
+import { byReading, isReading } from "../words";
+import { itemsOf, speakerFor, speakersOf, type Widget, type WidgetSize } from "./layout";
+import { cardOf, RoomCard } from "./RoomCard";
+import { says, Tile } from "./Tile";
+import { WideTile } from "./WideTile";
 
 /**
  * What each kind of widget draws. A widget only ever draws from the home's
  * devices as the page already has them, so it can show nothing that isn't in
- * this home. A lock, a garage door, a gate or an alarm is always its tile,
- * which opens its controls: that's where "are you sure?" is asked.
+ * this home.
  */
 
-const shape = "flex h-full min-w-0 flex-col gap-3 rounded-2xl border p-3";
-const plain = "border-[var(--border)] bg-[var(--surface)]";
-const glow = "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))]";
-export const card = `${shape} ${plain}`;
-const more =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
-const round =
-  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
+const heats = (home: Home, e: HomeEntity) => (isZone(e) ? unitOf(home.entities, e)?.state === "heat" : undefined);
 
-type Send = (e: HomeEntity, action: HomeAction, value?: unknown) => void;
-
-/** Send one thing to one device; says so if it didn't work. */
-function useSend(homeId: string): { send: Send; busy: boolean } {
-  const act = useMutation({
-    mutationFn: (a: { e: HomeEntity; action: HomeAction; value?: unknown }) => homeApi.act(homeId, { box_id: a.e.box_id, entity_id: a.e.id, action: a.action, value: a.value }),
-    onError: (err) => toast.error(apiErrorMessage(err, "That didn't work. Try again.")),
-  });
-  return { send: (e, action, value) => act.mutate({ e, action, value }), busy: act.isPending };
+export function Tiles({ home, list }: { home: Home; list: HomeEntity[] }) {
+  return <div className="hm-tiles">{list.map((e) => <div key={keyOf(e)} className="hm-w"><Tile e={e} heat={heats(home, e)} /></div>)}</div>;
 }
 
-const isDead = (e: HomeEntity) => !e.online || e.state === "unavailable";
+export function DeviceWidget({ home, e, size }: { home: Home; e: HomeEntity; size: WidgetSize }) {
+  if (size === "s") return <Tile e={e} heat={heats(home, e)} />;
+  return <WideTile e={e} big={size === "l"} zones={size === "l" ? zonesOf(home.entities, e) : undefined} />;
+}
 
-// ------------------------------------------------------------------ one device
+export function MusicWidget({ home, widget, size }: { home: Home; widget: Widget; size: WidgetSize }) {
+  // One that's playing comes before the one picked, if that's silent.
+  const kept = speakerFor(home, widget);
+  const e = kept && kept.state !== "playing" ? (speakersOf(home).find((s) => s.state === "playing" && !s.grp && !follows(home, s)) ?? kept) : kept;
+  return e ? <WideTile e={e} big={size === "l"} /> : null;
+}
 
-/** A device at more than tile size: its name and switch, and its main control underneath. */
-export function DeviceWidget({ home, entity, size, onOpen }: { home: Home; entity: HomeEntity; size: Widget["size"]; onOpen: () => void }) {
-  const { send, busy } = useSend(home.id);
-  const flip = useFlip(home.id, entity);
-  // Small, or anything that asks "are you sure?": the tile, which opens its controls.
-  if (size === "s" || entity.careful || entity.domain === "lock" || entity.domain === "alarm_control_panel") {
-    return <Tile homeId={home.id} entity={entity} onOpen={onOpen} />;
-  }
-  const on = lit(entity);
-  const dead = isDead(entity);
-  const Icon = iconOf(entity);
-  const x = entity.x ?? {};
-  const switches = tapSwitches(entity);
-  const says = `${entity.grp ? "Group · " : isZone(entity) ? "Zone · " : ""}${stateWords(entity)}`;
-  const head = (
-    <>
-      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", on && !dead ? "bg-[var(--accent)]/20 text-[var(--accent-text,var(--accent))]" : "bg-[var(--hover)] text-[var(--text-muted)]")}>
-        <Icon className="h-[18px] w-[18px]" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-[var(--text)]">{entity.name}</span>
-        <span className="block truncate text-xs text-[var(--text-muted)]">{says || " "}</span>
-      </span>
-    </>
-  );
-  let body: ReactNode = null;
-  if (entity.domain === "light" && (x.modes ?? []).some((m) => m !== "onoff")) {
-    body = <Slide label="Brightness" unit="%" min={1} max={100} value={entity.state === "on" ? (entity.bri ?? 100) : 0} disabled={dead} onSet={(v) => send(entity, "set", { bri: Math.max(1, v) })} />;
-  } else if (entity.domain === "fan" && typeof x.pct === "number" && can(entity, "speed")) {
-    body = <Slide label="Speed" unit="%" min={0} max={100} value={Math.round(x.pct)} disabled={dead} onSet={(v) => send(entity, "speed", v)} />;
-  } else if (entity.domain === "cover" && typeof x.pos === "number" && can(entity, "pos")) {
-    body = <Slide label="How far open" unit="%" min={0} max={100} value={Math.round(x.pos)} disabled={dead} onSet={(v) => send(entity, "position", v)} />;
-  } else if (entity.domain === "media_player") {
-    body = <Player home={home} e={entity} send={send} busy={busy} volume={size === "l"} />;
-  } else if (entity.domain === "climate" && (typeof x.cur === "number" || typeof x.target === "number")) {
-    body = (
-      <p className="flex items-baseline gap-2" aria-label={typeof x.cur === "number" ? `${x.cur} degrees now` : `Set to ${x.target} degrees`}>
-        <span className="text-3xl font-semibold tabular-nums text-[var(--text)]">{typeof x.cur === "number" ? x.cur : x.target}°</span>
-        <span className="min-w-0 truncate text-xs text-[var(--text-muted)]">
-          {typeof x.cur === "number" ? "now" : "set to"}
-          {typeof x.cur === "number" && typeof x.target === "number" && entity.state !== "off" ? ` · set to ${x.target}°` : ""}
-          {typeof x.hum === "number" ? ` · ${Math.round(x.hum)}% humidity` : ""}
-        </span>
-      </p>
-    );
-  } else if (isReading(entity)) {
-    body = <p className="truncate text-2xl font-semibold tabular-nums text-[var(--text)]">{stateWords(entity)}</p>;
-  }
+// ------------------------------------------------------------------ lights
+
+const LAMP = { "--ib": kelvin(2700), "--ink": "#3E2A0C" } as CSSProperties;
+
+function LightsBody({ n, any, online, onOpen }: { n: number; /** The home has lights at all. */ any: boolean; online: boolean; onOpen: () => void }) {
+  const { allOff } = useDo();
+  const words = n ? `${n} light${n === 1 ? "" : "s"} on` : any ? "Every light is off" : "No lights yet";
   return (
-    <div className={cn(shape, on && !dead ? glow : plain, dead && "opacity-60")}>
-      <div className="flex items-center gap-1">
-        {switches ? (
-          <button type="button" role="switch" aria-checked={on} aria-label={entity.name} disabled={dead || flip.isPending} onClick={() => flip.mutate()} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed">
-            {head}
-          </button>
-        ) : (
-          <button type="button" aria-label={[entity.name, stateWords(entity)].filter(Boolean).join(", ")} onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-            {head}
-          </button>
-        )}
-        {switches && (
-          <button type="button" aria-label={`${entity.name}: more`} onClick={onOpen} className={more}>
-            <MoreHorizontal className="h-4 w-4" aria-hidden />
-          </button>
-        )}
-      </div>
-      {body}
+    <div className={cn("hm-tile side", n > 0 && "on", !online && "hm-dead")}>
+      <button type="button" className="hm-hit" aria-label={`${words}. Open`} onClick={onOpen} />
+      <div className="hm-lead"><span className={cn("hm-ic", n > 0 && "on")} style={n > 0 ? LAMP : undefined}><Lightbulb width={18} height={18} aria-hidden /></span><div className="hm-tx"><b>{words}</b><span>Whole home</span></div></div>
+      {n > 0 && <div className="hm-ctl hm-up"><button type="button" className="hm-btn" onClick={(ev) => reachable({ online }, ev.currentTarget.closest(".hm-tile")) && allOff()}>All off</button></div>}
     </div>
   );
 }
-
-/** What's playing on a speaker, and its buttons. */
-function Player({ home, e, send, busy, volume }: { home: Home; e: HomeEntity; send: Send; busy: boolean; volume: boolean }) {
-  const x = e.x ?? {};
-  const dead = isDead(e);
-  const playing = e.state === "playing" || e.state === "buffering";
-  const off = ["off", "standby"].includes(e.state);
-  const told = Array.isArray(x.can);
-  const main = "h-12 w-12 border-transparent bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong)] hover:opacity-90";
-  return (
-    <>
-      <div className="flex items-center gap-3">
-        {(x.title || x.art) && !off ? (
-          <>
-            <Art home={home} e={e} />
-            <p className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-[var(--text)]">{x.title ?? "Playing"}</span>
-              {x.artist && <span className="block truncate text-xs text-[var(--text-muted)]">{x.artist}</span>}
-            </p>
-          </>
-        ) : (
-          <p className="flex min-h-20 min-w-0 flex-1 items-center gap-3 text-sm text-[var(--text-muted)]">
-            <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-[var(--hover)]"><Music className="h-7 w-7" aria-hidden /></span>
-            Nothing playing
-          </p>
-        )}
-      </div>
-      <div className="flex items-center justify-center gap-3" role="group" aria-label={`${e.name} playback`}>
-        {told && can(e, "prev") && <button type="button" aria-label="Previous" className={round} disabled={dead || busy} onClick={() => send(e, "prev")}><SkipBack className="h-5 w-5" aria-hidden /></button>}
-        {playing && can(e, "pause") ? (
-          <button type="button" aria-label="Pause" className={cn(round, main)} disabled={dead || busy} onClick={() => send(e, "pause")}><Pause className="h-5 w-5" aria-hidden /></button>
-        ) : can(e, "play") ? (
-          <button type="button" aria-label="Play" className={cn(round, main)} disabled={dead || busy} onClick={() => send(e, "play")}><Play className="h-5 w-5" aria-hidden /></button>
-        ) : null}
-        {told && can(e, "next") && <button type="button" aria-label="Next" className={round} disabled={dead || busy} onClick={() => send(e, "next")}><SkipForward className="h-5 w-5" aria-hidden /></button>}
-      </div>
-      {volume && typeof x.vol === "number" && can(e, "vol") && (
-        <div className="flex items-end gap-3">
-          <div className="min-w-0 flex-1"><Slide label="Volume" unit="%" min={0} max={100} value={x.vol} disabled={dead} onSet={(v) => send(e, "volume", v)} /></div>
-          {told && can(e, "mute") && typeof x.muted === "boolean" && (
-            <button type="button" aria-label={x.muted ? "Unmute" : "Mute"} aria-pressed={x.muted} className={cn(round, x.muted && "border-transparent bg-[var(--accent)]/20 text-[var(--accent-text,var(--accent))]")} disabled={dead || busy} onClick={() => send(e, "mute", !x.muted)}>
-              {x.muted ? <VolumeX className="h-5 w-5" aria-hidden /> : <Volume2 className="h-5 w-5" aria-hidden />}
-            </button>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ music
-
-/** What's playing, with a choice of speaker. */
-export function MusicWidget({ home, widget, onOpen, onPick }: { home: Home; widget: Widget; onOpen: (key: string) => void; /** Remember this speaker (not while the page is being customised). */ onPick?: (key: string) => void }) {
-  const { send, busy } = useSend(home.id);
-  const speakers = speakersOf(home);
-  const e = speakerFor(home, widget);
-  if (!e) {
-    return (
-      <div className={card}>
-        <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text-muted)]"><Music className="h-4 w-4" aria-hidden /> Music</p>
-        <p className="text-sm text-[var(--text-muted)]">There are no speakers in this home yet.</p>
-      </div>
-    );
-  }
-  return (
-    <section aria-label="Music" className={cn(card, isDead(e) && "opacity-60")}>
-      <div className="flex items-center gap-2">
-        <Music className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
-        {speakers.length > 1 ? (
-          <select
-            aria-label="Speaker"
-            value={keyOf(e)}
-            onChange={(ev) => onPick?.(ev.target.value)}
-            className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-          >
-            {speakers.map((s) => <option key={keyOf(s)} value={keyOf(s)}>{s.name}{s.state === "playing" && keyOf(s) !== keyOf(e) ? " (playing)" : ""}</option>)}
-          </select>
-        ) : (
-          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text)]">{e.name}</h2>
-        )}
-        <button type="button" aria-label={`${e.name}: more`} onClick={() => onOpen(keyOf(e))} className={more}>
-          <MoreHorizontal className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
-      <Player home={home} e={e} send={send} busy={busy} volume />
-    </section>
-  );
+const Lights = still(LightsBody);
+export function LightsWidget({ home, onOpen }: { home: Home; onOpen: () => void }) {
+  const lights = home.entities.filter((e) => e.domain === "light");
+  return <Lights n={lights.filter(isLightOn).length} any={lights.length > 0} online={home.entities.some((e) => e.online)} onOpen={onOpen} />;
 }
 
 // ------------------------------------------------------------------ scenes
 
-export function ScenesWidget({ home, widget }: { home: Home; widget: Widget }) {
-  const run = useScene(home.id);
-  const scenes = itemsOf(home, widget);
-  if (widget.size === "s" && scenes.length === 1) {
-    const e = scenes[0];
-    return (
-      <button
-        type="button"
-        disabled={isDead(e) || run.isPending}
-        onClick={() => run.mutate(e)}
-        aria-label={`${e.name}, scene`}
-        className="flex h-full min-h-24 w-full flex-col items-start rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left transition hover:border-[var(--highlight)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-      >
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--hover)] text-[var(--accent-text,var(--accent))]"><Sparkles className="h-[18px] w-[18px]" aria-hidden /></span>
-        <span className="mt-2 block w-full truncate text-sm font-medium text-[var(--text)]">{e.name}</span>
-        <span className="block w-full truncate text-xs text-[var(--text-muted)]">Scene</span>
-      </button>
-    );
-  }
+const IN_A_ROW = 8;
+
+/** One scene: a sweep while it's asked for, then a tick. */
+export function SceneButton({ e, className }: { e: HomeEntity; className?: string }) {
+  const { scene } = useDo();
+  const [at, setAt] = useState<"" | "doing" | "done">("");
+  const timer = useRef(0);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+  const Icon = sceneIcon(e.name);
+  const run = async (el: Element) => {
+    if (!reachable(e, el) || at === "doing") return;
+    setAt(e.careful ? "" : "doing");
+    const ok = await scene(e);
+    if (!here.current) return;
+    setAt(ok ? "done" : "");
+    window.clearTimeout(timer.current);
+    if (ok) timer.current = window.setTimeout(() => setAt(""), 1800);
+  };
+  return (
+    <button type="button" className={cn("hm-scene", at, !e.online && "hm-dead", className)} aria-label={`${e.name}, scene`} disabled={e.online && isDead(e)} onClick={(ev) => void run(ev.currentTarget)}>
+      {at === "done" ? <Check width={18} height={18} aria-hidden /> : <Icon width={18} height={18} aria-hidden />}
+      <span>{e.name}</span>
+    </button>
+  );
+}
+
+export function ScenesWidget({ widget, list, onAll }: { widget: Widget; /** Its own, or the home's. */ list: HomeEntity[]; onAll: () => void }) {
+  const own = (widget.items?.length ?? 0) > 0;
+  const shown = own ? list : list.slice(0, IN_A_ROW);
+  if (widget.size === "s" && own && list.length === 1) return <SceneButton e={list[0]} className="!h-full w-full !rounded-[20px]" />;
   const title = widget.title || "Scenes";
   return (
-    <section aria-label={title} className="min-w-0">
-      <div className="mb-2 flex min-h-9 items-center"><h2 className="min-w-0 truncate text-sm font-semibold text-[var(--text-muted)]">{title}</h2></div>
-      <ul className="flex flex-wrap gap-2">
-        {scenes.map((e) => (
+    <>
+      {own && title !== "Scenes" && <div className="hm-head"><h3>{title}</h3></div>}
+      <div className="hm-strip bleed" role="group" aria-label={title}>
+        {shown.map((e) => <SceneButton key={keyOf(e)} e={e} />)}
+        {shown.length < list.length && <button type="button" className="hm-scene" onClick={onAll}>All {list.length} scenes</button>}
+      </div>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ rooms
+
+/** Every room that has no widget of its own; then what isn't in a room yet. */
+export function RoomsWidget({ home, rooms, onSort }: { home: Home; rooms: { id: string; name: string; list: HomeEntity[] }[]; onSort: () => void }) {
+  const real = rooms.filter((r) => r.id);
+  const loose = rooms.find((r) => !r.id);
+  return (
+    <>
+      {real.length > 0 && (
+        <section aria-label="Rooms">
+          <div className="hm-head"><h3>Rooms</h3></div>
+          <div className="hm-tiles">{real.map((r) => <div key={r.id} className="hm-w room"><RoomCard {...cardOf(r.id, r.name, r.list, home.entities)} /></div>)}</div>
+        </section>
+      )}
+      {loose && <div className={cn("empty:hidden", real.length > 0 && "mt-6")}><RoomFull home={home} {...loose} onSort={onSort} /></div>}
+    </>
+  );
+}
+
+/** A room with its devices on the page: large, or the ones not in a room yet. */
+export function RoomFull({ home, id, name, list, onSort }: { home: Home; id: string; name: string; list: HomeEntity[]; onSort: () => void }) {
+  const act = useDo();
+  const tiles = list.filter((e) => isTile(e, home.entities)).sort(byKind);
+  const scenes = list.filter(isScene).sort((a, b) => a.name.localeCompare(b.name));
+  const readings = list.filter(isReading).sort(byReading);
+  const lights = id ? tiles.filter((e) => e.domain === "light" && !isDead(e)) : [];
+  const on = lights.some(isLightOn);
+  const loose = id ? 0 : looseDevices(home.entities).length;
+  // A bridge's own scenes with no room are in the row of scenes; here they'd be there twice.
+  if (!id && tiles.length === 0 && readings.length === 0) return null;
+  return (
+    <section aria-label={name}>
+      <div className="hm-head">
+        {id ? <h3 className="min-w-0"><button type="button" className="hm-cut min-h-11 max-w-full rounded-lg" onClick={() => act.room(id)}>{name}</button></h3> : <h3>{name}</h3>}
+        {lights.length > 1 && <Chip on={on} label={`All lights in ${name}`} icon={<Lightbulb width={16} height={16} aria-hidden />} onFlip={(el) => reachable(lights[0], el) && act.roomLights(id, !on)}>{on ? "On" : "Off"}</Chip>}
+        {loose > 0 && home.can_manage && home.boxes.some((b) => b.ready) && <button type="button" className="hm-link" onClick={onSort}>Sort into rooms</button>}
+      </div>
+      <Tiles home={home} list={tiles} />
+      {id && scenes.length > 0 && <div className="hm-strip bleed mt-3" role="group" aria-label={`${name} scenes`}>{scenes.map((e) => <SceneButton key={keyOf(e)} e={e} />)}</div>}
+      <Readings list={readings} label={`${name} readings`} />
+    </section>
+  );
+}
+
+function Chip({ on, label, icon, onFlip, children }: { on: boolean; label: string; icon: ReactNode; onFlip: (el: Element) => void; children: ReactNode }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={cn("hm-chip", on && "!border-[var(--highlight)] bg-[var(--highlight-soft)]")} onClick={(e) => onFlip(e.currentTarget)}>{icon}{children}</button>;
+}
+
+/** Temperatures, doors, batteries: said, not switched. */
+export function Readings({ list, label }: { list: HomeEntity[]; label: string }) {
+  const { open } = useDo();
+  if (list.length === 0) return null;
+  return (
+    <ul className="mt-3 flex flex-wrap gap-2" aria-label={label}>
+      {list.map((e) => {
+        const Icon = iconOf(e);
+        return (
           <li key={keyOf(e)} className="max-w-full">
-            <button type="button" disabled={isDead(e) || run.isPending} onClick={() => run.mutate(e)} className={sceneButton}>
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text,var(--accent))]" aria-hidden />
-              <span className="truncate">{e.name}</span>
+            <button type="button" className={cn("hm-chip max-w-full", !e.online && "hm-dead")} onClick={() => open(keyOf(e))}>
+              <Icon width={16} height={16} aria-hidden /><span className="hm-cut font-normal text-[var(--text-muted)]">{e.name}</span><span>{says(e)}</span>
             </button>
           </li>
-        ))}
-      </ul>
-    </section>
+        );
+      })}
+    </ul>
   );
 }
 
 // ------------------------------------------------------------------ a group picked by hand
 
 /** What one switch for the group turns on and off: never anything that asks "are you sure?". */
-export const groupSwitches = (list: HomeEntity[]) => list.filter((e) => tapSwitches(e) && !e.careful && !isDead(e));
+export const groupSwitches = (list: HomeEntity[]) => list.filter((e) => tapSwitches(e) && !e.careful && !isDead(e) && e.online);
 
-export function GroupWidget({ home, widget, onOpen }: { home: Home; widget: Widget; onOpen: (key: string) => void }) {
-  const qc = useQueryClient();
+export function GroupWidget({ home, widget }: { home: Home; widget: Widget }) {
+  const act = useDo();
   const list = itemsOf(home, widget);
   const able = groupSwitches(list);
-  const anyOn = able.some(lit);
-  const all = useMutation({
-    mutationFn: async (on: boolean) => {
-      const todo = able.filter((e) => lit(e) !== on);
-      const done = await Promise.allSettled(todo.map((e) => homeApi.act(home.id, { box_id: e.box_id, entity_id: e.id, action: on ? "turn_on" : "turn_off" })));
-      const failed = done.find((d) => d.status === "rejected") as PromiseRejectedResult | undefined;
-      if (failed) throw failed.reason;
-    },
-    // Shows at once; each device's own word follows within a moment.
-    onMutate: (on) => {
-      const keys = new Set(able.map(keyOf));
-      qc.setQueryData<Home[]>(HOMES_KEY, (old) =>
-        old?.map((h) => (h.id === home.id ? { ...h, entities: h.entities.map((x) => (keys.has(keyOf(x)) ? { ...x, state: on ? (isZone(x) ? "fan_only" : "on") : "off" } : x)) } : h)),
-      );
-      navigator.vibrate?.(8);
-    },
-    onError: (e) => {
-      toast.error(apiErrorMessage(e, "Some of those didn't switch. Try again."));
-      void qc.invalidateQueries({ queryKey: HOMES_KEY });
-    },
-  });
+  const on = able.some(lit);
   const title = widget.title || "Group";
   return (
-    <section aria-label={title} className="min-w-0">
-      <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate text-sm font-semibold text-[var(--text-muted)]">{title}</h2>
-        {able.length > 1 && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={anyOn}
-            aria-label={`Everything in ${title}`}
-            disabled={all.isPending}
-            onClick={() => all.mutate(!anyOn)}
-            className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-              anyOn ? "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] text-[var(--accent-text,var(--accent))]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]",
-            )}
-          >
-            <Power className="h-3.5 w-3.5" aria-hidden /> All {anyOn ? "on" : "off"}
-          </button>
-        )}
+    <section aria-label={title}>
+      <div className="hm-head">
+        <h3 className="hm-cut">{title}</h3>
+        {able.length > 1 && <Chip on={on} label={`Everything in ${title}`} icon={<Power width={16} height={16} aria-hidden />} onFlip={(el) => reachable(able[0], el) && able.filter((e) => lit(e) === on).forEach((e) => act.flip(e))}>{on ? "On" : "Off"}</Chip>}
       </div>
-      {list.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-[var(--border)] px-3 py-4 text-sm text-[var(--text-muted)]">Nothing in here yet. Customise the page to choose its devices.</p>
-      ) : (
-        <div className={cn("grid grid-cols-2 gap-3", widget.size === "l" && "sm:grid-cols-3")}>
-          {list.map((e) => <Tile key={keyOf(e)} homeId={home.id} entity={e} onOpen={() => onOpen(keyOf(e))} />)}
-        </div>
-      )}
+      {list.length === 0 ? <p className="hm-muted">Nothing in here yet. Customise the page to choose its devices.</p> : <Tiles home={home} list={list} />}
     </section>
   );
 }
@@ -312,16 +208,9 @@ export function GroupWidget({ home, widget, onOpen }: { home: Home; widget: Widg
 /** Its device (or room) left the home: say so, and offer to take the widget off. */
 export function GoneWidget({ name, what, onRemove }: { name: string; what: "device" | "room" | "devices"; onRemove?: () => void }) {
   return (
-    <div className={cn(card, "justify-between border-dashed")}>
-      <p className="text-sm text-[var(--text-muted)]">
-        <span className="block truncate font-medium text-[var(--text)]">{name}</span>
-        {what === "devices" ? "Its devices are no longer in this home." : `This ${what} is no longer in this home.`}
-      </p>
-      {onRemove && (
-        <button type="button" onClick={onRemove} className="inline-flex h-11 items-center justify-center self-start rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-          Remove
-        </button>
-      )}
+    <div className="hm-tile !border-dashed">
+      <div className="hm-tx"><b>{name}</b><span className="!whitespace-normal">{what === "devices" ? "No longer in this home" : `This ${what} is no longer in this home`}</span></div>
+      {onRemove && <button type="button" className="hm-btn self-start" onClick={onRemove}>Take off</button>}
     </div>
   );
 }

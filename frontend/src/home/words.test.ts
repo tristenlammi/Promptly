@@ -34,13 +34,20 @@ describe("what Home says", () => {
     expect(sameRoom("", "")).toBe(false);
   });
 
+  it("keeps the last word of a home that can't be reached, and promises nothing about a door", () => {
+    const at = (over: object) => stateWords({ id: "x", box_id: "b", domain: "light", name: "x", state: "on", online: false, ...over } as HomeEntity);
+    expect(at({ bri: 60 })).toBe("60%");
+    expect(at({ domain: "lock", state: "locked" })).toBe("Was locked");
+    expect(at({ domain: "lock", state: "unavailable" })).toBe("Not answering");
+  });
+
   it("calls an idle speaker not playing, not off", () => {
     const speaker = entity({ id: "media_player.kitchen", domain: "media_player", name: "Kitchen Speaker", can_switch: false });
     expect(stateWords({ ...speaker, state: "off" })).toBe("Not playing");
     expect(stateWords({ ...speaker, state: "idle" })).toBe("Not playing");
-    expect(stateWords({ ...speaker, state: "playing", x: { title: "Morning Mix" } })).toBe("Playing · Morning Mix");
+    expect(stateWords({ ...speaker, state: "playing", x: { title: "Morning Mix" } })).toBe("Morning Mix");
     expect(stateWords({ ...speaker, state: "paused" })).toBe("Paused");
-    expect(stateWords({ ...speaker, state: "unavailable" })).toBe("Not responding");
+    expect(stateWords({ ...speaker, state: "unavailable" })).toBe("Not answering");
   });
 });
 

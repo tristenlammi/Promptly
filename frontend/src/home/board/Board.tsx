@@ -1,94 +1,82 @@
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { DndContext, DragOverlay, MeasuringStrategy, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragOverEvent } from "@dnd-kit/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { GripVertical, Pencil, Plus, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Minus, Pencil, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { homeApi, type Home } from "@/api/home";
+import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
+import { AutomationsWidget } from "../automations/AutomationsWidget";
+import { useAutomations } from "../automations/useAutomations";
+import type { SheetName } from "../HomeSheets";
+import type { SettingsView } from "../HomeSettingsSheet";
 import { AddWidgetSheet } from "./AddWidgetSheet";
-import {
-  added,
-  changed,
-  DEFAULT,
-  find,
-  gone,
-  MAX_WIDGETS,
-  move,
-  nameOf,
-  resized,
-  restRooms,
-  roomsOf,
-  same,
-  SIZE_WORDS,
-  sizesOf,
-  startingLayout,
-  tidy,
-  without,
-  type Widget,
-} from "./layout";
-import { RoomSection } from "./RoomSection";
-import { DeviceWidget, GoneWidget, GroupWidget, MusicWidget, ScenesWidget } from "./widgets";
+import { cardOf, RoomCard } from "./RoomCard";
+import { added, changed, find, gone, isFull, itemsOf, MAX_WIDGETS, move, nameOf, nudge, resized, restRooms, roomsOf, same, scenesIn, SIZE_WORDS, sizeOf, sizesIn, spansOf, startingLayout, tidy, without, type Widget, type WidgetSize } from "./layout";
+import { useSettle } from "./settle";
+import { DeviceWidget, GoneWidget, GroupWidget, LightsWidget, MusicWidget, RoomFull, RoomsWidget, ScenesWidget } from "./widgets";
 
 /**
  * The home's page as widgets, in the person's own order and sizes.
  *
- * Until they customise it there is one widget, "everything else", which is
- * the page as it always was: every room, in the order set under Rooms.
- * "Customise this page" turns each room into a widget of its own that can be
- * dragged (by its handle, with a finger, a mouse, or Space and the arrow
- * keys), made bigger or smaller, or taken off, and adds others: one device,
- * a group picked by hand, scenes, music. "Done" saves it for this person in
- * this home, on every device they use; "Reset" brings the page back as it
- * came.
- *
- * The grid is two columns on a phone and four from a tablet up: small is one
- * column, medium two, large the whole row.
+ * Until they customise it, it is worked out from what the home has. "Make it
+ * yours" then moves things by hand: drag a widget (a finger rests on it a
+ * moment first, so the page still scrolls), pull its corner to resize it,
+ * tap its minus to take it off, "Add" for more; or, from the keyboard, the
+ * arrow keys, plus and minus, and Delete. "Done" saves it for this person
+ * in this home, on every device they use.
  */
 
-const layoutKey = (homeId: string) => ["home", "layout", homeId];
-
-const quiet =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
-const primary =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
-const tool =
-  "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
-
-const SPAN: Record<Widget["size"], string> = { s: "col-span-1", m: "col-span-2", l: "col-span-2 sm:col-span-4" };
+export const layoutKey = (homeId: string) => ["home", "layout", homeId];
 
 export function Board({
   home,
-  onOpen,
+  head,
+  customise,
+  onSheet,
+  onSettings,
   onSort,
-  customise = 0,
+  onEditing,
 }: {
   home: Home;
-  /** Open a device's controls. */
-  onOpen: (key: string) => void;
-  onSort: () => void;
+  /** What stands above it while it's being used, and not changed. */
+  head: ReactNode;
   /** Goes up by one each time "Customise this page" is pressed in the page's header. */
-  customise?: number;
+  customise: number;
+  onSheet: (s: SheetName) => void;
+  onSettings: (v: SettingsView) => void;
+  onSort: () => void;
+  onEditing: (on: boolean) => void;
 }) {
   const qc = useQueryClient();
   const key = layoutKey(home.id);
   const { data: saved = null, isPending } = useQuery({ queryKey: key, queryFn: () => homeApi.layout(home.id).then(tidy), staleTime: 60_000 });
+  const autos = useAutomations(home);
   // The layout being customised; ``null`` when the page is just being used.
   const [draft, setDraft] = useState<Widget[] | null>(null);
-  const [from, setFrom] = useState<Widget[]>([]);
+  const from = useRef<Widget[]>([]);
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<Widget | null>(null);
-  const [sure, setSure] = useState(false);
+  const [changing, setChanging] = useState<Widget | null>(null);
+  const [lifted, setLifted] = useState<{ id: string; w: number; h: number } | null>(null);
+  const wait = useRef(0);
+  const grid = useRef<HTMLDivElement>(null);
+  const custom = draft !== null;
+  const start = useMemo(() => startingLayout(home), [home]);
+  const widgets = draft ?? saved ?? start;
+  useSettle(grid, custom ? widgets : null);
+  const [columns, board] = useColumns();
+  useBottomBarInset(80, custom);
+  useEffect(() => onEditing(custom), [custom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({
-    mutationFn: (widgets: Widget[]) => homeApi.saveLayout(home.id, widgets),
-    onSuccess: (_r, widgets) => {
-      qc.setQueryData(key, widgets);
+    mutationFn: (now: Widget[]) => homeApi.saveLayout(home.id, now),
+    onSuccess: (_r, now) => {
+      qc.setQueryData(key, now);
       setDraft(null);
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Couldn't save your page. Try again.")),
@@ -96,210 +84,276 @@ export function Board({
   const reset = useMutation({
     mutationFn: () => homeApi.resetLayout(home.id),
     onSuccess: () => {
+      const was = saved;
       qc.setQueryData(key, null);
       setDraft(null);
-      setSure(false);
+      toast.success("Your page is as it came", was ? { action: { label: "Undo", onClick: () => patch.mutate(was) } } : undefined);
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Couldn't reset your page. Try again.")),
   });
-  // A small change made while using the page (a speaker picked, a gone widget taken off): saved quietly.
+  // A gone widget taken off while the page is being used: saved quietly.
   const patch = useMutation({
-    mutationFn: (widgets: Widget[]) => homeApi.saveLayout(home.id, widgets),
-    onMutate: (widgets) => qc.setQueryData(key, widgets),
+    mutationFn: (now: Widget[]) => homeApi.saveLayout(home.id, now),
+    onMutate: (now) => qc.setQueryData(key, now),
     onError: () => void qc.invalidateQueries({ queryKey: key }),
   });
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  const widgets = draft ?? saved ?? DEFAULT;
-  const custom = draft !== null;
-  const begin = () => {
-    const start = saved ?? startingLayout(home);
-    setFrom(start);
-    setDraft(start);
-    setSure(false);
-  };
-  // The header's button starts it (once the saved page is known; pressing it again while customising does nothing).
+  // The header's button starts it (once the saved page is known), and ends it.
   const asked = useRef(customise);
   useEffect(() => {
     if (customise === asked.current || isPending) return;
     asked.current = customise;
-    if (draft === null && home.entities.length > 0) begin();
+    if (draft) done();
+    else if (home.entities.length > 0) {
+      from.current = saved ?? start;
+      setDraft(from.current);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customise, isPending]);
   const done = () => {
     if (!draft) return;
-    // Nothing moved: leave the page as it comes (so it keeps following Rooms).
-    if (same(draft, from)) setDraft(null);
+    // Nothing moved: leave the page as it comes (so it keeps following the home).
+    if (same(draft, from.current)) setDraft(null);
     else save.mutate(draft);
   };
-  const dropped = (ev: DragEndEvent) => {
-    if (ev.over && ev.active.id !== ev.over.id) setDraft((d) => (d ? move(d, String(ev.active.id), String(ev.over!.id)) : d));
+  const change = (f: (d: Widget[]) => Widget[]) => setDraft((d) => d && f(d));
+  const takeOff = (w: Widget) => {
+    const was = widgets;
+    change((d) => without(d, w.id));
+    toast.info(`${nameOf(home, w)} taken off`, { action: { label: "Undo", onClick: () => setDraft((d) => d && was) } });
+  };
+
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 190, tolerance: 8 } }));
+  const over = (ev: DragOverEvent) => {
+    const [a, b] = [String(ev.active.id), ev.over ? String(ev.over.id) : ""];
+    if (!b || a === b || performance.now() < wait.current) return;
+    // A tall one is only passed once the finger is well into it, or it would jump back and forth.
+    const r = ev.over!.rect;
+    const y = ev.active.rect.current.translated ? ev.active.rect.current.translated.top + ev.active.rect.current.translated.height / 2 : 0;
+    const down = widgets.findIndex((w) => w.id === b) > widgets.findIndex((w) => w.id === a);
+    if (r.height > 260 && (down ? y < r.top + 60 : y > r.bottom - 60)) return;
+    wait.current = performance.now() + 260;
+    navigator.vibrate?.(6);
+    change((d) => move(d, a, b));
   };
 
   const rooms = useMemo(() => roomsOf(home), [home]);
   const rest = useMemo(() => restRooms(home, widgets), [home, widgets]);
+  const scenes = useMemo(() => scenesIn(home), [home]);
 
   /** What a widget draws, or ``null`` for nothing at all (so it takes no room on the page). */
   const draw = (w: Widget): ReactNode => {
-    if (gone(home, w)) {
-      return <GoneWidget name={nameOf(home, w)} what={w.type === "room" ? "room" : w.type === "device" ? "device" : "devices"} onRemove={custom || saved === null ? undefined : () => patch.mutate(without(saved, w.id))} />;
+    const size = sizeOf(home, w);
+    if (gone(home, w)) return <GoneWidget name={nameOf(home, w)} what={w.type === "room" ? "room" : w.type === "device" ? "device" : "devices"} onRemove={custom || saved === null ? undefined : () => patch.mutate(without(saved, w.id))} />;
+    if (home.entities.length === 0) return null;
+    switch (w.type) {
+      case "rest":
+        return rest.length > 0 ? <RoomsWidget home={home} rooms={rest} onSort={onSort} /> : null;
+      case "room": {
+        const r = rooms.find((x) => x.id === (w.area ?? ""));
+        // A room with nothing in it (yet, or any more) shows nothing.
+        if (!r) return null;
+        return size === "l" ? <RoomFull home={home} {...r} onSort={onSort} /> : <RoomCard {...cardOf(r.id, r.name, r.list, home.entities, size === "m")} />;
+      }
+      case "device": {
+        const e = find(home, w.key);
+        return e ? <DeviceWidget home={home} e={e} size={size} /> : null;
+      }
+      case "scenes": {
+        const list = w.items?.length ? itemsOf(home, w) : scenes;
+        return list.length > 0 ? <ScenesWidget widget={{ ...w, size }} list={list} onAll={() => onSheet("scenes")} /> : null;
+      }
+      case "group":
+        return <GroupWidget home={home} widget={w} />;
+      case "music":
+        return <MusicWidget home={home} widget={w} size={size} />;
+      case "lights":
+        return <LightsWidget home={home} onOpen={() => onSheet("lights")} />;
+      default:
+        return autos.list.length > 0 || autos.canEdit ? <AutomationsWidget it={autos} onOpen={() => onSettings("automations")} /> : null;
     }
-    if (w.type === "rest") {
-      if (rest.length === 0) return null;
-      return <div className="flex flex-col gap-5">{rest.map((r) => <RoomSection key={r.id || "none"} home={home} {...r} onOpen={onOpen} onSort={onSort} />)}</div>;
-    }
-    if (w.type === "room") {
-      const r = rooms.find((x) => x.id === (w.area ?? ""));
-      // A room with nothing in it (yet, or any more) shows nothing, as it never did.
-      return r ? <RoomSection home={home} {...r} narrow={w.size !== "l"} onOpen={onOpen} onSort={onSort} /> : null;
-    }
-    if (w.type === "device") {
-      const e = find(home, w.key);
-      return e ? <DeviceWidget home={home} entity={e} size={w.size} onOpen={() => onOpen(w.key!)} /> : null;
-    }
-    if (w.type === "scenes") return (w.items?.length ?? 0) > 0 && home.entities.length > 0 ? <ScenesWidget home={home} widget={w} /> : null;
-    if (w.type === "group") return <GroupWidget home={home} widget={w} onOpen={onOpen} />;
-    return <MusicWidget home={home} widget={w} onOpen={onOpen} onPick={saved && !custom ? (k) => patch.mutate(changed(saved, w.id, { key: k })) : undefined} />;
   };
-
-  const grid = "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4";
+  const cell = (w: Widget) => (isFull(home, w) ? cn("full", w.type !== "scenes" && "tall") : gone(home, w) ? "m" : sizeOf(home, w));
 
   // Not the page as it comes and then the person's own a moment later: wait for theirs.
   if (isPending) {
-    return (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}
-      </div>
-    );
+    return <div className="hm-tiles pt-2" aria-hidden>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[118px] !rounded-[20px]" />)}</div>;
   }
   if (!custom) {
     const cells = widgets.map((w) => ({ w, body: draw(w) })).filter((c) => c.body !== null);
+    const spans = spansOf(cells.map(({ w }) => (isFull(home, w) ? "full" : gone(home, w) ? "m" : sizeOf(home, w))), columns);
     return (
       <>
-        {cells.length > 0 && (
-          <div className={grid} data-testid="home-board">
-            {cells.map(({ w, body }) => <div key={w.id} className={cn("min-w-0", SPAN[w.size])} data-widget={w.type}>{body}</div>)}
-          </div>
-        )}
-        {saved !== null && cells.length === 0 && home.entities.length > 0 && (
-          <p className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">Your page has nothing on it. Customise it to add a widget, or reset it.</p>
-        )}
+        {head}
+        {cells.length > 0 && <div ref={board} className="hm-board" data-testid="home-board">{cells.map(({ w, body }, i) => <div key={w.id} className={cn("hm-w", cell(w))} style={spans[i] > 2 && !isFull(home, w) ? { gridColumn: `span ${spans[i]}` } : undefined} data-widget={w.type} data-size={w.size}><div className="in">{body}</div></div>)}</div>}
+        {saved !== null && cells.length === 0 && home.entities.length > 0 && <p className="hm-muted">Your page has nothing on it. Customise it to add something, or put it back as it came.</p>}
       </>
     );
   }
-
-  const full = widgets.length >= MAX_WIDGETS;
+  const up = lifted ? widgets.find((w) => w.id === lifted.id) : undefined;
   return (
     <>
-      <div role="region" aria-label="Customise this page" className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-        <p className="text-sm text-[var(--text-muted)]">
-          <span className="font-medium text-[var(--text)]">Customising your page. </span>
-          Drag a widget by its handle to move it. This is your own page: nobody else's changes.
-        </p>
-        {sure ? (
-          <div role="alertdialog" aria-label="Reset your page?" className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 flex-1 basis-48 text-sm font-medium text-[var(--text)]">Put the page back as it came? Your widgets go.</p>
-            <button type="button" className={quiet} onClick={() => setSure(false)}>Keep it</button>
-            <button type="button" className={primary} disabled={reset.isPending} onClick={() => reset.mutate()}>{reset.isPending ? "Resetting…" : "Reset"}</button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={primary} disabled={full} onClick={() => { setEditing(null); setAdding(true); }}><Plus className="h-4 w-4" aria-hidden /> Add a widget</button>
-            <span className="flex-1" />
-            {saved !== null && <button type="button" className={quiet} onClick={() => setSure(true)}>Reset</button>}
-            <button type="button" className={quiet} onClick={() => setDraft(null)}>Cancel</button>
-            <button type="button" className={primary} disabled={save.isPending} onClick={done}>{save.isPending ? "Saving…" : "Done"}</button>
-          </div>
-        )}
-      </div>
-      {widgets.length === 0 && <p className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">Nothing on your page yet. Add a widget.</p>}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dropped}>
-        <SortableContext items={widgets.map((w) => w.id)} strategy={rectSortingStrategy}>
-          <ul className={cn(grid, "gap-y-3")} aria-label="Your widgets" data-testid="home-board">
-            {widgets.map((w) => (
-              <Frame
-                key={w.id}
-                widget={w}
-                name={nameOf(home, w)}
-                onSize={sizesOf(w).length > 1 ? () => setDraft((d) => d && resized(d, w.id)) : undefined}
-                onEdit={(w.type === "group" || w.type === "scenes") && !gone(home, w) ? () => { setEditing(w); setAdding(true); } : undefined}
-                onRemove={() => setDraft((d) => d && without(d, w.id))}
-              >
-                {draw(w) ?? (
-                  <p className="px-1 py-2 text-sm text-[var(--text-muted)]">
-                    {w.type === "rest" ? "Rooms that have no widget of their own show here. There are none right now." : "Nothing to show here right now."}
-                  </p>
-                )}
-              </Frame>
-            ))}
-          </ul>
-        </SortableContext>
-      </DndContext>
-      {widgets.length > 3 && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={quiet} disabled={full} onClick={() => { setEditing(null); setAdding(true); }}><Plus className="h-4 w-4" aria-hidden /> Add a widget</button>
-          <button type="button" className={primary} disabled={save.isPending} onClick={done}>{save.isPending ? "Saving…" : "Done"}</button>
+      <section className="hm-how" aria-label="Customise this page">
+        <div className="hm-grow">
+          <h2>Make it yours</h2>
+          <p className="hm-sub">{window.matchMedia("(pointer: coarse)").matches ? "Hold and drag" : "Drag"} to move. Pull a corner to resize. Only you see this layout.</p>
         </div>
-      )}
+        {saved !== null && <button type="button" className="hm-link !mr-0" disabled={reset.isPending} onClick={() => reset.mutate()}>Put it back as it came</button>}
+      </section>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={(ev) => {
+          const el = grid.current?.querySelector(`[data-id="${ev.active.id}"]`);
+          const r = el?.getBoundingClientRect();
+          setLifted({ id: String(ev.active.id), w: r?.width ?? 0, h: r?.height ?? 0 });
+        }}
+        onDragOver={over}
+        onDragMove={over}
+        onDragEnd={() => setLifted(null)}
+        onDragCancel={() => setLifted(null)}
+      >
+        <div ref={grid} className="hm-board hm-editing" role="list" aria-label="Your widgets" data-testid="home-board">
+          {widgets.map((w) => (
+            <Frame
+              key={w.id}
+              w={w}
+              name={nameOf(home, w)}
+              size={sizeOf(home, w)}
+              sizes={sizesIn(home, w)}
+              className={cell(w)}
+              onMove={(dir) => change((d) => nudge(d, w.id, dir))}
+              onSize={(to) => change((d) => (typeof to === "string" && to !== "next" ? changed(d, w.id, { size: to }) : resized(home, d, w.id, to as 1 | -1 | "next")))}
+              onOff={() => takeOff(w)}
+              onChange={(w.type === "group" || (w.type === "scenes" && w.items?.length)) && !gone(home, w) ? () => { setChanging(w); setAdding(true); } : undefined}
+            >
+              {draw(w) ?? <div className="hm-tile"><div className="hm-tx"><b>{nameOf(home, w)}</b><span>Nothing to show right now</span></div></div>}
+            </Frame>
+          ))}
+        </div>
+        {widgets.length === 0 && <p className="hm-muted">Nothing on your page yet. Add something.</p>}
+        {createPortal(
+          <DragOverlay dropAnimation={null} zIndex={60}>
+            {up && lifted && <div className="hm hm-editing" style={{ width: lifted.w, height: lifted.h }}><div className={cn("hm-w hm-ghost !h-full", isFull(home, up) && "full")}><div className="in">{draw(up)}</div></div></div>}
+          </DragOverlay>,
+          document.body,
+        )}
+      </DndContext>
+      <div className="hm-bar" role="toolbar" aria-label="Customise this page">
+        <button type="button" className="hm-btn" onClick={() => setDraft(null)}>Cancel</button>
+        <button type="button" className="hm-btn" disabled={widgets.length >= MAX_WIDGETS} onClick={() => { setChanging(null); setAdding(true); }}><Plus className="h-[18px] w-[18px]" aria-hidden />Add</button>
+        <button type="button" className="hm-btn go" disabled={save.isPending} onClick={done}>{save.isPending ? "Saving…" : "Done"}</button>
+      </div>
       <AddWidgetSheet
         open={adding}
         home={home}
         widgets={widgets}
-        editing={editing}
+        editing={changing}
+        draw={draw}
         onClose={() => setAdding(false)}
-        onAdd={(w) => setDraft((d) => d && added(d, w))}
-        onChange={(id, to) => setDraft((d) => d && changed(d, id, to))}
+        onAdd={(w) => change((d) => added(d, w))}
+        onTakeOff={(id) => change((d) => without(d, id))}
+        onChange={(id, to) => change((d) => changed(d, id, to))}
       />
     </>
   );
 }
 
-/** One widget while the page is being customised: a bar to move, size, change and remove it, and a look at what it shows. */
-function Frame({ widget, name, onSize, onEdit, onRemove, children }: { widget: Widget; name: string; onSize?: () => void; onEdit?: () => void; onRemove: () => void; children: ReactNode }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: widget.id });
+/** How many columns the page has room for right now (``home.css`` decides). */
+function useColumns() {
+  const [n, setN] = useState(0);
+  const seen = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: HTMLElement | null) => {
+    seen.current?.disconnect();
+    if (!el) return;
+    const count = () => setN(getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    count();
+    seen.current = new ResizeObserver(count);
+    seen.current.observe(el);
+  }, []);
+  return [n, ref] as const;
+}
+
+/** One widget while the page is being customised. The whole of it is the handle. */
+function Frame({ w, name, size, sizes, className, onMove, onSize, onOff, onChange, children }: { w: Widget; name: string; size: WidgetSize; sizes: WidgetSize[]; className: string; onMove: (dir: 1 | -1) => void; onSize: (to: WidgetSize | 1 | -1 | "next") => void; onOff: () => void; onChange?: () => void; children: ReactNode }) {
+  const drag = useDraggable({ id: w.id });
+  const drop = useDroppable({ id: w.id });
+  const box = useRef<HTMLDivElement | null>(null);
+  const pull = useRef<{ id: number; x: number; y: number; w: number; h: number; went: boolean } | null>(null);
+  const stop = { onMouseDown: (e: { stopPropagation: () => void }) => e.stopPropagation(), onTouchStart: (e: { stopPropagation: () => void }) => e.stopPropagation() };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowUp") onMove(-1);
+    else if (e.key === "ArrowRight" || e.key === "ArrowDown") onMove(1);
+    else if (e.key === "+" || e.key === "=") onSize(1);
+    else if (e.key === "-") onSize(-1);
+    else if (e.key === "Delete" || e.key === "Backspace") onOff();
+    else return;
+    e.preventDefault();
+    // It keeps the keyboard wherever it went.
+    const el = e.currentTarget as HTMLElement;
+    window.setTimeout(() => el.isConnected && el.focus({ preventScroll: false }), 0);
+  };
+  const pulled = (e: PointerEvent) => {
+    const p = pull.current;
+    if (!p || p.id !== e.pointerId || !box.current) return;
+    const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
+    p.went ||= Math.hypot(dx, dy) > 6;
+    const board = box.current.parentElement!;
+    const columns = getComputedStyle(board).gridTemplateColumns.split(" ").length;
+    const cell = board.clientWidth / columns;
+    const [across, tall] = [(p.w + dx) / cell, (p.h + dy) / 130];
+    const best = sizes
+      .map((z) => {
+        // A room or a row of scenes is the whole page wide at its largest.
+        const full = z === "l" && (w.type === "room" || w.type === "scenes");
+        return [z, Math.abs((z === "s" ? 1 : full ? columns : 2) - across) + Math.abs((z === "l" && !full ? 2 : 1) - tall) * (full ? 0.2 : 1)] as const;
+      })
+      .sort((a, b) => a[1] - b[1])[0][0];
+    if (best !== size) {
+      navigator.vibrate?.(6);
+      onSize(best);
+    }
+  };
   return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      data-widget={widget.type}
-      data-size={widget.size}
-      className={cn("flex min-w-0 list-none flex-col overflow-hidden rounded-2xl border border-dashed border-[var(--text-muted)]/60 bg-[var(--bg)]", SPAN[widget.size], isDragging && "relative z-10 opacity-90 shadow-lg")}
+    <div
+      ref={(el) => {
+        box.current = el;
+        drag.setNodeRef(el);
+        drop.setNodeRef(el);
+      }}
+      {...drag.listeners}
+      role="listitem"
+      tabIndex={0}
+      aria-label={`${name}, ${isWhole(className) ? "whole width" : SIZE_WORDS[size]}. Arrow keys move it, plus and minus resize it, Delete takes it off.`}
+      data-id={w.id}
+      data-widget={w.type}
+      data-size={size}
+      className={cn("hm-w", className, drag.isDragging && "lift")}
+      onKeyDown={onKeyDown}
     >
-      <div className="flex items-center border-b border-dashed border-[var(--text-muted)]/40 bg-[var(--surface)]">
+      <div className="in" {...{ inert: "" }}>{children}</div>
+      <button type="button" className="hm-x" aria-label={`Take off ${name}`} {...stop} onClick={onOff}><i><Minus className="h-4 w-4" aria-hidden /></i></button>
+      {onChange && <button type="button" className="hm-x hm-pen" aria-label={`Change what's in ${name}`} {...stop} onClick={onChange}><i><Pencil className="h-3.5 w-3.5" aria-hidden /></i></button>}
+      {sizes.length > 1 && (
         <button
           type="button"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          aria-label={`Move ${name}`}
-          title="Drag to move"
-          className="flex h-10 min-w-10 flex-1 cursor-grab touch-none items-center gap-1 rounded-lg pl-2 text-left text-xs font-medium text-[var(--text)] active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
-        >
-          <GripVertical className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
-          <span className="min-w-0 truncate">{name}</span>
-        </button>
-        {onSize && (
-          <button type="button" onClick={onSize} aria-label={`${name}: size ${SIZE_WORDS[widget.size].toLowerCase()}. Change size`} title={`${SIZE_WORDS[widget.size]}. Tap to change size`} className={cn(tool, "text-xs font-semibold")}>
-            {widget.size.toUpperCase()}
-          </button>
-        )}
-        {onEdit && (
-          <button type="button" onClick={onEdit} aria-label={`Change what's in ${name}`} title="Change what's in it" className={tool}>
-            <Pencil className="h-4 w-4" aria-hidden />
-          </button>
-        )}
-        <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} title="Remove" className={tool}>
-          <X className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
-      {/* A look at it only: nothing in here can be pressed while customising. */}
-      <div {...{ inert: "" }} aria-hidden className="pointer-events-none max-h-44 select-none overflow-hidden p-2 opacity-80">
-        {children}
-      </div>
-    </li>
+          className="hm-rz"
+          aria-label={`Resize ${name}`}
+          {...stop}
+          onPointerDown={(e) => {
+            const r = box.current!.getBoundingClientRect();
+            pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, w: r.width, h: r.height, went: false };
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          }}
+          onPointerMove={pulled}
+          onPointerUp={() => window.setTimeout(() => (pull.current = null), 0)}
+          onPointerCancel={() => (pull.current = null)}
+          onClick={() => !pull.current?.went && onSize("next")}
+        />
+      )}
+    </div>
   );
 }
+const isWhole = (cls: string) => cls.startsWith("full");

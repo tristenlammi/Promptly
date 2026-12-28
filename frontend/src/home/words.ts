@@ -1,5 +1,7 @@
 import type { BoxNote, HomeEntity } from "@/api/home";
 
+import { isEntrance } from "./kinds";
+
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 
 /** An air con's modes and fan speeds, in plain words. */
@@ -10,22 +12,30 @@ export const fanWord = (m: string) => FAN_WORDS[m.toLowerCase()] ?? cap(m);
 const DOING: Record<string, string> = { heating: "Heating", cooling: "Cooling", drying: "Drying", fan: "Fan", idle: "Idle", preheating: "Warming up", defrosting: "Defrosting" };
 const VACUUM: Record<string, string> = { cleaning: "Cleaning", docked: "Docked", returning: "Going home", paused: "Paused", idle: "Stopped", error: "Needs attention" };
 
-/** Air con in a line: "Cooling to 23°", "Cool · 23°", "Off"; a zone is just on or off. */
+/** Air con in a line: "Cooling to 23°", "Cool, 23°", "Off"; a zone is just on or off. */
 function climateWords(e: HomeEntity): string {
   const s = e.state;
   const to = typeof e.x?.target === "number" ? `${e.x.target}°` : "";
   if (s === "off") return "Off";
-  if (e.x?.zone) return to ? `On · ${to}` : "On";
+  if (e.x?.zone) return to || "On";
   const doing = e.x?.act && e.x.act !== "off" ? DOING[e.x.act] : undefined;
   if (doing && doing !== "Idle" && doing !== "Fan" && to) return `${doing} to ${to}`;
-  return to && s !== "fan_only" ? `${modeWord(s)} · ${to}` : modeWord(s);
+  return to && s !== "fan_only" ? `${modeWord(s)}, ${to}` : modeWord(s);
 }
+
+/** An air con beside its own big number: "Cooling", "Heat", "Off". */
+export const airWords = (e: HomeEntity) => (e.state === "off" ? "Off" : e.x?.act && e.x.act !== "off" && e.x.act !== "idle" ? (DOING[e.x.act] ?? modeWord(e.state)) : modeWord(e.state));
 
 /** What a device is doing, in plain words. */
 export function stateWords(e: HomeEntity): string {
-  if (!e.online) return "Offline";
+  if (!e.online) {
+    // Its box can't be reached. What it last said, faded, except for a door: "Locked" would be a promise.
+    const was = stateWords({ ...e, online: true });
+    if (was === "Not answering") return was;
+    return e.domain === "lock" || isEntrance(e) ? `Was ${was.toLowerCase()}` : was.replace(/ now$/, "");
+  }
   const s = e.state;
-  if (s === "unavailable" || s === "unknown" || s === "") return "Not responding";
+  if (s === "unavailable" || s === "unknown" || s === "") return "Not answering";
   if (e.domain === "sensor") {
     // "0.028316846592 m³" is nobody's reading: three figures after the point at most.
     const n = /^-?\d+\.\d{4,}$/.test(s) ? String(Number(Number(s).toFixed(3))) : s;
@@ -44,14 +54,15 @@ export function stateWords(e: HomeEntity): string {
     if (e.cls === "problem" || e.cls === "safety" || e.cls === "tamper") return on ? "Problem" : "Fine";
     return on ? "On" : "Off";
   }
-  if (e.domain === "light" && s === "on" && typeof e.bri === "number" && e.bri > 0 && e.bri < 100) return `On · ${e.bri}%`;
+  if (e.domain === "light" && s === "on" && typeof e.bri === "number" && e.bri > 0) return `${e.bri}%`;
+  if (e.domain === "fan" && s === "on" && typeof e.x?.pct === "number" && e.x.pct > 0) return `${Math.round(e.x.pct)}%`;
   if (e.domain === "climate") return climateWords(e);
-  if (e.domain === "vacuum") return `${VACUUM[s] ?? cap(s)}${typeof e.x?.bat === "number" && s === "docked" ? ` · ${Math.round(e.x.bat)}%` : ""}`;
+  if (e.domain === "vacuum") return `${VACUUM[s] ?? cap(s)}${typeof e.x?.bat === "number" && s === "docked" ? `, ${Math.round(e.x.bat)}%` : ""}`;
   if (e.domain === "scene") return "Scene";
   if (e.domain === "cover" && typeof e.x?.pos === "number" && e.x.pos > 0 && e.x.pos < 100) return `${e.x.pos}% open`;
   if (e.domain === "media_player") {
     // A speaker is "off" when nothing is playing on it, not when it's unplugged.
-    if (s === "playing") return e.x?.title ? `Playing · ${e.x.title}` : "Playing";
+    if (s === "playing") return e.x?.title || "Playing";
     if (s === "paused") return "Paused";
     if (s === "buffering") return "Starting…";
     if (e.cls === "tv" || e.cls === "receiver") return s === "off" || s === "standby" ? "Off" : "On";
@@ -61,6 +72,28 @@ export function stateWords(e: HomeEntity): string {
   if (/^\d{4}-\d\d-\d\dT/.test(s)) return "";
   return cap(s);
 }
+
+const time = (d: Date) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase();
+
+/** Since when: "just now", "for 40 minutes", "since 2:15 pm", "since Tuesday". ``at`` and ``now`` in seconds by the server's clock; "" when nobody knows. */
+export function sinceWords(at: number | undefined, now: number | undefined): string {
+  if (!at || !now) return "";
+  const mins = Math.floor((now - at) / 60);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `for ${mins} minute${mins === 1 ? "" : "s"}`;
+  const then = new Date(Date.now() - (now - at) * 1000);
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const days = Math.ceil((midnight.getTime() - then.getTime()) / 86_400_000);
+  if (days <= 0) return `since ${time(then)}`;
+  if (days === 1) return `since yesterday, ${time(then)}`;
+  if (days < 7) return `since ${then.toLocaleDateString([], { weekday: "long" })}`;
+  return `since ${then.toLocaleDateString([], { day: "numeric", month: "long" })}`;
+}
+export const clockWords = (iso: string) => {
+  const d = new Date(iso);
+  return new Date().toDateString() === d.toDateString() ? time(d) : `${time(d)} on ${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}`;
+};
 
 /** Readings (a temperature, a door, a battery) sit in a row under a room's tiles, not as tiles. */
 export function isReading(e: HomeEntity): boolean {

@@ -5,9 +5,14 @@ import { describe, expect, it } from "vitest";
 
 import type { Home, HomeEntity } from "@/api/home";
 
-import { ClimateControls, MediaControls, VacuumControls } from "./DeviceControls";
-import { byKind, can, groupable, isTile, lit, stepTemp, tapSwitches, unitOf, ventOf, zonesOf } from "./kinds";
-import { countWords, fanWord, modeWord, stateWords } from "./words";
+import { DoProvider } from "../act";
+import { byKind, can, groupable, isTile, lit, stepTemp, tapSwitches, unitOf, ventOf, zonesOf } from "../kinds";
+import { countWords, fanWord, modeWord, stateWords } from "../words";
+import { AirControls } from "./air";
+import { BlindControls, DoorControls } from "./doors";
+import { LightControls } from "./light";
+import { MediaControls } from "./media";
+import { VacuumControls } from "./other";
 
 const entity = (over: Partial<HomeEntity>): HomeEntity => ({ id: "light.a", box_id: "b1", domain: "light", name: "A", state: "on", online: true, can_switch: false, careful: false, ...over });
 
@@ -26,7 +31,7 @@ const ROBOT = entity({ id: "vacuum.robot", domain: "vacuum", name: "Robot", stat
 const ALL = [AC, BED, STUDY, BED_VENT, STUDY_VENT, HEATER, KITCHEN, LOUNGE, TV, ROBOT];
 const HOME: Home = { id: "h1", name: "Home", role: "owner", can_manage: true, members: [], rev: 1, boxes: [], areas: [{ id: "bed", name: "Main bedroom" }], entities: ALL };
 
-const draw = (el: ReactElement) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>);
+const draw = (el: ReactElement) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><DoProvider home={HOME} open={noop} room={noop}>{el}</DoProvider></QueryClientProvider>);
 const noop = () => undefined;
 
 describe("every kind of device", () => {
@@ -51,17 +56,17 @@ describe("every kind of device", () => {
   });
 
   it("says what each is doing in plain words", () => {
-    expect(stateWords(AC)).toBe("Cool · 23°");
+    expect(stateWords(AC)).toBe("Cool, 23°");
     expect(stateWords({ ...AC, x: { ...AC.x, act: "cooling" } })).toBe("Cooling to 23°");
     expect(stateWords({ ...AC, state: "off" })).toBe("Off");
     expect(stateWords({ ...AC, state: "fan_only" })).toBe("Fan");
-    expect(stateWords(BED)).toBe("On · 22°"); // a zone is on or off, never "Fan only"
+    expect(stateWords(BED)).toBe("22°"); // a zone is on or off, never "Fan only"
     expect(stateWords(STUDY)).toBe("Off");
-    expect(stateWords(ROBOT)).toBe("Docked · 90%");
+    expect(stateWords(ROBOT)).toBe("Docked, 90%");
     expect(stateWords({ ...ROBOT, state: "returning" })).toBe("Going home");
     expect(stateWords(TV)).toBe("Off");
     expect(stateWords({ ...TV, state: "idle" })).toBe("On");
-    expect(stateWords(KITCHEN)).toBe("Playing · Song");
+    expect(stateWords(KITCHEN)).toBe("Song");
     // A kind with no controls yet: what it says, tidied; a bare timestamp says nothing.
     expect(stateWords(entity({ id: "lawn_mower.back", domain: "lawn_mower", state: "docked" }))).toBe("Docked");
     expect(stateWords(entity({ id: "alarm_control_panel.house", domain: "alarm_control_panel", state: "armed_away" }))).toBe("Armed away");
@@ -87,58 +92,88 @@ describe("every kind of device", () => {
     expect([stepTemp(AC.x!, 23, 1), stepTemp(AC.x!, 30, 1), stepTemp(AC.x!, 16, -1), stepTemp({ step: 0.5 }, 20, -1), stepTemp({}, 20, 1)]).toEqual([24, 30, 16, 19.5, 20.5]);
   });
 
-  it("draws an air con: modes, temperature, fan, and its zones with a switch each", () => {
-    const html = draw(<ClimateControls home={HOME} e={AC} dead={false} busy={false} go={noop} onOpen={noop} />);
-    for (const word of ["Off", "Auto", "Cool", "Dry", "Fan", "Heat", "Set to", "23°", "26° in the room now", "Smart auto", "Zones", "Bedroom", "Study", "Main bedroom"]) expect(html).toContain(word);
-    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>Cool</);
+  it("draws an air con: its temperature, modes, fan, and its zones with a switch each", () => {
+    const html = draw(<AirControls home={HOME} e={AC} dead={false} go={noop} onOpen={noop} />);
+    for (const word of ["Off", "Auto", "Cool", "Dry", "Fan", "Heat", "26°", "Smart auto", "Zones", "Bedroom", "Study", "Main bedroom"]) expect(html).toContain(word);
+    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*><span[^>]*>Cool</);
     expect(html).toMatch(/role="switch" aria-checked="true" aria-label="Bedroom zone"/);
     expect(html).toMatch(/role="switch" aria-checked="false" aria-label="Study zone"/);
     expect(html).not.toContain("Turn on (");
     // Off: one button brings back the way it was, by name.
-    expect(draw(<ClimateControls home={HOME} e={{ ...AC, state: "off" }} dead={false} busy={false} go={noop} onOpen={noop} />)).toContain("Turn on (Cool, as it was)");
+    expect(draw(<AirControls home={HOME} e={{ ...AC, state: "off" }} dead={false} go={noop} onOpen={noop} />)).toContain("Turn on (Cool, as it was)");
     // A plain heater: no fan, no zones.
-    const heater = draw(<ClimateControls home={HOME} e={HEATER} dead={false} busy={false} go={noop} onOpen={noop} />);
+    const heater = draw(<AirControls home={HOME} e={HEATER} dead={false} go={noop} onOpen={noop} />);
     expect(heater).toContain("Heat");
     expect(heater).not.toContain("Zones");
-    expect(heater).not.toContain(">Fan<");
+    expect(heater).not.toContain("Fan speed");
   });
 
   it("draws a zone: on and off, its temperature, its vent and its unit", () => {
-    const html = draw(<ClimateControls home={HOME} e={BED} dead={false} busy={false} go={noop} onOpen={noop} />);
-    for (const word of [">On<", ">Off<", "22°", "Its vent is 60% open", "Part of AC 0", "Cool · 23°"]) expect(html).toContain(word);
-    expect(html).not.toContain("Mode");
+    const html = draw(<AirControls home={HOME} e={BED} dead={false} go={noop} onOpen={noop} />);
+    for (const word of ["Air to this room", "Its vent is 60% open", "Part of AC 0", "Cool, 23°"]) expect(html).toContain(word);
+    expect(html).not.toContain('aria-label="Mode"');
     // A zone with no temperature of its own: the vent is what you set.
-    const study = draw(<ClimateControls home={HOME} e={STUDY} dead={false} busy={false} go={noop} onOpen={noop} />);
+    const study = draw(<AirControls home={HOME} e={STUDY} dead={false} go={noop} onOpen={noop} />);
     expect(study).toContain("How far its vent is open");
-    expect(study).not.toContain("Set to");
     // On, but the unit is off: say why nothing is happening.
-    expect(draw(<ClimateControls home={{ ...HOME, entities: [{ ...AC, state: "off" }, BED] }} e={BED} dead={false} busy={false} go={noop} onOpen={noop} />)).toContain("The air con is off, so nothing is blowing here yet");
+    expect(draw(<AirControls home={{ ...HOME, entities: [{ ...AC, state: "off" }, BED] }} e={BED} dead={false} go={noop} onOpen={noop} />)).toContain("The air con is off, so nothing is blowing here yet");
   });
 
   it("draws a speaker with what it can do, and a TV with a power button", () => {
-    const html = draw(<MediaControls home={HOME} e={KITCHEN} dead={false} busy={false} go={noop} />);
-    for (const word of ["Song", "Band", "From Wi-Fi", 'aria-label="Pause"', 'aria-label="Next"', "Volume", 'aria-label="Mute"', "Playing from", "Line In", "Play together with", "Lounge"]) expect(html).toContain(word);
+    const html = draw(<MediaControls home={HOME} e={KITCHEN} dead={false} go={noop} />);
+    for (const word of ["Song", "Band", 'aria-label="Pause"', 'aria-label="Next"', "Volume", 'aria-label="Mute"', "Line In", "Lounge"]) expect(html).toContain(word);
     expect(html).not.toContain('aria-label="Previous"'); // it didn't say it can
-    expect(html).not.toContain(">On<"); // a speaker with no power button
     expect(html).toMatch(/role="switch" aria-checked="true" aria-label="Play together with Lounge"/);
-    const tv = draw(<MediaControls home={HOME} e={TV} dead={false} busy={false} go={noop} />);
-    for (const word of [">On<", ">Off<", "Input", "HDMI 1", "Volume"]) expect(tv).toContain(word);
+    const tv = draw(<MediaControls home={HOME} e={TV} dead={false} go={noop} />);
+    for (const word of ['role="switch"', "HDMI 1"]) expect(tv).toContain(word);
+    expect(tv).not.toContain("Volume"); // it's off
+    expect(draw(<MediaControls home={HOME} e={{ ...TV, state: "on" }} dead={false} go={noop} />)).toContain("Volume");
     expect(tv).not.toContain('aria-label="Play"');
     expect(tv).not.toContain("Play together with");
     // From an older box, which doesn't say what it can do: play, pause and volume, as before.
-    const old = draw(<MediaControls home={HOME} e={{ ...KITCHEN, state: "paused", x: { vol: 30, title: "Song" } }} dead={false} busy={false} go={noop} />);
+    const old = draw(<MediaControls home={HOME} e={{ ...KITCHEN, state: "paused", x: { vol: 30, title: "Song" } }} dead={false} go={noop} />);
     expect(old).toContain('aria-label="Play"');
     expect(old).not.toContain('aria-label="Next"');
   });
 
   it("draws a vacuum's buttons for where it is", () => {
-    const docked = draw(<VacuumControls e={ROBOT} dead={false} busy={false} go={noop} />);
+    const docked = draw(<VacuumControls e={ROBOT} dead={false} go={noop} />);
     expect(docked).toContain("Start cleaning");
-    expect(docked).toContain("Battery 90%");
+    expect(docked).toContain("90%");
     expect(docked).not.toContain("Send home");
-    const out = draw(<VacuumControls e={{ ...ROBOT, state: "cleaning" }} dead={false} busy={false} go={noop} />);
+    const out = draw(<VacuumControls e={{ ...ROBOT, state: "cleaning" }} dead={false} go={noop} />);
     expect(out).toContain("Pause");
     expect(out).toContain("Send home");
     expect(out).not.toContain("Find it"); // it didn't say it can
+  });
+
+  it("shuts a door with a tap, and only opens one that is held", () => {
+    const lock = entity({ id: "lock.front", domain: "lock", name: "Front door", state: "locked", careful: true });
+    const shut = draw(<DoorControls home={HOME} e={lock} dead={false} go={noop} />);
+    expect(shut).toContain("Hold to unlock");
+    expect(shut).not.toContain(">Lock<");
+    const unlocked = draw(<DoorControls home={HOME} e={{ ...lock, state: "unlocked" }} dead={false} go={noop} />);
+    expect(unlocked).toContain("Lock</button>");
+    expect(unlocked).not.toContain("Hold to");
+    const garage = entity({ id: "cover.g", domain: "cover", cls: "garage", name: "Garage", state: "closed", careful: true, x: { can: ["open", "close"] } });
+    expect(draw(<DoorControls home={HOME} e={garage} dead={false} go={noop} />)).toContain("Hold to open");
+    // On its way: nothing to press but Stop, if it can.
+    const going = draw(<DoorControls home={HOME} e={{ ...garage, state: "opening", x: { can: ["open", "close", "stop"] } }} dead={false} go={noop} />);
+    expect(going).toContain("Stop");
+    expect(going).not.toContain("Hold to");
+    // A blind isn't a way in: it opens with a tap.
+    expect(draw(<BlindControls e={entity({ id: "cover.b", domain: "cover", cls: "blind", state: "closed", x: { pos: 0, can: ["open", "close", "pos"] } })} dead={false} go={noop} />)).not.toContain("Hold");
+  });
+
+  it("offers a light's colour and warmth only if it has them", () => {
+    const plain = draw(<LightControls e={entity({ x: { modes: ["onoff"] } })} dead={false} go={noop} />);
+    expect(plain).toContain('role="switch"');
+    expect(plain).not.toContain("Brightness");
+    const dims = draw(<LightControls e={entity({ bri: 40, x: { modes: ["brightness"] } })} dead={false} go={noop} />);
+    expect(dims).toContain("Brightness");
+    expect(dims).not.toContain("Warmth");
+    const all = draw(<LightControls e={entity({ bri: 40, x: { modes: ["color_temp", "xy"], kmin: 2000, kmax: 6500, k: 2700 } })} dead={false} go={noop} />);
+    expect(all).toContain('aria-label="Warmth"');
+    expect(all).toContain('aria-label="Colour"');
   });
 });

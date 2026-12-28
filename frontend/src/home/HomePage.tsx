@@ -1,375 +1,280 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, Lightbulb, Plus, Radio, Router, Settings, SlidersHorizontal, WifiOff, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, Plus, Radio, Router, Search, Settings, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { homeApi, type Home } from "@/api/home";
 import { TopNav } from "@/components/layout/TopNav";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Sheet } from "@/components/shared/Sheet";
 import { Skeleton } from "@/components/shared/Skeleton";
-import { apiErrorMessage } from "@/utils/apiError";
+import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { cn } from "@/utils/cn";
 
+import { DoProvider } from "./act";
+import { AddBoxSheet, codeFromAddress } from "./AddBoxSheet";
 import { AddDeviceSheet } from "./AddDeviceSheet";
 import { Board } from "./board/Board";
-import { AutomationsSection } from "./automations/AutomationsSection";
 import { DeviceSheet } from "./DeviceSheet";
-import { HomeSettingsSheet } from "./HomeSettingsSheet";
+import { FirstRun } from "./FirstRun";
+import { Headline } from "./Headline";
+import { HomeSettingsSheet, type SettingsView } from "./HomeSettingsSheet";
+import { HomeSheets, type SheetName } from "./HomeSheets";
+import "./home.css";
 import { keyOf } from "./kinds";
-import { RoomsSheet } from "./RoomsSheet";
+import { homesQuery, HOMES_KEY, useLive } from "./live";
+import { RoomPage } from "./RoomPage";
 import { SortSheet } from "./SortSheet";
+import { reachOf } from "./state";
 import { noteLine } from "./words";
 
 /**
- * Home: the devices in your home, through the box that lives there.
+ * Home: how your home is, and everything in it a tap away.
  *
- * Your home, its rooms, each device as a tile: lights first, then air con,
- * speakers and TVs, and the rest. Lights, plugs, switches, fans and an air
- * con's zones turn on and off with a tap, and "…" opens the rest
- * (brightness, warmth, speed); a blind, an air con, a lock, a speaker or a
- * vacuum opens its controls. Scenes are a row of buttons, and readings (a
- * temperature, a door, a battery) a row under each room. A kind of device
- * with no controls yet is a tile that says what it's doing. A room with
- * lights has one switch for all of them. Rooms are
- * made, named, ordered and merged under "Rooms"; devices with no room yet
- * sit last, with "Sort into rooms". A brand's bridge, and its own "rooms" of
- * lights, are never tiles. "Add a device" runs a brand's set-up steps on the home's box;
- * "Add a home box" takes the code on the box's card (the card's QR opens
- * this page with the code filled in).
- *
- * The devices themselves are drawn by ``board/Board``: as rooms, the way
- * they always were, until the person customises their own page (widgets
- * they add, size, drag and remove; see ``board/layout.ts``).
+ * At the top, in words, whether anything needs a look, with what puts it
+ * right. Then the page (``board/Board``): scenes, the devices used most, and
+ * a card for each room lit by its own lamps; each person arranges their own.
+ * A tap turns a thing on or off; dragging along a light dims it; holding it,
+ * or its "…", opens the rest. A room's card opens the room (``RoomPage``,
+ * ``?room=``). Unlocking or opening takes a held button, and the home's PIN
+ * if it has one (``Careful``). Rooms, people, automations, music, the PIN
+ * and the box are under Home settings.
  *
  * Live: while the page is in front it asks the server every two seconds
- * whether anything changed (one number comes back when nothing has).
+ * whether anything changed (``live.ts``), and only what changed is drawn
+ * again (``alike.ts``).
  */
-
-const KEY = ["home", "homes"];
-const POLL_MS = 2000;
-
-const primary =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
-const quiet =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
-
-/** The code from a card's QR: ``/home#claim=ABCD-EFGH-JKMN``. */
-function codeFromAddress(): string {
-  const m = /(?:^#|&)claim=([^&]+)/.exec(window.location.hash);
-  return m ? decodeURIComponent(m[1]) : "";
-}
 
 export function HomePage() {
   const qc = useQueryClient();
   const { data: on, isLoading: checking } = useQuery({ queryKey: ["home", "available"], queryFn: homeApi.available, staleTime: 5 * 60_000 });
-  const { data: homes, isLoading, isError, refetch } = useQuery({ queryKey: KEY, queryFn: homeApi.homes, enabled: on === true });
+  const { data: homes, isLoading, isError, refetch } = useQuery({ ...homesQuery, enabled: on === true });
   const { data: bundled } = useQuery({ queryKey: ["home", "bundled"], queryFn: homeApi.bundled, enabled: on === true, staleTime: 5 * 60_000 });
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(() => codeFromAddress() !== "");
-  const [addingDevice, setAddingDevice] = useState(false);
-  const [settings, setSettings] = useState(false);
-  const [rooms, setRooms] = useState(false);
-  const [sorting, setSorting] = useState(false);
-  // Each press asks the page below to start being customised.
-  const [customise, setCustomise] = useState(0);
   const home = useMemo(() => homes?.find((h) => h.id === picked) ?? homes?.[0] ?? null, [homes, picked]);
-
   useLive(home);
 
-  if (checking || (on && isLoading)) {
+  const addBox = (
+    <AddBoxSheet
+      open={adding}
+      home={home}
+      onClose={() => {
+        setAdding(false);
+        if (window.location.hash.includes("claim=")) history.replaceState(null, "", window.location.pathname + window.location.search);
+      }}
+      onAdded={(homeId) => {
+        setPicked(homeId);
+        void qc.invalidateQueries({ queryKey: HOMES_KEY });
+      }}
+    />
+  );
+  if (home) {
     return (
       <>
-        <TopNav title="Home" />
-        <div className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-3 px-4 py-4 sm:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}
-        </div>
-      </>
-    );
-  }
-  if (on === false) {
-    return (
-      <>
-        <TopNav title="Home" />
-        <div className="mx-auto w-full max-w-3xl px-4 py-10">
-          <EmptyState icon={<Router className="h-5 w-5" />} title="Promptly Home isn't turned on" description="Whoever looks after this Promptly can turn it on in Admin → Home." />
-        </div>
+        <OneHome key={home.id} home={home} homes={homes ?? []} onPick={setPicked} onAddBox={() => setAdding(true)} stale={isError} onRetry={() => void refetch()} />
+        {addBox}
       </>
     );
   }
   return (
     <>
+      <TopNav title="Home" />
+      <div className="hm min-h-0 flex-1 overflow-y-auto">
+        <div className="hm-page">
+          {checking || (on && isLoading) ? (
+            <div className="hm-tiles" aria-hidden>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[118px] !rounded-[20px]" />)}</div>
+          ) : on === false ? (
+            <EmptyState icon={<Router className="h-5 w-5" />} title="Promptly Home isn't turned on" description="Whoever looks after this Promptly can turn it on in Admin → Home." />
+          ) : isError ? (
+            <p role="alert" className="hm-muted">Couldn't load your home. <button type="button" className="hm-link" onClick={() => void refetch()}>Try again</button></p>
+          ) : bundled === false ? (
+            <FirstRun lit={1} title="Add your home box" say="A home box is a small computer that lives in your home and connects your lights, plugs and other devices to Promptly. Plug it in, then type the code from its card.">
+              <button type="button" className="hm-btn go" onClick={() => setAdding(true)}><Plus className="h-[18px] w-[18px]" aria-hidden />Add a home box</button>
+              <p className="hm-muted mt-4 text-[13px]">No box? Ask whoever looks after this Promptly.</p>
+            </FirstRun>
+          ) : (
+            <FirstRun lit={1} title="You're not in a home yet" say="Ask whoever set up Home on this Promptly to add you. They open Home, then Home settings, and add your username under People.">
+              <button type="button" className="hm-link !ml-0 !px-0 text-[13px]" onClick={() => setAdding(true)}>I have a separate home box with a code</button>
+            </FirstRun>
+          )}
+        </div>
+      </div>
+      {addBox}
+    </>
+  );
+}
+
+function IconButton({ icon: Icon, label, onClick, pressed, className }: { icon: LucideIcon; label: string; onClick: () => void; pressed?: boolean; className?: string }) {
+  return (
+    <button type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} className={cn("hm-top", className)}>
+      <Icon className="h-5 w-5" aria-hidden />
+    </button>
+  );
+}
+
+function OneHome({ home, homes, onPick, onAddBox, stale, onRetry }: { home: Home; homes: Home[]; onPick: (id: string | null) => void; onAddBox: () => void; /** The last look at the homes failed. */ stale: boolean; onRetry: () => void }) {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("room");
+  const room = asked && home.areas.some((a) => a.id === asked) ? asked : null;
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const [settings, setSettings] = useState<SettingsView | null>(() => (params.get("open") === "automations" ? "automations" : null));
+  const [addingDevice, setAddingDevice] = useState(false);
+  const [sorting, setSorting] = useState(false);
+  const [customise, setCustomise] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const homeAt = useRef(0);
+  const opened = openKey ? home.entities.find((e) => keyOf(e) === openKey) ?? null : null;
+
+  // ``?open=automations`` (back from the editor) opens the list once.
+  useEffect(() => {
+    if (params.has("open")) setParams((p) => { p.delete("open"); return p; }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** To a room, or (null) back to the page: the room's card and its page become one another. */
+  const go = useCallback(
+    (to: string | null) => {
+      const now = new URLSearchParams(window.location.search).get("room");
+      if (to === now) return;
+      const change = () => setParams((p) => { if (to) p.set("room", to); else p.delete("room"); return p; }, { replace: now !== null && to !== null });
+      if (now === null) homeAt.current = scroller.current?.scrollTop ?? 0;
+      const card = (id: string | null) => (id ? scroller.current?.querySelector<HTMLElement>(`[data-room="${CSS.escape(id)}"]`) : null);
+      const name = (el: HTMLElement | null | undefined, v: string) => el?.style.setProperty("view-transition-name", v);
+      const from = card(to);
+      const start = (document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } }).startViewTransition;
+      if (!start || prefersReducedMotion() || (now !== null && to !== null)) return change();
+      name(from, "hm-room");
+      let back: HTMLElement | null | undefined;
+      void start
+        .call(document, () => {
+          flushSync(change);
+          back = card(now);
+          name(back, "hm-room");
+        })
+        .finished.catch(() => undefined)
+        .finally(() => name(back, "none"));
+    },
+    [setParams],
+  );
+  // A room opens at its top; the page is where it was left.
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = room ? 0 : homeAt.current;
+  }, [room]);
+
+  // "/" finds a device, as in other places with a search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || editing || t.closest("input, textarea, select, [contenteditable], [role=dialog]") || document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      setSheet("find");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [editing]);
+
+  const open = useCallback((key: string) => {
+    // A device opened from a list: the list makes way for it.
+    setSheet(null);
+    setOpenKey(key);
+  }, []);
+  const manage = home.can_manage;
+  const ready = home.boxes.some((b) => b.ready);
+  const any = home.entities.length > 0;
+  return (
+    <DoProvider home={home} open={open} room={go}>
       <TopNav
-        title={home?.name ?? "Home"}
-        actions={
-          home && (
-            <div className="flex items-center gap-2">
-              {home.can_manage && home.boxes.some((b) => b.ready) && (
-                <button type="button" onClick={() => setAddingDevice(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent-strong)] px-3 text-xs font-medium text-white hover:opacity-90">
-                  <Plus className="h-3.5 w-3.5" /> Add a device
-                </button>
-              )}
-              {home.entities.length > 0 && (
-                // Everyone in the home: it is their own page they are arranging.
-                <button type="button" onClick={() => setCustomise((n) => n + 1)} aria-label="Customise this page" title="Customise this page" className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]">
-                  <SlidersHorizontal className="h-4 w-4" />
-                </button>
-              )}
-              {home.can_manage && (
-                <button type="button" onClick={() => setRooms(true)} aria-label="Rooms" title="Rooms" className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]">
-                  <LayoutGrid className="h-4 w-4" />
-                </button>
-              )}
-              <button type="button" onClick={() => setSettings(true)} aria-label="Home settings" title="Home settings" className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]">
-                <Settings className="h-4 w-4" />
-              </button>
-            </div>
+        title={
+          room ? (
+            <button type="button" className="-ml-2 inline-flex h-11 items-center gap-0.5 rounded-xl pl-1 pr-3 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" aria-label="Back to Home" onClick={() => go(null)}>
+              <ChevronLeft className="h-5 w-5" aria-hidden />Home
+            </button>
+          ) : (
+            home.name
           )
         }
+        actions={
+          <div className="hm -mr-2 flex items-center">
+            {any && !editing && <IconButton icon={Search} label="Find a device" onClick={() => setSheet("find")} />}
+            {manage && ready && !room && !editing && <IconButton icon={Plus} label="Add a device" className="max-sm:!hidden" onClick={() => setAddingDevice(true)} />}
+            {any && !room && <IconButton icon={SlidersHorizontal} label="Customise this page" pressed={editing} onClick={() => setCustomise((n) => n + 1)} />}
+            {!editing && <IconButton icon={Settings} label="Home settings" onClick={() => setSettings("menu")} />}
+          </div>
+        }
       />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-4 pb-24 md:px-6">
-        {isError && (
-          <p role="alert" className="text-sm text-[var(--text-muted)]">
-            Couldn't load your home. <button type="button" className="font-medium text-[var(--accent-text,var(--accent))] hover:underline" onClick={() => void refetch()}>Try again</button>
-          </p>
-        )}
-        {homes && homes.length > 1 && (
-          <div role="tablist" aria-label="Your homes" className="flex gap-2 overflow-x-auto">
-            {homes.map((h) => (
-              <button key={h.id} type="button" role="tab" aria-selected={h.id === home?.id} onClick={() => setPicked(h.id)} className={cn("h-9 shrink-0 rounded-full px-3 text-sm", h.id === home?.id ? "bg-[var(--accent)]/15 font-medium text-[var(--accent-text,var(--accent))]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}>
-                {h.name}
-              </button>
-            ))}
-          </div>
-        )}
-        {homes && !home && bundled !== false && (
-          <div className="flex flex-col items-center gap-4">
-            <EmptyState
-              icon={<Router className="h-5 w-5" />}
-              title="You're not in a home yet"
-              description="Ask whoever set up Home on this Promptly to add you. They open Home, tap the settings button, and add your username under People."
+      <div ref={scroller} className="hm min-h-0 flex-1 overflow-y-auto">
+        <div className="hm-page">
+          {stale && <p role="alert" className="hm-muted mb-4">Promptly can't be reached right now. <button type="button" className="hm-link" onClick={onRetry}>Try again</button></p>}
+          {homes.length > 1 && !room && !editing && (
+            <div role="tablist" aria-label="Your homes" className="hm-tabs">
+              {homes.map((h) => <button key={h.id} type="button" role="tab" aria-selected={h.id === home.id} onClick={() => onPick(h.id)} className="hm-chip">{h.name}</button>)}
+            </div>
+          )}
+          {room ? (
+            <>
+              {reachOf(home) !== "well" && <Headline home={home} onSheet={setSheet} />}
+              <RoomPage home={home} id={room} />
+            </>
+          ) : home.boxes.length === 0 ? (
+            <FirstRun lit={1} title="This home has no box yet" say={manage ? "Its box connects your devices to Promptly. Add one with the code on its card." : "Its owner or a co-owner can add one."}>
+              {manage && <button type="button" className="hm-btn go" onClick={onAddBox}>Add a home box</button>}
+            </FirstRun>
+          ) : !any && ready ? (
+            <>
+              <Notes home={home} />
+              <FirstRun lit={5} title="No devices yet" say={manage ? "Your home is connected. Add your lights, plugs and bridges, and they'll show here, room by room." : "This home has no devices yet. Its owner or a co-owner can add them."}>
+                {manage && <button type="button" className="hm-btn go" onClick={() => setAddingDevice(true)}><Plus className="h-[18px] w-[18px]" aria-hidden />Add a device</button>}
+              </FirstRun>
+            </>
+          ) : (
+            <Board
+              home={home}
+              head={<><Headline home={home} onSheet={setSheet} /><Notes home={home} /></>}
+              customise={customise}
+              onSheet={setSheet}
+              onSettings={setSettings}
+              onSort={() => setSorting(true)}
+              onEditing={setEditing}
             />
-            <button type="button" className="text-xs text-[var(--text-muted)] underline-offset-2 hover:underline" onClick={() => setAdding(true)}>I have a separate home box with a code</button>
-          </div>
-        )}
-        {homes && !home && bundled === false && (
-          <div className="flex flex-col gap-5">
-            <EmptyState
-              icon={<Router className="h-5 w-5" />}
-              title="Add your home box"
-              description="A home box is a small computer that lives in your home and connects your lights, plugs and other devices to Promptly. Plug it in, then type the code from its card."
-              action={<button type="button" className={primary} onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add a home box</button>}
-            />
-            <p className="mx-auto max-w-md text-center text-xs text-[var(--text-muted)]">No box? Ask whoever looks after this Promptly.</p>
-          </div>
-        )}
-        {home && home.boxes.length > 0 && <AutomationsSection home={home} />}
-        {home && <Devices home={home} customise={customise} onAddDevice={() => setAddingDevice(true)} onSort={() => setSorting(true)} />}
+          )}
+        </div>
       </div>
-      {home && <AddDeviceSheet open={addingDevice} home={home} onClose={() => setAddingDevice(false)} onSort={() => setSorting(true)} />}
-      {home && <RoomsSheet open={rooms} home={home} onClose={() => setRooms(false)} />}
-      {home && <SortSheet open={sorting} home={home} onClose={() => setSorting(false)} />}
-      {home && (
-        <HomeSettingsSheet
-          open={settings}
-          home={home}
-          onClose={() => setSettings(false)}
-          onAddBox={() => { setSettings(false); setAdding(true); }}
-          onLeft={() => { setSettings(false); setPicked(null); }}
-        />
-      )}
-      <AddBoxSheet
-        open={adding}
+      <DeviceSheet home={home} entity={opened} onClose={() => setOpenKey(null)} onOpen={(other) => setOpenKey(keyOf(other))} />
+      <HomeSheets home={home} open={sheet} onClose={() => setSheet(null)} />
+      <AddDeviceSheet open={addingDevice} home={home} onClose={() => setAddingDevice(false)} onSort={() => setSorting(true)} />
+      <SortSheet open={sorting} home={home} onClose={() => setSorting(false)} />
+      <HomeSettingsSheet
+        view={settings}
         home={home}
-        onClose={() => {
-          setAdding(false);
-          if (window.location.hash.includes("claim=")) history.replaceState(null, "", window.location.pathname);
-        }}
-        onAdded={(homeId) => {
-          setPicked(homeId);
-          void qc.invalidateQueries({ queryKey: KEY });
-        }}
+        onView={setSettings}
+        onAddDevice={() => { setSettings(null); setAddingDevice(true); }}
+        onAddBox={() => { setSettings(null); onAddBox(); }}
+        onLeft={() => { setSettings(null); onPick(null); }}
       />
-    </>
+    </DoProvider>
   );
 }
 
-/** Keep the open home fresh while the page is in front. */
-function useLive(home: Home | null) {
+/** Something was tidied up for whoever runs the home: said once, until "Got it". */
+function Notes({ home }: { home: Home }) {
   const qc = useQueryClient();
-  const rev = useRef(-1);
-  const id = home?.id;
-  rev.current = home?.rev ?? -1;
-  useEffect(() => {
-    if (!id) return;
-    let stopped = false;
-    let timer = 0;
-    const tick = async () => {
-      if (document.visibilityState === "visible") {
-        try {
-          const now = await homeApi.state(id, rev.current);
-          if (!stopped && now.changed) {
-            qc.setQueryData<Home[]>(KEY, (old) => old?.map((h) => (h.id === id ? { ...h, rev: now.rev, boxes: now.boxes, areas: now.areas, entities: now.entities } : h)));
-          }
-        } catch {
-          // Offline or signed out: the next tick (or the page's own error) says so.
-        }
-      }
-      if (!stopped) timer = window.setTimeout(tick, POLL_MS);
-    };
-    timer = window.setTimeout(tick, POLL_MS);
-    const front = () => {
-      if (document.visibilityState === "visible") {
-        window.clearTimeout(timer);
-        void tick();
-      }
-    };
-    document.addEventListener("visibilitychange", front);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", front);
-    };
-  }, [id, qc]);
-}
-
-function Devices({ home, customise, onAddDevice, onSort }: { home: Home; customise: number; onAddDevice: () => void; onSort: () => void }) {
-  const qc = useQueryClient();
-  // This server's own box takes a minute or two to come up (longer the first
-  // time, while it sets itself up): that's "starting", not "offline".
-  const starting = home.boxes.filter((b) => b.builtin && !b.ready);
-  const offline = home.boxes.filter((b) => !b.online && !b.builtin);
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  const opened = openKey ? home.entities.find((e) => keyOf(e) === openKey) ?? null : null;
-  // Setting-up things (a note to tidy, devices to sort, adding) are for whoever runs the home.
-  const noted = home.can_manage ? home.boxes.filter((b) => b.note) : [];
   const gotIt = useMutation({
     mutationFn: (boxId: string) => homeApi.clearNote(home.id, boxId),
-    onMutate: (boxId) => qc.setQueryData<Home[]>(KEY, (old) => old?.map((h) => (h.id === home.id ? { ...h, boxes: h.boxes.map((b) => (b.id === boxId ? { ...b, note: null } : b)) } : h))),
+    onMutate: (boxId) => qc.setQueryData<Home[]>(HOMES_KEY, (old) => old?.map((h) => (h.id === home.id ? { ...h, boxes: h.boxes.map((b) => (b.id === boxId ? { ...b, note: null } : b)) } : h))),
   });
-
-  if (home.boxes.length === 0) {
-    return <EmptyState icon={<Router className="h-5 w-5" />} title="This home has no box yet" description="Add one with the code on its card." />;
-  }
+  if (!home.can_manage) return null;
   return (
     <>
-      {offline.length > 0 && (
-        <div role="status" className="flex items-start gap-3 rounded-2xl border border-[var(--warning)]/50 bg-[var(--surface)] px-4 py-3">
-          <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warning)]" aria-hidden />
-          <div className="min-w-0 text-sm">
-            <p className="font-medium text-[var(--text)]">{offline.length === home.boxes.length ? "Your home box is offline" : `${offline[0].name} is offline`}</p>
-            <p className="text-[var(--text-muted)]">Check it has power and is plugged into your router. Your devices will come back by themselves.</p>
-          </div>
-        </div>
-      )}
-      {starting.length > 0 && (
-        <div role="status" className="flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-          <Router className="mt-0.5 h-5 w-5 shrink-0 animate-pulse text-[var(--accent-text,var(--accent))]" aria-hidden />
-          <div className="min-w-0 text-sm">
-            <p className="font-medium text-[var(--text)]">Home is starting up</p>
-            <p className="text-[var(--text-muted)]">
-              This takes a minute or two, a little longer the very first time. This page fills in by itself.
-              {home.entities.length > 0 ? " What you see below is from last time." : ""}
-            </p>
-          </div>
-        </div>
-      )}
-      {noted.map((b) => (
-        <div key={b.id} role="status" className="flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-          <Radio className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text,var(--accent))]" aria-hidden />
-          <p className="min-w-0 flex-1 text-sm text-[var(--text)]">{noteLine(b.note!)}</p>
-          <button type="button" aria-label="Got it" title="Got it" onClick={() => gotIt.mutate(b.id)} className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-            <X className="h-4 w-4" aria-hidden />
-          </button>
+      {home.boxes.filter((b) => b.note).map((b) => (
+        <div key={b.id} role="status" className="mb-5 flex items-start gap-3 rounded-[20px] border border-[var(--border)] py-2 pl-4 pr-1.5">
+          <Radio className="mt-3 h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
+          <p className="min-w-0 flex-1 py-2.5">{noteLine(b.note!)}</p>
+          <button type="button" aria-label="Got it" title="Got it" onClick={() => gotIt.mutate(b.id)} className="hm-top"><X className="h-4 w-4" aria-hidden /></button>
         </div>
       ))}
-      {home.entities.length === 0 && offline.length === 0 && starting.length === 0 && (
-        <EmptyState
-          icon={<Lightbulb className="h-5 w-5" />}
-          title="No devices yet"
-          description={home.can_manage ? "Your box is connected. Add your lights, plugs and bridges, and they'll show here." : "This home has no devices yet. Its owner or a co-owner can add them."}
-          action={home.can_manage ? <button type="button" className={primary} onClick={onAddDevice}><Plus className="h-4 w-4" /> Add a device</button> : undefined}
-        />
-      )}
-      <Board key={home.id} home={home} customise={customise} onOpen={setOpenKey} onSort={onSort} />
-      <DeviceSheet home={home} entity={opened} onClose={() => setOpenKey(null)} onOpen={(other) => setOpenKey(keyOf(other))} />
     </>
-  );
-}
-
-function AddBoxSheet({ open, home, onClose, onAdded }: { open: boolean; home: Home | null; onClose: () => void; onAdded: (homeId: string) => void }) {
-  const [code, setCode] = useState(codeFromAddress);
-  const [name, setName] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [done, setDone] = useState<{ online: boolean } | null>(null);
-  useEffect(() => {
-    if (open) {
-      setCode(codeFromAddress());
-      setProblem(null);
-      setDone(null);
-    }
-  }, [open]);
-  const claim = useMutation({
-    mutationFn: () => homeApi.claim({ code, ...(home ? { home_id: home.id } : name.trim() ? { home_name: name.trim() } : {}) }),
-    onSuccess: (r) => {
-      setDone({ online: r.online });
-      onAdded(r.home_id);
-    },
-    onError: (e) => setProblem(apiErrorMessage(e, "Couldn't add that box. Try again.")),
-  });
-  const ready = code.replace(/[^A-Za-z0-9]/g, "").length === 12;
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={done ? "Box added" : "Add a home box"}
-      size="sm"
-      footer={
-        done ? (
-          <button type="button" className={cn(primary, "w-full")} onClick={onClose}>Done</button>
-        ) : (
-          <div className="flex w-full gap-2">
-            <button type="button" className={cn(quiet, "flex-1")} onClick={onClose}>Not now</button>
-            <button type="button" className={cn(primary, "flex-1")} disabled={!ready || claim.isPending} onClick={() => { setProblem(null); claim.mutate(); }}>
-              {claim.isPending ? "Adding…" : "Add this box"}
-            </button>
-          </div>
-        )
-      }
-    >
-      {done ? (
-        <p className="text-sm text-[var(--text)]">
-          {done.online
-            ? "It's connected. Devices it finds will show on your Home page in a moment."
-            : "It's yours. It isn't online yet: plug it into power and your router, and its devices will show by themselves."}
-        </p>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-[var(--text-muted)]">Plug the box into power and your router first. Then type the code from its card.</p>
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--text)]">
-            Code on the card
-            <input
-              data-autofocus
-              value={code}
-              onChange={(e) => { setCode(e.target.value.toUpperCase()); setProblem(null); }}
-              placeholder="ABCD-EFGH-JKMN"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              inputMode="text"
-              aria-invalid={problem ? true : undefined}
-              className="h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-center font-mono text-lg tracking-widest text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            />
-          </label>
-          {!home && (
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--text)]">
-              Name your home
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Our place" maxLength={80} className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-normal text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" />
-            </label>
-          )}
-          {home && <p className="text-xs text-[var(--text-muted)]">It will be added to {home.name}.</p>}
-          {problem && <p role="alert" className="text-sm text-[var(--danger)]">{problem}</p>}
-        </div>
-      )}
-    </Sheet>
   );
 }

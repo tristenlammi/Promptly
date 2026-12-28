@@ -51,6 +51,8 @@ export interface HomeAutomation {
   next_run_at: string | null;
   last: AutomationRun | null;
   can_edit: boolean;
+  /** It unlocks or opens something: it was allowed to with the home's PIN. */
+  opens: boolean;
   graph?: FlowGraph;
 }
 
@@ -67,13 +69,14 @@ export const homeAutomationsApi = {
   get: (home: string, id: string) => apiClient.get<HomeAutomation>(`${base(home)}/${id}`).then((r) => r.data),
   create: (home: string, name: string) =>
     apiClient.post<HomeAutomation>(base(home), { name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" }).then((r) => r.data),
-  save: (home: string, id: string, body: { name?: string; phrases?: string[]; enabled?: boolean; graph?: FlowGraph }) =>
+  save: (home: string, id: string, body: { name?: string; phrases?: string[]; enabled?: boolean; graph?: FlowGraph; /** The home's PIN, when it unlocks or opens something. */ pin?: string }) =>
     apiClient
       .put<HomeAutomation>(`${base(home)}/${id}`, { ...body, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" })
       .then((r) => r.data),
   remove: (home: string, id: string) => apiClient.delete(`${base(home)}/${id}`).then(() => undefined),
-  run: (home: string, id: string) =>
-    apiClient.post<{ ok: boolean; words: string; run: AutomationRun }>(`${base(home)}/${id}/run`).then((r) => r.data),
+  /** ``confirm``: "yes, I'm sure", for one that unlocks or opens something. */
+  run: (home: string, id: string, confirm = false) =>
+    apiClient.post<{ ok: boolean; words: string; run: AutomationRun }>(`${base(home)}/${id}/run`, { confirm }).then((r) => r.data),
   runs: (home: string, id: string) => apiClient.get<{ runs: AutomationRun[] }>(`${base(home)}/${id}/runs`).then((r) => r.data.runs),
   music: (home: string, boxId: string, q: string) =>
     apiClient.get<{ results: MusicChoice[] }>(`/home/${home}/automations-music`, { params: { box_id: boxId, q } }).then((r) => r.data.results),

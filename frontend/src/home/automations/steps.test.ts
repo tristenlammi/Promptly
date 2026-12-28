@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Home, HomeEntity } from "@/api/home";
 
 import { tidy } from "./layout";
-import { actionsFor, agoWords, canBeStep, clock, daysWords, fromSchedule, runWords, stepWords, toSchedule, waitWords } from "./steps";
+import { actionsFor, agoWords, canBeStep, clock, daysWords, fromSchedule, opensSomething, runWords, stepWords, toSchedule, waitWords } from "./steps";
 
 const e = (more: Partial<HomeEntity>): HomeEntity => ({ id: "light.lamp", box_id: "b1", domain: "light", name: "Floor lamp", state: "off", online: true, can_switch: true, careful: false, ...more });
 const lamp = e({});
@@ -45,13 +45,32 @@ describe("a step in words", () => {
 });
 
 describe("what a step may hold", () => {
-  it("never a lock, and only what the device says it can do", () => {
+  it("never an alarm or a vent, and only what the device says it can do", () => {
     expect(canBeStep(lamp)).toBe(true);
-    expect(canBeStep(lock)).toBe(false);
+    expect(canBeStep(lock)).toBe(true);
+    expect(canBeStep(e({ domain: "alarm_control_panel", careful: true }))).toBe(false);
+    expect(canBeStep(e({ domain: "cover", cls: "damper" }))).toBe(false);
     expect(canBeStep(door)).toBe(false);
     expect(actionsFor(speaker).map((a) => a.name)).toEqual(["Play", "Pause", "Set volume", "Play a saved preset"]);
     expect(actionsFor(lamp).map((a) => a.action)).toEqual(["turn_on", "turn_off", "set", "toggle"]);
     expect(actionsFor(e({ domain: "scene" })).map((a) => a.action)).toEqual(["run"]);
+  });
+});
+
+describe("a step that lets someone in", () => {
+  const garage = e({ id: "cover.g", domain: "cover", cls: "garage", name: "Garage", careful: true, x: { can: ["open", "close"] } });
+  const blind = e({ id: "cover.b", domain: "cover", cls: "blind", name: "Blind", x: { can: ["open", "close", "pos"] } });
+
+  it("is unlocking or opening, never locking or closing, and never a blind", () => {
+    expect([opensSomething(lock, "unlock"), opensSomething(garage, "open"), opensSomething(e({ domain: "scene", careful: true }), "run")]).toEqual([true, true, true]);
+    expect([opensSomething(lock, "lock"), opensSomething(garage, "close"), opensSomething(blind, "open"), opensSomething(e({ domain: "scene" }), "run"), opensSomething(undefined, "open")]).toEqual([false, false, false, false, false]);
+  });
+
+  it("starts from the safe one, and reads plainly", () => {
+    expect(actionsFor(lock).map((a) => a.name)).toEqual(["Lock", "Unlock"]);
+    expect(actionsFor(garage).map((a) => a.name)).toEqual(["Close", "Open"]);
+    expect(actionsFor(blind).map((a) => a.name)).toEqual(["Close", "Open", "Open part of the way"]);
+    expect(stepWords(node("home.device", { box: "b1", entity: "lock.front", action: "unlock" }), home)).toMatchObject({ title: "Lock", line: "Unlock Front lock" });
   });
 });
 
