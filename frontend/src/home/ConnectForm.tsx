@@ -29,7 +29,8 @@ export function ConnectForm({
   const [token, setToken] = useState("");
   const [how, setHow] = useState(false);
   const { data: near = true } = useQuery({ queryKey: ["home", "near"], queryFn: homeApi.near, staleTime: 5 * 60_000 });
-  const send = useMutation({ mutationFn: () => onSend({ address: address.trim(), token: token.trim() }), onSuccess: () => setToken("") });
+  // What went wrong is said under the fields, so not in a toast as well.
+  const send = useMutation({ mutationFn: () => onSend({ address: address.trim(), token: token.trim() }), onSuccess: () => setToken(""), meta: { silent: true } });
   const ready = address.trim() !== "" && token.trim() !== "";
   return (
     <form

@@ -409,6 +409,7 @@ function MusicStep({ home, data, disabled, set }: { home: Home; data: Record<str
   const search = useMutation({
     mutationFn: () => homeAutomationsApi.music(home.id, String(data.box), q.trim()),
     onSuccess: setFound,
+    meta: { silent: true }, // (said below, not in a toast as well)
   });
   const volume = typeof data.volume === "number" ? data.volume : null;
   return (

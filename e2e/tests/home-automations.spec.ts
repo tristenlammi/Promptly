@@ -1,17 +1,19 @@
-// Home automations, in the real pages against a stand-in box (lib/fakeBox.ts).
+// Home automations, in the real pages against a pretend Home
+// Assistant (lib/fakeHA.ts).
 // The home's owner makes "Movie time" in the flow editor on the Home page
 // (a room's lights off, pause the speaker), gives it a phrase and runs it;
 // a lock may be locked by it. A member sees it and runs it and can't
 // change it. Typed in a chat, the model's home_automation call runs it;
 // said out loud (a stack with `--with voice`), the exact phrase runs it and
 // the model is never asked. And the old Automations page is now "AI tasks".
-//
-// Home is off by default: the spec turns it on, and puts everything back.
-import { chromium, type APIResponse, type Browser, type Page } from "@playwright/test";
+// When the devices it used are gone, it says so, doesn't run, and works
+// again once it's pointed at what's there now.
+import { chromium, type Browser, type Page } from "@playwright/test";
 
 import { expect, ready, stamp, test } from "../fixtures";
-import { FakeBox, readSetup } from "../lib/fakeBox";
-import { BASE_URL, lastModelRequest, readRun, storageStateFile } from "../lib/stack";
+import { area, device, entry, FakeHA, lamp, speaker, state, TOKEN } from "../lib/fakeHA";
+import { bearer, call, HomeTest, shot } from "../lib/home";
+import { lastModelRequest, readRun, storageStateFile } from "../lib/stack";
 import { clip, fakeMic, say } from "../lib/talkSpeech";
 
 test.describe.configure({ mode: "serial" });
@@ -20,21 +22,6 @@ const shots = process.env.E2E_SHOTS_DIR;
 const composer = (page: Page) => page.getByPlaceholder(/^Message Promptly/);
 const lastReply = (page: Page) => page.locator(".promptly-message:not(.flex-row-reverse)").last();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Talk to Promptly" }).or(page.getByRole("dialog", { name: "Talk to Promptly" }));
-
-async function bearer(page: Page): Promise<string> {
-  const seen = page.waitForRequest((r) => !!r.headers()["authorization"] && r.url().includes("/api/"));
-  await page.goto("/files");
-  return (await seen).headers()["authorization"];
-}
-// The whole suite comes from one address, and three people loading the app
-// at once can trip the server's own "too many requests" limit: wait and ask again.
-async function call(page: Page, auth: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, data?: unknown): Promise<APIResponse> {
-  for (let tries = 0; ; tries++) {
-    const r = await page.request.fetch(`/api${url}`, { method, headers: { Authorization: auth }, data });
-    if (r.status() !== 429 || tries >= 6) return r;
-    await page.waitForTimeout(1500);
-  }
-}
 
 async function ask(page: Page, text: string): Promise<void> {
   await page.route("**/api/chat/conversations/*/messages", async (route) => {
@@ -59,55 +46,19 @@ async function talker(wav: string, viewport: { width: number; height: number }):
 
 test("a home automation: made in the flow editor, run by its button, its phrase and the assistant", async ({ alice, bob, dana }) => {
   test.setTimeout(360_000);
-  // One at a time, with a breath between: each of these loads the whole app.
-  await alice.waitForTimeout(3000);
-  const aAuth = await bearer(alice);
-  await alice.waitForTimeout(1500);
+  const t = await HomeTest.start(alice, dana);
   const bAuth = await bearer(bob);
-  await alice.waitForTimeout(1500);
-  const dAuth = await bearer(dana);
-  await alice.waitForTimeout(1500);
-  const before = await (await call(dana, dAuth, "GET", "/admin/home/settings")).json();
-  expect((await call(dana, dAuth, "PATCH", "/admin/home/settings", { enabled: true })).ok()).toBe(true);
-
-  let box: FakeBox | null = null;
-  let homeId = "";
-  const tidy = async () => {
-    const homes = ((await (await call(alice, aAuth, "GET", "/home")).json()).homes ?? []) as { id: string; boxes: { id: string }[]; members: { id: string; username: string }[] }[];
-    const boxes = ((await (await call(dana, dAuth, "GET", "/admin/home/boxes")).json()).boxes ?? []) as { id: string; label?: string }[];
-    const ours = new Set(boxes.filter((b) => (b.label ?? "").startsWith("e2e-automations ")).map((b) => b.id));
-    for (const h of homes) {
-      const autos = ((await (await call(alice, aAuth, "GET", `/home/${h.id}/automations`)).json()).automations ?? []) as { id: string; name: string }[];
-      for (const a of autos) if (/^(Movie time|Morning routine)/.test(a.name)) await call(alice, aAuth, "DELETE", `/home/${h.id}/automations/${a.id}`);
-      for (const m of h.members ?? []) if (m.username === readRun().users.bob.username) await call(alice, aAuth, "DELETE", `/home/${h.id}/members/${m.id}`);
-      for (const b of h.boxes ?? []) if (ours.has(b.id)) await call(alice, aAuth, "DELETE", `/home/${h.id}/boxes/${b.id}`);
-    }
-    for (const id of ours) await call(dana, dAuth, "DELETE", `/admin/home/boxes/${id}`);
-  };
-  const asked = (op: string) => box!.asked.filter((q) => q.op === op).map((q) => q.args);
+  const ha = new FakeHA({
+    areas: [area("lounge", "Lounge"), area("kitchen", "Kitchen"), area("hall", "Hall")],
+    devices: [device("d1", "lounge"), device("d2", "lounge"), device("d4", "kitchen"), device("d5", "hall")],
+    registry: [entry("light.lamp", "d1"), entry("light.lounge_ceiling", "d2"), entry("media_player.kitchen", "d4"), entry("lock.front", "d5")],
+    states: [lamp("light.lamp", "Floor lamp", true), lamp("light.lounge_ceiling", "Lounge ceiling", true), speaker("media_player.kitchen", "Kitchen speaker", "playing", { media_title: "A song", media_artist: "A band" }), state("lock.front", "locked", "Front door")],
+  });
   try {
-    await tidy();
-    const made = await call(dana, dAuth, "POST", "/admin/home/boxes", { label: `e2e-automations ${stamp}`, server_url: BASE_URL });
-    expect(made.ok(), await made.text()).toBe(true);
-    const prepared = await made.json();
-    box = new FakeBox(
-      readSetup(prepared.setup),
-      [{ id: "lounge", name: "Lounge" }, { id: "kitchen", name: "Kitchen" }, { id: "hall", name: "Hall" }],
-      [
-        { id: "light.lamp", domain: "light", name: "Floor lamp", state: "on", area: "lounge" },
-        { id: "light.lounge_ceiling", domain: "light", name: "Lounge ceiling", state: "on", area: "lounge" },
-        { id: "media_player.kitchen", domain: "media_player", name: "Kitchen speaker", state: "playing", cls: "speaker", area: "kitchen", x: { vol: 30, title: "A song", artist: "A band", can: ["pause", "play", "next", "vol", "mute"] } },
-        { id: "lock.front", domain: "lock", name: "Front door", state: "locked", area: "hall" },
-      ],
-    );
-    await box.up();
-    const have = ((await (await call(alice, aAuth, "GET", "/home")).json()).homes ?? []) as { id: string; role: string }[];
-    const mine = have.find((h) => h.role === "owner");
-    const claimed = await call(alice, aAuth, "POST", "/home/claim", mine ? { code: prepared.claim_code, home_id: mine.id } : { code: prepared.claim_code, home_name: "E2E home" });
-    expect(claimed.ok(), await claimed.text()).toBe(true);
-    homeId = (await claimed.json()).home_id;
-    await expect.poll(async () => JSON.stringify(await (await call(alice, aAuth, "GET", "/home")).json())).toContain("Floor lamp");
-    expect((await call(alice, aAuth, "POST", `/home/${homeId}/members`, { username: readRun().users.bob.username })).ok()).toBe(true);
+    await t.connect(ha);
+    const { aAuth, dAuth, homeId } = t;
+    const RUN = 2; // the room's two lamps off (in one go), and the speaker paused
+    expect((await t.api("POST", `/home/${homeId}/members`, { username: readRun().users.bob.username })).ok()).toBe(true);
 
     // ---- the owner makes it, on the Home page.
     await alice.setViewportSize({ width: 1440, height: 900 });
@@ -150,13 +101,10 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     if (shots) await alice.screenshot({ path: `${shots}/hauto-02-editor-movie-time.png` });
     if (shots) await about.screenshot({ path: `${shots}/hauto-03-phrases.png` });
 
-    // Run it from the editor: the box is asked for both, in order.
+    // Run it from the editor: Home Assistant is asked for both, in order.
     await alice.getByRole("button", { name: "Run it now" }).click();
     await expect(alice.getByText("Okay, Movie time is done.").first()).toBeVisible({ timeout: 20_000 });
-    expect(box.asked.slice(-2)).toEqual([
-      { op: "room.lights", args: { area: "lounge", action: "turn_off" } },
-      { op: "do", args: { entity: "media_player.kitchen", action: "pause", value: null } },
-    ]);
+    expect(ha.did).toEqual(["light.turn_off light.lamp light.lounge_ceiling", "media_player.media_pause media_player.kitchen"]);
     await expect(about.getByText("Lounge lights: turned off")).toBeVisible();
     await expect(about.getByText("Kitchen speaker: paused")).toBeVisible();
     if (shots) await alice.screenshot({ path: `${shots}/hauto-04-editor-after-run.png` });
@@ -169,7 +117,7 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     await call(alice, aAuth, "DELETE", `/home/${homeId}/automations/${other.id}`);
 
     // ---- a fuller one, with a time, a check and a wait (made through the API; looked at in the editor).
-    const boxId = prepared.box.id as string;
+    const boxId = t.boxId;
     const morning = await (await call(alice, aAuth, "POST", `/home/${homeId}/automations`, { name: "Morning routine" })).json();
     const at = (x: number, y: number) => ({ x, y });
     const saved = await call(alice, aAuth, "PUT", `/home/${homeId}/automations/${morning.id}`, {
@@ -213,9 +161,9 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     const row = alice.getByRole("region", { name: "Automations" }).getByRole("listitem").filter({ hasText: "Movie time" });
     await expect(row).toContainText("Say “It's movie time”");
     if (shots) await alice.screenshot({ path: `${shots}/hauto-05-home-list.png` });
-    const n = box.asked.length;
+    const n = ha.did.length;
     await row.getByRole("button", { name: "Run Movie time" }).click();
-    await expect.poll(() => box!.asked.length).toBe(n + 2);
+    await expect.poll(() => ha.did.length).toBe(n + RUN);
 
     // ---- a member: sees it, runs it, can't change it.
     await bob.setViewportSize({ width: 1440, height: 900 });
@@ -229,21 +177,49 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     await bob.keyboard.press("Escape");
     await expect(bob.getByRole("dialog")).toHaveCount(0);
     await theirs.getByRole("button", { name: "Run Movie time" }).click();
-    await expect.poll(() => box!.asked.length).toBe(n + 4);
-    const autos = (await (await call(bob, bAuth, "GET", `/home/${homeId}/automations`)).json()).automations as { id: string }[];
+    await expect.poll(() => ha.did.length).toBe(n + 2 * RUN);
+    const autos = (await (await call(bob, bAuth, "GET", `/home/${homeId}/automations`)).json()).automations as { id: string; name: string }[];
     expect((await call(bob, bAuth, "PUT", `/home/${homeId}/automations/${autos[0].id}`, { name: "Bob's now" })).status()).toBe(403);
     expect((await call(bob, bAuth, "DELETE", `/home/${homeId}/automations/${autos[0].id}`)).status()).toBe(403);
     // The admin isn't in the home: nothing.
     expect((await call(dana, dAuth, "GET", `/home/${homeId}/automations`)).status()).toBe(404);
 
     // ---- typed in a chat: the model calls home_automation.
-    const typedBefore = box.asked.length;
+    const typedBefore = ha.did.length;
     await ask(alice, "movie time");
     await expect(lastReply(alice)).toContainText("Tool said: Done: Okay, Movie time is done.", { timeout: 30_000 });
-    expect(box.asked.length).toBe(typedBefore + 2);
+    expect(ha.did.length).toBe(typedBefore + RUN);
     await expect(alice.getByText(/ran 1 home automation/i).first()).toBeVisible();
     await expect(alice.getByRole("button", { name: "Send message" })).toBeVisible();
     if (shots) await alice.screenshot({ path: `${shots}/hauto-06-chat-run.png` });
+
+    // ---- another Home Assistant takes this one's place: the automation is kept, says what's gone, and doesn't run.
+    expect((await t.api("DELETE", `/home/${homeId}/boxes/${boxId}`)).ok()).toBe(true);
+    const again = await t.api("POST", "/home/connect", { address: `http://host.docker.internal:${ha.port}`, token: TOKEN, home_id: homeId });
+    expect(again.ok(), await again.text()).toBe(true);
+    await alice.goto("/home");
+    await ready(alice);
+    const kept = alice.getByRole("region", { name: "Automations" }).getByRole("listitem").filter({ hasText: "Movie time" });
+    await expect(kept).toContainText("Lounge and Kitchen speaker aren't in this home any more", { timeout: 30_000 });
+    await expect(kept.getByRole("button", { name: "Run Movie time" })).toBeDisabled();
+    await shot(alice, "30-automation-missing");
+    await alice.goto(`/home/automations/${homeId}/${autos.find((a) => a.name === "Movie time")!.id}`);
+    await ready(alice);
+    await expect(alice.getByText("Not in this home any more")).toHaveCount(2);
+    await alice.getByText("Turn off the Lounge lights").first().click();
+    await expect(step).toContainText("Lounge isn't in this home any more. Pick another.");
+    await alice.waitForTimeout(500);
+    await shot(alice, "31-step-missing");
+    await step.getByLabel("Room").selectOption({ label: "Lounge" });
+    await alice.getByText("Pause Kitchen speaker").first().click();
+    await step.getByLabel("Device").selectOption({ label: "Kitchen speaker" });
+    await expect(alice.getByText("Not in this home any more")).toHaveCount(0);
+    await expect(alice.getByText("Pause Kitchen speaker").first()).toBeVisible(); // it still does the same thing
+    await alice.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(alice.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
+    const repaired = ha.did.length;
+    await alice.getByRole("button", { name: "Run it now" }).click();
+    await expect.poll(() => ha.did.length).toBe(repaired + RUN);
 
     // ---- the AI tasks page: one simple form, with places to start.
     await bob.goto("/tasks");
@@ -257,7 +233,7 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     const voice = await call(alice, aAuth, "GET", "/talk/config");
     test.skip(!voice.ok() || !(await voice.json()).enabled, "this stack has no live speech (bring it up --with voice)");
     const modelBefore = JSON.stringify(lastModelRequest());
-    const spokenBefore = box.asked.length;
+    const spokenBefore = ha.did.length;
     const wav = clip("home-movie-time", [2.0, await say(alice.request, aAuth, "It's movie time."), 8]);
     const first = await talker(wav, { width: 390, height: 844 });
     try {
@@ -267,7 +243,7 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
       await expect(panel(first.page)).toBeVisible();
       await expect(panel(first.page).locator('[data-caption="you"]').first()).toContainText(/movie time/i, { timeout: 40_000 });
       await expect(panel(first.page).locator('[data-caption="reply"]').first()).toContainText("Okay, Movie time is done.", { timeout: 30_000 });
-      await expect.poll(() => box!.asked.length).toBe(spokenBefore + 2);
+      await expect.poll(() => ha.did.length).toBe(spokenBefore + RUN);
       expect(JSON.stringify(lastModelRequest())).toBe(modelBefore);
       if (shots) await first.page.screenshot({ path: `${shots}/hauto-07-talk-phrase.png` });
       await panel(first.page).getByRole("button", { name: /^End$/ }).click();
@@ -275,8 +251,6 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
       await first.browser.close();
     }
   } finally {
-    box?.down();
-    await tidy();
-    await call(dana, dAuth, "PATCH", "/admin/home/settings", { enabled: !!before.enabled });
+    await t.end(ha);
   }
 });

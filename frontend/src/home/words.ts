@@ -40,7 +40,7 @@ export function stateWords(e: HomeEntity): string {
   if (e.domain === "sensor") {
     // "0.028316846592 m³" is nobody's reading: three figures after the point at most.
     const n = /^-?\d+\.\d{4,}$/.test(s) ? String(Number(Number(s).toFixed(3))) : s;
-    return e.unit ? `${n} ${e.unit}` : cap(n);
+    return e.unit === "%" ? `${n}%` : e.unit ? `${n} ${e.unit}` : cap(n);
   }
   if (e.domain === "binary_sensor") {
     const on = s === "on";

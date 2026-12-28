@@ -107,6 +107,7 @@ async def _devices(db: AsyncSession, home_id: uuid.UUID) -> dict[str, Any]:
                 "added_at": box.created_at.isoformat() if box.created_at else None,
                 # Why it isn't connected, in words.
                 "trouble": None if live else connection.trouble(box.id),
+                "waits": not live and connection.waits(box.id),
             }
         )
         entities = [

@@ -327,6 +327,7 @@ html.dark .hm-pick .has .plus { color: #06281c; }
   .hm-sects > section { grid-column: span var(--n4); }
   .hm-sects .hm-tiles { grid-template-columns: repeat(var(--n4), minmax(0, 1fr)); }
   .hm-how { flex-direction: column; align-items: flex-start; }
+  .hm-how > .hm-grow { flex: none; }
   .hm-facts { margin-left: -10px; }
 }
 @container hm (max-width: 620px) {
@@ -336,7 +337,6 @@ html.dark .hm-pick .has .plus { color: #06281c; }
   .hm-how h2, .hm-first h2 { font-size: 28px; }
   .hm-hero h2 { font-size: 24px; }
   .hm-hero .hm-chip { padding: 0 11px 0 9px; gap: 5px; }
-  .hm-how > .hm-grow { flex: none; }
   .hm-hero { height: 200px; padding: 18px; }
   .hm-w.room .hm-room { height: 130px; }
   .hm-scene { flex: none; height: 46px; }

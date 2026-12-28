@@ -109,7 +109,7 @@ function About({ home, e }: { home: Home; e: HomeEntity }) {
     <div className="flex flex-col gap-2.5">
       {e.markable && (
         <div className="hm-list">
-          <Row name="This is a door" note="A garage door, a gate or a lock. Then it's asked about before it opens, and never opens by voice."><Toggle on={e.door === true} label="This is a door" disabled={busy} onFlip={() => void flip()} /></Row>
+          <Row name="This is a door" note="A garage door, a gate or a lock. Then it's asked about before it opens, and the assistant won't open it."><Toggle on={e.door === true} label="This is a door" disabled={busy} onFlip={() => void flip()} /></Row>
         </div>
       )}
       <p className="hm-muted text-[13px]">Its name and room come from Home Assistant.</p>

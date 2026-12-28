@@ -1,47 +1,31 @@
-// Who runs a home, in the real page, against a stand-in box (lib/fakeBox.ts).
-// A member uses the home and is shown no setting-up controls; the owner makes
-// them a co-owner and they get them; the owner passes the home on and stays as
-// a co-owner; the new owner deletes the home, and its box forgets the brand
-// that had been added to it. The server refuses each thing the page hides.
-//
-// Home is off by default, so the spec turns it on and puts the switch back.
-// It makes its own home and deletes it, and removes its box at the end.
-import { type APIResponse, type Page } from "@playwright/test";
+// Who runs a home, in the real page, against a pretend Home Assistant
+// (lib/fakeHA.ts). A member uses the home and is shown no setting-up
+// controls; the owner makes them a co-owner and they get them; the owner
+// passes the home on and stays as a co-owner; the new owner deletes the home,
+// and Home Assistant is only let go of. The server refuses each thing the
+// page hides.
+import { type Page } from "@playwright/test";
 
 import { expect, stamp, test } from "../fixtures";
-import { FakeBox, readSetup } from "../lib/fakeBox";
-import { BASE_URL, readRun } from "../lib/stack";
+import { area, device, entry, FakeHA, lamp } from "../lib/fakeHA";
+import { bearer, call, HomeTest } from "../lib/home";
+import { readRun } from "../lib/stack";
 
 test.describe.configure({ mode: "serial" });
 
 const shots = process.env.E2E_SHOTS_DIR;
 
-async function bearer(page: Page): Promise<string> {
-  const seen = page.waitForRequest((r) => !!r.headers()["authorization"] && r.url().includes("/api/"));
-  await page.goto("/files");
-  return (await seen).headers()["authorization"];
-}
-const call = (page: Page, auth: string, method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, data?: unknown): Promise<APIResponse> =>
-  page.request.fetch(`/api${url}`, { method, headers: { Authorization: auth }, data });
-
 test("a member uses a home, a co-owner sets it up, and the owner passes it on or deletes it", async ({ alice, bob, dana }) => {
   test.setTimeout(150_000);
-  const [aAuth, bAuth, dAuth] = [await bearer(alice), await bearer(bob), await bearer(dana)];
-  const before = await (await call(dana, dAuth, "GET", "/admin/home/settings")).json();
-  expect((await call(dana, dAuth, "PATCH", "/admin/home/settings", { enabled: true })).ok()).toBe(true);
+  const t = await HomeTest.start(alice, dana);
+  const bAuth = await bearer(bob);
   const name = `Manage ${stamp}`;
+  const ha = new FakeHA({ areas: [area("lounge", "Lounge"), area("den", "Den")], devices: [device("d1", "lounge"), device("d2", "den")], registry: [entry("light.lamp", "d1"), entry("light.den", "d2")], states: [lamp("light.lamp", `Lamp ${stamp}`, false), lamp("light.den", "Den lamp", false)] });
   let homeId = "";
-  let boxId = "";
-  let box: FakeBox | null = null;
   try {
-    const prepared = await (await call(dana, dAuth, "POST", "/admin/home/boxes", { label: `e2e manage ${stamp}`, server_url: BASE_URL })).json();
-    boxId = prepared.box.id;
-    box = new FakeBox(readSetup(prepared.setup), [{ id: "lounge", name: "Lounge" }], [{ id: "light.lamp", domain: "light", name: `Lamp ${stamp}`, state: "off", area: "lounge" }]);
-    box.brands = [{ id: "entry1", brand: "hue", brand_name: "Philips Hue", title: "Hue bridge", state: "loaded" }];
-    await box.up();
-    const claimed = await call(alice, aAuth, "POST", "/home/claim", { code: prepared.claim_code, home_name: name });
-    expect(claimed.ok(), await claimed.text()).toBe(true);
-    homeId = (await claimed.json()).home_id;
+    await t.connect(ha, name);
+    homeId = t.homeId;
+    const { aAuth, boxId } = t;
     const bobName = readRun().users.bob.username;
     expect((await call(alice, aAuth, "POST", `/home/${homeId}/members`, { username: bobName })).ok()).toBe(true);
     const bobId = ((await (await call(alice, aAuth, "GET", "/home")).json()).homes as { id: string; members: { id: string; username: string }[] }[]).find((h) => h.id === homeId)!.members.find((m) => m.username === bobName)!.id;
@@ -62,11 +46,13 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
     await open(bob);
     await expect(bob.getByRole("button", { name: "Add a device" })).toHaveCount(0);
     await bob.getByRole("switch", { name: "All lights in Lounge" }).click();
-    await expect.poll(() => box!.asked.filter((q) => q.op === "room.lights").length).toBe(1);
+    await expect.poll(() => ha.did).toEqual(["light.turn_on light.lamp"]);
     let sheet = await settings(bob);
     for (const theirs of ["Rooms", "PIN", "Name", "Add a device"]) await expect(sheet.getByRole("button", { name: new RegExp(`^${theirs}`) })).toHaveCount(0);
-    await sheet.getByRole("button", { name: /^Home box/ }).click();
-    await expect(sheet.getByRole("button", { name: "Move or give away" })).toHaveCount(0);
+    await sheet.getByRole("button", { name: /^Home Assistant/ }).click();
+    await expect(sheet).toContainText("Connected");
+    await expect(sheet).not.toContainText("host.docker.internal"); // where it is, is for whoever looks after it
+    for (const theirs of ["Disconnect", "Change the address or token"]) await expect(sheet.getByRole("button", { name: theirs })).toHaveCount(0);
     await sheet.getByRole("button", { name: "Back", exact: true }).click();
     await sheet.getByRole("button", { name: /^People/ }).click();
     await expect(sheet).toContainText("You can use everything in this home");
@@ -76,8 +62,10 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
     // ...and the server refuses what the page doesn't offer.
     for (const [method, url, data] of [
       ["PATCH", `/home/${homeId}`, { name: "Mine" }],
-      ["POST", `/home/${homeId}/boxes/${boxId}/setup`, { brand: "hue" }],
-      ["DELETE", `/home/${homeId}/boxes/${boxId}/rooms/lounge`, undefined],
+      ["GET", `/home/${homeId}/boxes/${boxId}/connection`, undefined],
+      ["PUT", `/home/${homeId}/boxes/${boxId}/connection`, { address: "http://192.168.1.9:8123", token: "x".repeat(40) }],
+      ["PUT", `/home/${homeId}/boxes/${boxId}/shows`, { area: "", what: "quiet", value: ["light.lamp"] }],
+      ["PUT", `/home/${homeId}/boxes/${boxId}/rooms/order`, { order: ["den", "lounge"] }],
       ["DELETE", `/home/${homeId}/boxes/${boxId}`, undefined],
       ["DELETE", `/home/${homeId}`, undefined],
     ] as const) {
@@ -99,6 +87,12 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
     await expect(bob.getByRole("button", { name: "Add a device" })).toBeVisible();
     sheet = await settings(bob);
     for (const theirs of ["Rooms", "PIN", "Name"]) await expect(sheet.getByRole("button", { name: new RegExp(`^${theirs}`) })).toBeVisible();
+    // The order of the rooms: Promptly's own, for everyone, and not a word of it to Home Assistant.
+    await sheet.getByRole("button", { name: /^Rooms/ }).click();
+    await sheet.getByRole("button", { name: "Move Lounge down" }).click();
+    await expect(sheet.getByRole("list", { name: "Rooms" }).getByRole("listitem").first()).toContainText("Den");
+    await expect.poll(async () => JSON.stringify((await t.home() as unknown as { areas: { id: string }[] }).areas.map((a) => a.id))).toBe('["den","lounge"]');
+    await sheet.getByRole("button", { name: "Back", exact: true }).click();
     await sheet.getByRole("button", { name: /^People/ }).click();
     await expect(sheet).toContainText("You're a co-owner");
     await expect(sheet.getByRole("button", { name: /co-owner$/ })).toHaveCount(0);
@@ -120,9 +114,8 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
     const roles = ((await (await call(alice, aAuth, "GET", "/home")).json()).homes as { id: string; role: string; members: { id: string; role: string }[] }[]).find((h) => h.id === homeId)!;
     expect(roles.role).toBe("coowner");
     expect(roles.members.find((m) => m.id === bobId)!.role).toBe("owner");
-    expect(box.brands).toHaveLength(1); // passing it on touches nothing in it
 
-    // The new owner deletes the home: its box forgets the brand that was added.
+    // The new owner deletes the home: Home Assistant is let go of, and keeps everything.
     await open(bob);
     sheet = await settings(bob, "People");
     await sheet.getByRole("button", { name: "Leave or delete this home…" }).click();
@@ -130,22 +123,17 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
     await deleting.getByLabel("Home's name, to delete it").fill(name);
     if (shots) await bob.screenshot({ path: `${shots}/hmanage-06-delete-home.png`, fullPage: true });
     await deleting.getByRole("button", { name: "Delete this home" }).click();
-    await expect(bob.getByText(/is deleted, and its box has forgotten its devices/)).toBeVisible({ timeout: 30_000 });
-    expect(box.brands).toHaveLength(0);
-    expect(box.asked.some((q) => q.op === "entries.remove" && q.args.entry === "entry1")).toBe(true);
+    await expect(bob.getByText(`${name} is deleted.`)).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => ha.connected).toBe(false);
+    expect(ha.did).toEqual(["light.turn_on light.lamp"]);
+    expect(ha.refused).toEqual([]);
     for (const [page, auth] of [[alice, aAuth], [bob, bAuth]] as const) {
       expect(await (await call(page, auth, "GET", "/home")).text()).not.toContain(homeId);
       expect((await call(page, auth, "GET", `/home/${homeId}/state`)).status()).toBe(404);
     }
     homeId = "";
   } finally {
-    box?.down();
-    if (homeId) {
-      // Whoever owns it by now deletes it.
-      await call(alice, aAuth, "DELETE", `/home/${homeId}`);
-      await call(bob, bAuth, "DELETE", `/home/${homeId}`);
-    }
-    if (boxId) await call(dana, dAuth, "DELETE", `/admin/home/boxes/${boxId}`);
-    await call(dana, dAuth, "PATCH", "/admin/home/settings", { enabled: !!before.enabled });
+    if (homeId) await call(bob, bAuth, "DELETE", `/home/${homeId}`); // whoever owns it by now
+    await t.end(ha);
   }
 });

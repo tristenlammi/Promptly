@@ -86,6 +86,7 @@ function Away({ home, onSettings }: { home: Home; onSettings: (v: SettingsView) 
   const qc = useQueryClient();
   const [trying, setTrying] = useState(false);
   const seen = home.boxes.map((b) => b.last_seen_at).filter((s): s is string => !!s).sort().pop();
+  const waits = home.boxes[0]?.waits === true;
   const again = async () => {
     setTrying(true);
     const [ok] = await Promise.all([look(qc, home.id), new Promise((r) => window.setTimeout(r, 700))]);
@@ -98,10 +99,10 @@ function Away({ home, onSettings }: { home: Home; onSettings: (v: SettingsView) 
         <div role="status">
           <h2>Can't reach your home</h2>
           <p className="hm-sub">{home.boxes[0]?.trouble}</p>
-          <p className="hm-sub">{home.entities.length > 0 && seen ? `This is how things were at ${clockWords(seen)}. ` : ""}Promptly keeps trying, and this page comes back by itself.</p>
+          <p className="hm-sub">{home.entities.length > 0 && seen ? `This is how things were at ${clockWords(seen)}. ` : ""}{waits ? "" : "Promptly keeps trying, and this page comes back by itself."}</p>
         </div>
         <div className="hm-acts">
-          <button type="button" className="hm-btn" disabled={trying} onClick={() => void again()}>{trying ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden /> : <RefreshCw className="h-[18px] w-[18px]" aria-hidden />}{trying ? "Trying" : "Try again"}</button>
+          {!waits && <button type="button" className="hm-btn" disabled={trying} onClick={() => void again()}>{trying ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden /> : <RefreshCw className="h-[18px] w-[18px]" aria-hidden />}{trying ? "Trying" : "Try again"}</button>}
           {home.can_manage && <button type="button" className="hm-btn" onClick={() => onSettings("connection")}><Settings className="h-[18px] w-[18px]" aria-hidden />The connection</button>}
         </div>
       </div>

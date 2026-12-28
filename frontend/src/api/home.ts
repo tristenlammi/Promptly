@@ -116,6 +116,8 @@ export interface HomeBox {
   added_at: string | null;
   /** Why it isn't connected, in words. ``null`` while it's on its way (or connected). */
   trouble: string | null;
+  /** It isn't trying any more: only a new token puts this right. */
+  waits?: boolean;
 }
 
 /** What a room's card can take its numbers and marks from: one device each. */

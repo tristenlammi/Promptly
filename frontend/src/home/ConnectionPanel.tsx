@@ -58,7 +58,7 @@ export function ConnectionPanel({ home, onGone }: { home: Home; /** Disconnected
           lead={<span className={cn("ml-1 h-2.5 w-2.5 shrink-0 rounded-full", reach === "well" ? "bg-[var(--success)]" : reach === "away" ? "bg-[var(--warning)]" : "bg-[var(--border-strong,var(--border))]")} aria-hidden />}
         />
       </div>
-      {box.trouble && <p role="status" className="text-[15px]">{box.trouble} Promptly keeps trying by itself.</p>}
+      {box.trouble && <p role="status" className="text-[15px]">{box.trouble}{box.waits ? "" : " Promptly keeps trying by itself."}</p>}
       <p className="hm-muted">Promptly reads what's in it and switches what somebody asks for. It changes nothing else there.</p>
       {!home.can_manage ? (
         <p className="hm-muted text-[13px]">{ASK_OWNER}</p>

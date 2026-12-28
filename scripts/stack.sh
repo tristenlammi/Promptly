@@ -123,7 +123,7 @@ cmd_up() {
       --with=*) with="${1#--with=}"; shift ;;
       --e2e) e2e="--e2e"; shift ;;
       --build-extras) build_extras="--build-extras"; shift ;;
-      --no-build) build=""; shift ;;
+      --no-build) build="--no-build"; shift ;;  # (compose builds anyway unless told not to)
       *) die "up: unknown option $1" ;;
     esac
   done

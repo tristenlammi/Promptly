@@ -247,6 +247,11 @@ def trouble(box_id: uuid.UUID) -> str | None:
     return _trouble.get(box_id)
 
 
+def waits(box_id: uuid.UUID) -> bool:
+    """Whether it stopped trying: only a new token puts that right."""
+    return _trouble.get(box_id) in (WRONG_TOKEN, LOST_KEY)
+
+
 async def _open(box_id: uuid.UUID) -> tuple[uuid.UUID, str, str, bool, dict[str, str]] | None:
     """``(home, address, token, may be on the local network, air con modes)``.
     Its own short session."""

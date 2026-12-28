@@ -209,6 +209,8 @@ async def test_the_token_is_sealed_never_returned_and_never_logged(user, client,
     await until(lambda: "accept that token" in (connection.trouble(uuid.UUID(box_id)) or "") and relay.ready(uuid.UUID(box_id)) is None)
     r = await client.get(base, headers=_hdr(user))
     assert "doesn't accept that token" in r.json()["trouble"]
+    box = (await client.get("/api/home", headers=_hdr(user))).json()["homes"][0]["boxes"][0]
+    assert box["waits"] is True  # it isn't tried again (that would get this server banned), and the page says so
     said.append(r.text)
     # Tried once, and then left: more would get this server banned there.
     tries = len(fake.tokens)
@@ -397,7 +399,7 @@ async def test_it_comes_back_after_home_assistant_restarts_and_after_promptly_do
     await fake.stop()
     await until(lambda: connection.trouble(bid) is not None and relay.ready(bid) is None)
     home, by = await _page(client, user)
-    assert home["boxes"][0]["online"] is False and "may be restarting" in home["boxes"][0]["trouble"]
+    assert home["boxes"][0]["online"] is False and "may be restarting" in home["boxes"][0]["trouble"] and home["boxes"][0]["waits"] is False
     assert by["light.lamp"]["state"] == "on" and by["light.lamp"]["online"] is False
     r = await client.post(f"/api/home/{home_id}/act", headers=_hdr(user), json={"box_id": box_id, "entity_id": "light.lamp", "action": "turn_off"})
     assert r.status_code == 409 and "can't be reached" in r.json()["detail"]

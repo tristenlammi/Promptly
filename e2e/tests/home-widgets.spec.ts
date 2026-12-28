@@ -1,4 +1,5 @@
-// Your own Home page, in the real page against a stand-in box (lib/fakeBox.ts).
+// Your own Home page, in the real page against a pretend Home Assistant
+// (lib/fakeHA.ts).
 // Until it's customised the page is worked out from what the home has. In
 // "Customise this page" widgets are added from the gallery, resized by their
 // corner and dragged (with the mouse, a finger, and the keyboard); "Done"
@@ -6,35 +7,15 @@
 // nobody else's page changes. A device that leaves the home says so on its
 // widget; "Put it back as it came" does that. And a page someone made before
 // the redesign is still their page.
-//
-// Home is off by default, so the spec turns it on and puts the switch back.
-// alice's home is reused between runs, so her layout is cleared before and after.
-import fs from "node:fs";
-import path from "node:path";
-
-import { type APIResponse, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
 
 import { expect, stamp, test } from "../fixtures";
-import { FakeBox, readSetup } from "../lib/fakeBox";
-import { BASE_URL } from "../lib/stack";
+import { area, device, entry, FakeHA, lamp, speaker, state, thermometer, TOKEN } from "../lib/fakeHA";
+import { bearer, call, HomeTest, shot as picture } from "../lib/home";
 
 test.describe.configure({ mode: "serial" });
 
-async function bearer(page: Page): Promise<string> {
-  const seen = page.waitForRequest((r) => !!r.headers()["authorization"] && r.url().includes("/api/"));
-  await page.goto("/files");
-  return (await seen).headers()["authorization"];
-}
-const call = (page: Page, auth: string, method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, data?: unknown): Promise<APIResponse> =>
-  page.request.fetch(`/api${url}`, { method, headers: { Authorization: auth }, data });
-
-/** Pictures for a person to look at, when SHOTS_DIR says where (never part of pass or fail). */
-async function shot(page: Page, name: string) {
-  const dir = process.env.SHOTS_DIR;
-  if (!dir) return;
-  fs.mkdirSync(dir, { recursive: true });
-  await page.screenshot({ path: path.join(dir, name), fullPage: true });
-}
+const shot = (page: Page, name: string) => picture(page, name.replace(".png", ""), true);
 
 /** The widgets on the board, top to bottom, by what they are. */
 const kinds = (page: Page) => page.getByTestId("home-board").locator(":scope > [data-widget]").evaluateAll((els) => els.map((e) => e.getAttribute("data-widget")));
@@ -64,47 +45,23 @@ async function drag(page: Page, from: Locator, to: Locator) {
 
 test("the Home page is laid out your own way, saved for you alone, and reset puts it back", async ({ alice, bob, dana, browser }) => {
   test.setTimeout(180_000);
-  const [aAuth, bAuth, dAuth] = [await bearer(alice), await bearer(bob), await bearer(dana)];
-  const before = await (await call(dana, dAuth, "GET", "/admin/home/settings")).json();
-  expect((await call(dana, dAuth, "PATCH", "/admin/home/settings", { enabled: true })).ok()).toBe(true);
-
-  let homeId = "";
-  let box: FakeBox | null = null;
-  const tidy = async () => {
-    const boxes = ((await (await call(dana, dAuth, "GET", "/admin/home/boxes")).json()).boxes ?? []) as { id: string; label?: string }[];
-    const ours = new Set(boxes.filter((b) => (b.label ?? "").startsWith("e2e ")).map((b) => b.id));
-    const homes = ((await (await call(alice, aAuth, "GET", "/home")).json()).homes ?? []) as { id: string; boxes: { id: string }[] }[];
-    for (const h of homes) {
-      await call(alice, aAuth, "DELETE", `/home/${h.id}/layout`);
-      for (const b of h.boxes ?? []) if (ours.has(b.id)) await call(alice, aAuth, "DELETE", `/home/${h.id}/boxes/${b.id}`);
-    }
-    for (const id of ours) await call(dana, dAuth, "DELETE", `/admin/home/boxes/${id}`);
-  };
+  const t = await HomeTest.start(alice, dana);
+  const bAuth = await bearer(bob);
+  const lampName = `Lamp ${stamp}`;
+  const ha = new FakeHA({
+    areas: [area("lounge", "Lounge"), area("kitchen", "Kitchen")],
+    devices: ["d1", "d2", "d4"].map((d) => device(d, "lounge")).concat([device("d3", "kitchen"), device("d5", "kitchen"), device("d6")]),
+    registry: [entry("light.lamp", "d1"), entry("light.strip", "d2"), entry("switch.kettle", "d3"), entry("sensor.temp", "d4"), entry("media_player.speaker", "d5"), entry("lock.front", "d6"), entry("scene.cosy", null, "homeassistant", { area_id: "lounge" })],
+    states: [
+      lamp("light.lamp", lampName, true), state("light.strip", "off", "Strip", { supported_color_modes: ["onoff"], color_mode: null }), state("switch.kettle", "off", "Kettle"),
+      thermometer("sensor.temp", "Temperature", "21.5"), state("scene.cosy", "2026-01-01T00:00:00+00:00", "Cosy", { entity_id: ["light.lamp"] }),
+      speaker("media_player.speaker", "Speaker", "playing", { media_title: "A song", media_artist: "A band" }), state("lock.front", "locked", "Front door"),
+    ],
+  });
   try {
-    await tidy(); // an earlier run that stopped halfway
-    const made = await call(dana, dAuth, "POST", "/admin/home/boxes", { label: `e2e ${stamp}`, server_url: BASE_URL });
-    expect(made.ok(), await made.text()).toBe(true);
-    const prepared = await made.json();
-    const lampName = `Lamp ${stamp}`;
-    box = new FakeBox(
-      readSetup(prepared.setup),
-      [{ id: "lounge", name: "Lounge" }, { id: "kitchen", name: "Kitchen" }],
-      [
-        { id: "light.lamp", domain: "light", name: lampName, state: "on", area: "lounge", x: { modes: ["brightness"] } },
-        { id: "light.strip", domain: "light", name: "Strip", state: "off", area: "lounge", x: { modes: ["onoff"] } },
-        { id: "switch.kettle", domain: "switch", name: "Kettle", state: "off", area: "kitchen" },
-        { id: "sensor.temp", domain: "sensor", name: "Temperature", state: "21.5", unit: "°C", cls: "temperature", area: "lounge" },
-        { id: "scene.cosy", domain: "scene", name: "Cosy", state: "2026-01-01T00:00:00+00:00", area: "lounge" },
-        { id: "media_player.speaker", domain: "media_player", name: "Speaker", state: "playing", cls: "speaker", area: "kitchen", x: { vol: 30, title: "A song", artist: "A band", can: ["pause", "play", "next", "vol"] } },
-        { id: "lock.front", domain: "lock", name: "Front door", state: "locked" },
-      ],
-    );
-    await box.up();
-    // Into alice's home (her first, or a new one), with the code on its card.
-    const first = (((await (await call(alice, aAuth, "GET", "/home")).json()).homes ?? []) as { id: string }[])[0];
-    const claimed = await call(alice, aAuth, "POST", "/home/claim", { code: prepared.claim_code, ...(first ? { home_id: first.id } : { home_name: "E2E home" }) });
-    expect(claimed.ok(), await claimed.text()).toBe(true);
-    homeId = (await claimed.json()).home_id;
+    await t.connect(ha);
+    const homeId = t.homeId;
+    const aAuth = t.aAuth;
     expect(await (await call(alice, aAuth, "GET", `/home/${homeId}/layout`)).json()).toEqual({ widgets: null });
 
     // ---- the page as it comes: what the home has, then every room
@@ -120,9 +77,13 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     await expect(alice.getByRole("heading", { name: "Make it yours" })).toBeVisible();
     expect(await names(alice)).toEqual(["Scenes", "Front door", "Music", "Rooms", "Automations"]);
     // Nothing on the page can be switched by accident while it's being arranged.
-    const askedBefore = box.asked.length;
+    const askedBefore = ha.did.length;
     await alice.mouse.click(...(await middle(alice.locator('[data-room="lounge"]'))));
-    expect(box.asked.length).toBe(askedBefore);
+    expect(ha.did.length).toBe(askedBefore);
+    // (A tap says what the card shows instead.)
+    await expect(alice.getByRole("dialog")).toContainText("What this card shows");
+    await alice.keyboard.press("Escape");
+    await expect(alice.getByRole("dialog")).toHaveCount(0);
     await expect(alice.getByRole("heading", { name: "Make it yours" })).toBeVisible();
 
     // Add the lamp as a widget of its own, above the rooms, and pull its corner to twice the width.
@@ -180,11 +141,11 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     // The widgets work: one switch for the favourites (never the lock), and pause from the music widget.
     await favourites.getByRole("switch", { name: "Everything in Favourites" }).click();
     await expect
-      .poll(() => box!.asked.filter((q) => q.op === "do").map((q) => `${q.args.entity} ${q.args.action}`).sort())
-      .toEqual(["light.strip turn_on", "switch.kettle turn_on"]);
+      .poll(() => [...ha.did].sort())
+      .toEqual(["light.turn_on light.strip", "switch.turn_on switch.kettle"]);
     await alice.locator('[data-widget="music"]').getByRole("button", { name: /^Pause/ }).click();
-    await expect.poll(() => box!.asked.some((q) => q.op === "do" && q.args.entity === "media_player.speaker" && q.args.action === "pause")).toBe(true);
-    expect(box.asked.some((q) => q.op === "do" && q.args.entity === "lock.front")).toBe(false);
+    await expect.poll(() => ha.on("media_player.speaker")).toEqual(["media_pause"]);
+    expect(ha.on("lock.front")).toEqual([]);
 
     // ---- saved on the server, for alice alone
     const saved = (await (await call(alice, aAuth, "GET", `/home/${homeId}/layout`)).json()).widgets as { type: string; size: string; title?: string }[];
@@ -193,7 +154,7 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     await alice.reload();
     await expect(lamp).toBeVisible({ timeout: 30_000 });
     expect(await kinds(alice)).toEqual(saved.map((w) => w.type));
-    for (const [page, auth] of [[bob, bAuth], [dana, dAuth]] as const) {
+    for (const [page, auth] of [[bob, bAuth], [dana, t.dAuth]] as const) {
       expect((await call(page, auth, "GET", `/home/${homeId}/layout`)).status()).toBe(404);
       expect((await call(page, auth, "PUT", `/home/${homeId}/layout`, { widgets: [] })).status()).toBe(404);
     }
@@ -231,8 +192,7 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     }
 
     // ---- the lamp leaves the home: its widget says so, and can be taken off there and then
-    box.entities = box.entities.filter((e) => e.id !== "light.lamp");
-    box.snapshot();
+    ha.remove("light.lamp");
     const goneCard = alice.locator('[data-widget="device"]').filter({ hasText: lampName });
     await expect(goneCard).toContainText("This device is no longer in this home", { timeout: 20_000 });
     await shot(alice, "hwidgets-06-gone-desktop.png");
@@ -247,8 +207,23 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     expect(await kinds(alice)).toEqual(["scenes", "device", "music", "rest", "automations"]);
     expect(await (await call(alice, aAuth, "GET", `/home/${homeId}/layout`)).json()).toEqual({ widgets: null });
 
+    // ---- one device's widget can show another device, on this person's page alone.
+    await call(alice, aAuth, "PUT", `/home/${homeId}/layout`, { widgets: [{ id: "k", type: "device", size: "m", title: "Kettle", key: `${t.boxId}/switch.kettle` }, { id: "r", type: "rest", size: "l" }] });
+    await alice.reload();
+    await alice.getByRole("button", { name: "Customise this page" }).click();
+    await widget(alice, "Kettle").focus();
+    await alice.keyboard.press("Enter");
+    const which = alice.getByRole("dialog");
+    await expect(which).toContainText("Only on your page.");
+    await expect(which.getByRole("radio", { checked: true })).toContainText("Kettle");
+    await which.getByRole("radio", { name: /^Temperature/ }).click();
+    await expect(which).toHaveCount(0);
+    expect(await names(alice)).toEqual(["Temperature", "Rooms"]);
+    await alice.getByRole("button", { name: "Done" }).click();
+    await expect(alice.locator('[data-widget="device"]')).toContainText("21.5°");
+
     // ---- a page made before the redesign, as it was saved then: every widget, in the same order
-    const b = prepared.box.id as string;
+    const b = t.boxId;
     const old = [
       { id: "w1", type: "device", size: "m", title: "Kettle", key: `${b}/switch.kettle` },
       { id: "w2", type: "room", size: "l", title: "Lounge", area: "lounge" },
@@ -272,9 +247,14 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     await alice.getByRole("button", { name: "Done" }).click();
     await expect(alice.getByRole("heading", { name: "Make it yours" })).toHaveCount(0);
     expect((await (await call(alice, aAuth, "GET", `/home/${homeId}/layout`)).json()).widgets).toEqual(old);
+
+    // ---- Home Assistant is disconnected and connected again: the same page, though it's a new connection.
+    expect((await call(alice, aAuth, "DELETE", `/home/${homeId}/boxes/${b}`)).ok()).toBe(true);
+    expect((await call(alice, aAuth, "POST", "/home/connect", { address: `http://host.docker.internal:${ha.port}`, token: TOKEN, home_id: homeId })).ok()).toBe(true);
+    await alice.reload();
+    await expect(alice.getByRole("region", { name: "Bedtime" }).getByRole("button", { name: "Front door, Locked" })).toBeVisible({ timeout: 30_000 });
+    expect(await kinds(alice)).toEqual(old.map((w) => w.type));
   } finally {
-    box?.down();
-    await tidy();
-    await call(dana, dAuth, "PATCH", "/admin/home/settings", { enabled: !!before.enabled });
+    await t.end(ha);
   }
 });
