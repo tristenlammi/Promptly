@@ -7,7 +7,7 @@ import { PluginsPage } from "@/features/plugins";
 import { inProject, withProject } from "@/stores";
 import type { Plugin } from "@/protocol";
 import { setupMockEngine } from "@/test/mockEngine";
-import { standing, toolLabel } from "./words";
+import { inTheClear, standing, toolLabel } from "./words";
 
 const opened = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/openExternal", () => ({ openExternal: opened }));
@@ -68,6 +68,47 @@ describe("Plugins", () => {
     await waitFor(async () => expect((await one("linear"))!.status).toBe("connected"));
   });
 
+  it("asks where the person's own server is, and says when the key would travel openly", async () => {
+    const user = show();
+    await user.click(await screen.findByRole("button", { name: "Connect Home Assistant" }));
+    const box = await screen.findByRole("dialog");
+    const at = within(box).getByLabelText("Address of your Home Assistant");
+    expect(at).toHaveAttribute("type", "text");
+    await user.type(at, "homeassistant.local:8123");
+    await user.type(within(box).getByLabelText("Access token"), "abc");
+    await user.click(within(box).getByRole("button", { name: "Connect" }));
+    // Said where it was typed, which is still there.
+    expect(await within(box).findByRole("alert")).toHaveTextContent("Begin the address with http://");
+    expect(within(box).queryByText(/sent unencrypted/)).toBeNull();
+    await user.clear(at);
+    await user.type(at, "http://wrong.local:8123");
+    expect(within(box).getByText(/sent unencrypted/)).toBeInTheDocument();
+    await user.click(within(box).getByRole("button", { name: "Connect" }));
+
+    // It doesn't answer: the address is there to be put right, and the key is not shown.
+    await within(box).findByText(/It could not be reached/);
+    const again = await within(box).findByLabelText("Address of your Home Assistant");
+    expect(again).toHaveValue("http://wrong.local:8123");
+    expect(within(box).getByLabelText("Access token")).toHaveValue("");
+    await user.clear(again);
+    await user.type(again, "https://home.example.org");
+    expect(within(box).queryByText(/sent unencrypted/)).toBeNull();
+    await user.click(within(box).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect(await one("home-assistant")).toMatchObject({ status: "connected", address: "https://home.example.org" }));
+  });
+
+  it("adds the person's own Promptly without a key, with every tool asking first", async () => {
+    const user = show();
+    await user.click(await screen.findByRole("button", { name: "Connect Promptly" }));
+    const box = await screen.findByRole("dialog");
+    expect(within(box).getByText(/never see Passwords, Rooms, Porch/)).toBeInTheDocument();
+    expect(within(box).queryByRole("textbox")).toBeNull();
+    await user.click(within(box).getByRole("button", { name: "Connect" }));
+    await within(box).findByText(/put to you first even in a chat with full access/);
+    expect((await one("promptly-apps"))!.tools.every((t) => t.say === "ask")).toBe(true);
+    expect(within(box).queryByRole("button", { name: /Change/ })).toBeNull();
+  });
+
   it("asks for the key it needs, and for the program it is started with", async () => {
     const user = show();
     await user.click(await screen.findByRole("button", { name: "Connect GitHub" }));
@@ -126,4 +167,9 @@ describe("Plugins", () => {
     expect(withProject({ ...p, everywhere: false }, "b", true)).toEqual(["a", "b"]);
     expect(toolLabel({ name: "get_scene-info" })).toBe("Get scene info");
   });
+});
+
+it("knows an address where a key can be read on its way", () => {
+  for (const yes of ["http://homeassistant.local:8123", " HTTP://192.168.1.4", "http://localhost.evil.org/"]) expect(inTheClear(yes), yes).toBe(true);
+  for (const no of ["", "https://a.org", "http://localhost:8123", "http://127.0.0.1", "http://[::1]:3/", "homeassistant.local"]) expect(inTheClear(no), no).toBe(false);
 });

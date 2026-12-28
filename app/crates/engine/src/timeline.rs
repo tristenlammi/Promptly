@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use pp_protocol::timeline::{DeltaField, Item, ItemKind, ItemStatus, Turn};
+use pp_protocol::timeline::{ApprovalDecision, DeltaField, Item, ItemKind, ItemStatus, Turn};
 use pp_provider::AgentItem;
+use tokio::sync::oneshot;
 
 use crate::util::{new_id, now_ms};
 
@@ -30,6 +31,9 @@ pub struct TurnState {
     pub ids: HashMap<String, String>,
     /// Approvals and questions waiting for the person, by request id.
     pub requests: HashMap<String, Item>,
+    /// Of those, the ones the app itself asks before it does something for the agent, and
+    /// who waits for the answer. The agent knows nothing of them.
+    pub own_requests: HashMap<String, oneshot::Sender<ApprovalDecision>>,
     /// Set when the person asked to stop: past it the engine ends the turn itself.
     pub interrupt_deadline: Option<Instant>,
     /// When the provider last sent anything for this turn (or the person last answered it):
@@ -51,6 +55,7 @@ impl TurnState {
             open: HashMap::new(),
             ids: HashMap::new(),
             requests: HashMap::new(),
+            own_requests: HashMap::new(),
             interrupt_deadline: None,
             last_event: Instant::now(),
             setup: false,

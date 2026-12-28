@@ -14,7 +14,13 @@ so nothing here trusts what it asks for (R-019):
 * **An address in the arguments waits too**, also for a look: some actions
   open one, and an address can carry away what was read.
 
-The tools are the ones Promptly's own chats use (``chat/tools``)."""
+The tools are the ones Promptly's own chats use (``chat/tools``).
+
+**The projects** (``place="projects"``): the Promptly plugin of the same app
+hands these tools to an agent that works in a folder, and asks the person
+itself. It reads repositories, so the rules above hold for it too. It gets the
+tools one by one instead of in words, and three more: making a note, and
+listing and reading Files, less what belongs to a private app."""
 from __future__ import annotations
 
 import asyncio
@@ -23,12 +29,14 @@ import json
 import logging
 import re
 import uuid
+from collections.abc import Collection
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
-from app.chat.tools.base import HoldForApproval, Tool, ToolContext, ToolError, TurnState
+from app.chat.tools.base import HoldForApproval, Tool, ToolContext, ToolError, ToolResult, TurnState
 
 logger = logging.getLogger("promptly.clips.apps")
 
@@ -37,6 +45,25 @@ TOOLS = (
     "calendar_events", "calendar_free_times", "calendar_add_event", "calendar_change_event",
     "find_notes", "read_note", "add_to_note", "tick_note_items",
 )
+# For the agents of a project, in the order the person sees them, with what each is called there.
+PROJECT_TOOLS = {
+    "list_apps": "See which apps you have",
+    "read_item": "Read one of your apps",
+    "use_item": "Change something in an app",
+    "calendar_events": "See your calendar",
+    "calendar_free_times": "Find free time",
+    "calendar_add_event": "Add to your calendar",
+    "calendar_change_event": "Change an event",
+    "find_notes": "Find notes",
+    "read_note": "Read a note",
+    "create_note": "Make a note",
+    "add_to_note": "Add to a note",
+    "tick_note_items": "Tick items in a note",
+    "list_my_files": "List your files",
+    "read_file": "Read a file",
+}
+LOOKS = frozenset({"list_apps", "read_item", "calendar_events", "calendar_free_times", "find_notes", "read_note", "list_my_files", "read_file"})
+LIST_APPS = "List the person's Promptly app files (tasks, meals, budget, habits, workout, trips, recipes and others): title, app, kind and file_id."
 # Not for a chat that reads web pages: health documents, a journal, other people's details.
 PRIVATE = frozenset({"health", "journal", "contacts"})
 PRIVATE_SAYS = "That app is private and isn't shared with this chat. The person can ask in a chat on the Promptly side."
@@ -52,17 +79,30 @@ _DO = {
 }
 
 
-def _tool(name: str) -> Tool:
+def _tool(name: str, names: Collection[str] = TOOLS) -> Tool:
     from app.chat.tools.registry import get_tool
 
-    tool = get_tool(name) if name in TOOLS else None
+    tool = get_tool(name) if name in names else None
     if tool is None:
-        raise ToolError(f"There is no such tool. There are: {', '.join(TOOLS)}.")
+        raise ToolError(f"There is no such tool. There are: {', '.join(names)}.")
     return tool
 
 
-async def about(db: AsyncSession, user: User) -> str:
-    """What there is: the tools with their arguments, and the person's app files."""
+def for_projects() -> list[dict[str, Any]]:
+    """The tools for a project's agents, each with its arguments."""
+    out = []
+    for name, title in PROJECT_TOOLS.items():
+        tool = None if name == "list_apps" else _tool(name, PROJECT_TOOLS)
+        out.append({
+            "name": name, "title": title, "looks": name in LOOKS,
+            # It has no list_my_items: that one would name the private apps too.
+            "description": tool.description.replace("list_my_items", "list_apps") if tool else LIST_APPS,
+            "parameters": tool.parameters if tool else {"type": "object", "properties": {}},
+        })
+    return out
+
+
+async def _app_files(db: AsyncSession, user: User) -> str:
     from app.items import service
     from app.items.registry import get_spec
 
@@ -71,12 +111,17 @@ async def about(db: AsyncSession, user: User) -> str:
         spec = get_spec(d.kind)
         if spec is not None and d.kind not in PRIVATE:
             files.append(f"- {service.title_of(f)}: {spec.name} (kind {d.kind}), file_id {f.id}")
+    return "The person's app files:\n" + ("\n".join(files) or "(none yet: they add apps on the Promptly side, under Apps)")
+
+
+async def about(db: AsyncSession, user: User) -> str:
+    """What there is: the tools with their arguments, and the person's app files."""
     tools = [
         f"- {t.name}: {t.description}\n  args: {json.dumps(t.parameters, separators=(',', ':'), ensure_ascii=False)}"
         for t in map(_tool, TOOLS)
     ]
     return (
-        "The person's app files:\n" + ("\n".join(files) or "(none yet: they add apps on the Promptly side, under Apps)")
+        await _app_files(db, user)
         + "\n\nTo use one: read_item with its file_id (what is in it, and its actions with their parameters), then use_item."
         + "\n\nTools:\n" + "\n".join(tools)
     )
@@ -113,6 +158,45 @@ async def _named_file(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     return {**args, "file_id": str(row.id)}
 
 
+def _private_files() -> str:
+    """SQL: a file ``f`` that Files may not show an agent. An app's own file (it is read as an
+    app, where the private ones are refused), and what is kept in a private app's folder."""
+    from app.items.registry import get_spec
+
+    specs = [s for s in map(get_spec, sorted(PRIVATE)) if s is not None]
+    names = ", ".join("'" + n.replace("'", "''") + "'" for s in specs for n in (s.name, *s.was))
+    return f"""(f.source_kind = 'item' OR f.folder_id IN (
+        WITH RECURSIVE private(id) AS (
+            SELECT c.id FROM file_folders AS c JOIN file_folders AS a ON a.id = c.parent_id
+            WHERE a.system_kind = 'apps' AND c.name IN ({names or "''"})
+            UNION
+            SELECT c.id FROM file_folders AS c JOIN private ON c.parent_id = private.id
+        ) SELECT id FROM private))"""
+
+
+async def _files(ctx: ToolContext, name: str, args: dict[str, Any]) -> ToolResult:
+    """``list_my_files`` and ``read_file`` as the chats have them, without the private ones and
+    without what Files itself doesn't list (transcripts, what people sent in with a form)."""
+    from app.chat.tools.files import ListMyFilesTool, ReadFileTool
+    from app.files.finder import listing_where
+
+    if name == "list_my_files":
+        tool = ListMyFilesTool()
+        tool.without = _private_files()
+        return await tool.run(ctx, args)
+    try:
+        fid = uuid.UUID(str(args.get("file_id") or ""))
+    except ValueError as e:
+        raise ToolError("`file_id` must be a file id, from list_my_files.") from e
+    may = await ctx.db.scalar(
+        text(f"SELECT 1 FROM files AS f WHERE f.id = :fid AND {listing_where('f')} AND NOT coalesce({_private_files()}, false)"),
+        {"fid": str(fid), "ff_reader": str(ctx.user.id)},
+    )
+    if not may:
+        raise ToolError("There is no such file that is shared with you here. An app's file is read with read_item.")
+    return await ReadFileTool().run(ctx, args)
+
+
 async def _question(ctx: ToolContext, name: str, args: dict[str, Any]) -> dict[str, str]:
     from app.chat.holds import ask
 
@@ -146,14 +230,17 @@ async def _question(ctx: ToolContext, name: str, args: dict[str, Any]) -> dict[s
     return {"title": title, "text": f"{where}\n{more}" if more else where}
 
 
-async def run(db: AsyncSession, user: User, name: str, args: dict[str, Any], *, allowed: bool) -> dict[str, Any]:
+async def run(db: AsyncSession, user: User, name: str, args: dict[str, Any], *, allowed: bool, projects: bool = False) -> dict[str, Any]:
     """``{"text", "href"}``, or ``{"ask": {"title", "text"}}`` when the person
     has to say yes first. :class:`ToolError` is for the model to read."""
     from app.chat.tools.validation import ToolArgsInvalid, validate_tool_args
 
+    if projects and name in ("", "list_apps"):
+        out = {"text": await _app_files(db, user), "href": None}
+        return out if name else {**out, "tools": for_projects()}
     if not name:
         return {"text": await about(db, user), "href": None}
-    tool = _tool(name)
+    tool = _tool(name, PROJECT_TOOLS if projects else TOOLS)
     try:
         validate_tool_args(tool.parameters, args)
     except ToolArgsInvalid as e:
@@ -167,7 +254,8 @@ async def run(db: AsyncSession, user: User, name: str, args: dict[str, Any], *, 
             try:
                 if name == "use_item" and not allowed and _has_url(args.get("args")):
                     raise HoldForApproval("opening an address")
-                result = await tool.run(ctx, args)
+                files = name in ("list_my_files", "read_file")
+                result = await (_files(ctx, name, args) if files else tool.run(ctx, args))
             except HoldForApproval:
                 asked = await _question(ctx, name, args)
                 await db.rollback()

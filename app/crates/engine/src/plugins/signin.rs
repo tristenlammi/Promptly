@@ -24,7 +24,7 @@ const WAIT: Duration = Duration::from_secs(20);
 pub struct Token {
     pub access: String,
     #[serde(default)]
-    refresh: Option<String>,
+    pub refresh: Option<String>,
     #[serde(default)]
     until: Option<i64>,
     door: Door,

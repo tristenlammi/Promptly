@@ -47,6 +47,8 @@ class ListMyFilesTool(Tool):
     category = "files"
     max_per_turn = 6
     timeout_seconds = 20.0
+    # SQL about ``f`` for files to leave out (``clips/apps.py``); none in Promptly's own chats.
+    without = ""
     description = (
         "List the user's files (own and shared), newest first, with ids, by type, folder, "
         "owner, date or name; also the folders at that level."
@@ -72,7 +74,7 @@ class ListMyFilesTool(Tool):
             filters = await build_filters(ctx.db, ctx.user.id, args)
         except FilterError as exc:
             raise _filter_error(exc) from exc
-        rows, total = await list_files(ctx.db, ctx.user.id, filters, limit=limit)
+        rows, total = await list_files(ctx.db, ctx.user.id, filters, limit=limit, without=self.without)
         lines: list[str] = []
         label = f" ({', '.join(filters.labels)})" if filters.labels else ""
         if rows:

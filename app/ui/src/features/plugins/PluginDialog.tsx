@@ -1,14 +1,14 @@
-import { ExternalLink, RotateCw, Search } from "lucide-react";
+import { ExternalLink, LockOpen, RotateCw, Search } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, Checkbox, ConfirmDialog, Dialog, Field, IconButton, Input, SegmentedControl, Spinner, Switch, toast } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { openExternal } from "@/lib/openExternal";
-import type { Plugin, PluginOffer, PluginSay, PluginTool } from "@/protocol";
+import type { Plugin, PluginField, PluginOffer, PluginSay, PluginTool } from "@/protocol";
 import { inProject, useProjects, withProject } from "@/stores";
 import { PluginIcon } from "./PluginIcon";
-import { standing, toolLabel, withCode } from "./words";
+import { inTheClear, standing, toolLabel, withCode } from "./words";
 
 const failed = (e: unknown) => toast.error(errorMessage(e));
 
@@ -60,18 +60,50 @@ function Steps({ offer }: { offer: PluginOffer }) {
   );
 }
 
+/** One thing to fill in. A key is hidden as it is typed; an address says when a key would travel openly to it. */
+function Ask({ field: f, id, value, placeholder, onChange, keyed }: { field: PluginField; id: string; value: string; placeholder?: string; onChange: (v: string) => void; keyed: boolean }) {
+  const open = f.kind === "address" && keyed && inTheClear(value);
+  return (
+    <Field
+      htmlFor={id}
+      label={f.optional ? `${f.label} (optional)` : f.label}
+      hint={
+        <>
+          {f.hint}{" "}
+          {f.link ? (
+            <button type="button" className="text-fg-muted underline underline-offset-2 hover:text-fg focus-ring" onClick={() => openExternal(f.link!)}>
+              Open the page
+            </button>
+          ) : null}
+          {open ? (
+            <span role="status" className="mt-1 flex items-start gap-1.5 text-warning-text animate-fade-in">
+              <LockOpen aria-hidden className="mt-px size-3.5 shrink-0" />
+              Over http:// your key is sent unencrypted, and others on your network could read it. Use an https:// address if you have one.
+            </span>
+          ) : null}
+        </>
+      }
+    >
+      <Input id={id} type={f.kind === "secret" ? "password" : "text"} autoComplete="off" spellCheck={false} className="font-mono" placeholder={placeholder ?? f.example ?? undefined} value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  );
+}
+
 function Offered({ offer }: { offer: PluginOffer }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const keyed = offer.sign_in || offer.fields.some((f) => f.kind === "secret");
   const missing = offer.fields.some((f) => !f.optional && !values[f.key]?.trim());
   const lacks = offer.needs && !offer.needs.found ? offer.needs : null;
   const connect = async () => {
     setBusy(true);
+    setError(null);
     try {
       const p = await call("plugins.add", { offer: offer.id, values });
       if (offer.sign_in) await signIn(p.id);
     } catch (e) {
-      failed(e);
+      setError(errorMessage(e));
       setBusy(false);
     }
   };
@@ -86,32 +118,13 @@ function Offered({ offer }: { offer: PluginOffer }) {
       <p className="text-sm text-fg-muted">{offer.about}</p>
       <Steps offer={offer} />
       {offer.fields.map((f) => (
-        <Field
-          key={f.key}
-          htmlFor={`pf-${f.key}`}
-          label={f.optional ? `${f.label} (optional)` : f.label}
-          hint={
-            <>
-              {f.hint}{" "}
-              {f.link ? (
-                <button type="button" className="text-fg-muted underline underline-offset-2 hover:text-fg focus-ring" onClick={() => openExternal(f.link!)}>
-                  Open the page
-                </button>
-              ) : null}
-            </>
-          }
-        >
-          <Input
-            id={`pf-${f.key}`}
-            type={f.optional ? "text" : "password"}
-            autoComplete="off"
-            spellCheck={false}
-            className="font-mono"
-            value={values[f.key] ?? ""}
-            onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-          />
-        </Field>
+        <Ask key={f.key} field={f} id={`pf-${f.key}`} keyed={keyed} value={values[f.key] ?? ""} onChange={(v) => setValues((had) => ({ ...had, [f.key]: v }))} />
       ))}
+      {error ? (
+        <p role="alert" className="text-sm text-danger-text animate-fade-in">
+          {error}
+        </p>
+      ) : null}
       {lacks ? (
         <Callout tone="warning" title={`Install ${lacks.name} first`} action={<Button size="sm" onClick={() => openExternal(lacks.link)}>Get {lacks.name}</Button>}>
           This plugin is started with it, and it isn't on this computer yet.
@@ -140,7 +153,12 @@ function More({ site }: { site: string }) {
 
 function Kept({ plugin: p, offer, onClose }: { plugin: Plugin; offer: PluginOffer | null; onClose: () => void }) {
   const [removing, setRemoving] = useState(false);
-  const [keys, setKeys] = useState(false);
+  const [wanted, setKeys] = useState<boolean | null>(null);
+  const promptly = p.server.type === "promptly";
+  const place = offer?.fields.find((f) => f.kind === "address");
+  const fields = [...(place ? [place] : []), ...p.keeps.map((k) => offer?.fields.find((f) => f.key === k) ?? own(k))];
+  // What it was given is the likeliest thing to be wrong with one that doesn't answer.
+  const keys = fields.length > 0 && (wanted ?? (p.on && p.status === "failed" && !!offer));
   const { text, tone } = standing(p);
   const update = (patch: Omit<Parameters<typeof call<"plugins.update">>[1], "id" | "says" | "values"> & { says?: Record<string, PluginSay>; values?: Record<string, string> }) =>
     call("plugins.update", { id: p.id, says: {}, values: {}, ...patch }).then(() => true, (e) => (failed(e), false));
@@ -170,13 +188,13 @@ function Kept({ plugin: p, offer, onClose }: { plugin: Plugin; offer: PluginOffe
       {p.on && p.status === "failed" && offer ? <Steps offer={offer} /> : null}
 
       <Where p={p} update={update} />
-      {p.tools.length ? <Tools tools={p.tools} say={(says) => void update({ says })} /> : null}
+      {p.tools.length ? <Tools tools={p.tools} promptly={promptly} say={(says) => void update({ says })} /> : null}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
-        <p className="min-w-0 flex-1 truncate text-xs text-fg-subtle">{offer ? <More site={offer.site} /> : p.server.type === "address" ? p.server.url : [p.server.command, ...p.server.args].join(" ")}</p>
-        {p.keeps.length ? (
-          <Button variant="ghost" onClick={() => setKeys((k) => !k)} aria-expanded={keys}>
-            Change key
+        <p className="min-w-0 flex-1 truncate text-xs text-fg-subtle">{offer ? <More site={offer.site} /> : p.server.type === "address" ? p.server.url : p.server.type === "program" ? [p.server.command, ...p.server.args].join(" ") : null}</p>
+        {fields.length ? (
+          <Button variant="ghost" onClick={() => setKeys(!keys)} aria-expanded={keys}>
+            {place ? (p.keeps.length ? "Change address or key" : "Change address") : "Change key"}
           </Button>
         ) : null}
         {p.signed_in && p.status !== "needs_sign_in" ? (
@@ -188,12 +206,12 @@ function Kept({ plugin: p, offer, onClose }: { plugin: Plugin; offer: PluginOffe
           Remove
         </Button>
       </div>
-      {keys ? <Keys names={p.keeps} offer={offer} save={async (values) => (await update({ values })) && setKeys(false)} /> : null}
+      {keys ? <Keys fields={fields} address={p.address ?? ""} keyed={p.keeps.length > 0 || !!offer?.sign_in} save={async (values) => (await update({ values })) && setKeys(null)} /> : null}
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
         title={`Remove ${p.name}?`}
-        description="Your agents can't use it any more, and its key or sign-in is deleted from this computer."
+        description={promptly ? "Your agents can't use your apps any more. Nothing in the apps themselves changes." : "Your agents can't use it any more, and its key or sign-in is deleted from this computer."}
         confirmLabel="Remove"
         destructive
         onConfirm={async () => {
@@ -205,21 +223,32 @@ function Kept({ plugin: p, offer, onClose }: { plugin: Plugin; offer: PluginOffe
   );
 }
 
-function Keys({ names, offer, save }: { names: string[]; offer: PluginOffer | null; save: (values: Record<string, string>) => void }) {
+/** Something the person named themselves, for a plugin the app doesn't know. */
+const own = (key: string): PluginField => ({ key, label: key, hint: "", kind: "secret", optional: false });
+
+function Keys({ fields, address, keyed, save }: { fields: PluginField[]; address: string; keyed: boolean; save: (values: Record<string, string>) => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
-  const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+  const at = (f: PluginField) => (f.kind === "address" ? address : "");
+  // An empty key stays as it is; an address is there to be changed.
+  const given = Object.fromEntries(Object.entries(values).filter(([k, v]) => (fields.find((f) => f.key === k)?.kind === "address" ? v.trim() !== address : v.trim())));
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-4 animate-fade-in"
       onSubmit={(e) => {
         e.preventDefault();
         if (Object.keys(given).length) save(given);
       }}
     >
-      {names.map((k) => (
-        <Field key={k} htmlFor={`pk-${k}`} label={offer?.fields.find((f) => f.key === k)?.label ?? k}>
-          <Input id={`pk-${k}`} type="password" autoComplete="off" className="font-mono" placeholder="Leave empty to keep it as it is" value={values[k] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))} />
-        </Field>
+      {fields.map((f) => (
+        <Ask
+          key={f.key}
+          field={{ ...f, optional: false }}
+          id={`pk-${f.key}`}
+          keyed={keyed}
+          placeholder={f.kind === "address" ? undefined : "Leave empty to keep it as it is"}
+          value={values[f.key] ?? at(f)}
+          onChange={(v) => setValues((had) => ({ ...had, [f.key]: v }))}
+        />
       ))}
       <Button type="submit" className="self-end" disabled={!Object.keys(given).length}>
         Save
@@ -263,7 +292,7 @@ const SAYS: { value: PluginSay; label: string }[] = [
   { value: "block", label: "Block" },
 ];
 
-function Tools({ tools, say }: { tools: PluginTool[]; say: (says: Record<string, PluginSay>) => void }) {
+function Tools({ tools, promptly, say }: { tools: PluginTool[]; promptly: boolean; say: (says: Record<string, PluginSay>) => void }) {
   const [query, setQuery] = useState("");
   const words = query.trim().toLowerCase();
   const shown = words ? tools.filter((t) => `${t.name} ${t.title ?? ""} ${t.about}`.toLowerCase().includes(words)) : tools;
@@ -279,7 +308,7 @@ function Tools({ tools, say }: { tools: PluginTool[]; say: (says: Record<string,
         ) : null}
         {tools.length > 10 ? <Input aria-label="Search its tools" className="w-44" leading={<Search />} placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} /> : null}
       </div>
-      <p className="mt-0.5 text-xs text-fg-subtle">A chat with full access doesn't ask. What you block is out of reach of every agent.</p>
+      <p className="mt-0.5 text-xs text-fg-subtle">{promptly ? "A change is put to you first even in a chat with full access, until you allow it here." : "A chat with full access doesn't ask."} What you block is out of reach of every agent.</p>
       <ul className="mt-2 divide-y divide-border-subtle">
         {shown.map((t) => (
           <li key={t.name} className="flex items-center gap-4 py-2">
@@ -287,7 +316,8 @@ function Tools({ tools, say }: { tools: PluginTool[]; say: (says: Record<string,
               <div className={cn("truncate text-sm", t.say === "block" ? "text-fg-subtle line-through" : "text-fg")} title={t.name}>
                 {toolLabel(t)}
               </div>
-              {t.about ? (
+              {/* What an agent is told of the person's own Promptly is not written for them. */}
+              {t.about && !promptly ? (
                 <div className="truncate text-xs text-fg-subtle" title={t.about}>
                   {t.about}
                 </div>

@@ -1,15 +1,17 @@
 import {
-  Blocks, BookOpen, Box, Boxes, Bug, ChartColumn, CircleCheck, Cloud, CreditCard, Database, Gamepad2, GitBranch, Globe, GraduationCap, Joystick, LayoutTemplate, ListTodo, NotebookText, Palette, PenTool, Smile, Table, Ticket,
+  Blocks, BookOpen, Box, Boxes, Bug, ChartColumn, CircleCheck, Cloud, CreditCard, Database, DatabaseZap, Gamepad2, GitBranch, GitMerge, Globe, GraduationCap, House, Joystick, LayoutGrid, LayoutTemplate, ListTodo, NotebookText, Palette, PenTool, Server, Smile, Table, Ticket,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /** One per offer. The makers' own marks are theirs, so these are ours. */
 const ICONS: Record<string, LucideIcon> = {
+  "promptly-apps": LayoutGrid,
   blender: Box, unreal: Gamepad2, unity: Boxes, godot: Joystick,
   figma: PenTool, canva: Palette, webflow: LayoutTemplate,
-  github: GitBranch, sentry: Bug, supabase: Database, neon: Database, cloudflare: Cloud, netlify: Globe, stripe: CreditCard, posthog: ChartColumn,
+  github: GitBranch, gitlab: GitMerge, databases: DatabaseZap, sentry: Bug, supabase: Database, neon: Database, cloudflare: Cloud, netlify: Globe, stripe: CreditCard, posthog: ChartColumn,
   linear: ListTodo, notion: NotebookText, atlassian: Ticket, todoist: CircleCheck, airtable: Table,
+  "home-assistant": House, unraid: Server,
   context7: BookOpen, "microsoft-learn": GraduationCap, "hugging-face": Smile,
 };
 

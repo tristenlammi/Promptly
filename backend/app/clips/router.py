@@ -3,7 +3,8 @@
 ``POST /api/clips``            a piece of a page, as a note or a document
 ``GET  /api/clips/rates``      exchange rates, and the country the person is in
 ``POST /api/clips/translate``  selected text in another language
-``POST /api/clips/apps``       the person's apps, for the chat beside the page (``apps.py``)
+``POST /api/clips/apps``       the person's apps, for the chat beside the page and for
+                              a project's agents (``apps.py``)
 
 The text comes from a web page, so it is only ever stored or translated: a
 note's body is cleaned to the notes' own schema, a document is built by the
@@ -158,6 +159,8 @@ class AppsIn(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
     # The person pressed the card's button. Set by the app, never by the model.
     allowed: bool = False
+    # Whose hands: the chat beside the page, or the agents of a project (the Promptly plugin).
+    place: Literal["browser", "projects"] = "browser"
 
 
 @router.post("/apps")
@@ -172,14 +175,14 @@ async def use_apps(p: AppsIn, request: Request, db: AsyncSession = Depends(get_d
     failed: str | None = None
     out: dict[str, Any] = {}
     try:
-        out = await apps.run(db, user, p.tool.strip(), p.args, allowed=p.allowed)
+        out = await apps.run(db, user, p.tool.strip(), p.args, allowed=p.allowed, projects=p.place == "projects")
     except ToolError as e:
         await db.rollback()
         failed = str(e)
     if p.tool and not out.get("ask"):
         await record_event(
             db, request=request, event_type=EVENT_TOOL_FAILED if failed else EVENT_TOOL_INVOKED, user_id=uid, identifier=username,
-            detail=safe_dict({"tool": p.tool[:60], "from": "browser_chat", "approved_by_user": p.allowed}),
+            detail=safe_dict({"tool": p.tool[:60], "from": "projects" if p.place == "projects" else "browser_chat", "approved_by_user": p.allowed}),
         )
         await db.commit()
     if failed:

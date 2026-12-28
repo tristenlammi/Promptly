@@ -8,6 +8,7 @@ fn kept(id: &str, says: &[(&str, PluginSay)]) -> Kept {
         server: PluginServer::Address {
             url: "https://a.org/mcp".into(),
         },
+        address: None,
         on: true,
         everywhere: true,
         projects: Vec::new(),
@@ -120,4 +121,42 @@ fn a_yes_is_for_that_tool_of_that_plugin_only() {
     ] {
         assert!(!is_for(&tool(name, server), "blender", "look"), "{name}");
     }
+}
+
+#[test]
+fn what_was_given_in_confidence_is_known_in_every_form() {
+    let secrets = |k: &str, v: &str| Secrets {
+        values: BTreeMap::from([(k.to_owned(), v.to_owned())]),
+        token: None,
+    };
+    let database = offers::find("databases");
+    let all = in_confidence(
+        database,
+        &secrets(
+            offers::DATABASE,
+            "postgres://me:p%40ss\"word1@db.lan/shop?sslmode=require",
+        ),
+    );
+    for part in [
+        "postgres://me:p%40ss\"word1@db.lan/shop?sslmode=require",
+        "me:p%40ss\"word1@",
+        "p%40ss\"word1",
+        "p@ss\"word1",
+        // As it is in JSON that is itself text.
+        "p@ss\\\"word1",
+    ] {
+        assert!(all.iter().any(|a| a == part), "{part}: {all:?}");
+    }
+    // The longest first, or a part of it would be left.
+    assert!(all.windows(2).all(|w| w[0].len() >= w[1].len()));
+    // One of the person's own: only what is called a secret, without what goes before it.
+    let own = in_confidence(None, &secrets("Authorization", "Bearer abc-12345"));
+    assert!(own.contains(&"abc-12345".to_owned()), "{own:?}");
+    assert!(in_confidence(None, &secrets("REGION", "europe-west")).is_empty());
+    // And no word that is in everything.
+    assert!(!in_confidence(
+        database,
+        &secrets(offers::DATABASE, "mysql://root:root@h/x")
+    )
+    .contains(&"root".to_owned()));
 }

@@ -458,7 +458,8 @@ export type PpKeepCall =
   | { kind: "translate"; text: string; to: string }
   | { kind: "note" | "document"; title: string; text: string }
   | { kind: "pdf" }
-  | { kind: "source" };
+  | { kind: "source" }
+  | { kind: "apps"; tool: string; args: Record<string, unknown>; allowed: boolean };
 
 /** The browser's history (`web/history.rs`). Times are in milliseconds. */
 export type PpHistoryCall =

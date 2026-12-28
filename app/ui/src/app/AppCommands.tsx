@@ -31,6 +31,7 @@ import { useCurrentThreadId } from "./context";
 import { forkThread } from "@/features/fork";
 import { onPreviewCommand } from "@/features/preview/agent";
 import { letGo, onBrowserAsked, onTurnOver } from "@/features/browser/chat/asks";
+import { onPluginsAsked } from "@/features/plugins/asked";
 import { tellPlaced } from "@/features/browser/chat/chats";
 import { useWebStore, web } from "@/features/browser/store";
 import { inBrowser, openLink } from "@/lib/openExternal";
@@ -69,6 +70,8 @@ export function AppCommands() {
   useRegisterCommands(isAway() ? STATIC_COMMANDS.filter((c) => !AT_THE_COMPUTER.has(c.id)) : STATIC_COMMANDS, []);
   // What an agent asks of a thread's preview reaches the window through the engine.
   useEffect(() => (isAway() ? undefined : on("preview.command", (e) => void (holds("projects") && onPreviewCommand(e)))), []);
+  // And what one asks of the person's own Promptly.
+  useEffect(() => (isAway() ? undefined : on("plugins.asked", (e) => void (holds("projects") && onPluginsAsked(e)))), []);
   // The browser went to another window, and what was asked here is not seen there.
   const browser = useHolds("browser");
   useEffect(() => void (browser || letGo()), [browser]);

@@ -4,7 +4,8 @@
  * look up exchange rates or a translation, and use the person's apps for the
  * address box and the chat beside the page (`find`: the names of notes and files that fit;
  * `POST /api/clips/apps`: a short list of tools, and a
- * change comes back as a question first). It also lets the app's own vault in,
+ * change comes back as a question first; `place: "projects"` is for the agents
+ * of the app's projects, which get a list of their own). It also lets the app's own vault in,
  * takes one of the person's devices off their list, and gets a ticket for
  * using the models on their other computers.
  *
@@ -63,7 +64,7 @@ const KINDS: Record<string, (body: Body) => Promise<unknown>> = {
   find,
   rates: async () => (await apiClient.get("/clips/rates", { timeout: 20_000 })).data,
   translate: async (b) => (await apiClient.post("/clips/translate", b, { timeout: 70_000 })).data,
-  apps: async (b) => (await apiClient.post("/clips/apps", { tool: String(b.tool ?? ""), args: b.args ?? {}, allowed: b.allowed === true }, { timeout: 32_000 })).data,
+  apps: async (b) => (await apiClient.post("/clips/apps", { tool: String(b.tool ?? ""), args: b.args ?? {}, allowed: b.allowed === true, ...(b.place === "projects" ? { place: "projects" } : {}) }, { timeout: 32_000 })).data,
   "vault-connect": letVaultIn,
   "device-remove": async (b) => {
     const id = String(b.id ?? "");

@@ -23,8 +23,10 @@ describe("what the desktop app can ask for", () => {
     await keep("translate", { text: "x" });
     await keep("apps", { tool: "use_item", args: { a: 1 }, allowed: "yes", who: "x" });
     expect(post).toHaveBeenLastCalledWith("/clips/apps", { tool: "use_item", args: { a: 1 }, allowed: false }, expect.anything());
+    await keep("apps", { tool: "read_file", place: "projects" });
+    expect(post).toHaveBeenLastCalledWith("/clips/apps", { tool: "read_file", args: {}, allowed: false, place: "projects" }, expect.anything());
     expect(await keep("rates", null)).toEqual({ ok: true, data: { country: "AU" } });
-    expect(post.mock.calls.map((c) => c[0])).toEqual(["/items/k/mealplan/save", "/clips", "/clips/translate", "/clips/apps"]);
+    expect(post.mock.calls.map((c) => c[0])).toEqual(["/items/k/mealplan/save", "/clips", "/clips/translate", "/clips/apps", "/clips/apps"]);
     for (const k of ["delete", "constructor", "__proto__", "", null, 3]) expect((await keep(k, {})).ok).toBe(false);
   });
 

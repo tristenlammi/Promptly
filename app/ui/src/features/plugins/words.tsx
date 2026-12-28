@@ -20,6 +20,9 @@ export function standing(p: Plugin): { text: string; tone: "plain" | "wait" | "b
   }
 }
 
+/** An address where what is sent can be read on its way: not https, and not this computer. */
+export const inTheClear = (address: string): boolean => /^\s*http:\/\//i.test(address) && !/^\s*http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/?#]|\s*$)/i.test(address);
+
 /** Text with `code` in it. */
 export function withCode(text: string): ReactNode[] {
   return text.split("`").map((part, i) =>

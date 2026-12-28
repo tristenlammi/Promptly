@@ -23,6 +23,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Added
 - Promptly for Windows, Projects: **Plugins**. Connect other apps to your agents from one screen, such as Blender, Unreal Engine, Unity, Godot, Figma, GitHub, Linear and Notion, or add any MCP server yourself by its address or command. You sign in (or give a key) once, and it stays locked on your computer: agents never see it. For each plugin you choose the projects it is used in, and for each of its tools whether agents may use it, ask first, or not at all. Codex can't use plugins yet.
+- Promptly for Windows, Projects: a **Promptly** plugin. Your agents can use your own notes, tasks, calendar, files and other apps, with no key to give. A change is put to you first, also in a chat with full access, until you allow it. Agents never get Passwords, Rooms, Porch, Mail, Journal, Contacts, Body & Health or your browsing history. Your Promptly server needs this version too.
+- Promptly for Windows, Projects: plugins for **Home Assistant**, **Unraid**, **GitLab** (also your own GitLab server) and **Databases** (Postgres, MySQL, SQLite and others; it only reads). You give the address of your own server on the same screen, and are told when a key would travel unencrypted.
 
 ### Changed
 - Promptly for Windows, Projects: a project's "Connectors" card is now "Plugins", with a switch for each one. Connectors you set up there before keep working.
