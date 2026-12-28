@@ -369,7 +369,8 @@ export interface ScheduleTriggerData {
 
 /** Internal workspace-event trigger (E-batch). */
 export interface EventTriggerData {
-  /** file_added | card_moved | item_created */
+  /** file_added | card_moved | item_created, and for personal automations
+   *  email_received | calendar_event */
   event: string;
   /** card_moved filter: only fire when the card lands in this column. */
   column?: string | null;
@@ -381,6 +382,12 @@ export interface EventTriggerData {
    *  subfolder). Workspace drive folder or personal Drive folder depending
    *  on where the automation lives. */
   folder_id?: string | null;
+  /** email_received filter: words in the sender's name or address. */
+  from_contains?: string | null;
+  /** email_received: words in the subject. calendar_event: in the title or notes. */
+  contains?: string | null;
+  /** calendar_event: how long before it starts. */
+  minutes_before?: number | null;
 }
 
 export interface AIPromptData {

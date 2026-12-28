@@ -66,7 +66,7 @@ export function hhmm(t: string): string {
   return timeLabel(new Date(2000, 0, 1, h, m));
 }
 
-function dayName(day: string, today: string): string {
+export function dayName(day: string, today: string): string {
   const d = new Date(`${day}T12:00:00`);
   const diff = Math.round((d.getTime() - new Date(`${today}T12:00:00`).getTime()) / 86_400_000);
   if (diff === 0) return "Today";

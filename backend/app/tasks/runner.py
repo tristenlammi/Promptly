@@ -348,7 +348,22 @@ async def _generate(
     # The task's own prompt is the person's words: its addresses are always
     # openable. Once a step has read pages or a connector, opening anything
     # else is refused (nobody is there to ask; security review H2).
-    allow_urls(task_turn, urls_in(prompt))
+    from app.tasks import outside
+
+    own = outside.own_words()
+    if own is None:
+        allow_urls(task_turn, urls_in(prompt))
+    else:
+        # Started by an email or a calendar event: somebody else's words are
+        # in there (``tasks/outside.py``).
+        if mcp_dispatch:
+            raise TaskRunError(
+                "An email or a calendar event started this run, so its AI step can't use connectors: "
+                "what they say could steer it. Use a Connector step after it instead."
+            )
+        task_turn["untrusted"] = True
+        allow_urls(task_turn, urls_in(own))
+        system = system + outside.SYSTEM
     convo: list = [ChatMessage(role="user", content=prompt)]
     sources: list[dict] = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost_usd": None}
@@ -690,6 +705,9 @@ async def execute_run(run_id: uuid.UUID) -> None:
             # shared DB session mid-query. The worker's job_timeout stays a
             # blunt backstop above this cap.
             run_budget = estimate_flow_timeout(graph)
+            from app.tasks import outside
+
+            outside.begin(run.trigger_payload if run.trigger == "event" else None, graph.model_dump(mode="json"))
             text, sources, usage, node_runs = await run_graph_flow(
                 task=task,
                 graph=graph,

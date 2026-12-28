@@ -20,6 +20,7 @@ from arq.cron import cron
 from arq.worker import func
 from PIL import Image
 
+import app.db_models  # noqa: F401 — every FK target, in a bare worker process
 from app.config import get_settings
 from app.tasks.queue import MEDIA_INGEST, MEDIA_QUEUE
 

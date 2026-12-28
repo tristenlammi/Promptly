@@ -66,14 +66,20 @@ export function CardBoard({
   const { spots, height } = place(order.map((key) => ({ key, height: heights[key] ?? 0, wide: wide.has(key) })), width, GAP);
   const two = columnsFor(width) > 1;
 
+  // Compared here and not inside ``setHeights(had => …)``: while a slower update waits,
+  // React runs such a function again on every render, and each run made a new object, so
+  // the page went round until React stopped it ("This page hit a problem").
+  const last = useRef<{ width: number; heights: Record<string, number> }>({ width: 0, heights: {} });
   const measure = useCallback(() => {
-    if (box.current) setWidth(box.current.clientWidth);
-    setHeights((had) => {
-      const now: Record<string, number> = {};
-      els.current.forEach((el, k) => (now[k] = el.offsetHeight));
-      const same = Object.keys(now).length === Object.keys(had).length && Object.entries(now).every(([k, v]) => had[k] === v);
-      return same ? had : now;
-    });
+    const had = last.current;
+    const wide = box.current?.clientWidth ?? had.width;
+    const high: Record<string, number> = {};
+    els.current.forEach((el, k) => (high[k] = el.offsetHeight));
+    const same = Object.keys(high).length === Object.keys(had.heights).length && Object.entries(high).every(([k, v]) => had.heights[k] === v);
+    if (same && wide === had.width) return;
+    last.current = { width: wide, heights: same ? had.heights : high };
+    setWidth(wide);
+    setHeights(last.current.heights);
   }, []);
   useLayoutEffect(measure);
   useEffect(() => {

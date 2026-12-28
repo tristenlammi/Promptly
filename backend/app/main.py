@@ -712,6 +712,11 @@ from app.places.router import router as places_router  # noqa: E402
 from app.today.recents import router as recents_router  # noqa: E402
 
 app.include_router(recents_router, prefix="/api/today/recents", tags=["today"])
+
+# Suggestions on Today: one thing noticed, one button (app/suggestions).
+from app.suggestions.router import router as suggestions_router  # noqa: E402
+
+app.include_router(suggestions_router, prefix="/api/suggestions", tags=["today"])
 app.include_router(places_router, prefix="/api/places", tags=["places"])
 # Across apps: "Send to…" cards in Rooms, trip album / spending, groceries → Tasks.
 from app.crossapp.router import router as crossapp_router  # noqa: E402

@@ -34,6 +34,7 @@ import { RecentStrip } from "@/components/today/RecentStrip";
 import { ReadMyDayButton } from "@/components/today/ReadMyDay";
 import { InstallNudge } from "@/components/today/InstallNudge";
 import { SetupCard } from "@/components/today/SetupCard";
+import { SuggestionStrip } from "@/components/today/Suggestions";
 import {
   AttentionStrip,
   AutomationsCard,
@@ -187,6 +188,7 @@ export function EditButton({ editing, onClick }: { editing: boolean; onClick: ()
  *  top and ``morning`` at the bottom; the rest are the grid, in your order. */
 const SECTIONS: { key: string; label: string; grid: boolean }[] = [
   { key: "attention", label: "Needs you", grid: false },
+  { key: "suggestions", label: "Suggestions", grid: false },
   { key: "glance", label: "At a glance", grid: false },
   { key: "recent", label: "Recently opened", grid: false },
   { key: "events", label: "Schedule", grid: true },
@@ -383,6 +385,7 @@ export function TodayBody({ data, editing, start = false, aside }: { data: Today
 
       {editing && <Tray cards={cards} hidden={hidden} start={start} save={save} />}
       {strip("attention", <AttentionStrip items={data.attention} />)}
+      {strip("suggestions", <SuggestionStrip data={data.suggestions} today={data.date} />)}
       {strip("glance", <GlanceRow data={data} />)}
       {strip("recent", <RecentStrip />)}
 

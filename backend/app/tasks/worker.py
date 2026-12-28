@@ -13,6 +13,7 @@ from arq.connections import RedisSettings
 from arq.cron import cron
 from arq.worker import func
 
+import app.db_models  # noqa: F401 — every FK target, in a bare worker process
 from app.config import get_settings
 from app.tasks.queue import BUILD_ZIP, INDEX_IMPORT, NOTE_AUDIO, RUN_IMPORT, RUN_MEETING, RUN_TASK
 

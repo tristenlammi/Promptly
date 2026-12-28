@@ -29,6 +29,7 @@ import asyncio
 import json
 import logging
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import func, select
@@ -46,6 +47,14 @@ logger = logging.getLogger("promptly.tasks.events")
 EVENT_FILE_ADDED = "file_added"
 EVENT_CARD_MOVED = "card_moved"
 EVENT_ITEM_CREATED = "item_created"
+EVENT_EMAIL = "email_received"
+EVENT_CALENDAR = "calendar_event"
+# Started by what somebody else may have written (``tasks/outside.py``).
+OUTSIDE_EVENTS = (EVENT_EMAIL, EVENT_CALENDAR)
+
+# An inbox can be flooded by anyone: past this many in an hour, one automation
+# starts no more runs from email until it is quieter.
+_EMAIL_PER_HOUR = 30
 
 # Same ceiling as the webhook flood guard: more unfinished runs than this
 # and the event is dropped for that task (logged, not queued).
@@ -101,6 +110,13 @@ def _trigger_matches(
     if event == EVENT_ITEM_CREATED:
         want_kind = str(node_data.get("item_kind") or "").strip().lower()
         if want_kind and want_kind != str(payload.get("kind") or "").lower():
+            return False
+    if event == EVENT_EMAIL:
+        sender = str(node_data.get("from_contains") or "").strip().lower()
+        if sender and sender not in f"{payload.get('from_name') or ''} {payload.get('from') or ''}".lower():
+            return False
+        words = str(node_data.get("contains") or "").strip().lower()
+        if words and words not in str(payload.get("subject") or "").lower():
             return False
     return True
 
@@ -227,6 +243,17 @@ async def _dispatch(
                         queued,
                     )
                     continue
+                if event == EVENT_EMAIL:
+                    recent = await db.scalar(
+                        select(func.count()).where(
+                            TaskRun.task_id == task.id,
+                            TaskRun.trigger == "event",
+                            TaskRun.created_at > datetime.now(timezone.utc) - timedelta(hours=1),
+                        )
+                    )
+                    if int(recent or 0) >= _EMAIL_PER_HOUR:
+                        logger.warning("event %s skipped for task %s: %d runs in the last hour", event, task.id, recent)
+                        continue
                 run = TaskRun(
                     task_id=task.id,
                     status="pending",
@@ -256,4 +283,6 @@ __all__ = [
     "EVENT_FILE_ADDED",
     "EVENT_CARD_MOVED",
     "EVENT_ITEM_CREATED",
+    "EVENT_EMAIL",
+    "EVENT_CALENDAR",
 ]
