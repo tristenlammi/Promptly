@@ -756,3 +756,85 @@ def test_the_music_services_own_page_is_told_to_answer_only_where_the_connector_
     m = _music({"config/core/get_value": "0.0.0.0", "config/core/save": None})
     with pytest.raises(RuntimeError, match="didn't come back"):
         asyncio.run(m._bind())
+
+
+# ------------------------------------------------------------------ since when, scenes that open, whose it is
+
+
+def test_a_change_at_start_up_isnt_a_change():
+    floor = pb.stamp("2026-12-28T07:00:00+00:00")
+    assert pb.changed_at("2026-12-28T07:01:59+00:00", floor) == 0
+    assert pb.changed_at("2026-12-28T07:02:01.5+00:00", floor) == int(floor) + 121
+    assert pb.changed_at("2026-12-28T17:02:01+10:00", floor) == int(floor) + 121
+    assert pb.changed_at(None, floor) == 0 and pb.changed_at("soon", floor) == 0
+
+
+def test_a_scene_says_whether_it_could_open_something():
+    doors = {"lock.front": "e-yale", "cover.garage": "e-shelly"}
+    assert pb.entrance("cover.garage", {"device_class": "garage"}) and pb.entrance("lock.front", {})
+    assert not pb.entrance("cover.blind", {"device_class": "blind"}) and not pb.entrance("light.a", {})
+    # Home Assistant's own: it says what it sets.
+    assert pb.scene_opens({"entity_id": ["light.a", "cover.garage"]}, "", doors) is True
+    assert pb.scene_opens({"entity_id": ["light.a"]}, "e-yale", doors) is False
+    # A brand's doesn't: only if that brand has a door here.
+    assert pb.scene_opens({}, "e-hue", doors) is False and pb.scene_opens({}, "e-yale", doors) is True
+    assert pb.extras("scene", {"entity_id": ["light.a", "light.b"]})["sets"] == ["light.a", "light.b"]
+
+
+def test_dimming_a_room_leaves_its_dark_lights_dark():
+    here = {
+        "light.a": {"domain": "light", "area": "k", "state": "on"},
+        "light.b": {"domain": "light", "area": "k", "state": "off"},
+        "light.c": {"domain": "light", "area": "k", "state": "unavailable"},
+        "light.d": {"domain": "light", "area": "other", "state": "on"},
+        "switch.e": {"domain": "switch", "area": "k", "state": "on"},
+    }
+    assert pb.lights_to_dim(here, "k") == ["light.a"]
+    here["light.a"]["state"] = "off"
+    assert pb.lights_to_dim(here, "k") == ["light.a", "light.b"]
+
+
+async def test_only_what_promptly_set_up_can_be_emptied(tmp_path, monkeypatch):
+    monkeypatch.setattr(pb, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("HA_TOKEN", raising=False)
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    asked = []
+
+    def box(entries=()):
+        ha = pb.HomeAssistant(None)
+        real = ha.op
+
+        async def op(name, args):
+            if name == "entries.list":
+                return list(entries)
+            return await real(name, args)
+
+        async def rest(*a, **k):
+            asked.append(a)
+
+        ha.op, ha.rest, ha.ask = op, rest, rest
+        return ha
+
+    # The connector made the account: ours.
+    (tmp_path / "ha_token").write_text("x")
+    ha = box()
+    await ha._whose()
+    assert ha.mine is True
+    # Somebody's own token: theirs, whatever else is lying about.
+    monkeypatch.setenv("HA_TOKEN", "theirs")
+    ha = box()
+    await ha._whose()
+    assert ha.mine is False
+    for name, args in (("entries.remove", {"entry": "e1"}), ("areas.delete", {"area": "k"}), ("music.unlink", {"source": "s"})):
+        with pytest.raises(RuntimeError, match="isn't emptied"):
+            await ha.op(name, {**args, "wipe": True})
+    assert asked == []
+    # The add-on, in a Home Assistant that had things in it: theirs, and remembered as such.
+    monkeypatch.delenv("HA_TOKEN")
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "s")
+    ha = box([{"id": "e1"}])
+    await ha._whose()
+    assert ha.mine is False
+    again = box()
+    await again._whose()
+    assert again.mine is False

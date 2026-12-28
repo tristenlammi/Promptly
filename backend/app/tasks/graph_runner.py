@@ -2195,7 +2195,7 @@ async def run_graph_flow(
                         raise TaskRunError("Home steps only work in a home's own automations.")
                     try:
                         if node.type in HOME_ACTION_TYPES:
-                            said = await _home.act(node, home_id=home_id, db=db)
+                            said = await _home.act(node, home_id=home_id, db=db, opens=task.home_opens or ())
                             outputs[nid] = said
                             last_processing_output = said
                         else:

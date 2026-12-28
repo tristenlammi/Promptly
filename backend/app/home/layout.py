@@ -1,8 +1,10 @@
 """Promptly Home: each person's own layout of a home's page.
 
 A layout is a list of widgets (a device, a room, some scenes, a group of
-devices, music, "everything else"), in order, each with a size. It belongs
-to one person in one home: two people in a home each arrange their own page.
+devices, music, the lights that are on, automations, and "everything else":
+the rooms with no widget of their own), in order, each with a size. It
+belongs to one person in one home: two people in a home each arrange their
+own page.
 
 It holds ids and the person's own titles, nothing a device reported, and the
 server never looks the ids up: the page draws a widget from the home's
@@ -36,7 +38,7 @@ class Widget(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(min_length=1, max_length=24, pattern=r"^[A-Za-z0-9_-]+$")
-    type: Literal["device", "room", "scenes", "group", "music", "rest"]
+    type: Literal["device", "room", "scenes", "group", "music", "rest", "lights", "automations"]
     size: Literal["s", "m", "l"]
     # The person's own words for it ("Favourites"), or the device's name when it was added.
     title: str | None = Field(default=None, max_length=60)

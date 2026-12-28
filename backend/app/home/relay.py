@@ -149,25 +149,42 @@ ENTRANCES = frozenset({"garage", "door", "gate"})
 # Extras an entity may carry (``x``), by kind of value.
 _X_NUM = frozenset({"k", "kmin", "kmax", "pct", "pos", "target", "cur", "min", "max", "step", "vol", "hum", "bat"})
 _X_TEXT = {"title": 120, "artist": 120, "src": 60, "fan": 24, "act": 24, "last": 24, "art": 16, "sys": 200}
-_X_BOOL = frozenset({"muted", "osc", "zone"})
+# (``opens``: a scene that sets a lock or an entrance, or could: see ``mark_scenes``.)
+_X_BOOL = frozenset({"muted", "osc", "zone", "opens"})
 # name -> (most items, longest item)
-_X_LISTS = {"modes": (16, 24), "colours": (16, 24), "fans": (16, 24), "can": (24, 16), "srcs": (40, 60), "members": (32, 200)}
+_X_LISTS = {"modes": (16, 24), "colours": (16, 24), "fans": (16, 24), "can": (24, 16), "srcs": (40, 60), "members": (32, 200), "sets": (60, 200)}
 ART_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 ART_MAX = 300 * 1024
 
 
 def ask_first(entity: dict[str, Any]) -> bool:
     """Something that lets a person in, or keeps one out: a lock, a garage
-    door, a gate, an alarm. The page asks "are you sure?" before it opens
-    one, and so must anything else that acts for a person (an assistant, an
-    automation made by voice)."""
+    door, a gate, an alarm, or a scene that sets one. The page asks "are you
+    sure?" before it opens one, and so must anything else that acts for a
+    person (an assistant, an automation made by voice)."""
+    return entrance(entity) or (entity.get("domain") == "scene" and (entity.get("x") or {}).get("opens") is True)
+
+
+def entrance(entity: dict[str, Any]) -> bool:
     domain = entity.get("domain")
     return domain in ("lock", "alarm_control_panel") or (domain == "cover" and entity.get("cls") in ENTRANCES)
 
 
+def mark_scene(entity: dict[str, Any], others: dict[str, dict[str, Any]]) -> None:
+    """A box says of each scene whether it could open something. An older
+    one doesn't: then, in a home with a lock or an entrance on that box, any
+    of its scenes could."""
+    if entity.get("domain") == "scene" and "opens" not in (entity.get("x") or {}) and any(entrance(o) for o in others.values()):
+        entity["x"] = {**(entity.get("x") or {}), "opens": True}
+
+
 def needs_confirm(entity: dict[str, Any], action: str) -> bool:
+    """Doing this could let someone in: the page asks first, and a home with
+    a PIN asks for that (``pin.py``). Never locking or closing."""
     if entity.get("domain") == "lock":
         return action == "unlock"
+    if entity.get("domain") == "scene":
+        return action == "run" and ask_first(entity)
     return entity.get("domain") == "cover" and entity.get("cls") in ENTRANCES and action in ("open", "position")
 
 
@@ -256,6 +273,11 @@ class Link:
     entities: dict[str, dict[str, Any]] = field(default_factory=dict)
     areas: list[dict[str, str]] = field(default_factory=list)
     note: dict[str, Any] | None = None
+    # Promptly set up this box's Home Assistant itself. None: it hasn't said.
+    # Only on a plain yes is it ever emptied (``manage.wipe_box``).
+    mine: bool | None = None
+    # A device that stopped answering: (what it was, since when), for when it's back.
+    away: dict[str, tuple[str, int | None]] = field(default_factory=dict)
     pending: dict[str, asyncio.Future] = field(default_factory=dict)
     got_snapshot: bool = False
     # It has left a home and not yet forgotten that home's devices
@@ -329,10 +351,35 @@ def clean_entity(raw: Any) -> dict[str, Any] | None:
     bri = raw.get("bri")
     if isinstance(bri, (int, float)) and not isinstance(bri, bool) and 0 <= bri <= 100:
         out["bri"] = int(bri)
+    at = raw.get("at")
+    if isinstance(at, (int, float)) and not isinstance(at, bool) and at > 1_500_000_000:
+        out["at"] = min(int(at), int(time.time()))
     x = _clean_x(raw.get("x"))
     if x:
         out["x"] = x
     return out
+
+
+_AWAY = ("unavailable", "unknown", "")
+
+
+def since(live: Link, old: dict[str, Any] | None, new: dict[str, Any]) -> None:
+    """When ``new`` last changed (``at``, in seconds), put right. The box
+    leaves it out when all it knows is that Home Assistant started; then
+    it's what we already had, if the device is as we knew it. For one that
+    isn't answering it's since when. One that comes back from that in the
+    state it left in hasn't changed; in another state, nobody knows when,
+    and it says nothing."""
+    eid, state = new["id"], new["state"]
+    if state in _AWAY and old is not None and old["state"] not in _AWAY:
+        live.away[eid] = (old["state"], old.get("at"))
+    if state not in _AWAY and old is not None and old["state"] in _AWAY:
+        was = live.away.pop(eid, None)
+        new.pop("at", None)
+        if was is not None and was[0] == state and was[1]:
+            new["at"] = was[1]
+    elif "at" not in new and old is not None and old["state"] == state and old.get("at"):
+        new["at"] = old["at"]
 
 
 def _clean_x(raw: Any) -> dict[str, Any]:
@@ -536,6 +583,21 @@ async def _save(box_id: uuid.UUID, *, version: str | None = None, snapshot: dict
         logger.exception("saving box %s failed", box_id)
 
 
+async def _last_known(live: Link) -> dict[str, dict[str, Any]]:
+    """What this box's devices were when it was last here, by id."""
+    from app.database import SessionLocal
+
+    from .models import HomeBox
+
+    try:
+        async with SessionLocal() as db:
+            box = await db.get(HomeBox, live.box_id)
+            saved = box.snapshot if box is not None and box.home_id == live.home_id else None
+    except Exception:  # noqa: BLE001 - only "since when" is lost
+        return {}
+    return {e["id"]: e for e in (saved or {}).get("entities") or [] if isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("state"), str)}
+
+
 def _snapshot_of(live: Link) -> dict[str, Any]:
     out = {
         "entities": list(live.entities.values()),
@@ -623,6 +685,8 @@ async def _ping(live: Link) -> None:
 
 async def _from_box(live: Link, msg: dict[str, Any]) -> None:
     t = msg.get("t")
+    if t == "snapshot":
+        live.mine = msg.get("mine") if isinstance(msg.get("mine"), bool) else None
     if live.hold and t in ("snapshot", "state", "gone", "down"):
         # Still to forget the home it left: its devices are nobody's to see.
         if t == "snapshot":
@@ -632,6 +696,8 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
             manage.wipe_when_ready(live.box_id)
         return
     if t == "snapshot":
+        first = not live.got_snapshot
+        before = live.entities or await _last_known(live)
         entities: dict[str, dict[str, Any]] = {}
         for raw in msg.get("entities") if isinstance(msg.get("entities"), list) else []:
             e = clean_entity(raw)
@@ -639,10 +705,12 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
                 entities[e["id"]] = e
             if len(entities) >= MAX_ENTITIES:
                 break
+        for e in entities.values():
+            since(live, before.get(e["id"]), e)
+            mark_scene(e, entities)
         live.entities = entities
         live.areas = _clean_areas(msg.get("areas"))
         live.note = clean_note(msg.get("note"))
-        first = not live.got_snapshot
         live.got_snapshot = True
         bump(live.home_id)
         if first:  # kept, so a crash before a clean goodbye still leaves the list
@@ -651,6 +719,8 @@ async def _from_box(live: Link, msg: dict[str, Any]) -> None:
         e = clean_entity(msg.get("e"))
         if e is not None and (e["id"] in live.entities or len(live.entities) < MAX_ENTITIES):
             old = live.entities.get(e["id"])
+            since(live, old, e)
+            mark_scene(e, live.entities)
             if old != e:
                 live.entities[e["id"]] = e
                 bump(live.home_id)

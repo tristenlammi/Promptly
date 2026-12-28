@@ -73,6 +73,9 @@ class Task(UUIDPKMixin, TimestampMixin, Base):
     phrases: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
+    # What a home automation was allowed to unlock or open, by someone who
+    # typed the home's PIN when saving it ("box/lock.front/unlock"). NULL: nothing.
+    home_opens: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
 
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     # The instruction the model runs each period.

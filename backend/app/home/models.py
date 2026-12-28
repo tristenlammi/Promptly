@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -87,3 +87,27 @@ class HomeLayout(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
     widgets: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class HomePin(Base):
+    """The PIN a home asks for before it unlocks or opens anything
+    (``pin.py``). No row: it doesn't ask. Only a slow hash of it is kept, in
+    a table of its own so nothing that reads a home can pass it on."""
+
+    __tablename__ = "home_pins"
+
+    home_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("homes.id", ondelete="CASCADE"), primary_key=True)
+    pin_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class HomePinTry(Base):
+    """One person's wrong PINs in a row for one home, and how long they wait.
+    Kept here and not in memory, so a restart doesn't hand out new tries."""
+
+    __tablename__ = "home_pin_tries"
+
+    home_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("homes.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    wrong: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    wait_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

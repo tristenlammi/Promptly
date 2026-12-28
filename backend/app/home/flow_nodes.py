@@ -4,7 +4,10 @@
 a room's lights, play music) and :func:`check` for a true/false branch (the
 time of day, a device's state). Each step is checked exactly as a tap on the
 Home page is (``assistant.act``): what the device says it can do, a cleaned
-value, and never a lock, garage door, gate or alarm.
+value. A lock, a garage door or a gate can always be locked or closed; to
+unlock or open one, the automation must have been allowed to by someone who
+typed the home's PIN when they saved it (``may_open``, ``pin.py``). Never an
+alarm.
 
 Only ever for a home automation (``tasks.home_id``), and only this server's
 main process can reach a home's box, so that is where these runs happen
@@ -13,6 +16,7 @@ main process can reach a home's box, so that is where these runs happen
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 
@@ -31,9 +35,11 @@ from app.tasks.flow_graph import (
 from . import assistant, relay
 from .models import Home, HomeBox
 
-# What a step may switch: the everyday things, as the assistant does.
-CONTROLLED = assistant.CONTROLLED
-NOT_IN_AUTOMATIONS = "Locks, garage doors, gates and alarms can't be part of an automation."
+# What a step may switch: the everyday things, as the assistant does, and
+# locks and covers (blinds, garage doors, gates).
+CONTROLLED = assistant.CONTROLLED | {"lock", "cover"}
+NEEDS_PIN = "{name} can only be {what} by an automation in a home with a PIN. Set one in Home settings first. Locking and closing don't need it."
+NOT_ALLOWED = "This automation isn't allowed to {what} {name}. Someone who knows the home's PIN has to save it again."
 GONE = "{name} isn't in this home any more."
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # A warmth in kelvin, as it's said.
@@ -111,6 +117,10 @@ def did(domain: str, action: str, value: Any) -> str:
         return f"speed {value}%"
     if action == "preset":
         return f"playing preset {value}"
+    if action == "position":
+        return f"{value}% open"
+    if action in ("lock", "unlock", "open", "close"):
+        return {"lock": "locked", "unlock": "unlocked", "open": "opened", "close": "closed"}[action]
     return {"play": "playing", "pause": "paused", "stop": "stopped", "next": "skipped on", "prev": "went back a song"}.get(action, action.replace("_", " "))
 
 
@@ -121,16 +131,41 @@ def will(domain: str, action: str, value: Any) -> str:
     return {
         "turn_on": "turn on", "turn_off": "turn off", "toggle": "switch", "run": "switch on", "play": "play", "pause": "pause",
         "stop": "stop", "next": "next song", "prev": "previous song", "volume": f"volume {value}", "mute": "mute" if value else "unmute",
-        "speed": f"speed {value}%", "preset": f"play preset {value}",
+        "speed": f"speed {value}%", "position": f"open to {value}%", "preset": f"play preset {value}",
     }.get(action, action.replace("_", " "))
+
+
+def opening(dev: dict[str, Any], action: str) -> str | None:
+    """How an unlock or an opening is written down (``tasks.home_opens``), or
+    None when this step is neither."""
+    return f"{dev['box_id']}/{dev['id']}/{action}" if relay.needs_confirm(dev, action) else None
+
+
+def _open_word(dev: dict[str, Any], *, done: bool = False) -> str:
+    if dev.get("domain") == "scene":
+        return "run"
+    return ("unlocked" if done else "unlock") if dev.get("domain") == "lock" else ("opened" if done else "open")
+
+
+async def may_open(db: AsyncSession, home_id: uuid.UUID, dev: dict[str, Any], action: str, allowed: Collection[str]) -> None:
+    """:class:`StepFailed` when this step would unlock or open something and
+    the automation wasn't allowed to, or the home no longer has a PIN."""
+    from . import pin
+
+    key = opening(dev, action)
+    if key is None:
+        return
+    if not await pin.is_set(db, home_id):
+        raise StepFailed(NEEDS_PIN.format(name=dev["name"], what=_open_word(dev, done=True)))
+    if key not in allowed:
+        raise StepFailed(NOT_ALLOWED.format(name=dev["name"], what=_open_word(dev)))
 
 
 def check_step(dev: dict[str, Any], action: str, value: Any) -> Any:
     """A step's value, cleaned, or :class:`StepFailed`: the rules of a tap on
-    the Home page, without needing the box to be online (saving a flow)."""
+    the Home page, without needing the box to be online (saving a flow).
+    (Whether it may open something is asked apart: :func:`may_open`.)"""
     domain = str(dev.get("domain"))
-    if dev.get("careful"):
-        raise StepFailed(NOT_IN_AUTOMATIONS)
     if domain not in CONTROLLED:
         raise StepFailed(f"{dev['name']} can't be used in an automation yet.")
     if action not in relay.ACTIONS.get(domain, ()) or (domain, action) in (("media_player", "join"), ("media_player", "unjoin"), ("media_player", "source")):
@@ -166,9 +201,10 @@ async def _play(dev: dict[str, Any], data: HomeMusicData) -> str:
     return f"playing {music.describe_mix(item, grow)}"
 
 
-async def act(node: FlowNode, *, home_id: uuid.UUID, db: AsyncSession) -> str:
+async def act(node: FlowNode, *, home_id: uuid.UUID, db: AsyncSession, opens: Collection[str] = ()) -> str:
     """Do one step; what it did, in words. No database connection is held
-    while the box is asked."""
+    while the box is asked. ``opens``: what this automation was allowed to
+    unlock or open (``tasks.home_opens``)."""
     try:
         if node.type == NodeType.HOME_LIGHTS:
             data = HomeLightsData.model_validate(node.data)
@@ -190,9 +226,10 @@ async def act(node: FlowNode, *, home_id: uuid.UUID, db: AsyncSession) -> str:
             return f"{dev['name']}: {await _play(dev, music)}"
         step = HomeDeviceData.model_validate(node.data)
         dev = await device(db, home_id, step.box, step.entity, step.name)
+        await may_open(db, home_id, dev, step.action, opens)
         await db.commit()
         value = check_step(dev, step.action, step.value)
-        await assistant.act(dev, step.action, value)
+        await assistant.act(dev, step.action, value, settled=True)
         return f"{dev['name']}: {did(str(dev['domain']), step.action, value)}"
     except assistant.CantDo as e:
         raise StepFailed(str(e)) from e

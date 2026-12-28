@@ -10,8 +10,10 @@ history with every other automation, but:
 * it's the **home's**: the owner makes and changes it (``access.py``), and
   everyone in the home can see it and run it. Nobody else can, an admin
   included. It's never listed with a person's own automations.
-* its steps are home steps only (``flow_nodes.py``): everyday devices, never
-  a lock, garage door, gate or alarm, and no AI steps.
+* its steps are home steps only (``flow_nodes.py``): everyday devices, and no
+  AI steps. It can lock and close anything; to unlock or open something it
+  has to be allowed to, by typing the home's PIN when it's saved, and again
+  whenever what it does or what starts it changes (:func:`openings`).
 * it runs **here**, in the server's main process, because that is where a
   home's box is connected (``relay.py``). The background worker can't reach
   a box, so :func:`start` never queues these.
@@ -26,6 +28,7 @@ share a phrase (refused when saving).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -342,6 +345,41 @@ async def validate(db: AsyncSession, home_id: uuid.UUID, graph: FlowGraph, *, tz
         trig.data = {**trig.data, "name": dev["name"], "state": (t.state or "on").strip().lower()[:40]}
     graph.mode = "advanced"
     return graph
+
+
+async def openings(db: AsyncSession, home_id: uuid.UUID, graph: FlowGraph) -> list[str]:
+    """What this automation would unlock or open, as it's written down
+    (``tasks.home_opens``). :class:`Problem` when it would and the home has
+    no PIN to allow it with."""
+    from . import pin
+
+    out: list[str] = []
+    for n in graph.nodes:
+        if n.type != NodeType.HOME_DEVICE:
+            continue
+        d = HomeDeviceData.model_validate(n.data)
+        try:
+            dev = await flow_nodes.device(db, home_id, d.box, d.entity, d.name)
+            key = flow_nodes.opening(dev, d.action)
+            if key is not None and not await pin.is_set(db, home_id):
+                await flow_nodes.may_open(db, home_id, dev, d.action, ())
+        except flow_nodes.StepFailed as e:
+            raise Problem(str(e)) from e
+        if key is not None and key not in out:
+            out.append(key)
+    return sorted(out)
+
+
+def same_flow(a: FlowGraph, b: FlowGraph) -> bool:
+    """The same steps, joined the same way (where they sit doesn't matter)."""
+
+    def shape(g: FlowGraph) -> tuple[Any, Any]:
+        return (
+            sorted((n.id, str(n.type), json.dumps(n.data, sort_keys=True, default=str)) for n in g.nodes),
+            sorted((e.source, e.target, str(e.source_handle or "")) for e in g.edges),
+        )
+
+    return shape(a) == shape(b)
 
 
 async def _room_name(db: AsyncSession, home_id: uuid.UUID, box: Any, area: str) -> str | None:

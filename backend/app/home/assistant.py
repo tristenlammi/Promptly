@@ -6,9 +6,11 @@ everyday ones (lights, plugs, fans, scenes, speakers). The same rules as the
 Home page (``router.py::act``): an action is checked against what the device
 says it can do, and its value is cleaned, before the box is asked.
 
-Never from here: locks, garage doors, gates and alarms
-(``relay.ask_first``). Those stay on the Home page, where the person is asked
-"are you sure?" on the screen.
+Never from here: locks, garage doors, gates and alarms, or a scene that sets
+one (``relay.ask_first``), whether or not the home has a PIN. Those stay on
+the Home page, where the person is asked "are you sure?" (and the PIN) on the
+screen. The one way to open something by voice is an automation somebody
+allowed to, with the PIN, when they saved it (``pin.py``).
 
 Nothing here reads who else is in a home, and an admin gets no more than
 anyone: only their own homes.
@@ -88,13 +90,16 @@ async def devices_for(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, An
     return out
 
 
-def _checked(device: dict[str, Any], action: str, value: Any) -> Any:
-    """The value to send, or :class:`CantDo`. The rules of ``router.act``."""
+def _checked(device: dict[str, Any], action: str, value: Any, *, settled: bool = False) -> Any:
+    """The value to send, or :class:`CantDo`. The rules of ``router.act``.
+    ``settled``: an automation's step, which has been through its own check
+    of what it may do (``flow_nodes.check_step``, ``flow_nodes.may_open``)."""
     domain = str(device.get("domain"))
-    if device.get("careful"):
-        raise CantDo(NOT_FROM_HERE)
-    if domain not in CONTROLLED:
-        raise CantDo(PARKED)
+    if not settled:
+        if device.get("careful"):
+            raise CantDo(NOT_FROM_HERE)
+        if domain not in CONTROLLED:
+            raise CantDo(PARKED)
     if action not in relay.ACTIONS.get(domain, ()):
         raise CantDo(f"{device['name']} can't do that.")
     live = relay.link(device["box_id"])
@@ -109,10 +114,10 @@ def _checked(device: dict[str, Any], action: str, value: Any) -> Any:
         raise CantDo(f"That needs {e}.") from e
 
 
-async def act(device: dict[str, Any], action: str, value: Any = None) -> None:
+async def act(device: dict[str, Any], action: str, value: Any = None, *, settled: bool = False) -> None:
     """Switch or set one device. No database connection is held while the
     box is asked: the caller has finished with its session."""
-    cleaned = _checked(device, action, value)
+    cleaned = _checked(device, action, value, settled=settled)
     try:
         await relay.request(device["box_id"], "do", {"entity": device["id"], "action": action, "value": cleaned})
     except relay.BoxOffline as e:

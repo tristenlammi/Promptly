@@ -6,14 +6,16 @@ seen only by its members: not by other homes, and not by an admin.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +23,7 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
 
-from . import access, builtin, codes, manage, music, relay
+from . import access, builtin, codes, manage, music, pin, relay, undo
 from .models import Home, HomeBox, HomeMember
 
 router = APIRouter()
@@ -125,7 +127,16 @@ async def _devices(db: AsyncSession, home_id: uuid.UUID) -> dict[str, Any]:
                 }
             )
     entities.sort(key=lambda e: (str(e.get("area") or "~"), str(e.get("name") or "").lower()))
-    return {"rev": relay.rev(home_id), "boxes": out_boxes, "areas": list(areas.values()), "entities": entities}
+    return {
+        "rev": relay.rev(home_id),
+        "boxes": out_boxes,
+        "areas": list(areas.values()),
+        "entities": entities,
+        # Whether the home asks for a PIN to unlock or open (never the PIN).
+        "pin": await pin.is_set(db, home_id),
+        # The server's clock, which "changed at" (``at``) is told by.
+        "now": int(time.time()),
+    }
 
 
 @router.get("", dependencies=[Depends(_on)])
@@ -240,10 +251,14 @@ class ActBody(BaseModel):
     value: Any = None
     # "Yes, unlock it": asked for by the page before a lock or a garage door.
     confirm: bool = False
+    # The home's PIN, when it has one and this unlocks or opens something.
+    pin: SecretStr = SecretStr("")
 
 
 @router.post("/{home_id}/act", dependencies=[Depends(_on), Depends(_act_limit)])
-async def act(home_id: uuid.UUID, body: ActBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
+async def act(home_id: uuid.UUID, body: ActBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Switch or set one device. ``undo`` comes back after a scene: a token
+    for putting the lights as they were (``undo.py``)."""
     await _membership(db, user, home_id)
     box = await db.get(HomeBox, body.box_id)
     if box is None or box.home_id != home_id:
@@ -261,10 +276,71 @@ async def act(home_id: uuid.UUID, body: ActBody, db: AsyncSession = Depends(get_
         value = relay.clean_value(domain, body.action, body.value, entity, live.entities)
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"That needs {e}.") from e
-    if relay.needs_confirm(entity, body.action) and not body.confirm:
-        raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, "Say you're sure first.")
-    await _ask_box(db, box.id, "do", {"entity": body.entity_id, "action": body.action, "value": value})
-    return {"ok": True}
+    box_id, user_id = box.id, user.id
+    if relay.needs_confirm(entity, body.action):
+        if not body.confirm:
+            raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, "Say you're sure first.")
+        await _with_pin(db, home_id, user_id, body.pin)
+    was = undo.before_scene(live, entity) if domain == "scene" else {}
+    await _ask_box(db, box_id, "do", {"entity": body.entity_id, "action": body.action, "value": value})
+    token = undo.keep(home_id, user_id, {box_id: was}) if was else None
+    return {"ok": True, "undo": token} if token else {"ok": True}
+
+
+async def _with_pin(db: AsyncSession, home_id: uuid.UUID, user_id: uuid.UUID, typed: SecretStr) -> None:
+    """Goes on only when the home has no PIN, or this is it."""
+    if not await pin.is_set(db, home_id):
+        return
+    if not typed.get_secret_value():
+        raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, pin.NEEDED)
+    try:
+        await pin.check(db, home_id, user_id, typed.get_secret_value())
+    except pin.Wait as e:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(e)) from None
+    except pin.Wrong as e:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(e)) from None
+
+
+class UndoBody(BaseModel):
+    token: str = Field(min_length=8, max_length=40)
+
+
+@router.post("/{home_id}/undo", dependencies=[Depends(_on), Depends(_act_limit)])
+async def put_back(home_id: uuid.UUID, body: UndoBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Lights as they were before a scene, or before a room or the home was
+    switched. Never unlocks or opens anything (``undo.py``)."""
+    await _membership(db, user, home_id)
+    kept = undo.take(body.token, home_id, user.id)
+    if kept is None:
+        raise HTTPException(status.HTTP_410_GONE, "It's too late to undo that.")
+    await db.close()
+    done, failed = await undo.put_back(kept)
+    if failed and not done:
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer, so nothing was put back.")
+    return {"ok": True, "put_back": done, "failed": failed}
+
+
+@router.post("/{home_id}/lights/off", dependencies=[Depends(_on), Depends(_act_limit)])
+async def lights_off(home_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Every light in the home, off."""
+    await _membership(db, user, home_id)
+    user_id = user.id
+    boxes = (await db.execute(select(HomeBox.id).where(HomeBox.home_id == home_id, HomeBox.revoked_at.is_(None)))).scalars().all()
+    await db.close()
+    was: dict[uuid.UUID, undo.Before] = {}
+    asks = []
+    for box_id in boxes:
+        live = relay.link(box_id)
+        if live is None or not live.got_snapshot:
+            continue
+        lit = [e for e in live.entities.values() if e.get("domain") == "light" and e.get("state") == "on"]
+        was[box_id] = {e["id"]: e for e in lit[: undo.MAX_THINGS]}
+        asks += [relay.request(box_id, "room.lights", {"area": a, "action": "turn_off"}) for a in sorted({str(e["area"]) for e in lit if e.get("area")})]
+        asks += [relay.request(box_id, "do", {"entity": e["id"], "action": "turn_off", "value": None}) for e in lit if not e.get("area")]
+    done = await asyncio.gather(*asks, return_exceptions=True)
+    if asks and all(isinstance(d, BaseException) for d in done):
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer. Check it has power and internet, then try again.")
+    return {"ok": True, "failed": sum(isinstance(d, BaseException) for d in done), "undo": undo.keep(home_id, user_id, was)}
 
 
 @router.get("/{home_id}/boxes/{box_id}/art/{entity_id}", dependencies=[Depends(_on), Depends(_act_limit)])
@@ -469,7 +545,7 @@ async def release_box(home_id: uuid.UUID, box_id: uuid.UUID, db: AsyncSession = 
     await db.commit()
     await db.close()
     waiting = await manage.after_wipe(home_id, [box_id])
-    return {"claim_code": code, "wiped": not waiting}
+    return {"claim_code": code, "wiped": not waiting}  # (or, somebody's own Home Assistant: let go as it is)
 
 
 # ------------------------------------------------------------------ adding devices, rooms
@@ -698,13 +774,19 @@ async def merge_rooms(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, body:
 
 
 class LightsBody(BaseModel):
-    on: bool
+    """On or off; or how bright (which switches on, of course)."""
+
+    on: bool | None = None
+    bri: int | None = Field(default=None, ge=1, le=100)
 
 
 @router.post("/{home_id}/boxes/{box_id}/rooms/{area_id}/lights", dependencies=[Depends(_on), Depends(_act_limit)])
-async def room_lights(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, body: LightsBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
-    """All of a room's lights, on or off."""
+async def room_lights(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, body: LightsBody, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """All of a room's lights, on or off, or its lit ones to one brightness."""
+    if body.on is None and body.bri is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say on, off or how bright.")
     box = await _box_of(db, user, home_id, box_id)
+    user_id = user.id
     live = relay.link(box.id)
     if not re.match(_ID, area_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
@@ -712,8 +794,28 @@ async def room_lights(home_id: uuid.UUID, box_id: uuid.UUID, area_id: str, body:
         raise HTTPException(status.HTTP_409_CONFLICT, "The home box is offline. Check it has power and internet.")
     if not any(e.get("domain") == "light" and e.get("area") == area_id for e in live.entities.values()):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There are no lights in that room.")
-    await _ask_box(db, box.id, "room.lights", {"area": area_id, "action": "turn_on" if body.on else "turn_off"})
-    return {"ok": True}
+    was = undo.note(live, area=area_id)
+    if body.bri is None or body.on is False:
+        await _ask_box(db, box.id, "room.lights", {"area": area_id, "action": "turn_on" if body.on else "turn_off"})
+    else:
+        await _dim_room(db, live, area_id, body.bri)
+    return {"ok": True, "undo": undo.keep(home_id, user_id, {box_id: was})}
+
+
+async def _dim_room(db: AsyncSession, live: relay.Link, area_id: str, bri: int) -> None:
+    """One request to the box, so the room dims as one. A box from before it
+    knew how is asked a light at a time."""
+    try:
+        await _ask_box(db, live.box_id, "room.dim", {"area": area_id, "bri": bri})
+        return
+    except HTTPException as e:
+        if "may need updating" not in str(e.detail):
+            raise
+    here = [e for e in live.entities.values() if e.get("domain") == "light" and e.get("area") == area_id and e.get("state") in ("on", "off")]
+    lit = [e for e in here if e["state"] == "on"] or here
+    done = await asyncio.gather(*(relay.request(live.box_id, "do", {"entity": e["id"], "action": "set", "value": {"bri": bri}}) for e in lit), return_exceptions=True)
+    if done and all(isinstance(d, BaseException) for d in done):
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, "The home box didn't answer. Check it has power and internet, then try again.")
 
 
 @router.patch("/{home_id}/boxes/{box_id}/rooms/{area_id}", dependencies=SETUP)

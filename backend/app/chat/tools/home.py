@@ -16,7 +16,9 @@
 
 Only the person's own homes (``app/home/assistant.py``); an admin gets no
 more than anyone. Locks, garage doors, gates and alarms are listed but never
-operated from here: the tool says to use the Home page. On a turn that read
+operated from here: the tool says to use the Home page. (An automation that
+was allowed to open something, with the home's PIN, can be run by its exact
+name or phrase.) On a turn that read
 outside content, a change waits for the person's yes like any other write
 (``guard_write``).
 
@@ -486,7 +488,7 @@ class HomeAutomationTool(Tool):
         def line(t: Any, h: Any) -> str:
             phrases = ", ".join(f"“{p}”" for p in (t.phrases or [])[:4])
             where = f" ({h.name})" if many_homes else ""
-            return f"- {t.title}{where}" + (f": say {phrases}" if phrases else "") + ("" if t.enabled else " [switched off]")
+            return f"- {t.title}{where}" + (f": say {phrases}" if phrases else "") + (" [unlocks or opens something: only by its exact name or phrase]" if t.home_opens else "") + ("" if t.enabled else " [switched off]")
 
         if not name:
             if not rows:
@@ -499,7 +501,8 @@ class HomeAutomationTool(Tool):
         want = automations.phrase_key(name)
         hits = [(t, h) for t, h in rows if automations.said_for(name, t) or automations.phrase_key(t.title) == want]
         if not hits and want:
-            hits = [(t, h) for t, h in rows if want in automations.phrase_key(t.title)]
+            # Near enough will do, except for one that unlocks or opens something.
+            hits = [(t, h) for t, h in rows if want in automations.phrase_key(t.title) and not t.home_opens]
         if not hits:
             listed = "\n".join(line(t, h) for t, h in rows) or "(none)"
             raise ToolError(f"“{name}” isn't one of their home's automations, so nothing ran. Carry on and answer them normally. Theirs:\n{listed}")

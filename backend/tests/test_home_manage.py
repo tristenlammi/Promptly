@@ -47,6 +47,8 @@ class Box:
         self.asked: list[str] = []
         self.heard: list[str] = []
         self.refuse: set[str] = set()
+        # Did Promptly set its Home Assistant up? (None: a box too old to say.)
+        self.mine: bool | None = True
         self._run = asyncio.create_task(self._answer())
         _BOXES.append(self)
 
@@ -83,7 +85,8 @@ class Box:
             await self.fake.say({"t": "res", "id": msg["id"], "ok": True, "data": data})
 
     async def snapshot(self, entities=(LAMP,)) -> None:
-        await self.fake.say({"t": "snapshot", "areas": self.areas, "entities": list(entities)})
+        said = {} if self.mine is None else {"mine": self.mine}
+        await self.fake.say({"t": "snapshot", **said, "areas": self.areas, "entities": list(entities)})
 
     async def stop(self) -> None:
         self._run.cancel()
@@ -133,6 +136,7 @@ USING = [
     ("GET", "/api/home/{h}/state", None),
     ("POST", "/api/home/{h}/act", {"box_id": "{b}", "entity_id": "light.lamp", "action": "turn_on"}),
     ("POST", "/api/home/{h}/boxes/{b}/rooms/lounge/lights", {"on": True}),
+    ("POST", "/api/home/{h}/lights/off", None),
     ("GET", "/api/home/{h}/boxes/{b}/music", None),
 ]
 SETTING_UP = [
@@ -206,6 +210,7 @@ def test_every_home_endpoint_is_in_the_table():
     # Covered by their own tests: leaving / removing someone, a picture, claiming, the list of homes.
     listed |= {
         ("DELETE", "/api/home/{home_id}/members/{user_id}"),
+        ("POST", "/api/home/{home_id}/undo"),  # test_home_pin.py: only for who it was given to
         ("GET", "/api/home/{home_id}/boxes/{box_id}/art/{entity_id}"),
         ("POST", "/api/home/claim"),
         ("GET", "/api/home"),
@@ -458,4 +463,27 @@ async def test_a_home_always_has_exactly_one_owner(user, client, db, stay):
     assert (await client.put(f"/api/home/{home_id}/owner", headers=_hdr(sam), json={"user_id": str(mel.id), "leave": not stay})).status_code == 200
     owners = (await db.execute(select(HomeMember.user_id).where(HomeMember.home_id == uuid.UUID(home_id), HomeMember.role == "owner"))).scalars().all()
     assert owners == [mel.id] == [(await db.execute(select(Home.owner_id).where(Home.id == uuid.UUID(home_id)))).scalar_one()]
+    await box.stop()
+
+
+# ------------------------------------------------------------------ somebody's own Home Assistant
+
+
+@pytest.mark.parametrize("mine", [False, None])
+async def test_a_home_assistant_promptly_didnt_set_up_is_never_emptied(user, client, db, mine):  # noqa: F811
+    """Whether it says so, or is too old to say. Its owner's, so it's let go
+    as it is; one that doesn't say stays hidden until it does."""
+    await _turn_on(client, user)
+    sam = await _other(db)
+    prepared = await _prepare(client, user)
+    home_id = (await client.post("/api/home/claim", headers=_hdr(sam), json={"code": prepared["claim_code"]})).json()["home_id"]
+    box = await _box(prepared, entries=[HUE], sources=[TIDAL], areas=[LOUNGE])
+    box.mine = mine
+    await box.snapshot()
+    await _wait(lambda: _has_snapshot(prepared["box"]["id"]))
+    r = await client.delete(f"/api/home/{home_id}/boxes/{prepared['box']['id']}", headers=_hdr(sam))
+    assert r.status_code == 200
+    assert not {"entries.remove", "music.unlink", "areas.delete"} & set(box.asked)
+    assert box.entries == [HUE] and box.sources == [TIDAL] and box.areas == [LOUNGE]
+    assert (await _row(db, prepared["box"]["id"])).wipe_pending is (mine is None)
     await box.stop()

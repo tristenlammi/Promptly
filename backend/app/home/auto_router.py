@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,9 +22,9 @@ from app.database import get_db
 from app.tasks.flow_graph import FlowGraph
 from app.tasks.models import Task, TaskRun
 
-from . import access, assistant, automations, relay
+from . import access, assistant, automations, pin, relay
 from .models import Home, HomeBox
-from .router import _on
+from .router import _on, _with_pin
 
 router = APIRouter()
 
@@ -90,6 +90,8 @@ def _out(task: Task, latest: TaskRun | None, can_edit: bool, *, graph: bool = Fa
         "next_run_at": task.next_run_at.isoformat() if task.next_run_at else None,
         "last": _run_out(latest) if latest is not None else None,
         "can_edit": can_edit,
+        # It unlocks or opens something (allowed with the home's PIN).
+        "opens": bool(task.home_opens),
     }
     if graph:
         out["graph"] = g.model_dump(mode="json")
@@ -183,6 +185,8 @@ class SaveBody(BaseModel):
     enabled: bool | None = None
     graph: FlowGraph | None = None
     timezone: str = Field(default="", max_length=64)
+    # The home's PIN, to allow what this automation unlocks or opens.
+    pin: SecretStr = SecretStr("")
 
 
 @router.put("/{home_id}/automations/{auto_id}", dependencies=AUTO)
@@ -191,6 +195,7 @@ async def save_automation(
 ) -> dict[str, Any]:
     await _manager(db, user, home_id)
     task = await _task(db, home_id, auto_id)
+    await _allow(db, home_id, user, task, body)
     try:
         if body.name is not None:
             name = " ".join(body.name.split())
@@ -211,6 +216,7 @@ async def save_automation(
 
             await snapshot_flow_version(db, task, checked)
             automations.apply(task, checked)
+            task.home_opens = await automations.openings(db, home_id, checked) or None
         if body.enabled is not None:
             task.enabled = bool(body.enabled)
         elif first:
@@ -230,6 +236,32 @@ async def save_automation(
     return _out(task, latest.get(task.id), True, graph=True)
 
 
+async def _allow(db: AsyncSession, home_id: uuid.UUID, user: User, task: Task, body: SaveBody) -> None:
+    """An automation that unlocks or opens something is saved with the PIN:
+    when that's new, and when what it does, what it's called or what it
+    answers to changes (each is a way of starting it). Asked before anything
+    is changed, since checking a PIN commits its count of tries."""
+    before = automations.graph_of(task)
+    try:
+        after = await automations.validate(db, home_id, body.graph.model_copy(deep=True), tz_default=task.timezone) if body.graph is not None else before
+        opens = await automations.openings(db, home_id, after)
+    except automations.Problem as e:
+        if body.graph is None:  # switching off one that no longer works is always fine
+            return
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
+    if not opens:
+        return
+    as_it_was = (
+        set(opens) <= set(task.home_opens or [])
+        and automations.same_flow(before, after)
+        and (body.phrases is None or [automations.phrase_key(p) for p in body.phrases] == [automations.phrase_key(p) for p in task.phrases or []])
+        and (body.name is None or automations.phrase_key(body.name) == automations.phrase_key(task.title))
+    )
+    # (With nothing sent but the switch, there's nothing new to allow.)
+    if not as_it_was and (body.graph is not None or body.phrases is not None or body.name is not None):
+        await _with_pin(db, home_id, user.id, body.pin)
+
+
 @router.delete("/{home_id}/automations/{auto_id}", dependencies=AUTO)
 async def delete_automation(home_id: uuid.UUID, auto_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, bool]:
     await _manager(db, user, home_id)
@@ -241,11 +273,18 @@ async def delete_automation(home_id: uuid.UUID, auto_id: uuid.UUID, db: AsyncSes
     return {"ok": True}
 
 
+class RunBody(BaseModel):
+    # "Yes, go on": asked for by the page when it unlocks or opens something.
+    confirm: bool = False
+
+
 @router.post("/{home_id}/automations/{auto_id}/run", dependencies=AUTO)
-async def run_automation(home_id: uuid.UUID, auto_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+async def run_automation(home_id: uuid.UUID, auto_id: uuid.UUID, body: RunBody | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     """Anyone in the home, switched on or not (trying one out)."""
     await _role(db, user, home_id)
     task = await _task(db, home_id, auto_id)
+    if task.home_opens and not (body is not None and body.confirm):
+        raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, "Say you're sure first.")
     try:
         run = await automations.run_now(db, task, "manual", wait=3.0)
     except automations.Problem as e:

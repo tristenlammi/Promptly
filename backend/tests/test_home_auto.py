@@ -1,7 +1,8 @@
 """Home automations (``app/home/automations.py``, ``flow_nodes.py``,
 ``auto_router.py``): the home's own flows. The owner makes them, everyone in
 the home runs them, a phrase runs one without a model only on an exact
-match, and no lock or garage door is ever a step."""
+match, and a lock or a garage door is only ever opened by one that was
+allowed to with the home's PIN (``test_home_pin.py``)."""
 from __future__ import annotations
 
 import asyncio
@@ -273,9 +274,9 @@ async def test_what_a_flow_may_and_may_not_hold(user, client, db):  # noqa: F811
     await refused({**_chain(_asked(), _light("a", prepared)), "nodes": [_asked(), _light("a", prepared), _light("b", prepared)]}, "joined on")
     await refused(_chain(_asked(), _light("a", prepared), _light("b", prepared), extra_edges=[{"source": "b", "target": "a"}]), "joined on")
     await refused(_chain(_asked(), _node("t2", "trigger.manual"), _light("a", prepared)), "exactly one")
-    # Never a lock, a garage door or an alarm; nor the parked air con.
-    await refused(_chain(_asked(), _node("a", "home.device", box=b, entity="lock.front", action="unlock")), "Locks, garage doors")
-    await refused(_chain(_asked(), _node("a", "home.device", box=b, entity="cover.garage", action="open")), "Locks, garage doors")
+    # Never unlocking or opening in a home with no PIN; nor the parked air con.
+    await refused(_chain(_asked(), _node("a", "home.device", box=b, entity="lock.front", action="unlock")), "in a home with a PIN")
+    await refused(_chain(_asked(), _node("a", "home.device", box=b, entity="cover.garage", action="open")), "in a home with a PIN")
     await refused(_chain(_asked(), _node("a", "home.device", box=b, entity="climate.ac", action="turn_on")), "can't be used in an automation yet")
     # Not a device here; an action it hasn't got; a value that won't do.
     await refused(_chain(_asked(), _node("a", "home.device", box=b, entity="light.nope", action="turn_on", name="Old lamp")), "Old lamp isn't in this home any more")

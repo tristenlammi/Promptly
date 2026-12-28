@@ -92,12 +92,25 @@ async def wipe_box(box_id: uuid.UUID) -> bool:
     """Ask a connected box to forget what its home put on it. ``True`` once
     nothing of the home's is left that matters (no brand or bridge, no linked
     music service); ``False`` if the box didn't answer or something stayed.
-    Holds no database connection."""
+    Holds no database connection.
+
+    Only ever a Home Assistant Promptly set up itself, and only when the box
+    says so plainly. One somebody made for themselves keeps everything in it
+    (:func:`wipe_marked` lets it go as it is). One whose box is too old to
+    say is left alone too, and stays held, its devices shown to nobody,
+    until the box is updated and says. The connector checks the same for
+    itself (``wipe`` on each request)."""
+    live = relay.link(box_id)
+    if live is None:
+        return False
+    if live.mine is not True:
+        logger.warning("box %s left a home but hasn't said Promptly set it up: nothing on it was removed", box_id)
+        return False
     try:
         for entry in await relay.request(box_id, "entries.list", {}) or []:
             if isinstance(entry, dict) and isinstance(entry.get("id"), str):
                 try:
-                    await relay.request(box_id, "entries.remove", {"entry": entry["id"]}, timeout=relay.SETUP_S)
+                    await relay.request(box_id, "entries.remove", {"entry": entry["id"], "wipe": True}, timeout=relay.SETUP_S)
                 except relay.BoxSaidNo:
                     pass  # counted below, by looking again
         try:
@@ -107,13 +120,12 @@ async def wipe_box(box_id: uuid.UUID) -> bool:
         for source in (status or {}).get("sources") or [] if isinstance(status, dict) else []:
             if isinstance(source, dict) and isinstance(source.get("id"), str):
                 try:
-                    await relay.request(box_id, "music.unlink", {"source": source["id"]}, timeout=relay.SETUP_S)
+                    await relay.request(box_id, "music.unlink", {"source": source["id"], "wipe": True}, timeout=relay.SETUP_S)
                 except relay.BoxSaidNo:
                     pass
-        live = relay.link(box_id)
-        for area in list(live.areas) if live is not None else []:
+        for area in list(live.areas):
             try:
-                await relay.request(box_id, "areas.delete", {"area": area.get("id")})
+                await relay.request(box_id, "areas.delete", {"area": area.get("id"), "wipe": True})
             except relay.BoxSaidNo:
                 pass  # an empty room left behind tells nobody anything
         left = await relay.request(box_id, "entries.list", {}) or []
@@ -150,7 +162,9 @@ async def wipe_marked(box_ids: list[uuid.UUID]) -> list[uuid.UUID]:
             continue
         live.hold = True
         live.entities, live.note, live.got_snapshot = {}, None, False  # its rooms are kept: they're what to delete
-        if await wipe_box(box_id):
+        # Somebody's own Home Assistant is theirs to keep, devices and all:
+        # it's only let go. (Its new code was shown to who took it out.)
+        if live.mine is False or await wipe_box(box_id):
             await _wiped(box_id)
             # A fresh line, so what it says next is the whole (empty) picture.
             await relay.drop(box_id, relay.CLOSE_AGAIN)

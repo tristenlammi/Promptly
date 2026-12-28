@@ -29,6 +29,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: you choose which other websites a repeat job may open. Ones it was refused can be allowed for the next time with one click.
 - Projects: work on the projects of any of your computers from any other. In Promptly for Windows they are listed under the computer they are on, with the one you are at on top; a click opens one, and the work goes on where the project is. A computer that is off folds away and says since when.
 - Projects on the phone and the web open on one list of all your computers' projects, and the way back from a project leads to it. It shows what each is doing and which needs you, and has a search.
+- Home: a PIN for unlocking and opening. Off to begin with; whoever looks after a home sets it in Home settings. Then every unlock, and opening a garage door, a gate or an entrance door, asks for it, also in a scene. Locking and closing never do. It is kept as a slow hash, and five wrong tries bring a wait that grows to an hour.
+- Home: an automation can unlock or open something, in a home with a PIN and only once someone who looks after the home allows it by typing the PIN. That makes "let me in" possible by voice; the assistant itself still never unlocks or opens anything.
+- Home: Undo after a scene, and after switching a room's lights or every light. It puts lights, fans and plugs back and never unlocks or opens anything.
 - Projects: a new device or computer can be let in from any that already is, such as your phone. You get a notification, compare a number, and say yes; that counts at all your computers.
 
 ### Changed
@@ -39,6 +42,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Projects: letting in a device is safer. The number is now made from the keys of both sides, so nothing in between can pass for one of them. Devices you let in before stay let in.
 
 ### Fixed
+- Home: a scene that can unlock or open something asks "are you sure?" first, as the lock itself does.
+- Home: a Home Assistant that Promptly didn't set up can never be emptied when its box leaves a home. Only what Promptly set up itself is cleared.
 - Meals & Macros, Health, Habits, Workout and Journal: the assistant logs on today, and on another day only when your message names one ("yesterday", "on Friday"). In a conversation that had been going for days it could take the day from an older message. When something is logged on another day, it says which.
 - Promptly for Windows, browser: with the Full height layout the page no longer disappears while a menu is open.
 - Photos: "Understanding your photos" no longer sits at 99% when only descriptions are left and they are paused (this month's limit is reached, or no model is chosen), or when a damaged photo can never have a preview. While it waits for something, the card says what.

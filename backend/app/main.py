@@ -754,8 +754,10 @@ from app.home.layout import router as home_layout_router  # noqa: E402
 app.include_router(home_router, prefix="/api/home", tags=["home"])
 app.include_router(home_layout_router, prefix="/api/home", tags=["home"])
 from app.home.auto_router import router as home_auto_router  # noqa: E402
+from app.home.pin_router import router as home_pin_router  # noqa: E402
 
 app.include_router(home_auto_router, prefix="/api/home", tags=["home"])
+app.include_router(home_pin_router, prefix="/api/home", tags=["home"])
 app.include_router(home_admin_router, prefix="/api/admin/home", tags=["home"])
 # Models on your computer: a person's own subscriptions, from their own PC.
 # The Promptly desktop app dials in to /api/computer-models/ws.

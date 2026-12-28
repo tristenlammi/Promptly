@@ -324,7 +324,7 @@ async def test_releasing_a_box_forgets_the_home_and_gives_a_new_code(user, clien
     prepared = await _prepare(client, user)
     home_id = (await client.post("/api/home/claim", headers=_hdr(sam), json={"code": prepared["claim_code"]})).json()["home_id"]
     box, task = await _dial(prepared)
-    await box.say({"t": "snapshot", "areas": [], "entities": [LAMP]})
+    await box.say({"t": "snapshot", "mine": True, "areas": [], "entities": [LAMP]})
     await box.hear("welcome")
     await _wait(lambda: _has_snapshot(prepared["box"]["id"]))
     # Leaving, it's asked to forget what the home put on it: here, nothing.
@@ -739,7 +739,7 @@ WIIM = {"id": "media_player.kitchen", "domain": "media_player", "name": "Kitchen
 WIIM2 = {"id": "media_player.lounge", "domain": "media_player", "name": "Lounge", "state": "idle", "cls": "speaker", "x": {"vol": 20, "can": ["pause", "vol", "play", "group"]}}
 TV = {"id": "media_player.tv", "domain": "media_player", "name": "TV", "state": "off", "cls": "tv", "x": {"can": ["on", "off", "vol"]}}
 ROBOT = {"id": "vacuum.robot", "domain": "vacuum", "name": "Robot", "state": "docked", "x": {"bat": 90, "can": ["start", "dock", "pause"]}}
-MOVIE = {"id": "scene.movie", "domain": "scene", "name": "Movie night", "state": "2026-11-16T10:00:00+00:00"}
+MOVIE = {"id": "scene.movie", "domain": "scene", "name": "Movie night", "state": "2026-11-16T10:00:00+00:00", "x": {"opens": False}}
 CEILING = {"id": "fan.ceiling", "domain": "fan", "name": "Ceiling fan", "state": "on", "x": {"pct": 50, "osc": False, "can": ["speed"]}}
 MOWER = {"id": "lawn_mower.back", "domain": "lawn_mower", "name": "Mower", "state": "docked"}
 ALARM = {"id": "alarm_control_panel.house", "domain": "alarm_control_panel", "name": "Alarm", "state": "disarmed"}

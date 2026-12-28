@@ -44,12 +44,13 @@ import re
 import secrets
 import signal
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 log = logging.getLogger("promptly-box")
 
 # Kinds of thing Promptly has controls for. Anything else a brand brings is
@@ -336,6 +337,11 @@ def extras(domain: str, attrs: dict[str, Any]) -> dict[str, Any]:
             x["art"] = hashlib.sha1(attrs["entity_picture"].encode()).hexdigest()[:12]
     elif domain == "vacuum" and num("battery_level") is not None:
         x["bat"] = num("battery_level")
+    elif domain == "scene" and isinstance(attrs.get("entity_id"), (list, tuple)):
+        # What it sets, so it can be undone (a brand's own scenes don't say).
+        sets = [str(i) for i in attrs["entity_id"] if isinstance(i, str)]
+        if sets:
+            x["sets"] = sets[:60]
     can = can_of(domain, attrs)
     if can is not None:
         x["can"] = can
@@ -426,6 +432,49 @@ def lights_target(lights: list[str], groups: dict[str, dict[str, Any]]) -> list[
         if want and set(g.get("members") or []) == want:
             return [gid]
     return sorted(lights)
+
+
+def lights_to_dim(entities: dict[str, dict[str, Any]], area: str) -> list[str]:
+    """Which of a room's lights a new brightness is for: the ones that are
+    on (dimming a room doesn't light its dark corners), or, with none on,
+    all of them."""
+    here = {eid: e for eid, e in entities.items() if e["domain"] == "light" and e.get("area") == area and e.get("state") != "unavailable"}
+    return [eid for eid, e in here.items() if e.get("state") == "on"] or list(here)
+
+
+# How long after Home Assistant starts a "last changed" only means "started".
+SETTLING_S = 120
+
+
+def stamp(raw: Any) -> float:
+    """Home Assistant's time ("2026-12-28T07:01:02.345+00:00") in seconds; 0 when there is none."""
+    try:
+        return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def changed_at(raw: Any, floor: float) -> int:
+    """When a device last changed, in seconds, or 0 when that isn't known:
+    every device "changes" when Home Assistant starts (``floor``)."""
+    at = stamp(raw)
+    return int(at) if at and at - floor >= SETTLING_S else 0
+
+
+def entrance(entity_id: str, attrs: dict[str, Any]) -> bool:
+    """A lock, an alarm, a garage door, a gate: the server's ``relay.entrance``."""
+    domain = entity_id.split(".", 1)[0]
+    return domain in ("lock", "alarm_control_panel") or (domain == "cover" and attrs.get("device_class") in ("garage", "door", "gate"))
+
+
+def scene_opens(attrs: dict[str, Any], entry: str, doors: dict[str, str]) -> bool:
+    """Whether a scene could unlock or open something. One of Home
+    Assistant's own says what it sets. A brand's doesn't: it could when that
+    brand also brought a lock or an entrance."""
+    sets = attrs.get("entity_id")
+    if isinstance(sets, (list, tuple)) and sets:
+        return any(str(i) in doors or str(i).startswith(("lock.", "alarm_control_panel.")) for i in sets)
+    return bool(entry) and entry in doors.values()
 
 
 def devices_of(entry_id: str, devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -786,6 +835,9 @@ class HomeAssistant:
         self.music: Music | None = None
         self._entry_of: dict[str, str] = {}  # entity -> the set-up it came with
         self._zones: dict[str, dict[str, Any]] = {}  # air-con units and their zones
+        self._doors: dict[str, str] = {}  # locks, alarms, garage doors and gates -> the set-up each came with
+        self._floor = 0.0  # when Home Assistant started, near enough (see changed_at)
+        self.mine: bool | None = None  # Promptly set this Home Assistant up itself (see _whose)
         # The mode each air con was last on in, so "on" means "as it was" (last_modes.json).
         self._last_mode: dict[str, str] | None = None
         # Just made its own account on a fresh Home Assistant.
@@ -896,6 +948,7 @@ class HomeAssistant:
                                 log.warning("Home Assistant didn't restart; carrying on without it looking for devices")
                         await self._enforce()
                         await self._no_rooms_of_its_own()
+                        await self._whose()
                         await self._load()
                         for event in ("state_changed", "area_registry_updated", "entity_registry_updated", "device_registry_updated"):
                             await self.ask({"type": "subscribe_events", "event_type": event})
@@ -920,6 +973,27 @@ class HomeAssistant:
                     fut.set_exception(RuntimeError("Home Assistant went away."))
             attempt += 1
             await asyncio.sleep(backoff(attempt))
+
+    async def _whose(self) -> None:
+        """Whether Promptly set this Home Assistant up itself, so it may be
+        emptied when its box leaves a home. Yes when the connector made its
+        owner account (it has the token from that), or, inside Home
+        Assistant's own system, when there was nothing in it the first time
+        we looked. Never one that was reached with someone's own token."""
+        if self.mine is not None:
+            return
+        if os.environ.get("HA_TOKEN"):
+            self.mine = False
+        elif not self.supervised:
+            self.mine = (DATA_DIR / "ha_token").exists()
+        else:
+            saved = DATA_DIR / "whose.json"
+            try:
+                self.mine = json.loads(saved.read_text()).get("mine") is True
+            except (OSError, ValueError, AttributeError):
+                self.mine = await self.op("entries.list", {}) == []
+                DATA_DIR.mkdir(parents=True, exist_ok=True)
+                saved.write_text(json.dumps({"mine": self.mine}))
 
     async def _restart_to_listen(self) -> bool:
         """Bundled with Promptly, a fresh Home Assistant starts without
@@ -1141,6 +1215,12 @@ class HomeAssistant:
             for s in states or []
             if str(s.get("entity_id") or "").startswith("climate.") and str(s.get("entity_id")) not in self._skip
         })
+        self._floor = min((t for t in (stamp(s.get("last_changed")) for s in states or []) if t), default=0.0)
+        self._doors = {
+            str(s.get("entity_id")): self._entry_of.get(str(s.get("entity_id")), "")
+            for s in states or []
+            if entrance(str(s.get("entity_id") or ""), s.get("attributes") or {}) and str(s.get("entity_id")) not in self._skip
+        }
         entities: dict[str, dict[str, Any]] = {}
         for s in states or []:
             entity = self._entity(s)
@@ -1196,7 +1276,12 @@ class HomeAssistant:
             out["dev"] = device
         if domain == "media_player" and speaker_group(attrs, self._model_of.get(device or "")):
             out["grp"] = True
+        at = changed_at(s.get("last_changed"), self._floor)
+        if at:
+            out["at"] = at
         x = extras(domain, attrs)
+        if domain == "scene":
+            x["opens"] = scene_opens(attrs, self._entry_of.get(eid, ""), self._doors)
         if eid in self._presets and isinstance(x.get("can"), list):
             x["can"].append("preset")
         if eid in self.music_of and isinstance(x.get("can"), list):
@@ -1300,6 +1385,9 @@ class HomeAssistant:
 
     async def op(self, op: str, a: dict[str, Any]) -> Any:
         """One thing the server asked for. Returns plain data."""
+        if a.get("wipe") is True and self.mine is not True:
+            # The server checks this too (``manage.wipe_box``).
+            raise RuntimeError("Promptly didn't set this Home Assistant up, so it isn't emptied.")
         if op == "do":
             await self.do(str(a.get("entity") or ""), str(a.get("action") or ""), a.get("value"))
             return None
@@ -1395,6 +1483,14 @@ class HomeAssistant:
             if not lights or action not in ("turn_on", "turn_off"):
                 raise RuntimeError("There are no lights in that room.")
             await self.ask({"type": "call_service", "domain": "light", "service": action, "service_data": {}, "target": {"entity_id": lights_target(lights, self.groups)}})
+            return None
+        if op == "room.dim":
+            bri = a.get("bri")
+            lights = lights_to_dim(self.entities, str(a.get("area") or ""))
+            if not lights or not isinstance(bri, int) or not 1 <= bri <= 100:
+                raise RuntimeError("There are no lights in that room.")
+            # (A light that can't be dimmed takes this as "on": Home Assistant leaves the number out for it.)
+            await self.ask({"type": "call_service", "domain": "light", "service": "turn_on", "service_data": {"brightness_pct": bri}, "target": {"entity_id": lights_target(lights, self.groups)}})
             return None
         if op == "note.clear":
             if self._policy is not None and self._policy.get("note"):
@@ -2104,7 +2200,7 @@ class Server:
 
     def _snapshot(self) -> dict[str, Any]:
         ha = self.ha
-        msg: dict[str, Any] = {"t": "snapshot", "areas": ha.areas, "entities": list(ha.entities.values())}
+        msg: dict[str, Any] = {"t": "snapshot", "mine": ha.mine is True, "areas": ha.areas, "entities": list(ha.entities.values())}
         if ha.note():
             msg["note"] = ha.note()
         return msg
