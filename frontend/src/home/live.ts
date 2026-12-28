@@ -117,9 +117,9 @@ export async function look(qc: QueryClient, homeId: string, after = -1): Promise
   try {
     const now = await homeApi.state(homeId, after);
     if (now.changed) {
-      const { rev, boxes, areas, entities, pin, now: clock } = now;
+      const { rev, boxes, areas, entities, shows, pin, now: clock } = now;
       // (react-query keeps what's equal as the same object: see ``alike``.)
-      qc.setQueryData<Home[]>(HOMES_KEY, (old) => old?.map((h) => (h.id === homeId ? { ...h, rev, boxes, areas, pin, now: clock, entities: overlay(entities) } : h)));
+      qc.setQueryData<Home[]>(HOMES_KEY, (old) => old?.map((h) => (h.id === homeId ? { ...h, rev, boxes, areas, shows, pin, now: clock, entities: overlay(entities) } : h)));
     }
     return true;
   } catch {

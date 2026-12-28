@@ -64,7 +64,7 @@ export function byKind(a: HomeEntity, b: HomeEntity): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name);
 }
 
-/** Its box hasn't heard from it, or the home can't be reached. */
+/** Home Assistant hasn't heard from it. */
 export const isDead = (e: HomeEntity) => e.state === "unavailable";
 
 export const isLightOn = (e: HomeEntity) => e.domain === "light" && e.state === "on";
@@ -72,8 +72,10 @@ export const isLightOn = (e: HomeEntity) => e.domain === "light" && e.state === 
 /** Its brightness can be set. A light that doesn't say how is taken to be one that can. */
 export const canDim = (e: HomeEntity) => e.domain === "light" && (!e.x?.modes || e.x.modes.some((m) => m !== "onoff"));
 
-/** A garage door, a gate or an entrance door: a blind is not one. */
-export const isEntrance = (e: HomeEntity) => e.domain === "cover" && e.careful;
+/** A garage door, a gate or an entrance door, or anything somebody said is one: a blind is not. */
+export const isEntrance = (e: HomeEntity) => e.door === true || (e.domain === "cover" && e.careful);
+/** A door that's wired as a plain switch: it can be set going, and nobody knows which way it is. */
+export const isBlindDoor = (e: HomeEntity) => isEntrance(e) && !["cover", "valve"].includes(e.domain);
 
 /** Which way a lock or an entrance is; null while it isn't known. */
 export function shut(e: HomeEntity): boolean | null {
@@ -87,6 +89,7 @@ export function lit(e: HomeEntity): boolean {
   const s = e.state;
   // (An open blind is just an open blind; an open garage door stands out.)
   if (e.domain === "cover") return isEntrance(e) && shut(e) === false;
+  if (isBlindDoor(e)) return false;
   if (e.domain === "valve") return s === "open" || s === "opening";
   if (e.domain === "lock") return shut(e) === false;
   if (e.domain === "climate") return s !== "off" && s !== "unavailable" && s !== "unknown";
@@ -97,6 +100,7 @@ export function lit(e: HomeEntity): boolean {
 
 /** A tap on the tile switches it (anything else opens its controls). A zone is a switch; a whole air con isn't. */
 export function tapSwitches(e: HomeEntity): boolean {
+  if (isEntrance(e)) return false;
   return e.can_switch || isZone(e) || (isTv(e) && Array.isArray(e.x?.can) && can(e, "on") && can(e, "off"));
 }
 export const isTv = (e: HomeEntity) => e.domain === "media_player" && (e.cls === "tv" || e.cls === "receiver");

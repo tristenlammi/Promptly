@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { kelvin } from "./colour";
 
 /** Before there's anything to show: the house, what to do, and nothing else. Its windows come on once the home is there. */
-export function FirstRun({ title, say, lit, children }: { title: string; say: string; /** How many of its windows are on. */ lit: number; children?: ReactNode }) {
+export function FirstRun({ title, say, lit, children }: { title: string; say: ReactNode; /** How many of its windows are on. */ lit: number; children?: ReactNode }) {
   const at: [number, number, number][] = [[106, 40, 3000], [62, 40, 2400], [150, 40, 2300], [62, 92, 2700], [150, 92, 3500]];
   return (
     <div className="hm-first">
@@ -20,7 +20,7 @@ export function FirstRun({ title, say, lit, children }: { title: string; say: st
         <path d="M14 152h204" stroke="var(--highlight)" strokeWidth="2" strokeLinecap="round" />
       </svg>
       <h2>{title}</h2>
-      <p className="say">{say}</p>
+      <div className="say">{say}</div>
       {children}
     </div>
   );

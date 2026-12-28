@@ -53,6 +53,12 @@ export interface HomeAutomation {
   can_edit: boolean;
   /** It unlocks or opens something: it was allowed to with the home's PIN. */
   opens: boolean;
+  /** What: "unlocks Front door". */
+  opening: string[];
+  /** Its phrases and the assistant may start it. One that opens something: only once somebody turned that on. */
+  voice: boolean;
+  /** Devices and rooms it uses that aren't in the home any more: it won't run until they're changed. */
+  missing: string[];
   graph?: FlowGraph;
 }
 
@@ -73,6 +79,8 @@ export const homeAutomationsApi = {
     apiClient
       .put<HomeAutomation>(`${base(home)}/${id}`, { ...body, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" })
       .then((r) => r.data),
+  /** Let one that opens something be started by voice: its own yes, and the PIN again. Off takes neither. */
+  setVoice: (home: string, id: string, body: { on: boolean; confirm?: boolean; pin?: string }) => apiClient.put<HomeAutomation>(`${base(home)}/${id}/voice`, body).then((r) => r.data),
   remove: (home: string, id: string) => apiClient.delete(`${base(home)}/${id}`).then(() => undefined),
   /** ``confirm``: "yes, I'm sure", for one that unlocks or opens something. */
   run: (home: string, id: string, confirm = false) =>

@@ -168,7 +168,7 @@ function Facts() {
     <ul className="hm-muted flex list-disc flex-col gap-1.5 pl-5 text-[14px]">
       <li>Locks, garage doors, gates and entrance doors, and scenes that open them.</li>
       <li>Locking and closing never ask.</li>
-      <li>The assistant can't unlock or open anything by itself. An automation can, once it has been allowed with the PIN; after that, anyone in the home who can start it can open what it opens.</li>
+      <li>Nothing unlocks or opens by voice. An automation can do it from its button, at a time or from a device, once it has been allowed with the PIN; starting one by voice is a separate switch on it, and takes the PIN again.</li>
     </ul>
   );
 }

@@ -30,7 +30,8 @@
 #         --no-build      start with the images already built for this stack
 #       HOME_ONLY_ENTITIES=light.x in front of it: the only device(s) of a
 #       connected Home Assistant this stack may switch. Without it, none
-#       (docs/guide-home-testing.md).
+#       (docs/guide-home-testing.md). `all` takes the limit off: what the
+#       home-* e2e specs need for their pretend house, never for a real one.
 #
 #   scripts/stack.sh down <name> [--keep-images]
 #       Stop it and delete its containers, volumes (all its data), network,

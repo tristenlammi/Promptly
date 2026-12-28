@@ -7,7 +7,7 @@ import { homeAutomationsApi, type FlowNode, type MusicChoice } from "@/api/homeA
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-import { actionsFor, byRoom, canBeStep, changeChoice, COLOURS, colourName, DAY_NAMES, fromSchedule, opensSomething, stateChoice, stepWords, toSchedule } from "./steps";
+import { actionsFor, byRoom, canBeStep, changeChoice, COLOURS, colourName, DAY_NAMES, fromSchedule, goneFrom, opensSomething, stateChoice, stepWords, toSchedule } from "./steps";
 
 /**
  * The picked step's settings, in plain words: which device, what to do with
@@ -95,6 +95,7 @@ export function StepForm({ home, node, canEdit, onChange, onRemove }: { home: Ho
   const off = !canEdit;
   const words = stepWords(node, home);
   const isStart = node.type.startsWith("trigger.");
+  const gone = goneFrom(node, home);
   const entity = home.entities.find((e) => e.id === d.entity && e.box_id === d.box);
 
   return (
@@ -102,6 +103,7 @@ export function StepForm({ home, node, canEdit, onChange, onRemove }: { home: Ho
       <div>
         <p className="hm-muted text-[13px]">{isStart ? "How it starts" : words.title}</p>
         <p className="text-[17px] font-semibold leading-snug tracking-tight">{words.line}</p>
+        {gone && <p role="status" className="mt-2 text-[13px] text-[var(--warning-text)]">{gone} isn't in this home any more. Pick another{canEdit ? "" : ", or ask someone who looks after this home to"}.</p>}
       </div>
 
       {isStart && (
@@ -170,11 +172,12 @@ export function StepForm({ home, node, canEdit, onChange, onRemove }: { home: Ho
               keep={canBeStep}
               disabled={off}
               onPick={(e) => {
-                const first = actionsFor(e)[0];
+                // The same thing done by another device, if it can.
+                const same = actionsFor(e).some((c) => c.action === d.action);
+                const first = same ? { action: String(d.action), value: d.value ?? null } : actionsFor(e)[0];
                 set({ box: e.box_id, entity: e.id, name: e.name, action: first?.action ?? "turn_on", value: first?.value ?? null });
               }}
             />
-            
           </div>
           {entity && <DeviceAction entity={entity} data={d} disabled={off} set={set} />}
           {opensSomething(entity, d.action) && <LetsIn home={home} />}
@@ -196,6 +199,7 @@ export function StepForm({ home, node, canEdit, onChange, onRemove }: { home: Ho
               }}
             >
               <option value="" disabled>Pick one…</option>
+              {node.type === "home.lights" && gone && <option value={`${d.box}|${d.area}`}>No longer in this home</option>}
               {roomsWithLights(home).map((r) => (
                 <option key={`${r.box}|${r.area}`} value={`${r.box}|${r.area}`}>{r.name}</option>
               ))}
@@ -260,7 +264,7 @@ function LetsIn({ home }: { home: Home }) {
   return (
     <p className="flex gap-2.5 rounded-2xl bg-[var(--highlight-soft)] px-3.5 py-3 text-[13px]" role="note">
       <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
-      <span>{home.pin ? "Saving this asks for the home's PIN. After that, anyone in this home who says its phrase or taps Run lets someone in." : "This needs a home PIN, and this home has none. Set one in Home settings first."}</span>
+      <span>{home.pin ? "Saving this asks for the home's PIN. After that, anyone in this home can run it from its button, without the PIN. Starting it by voice stays off until you turn that on too." : "This needs a home PIN, and this home has none. Set one in Home settings first."}</span>
     </p>
   );
 }
@@ -411,7 +415,7 @@ function MusicStep({ home, data, disabled, set }: { home: Home; data: Record<str
     <>
       <div>
         <label htmlFor="music-speaker" className={label}>Speaker</label>
-        <DevicePicker id="music-speaker" home={home} value={data} keep={(e) => e.domain === "media_player" && !e.careful} disabled={disabled} onPick={(e) => set({ box: e.box_id, entity: e.id, name: e.name })} />
+        <DevicePicker id="music-speaker" home={home} value={data} keep={(e) => e.domain === "media_player"} disabled={disabled} onPick={(e) => set({ box: e.box_id, entity: e.id, name: e.name })} />
       </div>
       <div>
         <label htmlFor="music-mode" className={label}>Play</label>
@@ -434,7 +438,7 @@ function MusicStep({ home, data, disabled, set }: { home: Home; data: Record<str
         <div>
           <label htmlFor="music-kind" className={label}>What kind</label>
           <input id="music-kind" className={field} disabled={disabled} maxLength={120} placeholder="jazz, relaxing, 90s rock…" value={String(data.query ?? "")} onChange={(e) => set({ query: e.target.value, uri: "", label: "" })} />
-          <p className="hm-muted mt-1.5 text-[13px]">It starts a mix that fits. Leave it empty for something you've played here lately.</p>
+          <p className="hm-muted mt-1.5 text-[13px]">It starts a mix that fits. Leave it empty for something you've played here lately. This needs the Music Assistant integration in Home Assistant.</p>
         </div>
       )}
       {mode === "pick" && (

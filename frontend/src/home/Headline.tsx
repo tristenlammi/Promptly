@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Lightbulb, Loader2, Lock, LockOpen, Music, RefreshCw, Thermometer } from "lucide-react";
+import { Lightbulb, Loader2, Lock, LockOpen, Music, RefreshCw, Settings, Thermometer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { Home } from "@/api/home";
@@ -7,25 +7,19 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { reachable, useDo } from "./act";
+import type { SettingsView } from "./HomeSettingsSheet";
 import type { SheetName } from "./HomeSheets";
 import { keyOf } from "./kinds";
 import { look } from "./live";
-import { doorsOf, headline, issuesOf, lightsOn, mainAir, playing, reachOf } from "./state";
-import { degrees } from "./Target";
+import { insideTemp } from "./shows";
+import { countedLights, doorsOf, headline, issuesOf, lightsOn, lockedUp, playing, reachOf, SILENT } from "./state";
 import { clockWords } from "./words";
 
 /** How the home is, in a sentence: what needs a look first, with what puts it right; and the facts, each a tap from more. */
-export function Headline({ home, onSheet }: { home: Home; onSheet: (s: SheetName) => void }) {
+export function Headline({ home, onSheet, onSettings }: { home: Home; onSheet: (s: SheetName) => void; onSettings: (v: SettingsView) => void }) {
   const { send, open } = useDo();
   const reach = reachOf(home);
   const issues = issuesOf(home);
-  // "Starting" becomes "can't reach" by the clock alone: nothing else changes to say so.
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (reach !== "starting") return;
-    const t = window.setInterval(() => tick((n) => n + 1), 30_000);
-    return () => window.clearInterval(t);
-  }, [reach]);
   // Just back after being away: said for a moment.
   const was = useRef(reach);
   const [back, setBack] = useState(false);
@@ -39,13 +33,13 @@ export function Headline({ home, onSheet }: { home: Home; onSheet: (s: SheetName
     was.current = reach;
   }, [reach]);
 
-  if (reach === "away") return <Away home={home} onSheet={onSheet} />;
+  if (reach === "away") return <Away home={home} onSettings={onSettings} />;
   if (reach === "starting") {
     return (
       <section className="hm-how" aria-label="How your home is">
         <div className="hm-grow" role="status">
-          <h2>Home is starting up</h2>
-          <p className="hm-sub">This takes a minute or two, a little longer the very first time. This page fills in by itself.{home.entities.length > 0 ? " What you see below is from last time." : ""}</p>
+          <h2>Connecting to your home</h2>
+          <p className="hm-sub">{home.entities.length > 0 ? "What you see below is from last time. It catches up by itself." : "Your rooms show here in a moment."}</p>
         </div>
       </section>
     );
@@ -54,10 +48,12 @@ export function Headline({ home, onSheet }: { home: Home; onSheet: (s: SheetName
   const first = issues[0];
   const lone = issues.length > 0 && (first.loud || issues.length === 1);
   const on = lightsOn(home).length;
-  const lights = home.entities.some((e) => e.domain === "light");
+  const lights = countedLights(home).length > 0;
   const doors = doorsOf(home);
-  const unlocked = issues.find((i) => i.loud && i.entity && doors.includes(i.entity));
-  const air = mainAir(home);
+  const shut = lockedUp(doors);
+  // (One nobody wants warnings about can stand open without the page being upset about it.)
+  const warn = shut?.open && issues.some((i) => i.loud && i.entity && doors.includes(i.entity));
+  const temp = insideTemp(home);
   const music = playing(home).length;
   return (
     <section className="hm-how" aria-label="How your home is">
@@ -78,15 +74,15 @@ export function Headline({ home, onSheet }: { home: Home; onSheet: (s: SheetName
       </div>
       <div className="hm-facts" role="group" aria-label="At a glance">
         {lights && <button type="button" className="hm-chip" aria-label={on ? `${on} light${on === 1 ? "" : "s"} on` : "All lights off"} onClick={() => onSheet("lights")}><Lightbulb width={18} height={18} aria-hidden />{on ? `${on} on` : "All off"}</button>}
-        {doors.length > 0 && <button type="button" className={cn("hm-chip", unlocked && "warn")} onClick={() => onSheet("doors")}>{unlocked ? <LockOpen width={18} height={18} aria-hidden /> : <Lock width={18} height={18} aria-hidden />}{unlocked ? (unlocked.entity!.domain === "lock" ? "Not locked" : "Open") : "Locked"}</button>}
-        {air && <button type="button" className="hm-chip" aria-label={`${degrees(air.x!.cur!)} degrees inside`} onClick={() => open(keyOf(air))}><Thermometer width={18} height={18} aria-hidden />{degrees(air.x!.cur!)}°</button>}
+        {shut && <button type="button" className={cn("hm-chip", warn && "warn")} onClick={() => onSheet("doors")}>{shut.open ? <LockOpen width={18} height={18} aria-hidden /> : <Lock width={18} height={18} aria-hidden />}{shut.words}</button>}
+        {temp && (temp.e ? <button type="button" className="hm-chip" aria-label={temp.silent ? `Temperature: ${SILENT}` : `${temp.says} inside`} onClick={() => open(keyOf(temp.e!))}><Thermometer width={18} height={18} aria-hidden />{temp.silent ? SILENT : temp.says}</button> : <span className="hm-chip"><Thermometer width={18} height={18} aria-hidden />{SILENT}</span>)}
         {music > 0 && <button type="button" className="hm-chip" onClick={() => onSheet("playing")}><Music width={18} height={18} aria-hidden />{music} playing</button>}
       </div>
     </section>
   );
 }
 
-function Away({ home, onSheet }: { home: Home; onSheet: (s: SheetName) => void }) {
+function Away({ home, onSettings }: { home: Home; onSettings: (v: SettingsView) => void }) {
   const qc = useQueryClient();
   const [trying, setTrying] = useState(false);
   const seen = home.boxes.map((b) => b.last_seen_at).filter((s): s is string => !!s).sort().pop();
@@ -101,11 +97,12 @@ function Away({ home, onSheet }: { home: Home; onSheet: (s: SheetName) => void }
       <div className="hm-grow">
         <div role="status">
           <h2>Can't reach your home</h2>
-          <p className="hm-sub">{home.entities.length > 0 && seen ? `This is how things were at ${clockWords(seen)}. Nothing can be switched until it's back.` : "Its box hasn't connected. Your devices show here when it does."}</p>
+          <p className="hm-sub">{home.boxes[0]?.trouble}</p>
+          <p className="hm-sub">{home.entities.length > 0 && seen ? `This is how things were at ${clockWords(seen)}. ` : ""}Promptly keeps trying, and this page comes back by itself.</p>
         </div>
         <div className="hm-acts">
           <button type="button" className="hm-btn" disabled={trying} onClick={() => void again()}>{trying ? <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden /> : <RefreshCw className="h-[18px] w-[18px]" aria-hidden />}{trying ? "Trying" : "Try again"}</button>
-          <button type="button" className="hm-btn" onClick={() => onSheet("check")}>What to check</button>
+          {home.can_manage && <button type="button" className="hm-btn" onClick={() => onSettings("connection")}><Settings className="h-[18px] w-[18px]" aria-hidden />The connection</button>}
         </div>
       </div>
     </section>

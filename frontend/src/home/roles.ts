@@ -5,9 +5,9 @@ export const ROLE_WORDS: Record<HomeRole, string> = { owner: "Owner", coowner: "
 
 /** One line under the list of people: what this person can do here. */
 export function whoRuns(role: HomeRole): string {
-  if (role === "owner") return "You own this home. Co-owners can set it up like you; only you choose them, pass the home on or delete it.";
-  if (role === "coowner") return "You're a co-owner: you can add devices, rooms, music and people. Only the owner chooses co-owners, passes the home on or deletes it.";
-  return "You can use everything in this home. Its owner and co-owners add devices, rooms, music and people.";
+  if (role === "owner") return "You own this home. Co-owners can look after it like you; only you choose them, pass the home on or delete it.";
+  if (role === "coowner") return "You're a co-owner: you can change the connection, automations, the PIN and who's here. Only the owner chooses co-owners, passes the home on or deletes it.";
+  return "You can use everything in this home. Its owner and co-owners look after it.";
 }
 
 /** Said where a member would otherwise find a setting-up control. */

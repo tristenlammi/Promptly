@@ -6,8 +6,10 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { CarefulSheet, type CarefulAsk } from "./Careful";
-import { canDim, isLightOn, isZone, lit } from "./kinds";
+import { canDim, isBlindDoor, isLightOn, isZone, lit } from "./kinds";
 import { HOMES_KEY, want, type Patch } from "./live";
+import { counts } from "./shows";
+import { countedLights } from "./state";
 
 /**
  * Everything the page can do to the home, in one object that never changes,
@@ -115,7 +117,12 @@ function make(qc: QueryClient, homeId: string, to: { current: { open: (key: stri
     const patch = soon(e, action, value);
     return (await doing(patch ? [[e, patch]] : [], async () => (await homeApi.act(homeId, { box_id: e.box_id, entity_id: e.id, action, value }), true))) === true;
   };
-  const lightsIn = (area?: string) => (home()?.entities ?? []).filter((e) => e.domain === "light" && e.online && e.state !== "unavailable" && (area === undefined || e.area === area));
+  // A room's lamp, or the whole home's: never a light that was left out of it (the server does the same).
+  const lightsIn = (area?: string) => {
+    const now = home();
+    if (!now) return [];
+    return (area === undefined ? countedLights(now) : now.entities.filter((e) => counts(e) && e.area === area)).filter((e) => e.online && e.state !== "unavailable");
+  };
 
   return {
     homeId,
@@ -136,7 +143,7 @@ function make(qc: QueryClient, homeId: string, to: { current: { open: (key: stri
       const lights = lightsIn(area);
       if (lights.length === 0) return;
       if (bri <= 0) return void doing(lights.map((e) => [e, { state: "off" }]), () => homeApi.roomLights(homeId, lights[0].box_id, area, { on: false }));
-      // The ones that are on; with none on, all of them (the box does the same).
+      // The ones that are on; with none on, all of them (the server does the same).
       const on = lights.filter(isLightOn);
       void doing((on.length ? on : lights).map((e) => [e, { state: "on", ...(canDim(e) ? { bri } : {}) }]), () => homeApi.roomLights(homeId, lights[0].box_id, area, { bri }));
     },
@@ -163,9 +170,10 @@ function make(qc: QueryClient, homeId: string, to: { current: { open: (key: stri
       return (await doing([], async () => (await run(), true))) === true;
     },
     letIn: async (e, pin) => {
-      const action = e.domain === "lock" ? "unlock" : "open";
+      // One that's wired as a switch: whichever way it is, the other sets it going.
+      const action = e.domain === "lock" ? "unlock" : isBlindDoor(e) ? (e.state === "on" ? "turn_off" : "turn_on") : "open";
       await homeApi.act(homeId, { box_id: e.box_id, entity_id: e.id, action, confirm: true, pin });
-      want(qc, homeId, [[e, soon(e, action, undefined)!]]);
+      if (!isBlindDoor(e)) want(qc, homeId, [[e, soon(e, action, undefined)!]]);
     },
     open: (key) => to.current.open(key),
     room: (area) => to.current.room(area),

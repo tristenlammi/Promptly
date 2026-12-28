@@ -1,4 +1,4 @@
-import { Plug, Router, Search } from "lucide-react";
+import { CircleAlert, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { Home, HomeEntity } from "@/api/home";
@@ -10,12 +10,12 @@ import { SceneButton } from "./board/widgets";
 import { DeviceRows } from "./DeviceRow";
 import { Round } from "./icons";
 import { byKind, isScene, isTile, keyOf } from "./kinds";
-import { doorsOf, headline, issuesOf, lightsOn, playing } from "./state";
+import { countedLights, doorsOf, headline, issuesOf, lightsOn, lockedUp, playing } from "./state";
 import { isReading } from "./words";
 
 /** The short sheets behind the page's headline, its facts and its search. */
 
-export type SheetName = "find" | "lights" | "doors" | "playing" | "issues" | "check" | "scenes";
+export type SheetName = "find" | "lights" | "doors" | "playing" | "issues" | "scenes";
 
 export function HomeSheets({ home, open, onClose }: { home: Home; open: SheetName | null; onClose: () => void }) {
   // Which one it was stays while it closes.
@@ -32,14 +32,12 @@ export function HomeSheets({ home, open, onClose }: { home: Home; open: SheetNam
   const on = lightsOn(home).length;
   const issues = open === "issues" ? issuesOf(home) : [];
   const doors = doorsOf(home);
-  const unlocked = issuesOf(home).some((i) => i.loud && i.entity && doors.includes(i.entity));
   const views: Record<SheetName, [string, () => ReactNode]> = {
     find: ["Find a device", () => <Find home={home} />],
     lights: [on ? `${on} light${on === 1 ? "" : "s"} on` : "Every light is off", () => <Lights home={home} kept={kept} />],
-    doors: [unlocked ? "Not locked up" : "Locked up", () => <DeviceRows home={home} list={doors} label="Locks and doors" />],
+    doors: [lockedUp(doors)?.open ? "Not locked up" : "Locked up", () => <DeviceRows home={home} list={doors} label="Locks and doors" />],
     playing: [playing(home).length ? "Playing now" : "Nothing playing", () => <DeviceRows home={home} list={home.entities.filter((e) => e.domain === "media_player" && !e.grp).sort((a, b) => Number(b.state === "playing") - Number(a.state === "playing") || a.name.localeCompare(b.name))} label="Speakers and TVs" />],
     issues: [issues.length ? "Worth a look" : headline([]), () => <Issues home={home} />],
-    check: ["What to check", () => <WhatToCheck home={home} />],
     scenes: ["Scenes", () => <Scenes home={home} />],
   };
   const [title, body] = views[which];
@@ -77,7 +75,7 @@ function Find({ home }: { home: Home }) {
 
 function Lights({ home, kept }: { home: Home; kept: string[] }) {
   const { allOff } = useDo();
-  const list = home.entities.filter((e) => e.domain === "light" && (kept.includes(keyOf(e)) || (e.state === "on" && e.online))).sort(byKind);
+  const list = countedLights(home).filter((e) => (kept.includes(keyOf(e)) || (e.state === "on" && e.online))).sort(byKind);
   const online = home.entities.some((e) => e.online);
   return (
     <>
@@ -96,7 +94,7 @@ function Issues({ home }: { home: Home }) {
       {list.map((i) => (
         <li key={i.key}>
           <div className="hm-li !items-start !py-3.5">
-            {i.entity ? <Round e={i.entity} /> : <span className="hm-ic warn"><Router width={18} height={18} aria-hidden /></span>}
+            {i.entity ? <Round e={i.entity} /> : <span className="hm-ic warn"><CircleAlert width={18} height={18} aria-hidden /></span>}
             <div className="hm-grow">
               <span className="nm">{i.title}</span>
               <span className="st">{i.say}</span>
@@ -110,26 +108,6 @@ function Issues({ home }: { home: Home }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function WhatToCheck({ home }: { home: Home }) {
-  if (home.boxes.every((b) => b.builtin)) {
-    return (
-      <>
-        <p className="text-[15px]">Your home is connected by a part of Promptly itself, on the computer Promptly runs on. That part has stopped answering.</p>
-        <p className="hm-muted">It normally comes back by itself within a few minutes. If it doesn't, ask whoever looks after this Promptly to restart it. Wall switches, remotes and each brand's own app may still work meanwhile.</p>
-      </>
-    );
-  }
-  return (
-    <>
-      <ul className="hm-list">
-        <li><div className="hm-li !py-3"><span className="hm-ic"><Plug width={18} height={18} aria-hidden /></span><div className="hm-grow"><span className="nm">Has the home box got power?</span><span className="st">Its light should be on.</span></div></div></li>
-        <li><div className="hm-li !py-3"><span className="hm-ic"><Router width={18} height={18} aria-hidden /></span><div className="hm-grow"><span className="nm">Is it plugged into your router, and is your internet working?</span><span className="st">After a router restarts, give it a few minutes.</span></div></div></li>
-      </ul>
-      <p className="hm-muted">Your devices come back here by themselves. Wall switches, remotes and each brand's own app may still work meanwhile.</p>
-    </>
   );
 }
 

@@ -13,7 +13,7 @@ import { leavingChoices, ROLE_WORDS, whoRuns } from "./roles";
  * Who's in a home, and who runs it.
  *
  * Members use the home. The owner, and the co-owners the owner picks, set it
- * up (devices, rooms, music, who's in it). Choosing co-owners, passing the
+ * up (the connection, automations, the PIN, who's in it). Choosing co-owners, passing the
  * home on and deleting it are the owner's alone, so a home always has one
  * owner: an owner who wants out passes it to someone here or deletes it.
  */
@@ -116,8 +116,8 @@ function OwnerLeaving({ home, me, onCancel, onLeft }: { home: Home; me: string; 
   });
   const wipe = useMutation({
     mutationFn: () => homeApi.deleteHome(home.id),
-    onSuccess: (r) => {
-      toast.success(r.waiting > 0 ? `${home.name} is deleted. Its box is offline, so it forgets its devices when it's next plugged in, before anyone sees them.` : `${home.name} is deleted, and its box has forgotten its devices.`);
+    onSuccess: () => {
+      toast.success(`${home.name} is deleted.`);
       onLeft();
     },
     onError: oops("Couldn't delete it."),
@@ -136,7 +136,7 @@ function OwnerLeaving({ home, me, onCancel, onLeft }: { home: Home; me: string; 
               {others.map((o) => <option key={o.id} value={o.id}>{o.name}{o.role === "coowner" ? " (co-owner)" : ""}</option>)}
             </select>
           </label>
-          <p className="text-xs text-[var(--text-muted)]">Everything stays as it is: devices, rooms, music and everyone in it.</p>
+          <p className="text-xs text-[var(--text-muted)]">Everything stays as it is: the connection, automations and everyone in it.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={strong} disabled={busy || !to} onClick={() => pass.mutate(true)}>Pass it on and leave</button>
             <button type="button" className={btn} disabled={busy || !to} onClick={() => pass.mutate(false)}>Pass it on, stay as co-owner</button>
@@ -148,9 +148,7 @@ function OwnerLeaving({ home, me, onCancel, onLeft }: { home: Home; me: string; 
       <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
         <p className="text-sm font-medium text-[var(--text)]">Delete this home</p>
         <p className="text-xs text-[var(--text-muted)]">
-          Everyone is taken out of it. Its box forgets the brands and bridges you added (and their devices and sign-ins), linked music and rooms.
-          What can't be done from here: a bridge or device may still remember it was paired, so reset it yourself if you're giving it away.
-          {home.boxes.some((b) => b.builtin) ? " The box that's part of this Promptly stays with the server, empty, for whoever sets Home up next." : ""}
+          Everyone is taken out of it, and its automations, PIN and pages go. Your Home Assistant keeps everything; delete Promptly's access token there too.
         </p>
         <label className="flex flex-col gap-1.5 text-xs text-[var(--text-muted)]">
           Type the home's name ({home.name}) to delete it

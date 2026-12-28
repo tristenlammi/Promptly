@@ -1,9 +1,10 @@
-import { ChevronDown } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
-import type { Home, HomeEntity } from "@/api/home";
+import { homeApi, type Home, type HomeEntity } from "@/api/home";
 import { Sheet } from "@/components/shared/Sheet";
-import { cn } from "@/utils/cn";
+import { toast } from "@/store/toastStore";
+import { apiErrorMessage } from "@/utils/apiError";
 
 import { useDo } from "./act";
 import { AirControls } from "./controls/air";
@@ -11,18 +12,17 @@ import { BlindControls, DoorControls } from "./controls/doors";
 import { FanControls, LightControls } from "./controls/light";
 import { MediaControls } from "./controls/media";
 import { ValveControls, VacuumControls } from "./controls/other";
-import { PowerRow, type Go } from "./controls/parts";
+import { PowerRow, Row, Toggle, type Go } from "./controls/parts";
 import { iconOf, Round } from "./icons";
 import { isDead, isEntrance, isScene, isZone, unitOf } from "./kinds";
-import { NameAndRoom } from "./NameAndRoom";
-import { ASK_OWNER } from "./roles";
+import { look } from "./live";
 import { reading } from "./state";
 import { isReading, sinceWords, stateWords } from "./words";
 
 /**
- * One device, opened: its controls, and (one tap further down) its name and
- * room. A kind of device we have no controls for shows what it says, and can
- * still be named and put in a room.
+ * One device, opened: its controls. A kind of device we have no controls for
+ * shows what it says. Under them, for whoever looks after the home: whether
+ * a plain switch is really a door.
  */
 
 export function DeviceSheet({ home, entity, onClose, onOpen }: { home: Home; entity: HomeEntity | null; onClose: () => void; /** Open another device instead (a zone's unit, a unit's zone). */ onOpen: (other: HomeEntity) => void }) {
@@ -80,22 +80,39 @@ export function DeviceSheet({ home, entity, onClose, onOpen }: { home: Home; ent
     >
       <div className="hm hm-stack pb-2">
         {body}
-        <Settle home={home} e={e} onClose={onClose} />
+        <About home={home} e={e} />
       </div>
     </Sheet>
   );
 }
 
-/** Its name and room: there, and out of the way. */
-function Settle({ home, e, onClose }: { home: Home; e: HomeEntity; onClose: () => void }) {
-  const [open, setOpen] = useState(false);
-  if (!home.can_manage) return <p className="hm-muted text-[13px]">Its name and room: {ASK_OWNER.charAt(0).toLowerCase() + ASK_OWNER.slice(1)}</p>;
+/** What Promptly keeps about it, for whoever looks after the home; its name and room are Home Assistant's. */
+function About({ home, e }: { home: Home; e: HomeEntity }) {
+  const qc = useQueryClient();
+  const { careful } = useDo();
+  const [busy, setBusy] = useState(false);
+  if (!home.can_manage) return null;
+  const mark = async (on: boolean, pin?: string) => {
+    await homeApi.markDoor(home.id, e.box_id, { entity_id: e.id, on, pin });
+    await look(qc, home.id);
+  };
+  const flip = async () => {
+    if (e.door && home.pin) {
+      // Less careful than before: that takes the PIN, like opening it does.
+      return careful({ title: `Stop treating ${e.name} as a door`, say: "It can then be switched with a tap.", verb: "Not a door", hold: "", sure: true, run: (pin) => mark(false, pin) });
+    }
+    setBusy(true);
+    await mark(!e.door).catch((x) => toast.error(apiErrorMessage(x, "Couldn't change that.")));
+    setBusy(false);
+  };
   return (
-    <div>
-      <button type="button" className="hm-link !-ml-2.5" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Name and room<ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden />
-      </button>
-      {open && <NameAndRoom key={`${e.box_id}/${e.id}`} home={home} e={e} onSaved={onClose} />}
+    <div className="flex flex-col gap-2.5">
+      {e.markable && (
+        <div className="hm-list">
+          <Row name="This is a door" note="A garage door, a gate or a lock. Then it's asked about before it opens, and never opens by voice."><Toggle on={e.door === true} label="This is a door" disabled={busy} onFlip={() => void flip()} /></Row>
+        </div>
+      )}
+      <p className="hm-muted text-[13px]">Its name and room come from Home Assistant.</p>
     </div>
   );
 }

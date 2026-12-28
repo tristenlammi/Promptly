@@ -12,7 +12,7 @@ import { PowerRow, Row, Toggle, type Go } from "./parts";
 
 /** Speakers and TVs. */
 
-/** The picture of what's playing, fetched through the home's box. A note stands in if there is none. */
+/** The picture of what's playing, fetched through Home Assistant. A note stands in if there is none. */
 export function Art({ homeId, e, size, round = 14 }: { homeId: string; e: HomeEntity; size: number; round?: number }) {
   const mark = e.x?.art;
   const { data } = useQuery({
@@ -54,7 +54,7 @@ export function MediaControls({ home, e, dead, go }: { home: Home; e: HomeEntity
   const x = e.x ?? {};
   const tv = e.cls === "tv" || e.cls === "receiver";
   const off = ["off", "standby"].includes(e.state);
-  // (An older box doesn't say what a device can do: then only what it always had is drawn.)
+  // (Something that doesn't say what a device can do: then only what it always had is drawn.)
   const told = Array.isArray(x.can);
   const button = playButton(e);
   const others = groupable(home.entities, e);

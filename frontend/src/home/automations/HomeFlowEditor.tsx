@@ -31,10 +31,11 @@ import { cn } from "@/utils/cn";
 import { useDo } from "../act";
 import { Toggle } from "../controls/parts";
 import { iconOf } from "../icons";
+import { ByVoice } from "./ByVoice";
 import { tidy } from "./layout";
 import { Phrases } from "./Phrases";
 import { StepForm } from "./StepForm";
-import { isCheck, newStep, opensSomething, runWords, STEP_KINDS, stepWords, type StepKind } from "./steps";
+import { goneFrom, isCheck, newStep, opensSomething, runWords, STEP_KINDS, stepWords, type StepKind } from "./steps";
 import { AUTOMATIONS_KEY, useAutomations } from "./useAutomations";
 
 /**
@@ -44,7 +45,8 @@ import { AUTOMATIONS_KEY, useAutomations } from "./useAutomations";
  * in Promptly, with only the steps a home needs.
  *
  * Left: what to say to run it, first, then its name and how its last runs
- * went. A flow that unlocks or opens something is saved with the home's PIN.
+ * went. A flow that unlocks or opens something is saved with the home's PIN,
+ * and is only started by voice once that was allowed too (``ByVoice``).
  * Middle: the flow. Right: the step that's picked.
  */
 
@@ -64,20 +66,23 @@ const ICONS: Record<string, typeof Zap> = {
 
 function StepNode({ id, type, data, selected }: NodeProps) {
   const home = useContext(HomeContext);
-  const words = stepWords({ id, type: type ?? "", position: { x: 0, y: 0 }, data: data as Record<string, unknown> }, home);
+  const node = { id, type: type ?? "", position: { x: 0, y: 0 }, data: data as Record<string, unknown> };
+  const words = stepWords(node, home);
+  const gone = goneFrom(node, home) !== null;
   const it = home?.entities.find((e) => e.id === data.entity && e.box_id === data.box);
   const Icon = it && type === "home.device" ? iconOf(it) : (ICONS[type ?? ""] ?? Power);
   const start = (type ?? "").startsWith("trigger.");
   const check = isCheck(type);
   const dot = "!h-3 !w-3 !border-2 !border-[var(--bg)] !bg-[var(--text-muted)]";
   return (
-    <div className={cn("hm hm-step", start && "start", selected && "picked", words.unset && "unset")}>
+    <div className={cn("hm hm-step", start && "start", selected && "picked", (words.unset || gone) && "unset")}>
       {!start && <Handle type="target" position={Position.Top} className={dot} />}
       <div className="flex items-center gap-3">
         <span className="hm-ic"><Icon width={18} height={18} aria-hidden /></span>
         <div className="min-w-0">
           <p className="hm-muted text-[13px]">{words.title}</p>
           <p className={cn("font-medium leading-snug", words.unset && "text-[var(--warning-text)]")}>{words.line}</p>
+          {gone && <p className="text-[13px] text-[var(--warning-text)]">Not in this home any more</p>}
         </div>
         {type === "home.device" && opensSomething(it, data.action) && <KeyRound className="ml-auto h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-label="Allowed with the home's PIN" />}
       </div>
@@ -227,13 +232,17 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
     touch();
   };
 
+  /** Kept for the list and for coming back; what's being edited stays as it is. */
+  const known = (now: HomeAutomation) => {
+    qc.setQueryData(key, now);
+    void qc.invalidateQueries({ queryKey: AUTOMATIONS_KEY(home.id) });
+  };
   const saved = (now: HomeAutomation) => {
     setDirty(false);
     setProblem(null);
     setEnabled(now.enabled);
     setPhrases(now.phrases);
-    qc.setQueryData(key, now);
-    void qc.invalidateQueries({ queryKey: AUTOMATIONS_KEY(home.id) });
+    known(now);
     toast.success("Saved");
   };
   const put = (pin?: string) => homeAutomationsApi.save(home.id, automation.id, { name: name.trim() || automation.name, phrases, graph: fromCanvas(nodes, edges), enabled: automation.steps > 0 ? enabled : undefined, pin });
@@ -243,7 +252,7 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
     onError: (e) => {
       // It unlocks or opens something: that is allowed with the home's PIN, here and now.
       if ((e as { response?: { status?: number } }).response?.status === 428) {
-        careful({ title: `Allow ${name.trim() || automation.name}`, say: "It unlocks or opens something by itself. Once it's allowed, anyone in this home who says its phrase or runs it can do that.", verb: "Allow and save", hold: "", sure: true, run: async (pin) => saved(await put(pin)) });
+        careful({ title: `Allow ${name.trim() || automation.name}`, say: "It unlocks or opens something by itself. Once it's allowed, anyone in this home can run it from its button.", verb: "Allow and save", hold: "", sure: true, run: async (pin) => saved(await put(pin)) });
       } else setProblem(apiErrorMessage(e, "Couldn't save it. Try again."));
     },
   });
@@ -274,6 +283,7 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
 
   const pickedNode = nodes.find((n) => n.id === picked) ?? null;
   const pickedModel: FlowNode | null = pickedNode ? { id: pickedNode.id, type: pickedNode.type ?? "", position: pickedNode.position, data: pickedNode.data as Record<string, unknown> } : null;
+  const opens = automation.opens || nodes.some((n) => n.type === "home.device" && opensSomething(home.entities.find((e) => e.id === n.data.entity && e.box_id === n.data.box), n.data.action));
   const hasSteps = nodes.some((n) => (n.type ?? "").startsWith("home."));
 
   return (
@@ -281,7 +291,8 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
       <div className="hm flex min-h-0 flex-1 flex-col max-md:overflow-y-auto md:flex-row">
         {/* What to say, its name, its runs */}
         <aside aria-label="About this automation" className="hm-stack w-full shrink-0 overflow-y-auto border-b border-[var(--border)] p-5 !pt-5 md:w-80 md:border-b-0 md:border-r">
-          <div><h3>Say this to run it</h3><Phrases value={phrases} canEdit={canEdit} onChange={(p) => { setPhrases(p); touch(); }} /></div>
+          <div><h3>Say this to run it</h3><Phrases value={phrases} canEdit={canEdit} silent={opens && !automation.voice} onChange={(p) => { setPhrases(p); touch(); }} /></div>
+          {canEdit && <ByVoice home={home} a={automation} unsaved={dirty} onSaved={known} />}
           <div>
             <h3><label htmlFor="auto-name">Name</label></h3>
             <input id="auto-name" className="hm-field" value={name} maxLength={80} disabled={!canEdit} onChange={(e) => { setName(e.target.value); touch(); }} />

@@ -12,9 +12,10 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 import { useDo } from "../act";
 import { Row, Toggle } from "../controls/parts";
-import { AutomationRow } from "./AutomationRow";
+import { AutomationRow, missingWords } from "./AutomationRow";
+import { ByVoice } from "./ByVoice";
 import { Phrases } from "./Phrases";
-import { stepWords } from "./steps";
+import { goneFrom, stepWords } from "./steps";
 import { AUTOMATIONS_KEY, useAutomations } from "./useAutomations";
 
 /**
@@ -109,21 +110,25 @@ function Brief({ home, a, onRun }: { home: Home; a: HomeAutomation; onRun: (el: 
     mutationFn: (phrases: string[]) => homeAutomationsApi.save(home.id, a.id, { phrases }),
     onSuccess: saved,
     onError: (e, phrases) => {
-      // It opens something, and a phrase is a way to start it: that takes the PIN again.
+      // It opens something: any change to it takes the PIN again.
       if ((e as { response?: { status?: number } }).response?.status === 428) {
-        careful({ title: "Allow this phrase", say: "Anyone in this home who says it will unlock or open something.", verb: "Allow", hold: "", sure: true, run: async (pin) => saved(await homeAutomationsApi.save(home.id, a.id, { phrases, pin })) });
+        careful({ title: a.name, say: "It unlocks or opens something.", verb: "Save", hold: "", sure: true, run: async (pin) => saved(await homeAutomationsApi.save(home.id, a.id, { phrases, pin })) });
       } else toast.error(apiErrorMessage(e, "Couldn't change that."));
     },
   });
-  const steps = (data?.graph?.nodes ?? []).map((n) => ({ id: n.id, ...stepWords(n, home) }));
+  const steps = (data?.graph?.nodes ?? []).map((n) => ({ id: n.id, ...stepWords(n, home), gone: goneFrom(n, home) }));
+  const now = data ?? a;
+  const missing = missingWords(now);
   return (
     <>
-      <button type="button" className="hm-btn go wide" disabled={a.steps === 0} onClick={(e) => onRun(e.currentTarget)}><Play className="h-[18px] w-[18px]" aria-hidden />Run it now</button>
-      <div><h3>What you say</h3><Phrases value={data?.phrases ?? a.phrases} canEdit={a.can_edit} busy={save.isPending} onChange={(p) => save.mutate(p)} /></div>
+      {missing && <p role="status" className="hm-wrong">{missing}, so it doesn't run. {a.can_edit ? "Pick what to use instead on a computer, or delete it there." : "Whoever looks after this home can change it."}</p>}
+      <button type="button" className="hm-btn go wide" disabled={a.steps === 0 || missing !== ""} onClick={(e) => onRun(e.currentTarget)}><Play className="h-[18px] w-[18px]" aria-hidden />Run it now</button>
+      <div><h3>What you say</h3><Phrases value={now.phrases} canEdit={a.can_edit} busy={save.isPending} silent={now.opens && !now.voice} onChange={(p) => save.mutate(p)} /></div>
+      {now.can_edit && <ByVoice home={home} a={now} onSaved={saved} />}
       {steps.length > 0 && (
         <div>
           <h3>What it does</h3>
-          <ol className="hm-list">{steps.map((s) => <li key={s.id}><Row name={s.line} note={s.title} /></li>)}</ol>
+          <ol className="hm-list">{steps.map((s) => <li key={s.id}><Row name={s.line} note={s.gone ? "Not in this home any more" : s.title} /></li>)}</ol>
           {a.can_edit && <p className="hm-muted mt-2 flex items-center gap-2 text-[13px]"><ChevronRight className="h-4 w-4 shrink-0" aria-hidden />Change what it does on a computer.</p>}
         </div>
       )}

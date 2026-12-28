@@ -5,7 +5,7 @@ import { useState } from "react";
  * What you say to run it: the way most automations are started, so it is
  * drawn as what it is, words in quotes, and changed right where it's shown.
  */
-export function Phrases({ value, canEdit, onChange, busy }: { value: string[]; canEdit: boolean; onChange: (phrases: string[]) => void; busy?: boolean }) {
+export function Phrases({ value, canEdit, onChange, busy, silent }: { value: string[]; canEdit: boolean; /** It opens something, and nobody has let it be started by voice: these don't do anything yet. */ silent?: boolean; onChange: (phrases: string[]) => void; busy?: boolean }) {
   const [text, setText] = useState("");
   const add = () => {
     const one = text.trim().replace(/\s+/g, " ");
@@ -33,7 +33,11 @@ export function Phrases({ value, canEdit, onChange, busy }: { value: string[]; c
         </form>
       )}
       {!canEdit && value.length === 0 && <p className="hm-muted">Nobody has given it a phrase yet.</p>}
-      <p className="hm-muted mt-2 text-[13px]">Say it to the assistant, out loud or typed. Anyone in this home can.</p>
+      {silent ? (
+        <p role="note" className="mt-2 text-[13px]">{value.length > 0 ? "Saying this won't work yet. " : ""}It unlocks or opens something, so it can't be started by voice until you turn that on.</p>
+      ) : (
+        <p className="hm-muted mt-2 text-[13px]">Say it to the assistant, out loud or typed. Anyone in this home can.</p>
+      )}
     </div>
   );
 }

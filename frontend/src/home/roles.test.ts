@@ -10,7 +10,7 @@ describe("home roles", () => {
   it("tells each person what they can do", () => {
     expect(whoRuns("owner")).toContain("only you choose them");
     expect(whoRuns("coowner")).toContain("Only the owner");
-    expect(whoRuns("member")).toContain("owner and co-owners add devices");
+    expect(whoRuns("member")).toContain("owner and co-owners look after it");
   });
 
   it("offers co-owners first when the owner passes the home on, never the owner", () => {

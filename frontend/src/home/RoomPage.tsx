@@ -1,4 +1,4 @@
-import { Droplets, Power, Sun, Thermometer } from "lucide-react";
+import { Droplets, Power, Sun, Thermometer, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { Home, HomeEntity } from "@/api/home";
@@ -13,7 +13,8 @@ import { WideTile } from "./board/WideTile";
 import { Readings, SceneButton } from "./board/widgets";
 import { byKind, isDead, isLightOn, isScene, isTile, isZone, keyOf, unitOf } from "./kinds";
 import { Slider } from "./Slider";
-import { humidityIn, levelOf, reading, temperatureIn } from "./state";
+import { counts, shownIn, type Shown } from "./shows";
+import { levelOf, SILENT } from "./state";
 import { byReading, isReading } from "./words";
 
 /** One room: how it is, all its lights at once, and each of its devices, by what they're for. */
@@ -41,14 +42,14 @@ export function RoomPage({ home, id }: { home: Home; id: string }) {
   const groups = [...GROUPS.map(([name, domains]) => ({ name, list: tiles.filter((e) => domains.includes(e.domain)) })), { name: "Everything else", list: tiles.filter((e) => !known.has(e.domain)) }].filter((g) => g.list.length > 0);
   const scenes = list.filter(isScene).sort((a, b) => a.name.localeCompare(b.name));
   // The temperature and the humidity are up in the room's own picture.
-  const said = [temperatureIn(list), humidityIn(list)];
-  const readings = list.filter((e) => isReading(e) && !said.includes(e)).sort(byReading);
+  const said = [shownIn(home, id, "temp"), shownIn(home, id, "hum")];
+  const readings = list.filter((e) => isReading(e) && !e.aux && !said.some((s) => s?.e === e)).sort(byReading);
   return (
     <>
       <div ref={tabs} className="hm-tabs" role="tablist" aria-label="Rooms">
         {rooms.map((r) => <button key={r.id} type="button" className="hm-chip" role="tab" aria-selected={r.id === id} onClick={() => act.room(r.id)}>{r.name}</button>)}
       </div>
-      <Hero key={id} id={id} name={area?.name ?? NO_ROOM} list={list} />
+      <Hero key={id} id={id} name={area?.name ?? NO_ROOM} list={list} temp={said[0]} hum={said[1]} />
       {scenes.length > 0 && <div className="hm-strip bleed" role="group" aria-label={`${area?.name} scenes`}>{scenes.map((e) => <SceneButton key={keyOf(e)} e={e} />)}</div>}
       {groups.length > 0 && (
         <div className="hm-sects">
@@ -67,32 +68,40 @@ export function RoomPage({ home, id }: { home: Home; id: string }) {
         </div>
       )}
       {readings.length > 0 && <><h3 className="hm-sect">Readings</h3><Readings list={readings} label={`${area?.name} readings`} /></>}
-      {list.length === 0 && <p className="hm-muted">Nothing is in this room yet. A device's room is changed from the device, under “Name and room”.</p>}
+      {list.length === 0 && <p className="hm-muted">Nothing is in this room yet. What you put in it in Home Assistant shows here.</p>}
     </>
   );
 }
 
-function Hero({ id, name, list }: { id: string; name: string; list: HomeEntity[] }) {
+/** A number in the room's picture: a tap opens the sensor it's from. One that has gone quiet says that instead. */
+function Gauge({ of, name, icon: Icon }: { of: Shown | null; name: string; icon: LucideIcon }) {
+  const act = useDo();
+  if (!of) return null;
+  const says = of.silent ? SILENT : of.says;
+  const inside = <><Icon width={18} height={18} aria-hidden />{says}</>;
+  return of.e ? <button type="button" className="hm-chip" aria-label={`${name}: ${says}`} onClick={() => act.open(keyOf(of.e!))}>{inside}</button> : <span className="hm-chip">{inside}</span>;
+}
+
+function Hero({ id, name, list, temp, hum }: { id: string; name: string; list: HomeEntity[]; temp: Shown | null; hum: Shown | null }) {
   const act = useDo();
   const el = useRef<HTMLElement>(null);
   const [held, setHeld] = useState<number | null>(null);
-  const lights = list.filter((e) => e.domain === "light" && !isDead(e)).sort(byKind);
-  const all = list.filter((e) => e.domain === "light").length;
+  // (Not the ones that were left out of the room's lamp.)
+  const lights = list.filter((e) => counts(e) && !isDead(e)).sort(byKind);
+  const all = list.filter(counts).length;
   const on = lights.filter(isLightOn).length;
   const level = levelOf(lights);
-  const temp = temperatureIn(list);
-  const hum = humidityIn(list);
   const online = list.some((e) => e.online);
   return (
     <section ref={el} aria-label={name} className={cn("hm-tile hm-hero", (on > 0 || held !== null) && "on", held !== null && "live", all === 0 && "low")} style={{ viewTransitionName: "hm-room" } as CSSProperties}>
-      <Pools lights={list.filter((e) => e.domain === "light").sort(byKind)} held={held} />
+      <Pools lights={list.filter(counts).sort(byKind)} held={held} />
       <div className="flex items-start gap-2">
         <div className="hm-grow">
           <h2>{name}</h2>
           {all > 0 && <p>{on ? `${on} of ${all} light${all === 1 ? "" : "s"} on` : "Lights off"}</p>}
         </div>
-        {temp && <button type="button" className="hm-chip" aria-label={`Temperature ${reading(temp)}`} onClick={() => act.open(keyOf(temp))}><Thermometer width={18} height={18} aria-hidden />{reading(temp)}</button>}
-        {hum && <button type="button" className="hm-chip" aria-label={`Humidity ${reading(hum)}`} onClick={() => act.open(keyOf(hum))}><Droplets width={18} height={18} aria-hidden />{reading(hum)}</button>}
+        <Gauge of={temp} name="Temperature" icon={Thermometer} />
+        <Gauge of={hum} name="Humidity" icon={Droplets} />
       </div>
       {lights.length > 0 && (
         <div className="flex items-center gap-2.5">

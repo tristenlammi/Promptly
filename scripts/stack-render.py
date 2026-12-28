@@ -288,6 +288,9 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
                 # (docs/guide-home-testing.md).
                 "HOME_ONLY_ENTITIES": opts.only_entities or "none",
             })
+            if opts.only_entities == "all":
+                # Said out loud, for the pretend house of the e2e suite.
+                e.pop("HOME_ONLY_ENTITIES")
             if opts.e2e:
                 # Same reason as nginx's roomier limit below: one address, many "people".
                 e["RATE_LIMIT_DEFAULT"] = "6000/minute"

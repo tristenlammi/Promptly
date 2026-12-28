@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Plus, Radio, Router, Search, Settings, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, House, Plus, Search, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -12,21 +12,19 @@ import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { cn } from "@/utils/cn";
 
 import { DoProvider } from "./act";
-import { AddBoxSheet, codeFromAddress } from "./AddBoxSheet";
-import { AddDeviceSheet } from "./AddDeviceSheet";
 import { Board } from "./board/Board";
+import { ConnectForm } from "./ConnectForm";
 import { DeviceSheet } from "./DeviceSheet";
 import { FirstRun } from "./FirstRun";
 import { Headline } from "./Headline";
 import { HomeSettingsSheet, type SettingsView } from "./HomeSettingsSheet";
 import { HomeSheets, type SheetName } from "./HomeSheets";
 import "./home.css";
+import { AddSheet, OpenHomeAssistant } from "./homeAssistant";
 import { keyOf } from "./kinds";
 import { homesQuery, HOMES_KEY, useLive } from "./live";
 import { RoomPage } from "./RoomPage";
-import { SortSheet } from "./SortSheet";
 import { reachOf } from "./state";
-import { noteLine } from "./words";
 
 /**
  * Home: how your home is, and everything in it a tap away.
@@ -37,8 +35,12 @@ import { noteLine } from "./words";
  * A tap turns a thing on or off; dragging along a light dims it; holding it,
  * or its "…", opens the rest. A room's card opens the room (``RoomPage``,
  * ``?room=``). Unlocking or opening takes a held button, and the home's PIN
- * if it has one (``Careful``). Rooms, people, automations, music, the PIN
- * and the box are under Home settings.
+ * if it has one (``Careful``). People, the order of the rooms, automations,
+ * the PIN and the connection are under Home settings.
+ *
+ * What's in the home comes from the family's own Home Assistant, connected
+ * here with an address and a token (``ConnectForm``). Devices, rooms and
+ * names are made there; Promptly only shows them and switches what's asked.
  *
  * Live: while the page is in front it asks the server every two seconds
  * whether anything changed (``live.ts``), and only what changed is drawn
@@ -49,34 +51,15 @@ export function HomePage() {
   const qc = useQueryClient();
   const { data: on, isLoading: checking } = useQuery({ queryKey: ["home", "available"], queryFn: homeApi.available, staleTime: 5 * 60_000 });
   const { data: homes, isLoading, isError, refetch } = useQuery({ ...homesQuery, enabled: on === true });
-  const { data: bundled } = useQuery({ queryKey: ["home", "bundled"], queryFn: homeApi.bundled, enabled: on === true, staleTime: 5 * 60_000 });
   const [picked, setPicked] = useState<string | null>(null);
-  const [adding, setAdding] = useState(() => codeFromAddress() !== "");
   const home = useMemo(() => homes?.find((h) => h.id === picked) ?? homes?.[0] ?? null, [homes, picked]);
   useLive(home);
 
-  const addBox = (
-    <AddBoxSheet
-      open={adding}
-      home={home}
-      onClose={() => {
-        setAdding(false);
-        if (window.location.hash.includes("claim=")) history.replaceState(null, "", window.location.pathname + window.location.search);
-      }}
-      onAdded={(homeId) => {
-        setPicked(homeId);
-        void qc.invalidateQueries({ queryKey: HOMES_KEY });
-      }}
-    />
-  );
-  if (home) {
-    return (
-      <>
-        <OneHome key={home.id} home={home} homes={homes ?? []} onPick={setPicked} onAddBox={() => setAdding(true)} stale={isError} onRetry={() => void refetch()} />
-        {addBox}
-      </>
-    );
-  }
+  const connected = async (homeId: string) => {
+    await qc.invalidateQueries({ queryKey: HOMES_KEY });
+    setPicked(homeId);
+  };
+  if (home) return <OneHome key={home.id} home={home} homes={homes ?? []} onPick={setPicked} onConnected={connected} stale={isError} onRetry={() => void refetch()} />;
   return (
     <>
       <TopNav title="Home" />
@@ -85,22 +68,17 @@ export function HomePage() {
           {checking || (on && isLoading) ? (
             <div className="hm-tiles" aria-hidden>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[118px] !rounded-[20px]" />)}</div>
           ) : on === false ? (
-            <EmptyState icon={<Router className="h-5 w-5" />} title="Promptly Home isn't turned on" description="Whoever looks after this Promptly can turn it on in Admin → Home." />
+            <EmptyState icon={<House className="h-5 w-5" />} title="Promptly Home isn't turned on" description="Whoever looks after this Promptly can turn it on in Admin → Home." />
           ) : isError ? (
             <p role="alert" className="hm-muted">Couldn't load your home. <button type="button" className="hm-link" onClick={() => void refetch()}>Try again</button></p>
-          ) : bundled === false ? (
-            <FirstRun lit={1} title="Add your home box" say="A home box is a small computer that lives in your home and connects your lights, plugs and other devices to Promptly. Plug it in, then type the code from its card.">
-              <button type="button" className="hm-btn go" onClick={() => setAdding(true)}><Plus className="h-[18px] w-[18px]" aria-hidden />Add a home box</button>
-              <p className="hm-muted mt-4 text-[13px]">No box? Ask whoever looks after this Promptly.</p>
-            </FirstRun>
           ) : (
-            <FirstRun lit={1} title="You're not in a home yet" say="Ask whoever set up Home on this Promptly to add you. They open Home, then Home settings, and add your username under People.">
-              <button type="button" className="hm-link !ml-0 !px-0 text-[13px]" onClick={() => setAdding(true)}>I have a separate home box with a code</button>
+            <FirstRun lit={1} title="Connect your home" say="Your lights, speakers and doors, from the Home Assistant you already run. Promptly shows them and switches what you ask it to, and changes nothing else there.">
+              <ConnectForm verb="Connect" onSend={(body) => homeApi.connect(body).then((r) => connected(r.home_id))} />
+              <p className="hm-muted mt-6 text-[13.5px]">Is your home here already? Ask whoever connected it to add you: Home settings, then People.</p>
             </FirstRun>
           )}
         </div>
       </div>
-      {addBox}
     </>
   );
 }
@@ -113,15 +91,14 @@ function IconButton({ icon: Icon, label, onClick, pressed, className }: { icon: 
   );
 }
 
-function OneHome({ home, homes, onPick, onAddBox, stale, onRetry }: { home: Home; homes: Home[]; onPick: (id: string | null) => void; onAddBox: () => void; /** The last look at the homes failed. */ stale: boolean; onRetry: () => void }) {
+function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: Home; homes: Home[]; onPick: (id: string | null) => void; onConnected: (homeId: string) => Promise<void>; /** The last look at the homes failed. */ stale: boolean; onRetry: () => void }) {
   const [params, setParams] = useSearchParams();
   const asked = params.get("room");
   const room = asked && home.areas.some((a) => a.id === asked) ? asked : null;
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [settings, setSettings] = useState<SettingsView | null>(() => (params.get("open") === "automations" ? "automations" : null));
-  const [addingDevice, setAddingDevice] = useState(false);
-  const [sorting, setSorting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [customise, setCustomise] = useState(0);
   const [editing, setEditing] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -182,7 +159,7 @@ function OneHome({ home, homes, onPick, onAddBox, stale, onRetry }: { home: Home
     setOpenKey(key);
   }, []);
   const manage = home.can_manage;
-  const ready = home.boxes.some((b) => b.ready);
+  const box = home.boxes[0];
   const any = home.entities.length > 0;
   return (
     <DoProvider home={home} open={open} room={go}>
@@ -199,7 +176,7 @@ function OneHome({ home, homes, onPick, onAddBox, stale, onRetry }: { home: Home
         actions={
           <div className="hm -mr-2 flex items-center">
             {any && !editing && <IconButton icon={Search} label="Find a device" onClick={() => setSheet("find")} />}
-            {manage && ready && !room && !editing && <IconButton icon={Plus} label="Add a device" className="max-sm:!hidden" onClick={() => setAddingDevice(true)} />}
+            {manage && any && !room && !editing && <IconButton icon={Plus} label="Add a device" className="max-sm:!hidden" onClick={() => setAdding(true)} />}
             {any && !room && <IconButton icon={SlidersHorizontal} label="Customise this page" pressed={editing} onClick={() => setCustomise((n) => n + 1)} />}
             {!editing && <IconButton icon={Settings} label="Home settings" onClick={() => setSettings("menu")} />}
           </div>
@@ -215,28 +192,24 @@ function OneHome({ home, homes, onPick, onAddBox, stale, onRetry }: { home: Home
           )}
           {room ? (
             <>
-              {reachOf(home) !== "well" && <Headline home={home} onSheet={setSheet} />}
+              {reachOf(home) !== "well" && <Headline home={home} onSheet={setSheet} onSettings={setSettings} />}
               <RoomPage home={home} id={room} />
             </>
-          ) : home.boxes.length === 0 ? (
-            <FirstRun lit={1} title="This home has no box yet" say={manage ? "Its box connects your devices to Promptly. Add one with the code on its card." : "Its owner or a co-owner can add one."}>
-              {manage && <button type="button" className="hm-btn go" onClick={onAddBox}>Add a home box</button>}
+          ) : !box ? (
+            <FirstRun lit={1} title="Connect your home" say={manage ? "Connect your Home Assistant and its devices show here, room by room. Everyone in this home, its PIN, your page and your automations are still here." : "It isn't connected to a Home Assistant right now. Its owner or a co-owner can connect it."}>
+              {manage && <ConnectForm verb="Connect" onSend={(body) => homeApi.connect({ ...body, home_id: home.id }).then((r) => onConnected(r.home_id))} />}
             </FirstRun>
-          ) : !any && ready ? (
-            <>
-              <Notes home={home} />
-              <FirstRun lit={5} title="No devices yet" say={manage ? "Your home is connected. Add your lights, plugs and bridges, and they'll show here, room by room." : "This home has no devices yet. Its owner or a co-owner can add them."}>
-                {manage && <button type="button" className="hm-btn go" onClick={() => setAddingDevice(true)}><Plus className="h-[18px] w-[18px]" aria-hidden />Add a device</button>}
-              </FirstRun>
-            </>
+          ) : !any && box.online ? (
+            <FirstRun lit={5} title="Connected, and empty" say={manage ? "There are no devices in your Home Assistant yet. What you add there shows here by itself, room by room." : "There are no devices in this home yet."}>
+              {manage && <OpenHomeAssistant home={home}>Add one in Home Assistant</OpenHomeAssistant>}
+            </FirstRun>
           ) : (
             <Board
               home={home}
-              head={<><Headline home={home} onSheet={setSheet} /><Notes home={home} /></>}
+              head={<Headline home={home} onSheet={setSheet} onSettings={setSettings} />}
               customise={customise}
               onSheet={setSheet}
               onSettings={setSettings}
-              onSort={() => setSorting(true)}
               onEditing={setEditing}
             />
           )}
@@ -244,37 +217,14 @@ function OneHome({ home, homes, onPick, onAddBox, stale, onRetry }: { home: Home
       </div>
       <DeviceSheet home={home} entity={opened} onClose={() => setOpenKey(null)} onOpen={(other) => setOpenKey(keyOf(other))} />
       <HomeSheets home={home} open={sheet} onClose={() => setSheet(null)} />
-      <AddDeviceSheet open={addingDevice} home={home} onClose={() => setAddingDevice(false)} onSort={() => setSorting(true)} />
-      <SortSheet open={sorting} home={home} onClose={() => setSorting(false)} />
+      {box && <AddSheet open={adding} home={home} onClose={() => setAdding(false)} />}
       <HomeSettingsSheet
         view={settings}
         home={home}
         onView={setSettings}
-        onAddDevice={() => { setSettings(null); setAddingDevice(true); }}
-        onAddBox={() => { setSettings(null); onAddBox(); }}
+        onAddDevice={() => { setSettings(null); setAdding(true); }}
         onLeft={() => { setSettings(null); onPick(null); }}
       />
     </DoProvider>
-  );
-}
-
-/** Something was tidied up for whoever runs the home: said once, until "Got it". */
-function Notes({ home }: { home: Home }) {
-  const qc = useQueryClient();
-  const gotIt = useMutation({
-    mutationFn: (boxId: string) => homeApi.clearNote(home.id, boxId),
-    onMutate: (boxId) => qc.setQueryData<Home[]>(HOMES_KEY, (old) => old?.map((h) => (h.id === home.id ? { ...h, boxes: h.boxes.map((b) => (b.id === boxId ? { ...b, note: null } : b)) } : h))),
-  });
-  if (!home.can_manage) return null;
-  return (
-    <>
-      {home.boxes.filter((b) => b.note).map((b) => (
-        <div key={b.id} role="status" className="mb-5 flex items-start gap-3 rounded-[20px] border border-[var(--border)] py-2 pl-4 pr-1.5">
-          <Radio className="mt-3 h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
-          <p className="min-w-0 flex-1 py-2.5">{noteLine(b.note!)}</p>
-          <button type="button" aria-label="Got it" title="Got it" onClick={() => gotIt.mutate(b.id)} className="hm-top"><X className="h-4 w-4" aria-hidden /></button>
-        </div>
-      ))}
-    </>
   );
 }

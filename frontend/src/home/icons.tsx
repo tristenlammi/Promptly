@@ -66,7 +66,7 @@ export function iconOf(e: HomeEntity): LucideIcon {
   if (e.domain === "media_player") return e.cls === "tv" || e.cls === "receiver" ? Tv : Speaker;
   if (e.domain === "climate") return isZone(e) ? AirVent : Thermometer;
   if (e.domain === "lock") return shut(e) === false ? LockOpen : Lock;
-  if (isEntrance(e)) return e.cls === "garage" ? Warehouse : shut(e) === false ? DoorOpen : DoorClosed;
+  if (isEntrance(e)) return e.cls === "garage" || (e.cls !== "gate" && /garage/i.test(e.name)) ? Warehouse : shut(e) === false ? DoorOpen : DoorClosed;
   if (e.cls === "temperature") return Thermometer;
   if (e.cls === "humidity" || e.cls === "moisture") return Droplets;
   if (e.cls === "battery") return BatteryMedium;

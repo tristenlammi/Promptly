@@ -14,7 +14,7 @@ export function useAutomations(home: Home) {
   const qc = useQueryClient();
   const { careful } = useDo();
   const key = AUTOMATIONS_KEY(home.id);
-  const { data } = useQuery({ queryKey: key, queryFn: () => homeAutomationsApi.list(home.id), refetchInterval: 20_000, enabled: home.boxes.length > 0 });
+  const { data } = useQuery({ queryKey: key, queryFn: () => homeAutomationsApi.list(home.id), refetchInterval: 20_000 });
   const again = () => void qc.invalidateQueries({ queryKey: key });
   const go = async (a: HomeAutomation, sure = false) => {
     const r = await homeAutomationsApi.run(home.id, a.id, sure);

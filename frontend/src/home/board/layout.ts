@@ -16,7 +16,7 @@ import { wideKind } from "./wide";
  * - ``scenes``: scene buttons (``items``; none: the home's own).
  * - ``group``: devices picked by hand, with one switch for them all (``items``,
  *   ``title``). "Favourites" is a group.
- * - ``music``: what's playing (``key`` remembers which speaker).
+ * - ``music``: what's playing, or one speaker (``key``) if it was picked.
  * - ``lights``: how many are on, and all of them off.
  * - ``automations``: the home's automations, a tap away.
  * - ``rest``: a card for every room that has no widget of its own, so a room
@@ -111,7 +111,7 @@ export const NO_ROOM = "Not in a room yet";
 
 /**
  * The page before anyone has customised it, and what customising starts
- * from: the home's scenes; its air con, its doors (or, with none, its
+ * from: the home's scenes; its air con if it has just one, its doors (or, with none, its
  * lights) and what's playing in one row; every room; its automations.
  */
 export function startingLayout(home: Pick<Home, "areas" | "entities">): Widget[] {
@@ -119,8 +119,10 @@ export function startingLayout(home: Pick<Home, "areas" | "entities">): Widget[]
   const put = (id: string, w: Omit<Widget, "id">) => out.push({ id, ...w });
   const all = (f: (e: HomeEntity) => boolean) => home.entities.filter(f).sort(byKind);
   if (scenesIn(home).length > 0) put("scenes", { type: "scenes", size: "l" });
-  const air = all((e) => e.domain === "climate" && !isZone(e))[0];
-  if (air) put("air", { type: "device", size: "m", key: keyOf(air), title: air.name });
+  const airs = all((e) => e.domain === "climate" && !isZone(e));
+  const air = airs[0];
+  // (With several, none stands for the home: each is in its room.)
+  if (airs.length === 1) put("air", { type: "device", size: "m", key: keyOf(air), title: air.name });
   // The front door first; then a garage door or a gate, if there is one, or another lock.
   const locks = all((e) => e.domain === "lock").sort((a, b) => Number(/front/i.test(b.name)) - Number(/front/i.test(a.name)));
   const gates = all((e) => e.domain !== "lock" && isEntrance(e));
@@ -136,10 +138,10 @@ export function startingLayout(home: Pick<Home, "areas" | "entities">): Widget[]
 /** The rooms "everything else" shows: those with no room widget of their own. What's in no room is left out if it's on the page already. */
 export function restRooms(home: Pick<Home, "areas" | "entities">, widgets: Widget[]) {
   const placed = new Set(widgets.filter((w) => w.type === "room").map((w) => w.area ?? ""));
-  const own = new Set(widgets.filter((w) => w.type === "device").map((w) => w.key));
+  const own = new Set(widgets.filter((w) => w.type === "device" && w.key).map((w) => idOf(w.key!)));
   return roomsOf(home)
     .filter((r) => !placed.has(r.id))
-    .map((r) => (r.id ? r : { ...r, list: r.list.filter((e) => !own.has(keyOf(e))) }))
+    .map((r) => (r.id ? r : { ...r, list: r.list.filter((e) => !own.has(e.id)) }))
     .filter((r) => r.list.length > 0);
 }
 
@@ -248,35 +250,53 @@ export const same = (a: Widget[], b: Widget[]) => JSON.stringify(a) === JSON.str
 
 // ---- what a widget points at
 
-export const find = (home: Pick<Home, "entities">, key: string | undefined) => (key ? home.entities.find((e) => keyOf(e) === key) ?? null : null);
+const idOf = (key: string) => key.slice(key.indexOf("/") + 1);
+/** The same device: by its id, so a page made before Home Assistant was connected afresh finds what's called the same there. */
+export const sameThing = (a: string | undefined, b: string | undefined) => a !== undefined && b !== undefined && idOf(a) === idOf(b);
+export const find = (home: Pick<Home, "entities">, key: string | undefined) => (key ? home.entities.find((e) => sameThing(keyOf(e), key)) ?? null : null);
 
 /** The widget's devices that are still in the home, in the order picked. */
 export function itemsOf(home: Pick<Home, "entities">, w: Widget): HomeEntity[] {
-  const by = new Map(home.entities.map((e) => [keyOf(e), e]));
-  return (w.items ?? []).map((k) => by.get(k)).filter((e): e is HomeEntity => !!e);
+  const by = new Map(home.entities.map((e) => [e.id, e]));
+  return (w.items ?? []).map((k) => by.get(idOf(k))).filter((e): e is HomeEntity => !!e);
 }
 
 /**
  * Whether what a widget points at is gone from the home. Never while the
- * home has nothing to show at all (its box is still starting, or was just
- * added): then nothing can be told apart from "not here yet".
+ * home has nothing to show at all (Home Assistant is still being read, or
+ * was just connected): then nothing can be told apart from "not here yet".
  */
 export function gone(home: Pick<Home, "areas" | "entities">, w: Widget): boolean {
   if (home.entities.length === 0) return false;
-  if (w.type === "device") return !find(home, w.key);
+  if (w.type === "device" || (w.type === "music" && w.key)) return !find(home, w.key);
   if (w.type === "room") return (w.area ?? "") !== "" && !home.areas.some((a) => a.id === w.area);
   if (w.type === "scenes" || w.type === "group") return (w.items?.length ?? 0) > 0 && itemsOf(home, w).length === 0;
   return false;
+}
+
+/**
+ * A saved page, unless nothing it points at is left: that's another Home
+ * Assistant now, and a page of empty frames helps nobody. Then it's as it
+ * comes, until they customise it again.
+ */
+export function stillTheirs(home: Pick<Home, "areas" | "boxes" | "entities">, saved: Widget[] | null): Widget[] | null {
+  if (!saved || home.entities.length === 0) return saved;
+  // Something from this one that has gone is only that: it says so in its place, and can be taken off.
+  const here = saved.flatMap((w) => [w.key ?? "", ...(w.items ?? [])]).some((k) => home.boxes.some((b) => k.startsWith(`${b.id}/`)));
+  if (here) return saved;
+  const points = saved.filter((w) => w.key || (w.type === "room" && w.area) || (w.items?.length ?? 0) > 0);
+  return points.length > 0 && points.every((w) => gone(home, w)) ? null : saved;
 }
 
 /** The speakers music can show: not TVs or receivers. */
 export const speakersOf = (home: Pick<Home, "entities">) =>
   home.entities.filter((e) => e.domain === "media_player" && e.cls !== "tv" && e.cls !== "receiver").sort((a, b) => a.name.localeCompare(b.name));
 
-/** The speaker a music widget shows: the one picked, else one that's playing, else the first. */
+/** The speaker a music widget shows: the one picked; else whatever is playing; else the only one there is. */
 export function speakerFor(home: Pick<Home, "entities">, w: Pick<Widget, "key">): HomeEntity | null {
+  if (w.key) return find(home, w.key);
   const all = speakersOf(home);
-  return all.find((e) => keyOf(e) === w.key) ?? all.find((e) => e.state === "playing" && !follows(home, e)) ?? all[0] ?? null;
+  return all.find((e) => e.state === "playing" && !e.grp && !follows(home, e)) ?? all.find((e) => e.state === "playing") ?? (all.length === 1 ? all[0] : null);
 }
 
 /** What "add a device" offers: tiles and readings, never a scene or a zone's vent. */

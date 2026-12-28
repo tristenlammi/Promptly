@@ -1,6 +1,6 @@
-import type { BoxNote, HomeEntity } from "@/api/home";
+import type { HomeEntity } from "@/api/home";
 
-import { isEntrance } from "./kinds";
+import { isBlindDoor, isEntrance } from "./kinds";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 
@@ -29,13 +29,14 @@ export const airWords = (e: HomeEntity) => (e.state === "off" ? "Off" : e.x?.act
 /** What a device is doing, in plain words. */
 export function stateWords(e: HomeEntity): string {
   if (!e.online) {
-    // Its box can't be reached. What it last said, faded, except for a door: "Locked" would be a promise.
+    // Home Assistant can't be reached. What it last said, faded, except for a door: "Locked" would be a promise.
     const was = stateWords({ ...e, online: true });
     if (was === "Not answering") return was;
-    return e.domain === "lock" || isEntrance(e) ? `Was ${was.toLowerCase()}` : was.replace(/ now$/, "");
+    return (e.domain === "lock" || isEntrance(e)) && !isBlindDoor(e) ? `Was ${was.toLowerCase()}` : was.replace(/ now$/, "");
   }
   const s = e.state;
   if (s === "unavailable" || s === "unknown" || s === "") return "Not answering";
+  if (isBlindDoor(e)) return "Doesn't say if it's open";
   if (e.domain === "sensor") {
     // "0.028316846592 m³" is nobody's reading: three figures after the point at most.
     const n = /^-?\d+\.\d{4,}$/.test(s) ? String(Number(Number(s).toFixed(3))) : s;
@@ -111,56 +112,3 @@ export function byReading(a: HomeEntity, b: HomeEntity): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name);
 }
 
-const KINDS: Record<string, [string, string]> = {
-  light: ["light", "lights"],
-  switch: ["plug or switch", "plugs and switches"],
-  input_boolean: ["switch", "switches"],
-  fan: ["fan", "fans"],
-  climate: ["air con or heater", "air con and heaters"],
-  vacuum: ["robot vacuum", "robot vacuums"],
-  humidifier: ["humidifier", "humidifiers"],
-  valve: ["valve", "valves"],
-  remote: ["remote", "remotes"],
-  cover: ["blind or door", "blinds and doors"],
-  lock: ["lock", "locks"],
-  media_player: ["speaker or TV", "speakers and TVs"],
-  sensor: ["sensor", "sensors"],
-  binary_sensor: ["sensor", "sensors"],
-};
-
-/** "1 light", "3 speakers and TVs". */
-export function countWords(kind: string, n: number): string {
-  const [one, many] = KINDS[kind] ?? ["device", "devices"];
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-/** After a brand is added: "Added Philips Hue: 1 light in Lounge Room, 2 plugs and switches with no room yet." */
-export function addedLine(brand: string, summary: { n: number; kind: string; room: string }[] | undefined): string {
-  if (!summary || summary.length === 0) return `Added ${brand}. What it brings will show on your Home page in a moment.`;
-  const parts = summary.map((s) => `${countWords(s.kind, s.n)} ${s.room ? `in ${s.room}` : "with no room yet"}`);
-  const list = parts.length <= 2 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Added ${brand}: ${list}.`;
-}
-
-/** The one-time line about things that had joined the home by themselves. */
-export function noteLine(note: BoxNote): string {
-  const what = note.n > 0 ? `${note.n} ${note.what === "speakers" ? (note.n === 1 ? "speaker" : "speakers") : note.n === 1 ? "device" : "devices"}` : note.brands.join(", ");
-  const verb = note.n === 1 ? "is" : "are";
-  const from = note.n > 0 && note.brands.length > 0 ? ` (${note.brands.join(", ")})` : "";
-  return `${what}${from} that appeared on ${note.n === 1 ? "its" : "their"} own ${verb} waiting under Add a device → Found on your network. Nothing joins your home unless you add it.`;
-}
-
-/** Under Music: which of the home's speakers can be asked to play something by name. */
-export function musicSummary(names: string[], speakers: number): string {
-  if (speakers === 0) return "This home has no speakers yet. Add one with Add a device on your Home page.";
-  if (names.length === 0) return "None of this home's speakers can play music by name yet. A speaker can take a minute to show up here after it's added.";
-  const sorted = [...names].sort((a, b) => a.localeCompare(b));
-  const list = sorted.length <= 2 ? sorted.join(" and ") : `${sorted.slice(0, -1).join(", ")} and ${sorted[sorted.length - 1]}`;
-  return `Plays on: ${list}.${names.length < speakers ? " Your other speakers can still be paused, skipped and turned up or down." : ""}`;
-}
-
-/** Same room name? Ignores case and spacing only: "Lounge Room" is never "Living Room". */
-export function sameRoom(a: string, b: string): boolean {
-  const flat = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, "");
-  return flat(a) !== "" && flat(a) === flat(b);
-}

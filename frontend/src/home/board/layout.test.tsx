@@ -28,6 +28,7 @@ import {
   speakerFor,
   spansOf,
   startingLayout,
+  stillTheirs,
   tidy,
   without,
   type Widget,
@@ -54,6 +55,7 @@ const HOME: Home = {
   // The order set under Rooms: kitchen first. "Hall" has nothing in it.
   areas: [{ id: "kitchen", name: "Kitchen" }, { id: "lounge", name: "Lounge" }, { id: "hall", name: "Hall" }],
   entities: ALL,
+  shows: { rooms: {}, home: { temp: null, lights_out: [], doors_out: [], quiet: [], chosen: [], several: [] } },
 };
 const k = (e: HomeEntity) => `${e.box_id}/${e.id}`;
 const w = (over: Partial<Widget> & Pick<Widget, "type">): Widget => ({ id: over.id ?? newId(), size: "m", ...over });
@@ -182,10 +184,12 @@ describe("a layout", () => {
   it("knows when what a widget shows has left the home, and never says so while the home has nothing to show yet", () => {
     const lamp = w({ type: "device", key: k(LAMP), title: "Lamp" });
     const old = w({ type: "device", key: "b1/light.sold", title: "Old lamp" });
-    const elsewhere = w({ type: "device", key: "another-box/light.lamp", title: "Theirs" });
+    const elsewhere = w({ type: "device", key: "another-box/light.theirs", title: "Theirs" });
     expect(gone(HOME, lamp)).toBe(false);
     expect(gone(HOME, old)).toBe(true);
     expect(gone(HOME, elsewhere)).toBe(true);
+    // Home Assistant connected afresh is a new connection: what's called the same there is the same thing.
+    expect(gone(HOME, w({ type: "device", key: "another-box/light.lamp" }))).toBe(false);
     expect(nameOf(HOME, old)).toBe("Old lamp");
     expect(nameOf(HOME, lamp)).toBe("Lamp");
     expect(gone(HOME, w({ type: "room", area: "lounge" }))).toBe(false);
@@ -198,7 +202,7 @@ describe("a layout", () => {
     expect(gone(HOME, w({ type: "group", items: [] }))).toBe(false);
     expect(gone(HOME, w({ type: "music" }))).toBe(false);
     expect(gone(HOME, w({ type: "rest" }))).toBe(false);
-    // Its box is still starting: nothing is "gone".
+    // It's still being read: nothing is "gone".
     const starting: Home = { ...HOME, areas: [], entities: [] };
     for (const one of [lamp, old, w({ type: "room", area: "attic" }), w({ type: "group", items: ["b1/light.sold"] })]) expect(gone(starting, one)).toBe(false);
   });
@@ -218,8 +222,34 @@ describe("a layout", () => {
     expect(names).not.toContain("Cosy");
     expect(speakerFor(HOME, {})?.name).toBe("Kitchen speaker"); // the one that's playing
     expect(speakerFor(HOME, { key: k(STUDY) })?.name).toBe("Study speaker"); // the one picked
-    expect(speakerFor(HOME, { key: "b1/media_player.sold" })?.name).toBe("Kitchen speaker");
+    expect(speakerFor(HOME, { key: "b1/media_player.sold" })).toBeNull(); // never another in its place
+    const quiet = { ...SPEAKER, state: "idle" };
+    expect(speakerFor({ entities: [quiet, STUDY] }, {})).toBeNull(); // several, all quiet: nobody picks one for you
+    expect(speakerFor({ entities: [quiet, TV] }, {})?.name).toBe("Kitchen speaker"); // the only one there is
     expect(speakerFor({ entities: [TV] }, {})).toBeNull();
+  });
+});
+
+describe("another Home Assistant", () => {
+  it("starts the page again only when nothing on it is left", () => {
+    const old = w({ type: "device", key: "b0/light.old" });
+    const room = w({ type: "room", area: "attic" });
+    expect(stillTheirs(HOME, [old, room, w({ type: "rest", size: "l" })])).toBeNull();
+    const mixed = [old, w({ type: "device", key: k(LAMP) })];
+    expect(stillTheirs(HOME, mixed)).toBe(mixed);
+    const sold = [w({ type: "device", key: "b1/light.sold" })];
+    const box = { id: "b1", name: "Home Assistant", online: true, last_seen_at: null, added_at: null, trouble: null };
+    expect(stillTheirs({ ...HOME, boxes: [box] }, sold)).toBe(sold); // from this one: said in its place instead
+    expect(stillTheirs({ ...HOME, areas: [], entities: [] }, [old])).toEqual([old]); // not read yet: nobody knows
+    const plain = [w({ type: "rest", size: "l" })];
+    expect(stillTheirs(HOME, plain)).toBe(plain);
+    expect(stillTheirs(HOME, [])).toEqual([]);
+  });
+
+  it("puts an air con on the page by itself only when there's just one", () => {
+    expect(startingLayout(HOME).some((x) => x.key === k(AC))).toBe(true);
+    const two = { ...HOME, entities: [...ALL, entity({ ...AC, id: "climate.two", name: "Study air con" })] };
+    expect(startingLayout(two).some((x) => x.key?.includes("climate."))).toBe(false);
   });
 });
 
@@ -231,7 +261,7 @@ describe("the page", () => {
     return renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <DoProvider home={home} open={none} room={none}>
-          <Board home={home} head={<h2>All is well</h2>} customise={0} onSheet={none} onSettings={none} onSort={none} onEditing={none} />
+          <Board home={home} head={<h2>All is well</h2>} customise={0} onSheet={none} onSettings={none} onEditing={none} />
         </DoProvider>
       </QueryClientProvider>,
     );
@@ -273,12 +303,12 @@ describe("the page", () => {
   });
 
   it("says when a widget's device is no longer in this home, with a way to take it off", () => {
-    const html = draw([w({ id: "x", type: "device", size: "s", key: "another-box/light.lamp", title: "Old lamp" }), w({ id: "y", type: "room", size: "l", area: "attic", title: "Attic" })]);
+    const html = draw([w({ id: "x", type: "device", size: "s", key: "another-box/light.old", title: "Old lamp" }), w({ id: "y", type: "room", size: "l", area: "attic", title: "Attic" }), w({ id: "z", type: "device", size: "s", key: k(LAMP) })]);
     expect(html).toContain("Old lamp");
     expect(html).toContain("This device is no longer in this home");
     expect(html).toContain("This room is no longer in this home");
     expect(html.split(">Take off<").length - 1).toBe(2);
-    // While the home's box is starting there's nothing to say.
+    // While it's being read there's nothing to say.
     expect(draw([w({ id: "x", type: "device", size: "s", key: k(LAMP) })], { ...HOME, areas: [], entities: [] })).not.toContain("no longer");
   });
 

@@ -285,7 +285,7 @@ export function DeleteUserModal({
               {(preview.data?.homes_wiped ?? 0) > 0 && (
                 <p>
                   {preview.data?.homes_wiped === 1 ? "A home only they are in" : `${preview.data?.homes_wiped} homes only they are in`} will
-                  be deleted, and its box will forget its devices.
+                  be deleted. Their Home Assistant keeps everything.
                 </p>
               )}
 

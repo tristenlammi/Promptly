@@ -7,6 +7,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
+import { isBlindDoor } from "./kinds";
 import { PinPad } from "./PinPad";
 
 /**
@@ -35,6 +36,7 @@ export interface CarefulAsk {
 }
 
 export function carefulWords(e: HomeEntity): Pick<CarefulAsk, "title" | "say" | "verb" | "hold"> {
+  if (isBlindDoor(e)) return { title: e.name, say: "It starts, whichever way it goes. Check nothing is in the way.", verb: "Open or close", hold: "Hold to open or close" };
   return e.domain === "lock"
     ? { title: e.name, say: "Anyone outside can walk in.", verb: "Unlock", hold: "Hold to unlock" }
     : { title: e.name, say: "Check nothing is in the way.", verb: "Open", hold: "Hold to open" };

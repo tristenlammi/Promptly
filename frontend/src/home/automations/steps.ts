@@ -1,6 +1,8 @@
 import type { Home, HomeEntity } from "@/api/home";
 import type { AutomationRun, FlowNode } from "@/api/homeAutomations";
 
+import { isBlindDoor } from "../kinds";
+
 /**
  * The steps of a home automation, in words. One place says what each kind of
  * step is called, what a device can be asked to do in one, and how a step
@@ -31,6 +33,7 @@ export function canBeStep(e: HomeEntity): boolean {
 /** Whether a step would let someone in: that takes the home's PIN to allow. (The server decides; this only says so beforehand.) */
 export function opensSomething(e: HomeEntity | undefined, action: unknown): boolean {
   if (!e?.careful) return false;
+  if (isBlindDoor(e)) return true; // whichever way it's switched, it may open
   if (e.domain === "lock") return action === "unlock";
   if (e.domain === "cover") return action === "open" || action === "position";
   return e.domain === "scene";
@@ -55,6 +58,20 @@ export function colourName(value: Record<string, unknown> | null | undefined): s
   if (!value) return "";
   const hit = COLOURS.find((c) => JSON.stringify({ k: c.value.k, rgb: c.value.rgb }) === JSON.stringify({ k: value.k, rgb: value.rgb }));
   return hit?.name ?? "";
+}
+
+/** "a, b and c". */
+export function listed(all: string[], and = "and"): string {
+  return all.length < 2 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} ${and} ${all[all.length - 1]}`;
+}
+
+/** A step whose device or room isn't in the home any more: what it was called. The flow doesn't run until it's changed. */
+export function goneFrom(node: FlowNode, home: Home | undefined): string | null {
+  const d = node.data ?? {};
+  if (!home || home.entities.length === 0) return null;
+  const name = String(d.name ?? "") || (node.type === "home.lights" ? "Its room" : "Its device");
+  if (node.type === "home.lights") return d.area && !(home.boxes.some((b) => b.id === d.box) && home.areas.some((a) => a.id === d.area)) ? name : null;
+  return ["home.device", "home.music", "trigger.home_state", "control.home_state"].includes(node.type) && d.entity && !entityOf(home, d) ? name : null;
 }
 
 /** What a device can be asked to do in a step. ``needs``: the value it takes. */
@@ -238,7 +255,7 @@ export function stepWords(node: FlowNode, home?: Home): { title: string; line: s
         const bits = [typeof value.bri === "number" ? `${value.bri}%` : "", colourName(value).toLowerCase()].filter(Boolean);
         return { title: e?.domain === "light" ? "Light" : "Device", line: `Set ${name} to ${bits.join(", ") || "…"}`, unset: bits.length === 0 };
       }
-      return { title: e?.domain === "media_player" ? "Speaker" : e?.domain === "scene" ? "Scene" : e?.domain === "light" ? "Light" : e?.domain === "lock" ? "Lock" : e?.domain === "cover" ? (e.careful ? "Door" : "Blind") : "Device", line: say[String(d.action)] ?? name, unset: false };
+      return { title: e?.domain === "media_player" ? "Speaker" : e?.domain === "scene" ? "Scene" : e?.domain === "light" ? "Light" : e?.domain === "lock" ? "Lock" : e?.door ? "Door" : e?.domain === "cover" ? (e.careful ? "Door" : "Blind") : "Device", line: say[String(d.action)] ?? name, unset: false };
     }
     case "home.lights": {
       if (!d.area) return { title: "Room lights", line: "Pick a room", unset: true };

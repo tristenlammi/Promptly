@@ -1,4 +1,4 @@
-import { Check, Lightbulb, Power } from "lucide-react";
+import { Check, Lightbulb, Music, Power } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import type { Home, HomeEntity } from "@/api/home";
@@ -9,10 +9,11 @@ import { still } from "../alike";
 import { kelvin } from "../colour";
 import { iconOf, sceneIcon } from "../icons";
 import { byKind, isDead, isLightOn, isScene, isTile, isZone, keyOf, lit, tapSwitches, unitOf, zonesOf } from "../kinds";
-import { looseDevices } from "../SortSheet";
-import { follows } from "../state";
+import { OpenHomeAssistant } from "../homeAssistant";
+import { counts } from "../shows";
+import { countedLights } from "../state";
 import { byReading, isReading } from "../words";
-import { itemsOf, speakerFor, speakersOf, type Widget, type WidgetSize } from "./layout";
+import { itemsOf, speakerFor, type Widget, type WidgetSize } from "./layout";
 import { cardOf, RoomCard } from "./RoomCard";
 import { says, Tile } from "./Tile";
 import { WideTile } from "./WideTile";
@@ -35,10 +36,10 @@ export function DeviceWidget({ home, e, size }: { home: Home; e: HomeEntity; siz
 }
 
 export function MusicWidget({ home, widget, size }: { home: Home; widget: Widget; size: WidgetSize }) {
-  // One that's playing comes before the one picked, if that's silent.
-  const kept = speakerFor(home, widget);
-  const e = kept && kept.state !== "playing" ? (speakersOf(home).find((s) => s.state === "playing" && !s.grp && !follows(home, s)) ?? kept) : kept;
-  return e ? <WideTile e={e} big={size === "l"} /> : null;
+  const e = speakerFor(home, widget);
+  if (e) return <WideTile e={e} big={size === "l"} />;
+  // Several speakers, all quiet, and none of them picked: nothing is playing, and that's what it says.
+  return <div className="hm-tile side"><div className="hm-lead"><span className="hm-ic"><Music width={18} height={18} aria-hidden /></span><div className="hm-tx"><b>Nothing playing</b><span>Whole home</span></div></div></div>;
 }
 
 // ------------------------------------------------------------------ lights
@@ -58,8 +59,8 @@ function LightsBody({ n, any, online, onOpen }: { n: number; /** The home has li
 }
 const Lights = still(LightsBody);
 export function LightsWidget({ home, onOpen }: { home: Home; onOpen: () => void }) {
-  const lights = home.entities.filter((e) => e.domain === "light");
-  return <Lights n={lights.filter(isLightOn).length} any={lights.length > 0} online={home.entities.some((e) => e.online)} onOpen={onOpen} />;
+  const lights = countedLights(home);
+  return <Lights n={lights.filter(isLightOn).length} any={lights.length > 0} online={home.boxes.some((b) => b.online)} onOpen={onOpen} />;
 }
 
 // ------------------------------------------------------------------ scenes
@@ -116,7 +117,7 @@ export function ScenesWidget({ widget, list, onAll }: { widget: Widget; /** Its 
 // ------------------------------------------------------------------ rooms
 
 /** Every room that has no widget of its own; then what isn't in a room yet. */
-export function RoomsWidget({ home, rooms, onSort }: { home: Home; rooms: { id: string; name: string; list: HomeEntity[] }[]; onSort: () => void }) {
+export function RoomsWidget({ home, rooms }: { home: Home; rooms: { id: string; name: string; list: HomeEntity[] }[] }) {
   const real = rooms.filter((r) => r.id);
   const loose = rooms.find((r) => !r.id);
   return (
@@ -124,31 +125,30 @@ export function RoomsWidget({ home, rooms, onSort }: { home: Home; rooms: { id: 
       {real.length > 0 && (
         <section aria-label="Rooms">
           <div className="hm-head"><h3>Rooms</h3></div>
-          <div className="hm-tiles">{real.map((r) => <div key={r.id} className="hm-w room"><RoomCard {...cardOf(r.id, r.name, r.list, home.entities)} /></div>)}</div>
+          <div className="hm-tiles">{real.map((r) => <div key={r.id} className="hm-w room"><RoomCard {...cardOf(home, r.id, r.name, r.list)} /></div>)}</div>
         </section>
       )}
-      {loose && <div className={cn("empty:hidden", real.length > 0 && "mt-6")}><RoomFull home={home} {...loose} onSort={onSort} /></div>}
+      {loose && <div className={cn("empty:hidden", real.length > 0 && "mt-6")}><RoomFull home={home} {...loose} /></div>}
     </>
   );
 }
 
 /** A room with its devices on the page: large, or the ones not in a room yet. */
-export function RoomFull({ home, id, name, list, onSort }: { home: Home; id: string; name: string; list: HomeEntity[]; onSort: () => void }) {
+export function RoomFull({ home, id, name, list }: { home: Home; id: string; name: string; list: HomeEntity[] }) {
   const act = useDo();
   const tiles = list.filter((e) => isTile(e, home.entities)).sort(byKind);
   const scenes = list.filter(isScene).sort((a, b) => a.name.localeCompare(b.name));
-  const readings = list.filter(isReading).sort(byReading);
-  const lights = id ? tiles.filter((e) => e.domain === "light" && !isDead(e)) : [];
+  const readings = list.filter((e) => isReading(e) && !e.aux).sort(byReading);
+  const lights = id ? tiles.filter((e) => counts(e) && !isDead(e)) : [];
   const on = lights.some(isLightOn);
-  const loose = id ? 0 : looseDevices(home.entities).length;
-  // A bridge's own scenes with no room are in the row of scenes; here they'd be there twice.
+  // Scenes with no room are in the row of scenes; here they'd be there twice.
   if (!id && tiles.length === 0 && readings.length === 0) return null;
   return (
     <section aria-label={name}>
       <div className="hm-head">
         {id ? <h3 className="min-w-0"><button type="button" className="hm-cut min-h-11 max-w-full rounded-lg" onClick={() => act.room(id)}>{name}</button></h3> : <h3>{name}</h3>}
         {lights.length > 1 && <Chip on={on} label={`All lights in ${name}`} icon={<Lightbulb width={16} height={16} aria-hidden />} onFlip={(el) => reachable(lights[0], el) && act.roomLights(id, !on)}>{on ? "On" : "Off"}</Chip>}
-        {loose > 0 && home.can_manage && home.boxes.some((b) => b.ready) && <button type="button" className="hm-link" onClick={onSort}>Sort into rooms</button>}
+        {!id && home.can_manage && <OpenHomeAssistant home={home} className="hm-link">Put them in rooms in Home Assistant</OpenHomeAssistant>}
       </div>
       <Tiles home={home} list={tiles} />
       {id && scenes.length > 0 && <div className="hm-strip bleed mt-3" role="group" aria-label={`${name} scenes`}>{scenes.map((e) => <SceneButton key={keyOf(e)} e={e} />)}</div>}

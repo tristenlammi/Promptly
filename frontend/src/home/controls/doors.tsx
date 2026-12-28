@@ -6,7 +6,7 @@ import { cn } from "@/utils/cn";
 import { useDo } from "../act";
 import { Careful, carefulWords } from "../Careful";
 import { iconOf } from "../icons";
-import { batteryOf, can, isMoving, shut } from "../kinds";
+import { batteryOf, can, isBlindDoor, isMoving, shut } from "../kinds";
 import { Slider } from "../Slider";
 import { sinceWords, stateWords } from "../words";
 import type { Go } from "./parts";
@@ -42,10 +42,13 @@ export function DoorControls({ home, e, dead, go }: { home: Home; e: HomeEntity;
         lock || can(e, "open") ? open : null
       ) : isShut === false ? (
         close(true)
+      ) : isBlindDoor(e) ? (
+        open
       ) : (
         // It hasn't said which way it is: both ways are there.
         <>{close(false)}{open}</>
       )}
+      {isBlindDoor(e) && <p className="hm-muted text-center">It's wired as a switch, so it can't say whether it's open.</p>}
       {said.length > 0 && <p className="hm-muted text-center">{said.join(". ")}</p>}
     </>
   );

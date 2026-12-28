@@ -1,6 +1,7 @@
 import type { Home, HomeEntity } from "@/api/home";
 
 import { byKind, isDead, isEntrance, isLightOn, isScene, isTile, isZone, keyOf, shut, unitOf } from "./kinds";
+import { counts, DANGER, markOf, roomShows, shownIn, showsOf } from "./shows";
 import { isReading, sinceWords, stateWords } from "./words";
 
 /** How the home is, worked out from its devices: the headline, the facts under it, what needs a look, a room in a line. Plain functions. */
@@ -9,13 +10,10 @@ import { isReading, sinceWords, stateWords } from "./words";
 
 export type Reach = "well" | "starting" | "away";
 
-/** This server's own box is back within a minute or two of a restart (longer the first time). Past this, it isn't coming. */
-const SLOW_MS = 10 * 60_000;
-
-export function reachOf(home: Home, now = Date.now()): Reach {
-  if (home.boxes.length === 0 || home.boxes.some((b) => b.ready)) return "well";
-  const coming = (b: Home["boxes"][number]) => b.online || (b.builtin && (!b.last_seen_at || now - Date.parse(b.last_seen_at) < SLOW_MS));
-  return home.boxes.some(coming) ? "starting" : "away";
+/** "Starting": on its way, and nothing has gone wrong yet. */
+export function reachOf(home: Pick<Home, "boxes">): Reach {
+  const box = home.boxes[0];
+  return !box || box.online ? "well" : box.trouble ? "away" : "starting";
 }
 
 // ------------------------------------------------------------------ what needs a look
@@ -33,7 +31,6 @@ export interface Issue {
   danger?: boolean;
 }
 
-const DANGER: Record<string, string> = { smoke: "smoke", gas: "gas", carbon_monoxide: "carbon monoxide", moisture: "water" };
 const LOW = 15;
 /** Something silent for longer than this (a bulb that was thrown out) stops being news. */
 const OLD_S = 24 * 3600;
@@ -48,9 +45,11 @@ export function issuesOf(home: Home): Issue[] {
   const { now } = home;
   const out: Issue[] = [];
   const silent: HomeEntity[] = [];
+  // Only ever what somebody took out on purpose: a new door or alarm warns by itself.
+  const quieted = new Set(showsOf(home).quiet);
   for (const e of home.entities) {
     const key = keyOf(e);
-    if (!e.online) continue; // its whole box is away: said once, below
+    if (!e.online || quieted.has(e.id)) continue; // (all of it is away: the page says that once)
     const since = sinceWords(e.at, now);
     if (e.domain === "binary_sensor" && e.cls && e.cls in DANGER && e.state === "on") {
       out.push({ key, entity: e, title: `${e.name} noticed ${DANGER[e.cls]}`, say: since ? upper(since) : "Right now", loud: true, danger: true });
@@ -60,7 +59,7 @@ export function issuesOf(home: Home): Issue[] {
       out.push({ key, entity: e, title: `${e.name} is unlocked`, say: `Unlocked ${since || "right now"}`, fix: { words: "Lock it", action: "lock" }, loud: true });
     } else if (isEntrance(e) && shut(e) === false) {
       out.push({ key, entity: e, title: `${e.name} is open`, say: `Open ${since || "right now"}`, fix: e.state === "open" ? { words: "Close it", action: "close" } : undefined, loud: true });
-    } else if (e.state === "unavailable" && isTile(e, home.entities) && !e.grp) {
+    } else if (e.state === "unavailable" && !e.aux && isTile(e, home.entities) && !e.grp) {
       if (e.at && now && now - e.at < OLD_S) silent.push(e);
     } else if ((e.cls === "battery" && e.domain === "sensor" && Number(e.state) < LOW) || (e.cls === "battery" && e.domain === "binary_sensor" && e.state === "on")) {
       const whose = e.name.replace(/\s*battery( level)?$/i, "") || e.name;
@@ -75,8 +74,6 @@ export function issuesOf(home: Home): Issue[] {
         : { key: "silent", title: `${silent.length} devices aren't answering`, say: `${silent.slice(0, 3).map((e) => e.name).join(", ")}${silent.length > 3 ? ` and ${silent.length - 3} more` : ""}. Check they have power at the switch.`, loud: false },
     );
   }
-  const boxes = home.boxes.filter((b) => !b.online && !b.builtin);
-  if (boxes.length > 0 && boxes.length < home.boxes.length) out.push({ key: `box ${boxes[0].id}`, title: `${boxes[0].name} is offline`, say: "Check it has power and is plugged into your router. Its devices come back by themselves.", loud: true });
   const rank = (i: Issue) => (i.danger ? 2 : i.loud ? 1 : 0);
   return out.sort((a, b) => rank(b) - rank(a));
 }
@@ -89,20 +86,38 @@ export function headline(issues: Issue[]): string {
 
 // ------------------------------------------------------------------ the facts
 
-export const doorsOf = (home: Pick<Home, "entities">) => home.entities.filter((e) => e.domain === "lock" || isEntrance(e)).sort(byKind);
-export const lightsOn = (home: Pick<Home, "entities">) => home.entities.filter((e) => isLightOn(e) && e.online);
+/** The locks and doors that "Locked" stands for. */
+export function doorsOf(home: Pick<Home, "entities" | "shows">): HomeEntity[] {
+  const out = new Set(showsOf(home).doors_out);
+  return home.entities.filter((e) => (e.domain === "lock" || isEntrance(e)) && !out.has(e.id)).sort(byKind);
+}
+/** How they are, in a word; ``null`` when none of them says. A door that's wired as a switch never does. */
+export function lockedUp(doors: HomeEntity[]): { words: string; open: boolean } | null {
+  const known = doors.filter((e) => e.online && shut(e) !== null);
+  if (known.length === 0) return null;
+  const open = known.filter((e) => shut(e) === false);
+  if (open.length > 0) return { words: open[0].domain === "lock" ? "Not locked" : "Open", open: true };
+  return { words: known.some((e) => e.domain === "lock") ? "Locked" : "Closed", open: false };
+}
+/** The lights the count is of. */
+export function countedLights(home: Pick<Home, "entities" | "shows">): HomeEntity[] {
+  const out = new Set(showsOf(home).lights_out);
+  return home.entities.filter((e) => counts(e) && !out.has(e.id));
+}
+export const lightsOn = (home: Pick<Home, "entities" | "shows">) => countedLights(home).filter((e) => isLightOn(e) && e.online);
 /** Playing along with another speaker: the other one is what's asked and shown. */
 export const follows = (home: Pick<Home, "entities">, e: HomeEntity) =>
   home.entities.some((o) => o.domain === "media_player" && o.box_id === e.box_id && o.id !== e.id && o.x?.members?.[0] === o.id && o.x.members.includes(e.id));
 /** What's playing: speakers playing together are one. */
 export const playing = (home: Pick<Home, "entities">) => home.entities.filter((e) => e.domain === "media_player" && e.state === "playing" && !e.grp && !follows(home, e));
-/** The air con (or heater) whose temperature stands for the home. */
-export const mainAir = (home: Pick<Home, "entities">) => home.entities.find((e) => e.domain === "climate" && !isZone(e) && e.online && typeof e.x?.cur === "number") ?? null;
-
 // ------------------------------------------------------------------ a room
+
+export const SILENT = "Sensor isn't answering";
 
 export interface RoomSays {
   words: string;
+  /** A sensor it was told to show has gone quiet: said instead of its number. */
+  missing: string;
   music: boolean;
   /** Air is blowing into it, and which kind. */
   air: "cool" | "heat" | null;
@@ -113,29 +128,30 @@ export interface RoomSays {
 /** Whether an air con is heating: its colour, and a zone's by its unit. */
 export const airKind = (state: string): "cool" | "heat" => (state === "heat" ? "heat" : "cool");
 
-export function temperatureIn(list: HomeEntity[]): HomeEntity | null {
-  return list.find((e) => e.domain === "sensor" && e.cls === "temperature" && !isDead(e) && Number.isFinite(Number(e.state))) ?? list.find((e) => e.domain === "climate" && typeof e.x?.cur === "number" && !isDead(e)) ?? null;
-}
-export const humidityIn = (list: HomeEntity[]) => list.find((e) => e.domain === "sensor" && e.cls === "humidity" && !isDead(e)) ?? null;
 export const reading = (e: HomeEntity) => (e.domain === "climate" ? `${Math.round((e.x?.cur ?? 0) * 10) / 10}°` : e.cls === "temperature" ? `${Math.round(Number(e.state) * 10) / 10}°` : e.cls === "humidity" ? `${Math.round(Number(e.state))}%` : stateWords(e));
 
-export function roomSays(list: HomeEntity[], all: HomeEntity[]): RoomSays {
-  const lights = list.filter((e) => e.domain === "light");
+/** A room in a line, from what its card was told to show. ``list``: what's in it. */
+export function roomSays(home: Pick<Home, "entities" | "shows">, area: string, list: HomeEntity[]): RoomSays {
+  const lights = list.filter(counts);
   const on = lights.filter(isLightOn).length;
-  const temp = temperatureIn(list);
-  const things = new Set(list.filter((e) => !isScene(e)).map((e) => `${e.box_id}/${e.dev ?? e.id}`)).size;
-  const words = [on ? `${on} light${on === 1 ? "" : "s"}` : lights.length ? "Lights off" : "", temp ? reading(temp) : ""].filter(Boolean).join(", ");
-  const blowing = list.find((e) => {
-    if (e.domain !== "climate" || isDead(e) || e.state === "off") return false;
-    const unit = unitOf(all, e);
-    return isZone(e) ? !!unit && unit.state !== "off" : true;
-  });
+  const from = roomShows(home, area);
+  const quieted = new Set(showsOf(home).quiet);
+  const temp = shownIn(home, area, "temp");
+  // (Humidity is on the room's own page; on its card once somebody picked it.)
+  const hum = from.chosen.includes("hum") ? shownIn(home, area, "hum") : null;
+  const numbers = [temp, hum].filter((s) => s !== null);
+  const things = new Set(list.filter((e) => !isScene(e) && !e.aux).map((e) => `${e.box_id}/${e.dev ?? e.id}`)).size;
+  const words = [on ? `${on} light${on === 1 ? "" : "s"}` : lights.length ? "Lights off" : "", ...numbers.map((s) => s.says)].filter(Boolean).join(", ");
+  const air = markOf(home, area, "air");
+  const unit = air && (isZone(air) ? unitOf(home.entities, air) : air);
+  const blowing = air && unit && !isDead(air) && air.state !== "off" && unit.state !== "off" ? unit : null;
   return {
-    words: words || `${things} ${things === 1 ? "thing" : "things"}`,
-    music: list.some((e) => e.domain === "media_player" && e.state === "playing"),
-    air: blowing ? airKind((isZone(blowing) ? unitOf(all, blowing) : blowing)?.state ?? "cool") : null,
-    open: list.some((e) => (e.domain === "lock" || isEntrance(e)) && shut(e) === false),
-    silent: list.some((e) => e.online && e.state === "unavailable" && !isReading(e)),
+    words: words || (numbers.length > 0 ? "" : `${things} ${things === 1 ? "thing" : "things"}`),
+    missing: numbers.some((s) => s.silent) ? SILENT : "",
+    music: markOf(home, area, "speaker")?.state === "playing",
+    air: blowing ? airKind(blowing.state) : null,
+    open: list.some((e) => (e.domain === "lock" || isEntrance(e)) && shut(e) === false && !quieted.has(e.id)),
+    silent: list.some((e) => e.online && !e.aux && e.state === "unavailable" && !isReading(e)),
   };
 }
 

@@ -7,7 +7,7 @@ import type { Home, HomeEntity } from "@/api/home";
 
 import { DoProvider } from "../act";
 import { byKind, can, groupable, isTile, lit, stepTemp, tapSwitches, unitOf, ventOf, zonesOf } from "../kinds";
-import { countWords, fanWord, modeWord, stateWords } from "../words";
+import { fanWord, modeWord, stateWords } from "../words";
 import { AirControls } from "./air";
 import { BlindControls, DoorControls } from "./doors";
 import { LightControls } from "./light";
@@ -29,7 +29,7 @@ const LOUNGE = entity({ id: "media_player.lounge", domain: "media_player", cls: 
 const TV = entity({ id: "media_player.tv", domain: "media_player", cls: "tv", name: "TV", state: "off", x: { vol: 10, srcs: ["HDMI 1"], can: ["on", "off", "vol", "src"] } });
 const ROBOT = entity({ id: "vacuum.robot", domain: "vacuum", name: "Robot", state: "docked", x: { bat: 90, can: ["start", "dock", "pause"] } });
 const ALL = [AC, BED, STUDY, BED_VENT, STUDY_VENT, HEATER, KITCHEN, LOUNGE, TV, ROBOT];
-const HOME: Home = { id: "h1", name: "Home", role: "owner", can_manage: true, members: [], rev: 1, boxes: [], areas: [{ id: "bed", name: "Main bedroom" }], entities: ALL };
+const HOME: Home = { id: "h1", name: "Home", role: "owner", can_manage: true, members: [], rev: 1, boxes: [], areas: [{ id: "bed", name: "Main bedroom" }], entities: ALL, shows: { rooms: {}, home: { temp: null, lights_out: [], doors_out: [], quiet: [], chosen: [], several: [] } } };
 
 const draw = (el: ReactElement) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><DoProvider home={HOME} open={noop} room={noop}>{el}</DoProvider></QueryClientProvider>);
 const noop = () => undefined;
@@ -75,8 +75,6 @@ describe("every kind of device", () => {
     expect(stateWords(entity({ id: "sensor.gas", domain: "sensor", state: "0.028316846592", unit: "m³" }))).toBe("0.028 m³");
     expect(stateWords(entity({ id: "sensor.t", domain: "sensor", state: "21.5", unit: "°C" }))).toBe("21.5 °C");
     expect(stateWords(entity({ id: "sensor.mode", domain: "sensor", state: "eco" }))).toBe("Eco");
-    expect(countWords("climate", 3)).toBe("3 air con and heaters");
-    expect(countWords("vacuum", 1)).toBe("1 robot vacuum");
   });
 
   it("lights a tile for what is running, and lets a tap switch a zone but not a whole air con", () => {
@@ -86,7 +84,7 @@ describe("every kind of device", () => {
 
   it("only offers what a device says it can do", () => {
     expect([can(KITCHEN, "next"), can(KITCHEN, "prev"), can(TV, "play")]).toEqual([true, false, false]);
-    expect(can(entity({ domain: "media_player", x: {} }), "next")).toBe(true); // an older box doesn't say
+    expect(can(entity({ domain: "media_player", x: {} }), "next")).toBe(true); // one that doesn't say
     expect(groupable(ALL, KITCHEN).map((o) => o.id)).toEqual(["media_player.lounge"]); // not the TV, not itself
     expect(groupable(ALL, TV)).toEqual([]);
     expect([stepTemp(AC.x!, 23, 1), stepTemp(AC.x!, 30, 1), stepTemp(AC.x!, 16, -1), stepTemp({ step: 0.5 }, 20, -1), stepTemp({}, 20, 1)]).toEqual([24, 30, 16, 19.5, 20.5]);
@@ -130,7 +128,7 @@ describe("every kind of device", () => {
     expect(draw(<MediaControls home={HOME} e={{ ...TV, state: "on" }} dead={false} go={noop} />)).toContain("Volume");
     expect(tv).not.toContain('aria-label="Play"');
     expect(tv).not.toContain("Play together with");
-    // From an older box, which doesn't say what it can do: play, pause and volume, as before.
+    // One that doesn't say what it can do: play, pause and volume, as before.
     const old = draw(<MediaControls home={HOME} e={{ ...KITCHEN, state: "paused", x: { vol: 30, title: "Song" } }} dead={false} go={noop} />);
     expect(old).toContain('aria-label="Play"');
     expect(old).not.toContain('aria-label="Next"');

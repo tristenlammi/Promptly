@@ -17,6 +17,9 @@ entirely those devices is refused before it leaves Promptly, with a sentence
 that says why. Looking is never limited.
 
 A stack made with `scripts/stack.sh` always has it, and it starts as `none`.
+(`HOME_ONLY_ENTITIES=all` in front of the script takes it off. That is for the
+browser tests, whose Home Assistant is a pretend one. Never use it with a real
+house.)
 
 1. Start the test copy. Nothing in the house can be switched:
 

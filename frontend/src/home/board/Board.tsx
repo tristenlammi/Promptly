@@ -1,6 +1,6 @@
 import { DndContext, DragOverlay, MeasuringStrategy, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragOverEvent } from "@dnd-kit/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Minus, Pencil, Plus } from "lucide-react";
+import { ChevronRight, House, Minus, Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -13,11 +13,13 @@ import { cn } from "@/utils/cn";
 
 import { AutomationsWidget } from "../automations/AutomationsWidget";
 import { useAutomations } from "../automations/useAutomations";
+import { CardShows, type Card } from "../CardShows";
 import type { SheetName } from "../HomeSheets";
 import type { SettingsView } from "../HomeSettingsSheet";
 import { AddWidgetSheet } from "./AddWidgetSheet";
-import { cardOf, RoomCard } from "./RoomCard";
-import { added, changed, find, gone, isFull, itemsOf, MAX_WIDGETS, move, nameOf, nudge, resized, restRooms, roomsOf, same, scenesIn, SIZE_WORDS, sizeOf, sizesIn, spansOf, startingLayout, tidy, without, type Widget, type WidgetSize } from "./layout";
+import { insideTemp, showsOf } from "../shows";
+import { cardOf, Customising, RoomCard } from "./RoomCard";
+import { added, changed, find, gone, isFull, itemsOf, MAX_WIDGETS, move, nameOf, nudge, resized, restRooms, roomsOf, same, scenesIn, SIZE_WORDS, sizeOf, sizesIn, spansOf, startingLayout, stillTheirs, tidy, without, type Widget, type WidgetSize } from "./layout";
 import { useSettle } from "./settle";
 import { DeviceWidget, GoneWidget, GroupWidget, LightsWidget, MusicWidget, RoomFull, RoomsWidget, ScenesWidget } from "./widgets";
 
@@ -29,7 +31,8 @@ import { DeviceWidget, GoneWidget, GroupWidget, LightsWidget, MusicWidget, RoomF
  * moment first, so the page still scrolls), pull its corner to resize it,
  * tap its minus to take it off, "Add" for more; or, from the keyboard, the
  * arrow keys, plus and minus, and Delete. "Done" saves it for this person
- * in this home, on every device they use.
+ * in this home, on every device they use. Tapping a card (or Enter) says
+ * what it shows, and lets that be changed (``CardShows``).
  */
 
 export const layoutKey = (homeId: string) => ["home", "layout", homeId];
@@ -40,7 +43,6 @@ export function Board({
   customise,
   onSheet,
   onSettings,
-  onSort,
   onEditing,
 }: {
   home: Home;
@@ -50,18 +52,19 @@ export function Board({
   customise: number;
   onSheet: (s: SheetName) => void;
   onSettings: (v: SettingsView) => void;
-  onSort: () => void;
   onEditing: (on: boolean) => void;
 }) {
   const qc = useQueryClient();
   const key = layoutKey(home.id);
-  const { data: saved = null, isPending } = useQuery({ queryKey: key, queryFn: () => homeApi.layout(home.id).then(tidy), staleTime: 60_000 });
+  const { data: stored = null, isPending } = useQuery({ queryKey: key, queryFn: () => homeApi.layout(home.id).then(tidy), staleTime: 60_000 });
+  const saved = useMemo(() => stillTheirs(home, stored), [home, stored]);
   const autos = useAutomations(home);
   // The layout being customised; ``null`` when the page is just being used.
   const [draft, setDraft] = useState<Widget[] | null>(null);
   const from = useRef<Widget[]>([]);
   const [adding, setAdding] = useState(false);
   const [changing, setChanging] = useState<Widget | null>(null);
+  const [card, setCard] = useState<Card | null>(null);
   const [lifted, setLifted] = useState<{ id: string; w: number; h: number } | null>(null);
   const wait = useRef(0);
   const grid = useRef<HTMLDivElement>(null);
@@ -148,12 +151,12 @@ export function Board({
     if (home.entities.length === 0) return null;
     switch (w.type) {
       case "rest":
-        return rest.length > 0 ? <RoomsWidget home={home} rooms={rest} onSort={onSort} /> : null;
+        return rest.length > 0 ? <RoomsWidget home={home} rooms={rest} /> : null;
       case "room": {
         const r = rooms.find((x) => x.id === (w.area ?? ""));
         // A room with nothing in it (yet, or any more) shows nothing.
         if (!r) return null;
-        return size === "l" ? <RoomFull home={home} {...r} onSort={onSort} /> : <RoomCard {...cardOf(r.id, r.name, r.list, home.entities, size === "m")} />;
+        return size === "l" ? <RoomFull home={home} {...r} /> : <RoomCard {...cardOf(home, r.id, r.name, r.list, size === "m")} />;
       }
       case "device": {
         const e = find(home, w.key);
@@ -173,6 +176,15 @@ export function Board({
         return autos.list.length > 0 || autos.canEdit ? <AutomationsWidget it={autos} onOpen={() => onSettings("automations")} /> : null;
     }
   };
+  /** Tapped while customising: what this one shows. ``at``: which room, in a widget that has several. */
+  const ask = (w: Widget, at?: string) => {
+    if (gone(home, w)) return;
+    if (w.type === "room" && w.area) setCard({ room: w.area });
+    else if (w.type === "rest") setCard(at ? { room: at } : { rooms: rest.filter((r) => r.id).map((r) => r.id) });
+    else if (w.type === "lights") setCard({ top: true });
+    else if (w.type === "device" || w.type === "music") setCard({ own: w });
+    else if (w.type === "group" || (w.type === "scenes" && w.items?.length)) { setChanging(w); setAdding(true); }
+  };
   const cell = (w: Widget) => (isFull(home, w) ? cn("full", w.type !== "scenes" && "tall") : gone(home, w) ? "m" : sizeOf(home, w));
 
   // Not the page as it comes and then the person's own a moment later: wait for theirs.
@@ -191,15 +203,24 @@ export function Board({
     );
   }
   const up = lifted ? widgets.find((w) => w.id === lifted.id) : undefined;
+  const top = showsOf(home);
+  const inside = insideTemp(home);
   return (
-    <>
+    <Customising.Provider value>
       <section className="hm-how" aria-label="Customise this page">
         <div className="hm-grow">
           <h2>Make it yours</h2>
-          <p className="hm-sub">{window.matchMedia("(pointer: coarse)").matches ? "Hold and drag" : "Drag"} to move. Pull a corner to resize. Only you see this layout.</p>
+          <p className="hm-sub">{window.matchMedia("(pointer: coarse)").matches ? "Hold and drag" : "Drag"} to move, pull a corner to resize, tap to choose what it shows. Only you see this layout.</p>
         </div>
         {saved !== null && <button type="button" className="hm-link !mr-0" disabled={reset.isPending} onClick={() => reset.mutate()}>Put it back as it came</button>}
       </section>
+      <div className="hm-list hm-topcard">
+        <button type="button" className="hm-li" onClick={() => setCard({ top: true })}>
+          <span className="hm-ic"><House width={18} height={18} aria-hidden /></span>
+          <span className="hm-grow"><span className="nm">The top of the page</span><span className={top.several.includes("temp") ? "st !font-medium !text-[var(--text)]" : "st"}>{top.several.includes("temp") ? "Choose a sensor" : [inside && !inside.silent ? inside.says : "", "lights, doors and what it warns about"].filter(Boolean).join(", ")}</span></span>
+          <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
+        </button>
+      </div>
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -226,6 +247,7 @@ export function Board({
               onMove={(dir) => change((d) => nudge(d, w.id, dir))}
               onSize={(to) => change((d) => (typeof to === "string" && to !== "next" ? changed(d, w.id, { size: to }) : resized(home, d, w.id, to as 1 | -1 | "next")))}
               onOff={() => takeOff(w)}
+              onTap={(at) => ask(w, at)}
               onChange={(w.type === "group" || (w.type === "scenes" && w.items?.length)) && !gone(home, w) ? () => { setChanging(w); setAdding(true); } : undefined}
             >
               {draw(w) ?? <div className="hm-tile"><div className="hm-tx"><b>{nameOf(home, w)}</b><span>Nothing to show right now</span></div></div>}
@@ -256,7 +278,8 @@ export function Board({
         onTakeOff={(id) => change((d) => without(d, id))}
         onChange={(id, to) => change((d) => changed(d, id, to))}
       />
-    </>
+      <CardShows home={home} card={card} onClose={() => setCard(null)} onOwn={(id, key) => change((d) => d.map((w) => (w.id === id ? { ...w, key, title: find(home, key)?.name } : w)))} />
+    </Customising.Provider>
   );
 }
 
@@ -276,7 +299,7 @@ function useColumns() {
 }
 
 /** One widget while the page is being customised. The whole of it is the handle. */
-function Frame({ w, name, size, sizes, className, onMove, onSize, onOff, onChange, children }: { w: Widget; name: string; size: WidgetSize; sizes: WidgetSize[]; className: string; onMove: (dir: 1 | -1) => void; onSize: (to: WidgetSize | 1 | -1 | "next") => void; onOff: () => void; onChange?: () => void; children: ReactNode }) {
+function Frame({ w, name, size, sizes, className, onMove, onSize, onOff, onTap, onChange, children }: { w: Widget; name: string; size: WidgetSize; sizes: WidgetSize[]; className: string; onMove: (dir: 1 | -1) => void; onSize: (to: WidgetSize | 1 | -1 | "next") => void; onOff: () => void; /** What it shows; ``at``: the room under the finger. */ onTap: (at?: string) => void; onChange?: () => void; children: ReactNode }) {
   const drag = useDraggable({ id: w.id });
   const drop = useDroppable({ id: w.id });
   const box = useRef<HTMLDivElement | null>(null);
@@ -288,6 +311,7 @@ function Frame({ w, name, size, sizes, className, onMove, onSize, onOff, onChang
     else if (e.key === "ArrowRight" || e.key === "ArrowDown") onMove(1);
     else if (e.key === "+" || e.key === "=") onSize(1);
     else if (e.key === "-") onSize(-1);
+    else if (e.key === "Enter" || e.key === " ") return e.preventDefault(), onTap();
     else if (e.key === "Delete" || e.key === "Backspace") onOff();
     else return;
     e.preventDefault();
@@ -326,12 +350,21 @@ function Frame({ w, name, size, sizes, className, onMove, onSize, onOff, onChang
       {...drag.listeners}
       role="listitem"
       tabIndex={0}
-      aria-label={`${name}, ${isWhole(className) ? "whole width" : SIZE_WORDS[size]}. Arrow keys move it, plus and minus resize it, Delete takes it off.`}
+      aria-label={`${name}, ${isWhole(className) ? "whole width" : SIZE_WORDS[size]}. Enter says what it shows. Arrow keys move it, plus and minus resize it, Delete takes it off.`}
       data-id={w.id}
       data-widget={w.type}
       data-size={size}
       className={cn("hm-w", className, drag.isDragging && "lift")}
       onKeyDown={onKeyDown}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("button")) return;
+        // (What's inside is out of reach while customising, so it's found by where it is.)
+        const room = [...(box.current?.querySelectorAll<HTMLElement>("[data-room]") ?? [])].find((el) => {
+          const r = el.getBoundingClientRect();
+          return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        });
+        onTap(room?.dataset.room);
+      }}
     >
       <div className="in" {...{ inert: "" }}>{children}</div>
       <button type="button" className="hm-x" aria-label={`Take off ${name}`} {...stop} onClick={onOff}><i><Minus className="h-4 w-4" aria-hidden /></i></button>
