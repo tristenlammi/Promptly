@@ -21,6 +21,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-28
+
 ### Added
 - Home: a PIN for unlocking and opening. Off to begin with; whoever looks after a home sets it in Home settings. Then every unlock, and opening a garage door, a gate or an entrance door, asks for it, also in a scene. Locking and closing never do. It is kept as a slow hash, and five wrong tries bring a wait that grows to an hour.
 - Home: an automation can unlock or open something, in a home with a PIN and only once someone who looks after the home allows it by typing the PIN. It then runs from its button, at a time or when a device changes. Starting one by voice, or through the assistant, stays off until you allow that too: a switch of its own that says which door and which words, and asks for the PIN again. It goes back to off when the automation changes, and a locked phone can never use it. The assistant itself still never unlocks or opens anything.
