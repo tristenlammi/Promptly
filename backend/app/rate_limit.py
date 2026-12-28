@@ -69,6 +69,7 @@ _LIMIT_MFA_VERIFY: RateLimitItem = parse(_settings.RATE_LIMIT_MFA_VERIFY)
 _LIMIT_MFA_EMAIL_SEND: RateLimitItem = parse(_settings.RATE_LIMIT_MFA_EMAIL_SEND)
 _LIMIT_USER_MESSAGES: RateLimitItem = parse(_settings.RATE_LIMIT_USER_MESSAGES)
 _LIMIT_STUDY_STEPS: RateLimitItem = parse(_settings.RATE_LIMIT_STUDY_STEPS)
+_LIMIT_PAGE_TRANSLATE: RateLimitItem = parse(_settings.RATE_LIMIT_PAGE_TRANSLATE)
 
 
 def _client_ip(request: Request) -> str:
@@ -376,4 +377,18 @@ async def enforce_user_study_rate(request: Request, user: User) -> None:
         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         detail="You're going very fast. Take a short break and carry on in a minute.",
         headers={"Retry-After": str(_retry_after(_LIMIT_STUDY_STEPS))},
+    )
+
+
+async def enforce_page_translate_rate(request: Request, user: User) -> None:
+    """Pieces of a web page being translated: many to a page, so not chat's count."""
+    if not _settings.RATE_LIMIT_ENABLED:
+        return
+    if await _moving_limiter.hit(_LIMIT_PAGE_TRANSLATE, "page_translate", str(user.id)):
+        return
+    await _record_rate_limit_audit(request, bucket=f"page_translate:{user.id}")
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="That's a lot of pages at once. Carry on in a minute.",
+        headers={"Retry-After": str(_retry_after(_LIMIT_PAGE_TRANSLATE))},
     )

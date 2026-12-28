@@ -31,7 +31,7 @@ import { type Base, bookmarkHash, bookmarksHtml, reconcile, syncableUrl, validIt
 import { LiveChannel } from "../../../frontend/src/passwords/core/live";
 import { handlePasskey, offerRows, useOffer } from "./passkeys";
 import { packPublicKey } from "./rules-key";
-import { APP_BUILD, type Candidate, type ContentRequest, ext, type FillOutcome, type Lesson, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
+import { APP_BUILD, type Candidate, type CardAsk, type ContentRequest, ext, type FillOutcome, type Lesson, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
 
 declare const __ENGINE__: string;
 
@@ -815,6 +815,9 @@ type FillOptions = {
   details?: boolean;
   /** The menu's frame: it fills there and nowhere else. */
   onlyFrame?: number;
+  /** Asked while our menu lies over the page: boxes under it count too, so that nothing goes in
+   *  that wasn't named. Only for the question; filling looks again. */
+  underMenu?: boolean;
 };
 
 type FrameFill = { frameId: number; url: string; origin: string; documentId?: string; roles: string[] };
@@ -860,7 +863,7 @@ async function fill(tabId: number, itemId: string, opts: FillOptions): Promise<F
   await ensureContent(tabId);
 
   const list = await frames(tabId);
-  const asked = await Promise.all(list.map(async (f) => ({ f, report: await inTime(send<PageReport>(tabId, f.frameId, { t: "report", fresh: true, details: opts.details }, f.documentId), REPORT_MS) })));
+  const asked = await Promise.all(list.map(async (f) => ({ f, report: await inTime(send<PageReport>(tabId, f.frameId, { t: "report", fresh: !opts.underMenu, details: opts.details }, f.documentId), REPORT_MS) })));
   const reports = asked
     .filter(({ f, report }) => report && report.fieldCount > 0 && (opts.onlyFrame === undefined || f.frameId === opts.onlyFrame))
     .map(({ f, report }) => ({ frameId: f.frameId, documentId: f.documentId, url: report!.url || f.url, report: report! }))
@@ -2503,7 +2506,8 @@ async function handleMenu(m: MenuRequest, sender: chrome.runtime.MessageSender):
   // cards and addresses for that box's frame, opens the panel, and does nothing else. No
   // login, passkey, code or new password goes anywhere from it.
   const relayed = owner.relayed;
-  if (relayed && m.t !== "menuList" && m.t !== "menuOpenPopup" && m.t !== "menuClose") return { ok: false, reason: "popup", locked: false, candidates: [] };
+  // In the app a card it has asked about goes in from it too (D187).
+  if (relayed && m.t !== "menuList" && m.t !== "menuOpenPopup" && m.t !== "menuClose" && m.t !== "menuCard") return { ok: false, reason: "popup", locked: false, candidates: [] };
   const kindsOf = async (): Promise<string[]> => {
     const report = relayed ? await inTime(send<PageReport>(tabId, relayed.frameId, { t: "report" }, relayed.documentId), REPORT_MS) : await inFrame<PageReport>({ t: "report" });
     // What fits the box the menu is on, when the page can say; the whole page otherwise.
@@ -2534,6 +2538,27 @@ async function handleMenu(m: MenuRequest, sender: chrome.runtime.MessageSender):
       if (!item || item.body.kind === "card" || item.body.kind === "identity" || item.body.reprompt) return { ok: false, reason: "popup" };
       const r = await fill(tabId, m.itemId, { onlyFrame: hostFrame });
       return r.ok ? r : { ok: false, reason: "popup", detail: r.reason };
+    }
+    case "menuCard": {
+      if (!APP_BUILD || !client?.unlocked) return { ok: false, reason: "popup" };
+      const check = await checked(m.itemId);
+      if (!check?.ok) return { ok: false, reason: "popup", detail: check?.reason };
+      // Only one the menu could have shown for this box, and never one that asks for the password again.
+      if (!sitelessRows(await kindsOf()).some((c) => c.id === m.itemId && !c.reprompt)) return { ok: false, reason: "popup" };
+      const asked = await fill(tabId, m.itemId, { underMenu: true });
+      if (asked.ok || asked.reason !== "confirm-card") return { ok: false, reason: "popup" };
+      const frames = asked.frames ?? [];
+      const known = Array.isArray(m.frames) ? m.frames : [];
+      const site = originOf((await ext.tabs.get(tabId)).url ?? "");
+      if (!site) return { ok: false, reason: "popup" };
+      // Also when a frame has come since that wasn't named.
+      if (m.sure !== true || frames.some((f) => !known.includes(f))) return { ok: false, ask: { site, frames, fills: asked.fills ?? [] } satisfies CardAsk };
+      // The menu may lie over the boxes, also those of other frames, and what's covered isn't filled.
+      await inFrame({ t: "menuDone", token: m.token });
+      const r = await fill(tabId, m.itemId, { confirmCard: true, confirmFrames: known });
+      const said = !r.ok ? "Couldn't fill this page. Try it from the key button." : r.left?.length ? `Filled, but left out ${r.left.join(", ")}: that box can't be seen.` : "";
+      if (said) await send(tabId, 0, { t: "notice", text: said });
+      return { ok: r.ok };
     }
     case "menuPasskey": {
       if (!client?.unlocked) return { ok: false };
@@ -2767,7 +2792,7 @@ ext.runtime.onMessage.addListener((msg: { t: string }, sender, reply) => {
     p = handleApp(msg as FromApp);
   } else if (t.startsWith("pk")) {
     p = boot().then(() => handlePasskey(msg as never, sender, () => client, isThePerson, (tabId, url) => void updateBadge(tabId, url), { store, lockOut: lock, unlock: (password) => unlockWithPassword(client!, password), ...(APP_BUILD ? { hello: helloGuard } : {}) }));
-  } else if (t === "menuList" || t === "menuPick" || t === "menuPasskey" || t === "menuMailCode" || t === "menuMailLink" || t === "menuGenerate" || t === "menuClose" || t === "menuOpenPopup" || t === "menuHandoff" || t === "menuSize") {
+  } else if (t === "menuList" || t === "menuPick" || t === "menuCard" || t === "menuPasskey" || t === "menuMailCode" || t === "menuMailLink" || t === "menuGenerate" || t === "menuClose" || t === "menuOpenPopup" || t === "menuHandoff" || t === "menuSize") {
     if (!isOurPage(sender, "/menu.html")) return false;
     p = handleMenu(msg as MenuRequest, sender);
   } else if (t === "saveOffer" || t === "saveAnswer" || t === "saveOpenPopup") {

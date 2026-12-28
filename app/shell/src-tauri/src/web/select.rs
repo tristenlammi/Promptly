@@ -9,6 +9,7 @@ use tauri::Webview;
 
 use super::view::{self, cdp};
 use super::{event, with, Space};
+use crate::checks::clamp_text;
 
 const SCRIPT: &str = include_str!("select.js");
 const WORLD: &str = "promptly-select";
@@ -38,6 +39,9 @@ pub fn follow(app: &Space, view: &Webview, id: u32) {
                                     Some(Said::Pressed(button)) => view::pressed(&app, id, button),
                                     Some(Said::Selected(what)) if !app.is_private() => {
                                         tell(&app, id, what);
+                                    }
+                                    Some(Said::Tongue(lang, words)) if !app.is_private() => {
+                                        super::change(&app, id, |t| t.tongue = Some((lang, words)));
                                     }
                                     _ => {}
                                 }
@@ -98,6 +102,8 @@ enum Said {
     Selected(Value),
     /// A button of the mouse went down on the page, by its number in `PointerEvent`.
     Pressed(u8),
+    /// Which language the page says it is in, and some of its words.
+    Tongue(String, String),
 }
 
 /// What the script said, read again: it lies in the page's process.
@@ -113,6 +119,10 @@ fn said(event: &str) -> Option<Said> {
     if let Some(button) = what.get("press") {
         return Some(Said::Pressed(u8::try_from(button.as_u64()?).ok()?));
     }
+    if let Some(lang) = what["tongue"].as_str() {
+        let words = clamp_text(what["words"].as_str()?, 400);
+        return Some(Said::Tongue(clamp_text(lang, 20), words));
+    }
     let at: Vec<f64> = (what["at"].as_array()?.iter())
         .filter_map(Value::as_f64)
         .filter(|n| n.is_finite())
@@ -123,7 +133,7 @@ fn said(event: &str) -> Option<Said> {
     (at.len() == 4 && wide >= 1.0 && high >= 1.0).then(|| {
         Said::Selected(json!({
             "text": text, "more": what["more"] == json!(true), "at": at, "wide": wide,
-            "high": high, "lang": crate::checks::clamp_text(lang, 20),
+            "high": high, "lang": clamp_text(lang, 20),
         }))
     })
 }
@@ -139,6 +149,9 @@ mod tests {
         };
         assert_eq!(said(&call("null")), Some(Said::Selected(Value::Null)));
         assert_eq!(said(&call(r#"{"press":1}"#)), Some(Said::Pressed(1)));
+        let tongue = call(r#"{"tongue":"de-AT","words":"Guten Tag"}"#);
+        let words = Said::Tongue("de-AT".into(), "Guten Tag".into());
+        assert_eq!(said(&tongue), Some(words));
         let good = r#"{"text":"$40","at":[1,2,3,4],"wide":800,"high":600,"lang":"en-AU","x":1}"#;
         let Some(Said::Selected(good)) = said(&call(good)) else {
             panic!("it was good");
@@ -155,6 +168,7 @@ mod tests {
             r#"{"press":-1}"#,
             r#"{"press":"1"}"#,
             r#"{"press":999}"#,
+            r#"{"tongue":"de"}"#,
             r#"{"text":"a","at":[1,2],"wide":800,"high":600}"#,
             r#"{"text":"a","at":[1,2,3,4],"wide":0,"high":600}"#,
             r#"{"text":5,"at":[1,2,3,4],"wide":800,"high":600}"#,

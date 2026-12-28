@@ -116,6 +116,7 @@ unsafe fn read(
         },
         "editable": is(&|b| target.IsEditable(b)),
         "link": is(&|b| target.HasLinkUri(b)).then(|| text(&|s| target.LinkUri(s), 8000)),
+        "copy": is(&|b| target.HasLinkUri(b)).then(|| text(&|s| target.LinkUri(s), 8000).and_then(cleaned)),
         "link_text": is(&|b| target.HasLinkText(b)).then(|| text(&|s| target.LinkText(s), 300)),
         "source": is(&|b| target.HasSourceUri(b)).then(|| text(&|s| target.SourceUri(s), 8000)),
         "selection": is(&|b| target.HasSelection(b)).then(|| text(&|s| target.SelectionText(s), 5000)),
@@ -161,6 +162,13 @@ unsafe fn items(
         }));
     }
     Ok(list)
+}
+
+/// A link to copy: without what only says who shared it.
+fn cleaned(link: String) -> Option<String> {
+    url::Url::parse(&link)
+        .ok()
+        .map(|u| super::clean::clean(&u).into())
 }
 
 fn plain(label: &str) -> String {

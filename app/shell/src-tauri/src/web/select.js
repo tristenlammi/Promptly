@@ -15,6 +15,15 @@
   // A private window has no bar by what is selected.
   if (globalThis.promptlyOnlyPresses) return;
 
+  // Which language it is in, so that the app can offer to translate it. A few words go along: many
+  // pages are marked wrong.
+  const tongue = () => {
+    const words = [...document.querySelectorAll("h1,h2,h3,p,li,td,a")].slice(0, 60).map((e) => e.textContent.trim()).filter((t) => t.length > 3).join(" ").replace(/\s+/g, " ");
+    if (words.length > 20) globalThis.promptlySelected?.(JSON.stringify({ tongue: document.documentElement.lang || "", words: words.slice(0, 400) }));
+  };
+  const later = () => setTimeout(tongue, 700);
+  document.readyState === "loading" ? addEventListener("DOMContentLoaded", later, { once: true }) : later();
+
   let last = "null";
 
   const say = (what) => {

@@ -17,6 +17,7 @@ import { useProfileChange } from "./Profiles";
 import { Stage } from "./Stage";
 import { loadMarks, useWebStore, web } from "./store";
 import { TabList } from "./TabList";
+import { TurnBar } from "./Turn";
 import { Address, ChatButton, Downloads, handle, More, Nav, StarButton } from "./TopBar";
 import { AskNever } from "./VaultLock";
 
@@ -118,6 +119,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
       <Picked state={state} />
       <PageMenu state={state} />
       <FindBar state={state} />
+      <TurnBar state={state} />
       {choosing ? <LayoutPicker /> : null}
       <AskNever />
       <ClearData />

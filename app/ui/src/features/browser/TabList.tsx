@@ -11,6 +11,7 @@ import { inStepHere, sendEntry, useSync } from "./devices";
 import { grab, grabGroup, lineInHand, useDrag, useNaming } from "./drag";
 import { Fav } from "./Fav";
 import { askAddress } from "./keys";
+import { Playing } from "./Playing";
 import { ProfileButton } from "./Profiles";
 import { setLook, shown, tidyUp, untidy, useWebStore, web } from "./store";
 import { handle } from "./TopBar";
@@ -105,6 +106,7 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
           </button>
         </Lane>
       </div>
+      <Playing state={state} rail={rail} />
       <div className="foot" data-handle>
         <ProfileButton state={state} rail={rail} />
         {state.private ? null : (

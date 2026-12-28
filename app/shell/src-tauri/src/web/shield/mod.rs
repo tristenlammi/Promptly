@@ -13,7 +13,7 @@
 
 mod engine;
 mod pack;
-mod record;
+pub mod record;
 
 use std::collections::HashMap;
 use std::path::Path;

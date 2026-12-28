@@ -14,6 +14,7 @@ mod agent;
 mod alive;
 mod borrow;
 mod bridge;
+mod clean;
 mod find;
 mod history;
 mod import;
@@ -21,6 +22,8 @@ mod keep;
 mod kin;
 mod menu;
 mod passwords;
+mod peek;
+mod playing;
 mod private;
 mod profiles;
 mod search;
@@ -34,6 +37,7 @@ mod start;
 mod sync;
 mod tabs;
 mod trouble;
+mod turn;
 mod view;
 mod window;
 mod zoom;
@@ -174,6 +178,11 @@ struct Inner {
     untidy: Option<(Book, Vec<u32>)>,
     /// Tabs whose searches are heard (`find`).
     searched: HashSet<u32>,
+    /// Where the page that is looked at was last put above the others.
+    raised: Option<Pane>,
+    /// What plays, and whether that is being followed.
+    playing: Option<playing::Playing>,
+    listens: bool,
 }
 
 #[derive(Serialize)]
@@ -207,6 +216,9 @@ struct State<'a> {
     placed: Option<Vec<String>>,
     /// Ads and trackers on the page in front (`shield`).
     shield: Option<shield::Front>,
+    /// The page that is only looked at, over the one in front (`peek`).
+    peek: Option<Shown<'a>>,
+    playing: Option<&'a playing::Playing>,
 }
 
 #[derive(Serialize)]
@@ -222,6 +234,9 @@ struct Shown<'a> {
     private: bool,
     /// Its certificate does not hold, and the person went on all the same.
     exposed: bool,
+    /// Its address to copy, where that leaves something out (`clean`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copy: Option<String>,
 }
 
 fn with<T>(app: &Space, f: impl FnOnce(&mut Inner) -> T) -> T {
@@ -245,6 +260,15 @@ fn state(app: &Space) -> Value {
     let shield = shield::front(app);
     let start = start::stage(app);
     with(app, |i| {
+        let shown = |tab| Shown {
+            tab,
+            asleep: tab.life == Life::Resting && !tab.url.is_empty(),
+            place: i.book.chat_of(tab.id),
+            at_work: i.at_work.contains_key(&tab.id),
+            private: !tab.url.is_empty() && agent::may_use(&tab.url, home.as_ref()).is_err(),
+            exposed: trouble::exposed(i.certs.as_ref(), &tab.url),
+            copy: clean::shorter(&tab.url),
+        };
         serde_json::to_value(State {
             showing: i.showing,
             panel: &i.panel,
@@ -255,20 +279,9 @@ fn state(app: &Space) -> Value {
                 .active
                 .and_then(|a| i.book.get(a))
                 .and_then(|t| i.badges.get(&t.url)),
-            tabs: i
-                .book
-                .tabs
-                .iter()
-                .map(|tab| Shown {
-                    tab,
-                    asleep: tab.life == Life::Resting && !tab.url.is_empty(),
-                    place: i.book.chat_of(tab.id),
-                    at_work: i.at_work.contains_key(&tab.id),
-                    private: !tab.url.is_empty()
-                        && agent::may_use(&tab.url, home.as_ref()).is_err(),
-                    exposed: trouble::exposed(i.certs.as_ref(), &tab.url),
-                })
-                .collect(),
+            tabs: i.book.tabs.iter().map(shown).collect(),
+            peek: i.book.peek.as_ref().map(shown),
+            playing: playing::shown(&i.playing),
             groups: &i.book.groups,
             splits: &i.book.splits,
             active: i.book.active,
@@ -632,6 +645,12 @@ fn arrange(app: &Space) {
                 let small = with(app, |i| i.showing && i.panel.as_deref() == Some("site"));
                 let r = (12.0 * main.scale_factor().unwrap_or(1.0)).round() as i32;
                 stack::raise(&v, small.then_some([p.w, p.h, r]));
+            } else if with(app, |i| i.lies_new(p)) {
+                // Over the whole screen it has no corners.
+                let round = with(app, |i| i.full.is_none());
+                let r = (10.0 * main.scale_factor().unwrap_or(1.0)).round() as i32;
+                stack::raise(&v, round.then_some([p.w, p.h, r]));
+                with(app, |i| (i.raised, i.stacked) = (Some(*p), None));
             }
         }
     }
@@ -694,13 +713,21 @@ pub struct Args {
     call: Value,
 }
 
+impl Inner {
+    /// Is it the page that is looked at, somewhere else than it was last put above the others?
+    fn lies_new(&self, p: &Pane) -> bool {
+        let its = self.book.peek.as_ref().is_some_and(|t| t.id == p.id);
+        its && (self.raised != Some(*p) || self.stacked.is_none())
+    }
+}
+
 impl Args {
     /// Where it says to go. `kind` "search": those words are looked for, whatever they look like.
     fn asked(&self, app: &Space) -> Option<Url> {
         let text = self.text.as_deref()?;
         match self.kind.as_deref() {
             Some("search") => search::search(app, text),
-            _ => search::address(app, text),
+            _ => search::address(app, text).map(|u| clean::clean(&u)),
         }
     }
 }
@@ -821,6 +848,20 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             });
             select(app, id, true).await?;
         }
+        // A link, looked at over the page it is on; then a tab after all, or gone again.
+        "peek" => peek::begin(app, a.asked(app).ok_or(NONE)?).await?,
+        "peek-keep" => peek::keep(app),
+        "peek-end" => peek::end(app, true),
+        // What plays out of sight: `turn` it on or off, the `next` one, or put it `away`.
+        "playing" => return playing::run(app, a.text.as_deref().unwrap_or("")).await,
+        // The page in another language, by its name and its short one; `on` false: as it was.
+        "turn" => match a.on {
+            Some(false) => turn::back(app, which.ok_or(NONE)?).await,
+            _ => {
+                let to = a.text.as_deref().ok_or("Which language?")?;
+                turn::begin(app, which.ok_or(NONE)?, to, a.kind.as_deref().unwrap_or(""))?;
+            }
+        },
         // One of the Promptly apps: the tab that has it, or a new one.
         "app" => {
             let name = a.text.filter(|n| n.chars().all(|c| c.is_ascii_lowercase()));
@@ -922,6 +963,7 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
                 return Ok(Value::Null);
             };
             history::meant(app, &url, a.on == Some(true));
+            peek::end(app, false);
             load_in(app, id, url).await?;
         }
         // A pinned tab goes back to where it was pinned.
@@ -1484,6 +1526,7 @@ async fn wake(app: &Space) -> Result<(), String> {
 
 /// Ends everything of it that is in memory. Its tabs stay in the list, and on disk.
 fn close_views(app: &Space) {
+    peek::end(app, false);
     let ids: Vec<u32> = with(app, |i| {
         for t in &mut i.book.tabs {
             t.life = Life::Resting;
@@ -1586,6 +1629,7 @@ pub fn show_tab(app: &AppHandle, id: u32) {
 
 /// A link from another program, or the page the app was started with. An empty tab takes it.
 pub fn open_link(app: &AppHandle, url: Url) {
+    let url = clean::clean(&url);
     let app = front(app);
     tauri::async_runtime::spawn(async move {
         if let Err(e) = come_forward(&app).await {
@@ -1627,6 +1671,7 @@ async fn open_tab(app: &Space, url: Option<Url>, front: bool) -> Result<u32, Str
     let id = with(app, |i| i.book.open(url.as_ref(), front));
     save(app);
     if front {
+        peek::end(app, false);
         passwords::close(app);
     }
     tell(app);
@@ -1692,6 +1737,7 @@ async fn select(app: &Space, id: u32, take: bool) -> Result<(), String> {
     if !with(app, |i| i.book.select(id)) {
         return Ok(());
     }
+    peek::end(app, false);
     save(app);
     passwords::close(app);
     tell(app);
@@ -1707,6 +1753,10 @@ async fn select(app: &Space, id: u32, take: bool) -> Result<(), String> {
 }
 
 async fn close_tab(app: &Space, id: u32) -> Result<(), String> {
+    if with(app, |i| i.book.peek.as_ref().is_some_and(|p| p.id == id)) {
+        peek::end(app, true);
+        return Ok(());
+    }
     let (was, next) = with(app, |i| {
         let was = i.book.active;
         i.book.close(id);
@@ -1742,6 +1792,7 @@ fn drop_view(app: &Space, id: u32) {
         i.stopped.remove(&id);
         i.searched.remove(&id);
     });
+    playing::over(app, id);
 }
 
 async fn make(app: &Space, id: u32) -> Result<(), String> {
@@ -1825,6 +1876,7 @@ async fn save_memory(app: &Space) {
             .iter()
             .filter(|t| t.life != Life::Resting && !i.visible.contains(&t.id))
             .filter(|t| !i.at_work.contains_key(&t.id))
+            .filter(|t| i.playing.as_ref().is_none_or(|p| p.id != t.id))
             .filter(|t| !(t.pinned && shown) && !t.sound && !t.calling && !t.loading && !busy)
             .map(|t| (t.id, t.life, at.saturating_sub(t.seen) * hurry()))
             .collect()

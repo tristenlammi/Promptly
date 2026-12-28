@@ -59,7 +59,7 @@ pub async fn ask(app: &Space, kind: &str, body: &Value) -> Result<Value, String>
     // Rates are looked up unasked: nobody waits for them.
     let v = promptly(app, !matches!(kind, "rates" | "whoami" | "find" | "borrow")).await?;
     let seconds = match kind {
-        "translate" => 75,
+        "translate" | "translate-page" => 75,
         "recipe" | "pdf" => 120,
         "find" => 8,
         _ => 35,

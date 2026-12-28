@@ -63,6 +63,8 @@ const KINDS: Record<string, (body: Body) => Promise<unknown>> = {
   find,
   rates: async () => (await apiClient.get("/clips/rates", { timeout: 20_000 })).data,
   translate: async (b) => (await apiClient.post("/clips/translate", b, { timeout: 70_000 })).data,
+  // A web page, a piece at a time: lines of text in, the same lines in the other language back.
+  "translate-page": async (b) => (await apiClient.post("/clips/translate-page", b, { timeout: 70_000 })).data,
   apps: async (b) => (await apiClient.post("/clips/apps", { tool: String(b.tool ?? ""), args: b.args ?? {}, allowed: b.allowed === true }, { timeout: 32_000 })).data,
   "vault-connect": letVaultIn,
   "device-remove": async (b) => {

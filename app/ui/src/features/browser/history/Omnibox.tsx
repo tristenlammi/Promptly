@@ -163,6 +163,14 @@ export function Omnibox({
     requestAnimationFrame(() => box.current?.setSelectionRange(box.current.value.length, box.current.value.length));
   };
 
+  /** The whole address of the page is copied without what only says who shared it. */
+  const copy = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    const at = useWebStore.getState().state?.tabs.find((t) => t.id === tab);
+    if (!at?.copy || value !== at.url || selectionStart !== 0 || selectionEnd !== value.length) return;
+    e.clipboardData.setData("text/plain", at.copy);
+    e.preventDefault();
+  };
   /** Opens a line: here, in a new tab in front, or in one behind while the list stays. */
   const go = (s: Suggestion, where: "here" | "front" | "behind", there = s.kind === "tab") => {
     const back = where === "behind";
@@ -260,6 +268,7 @@ export function Omnibox({
         onChange={type}
         onSelect={accept}
         onKeyDown={key}
+        onCopy={copy}
         onBlur={() => leave(false)}
       />
       {shown ? <List id={`${id}-list`} anchor={anchor} view={{ text: view.text, list }} picked={picked} chip={chip} option={option} chipId={`${id}-chip`} go={go} forget={forget} /> : null}

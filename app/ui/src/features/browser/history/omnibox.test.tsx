@@ -175,3 +175,18 @@ it("finds notes and files on the person's own server, below the rest", async () 
   await new Promise((r) => setTimeout(r, 300));
   expect(asked("keep")).toEqual([]);
 });
+
+it("copies the page's address without what only says who shared it", () => {
+  const url = "https://shop.example/kettle?utm_source=mail";
+  const tabs = [{ id: 1, url, title: "", copy: "https://shop.example/kettle" }];
+  useWebStore.setState({ state: { tabs, active: 1, server: null } as unknown as PpWebState });
+  render(<Box start={url} />);
+  const setData = vi.fn();
+  // A part of it is copied as it stands.
+  box().setSelectionRange(0, 5);
+  fireEvent.copy(box(), { clipboardData: { setData } });
+  expect(setData).not.toHaveBeenCalled();
+  box().setSelectionRange(0, url.length);
+  fireEvent.copy(box(), { clipboardData: { setData } });
+  expect(setData).toHaveBeenCalledWith("text/plain", "https://shop.example/kettle");
+});

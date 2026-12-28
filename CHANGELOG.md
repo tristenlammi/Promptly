@@ -21,6 +21,18 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Windows app, browser: a quick look at a link. Hold Shift and click it, or right-click it and choose Quick look, and its page slides up over the one you're on. Close it to carry on where you were, or keep it as a tab.
+- Windows app, browser: a whole page can be translated where it stands, with one button in the address bar on pages in another language, or from the menu. Links and buttons keep working, one press shows the original again, and only what you scroll to is translated. Uses your Promptly's chat model.
+- Windows app, browser: what's playing in a tab you're not looking at is shown under the tabs, with its name, pause, next where there is one, and a way to that tab.
+
+### Changed
+- Windows app, browser: a card or an address is filled right from the icon in the box, also in shops whose card boxes come from a payment company. It asks first and says what goes to which site. Before, you had to finish in the Passwords panel.
+- Windows app, browser: links lose the bits that only follow you around (utm, fbclid and the like) when you open them in a tab or copy them. With ad blocking on, "Tracking in links" is now on from the start. Addresses on your home network, and links that are signed, are left alone.
+
+### Fixed
+- Windows app and browser extension: the text in the Passwords menu and in the bar that offers to save was a quarter smaller than meant.
+
 ## [0.72.0] - 2026-12-28
 
 ### Added

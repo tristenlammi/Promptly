@@ -4,7 +4,7 @@
 // good counts (press.ts). The fragment of its address is its name: the frame that opened
 // it holds the same random token, and the background only ever deals with that frame.
 import { inlineCanAct, type PressGuard, pressGuard } from "./press";
-import { ext, type Candidate } from "./rpc";
+import { APP_BUILD, type Candidate, type CardAsk, ext } from "./rpc";
 
 const root = document.getElementById("root")!;
 const token = location.hash.slice(1);
@@ -62,8 +62,35 @@ function handOff(e: Event, picked?: Candidate) {
   });
 }
 
-/** Cards and addresses for a card or address box (D137). They're never filled from here:
- *  a pick opens the toolbar panel with it at the top, and the panel asks before it fills.
+const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? ""));
+const where = (origin: string) => origin.replace(/^https?:\/\//, "");
+/** Nothing leaves the computer on the way there. */
+const onThis = (origin: string) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(origin);
+
+/** In the app's own browser (D187): asks here, over the box, and fills on a second press. It
+ *  says what goes in, and names every other site whose boxes are among them. */
+async function fillCard(picked: Candidate, sure?: CardAsk) {
+  const out = (await call({ t: "menuCard", itemId: picked.id, ...(sure ? { sure: true, frames: sure.frames } : {}) })) as { ok: boolean; ask?: CardAsk } | null;
+  if (out?.ok) return;
+  if (!out?.ask) return handOffPicked(picked);
+  const { ask } = out;
+  root.textContent = "";
+  note(`Fill ${picked.title} on ${where(ask.site)}?`, "heading ask");
+  const what = list(ask.fills);
+  if (what) note(`${what[0].toUpperCase()}${what.slice(1)}.`);
+  if (ask.frames.length) note(`The boxes for it belong to ${list(ask.frames.map(where))}.`);
+  if ([ask.site, ...ask.frames].some((o) => o.startsWith("http:") && !onThis(o))) note("This page isn't encrypted: others on the network could read it.", "warn");
+  const acts = document.createElement("div");
+  acts.className = "acts";
+  const go = row("Fill", "", () => void fillCard(picked, ask), `Fill ${picked.title}`);
+  go.classList.add("go");
+  acts.append(row("Not now", "", () => void render()), go);
+  root.appendChild(acts);
+  guard.rendered();
+}
+
+/** Cards and addresses for a card or address box (D137). In the app a pick asks right here
+ *  (D187). Anywhere else it opens the toolbar panel with it at the top, which asks.
  *  True when the box is one of theirs and nothing else, so "no saved logins" isn't said. */
 function sitelessRows(r: { kinds?: string[]; cards?: Candidate[] }, button: (c: Candidate) => HTMLButtonElement, open: () => HTMLButtonElement): boolean {
   const kinds = r.kinds ?? [];
@@ -72,6 +99,8 @@ function sitelessRows(r: { kinds?: string[]; cards?: Candidate[] }, button: (c: 
   if (!card && !identity) return false;
   const rows = r.cards ?? [];
   for (const c of rows.slice(0, 6)) root.appendChild(button(c));
+  // The app asks right here, so there's nothing to say about a panel.
+  if (rows.length && APP_BUILD) return kinds.every((k) => k === "card" || k === "identity");
   if (rows.length) note(card ? "Opens the panel, which asks before it fills your card." : "Opens the panel, which asks before it fills.");
   else {
     note(card ? "No saved cards." : "No saved addresses.");
@@ -215,7 +244,8 @@ async function render() {
   }
   // A card or an address: picked here, filled from the panel after it asks (D137). The
   // press still has to be one a person could see, so a hidden menu opens nothing.
-  const toPanel = (c: Candidate) => row(c.title, c.username, () => handOffPicked(c), `Pick ${c.title}`);
+  // In the app it's filled from here, after a question (D187), unless it wants the password again.
+  const toPanel = (c: Candidate) => row(c.title, c.username, () => (APP_BUILD && !c.reprompt ? void fillCard(c) : handOffPicked(c)), `Pick ${c.title}`);
   const openPanel = (label: string) => row(label, "", () => call({ t: "menuOpenPopup" }));
   if (r.relayed) {
     // Drawn by a bigger frame for a box in a small one: it only suggests.

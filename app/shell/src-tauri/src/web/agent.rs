@@ -472,7 +472,7 @@ pub fn tidy(app: &Space) {
 
 // ---- in the page -----------------------------------------------------------------------------------
 
-async fn evaluate(v: &Webview, script: &str) -> Result<Value, String> {
+pub(super) async fn evaluate(v: &Webview, script: &str) -> Result<Value, String> {
     let frames = cdp(v, "Page.getFrameTree", json!({})).await;
     let frame = frames
         .as_ref()

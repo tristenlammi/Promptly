@@ -146,9 +146,11 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
             t.loading = started;
             if started {
                 t.calling = false;
+                (t.tongue, t.turned) = (None, None);
             }
         });
         if started {
+            super::playing::over(&loads, id);
             super::shield::new_page(&loads, id);
         }
     })
@@ -233,6 +235,15 @@ pub fn new_window(
     }
     // The extension's own prompt asks for a small window too, but its size does not come through.
     let prompt = url.scheme() == "chrome-extension" && url.path() == "/passkey.html";
+    if features.size().is_none() && !prompt && super::peek::asked(app, from) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = super::peek::begin(&app, url).await {
+                tracing::warn!("a link could not be looked at: {e}");
+            }
+        });
+        return NewWindowResponse::Deny;
+    }
     if features.size().is_none() && !prompt {
         let (app, front) = (app.clone(), !in_the_back(app, from));
         tauri::async_runtime::spawn(async move {
@@ -694,6 +705,7 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
                                 core.cast::<ICoreWebView2_8>()?
                                     .IsDocumentPlayingAudio(&mut on)?;
                                 change(&at, id, |t| t.sound = on.as_bool());
+                                super::playing::heard(&at, on.as_bool());
                                 Ok(())
                             },
                         )),
@@ -750,6 +762,9 @@ pub fn keys(
                 }
                 let mut vk = 0u32;
                 args.VirtualKey(&mut vk)?;
+                if vk == 0x1B && super::peek::escape(&at, id) {
+                    return args.SetHandled(true);
+                }
                 if let Some(what) = shortcut(vk).filter(|w| there(&at, w)) {
                     args.SetHandled(true)?;
                     if ["chat", "history", "clear-data", "profiles", "find"]

@@ -11,16 +11,9 @@ import { chatHere, readySpare } from "./chat/chats";
 import { convert, countryOf, CURRENCIES, currencyOf, foreign, type Found } from "./convert";
 import { stage, useDrag } from "./drag";
 import { ratesNow, savable, saveText, translate } from "./keep";
+import { LANGUAGES, ownLanguage } from "./languages";
 import { hostOf, setLook, shown, useWebStore, web, type Look } from "./store";
 
-const LANGUAGES: [code: string, name: string][] = [
-  ["en", "English"], ["ar", "Arabic"], ["zh", "Chinese (Simplified)"], ["cs", "Czech"], ["da", "Danish"], ["nl", "Dutch"], ["fi", "Finnish"], ["fr", "French"], ["de", "German"], ["el", "Greek"], ["he", "Hebrew"], ["hi", "Hindi"], ["id", "Indonesian"], ["it", "Italian"],
-  ["ja", "Japanese"], ["ko", "Korean"], ["no", "Norwegian"], ["pl", "Polish"], ["pt", "Portuguese"], ["ro", "Romanian"], ["ru", "Russian"], ["es", "Spanish"], ["sv", "Swedish"], ["th", "Thai"], ["tr", "Turkish"], ["uk", "Ukrainian"], ["vi", "Vietnamese"],
-];
-/** The language the person reads: what they chose, or the app's. */
-export function ownLanguage(chosen: string): [code: string, name: string] {
-  return LANGUAGES.find(([, n]) => n === chosen) ?? LANGUAGES.find(([c]) => c === navigator.language.slice(0, 2)) ?? LANGUAGES[0]!;
-}
 const homeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** The entries of "When text is selected" in the browser's menu. */

@@ -495,3 +495,51 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--highlig
 .zoom .n { min-width: 46px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .zoom button:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
 .zoom button:disabled:not(.n) { opacity: .4; }
+
+/* A quick look at a link: a card over the page. The page in it is a window of the system's, which
+   is there only once the card has come up (`Peek.tsx`). */
+.br .peek { position: absolute; inset: 0; z-index: 8; border-radius: 10px; background: rgb(0 0 0 / .34); animation: fadein 200ms var(--ease-out); }
+.br .peek .card { position: absolute; inset: 14px max(28px, calc((100% - 1160px) / 2)) 14px; display: flex; flex-direction: column; padding: 0 6px 6px; border-radius: 15px; background: var(--overlay); color: var(--fg); box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-lg); animation: comeup 240ms cubic-bezier(.2, .85, .25, 1); }
+.br .peek.goes { opacity: 0; transition: opacity 170ms ease-in; animation: none; pointer-events: none; }
+.br .peek.goes .card { transform: translateY(28px) scale(.985); transition: transform 170ms ease-in; animation: none; }
+.br .peek header { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 2px 0 8px; }
+.br .peek header p { flex: 1; min-width: 0; display: flex; gap: 8px; overflow: hidden; white-space: nowrap; font-size: 13px; }
+.br .peek header b { overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+.br .peek header span { flex: none; color: var(--fg-subtle); }
+.br .peek .keep { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 8px; color: var(--fg-muted); font-size: 13px; font-weight: 500; }
+.br .peek .keep:hover { background: var(--hover); color: var(--fg); }
+.br .peek .keep svg.i { width: 15px; height: 15px; }
+.br .peek :is(.keep, .ib):focus-visible { outline: 2px solid var(--highlight); outline-offset: -2px; }
+.br .peek .page { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; border-radius: 10px; background: var(--canvas); }
+.br .peek .page > .fav, .br .peek .page > .fav-img { opacity: .55; }
+.br .peek [data-peek-page] { position: absolute; inset: 0; }
+@keyframes comeup { from { opacity: 0; transform: translateY(46px) scale(.985); } }
+
+/* What plays in another tab. */
+.br .playing { position: relative; flex: none; display: flex; align-items: center; gap: 1px; margin-top: 8px; padding: 5px; border-radius: 11px; background: var(--well); animation: nt-in 220ms var(--ease-out); }
+.br .playing .what { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 5px; border-radius: 7px; text-align: left; }
+.br .playing .what > span:last-child { flex: 1; min-width: 0; }
+.br .playing b, .br .playing small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.32; }
+.br .playing b { font-size: 12.5px; font-weight: 550; }
+.br .playing small { font-size: 11.5px; color: var(--fg-subtle); }
+.br .playing .what:hover b { text-decoration: underline; text-decoration-color: var(--fg-subtle); text-underline-offset: 2px; }
+.br .playing .ib { width: 28px; height: 28px; }
+.br .playing .ib svg.i { fill: currentColor; stroke-width: 1.4; width: 14px; height: 14px; }
+.br .playing .away { position: absolute; right: -4px; top: -6px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--overlay); color: var(--fg-muted); box-shadow: 0 0 0 1px var(--border-strong); opacity: 0; transition: opacity var(--duration-fast); }
+.br .playing .away svg.i { width: 11px; height: 11px; }
+.br .playing:hover .away, .br .playing .away:focus-visible { opacity: 1; }
+.br .playing :is(.what, .ib, .away):focus-visible { outline: 2px solid var(--highlight); outline-offset: -2px; }
+.br .rail .playing { flex-direction: column; padding: 4px; }
+.br .rail .playing .what { flex: none; width: 100%; height: 26px; padding: 0; justify-content: center; }
+.br .rail .playing :is(.what > span:last-child, .next) { display: none; }
+
+/* A page in another language. */
+.br .turn { position: fixed; z-index: 30; padding: 0 8px 8px; }
+.br .turn > div { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 5px 0 15px; border-radius: 0 0 12px 12px; background: var(--overlay); border: 1px solid var(--border-strong); border-top: 0; box-shadow: 0 2px 7px rgb(0 0 0 / .18); font-size: 13px; white-space: nowrap; animation: dropin 140ms var(--ease-out); }
+.br .turn span { display: inline-flex; align-items: center; gap: 9px; padding-right: 8px; max-width: 460px; overflow: hidden; text-overflow: ellipsis; }
+.br .turn button { height: 28px; padding: 0 10px; border-radius: 8px; color: var(--fg-muted); font-weight: 500; }
+.br .turn button:hover { background: var(--hover); color: var(--fg); }
+.br .turn button:focus-visible { outline: 2px solid var(--highlight); outline-offset: -2px; }
+.br .turn .x { width: 28px; padding: 0; display: grid; place-items: center; }
+.br .turn .x svg { width: 15px; height: 15px; }
+@media (prefers-reduced-motion: reduce) { .br .peek, .br .peek .card, .br .playing, .br .turn > div { animation: none; } .br .peek.goes, .br .peek.goes .card { transition: none; } }

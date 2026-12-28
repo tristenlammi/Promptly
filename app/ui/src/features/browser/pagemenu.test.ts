@@ -12,7 +12,7 @@ describe("the right button on a page", () => {
   it("has the page's own entries only where nothing else was pressed", () => {
     expect(names({ items: [item("inspectElement")] }).slice(0, 3)).toEqual(["Back", "Forward", "Load again"]);
     const link = names({ link: "https://example.org/two", items: [item("saveLinkAs")] });
-    expect(link).toEqual(["Open in a new tab", "Open beside this page", "Open in a private window", "-", "Copy the link", "Save what it leads to…"]);
+    expect(link).toEqual(["Open in a new tab", "Quick look", "Open beside this page", "Open in a private window", "-", "Copy the link", "Save what it leads to…"]);
   });
 
   it("offers what the engine can do now, and nothing that is off", () => {

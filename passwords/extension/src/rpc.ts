@@ -142,10 +142,16 @@ export type FrameRect = { left: number; top: number; right: number; bottom: numb
 /** One document in a tab. */
 export type FrameRef = { frameId: number; documentId?: string };
 
+/** What the menu has to ask before a card or an address goes in. */
+export type CardAsk = { site: string; frames: string[]; fills: string[] };
+
 /** What the inline menu frame may ask. */
 export type MenuRequest = { token: string } & (
   | { t: "menuList" }
   | { t: "menuPick"; itemId: string }
+  /** The app's browser: a card or an address, filled from the menu itself (D187). First without
+   *  `sure`, which only says what would go where; then with it, and the frames that were named. */
+  | { t: "menuCard"; itemId: string; sure?: boolean; frames?: string[] }
   | { t: "menuMailCode"; id: string }
   | { t: "menuPasskey"; key: string; credentialId: string }
   | { t: "menuMailLink"; id: string; confirmed?: boolean }
@@ -171,6 +177,8 @@ export type ToContent =
   | { t: "pkOfferResult"; id: number; document: string; origin: string; result: Record<string, unknown> }
   | { t: "menuCheck"; itemId: string; token: string }
   | { t: "menuResize"; h: number; token: string }
+  /** The menu has done its work and goes, before anything it covers is filled. */
+  | { t: "menuDone"; token: string }
   | { t: "ownsMenu"; token: string }
   | { t: "ownsSave"; token: string }
   | { t: "showSave"; kind: string }

@@ -9,6 +9,7 @@ import { HistoryPage } from "./history/HistoryPage";
 import { columns, dragged, GAP, type Area } from "./geometry";
 import { useLay } from "./lay";
 import { NewTab } from "./NewTab";
+import { Peek } from "./Peek";
 import { shown, web } from "./store";
 import { Trouble } from "./Trouble";
 
@@ -77,6 +78,7 @@ export function Stage({ state, round }: { state: PpWebState; round: number }) {
             />
           ))
         : null}
+      <Peek state={state} />
       {drag.target.kind === "full" || drag.target.kind === "apart" ? (
         <p className="full" role="status">
           <Columns3 className="i" /> {drag.target.kind === "full" ? "Three pages side by side is the most" : "Only tabs of the same group go side by side"}

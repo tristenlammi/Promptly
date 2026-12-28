@@ -61,6 +61,10 @@ const MAY_ASK: &[&str] = &[
     "private",
     // Only for the windows a page opens by itself (`shield::in_private`): no ad blocker runs here.
     "shield",
+    "peek",
+    "peek-keep",
+    "peek-end",
+    "playing",
 ];
 
 pub fn may_ask(op: &str) -> bool {

@@ -43,7 +43,7 @@ export const useNaming = create<{ group: number | null }>(() => ({ group: null }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Where the pages lie, as long as no tab is in hand. Set by the stage. */
-export const stage: { area: Area; panes: { id: number; area: Area }[] } = { area: [0, 0, 0, 0], panes: [] };
+export const stage: { area: Area; panes: { id: number; area: Area }[]; peek: Area | null } = { area: [0, 0, 0, 0], panes: [], peek: null };
 
 /** The line that is in hand as a whole. One page of a split has none: the others stay there. */
 export function lineInHand({ id, group, whole }: Pick<Drag, "id" | "group" | "whole">): string | null {

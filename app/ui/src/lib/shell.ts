@@ -194,6 +194,34 @@ export interface PpWebTab {
   exposed?: boolean;
   /** How large it is shown, 1 being as it is by itself. 0: not known yet. */
   zoom?: number;
+  /** The language its page says it is in, and some of its words. */
+  tongue?: [lang: string, words: string] | null;
+  turned?: PpTurned | null;
+  /** Its address to copy, where that is another: without what only says who shared it. */
+  copy?: string;
+}
+
+/** A page shown in another language (`web/turn.rs`). Languages by their names in English. */
+export interface PpTurned {
+  to: string;
+  /** "" until it is known. */
+  from: string;
+  /** Some of what is in sight is still on its way. */
+  busy: boolean;
+  /** The page's own words are shown again. */
+  back: boolean;
+  error: string | null;
+}
+
+/** What a tab plays (`web/playing.rs`). */
+export interface PpPlaying {
+  id: number;
+  title: string;
+  by: string;
+  on: boolean;
+  /** It can be paused from here, and there is a next one. */
+  can: boolean;
+  next: boolean;
 }
 
 /** What went wrong with a page (`web/trouble.rs`). */
@@ -228,6 +256,8 @@ export interface PpPageMenu {
   kind: "page" | "image" | "audio" | "video";
   editable: boolean;
   link: string | null;
+  /** The link without what only says who shared it. */
+  copy?: string | null;
   link_text: string | null;
   source: string | null;
   selection: string | null;
@@ -306,6 +336,9 @@ export interface PpWebState {
   shield?: PpShield | null;
   /** The person's Today under a new tab's search box: none, on its way, or there. */
   start?: "not" | "coming" | "there";
+  /** The page that is only looked at, over the one in front (`web/peek.rs`). In no list. */
+  peek?: PpWebTab | null;
+  playing?: PpPlaying | null;
 }
 
 /** A set of tabs with sign-ins, history and permissions of its own (`web/profiles.rs`). */

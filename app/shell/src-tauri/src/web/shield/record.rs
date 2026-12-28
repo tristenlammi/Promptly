@@ -25,6 +25,9 @@ const HOME_ENDS: [&str; 7] = [
     "home.arpa",
 ];
 
+/// Lists that are on until the person says no, and are not on by themselves.
+const OURS: [&str; 1] = ["adguard-spyware-url"];
+
 /// More sites than anyone sets by hand.
 const MOST: usize = 2_000;
 
@@ -132,9 +135,13 @@ impl Record {
         let mut none = at(OFF);
         none.extend(ends);
         none.sort_unstable();
+        let mut lists = self.lists.clone();
+        for id in OURS {
+            lists.entry(id.to_owned()).or_insert(true);
+        }
         json!({
             "none": none, "basic": at(LIGHT), "complete": at(STRONG),
-            "home": self.home, "ends": HOME_ENDS, "lists": self.lists,
+            "home": self.home, "ends": HOME_ENDS, "lists": lists,
         })
     }
 }
@@ -226,6 +233,14 @@ mod tests {
         assert!(want["none"].to_string().contains("a.example"));
         assert_eq!(want["basic"], json!(["b.example"]));
         assert_eq!(want["complete"], json!(["c.example"]));
+    }
+
+    #[test]
+    fn links_are_cleaned_until_the_person_says_no() {
+        let mut r = Record::default();
+        assert_eq!(r.want()["lists"], json!({ "adguard-spyware-url": true }));
+        r.lists.insert("adguard-spyware-url".into(), false);
+        assert_eq!(r.want()["lists"], json!({ "adguard-spyware-url": false }));
     }
 
     #[test]

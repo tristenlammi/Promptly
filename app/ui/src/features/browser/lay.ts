@@ -43,23 +43,28 @@ export function useLay(state: PpWebState, area: React.RefObject<HTMLElement | nu
     const pages = vault ? [{ id: 0, area: at }] : all.filter((p) => tabs.find((t) => t.id === p.id)?.url && !tabs.find((t) => t.id === p.id)?.trouble);
     const day = vault ? null : rectOf(area.current?.querySelector("[data-start]") ?? null);
     if (day) pages.push({ id: START, area: day });
+    // The page looked at lies over the others. Until its card is there, and as it goes, only the card.
+    const card = vault ? null : area.current?.querySelector("[data-peek]");
+    const look = card && state.peek ? rectOf(card.querySelector("[data-peek-page]")) : null;
+    stage.peek = look;
     const dpr = window.devicePixelRatio;
     const pane = (p: { id: number; area: Area }): PpPane => {
       const [l, t, r, b] = scaled(p.area, dpr);
       return { id: p.id, x: l, y: t, w: r - l, h: b - t };
     };
     const whole: Area = [0, 0, window.innerWidth, window.innerHeight];
-    const over = drag || sizes !== null || document.querySelector(OVER) !== null;
+    const over = drag || sizes !== null || document.querySelector(OVER) !== null || (!!card && !look);
     let kept: Area[] | null = null;
     // The corners a little rounder than they are cut: between the two would be nothing at all.
     if (pop) kept = [...without(whole, [pop]), ...outside(pop, 14)];
+    else if (look && !over) kept = [...without(whole, [look]), ...outside(look, 11)];
     else if (!over)
       kept = [
         ...without(whole, pages.map((p) => p.area)),
         ...pages.flatMap((p) => corners(p.area, split && !vault ? 8 : round)),
         ...[...document.querySelectorAll(".br [data-grip], [data-bubble], [data-toast]")].map(rectOf).filter((r) => r !== null),
       ];
-    const args = { panes: [...pages.map(pane), ...(pop ? [pane({ id: 0, area: pop })] : [])], own: kept && kept.map((a) => scaled(a, dpr)) };
+    const args = { panes: [...pages.map(pane), ...(look && state.peek ? [pane({ id: state.peek.id, area: look })] : []), ...(pop ? [pane({ id: 0, area: pop })] : [])], own: kept && kept.map((a) => scaled(a, dpr)) };
     const text = JSON.stringify(args);
     if (text === last.current) return;
     last.current = text;

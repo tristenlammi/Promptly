@@ -60,6 +60,12 @@ pub struct Tab {
     /// How large its site is shown, 1 being as it is by itself. 0: not said yet.
     #[serde(skip_deserializing)]
     pub zoom: f64,
+    /// What it says of the language it is in: by its own mark, and some of its words.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub tongue: Option<(String, String)>,
+    /// It is shown in another language (`turn`).
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<super::turn::Turned>,
     /// It was let use the microphone, the camera or the screen since it was loaded.
     #[serde(skip)]
     pub calling: bool,
@@ -132,6 +138,10 @@ pub struct Book {
     pub closed: Vec<Closed>,
     pub kept: Vec<Kept>,
     pub next: u32,
+    /// The page that is only looked at, over the one in front. It is in no list, and found by its
+    /// number like the others.
+    #[serde(skip)]
+    pub peek: Option<Tab>,
     /// Which copy of what the computers share these tabs belong to (`sync`).
     pub synced: Option<String>,
 }
@@ -182,11 +192,11 @@ impl Book {
     }
 
     pub fn get(&self, id: u32) -> Option<&Tab> {
-        self.tabs.iter().find(|t| t.id == id)
+        self.tabs.iter().chain(&self.peek).find(|t| t.id == id)
     }
 
     pub fn get_mut(&mut self, id: u32) -> Option<&mut Tab> {
-        self.tabs.iter_mut().find(|t| t.id == id)
+        (self.tabs.iter_mut().chain(&mut self.peek)).find(|t| t.id == id)
     }
 
     fn at(&self, id: u32) -> Option<usize> {
@@ -245,6 +255,30 @@ impl Book {
             self.active = Some(id);
         }
         id
+    }
+
+    /// A page to look at over the one in front, in the place of the one before it.
+    pub fn look_at(&mut self, url: &Url) -> u32 {
+        let id = self.new_id();
+        self.peek = Some(Tab {
+            id,
+            url: url.to_string(),
+            title: url.host_str().unwrap_or("").to_owned(),
+            ..Default::default()
+        });
+        id
+    }
+
+    /// It becomes a tab, in front, below the one it was opened from and in its group.
+    pub fn keep_look(&mut self) -> Option<u32> {
+        let mut tab = self.peek.take()?;
+        let from = self.active.and_then(|a| self.at(a));
+        tab.group = from.and_then(|p| self.tabs[p].group);
+        let at = from.map_or(self.tabs.len(), |p| (p + 1).max(self.pins()));
+        let id = tab.id;
+        self.tabs.insert(at, tab);
+        self.active = Some(id);
+        Some(id)
     }
 
     /// Takes a tab away. The one beside it comes to the front, in its split if it was in one.
@@ -366,7 +400,7 @@ impl Book {
 
     /// Brings a tab to the front. Its group opens.
     pub fn select(&mut self, id: u32) -> bool {
-        let Some(group) = self.get(id).map(|t| t.group) else {
+        let Some(group) = self.at(id).map(|at| self.tabs[at].group) else {
             return false;
         };
         if let Some(g) = self.groups.iter_mut().find(|g| Some(g.id) == group) {
@@ -1101,6 +1135,25 @@ pub fn leaves_pin(home: &str, now: &str, to: &Url, clicked: bool, posts: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_looked_at_is_in_no_list_until_it_is_kept() {
+        let mut b = book(2);
+        let group = b.group(1, None);
+        let id = b.look_at(&url("https://look.example/a"));
+        assert_eq!((b.tabs.len(), b.active), (2, Some(1)));
+        assert!(b.get(id).is_some() && !b.select(id));
+        b.get_mut(id).unwrap().title = "Look".into();
+        assert!(!serde_json::to_string(&b).unwrap().contains("look.example"));
+        b.close(id);
+        assert!(b.closed.is_empty());
+        assert_eq!(b.keep_look(), Some(id));
+        assert_eq!((b.active, b.peek.is_none()), (Some(id), true));
+        let ids: Vec<u32> = b.tabs.iter().map(|t| t.id).collect();
+        assert_eq!(ids, [1, id, 2]);
+        assert_eq!((b.tabs[1].group, b.tabs[1].title.as_str()), (group, "Look"));
+        assert_eq!(b.keep_look(), None);
+    }
 
     #[test]
     fn tidying_and_back() {

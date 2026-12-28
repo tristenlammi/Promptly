@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, FolderInput, FolderOpen, History, KeyRound, Laptop, LayoutTemplate, Lock, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSearch, TextSelect, Undo2, X, ZoomIn } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpCircle, ArrowUpRight, Download, Ellipsis, EyeOff, FileDown, FolderInput, FolderOpen, History, KeyRound, Languages, Laptop, LayoutTemplate, Lock, Minus, Plus, Printer, RotateCw, Search, Settings, Sparkles, Square, Star, TextSearch, TextSelect, Undo2, X, ZoomIn } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, DropdownMenu, Popover, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -16,6 +16,7 @@ import { find } from "./FindBar";
 import { pickedEntries } from "./Picked";
 import { ShieldButton } from "./Shield";
 import { SiteButton, Zoom, ZoomChip } from "./Site";
+import { startTurn, TurnButton } from "./Turn";
 import { flat, hostOf, openPrivate, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
@@ -139,6 +140,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
         </div>
       )}
       {tab && host && typed === null ? <ZoomChip tab={tab} /> : null}
+      {tab && host && typed === null ? <TurnButton tab={tab} /> : null}
       {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
       {host && !state.private ? (
         <Icon label={state.unlocked ? (Number(state.badge) ? `Passwords: ${state.badge} for this site` : state.badge === "PK" ? "Passwords: a passkey for this site" : "Passwords for this site") : "Passwords: locked"} className={cn("key", site && "on")} aria-pressed={site} disabled={!state.extension} onClick={() => void web("panel", { text: "site" })}>
@@ -245,6 +247,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         { label: "Lock the vault", icon: <Lock />, disabled: !state.extension || !lock, items: state.extension && lock ? lockEntries(lock) : undefined },
         { label: "Save this page to Files", icon: <FileDown />, disabled: !savable(tab), onSelect: () => void savePage() },
         ...sendEntry(sync, { tabs: tab ? [tab] : [] }, "Send this page to"),
+        { label: tab?.turned && !tab.turned.back ? "Show this page as it was written" : "Translate this page", icon: <Languages />, disabled: !savable(tab) || !!tab?.trouble || !!state.private, onSelect: () => tab && startTurn(tab) },
         { label: "Find on this page", icon: <TextSearch />, chord: "mod+f", disabled: !tab?.url || !!tab.trouble, onSelect: () => setTimeout(() => find("open"), 60) },
         { row: <><ZoomIn /><span className="flex-1">Size of the page</span><Zoom tab={tab} /></> },
         { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },

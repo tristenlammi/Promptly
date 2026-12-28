@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, BookmarkPlus, Columns2, Copy, Download, ExternalLink, EyeOff, FileDown, Link2, PictureInPicture2, Printer, Repeat, RotateCw, Scissors, Search, Sparkles, StickyNote, TextSearch, TextSelect, Undo2, Clipboard, ClipboardType, Image, CodeXml, KeyRound, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookmarkPlus, Columns2, Copy, Download, ExternalLink, Eye, EyeOff, Languages, FileDown, Link2, PictureInPicture2, Printer, Repeat, RotateCw, Scissors, Search, Sparkles, StickyNote, TextSearch, TextSelect, Undo2, Clipboard, ClipboardType, Image, CodeXml, KeyRound, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu, type MenuEntry } from "@/components/ui";
 import type { PpMenuItem, PpPageMenu, PpWebState, PpWebTab } from "@/lib/shell";
@@ -7,6 +7,7 @@ import { find } from "./FindBar";
 import { toggleChat } from "./keys";
 import { savable, savePage, saveText } from "./keep";
 import { askAbout, sought } from "./Picked";
+import { startTurn } from "./Turn";
 import { openPrivately, shown, star, useWebStore, web } from "./store";
 
 const icon = (I: LucideIcon) => <I />;
@@ -36,10 +37,11 @@ export function entries(m: PpPageMenu, tab: PpWebTab, state: PpWebState, run: (i
   if (link)
     about.push(
       { label: "Open in a new tab", icon: icon(ExternalLink), onSelect: () => void web("new", { text: link, back: true }) },
+      { label: "Quick look", icon: icon(Eye), chord: "shift+click", onSelect: () => void web("peek", { text: link }) },
       { label: "Open beside this page", icon: icon(Columns2), disabled: wide > 2, onSelect: () => void web("beside", { text: link }) },
       !state.private && { label: "Open in a private window", icon: icon(EyeOff), onSelect: () => openPrivately(link) },
       line,
-      { label: "Copy the link", icon: icon(Link2), onSelect: () => say(link) },
+      { label: "Copy the link", icon: icon(Link2), onSelect: () => say(m.copy || link) },
       own("saveLinkAs", "Save what it leads to…", Download),
       line,
     );
@@ -71,6 +73,7 @@ export function entries(m: PpPageMenu, tab: PpWebTab, state: PpWebState, run: (i
       { label: "Load again", icon: icon(RotateCw), chord: "mod+r", onSelect: () => void web("reload", { id: tab.id }) },
       line,
       free && { label: "Ask about this page", icon: icon(Sparkles), chord: "mod+shift+e", onSelect: () => (useWebStore.getState().look.chat ? document.querySelector<HTMLTextAreaElement>(".chat textarea")?.focus() : toggleChat()) },
+      free && { label: tab.turned && !tab.turned.back ? "Show it as it was written" : "Translate this page", icon: icon(Languages), onSelect: () => startTurn(tab) },
       { label: "Find on this page", icon: icon(TextSearch), chord: "mod+f", onSelect: () => setTimeout(() => find("open"), 60) },
       line,
       state.extension && !state.private && { label: "Bookmark this page", icon: icon(BookmarkPlus), chord: "mod+d", onSelect: () => void star() },
@@ -90,7 +93,8 @@ export function PageMenu({ state }: { state: PpWebState }) {
   const chosen = useRef(0);
   useEffect(() => {
     const on = ({ detail }: WindowEventMap["pp-shell:web-menu"]) => {
-      const pane = stage.panes.find((p) => p.id === detail.id)?.area;
+      const looked = useWebStore.getState().state?.peek?.id === detail.id;
+      const pane = looked ? stage.peek : stage.panes.find((p) => p.id === detail.id)?.area;
       if (!pane || !spot.current) return void web("menu", { no: detail.no });
       setNow(detail);
       window.focus();
@@ -102,7 +106,7 @@ export function PageMenu({ state }: { state: PpWebState }) {
     window.addEventListener("pp-shell:web-menu", on);
     return () => window.removeEventListener("pp-shell:web-menu", on);
   }, []);
-  const tab = state.tabs.find((t) => t.id === now?.id);
+  const tab = [...state.tabs, ...(state.peek ? [state.peek] : [])].find((t) => t.id === now?.id);
   const items = useMemo(() => {
     if (!now || !tab) return [];
     const mark = (e: MenuEntry): MenuEntry => ({ ...e, ...(e.onSelect ? { onSelect: () => ((chosen.current = now.no), e.onSelect!()) } : {}) });

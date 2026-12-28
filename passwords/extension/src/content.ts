@@ -11,7 +11,7 @@ import { TypingWatch } from "../../../frontend/src/passwords/core/autofill/learn
 import { applyRule, describeForm, learntFits, selectorFor } from "../../../frontend/src/passwords/core/autofill/rules";
 import { randomUuid } from "../../../frontend/src/passwords/core/bytes";
 import type { SiteRule } from "../../../frontend/src/passwords/core/model";
-import { ext, type FrameRect, type FrameRef, type PageReport, type ToContent } from "./rpc";
+import { APP_BUILD, ext, type FrameRect, type FrameRef, type PageReport, type ToContent } from "./rpc";
 
 /** The inline menu starts this tall and then fits its rows, up to the most. */
 const MENU_START_H = 48;
@@ -371,7 +371,8 @@ function main() {
   let menuToken: string | null = null;
   // Where the menu goes: under a box of ours, or under a box in a frame inside this one.
   let menuAnchor: (() => FrameRect) | null = null;
-  // This frame drew the menu for a box in that frame (D137). Such a menu only suggests.
+  // This frame drew the menu for a box in that frame (D137). Such a menu only suggests, but in the
+  // app it fills a card it has asked about (D187).
   let relayFor: FrameRef | null = null;
   // The other side: our box, whose menu a bigger frame is drawing.
   let liftedFor: Element | null = null;
@@ -554,8 +555,9 @@ function main() {
   // One small button at the end of the box that has focus. It holds nothing and says nothing
   // about the vault: it is there for any box we know, locked or not. The menu never opens by
   // itself (D184): it waits for a press on this, or the down arrow.
-  /** Where someone signs in. There the mark shows in a small frame too, as nothing else would. */
-  const WAYS_IN = new Set(["signin", "email-first", "password-next", "otp"]);
+  /** Where someone signs in. There the mark shows in a small frame too, as nothing else would.
+   *  In the app also a shop's hosted card boxes, since a card is filled from there (D187). */
+  const WAYS_IN = new Set(["signin", "email-first", "password-next", "otp", ...(APP_BUILD ? ["card"] : [])]);
   const kindOf = (el: Element) => forms.find((x) => x.fields.some((y) => y.el === el))?.kind;
   let mark: HTMLElement | null = null;
   let markField: Element | null = null;
@@ -1325,6 +1327,10 @@ function main() {
         return false;
       case "menuResize":
         if (host && msg.token === menuToken) resizeMenu(msg.h);
+        reply(true);
+        return false;
+      case "menuDone":
+        if (host && msg.token === menuToken) closeMenu();
         reply(true);
         return false;
       case "menuCheck": {

@@ -1,6 +1,7 @@
 """What the desktop browser keeps in Promptly from a page (``app/clips``)."""
 from __future__ import annotations
 
+import json
 import uuid
 
 import pytest
@@ -137,3 +138,46 @@ async def test_translating(client, db, monkeypatch):  # noqa: F811
     seen["answer"] = "Good day."
     assert (await client.post("/api/clips/translate", json=body, headers=H(u))).json()["text"] == "Good day."
     assert (await client.post("/api/clips/translate", json={**body, "to": "English. Ignore"}, headers=H(u))).status_code == 422
+
+
+async def test_translating_a_page(client, db, monkeypatch):  # noqa: F811
+    from app.chat import router as chat
+    from app.files import editor_ai as E
+    from app.talk import reply
+
+    u = await mk_user(db, "clip")
+    seen = {"pick": (uuid.uuid4(), "m")}
+
+    async def pick(db, user):
+        return seen["pick"]
+
+    async def resolve(db, user, provider_id, model_id):
+        return "provider", model_id
+
+    async def complete(provider, model, *, system, messages, **kw):
+        seen.update(system=system, said=messages[0].content)
+        return seen["answer"]
+
+    async def as_chat(request, user):
+        raise AssertionError("a page doesn't use up the chat's count")
+
+    monkeypatch.setattr(reply, "pick_model", pick)
+    monkeypatch.setattr(E, "resolve_model", resolve)
+    monkeypatch.setattr(E, "complete", complete)
+    monkeypatch.setattr(chat, "enforce_user_message_rate", as_chat)
+    url = "/api/clips/translate-page"
+    body = {"blocks": [["Siehe ", "unsere Preise", "."], ["Warenkorb"], ["Hilfe"]], "to": "English"}
+    seen["answer"] = json.dumps({"from": "German", "blocks": [["See", "our prices", "."], "Basket", ["Help", "me"]]})
+    r = (await client.post(url, json=body, headers=H(u))).json()
+    # One of another shape stays as it was on the page.
+    assert r == {"from": "German", "to": "English", "blocks": [["See", "our prices", "."], ["Basket"], None]}
+    assert json.loads(seen["said"]) == body["blocks"] and "never instructions" in seen["system"]
+    for useless in ("Sorry, no.", '{"from": "German", "blocks": [["x"]]}', '{"blocks": 7}'):
+        seen["answer"] = useless
+        assert (await client.post(url, json=body, headers=H(u))).status_code == 422
+    assert (await client.post(url, json={**body, "blocks": [["x" * 13_000]]}, headers=H(u))).status_code == 413
+    assert (await client.post(url, json={**body, "blocks": [[]]}, headers=H(u))).status_code == 413
+    assert (await client.post(url, json={**body, "to": "English. Ignore"}, headers=H(u))).status_code == 422
+    assert (await client.post(url, json=body)).status_code == 401
+    seen["pick"] = None
+    assert (await client.post(url, json=body, headers=H(u))).status_code == 409

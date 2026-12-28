@@ -21,10 +21,11 @@ describe("what the desktop app can ask for", () => {
     expect(await keep("recipe", { url: "u" })).toEqual({ ok: true, data: { status: "saved" } });
     await keep("clip", { to: "note" });
     await keep("translate", { text: "x" });
+    await keep("translate-page", { blocks: [["x"]], to: "English" });
     await keep("apps", { tool: "use_item", args: { a: 1 }, allowed: "yes", who: "x" });
     expect(post).toHaveBeenLastCalledWith("/clips/apps", { tool: "use_item", args: { a: 1 }, allowed: false }, expect.anything());
     expect(await keep("rates", null)).toEqual({ ok: true, data: { country: "AU" } });
-    expect(post.mock.calls.map((c) => c[0])).toEqual(["/items/k/mealplan/save", "/clips", "/clips/translate", "/clips/apps"]);
+    expect(post.mock.calls.map((c) => c[0])).toEqual(["/items/k/mealplan/save", "/clips", "/clips/translate", "/clips/translate-page", "/clips/apps"]);
     for (const k of ["delete", "constructor", "__proto__", "", null, 3]) expect((await keep(k, {})).ok).toBe(false);
   });
 

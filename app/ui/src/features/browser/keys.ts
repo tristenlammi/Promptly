@@ -1,12 +1,18 @@
 import { useEffect } from "react";
 import { openClear, toggleHistory } from "./history/open";
 import { find } from "./FindBar";
+import { endPeek } from "./Peek";
 import { openPrivate, setLook, star, useWebStore, web } from "./store";
 
 /** Does what a shortcut of the browser's says. In a page the shell sees it (`web/view.rs`). */
 function act(what: string) {
   const { state } = useWebStore.getState();
   if (!state) return;
+  if (state.peek) {
+    if (what === "close" || what === "peek-end") return endPeek();
+    // They are about the page that lies under it.
+    if (what.startsWith("find")) return;
+  }
   const step = (by: number) => {
     const at = state.tabs.findIndex((t) => t.id === state.active);
     const to = state.tabs[(at + by + state.tabs.length) % state.tabs.length];
@@ -82,6 +88,8 @@ export function useBrowserKeys() {
         e.preventDefault();
         return find(e.shiftKey ? "back" : "on");
       }
+      const { peek } = useWebStore.getState().state ?? {};
+      if (e.key === "Escape" && peek && !document.querySelector("[data-radix-popper-content-wrapper], [role=dialog]") && !(e.target as HTMLElement).closest?.("input, textarea")) return endPeek();
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const what =

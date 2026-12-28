@@ -147,7 +147,11 @@ async fn mend_all(app: &AppHandle) {
 /// Takes away what is dead of a profile. False: nothing was.
 async fn lost(app: &Space) -> bool {
     let _one = app.one().making.lock().await;
-    let ids: Vec<u32> = with(app, |i| i.book.tabs.iter().map(|t| t.id).collect());
+    let ids: Vec<u32> = with(app, |i| {
+        (i.book.tabs.iter().chain(&i.book.peek))
+            .map(|t| t.id)
+            .collect()
+    });
     let mut dead_ones = Vec::new();
     for id in ids {
         if gone(app.get_webview(&label(id))).await {
@@ -163,6 +167,9 @@ async fn lost(app: &Space) -> bool {
             t.life = Life::Resting;
             (t.back, t.forward, t.sound, t.loading, t.calling) =
                 (false, false, false, false, false);
+        }
+        if (i.book.peek.as_ref()).is_some_and(|p| dead_ones.contains(&p.id)) {
+            i.book.peek = None;
         }
         i.stacked = None;
         i.full = i.full.filter(|id| !dead_ones.contains(id));
