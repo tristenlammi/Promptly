@@ -448,7 +448,7 @@ async def test_a_statement_says_whats_new_and_finds_the_pay(client, pair):  # no
     assert (await look(ana, [*rows, rows[3]])).json() == {"new": 1, "here": 6}
     assert (await look(ben, rows)).status_code in (403, 404) and (await look(admin, rows)).status_code in (403, 404)
     data = (await client.get(f"/api/items/{fid}", headers=_auth(ana))).json()["data"]
-    assert {t["payee"].lower(): t["category_id"] for t in data["transactions"]}["aldi"] == "groceries"  # known by its name
+    assert {t["payee"].lower(): t.get("category_id") for t in data["transactions"]}["aldi"] == "groceries"  # known by its name
     # The pay was found in it, and is a question until they say so.
     n = (await client.get(f"{K}/{fid}/now", headers=_auth(ana))).json()
     assert n["number"]["ok"] and n["number"]["guess"] and n["number"]["payday"] == (today + timedelta(days=11)).isoformat()

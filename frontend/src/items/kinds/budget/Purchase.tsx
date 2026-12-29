@@ -203,8 +203,11 @@ export function Sorter({ ids, onClose, item, tools, today }: { ids: string[] | n
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
   const [did, setDid] = useState(0);
+  // What was just answered. It's said in here: a message at the bottom would lie over the next answers.
+  const [last, setLast] = useState<{ text: string; undo: () => void } | null>(null);
   useEffect(() => {
     if (ids) {
+      setLast(null);
       setSkip(new Set());
       setDid(0);
       setAll(false);
@@ -221,9 +224,13 @@ export function Sorter({ ids, onClose, item, tools, today }: { ids: string[] | n
     tools.setKind(rows, id);
     setDid((n) => n + 1);
     setAll(false);
-    sayIt(`${t.payee || "That"}: ${tools.cats.get(id)?.name}`, () => {
-      tools.setKind(rows, null);
-      setDid((n) => Math.max(0, n - 1));
+    setLast({
+      text: `${t.payee || "That"}: ${tools.cats.get(id)?.name}`,
+      undo: () => {
+        tools.setKind(rows, null);
+        setDid((n) => Math.max(0, n - 1));
+        setLast(null);
+      },
     });
   };
   const kinds = t ? (all ? kindsFor(data, t.amount_cents > 0) : likely(data, t)) : [];
@@ -274,6 +281,14 @@ export function Sorter({ ids, onClose, item, tools, today }: { ids: string[] | n
         <div className="bu-sort">
           <p className="text-[17px]">{did ? "Next time they'll sort themselves." : "Nothing is waiting."}</p>
         </div>
+      )}
+      {last && (
+        <p className="mt-3 flex items-center justify-center gap-1 border-t border-[var(--line)] pt-2 text-[14px] text-[var(--text-muted)]" role="status">
+          <span className="min-w-0 truncate">{last.text}</span>
+          <Button variant="ghost" size="sm" onClick={last.undo}>
+            Undo
+          </Button>
+        </p>
       )}
     </Dialog>
   );

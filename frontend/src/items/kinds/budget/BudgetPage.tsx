@@ -200,7 +200,7 @@ export function BudgetPage({ item: raw, isPhone, ask, doc, shell }: ItemViewProp
       {invited.map((x) => (
         <ActionCard
           key={x.file_id}
-          icon={<UserAvatar name={x.from?.name ?? "?"} userId={x.from?.id} avatarUrl={x.from?.avatar_url} color={x.from?.color} size={32} />}
+          icon={<UserAvatar name={x.from?.name ?? "?"} userId={x.from?.id} avatarUrl={x.from?.avatar_url} color={x.from?.color} size={24} />}
           title={`${x.from?.name ?? "Someone"} asks if you'd like to share one budget`}
           detail="Budget then opens theirs for both of you, and you both see everything in it. Yours stays as it is, for if you leave."
           actions={[

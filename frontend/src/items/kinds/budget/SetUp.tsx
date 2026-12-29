@@ -40,7 +40,10 @@ export const payOut = (p: PayRow, all: PayRow[]) => ({ ...(p.id ? { id: p.id } :
 /** One pay: how much, how often, and the next day it comes. */
 export function PayFields({ p, onChange, today, cur, named, start }: { p: PayRow; onChange: (p: PayRow) => void; today: string; cur: string; named: boolean; start?: boolean }) {
   const strip = useRef<HTMLDivElement>(null);
-  const days = useMemo(() => Array.from({ length: 32 }, (_, i) => addDays(today, i)), [today]);
+  // As far as the next one can be, and to the day it has now.
+  const last = addDays(today, p.frequency === "weekly" ? 7 : p.frequency === "fortnightly" ? 15 : 31);
+  const end = p.next && p.next > last ? p.next : last;
+  const days = useMemo(() => Array.from({ length: 62 }, (_, i) => addDays(today, i)).filter((d) => d <= end), [today, end]);
   useEffect(() => {
     strip.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.scrollIntoView?.({ inline: "center", block: "nearest" });
   }, [p.frequency]);

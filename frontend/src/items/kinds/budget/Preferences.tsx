@@ -89,7 +89,7 @@ export function PaySheet({ open, onClose, item, tools, today }: { open: boolean;
 export function UpSheet({ open, onClose, item }: { open: boolean; onClose: () => void; item: H }) {
   return (
     <Dialog open={open} onClose={onClose} title="Up Bank" description="Purchases come in by themselves. Moving money to a Saver, a Cover and round-ups never count as spending." widthClass="max-w-[460px]">
-      <UpConnect item={item} />
+      <UpConnect item={item} plain />
     </Dialog>
   );
 }

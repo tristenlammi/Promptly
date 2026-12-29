@@ -44,7 +44,8 @@ export function SettingsSheet({ item, open, onClose, start = "accounts" }: { ite
 
 // ------------------------------------------------------------------ Up
 
-export function UpConnect({ item, compact }: { item: H; compact?: boolean }) {
+/** ``plain`` = in a sheet of its own, which has the title already. */
+export function UpConnect({ item, plain }: { item: H; plain?: boolean }) {
   const [status, setStatus] = useState<UpStatus | null>(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState<null | "connect" | "sync" | "off">(null);
@@ -100,7 +101,7 @@ export function UpConnect({ item, compact }: { item: H; compact?: boolean }) {
       const r = await upApi.disconnect(item.fileId);
       setStatus(r);
       item.accept(r.data, r.revision);
-      toast.success("Up disconnected. You can also revoke the token at api.up.com.au.");
+      toast.success("Up disconnected. You can also end the key at api.up.com.au.");
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -109,28 +110,28 @@ export function UpConnect({ item, compact }: { item: H; compact?: boolean }) {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="flex items-center gap-3">
+    <div className={cn("flex flex-col gap-3", !plain && "rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4")}>
+      {!(plain && !connected && up.status !== "disconnected") && <div className="flex items-center gap-3">
         <Landmark aria-hidden className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[var(--text)]">Up Bank</p>
           <p className="text-xs text-[var(--text-muted)]">
             {connected
               ? up.status === "full"
-                ? "Paused — this budget file is full"
+                ? "Paused: this budget is full"
                 : `Connected · synced ${lastSync ? fmtAgo(lastSync) : "—"}${status?.webhook || up.webhook ? " · live updates on" : " · every 30 min"}`
               : up.status === "disconnected"
-                ? "Disconnected — Up stopped accepting the token"
-                : "Read-only sync of your accounts and transactions"}
+                ? "Up no longer takes the key. Make a new one and paste it here."
+                : "Your purchases, by themselves"}
           </p>
         </div>
         {connected && (
           <Pill tone={up.status === "error" || up.status === "full" ? "bad" : "good"}>{up.status === "error" ? "Error" : up.status === "full" ? "Full" : "On"}</Pill>
         )}
-      </div>
+      </div>}
       {up.status === "full" && <FileFullNotice item={item} onDone={owner && connected ? () => void sync() : undefined} />}
       {up.last_error && (up.status === "error" || up.status === "disconnected") && (
-        <p className="rounded-xl bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] p-2.5 text-xs text-[var(--danger)]" role="alert">
+        <p className="rounded-xl bg-[var(--well)] p-3 text-sm" role="alert">
           {up.last_error}
         </p>
       )}
@@ -150,19 +151,17 @@ export function UpConnect({ item, compact }: { item: H; compact?: boolean }) {
         ))
       ) : item.canEdit && owner ? (
         <>
-          {!compact && (
-            <ol className="list-decimal space-y-1 pl-5 text-xs text-[var(--text-muted)]">
-              <li>
-                On your phone, open{" "}
-                <a href="https://api.up.com.au/getting_started" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--item-accent)] underline">
-                  api.up.com.au/getting_started <ExternalLink className="h-3 w-3" />
-                </a>{" "}
-                and follow the link from the Up app to make a <b>Personal Access Token</b>.
-              </li>
-              <li>Copy the whole token (it starts with “up:yeah:”) and paste it here.</li>
-            </ol>
-          )}
-          <Field label="Personal Access Token">
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+            <li>
+              On your phone, open{" "}
+              <a href="https://api.up.com.au/getting_started" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2">
+                api.up.com.au/getting_started <ExternalLink className="h-3 w-3" />
+              </a>
+              . Up gives you a key there, a “Personal Access Token”.
+            </li>
+            <li>Copy all of it and paste it here.</li>
+          </ol>
+          <Field label="Your key">
             <TextInput
               type="password"
               autoComplete="off"
@@ -173,12 +172,12 @@ export function UpConnect({ item, compact }: { item: H; compact?: boolean }) {
               aria-describedby="up-token-help"
             />
           </Field>
-          <p id="up-token-help" className="flex items-start gap-1.5 text-[11px] text-[var(--text-muted)]">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Up's API is read-only — nothing here can move money. The token is stored encrypted on your server, never in this file, and you can revoke it in the Up app at any time.
+          <p id="up-token-help" className="flex items-start gap-2 text-[13px] text-[var(--text-muted)]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+            With it Promptly can look, never move money. It's kept locked on your own server, and nobody you share the budget with can see it. You can end it at Up any time.
           </p>
           <ItemButton variant="primary" disabled={!token.trim().startsWith("up:yeah:") || !!busy} onClick={() => void connect()} icon={<Link2 className="h-4 w-4" />}>
-            {busy === "connect" ? "Connecting & syncing…" : "Connect Up"}
+            {busy === "connect" ? "Getting your purchases…" : "Connect"}
           </ItemButton>
         </>
       ) : null}

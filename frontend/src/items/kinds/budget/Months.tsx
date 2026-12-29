@@ -175,7 +175,7 @@ function BudgetRowView({ r, cat, fmt, onClick, envelope }: { r: BudgetRow; cat?:
   const pct = budget > 0 ? r.spent / budget : r.spent > 0 ? 1 : 0;
   const over = r.available < 0;
   const has = budget > 0 || r.spent > 0;
-  // The available "pill" (as in YNAB): grey, and dark when it went over.
+  // The available "pill" (as in YNAB): grey, a shade darker when it went over.
   const tone = !has ? "none" : over ? "bad" : r.available === 0 ? "done" : pct > 0.9 ? "warn" : budget > 0 ? "good" : "none";
   return (
     <button
@@ -203,7 +203,7 @@ function BudgetRowView({ r, cat, fmt, onClick, envelope }: { r: BudgetRow; cat?:
             tone === "good" && "bg-[var(--well)]",
             tone === "warn" && "bg-[var(--well)]",
             tone === "done" && "bg-[var(--surface-2)] text-[var(--text-muted)]",
-            tone === "bad" && "bg-[var(--text)] text-[var(--sheet)]",
+            tone === "bad" && "bg-[var(--active)] font-semibold",
             tone === "none" && "text-xs font-medium text-[var(--text-muted)]",
           )}
           aria-label={has ? `${fmt(Math.abs(r.available), { whole: true })} ${over ? "overspent" : "available"}` : "No budget set"}

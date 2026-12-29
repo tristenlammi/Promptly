@@ -154,7 +154,8 @@
 .bu[data-wide] .bu-num { margin-left: -11px; font-size: 128px; }
 .bu[data-wide] .bu-num[data-long] { font-size: 100px; }
 .bu[data-wide] .bu-sub { font-size: 19px; }
-.bu[data-wide] .bu-foot { margin-top: 26px; padding: 0; }
+/* The box stays in sight when the sum above it unfolds past the edge. */
+.bu[data-wide] .bu-foot { position: sticky; bottom: 16px; z-index: 1; margin-top: 26px; padding: 0; }
 .bu[data-wide] .bu-foot::before { content: none; }
 .bu[data-wide] .bu-places { margin-top: 14px; }
 .bu[data-wide] .bu-nudge { margin-top: 12px; }
