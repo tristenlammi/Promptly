@@ -344,7 +344,7 @@ def ai_view(spec: ItemSpec, value: Any) -> Any:
 
 def build_system(spec: ItemSpec, user: User, title: str, data: dict, ctx: Any) -> str:
     raw = json.dumps(ai_view(spec, data), ensure_ascii=False, separators=(",", ":"))
-    if len(raw) <= MAX_DATA_CHARS:
+    if len(raw) <= MAX_DATA_CHARS and not spec.ai_summary:
         block = f"The file's data now (JSON):\n```json\n{raw}\n```"
     else:
         try:
@@ -353,7 +353,7 @@ def build_system(spec: ItemSpec, user: User, title: str, data: dict, ctx: Any) -
             summary = raw[:MAX_DATA_CHARS]
         keys = ", ".join(list(data)[:40])
         block = (
-            "The file is large, so here's its summary — read the exact data you need with read_data "
+            "Here's the file's summary — read the exact data you need with read_data "
             f"(top-level keys: {keys}).\n\n{summary}"
         )
     if spec.ai_context is not None:

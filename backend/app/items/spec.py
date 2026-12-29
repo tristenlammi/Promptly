@@ -214,6 +214,9 @@ class ItemSpec:
     ai_hidden_keys: tuple[str, ...] = ()
     # The same, for small keys on many rows: left out with no "[omitted]".
     ai_dropped_keys: tuple[str, ...] = ()
+    # The assistant starts from ``to_text`` and ``ai_context``, never from the
+    # whole file, however small: it looks up what a question needs (Health).
+    ai_summary: bool = False
     # Names this app used to have. A file (or its Apps folder) still called
     # one of them, because nobody renamed it, follows to ``name``.
     was: tuple[str, ...] = ()

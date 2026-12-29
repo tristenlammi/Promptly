@@ -36,7 +36,7 @@ STAY_DAYS = 2
 # Apps a person could add for more on this page, in the order worth suggesting.
 DISCOVER = (
     ("tasks", "Tasks & Reminders", "Tasks due today, ticked off here"),
-    ("health", "Body & Health", "Medication reminders, weight and more"),
+    ("health", "Health", "How you're going, medicines and results"),
     ("habits", "Habits", "Today's habits, one tap each"),
     ("meals", "Meals & Macros", "Calories, macros and water at a glance"),
     ("workout", "Workout", "Today's session"),
@@ -73,10 +73,10 @@ def health_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None
         numbers.append({"metric": mid, "label": label, "value": value})
     weights = sorted((r for r in data.get("readings", []) if r["metric"] == "weight" and r.get("value") is not None), key=lambda r: r["at"])
     goals = []
-    # A new Health app comes with water, sleep and steps goals. One for
+    # Older Health files came with water, sleep and steps goals. One for
     # something this person has never logged isn't theirs yet: "Sleep 0 h"
     # under someone who only weighs in says nothing.
-    logged = {r.get("metric") for r in data.get("readings", [])}
+    logged = {g["metric"] for g in data.get("goals", []) if S.rows(data, g["metric"])}
     for g in data.get("goals", []):
         if g.get("direction") == "daily" and g.get("target") and g["metric"] in logged:
             v = S.daily(data, g["metric"], day, day).get(day, 0)

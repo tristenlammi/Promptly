@@ -41,11 +41,11 @@ async def item(db: AsyncSession, user: User, id: str) -> Look | None:
     if spec.ai_brief.strip():
         parts.append(f"About {spec.name}:\n{spec.ai_brief.strip()[:BRIEF_CHARS]}")
     raw = json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
-    if len(raw) <= DATA_CHARS:
+    if len(raw) <= DATA_CHARS and not spec.ai_summary:
         parts.append(f"What's in it now (JSON):\n{raw}")
     else:
         text = service.text_for(spec, service.title_of(row), doc.data, user)
-        parts.append(f"It's large, so this is a summary; read_item with a `path` gives the exact part.\n{text[:DATA_CHARS]}")
+        parts.append(f"This is a summary; read_item with a `path` gives the exact part.\n{text[:DATA_CHARS]}")
     if spec.ai_context is not None:
         try:
             parts.append(spec.ai_context(doc.data, ctx)[:6000])

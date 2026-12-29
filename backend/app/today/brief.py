@@ -11,7 +11,7 @@ What people wrote themselves (titles, names) only ever appears as a name that
 links to its own thing. It is cleaned (one line, no links, not too long) and
 can't add a sentence, an address or a button.
 
-Never read here: Journal, Body & Health, Rooms, Porch, Passwords, Home.
+Never read here: Journal, Health, Rooms, Porch, Passwords, Home.
 """
 from __future__ import annotations
 
