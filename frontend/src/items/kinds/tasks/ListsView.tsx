@@ -1,19 +1,23 @@
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowLeft, CheckCheck, Flag, GripVertical, Inbox, ListPlus, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, CheckCheck, Flag, GripVertical, Inbox, ListPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { confirm } from "@/components/shared/ConfirmDialog";
+import { SearchField } from "@/components/shared/Field";
+import { ListDetail } from "@/components/shared/ListDetail";
+import { ListRow } from "@/components/shared/ListRow";
+import { BackContext } from "@/components/shared/PageHeader";
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
-import { EmptyState, Fab, Field, IconButton, ItemButton, Page, Sheet, TextInput, fmtTime, todayISO, uid } from "@/items/ui";
+import { EmptyState, Field, IconButton, ItemButton, Page, Sheet, TextInput, fmtTime, todayISO, uid } from "@/items/ui";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { LIST_COLORS, orderKey, reopenChange, sortKey } from "./logic";
-import { AddSheet, Fold, QuickAdd, TaskGroup, TaskRow, useQuickAddRequest, useToggle } from "./parts";
+import { AddSheet, Fold, QuickAdd, TaskGroup, TaskRow, useNewTask, useToggle } from "./parts";
 import { plusDays } from "./recur";
 import { useReschedule } from "./reschedule";
 import { TaskEditor } from "./TaskEditor";
@@ -51,7 +55,7 @@ export function ListsView({ item, isPhone }: ItemViewProps<TasksData>) {
       if (isPhone) window.scrollTo({ top: 0 });
     });
   }, [wanted, data.lists, setParams, isPhone]);
-  useQuickAddRequest(() => (isPhone ? setAdding(true) : document.querySelector<HTMLInputElement>("[aria-label='New task']")?.focus()));
+  useNewTask(item.canEdit && sel !== "@done", isPhone, () => setAdding(true));
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -76,29 +80,26 @@ export function ListsView({ item, isPhone }: ItemViewProps<TasksData>) {
 
   const index = (
     <nav className="flex flex-col gap-4" aria-label="Lists">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-        <TextInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks" aria-label="Search tasks" className="pl-9" type="search" />
-      </div>
+      <SearchField label="Search tasks" value={query} onChange={setQuery} />
       <div className="flex flex-col gap-0.5">
-        <NavRow icon={<Flag className="h-4 w-4 text-[#DB4C3F]" />} name="High priority" count={high.length} active={sel === "@high"} onClick={() => setSel("@high")} />
-        <NavRow icon={<CheckCheck className="h-4 w-4 text-[var(--success)]" />} name="Completed" active={sel === "@done"} onClick={() => setSel("@done")} />
+        <ListRow leading={<Flag className="h-4 w-4 text-[#DB4C3F]" />} title="High priority" trailing={high.length || undefined} selected={sel === "@high"} onClick={() => setSel("@high")} />
+        <ListRow leading={<CheckCheck className="h-4 w-4 text-[var(--success)]" />} title="Completed" selected={sel === "@done"} onClick={() => setSel("@done")} />
       </div>
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center justify-between px-2 pb-1">
-          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">My lists</span>
+          <span className="text-xs font-semibold text-[var(--text-muted)]">My lists</span>
           {item.canEdit && <IconButton label="New list" icon={ListPlus} onClick={() => setEditList("new")} className="h-10 w-10 md:h-8 md:w-8" />}
         </div>
         {lists.map((l) => (
-          <NavRow
-            key={l.id}
-            icon={l.id === INBOX ? <Inbox className="h-4 w-4" style={{ color: l.color }} /> : l.emoji ? <span className="w-4 text-center text-sm">{l.emoji}</span> : <span className="mx-1 h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />}
-            name={l.name}
-            count={counts[l.id] ?? 0}
-            active={sel === l.id}
+          <div key={l.id} data-list-id={l.id}>
+          <ListRow
+            leading={l.id === INBOX ? <Inbox className="h-4 w-4" style={{ color: l.color }} /> : l.emoji ? <span className="w-4 text-center text-sm">{l.emoji}</span> : <span className="mx-1 h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />}
+            title={l.name}
+            trailing={counts[l.id] || undefined}
+            selected={sel === l.id}
             onClick={() => setSel(l.id)}
-            listId={l.id}
           />
+          </div>
         ))}
       </div>
     </nav>
@@ -114,7 +115,7 @@ export function ListsView({ item, isPhone }: ItemViewProps<TasksData>) {
   const detail =
     sel === null ? null : sel === "@high" ? (
       <section className="flex flex-col gap-3">
-        <h1 className="text-xl font-semibold text-[var(--text)]">High priority</h1>
+        <Head title="High priority" />
         {high.length ? <TaskGroup>{high.map((t) => row(t))}</TaskGroup> : <EmptyState icon={Flag} title="Nothing urgent" text="Tasks you flag as high priority collect here." />}
       </section>
     ) : sel === "@done" ? (
@@ -130,53 +131,58 @@ export function ListsView({ item, isPhone }: ItemViewProps<TasksData>) {
       />
     );
 
-  return (
-    <Page wide={!isPhone} className="tasks-scope">
-      {isPhone ? (
-        sel === null ? (
-          <>
-            <h1 className="text-xl font-semibold text-[var(--text)]">Lists</h1>
-            {index}
-            {searchResults}
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={() => setSel(null)} className="-ml-1 flex h-10 items-center gap-1 self-start rounded-lg pr-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">
-              <ArrowLeft className="h-4 w-4" /> Lists
-            </button>
-            {detail}
-          </>
-        )
-      ) : (
-        <div className="grid grid-cols-[15rem_minmax(0,1fr)] gap-8">
-          <aside className="sticky top-4 self-start">{index}</aside>
-          <div className="flex min-w-0 flex-col gap-5">{searchResults ?? detail}</div>
-        </div>
-      )}
-      {isPhone && item.canEdit && sel !== null && sel !== "@done" && <Fab label="Add" icon={Plus} onClick={() => setAdding(true)} />}
+  const sheets = (
+    <>
       <AddSheet item={item} open={adding} onClose={() => setAdding(false)} listId={sel && !sel.startsWith("@") ? sel : null} />
       <TaskEditor item={item} taskId={open} onClose={() => setOpen(null)} />
       <ListSheet item={item} target={editList} onClose={() => setEditList(null)} onCreated={(id) => setSel(id)} onDeleted={() => setSel(isPhone ? null : INBOX)} />
+    </>
+  );
+  // On a computer the list lies beside the one that is open, as everywhere.
+  if (!isPhone)
+    return (
+      <ListDetail
+        className="tasks-scope"
+        label="Lists"
+        open={sel !== null}
+        onBack={() => setSel(null)}
+        list={<div className="p-3">{index}</div>}
+        detail={
+          <Page>
+            {searchResults ?? detail}
+            {sheets}
+          </Page>
+        }
+      />
+    );
+  return (
+    <Page className="tasks-scope">
+      {sel === null ? (
+        <>
+          {index}
+          {searchResults}
+        </>
+      ) : (
+        <BackContext.Provider value={() => setSel(null)}>{detail}</BackContext.Provider>
+      )}
+      {sheets}
     </Page>
   );
 }
 
-function NavRow({ icon, name, count, active, onClick, listId }: { icon: React.ReactNode; name: string; count?: number; active?: boolean; onClick: () => void; listId?: string }) {
+/** The name of the open list, with the way back to all of them on a phone. */
+function Head({ title, lead, aside, end }: { title: string; lead?: ReactNode; aside?: string; end?: ReactNode }) {
+  const back = useContext(BackContext);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-list-id={listId}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex min-h-[44px] items-center gap-3 rounded-xl px-2 text-left text-sm transition md:min-h-[38px]",
-        active ? "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text)] hover:bg-[var(--hover)]",
-      )}
-    >
-      <span className="flex w-5 shrink-0 justify-center">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      {count !== undefined && count > 0 && <span className="text-xs tabular-nums text-[var(--text-muted)]">{count}</span>}
-    </button>
+    <div className="flex items-center gap-2">
+      {back && <IconButton label="Back to all lists" icon={ArrowLeft} onClick={back} className="-ml-2" />}
+      {lead}
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-xl font-semibold text-[var(--text)]">{title}</h1>
+        {aside && <p className="ui-small">{aside}</p>}
+      </div>
+      {end}
+    </div>
   );
 }
 
@@ -224,14 +230,11 @@ function ListPanel({
   };
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        {!list.emoji && <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: list.color }} />}
-        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold text-[var(--text)]">
-          {list.emoji ? `${list.emoji} ` : ""}
-          {list.name}
-        </h1>
-        {item.canEdit && list.id !== INBOX && <IconButton label="Edit list" icon={Pencil} onClick={() => onEdit(list)} />}
-      </div>
+      <Head
+        lead={!list.emoji && <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: list.color }} />}
+        title={list.emoji ? `${list.emoji} ${list.name}` : list.name}
+        end={item.canEdit && list.id !== INBOX && <IconButton label="Edit list" icon={Pencil} onClick={() => onEdit(list)} />}
+      />
       {item.canEdit && !isPhone && <QuickAdd item={item} listId={list.id} placeholder={`Add to ${list.name}`} />}
       {openTasks.length ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => setDragId(String(e.active.id))} onDragEnd={onDragEnd} onDragCancel={() => setDragId(null)}>
@@ -358,13 +361,8 @@ function CompletedPanel({ item, onOpen }: { item: ItemHandle<TasksData>; onOpen:
 
   return (
     <section className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-[var(--text)]">Completed</h1>
-        <p className="text-sm text-[var(--text-muted)]">
-          {week} in the last 7 days · {data.log.length} in all
-        </p>
-      </div>
-      {!groups.length && <EmptyState icon={CheckCheck} title="Nothing ticked off yet" text="Completed tasks — repeats included — are logged here." />}
+      <Head title="Completed" aside={`${week} in the last 7 days, ${data.log.length} in all`} />
+      {!groups.length && <EmptyState icon={CheckCheck} title="Nothing ticked off yet" text="What you tick off stands here, also what repeats." />}
       {groups.map(([day, rows]) => (
         <div key={day} className="flex flex-col gap-1.5">
           <h2 className="px-1 text-sm font-semibold text-[var(--text)]">
@@ -569,7 +567,7 @@ function ListSheet({
         </div>
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-[var(--text-muted)]">
-            Colour · <span className="text-[var(--text)]">{colorName(color)}</span>
+            Colour, <span className="text-[var(--text)]">{colorName(color)}</span>
           </span>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Colour">
             {LIST_COLORS.map((c) => (

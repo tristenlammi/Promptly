@@ -69,7 +69,7 @@ export function TaskRunDocument({ run }: { run: TaskRun }) {
       {body}
       {sources.length > 0 && (
         <div className="mt-6 border-t border-[var(--border)] pt-3">
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h4 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
             Sources
           </h4>
           <ol className="space-y-1 text-sm">

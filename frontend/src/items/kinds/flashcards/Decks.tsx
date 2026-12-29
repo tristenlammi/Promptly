@@ -1,9 +1,10 @@
+import { useMain } from "@/items/main";
 import { Brain, ChevronDown, ChevronRight, FolderPlus, Import, Layers, ListFilter, Pencil, Plus, Settings2, Shuffle, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
-import { Card as Panel, EmptyState, Fab, Field, IconButton, ItemButton, Page, Section, Sheet, Stat, TextArea, TextInput } from "@/items/ui";
+import { Card as Panel, EmptyState, Field, IconButton, ItemButton, Page, Section, Sheet, Stat, TextArea, TextInput } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { childrenOf, deckPaths, deckSeed, ensureDeck, oneLine, PALETTE, subtree } from "./cards";
@@ -85,10 +86,9 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         return (
           <div
             key={deck.id}
-            className={cn("relative flex min-h-[56px] items-center", active && "bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]")}
+            className={cn("relative flex min-h-[56px] items-center", active && "bg-[var(--active)]")}
             style={{ paddingLeft: depth * 18 }}
           >
-            {active && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[var(--item-accent-fill)]" />}
             <button
               type="button"
               aria-label={hasKids ? (collapsed.has(deck.id) ? `Expand ${deck.name}` : `Collapse ${deck.name}`) : undefined}
@@ -118,7 +118,7 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
                 <span className="block truncate text-sm font-medium text-[var(--text)]">{deck.name}</span>
                 <span className="block truncate text-xs text-[var(--text-muted)]">
                   {k?.cards ?? 0} card{k?.cards === 1 ? "" : "s"}
-                  {deck.description ? ` · ${deck.description}` : ""}
+                  {deck.description ? `, ${deck.description}` : ""}
                 </span>
               </span>
               <DueCounts fresh={k?.fresh ?? 0} learning={k?.learning ?? 0} review={k?.review ?? 0} />
@@ -129,6 +129,7 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
     </div>
   );
 
+  useMain(item.canEdit && data.decks.length > 0 && { label: "Add card", icon: Plus, run: () => setAdding(selected ?? sel?.id ?? null) });
   const empty = (
     <EmptyState
       icon={Layers}
@@ -179,7 +180,6 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
           <Section title="Decks" action={toolbar}>
             {data.decks.length ? list : empty}
           </Section>
-          {item.canEdit && data.decks.length > 0 && <Fab label="Add card" icon={Plus} onClick={() => setAdding(selected)} />}
           <Sheet open={!!selected && !!sel} onClose={() => setSelected(null)} title={sel ? deckPaths(data.decks).get(sel.id) : ""} size="lg">
             {sel && detailFor(sel)}
           </Sheet>
@@ -285,7 +285,7 @@ function DeckDetail({
       </div>
       <div className={cn("grid gap-3", w >= 620 ? "grid-cols-4" : "grid-cols-2")}>
         <Stat label="Cards" value={cards.length} />
-        <Stat label="Due today" value={due} tone={due ? "accent" : "neutral"} delta={counts ? `${counts.fresh} new · ${counts.review} review` : undefined} />
+        <Stat label="Due today" value={due} tone={due ? "accent" : "neutral"} delta={counts ? `${counts.fresh} new, ${counts.review} review` : undefined} />
         <Stat
           label="Retention (30 d)"
           value={stats.retention === null ? "–" : `${Math.round(stats.retention * 100)}%`}
@@ -299,7 +299,7 @@ function DeckDetail({
         />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <ItemButton variant="primary" size="lg" icon={<Brain className="h-4 w-4" />} disabled={!due || !item.canEdit} onClick={onStudy}>
+        <ItemButton size="lg" icon={<Brain className="h-4 w-4" />} disabled={!due || !item.canEdit} onClick={onStudy}>
           {due ? `Study ${due}` : "Nothing due"}
         </ItemButton>
         <ItemButton size="lg" className="whitespace-nowrap" icon={<Shuffle className="h-4 w-4" />} disabled={!cards.length} onClick={onCram}>

@@ -1,3 +1,4 @@
+import { useMain } from "@/items/main";
 import {
   DndContext,
   DragOverlay,
@@ -64,8 +65,8 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
 
   // Drag/drop, tap-to-place and the pickers all ask first when the recipe
   // has something on the allergy list.
-  const place = (date: string, slot: Slot, recipe: Recipe) => {
-    if (!confirmAllergens(recipe, prefs.allergies)) return;
+  const place = async (date: string, slot: Slot, recipe: Recipe) => {
+    if (!(await confirmAllergens(recipe, prefs.allergies))) return;
     const id = uid("m");
     item.update((d) => {
       addEntry(d, { id, date, slot, recipe_id: recipe.id, title: recipe.title, servings: null, leftovers_of: null, note: "", cooked: false });
@@ -181,11 +182,11 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
         <p className="text-base font-semibold tabular-nums text-[var(--text)]">{fmtRange(start, end)}</p>
         {isCurrent ? (
           <p className="text-xs tabular-nums text-[var(--text-muted)]" aria-live="polite">
-            {weekLabel} · {filled}/{wanted} planned
+            {weekLabel}, {filled}/{wanted} planned
           </p>
         ) : (
-          <button type="button" onClick={() => setStart(startOfWeek(today, prefs.week_start))} className="text-xs font-medium text-[var(--item-accent)] hover:underline">
-            {weekLabel} · back to this week
+          <button type="button" onClick={() => setStart(startOfWeek(today, prefs.week_start))} className="text-xs font-medium text-[var(--accent-text)] hover:underline">
+            {weekLabel}, back to this week
           </button>
         )}
       </div>
@@ -194,32 +195,22 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
       </button>
     </div>
   );
-  const aiBtn = item.canEdit && (
-    <ItemButton size={isPhone ? "md" : "sm"} variant={isPhone ? "secondary" : "ghost"} block={isPhone} icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => ask(planPrompt(start, end, prefs.slots, week.length > 0))}>
-      {week.length ? "Fill with AI" : "Plan with AI"}
-    </ItemButton>
-  );
   const listBtn = item.canEdit && (
-    <ItemButton size={isPhone ? "md" : "sm"} variant="primary" block={isPhone} disabled={busy || !week.some((e) => e.recipe_id)} onClick={() => void groceries()} icon={busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}>
-      Grocery list
+    <ItemButton size={isPhone ? "md" : "sm"} block={isPhone} disabled={busy || !week.some((e) => e.recipe_id)} onClick={() => void groceries()} icon={busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}>
+      Make the grocery list
     </ItemButton>
   );
+  useMain(item.canEdit && { label: week.length ? "Fill the gaps" : "Plan my week", icon: Sparkles, run: () => ask(planPrompt(start, end, prefs.slots, week.length > 0)) });
   const header = isPhone ? (
     <div className="flex flex-col gap-3">
       {weekNav}
-      {item.canEdit && (
-        <div className="grid grid-cols-2 gap-2">
-          {aiBtn}
-          {listBtn}
-        </div>
-      )}
+      {listBtn}
     </div>
   ) : (
     <div className="flex flex-wrap items-center gap-2">
       {weekNav}
       <span className="flex-1" />
       {leftovers > 0 && <p className="text-sm tabular-nums text-[var(--text-muted)]">{leftovers} leftover meal{leftovers === 1 ? "" : "s"}</p>}
-      {aiBtn}
       {listBtn}
       <button
         type="button"
@@ -227,7 +218,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
         aria-pressed={sidebar}
         title={sidebar ? "Hide recipes" : "Show recipes"}
         onClick={() => setSidebarPref(!sidebar)}
-        className={cn("flex h-9 w-9 items-center justify-center rounded-xl border transition hover:bg-[var(--hover)]", sidebar ? "border-[var(--highlight)] text-[var(--item-accent)]" : "border-[var(--border)] text-[var(--text-muted)]")}
+        className={cn("ui-ib", sidebar && "bg-[var(--active)]")}
       >
         <BookOpen className="h-4 w-4" />
       </button>
@@ -236,7 +227,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
 
   const emptyWeek = week.length === 0 && (
     <Card className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--well)] text-[var(--text-muted)]">
         <CalendarDays className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
@@ -246,7 +237,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
         </p>
       </div>
       {item.canEdit && (
-        <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask(planPrompt(start, end, prefs.slots, false))}>
+        <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask(planPrompt(start, end, prefs.slots, false))}>
           Plan my week
         </ItemButton>
       )}
@@ -339,7 +330,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
             <ChevronDown className={cn("h-4 w-4 transition", showPast && "rotate-180")} />
             <span className="font-medium">Earlier this week</span>
             <span className="tabular-nums">
-              · {pastMeals.length ? `${pastMeals.filter((e) => e.cooked).length} of ${pastMeals.length} cooked` : "nothing planned"}
+              {pastMeals.length ? `${pastMeals.filter((e) => e.cooked).length} of ${pastMeals.length} cooked` : "nothing planned"}
             </span>
           </button>
         )}
@@ -372,7 +363,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
               <div className="grid gap-2" style={{ gridTemplateColumns: `5.5rem repeat(7, minmax(0, 1fr))` }}>
                 <div />
                 {days.map((d) => (
-                  <div key={d} className={cn("rounded-xl px-2 py-1.5 text-center", d === today && "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]")}>
+                  <div key={d} className={cn("rounded-xl px-2 py-1.5 text-center", d === today && "bg-[var(--active)]")}>
                     <p className={cn("text-xs font-medium", d === today ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{fmtWeekday(d)}</p>
                     <p className={cn("text-lg font-semibold tabular-nums", d === today ? "text-[var(--item-accent)]" : "text-[var(--text)]")}>{fmtDayNum(d)}</p>
                   </div>
@@ -400,13 +391,13 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
               <div className="grid gap-2" style={{ gridTemplateColumns: `4.5rem repeat(${slots.length}, minmax(0, 1fr))` }}>
                 <div />
                 {slots.map((s) => (
-                  <p key={s} className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  <p key={s} className="px-1 text-xs font-semibold text-[var(--text-muted)]">
                     {SLOT_LABEL[s]}
                   </p>
                 ))}
                 {days.map((d) => (
                   <Fragment key={d}>
-                    <div className={cn("flex flex-col items-center justify-center rounded-xl py-1.5", d === today && "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]")}>
+                    <div className={cn("flex flex-col items-center justify-center rounded-xl py-1.5", d === today && "bg-[var(--active)]")}>
                       <p className={cn("text-xs font-medium", d === today ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{fmtWeekday(d)}</p>
                       <p className={cn("text-lg font-semibold tabular-nums", d === today ? "text-[var(--item-accent)]" : "text-[var(--text)]")}>{fmtDayNum(d)}</p>
                     </div>
@@ -522,7 +513,7 @@ function SlotRow({
 }) {
   return (
     <>
-      <div className="flex items-start pt-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{SLOT_LABEL[slot]}</div>
+      <div className="flex items-start pt-3 text-xs font-semibold text-[var(--text-muted)]">{SLOT_LABEL[slot]}</div>
       {days.map((d) => (
         <BoardCell
           key={d}
@@ -605,9 +596,9 @@ function BoardCell({
         )
       ) : (
         <div className="mt-auto flex min-h-[24px] items-center gap-1 pl-1">
-          <p className={cn("min-w-0 flex-1 truncate text-[11px] tabular-nums", limit && total > limit ? "text-[var(--warning)]" : "text-[var(--text-muted)]")}>
+          <p className={cn("min-w-0 flex-1 truncate text-xs tabular-nums", limit && total > limit ? "text-[var(--warning)]" : "text-[var(--text-muted)]")}>
             {total > 0 ? fmtMinutes(total) : ""}
-            {limit && total > limit ? ` · over ${limit}` : ""}
+            {limit && total > limit ? `, over ${limit}` : ""}
           </p>
           {canEdit && (
             <button
@@ -699,7 +690,7 @@ function DayCard({
 function MealRow({ entry, recipe, allergies, onOpen, onCook }: { entry: PlanEntry; recipe?: Recipe; allergies: string[]; onOpen: () => void; onCook?: () => void }) {
   const warn = recipe ? allergenHits(recipe, allergies).length > 0 : false;
   const time = recipe && !entry.leftovers_of ? fmtMinutes(recipeTime(recipe)) : "";
-  const meta = [SLOT_LABEL[entry.slot], entry.leftovers_of ? "Leftovers" : time, entry.cooked ? "Cooked" : ""].filter(Boolean).join(" · ");
+  const meta = [SLOT_LABEL[entry.slot], entry.leftovers_of ? "Leftovers" : time, entry.cooked ? "Cooked" : ""].filter(Boolean).join(", ");
   return (
     <li className="flex items-center gap-1">
       <button type="button" onClick={onOpen} className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 text-left transition active:bg-[var(--hover)]">
@@ -782,7 +773,7 @@ function SidebarRecipe({ recipe, active, onPick, disabled, warn }: { recipe: Rec
       <RecipeThumb recipe={recipe} size={36} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-[var(--text)]">{recipe.title}</p>
-        <p className="truncate text-[11px] text-[var(--text-muted)]">{[fmtMinutes(recipeTime(recipe)), recipe.cuisine].filter(Boolean).join(" · ")}</p>
+        <p className="truncate text-xs text-[var(--text-muted)]">{[fmtMinutes(recipeTime(recipe)), recipe.cuisine].filter(Boolean).join(", ")}</p>
       </div>
       {warn && <TriangleAlert className="h-4 w-4 shrink-0 text-[var(--danger)]" aria-label="Contains an allergen" />}
     </button>

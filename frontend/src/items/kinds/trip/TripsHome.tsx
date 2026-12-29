@@ -1,11 +1,11 @@
+import { useMain } from "@/items/main";
 import { Check, ChevronDown, ChevronLeft, Copy, LayoutGrid, Luggage, MoreHorizontal, Pencil, Plane, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { ItemHandle } from "@/items/useItem";
-import { Avatar, EmptyState, Fab, IconButton, ItemButton, Section, Sheet, TextInput, todayISO, uid } from "@/items/ui";
+import { Avatar, EmptyState, IconButton, ItemButton, Section, Sheet, TextInput, todayISO, uid } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
-import { onNewTrip, takeNewTrip } from "./bus";
 import { nextUp, packingProgress } from "./logic";
 import { NewTripSheet } from "./NewTrip";
 import { TripSheet } from "./TripSheet";
@@ -15,23 +15,10 @@ import { dateRange, fmtDate, fmtHM, fmtRange } from "./tz";
 
 const BUCKET_TITLE: Record<Bucket, string> = { now: "Happening now", upcoming: "Upcoming", undated: "Someday", past: "Past trips" };
 
-const cover = (c: string) => `linear-gradient(135deg, ${c} 0%, color-mix(in srgb, ${c} 58%, #000) 100%)`;
+const cover = (c: string) => `color-mix(in srgb, ${c} 72%, #000)`;
 
 function nights(t: TripRecord): number {
   return Math.max(0, dateRange(t.start, t.end).length - 1);
-}
-
-/** The ``New trip`` sheet, opened from anywhere through ``requestNewTrip``. */
-export function useNewTripSignal(): [boolean, (v: boolean) => void] {
-  const [open, setOpen] = useState(() => takeNewTrip());
-  useEffect(
-    () =>
-      onNewTrip(() => {
-        if (takeNewTrip()) setOpen(true);
-      }),
-    [],
-  );
-  return [open, setOpen];
 }
 
 /* ------------------------------------------------------------ cards */
@@ -56,7 +43,7 @@ function TripCard({ t, bucket, today, onOpen, big }: { t: TripRecord; bucket: Bu
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--highlight)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.99]"
+      className="group flex w-full flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] text-left transition hover:border-[var(--highlight)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.99]"
     >
       <div className={cn("relative w-full overflow-hidden px-4 text-white", big ? "pb-4 pt-4" : "pb-3 pt-3")} style={{ background: cover(t.color) }}>
         <span aria-hidden className={cn("pointer-events-none absolute -right-1 select-none leading-none opacity-40", big ? "-top-3 text-[96px]" : "-top-2 text-[72px]")}>
@@ -72,7 +59,7 @@ function TripCard({ t, bucket, today, onOpen, big }: { t: TripRecord; bucket: Bu
           <h3 className={cn("truncate pr-14 font-semibold", big ? "text-2xl" : "text-lg")}>{titleOf(t)}</h3>
           <p className="text-sm tabular-nums text-white/90">
             {fmtRange(t.start, t.end)}
-            {n > 0 && ` · ${n} night${n === 1 ? "" : "s"}`}
+            {n > 0 && `, ${n} night${n === 1 ? "" : "s"}`}
           </p>
         </div>
       </div>
@@ -80,9 +67,9 @@ function TripCard({ t, bucket, today, onOpen, big }: { t: TripRecord; bucket: Bu
         {t.destinations.length > 0 && <p className="truncate text-sm text-[var(--text)]">{t.destinations.map((d) => d.name).join(" → ")}</p>}
         {soon && (
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-muted)]">
-            <span className="shrink-0 rounded-md bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--item-accent)]">Next</span>
+            <span className="shrink-0 rounded-md bg-[var(--active)] px-1.5 py-0.5 text-xs font-semibold text-[var(--text)]">Next</span>
             <span className="truncate tabular-nums">
-              {soon.title} · {fmtDate(soon.day)}
+              {soon.title}, {fmtDate(soon.day)}
               {soon.time ? `, ${fmtHM(soon.time)}` : ""}
             </span>
           </p>
@@ -126,8 +113,8 @@ function PastRow({ t, onOpen }: { t: TripRecord; onOpen: () => void }) {
         <span className="block truncate text-sm font-semibold text-[var(--text)]">{titleOf(t)}</span>
         <span className="block truncate text-xs tabular-nums text-[var(--text-muted)]">
           {fmtRange(t.start, t.end)}
-          {n > 0 && ` · ${n} day${n === 1 ? "" : "s"}`}
-          {t.destinations.length > 0 && ` · ${t.destinations.map((d) => d.name).join(", ")}`}
+          {n > 0 && `, ${n} day${n === 1 ? "" : "s"}`}
+          {t.destinations.length > 0 && `, ${t.destinations.map((d) => d.name).join(", ")}`}
         </span>
       </span>
     </button>
@@ -140,7 +127,7 @@ function PastRow({ t, onOpen }: { t: TripRecord; onOpen: () => void }) {
 export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; isPhone: boolean; ask: (p: string, o?: { send?: boolean }) => void }) {
   const today = todayISO();
   const rows = useMemo(() => ordered(file.data.trips ?? [], today), [file.data.trips, today]);
-  const [newOpen, setNewOpen] = useNewTripSignal();
+  const [newOpen, setNewOpen] = useState(false);
   const open = (id: string) => selectTrip(file.fileId, id);
   const groups = (b: Bucket) => rows.filter((r) => r.bucket === b).map((r) => r.trip);
   const past = groups("past");
@@ -155,6 +142,7 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
   const live = rows.filter((r) => r.bucket !== "past").length;
   const countries = new Set(past.flatMap((t) => t.destinations.map((d) => d.country || d.name)).filter(Boolean)).size;
 
+  useMain(file.canEdit && { label: "New trip", icon: Plus, run: () => setNewOpen(true) });
   return (
     <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-4 md:px-6 md:py-6", isPhone && "pb-28")}>
       <div className="flex items-end justify-between gap-3">
@@ -163,16 +151,13 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
           <p className="text-sm tabular-nums text-[var(--text-muted)]">
             {rows.length === 0
               ? "Everything for every trip, in one place."
-              : [live && `${live} coming up`, past.length && `${past.length} taken`, countries && `${countries} place${countries === 1 ? "" : "s"} visited`].filter(Boolean).join(" · ")}
+              : [live && `${live} coming up`, past.length && `${past.length} taken`, countries && `${countries} place${countries === 1 ? "" : "s"} visited`].filter(Boolean).join(", ")}
           </p>
         </div>
         {file.canEdit && !isPhone && (
           <div className="flex gap-2">
             <ItemButton variant="ghost" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Start a new trip: ask me where, when and who's coming, then create it.")}>
               Plan with AI
-            </ItemButton>
-            <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setNewOpen(true)}>
-              New trip
             </ItemButton>
           </div>
         )}
@@ -186,9 +171,6 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
           action={
             file.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">
-                <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setNewOpen(true)}>
-                  New trip
-                </ItemButton>
                 <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Add the trips from my booking confirmations in my files.")}>
                   Import with AI
                 </ItemButton>
@@ -229,7 +211,6 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
         </Section>
       )}
 
-      {isPhone && file.canEdit && rows.length > 0 && <Fab label="New trip" icon={Plus} onClick={() => setNewOpen(true)} />}
       {file.canEdit && <NewTripSheet file={file} open={newOpen} onClose={() => setNewOpen(false)} ask={ask} />}
     </div>
   );
@@ -240,20 +221,20 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
 export function TripsRail({ file, current, onHome, homeActive, ask }: { file: ItemHandle<TripFile>; current: string | null; onHome: () => void; homeActive: boolean; ask: (p: string) => void }) {
   const today = todayISO();
   const rows = useMemo(() => ordered(file.data.trips ?? [], today), [file.data.trips, today]);
-  const [newOpen, setNewOpen] = useNewTripSignal();
+  const [newOpen, setNewOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   let last: Bucket | null = null;
   return (
     <nav aria-label="Trips" className="sticky top-0 flex max-h-[calc(100dvh-120px)] flex-col gap-1 overflow-y-auto py-6 pl-4 pr-1">
       <div className="mb-1 flex items-center justify-between gap-2 px-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Trips</span>
+        <span className="text-xs font-semibold text-[var(--text-muted)]">Trips</span>
         {file.canEdit && <IconButton label="New trip" icon={Plus} onClick={() => setNewOpen(true)} />}
       </div>
       <button
         type="button"
         onClick={onHome}
         aria-current={homeActive ? "page" : undefined}
-        className={cn("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium", homeActive ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}
+        className={cn("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium", homeActive ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}
       >
         <LayoutGrid className="h-4 w-4" /> All trips
       </button>
@@ -263,8 +244,8 @@ export function TripsRail({ file, current, onHome, homeActive, ask }: { file: It
         const on = t.id === current && !homeActive;
         return (
           <div key={t.id}>
-            {head && <div className="px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{head}</div>}
-            <div className={cn("group flex items-center rounded-xl", on ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "hover:bg-[var(--hover)]")}>
+            {head && <div className="px-2.5 pb-1 pt-3 text-xs font-semibold text-[var(--text-muted)]">{head}</div>}
+            <div className={cn("group flex items-center rounded-xl", on ? "bg-[var(--active)]" : "hover:bg-[var(--hover)]")}>
               <button type="button" aria-current={on ? "page" : undefined} onClick={() => selectTrip(file.fileId, t.id)} className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-left">
                 <TripTile t={t} size={34} />
                 <span className="min-w-0">
@@ -292,13 +273,13 @@ export function TripsRail({ file, current, onHome, homeActive, ask }: { file: It
 export function TripBar({ file, trip, ask }: { file: ItemHandle<TripFile>; trip: TripRecord; ask: (p: string) => void }) {
   const [switching, setSwitching] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [newOpen, setNewOpen] = useNewTripSignal();
+  const [newOpen, setNewOpen] = useState(false);
   const today = todayISO();
   const rows = useMemo(() => ordered(file.data.trips ?? [], today), [file.data.trips, today]);
   return (
     <>
-      <div className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] px-2 backdrop-blur-md">
-        <button type="button" onClick={() => selectTrip(file.fileId, null)} className="flex h-11 shrink-0 items-center gap-0.5 rounded-xl pl-1 pr-2.5 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]">
+      <div className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b border-[var(--border)] bg-[var(--bg)] px-2">
+        <button type="button" onClick={() => selectTrip(file.fileId, null)} className="flex h-11 shrink-0 items-center gap-0.5 rounded-xl pl-1 pr-2.5 text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--hover)]">
           <ChevronLeft className="h-5 w-5" /> Trips
         </button>
         <button
@@ -323,14 +304,14 @@ export function TripBar({ file, trip, ask }: { file: ItemHandle<TripFile>; trip:
                 selectTrip(file.fileId, t.id);
                 setSwitching(false);
               }}
-              className={cn("flex min-h-[56px] items-center gap-3 rounded-xl px-2 text-left", t.id === trip.id ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "hover:bg-[var(--hover)]")}
+              className={cn("flex min-h-[56px] items-center gap-3 rounded-xl px-2 text-left", t.id === trip.id ? "bg-[var(--active)]" : "hover:bg-[var(--hover)]")}
             >
               <TripTile t={t} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-[var(--text)]">{titleOf(t)}</span>
                 <span className="block truncate text-xs tabular-nums text-[var(--text-muted)]">
                   {fmtRange(t.start, t.end)}
-                  {bucket !== "past" && bucket !== "undated" ? ` · ${countdownText(t, today)}` : ""}
+                  {bucket !== "past" && bucket !== "undated" ? `, ${countdownText(t, today)}` : ""}
                 </span>
               </span>
               {t.id === trip.id && <Check className="h-4 w-4 text-[var(--item-accent)]" />}

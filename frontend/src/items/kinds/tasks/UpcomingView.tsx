@@ -3,11 +3,11 @@ import { CalendarRange, Plus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import type { ItemViewProps } from "@/items/types";
-import { EmptyState, Fab, IconButton, Page, fmtDay, parseDay, todayISO } from "@/items/ui";
+import { EmptyState, IconButton, Page, fmtDay, parseDay, todayISO } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { buckets } from "./logic";
-import { AddSheet, Fold, QuickAdd, SectionHead, TaskGroup, TaskRow, useQuickAddRequest, useToggle } from "./parts";
+import { AddSheet, Fold, QuickAdd, SectionHead, TaskGroup, TaskRow, useNewTask, useToggle } from "./parts";
 import { plusDays } from "./recur";
 import { useReschedule } from "./reschedule";
 import { TaskEditor } from "./TaskEditor";
@@ -61,7 +61,7 @@ export function UpcomingView({ item, isPhone }: ItemViewProps<TasksData>) {
     for (const t of b.later) m.set(t.due!.slice(0, 7), [...(m.get(t.due!.slice(0, 7)) ?? []), t]);
     return m;
   }, [b]);
-  useQuickAddRequest(() => (isPhone ? setAddFor(null) : document.querySelector<HTMLInputElement>("[aria-label='New task']")?.focus()));
+  useNewTask(item.canEdit, isPhone, () => setAddFor(null));
   const canDrag = item.canEdit && !isPhone;
   const row = (t: Task, showDue = false) => (
     <DragToDay key={t.id} task={t} enabled={canDrag && !t.done}>
@@ -82,8 +82,7 @@ export function UpcomingView({ item, isPhone }: ItemViewProps<TasksData>) {
 
   return (
     <Page className="tasks-scope">
-      <h1 className="text-xl font-semibold text-[var(--text)]">Upcoming</h1>
-      {item.canEdit && !isPhone && <QuickAdd item={item} placeholder="Add a task — “Dentist Thu 10am”, “Pay rent every month on the 1st”" />}
+      {item.canEdit && !isPhone && <QuickAdd item={item} placeholder="Add a task, like “Dentist Thu 10am”" />}
       {empty && <EmptyState icon={CalendarRange} title="Nothing coming up" text="Tasks with a date show here, day by day." />}
       <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={(e) => setDragId(String(e.active.id))} onDragEnd={onDragEnd} onDragCancel={() => setDragId(null)}>
         {days.map((day) => {
@@ -98,7 +97,6 @@ export function UpcomingView({ item, isPhone }: ItemViewProps<TasksData>) {
                     {day === today || day === plusDays(today, 1) ? <span className="ml-1.5 font-normal text-[var(--text-muted)]">{parseDay(day).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</span> : null}
                   </span>
                 }
-                tone={day === today ? "accent" : undefined}
                 action={
                   item.canEdit && (
                     <IconButton
@@ -138,7 +136,6 @@ export function UpcomingView({ item, isPhone }: ItemViewProps<TasksData>) {
           ) : null}
         </DragOverlay>
       </DndContext>
-      {isPhone && item.canEdit && <Fab label="Add" icon={Plus} onClick={() => setAddFor(null)} />}
       <AddSheet item={item} open={addFor !== undefined} onClose={() => setAddFor(undefined)} due={addFor ?? null} />
       <TaskEditor item={item} taskId={open} onClose={() => setOpen(null)} />
     </Page>

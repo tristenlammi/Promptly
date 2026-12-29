@@ -1,15 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AppWindow,
-  ArrowLeft,
   ExternalLink,
-  Check,
   CloudOff,
   Download,
   History,
-  Loader2,
   MessagesSquare,
-  MoreHorizontal,
   Pencil,
   Share2,
   Sparkles,
@@ -17,7 +13,7 @@ import {
   TriangleAlert,
   Undo2,
 } from "lucide-react";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { isValidElement, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { filesApi } from "@/api/files";
@@ -28,11 +24,13 @@ import { useAskPage } from "@/components/ask/context";
 import { ask as askPanel, onAskChanged, useAsk } from "@/components/ask/state";
 import { ErrorState } from "@/components/shared/Callout";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
-import { BoardButton } from "@/components/frame/BoardButton";
+import { shortName } from "@/components/frame/dockParts";
 import { useInFrame } from "@/components/frame/dockState";
 import { Button } from "@/components/shared/Button";
+import { Dialog } from "@/components/shared/Dialog";
+import { Field, TextInput } from "@/components/shared/Field";
 import { IconButton } from "@/components/shared/IconButton";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { useSaysOffline } from "@/components/layout/offlineSaid";
 import { toast } from "@/store/toastStore";
@@ -45,7 +43,8 @@ import { itemsApi, loadItemDoc, type ItemDoc } from "./api";
 import { isOffline } from "./offlineStore";
 import { askItem } from "./ask";
 import { OldQuestions, useOldQuestions } from "./OldQuestions";
-import { itemIcon, loadModule } from "./registry";
+import { useMainAction } from "./main";
+import { loadModule } from "./registry";
 import type { ItemModule } from "./types";
 import { useItem, type ItemHandle } from "./useItem";
 import { setItemTimeZone } from "./ui/format";
@@ -89,14 +88,14 @@ export function ItemPage({ standalone = false }: { standalone?: boolean } = {}) 
   if (error) {
     return (
       <div className="flex h-full items-center justify-center p-6">
-        <ErrorState>This item couldn't be opened — {extractError(error)}</ErrorState>
+        <ErrorState>This couldn't be opened. {extractError(error)}</ErrorState>
       </div>
     );
   }
   if (isLoading || !doc || module === undefined) {
     return (
       <div className="h-full bg-[var(--bg)]">
-        <div className="h-14 border-b border-[var(--border)]" />
+        <div className="h-[var(--h-head)]" />
         <SkeletonRows count={7} label="Opening…" className="mx-auto w-full max-w-2xl px-2 pt-6" />
       </div>
     );
@@ -115,14 +114,11 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   const tabParam = params.get("tab");
   const [tab, setTabState] = useState<string>(() => (tabParam && tabs.some((t) => t.id === tabParam) ? tabParam : tabs[0]?.id ?? ""));
   const [title, setTitle] = useState(doc.title);
-  const [menu, setMenu] = useState(false);
   const [share, setShare] = useState(false);
   const [history, setHistory] = useState(false);
   const [oldOnes, setOldOnes] = useState(false);
-  const hasOld = useOldQuestions(doc.file_id, menu || !!module?.bare).length > 0;
+  const hasOld = useOldQuestions(doc.file_id, true).length > 0;
   const [starred, setStarred] = useState(doc.starred);
-  const menuRef = useRef<HTMLDivElement>(null);
-  usePopoverDismiss(menu, menuRef, () => setMenu(false));
 
   const setTab = useCallback(
     (id: string) => {
@@ -194,9 +190,6 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
     }
   };
 
-  // The app's own colour is its mark only (the header icon). Buttons, tabs
-  // and selection use Promptly's accent, like everywhere else in the suite.
-  const accent = spec?.color ?? "#D97757";
   const ACTION = "var(--accent)";
   // Sheets and menus render in a portal, outside this tree: give the whole
   // page the accent while it's open.
@@ -212,16 +205,23 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
     };
   }, []);
   const style = { "--item-accent": ACTION } as CSSProperties;
-  const Icon = module?.icon ?? itemIcon(spec?.icon);
   const onboarding = !!module?.needsOnboarding?.(item.data) && !!module.Onboarding && item.canEdit;
   const active = tabs.find((t) => t.id === tab) ?? tabs[0];
-  const primary = module?.primaryAction?.(item, { goTo: setTab, ask }) ?? null;
+  const nav = { goTo: setTab, ask, tab: active?.id ?? "" };
+  // What the open part says is its main thing, else what the app says.
+  const said = useMainAction((s) => s.main);
+  const byApp = module?.primaryAction?.(item, nav) ?? null;
+  const primary = onboarding ? null : said !== undefined ? said && { label: said.label, icon: said.icon, onClick: said.run } : isPhone ? null : byApp;
 
   // A view with its own top gets what this header would have had.
   const bare = !!module?.bare;
   const named = title.trim() || doc.title;
+  // Its own name if it was given one, else what the dock calls it.
+  const app = spec && named === spec.name ? shortName({ id: doc.kind, name: named }) : named;
+  // Parts in the switch at the top; the rest (Settings) is in the menu.
+  const inSwitch = tabs.filter((t) => !t.inMenu);
+  const own = bare || onboarding ? [] : [...(module?.more?.(item, nav) ?? []), ...tabs.filter((t) => t.inMenu).map((t): MenuRow => ({ icon: t.icon, label: t.label, onSelect: () => setTab(t.id) }))];
   const shell = useMemo(() => {
-    if (!bare) return undefined;
     const menu: MenuRow[] = [
       item.canEdit && { icon: Undo2, label: "Undo my last change", disabled: !item.canUndo, onSelect: item.undo },
       doc.is_owner && { icon: Share2, label: "Share", onSelect: () => setShare(true) },
@@ -236,21 +236,27 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
       standalone
         ? { icon: ExternalLink, label: "Open in Promptly", onSelect: () => void window.open(`/files/item/${doc.file_id}`, "_blank", "noopener") }
         : { icon: AppWindow, label: "Install as an app", onSelect: () => navigate(`/app/${doc.file_id}/`) },
+      !bare && {
+        icon: Download,
+        label: "Download a copy",
+        onSelect: () => void downloadAuthed({ id: doc.file_id, filename: `${doc.title}${spec?.suffix ?? ""}.json` }),
+      },
     ];
+    if (own.length) menu.unshift(...own, { type: "divider" });
     return { menu, asking, toggleAsk: () => (asking ? useAsk.getState().setOpen(false) : askPanel()) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bare, item, doc, starred, named, standalone, asking, hasOld]);
+  }, [bare, item, doc, starred, named, standalone, asking, hasOld, tab, module, onboarding]);
 
   const viewProps = useMemo(
-    () => ({ item, isPhone, ask, goTo: setTab, doc: named === doc.title ? doc : { ...doc, title: named }, shell }),
-    [item, isPhone, ask, setTab, doc, named, shell],
+    () => ({ item, isPhone, ask, goTo: setTab, doc: named === doc.title ? doc : { ...doc, title: named }, shell: bare ? shell : undefined }),
+    [item, isPhone, ask, setTab, doc, named, shell, bare],
   );
 
   const body = !module ? (
     <div className="p-6">
       <ErrorState tone="warning">
-        {spec?.name ?? "This item"} can't be shown here: this server doesn't have the app for this file. Its data is
-        safe — you can download it from the ⋯ menu.
+        {spec?.name ?? "This item"} can't be shown here: this server doesn't have the app for it. What's in it is
+        safe: you can download it from the menu at the top.
       </ErrorState>
     </div>
   ) : onboarding && module.Onboarding ? (
@@ -270,7 +276,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   // In a window of its own a phone has the parts as a bar at the bottom. In
   // Promptly Promptly's own bar is there, and they are under the head.
   const inFrame = useInFrame();
-  const phoneBar = isPhone && !bare && !inFrame && !onboarding && tabs.length > 1;
+  const phoneBar = isPhone && !bare && !inFrame && !onboarding && inSwitch.length > 1;
   const fromFiles = window.location.pathname.startsWith("/files/");
   // Toasts sit above the phone tab bar, not on top of it.
   useBottomBarInset(64, phoneBar);
@@ -279,138 +285,26 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
 
   return (
     <div style={style} className="flex h-full min-h-0 flex-col bg-[var(--bg)]">
-      {/* Header */}
-      {!bare && <header className="flex h-14 shrink-0 items-center gap-1.5 px-2 pt-safe pl-safe pr-safe md:gap-2 md:px-4">
-        {/* As its own app there's nowhere to go back to. */}
-        {!(isPhone && fromFiles) && <BoardButton />}
-        {!standalone && fromFiles && (
-          <button
-            type="button"
-            aria-label="Back"
-            onClick={() => navigate(-1)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)]"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-        )}
-        <span
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
-          style={{ background: accent }}
-          aria-hidden
-        >
-          <Icon className="h-4 w-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          {item.canEdit && doc.is_owner ? (
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={() => void rename()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                if (e.key === "Escape") {
-                  setTitle(doc.title);
-                  (e.target as HTMLInputElement).blur();
-                }
-              }}
-              aria-label="Name"
-              className="w-full truncate rounded-lg bg-transparent px-1.5 py-1 text-[15px] font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--ring)]"
-            />
-          ) : (
-            <h1 className="truncate px-1.5 text-[15px] font-semibold text-[var(--text)]">{doc.title}</h1>
-          )}
-          <SaveState item={item} name={spec?.name ?? ""} title={title} />
-        </div>
-        {primary && !isPhone && (
-          <button
-            type="button"
-            onClick={primary.onClick}
-            className="hidden h-9 items-center gap-1.5 rounded-xl bg-[var(--item-accent-fill)] px-3 text-sm font-semibold text-white shadow-[var(--shadow-sm)] hover:brightness-95 md:inline-flex"
-          >
-            {primary.icon}
-            {primary.label}
-          </button>
-        )}
-        {spec && isPhone && <IconButton label="Ask" icon={Sparkles} active={asking} onClick={() => askPanel()} />}
-        {spec && !isPhone && (
-          <Button variant="ghost" leftIcon={<Sparkles className="h-4 w-4" />} aria-pressed={asking} onClick={() => (asking ? useAsk.getState().setOpen(false) : askPanel())}>
-            Ask
-          </Button>
-        )}
-        <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            aria-label="More"
-            aria-haspopup="menu"
-            aria-expanded={menu}
-            onClick={() => setMenu((m) => !m)}
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)]"
-          >
-            <MoreHorizontal className="h-5 w-5" />
-          </button>
-          {menu && (
-            <div role="menu" className="absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-lg)]">
-              {item.canEdit && (
-                <MenuItem icon={Undo2} label="Undo my last change" disabled={!item.canUndo} onClick={() => { item.undo(); setMenu(false); }} />
-              )}
-              {doc.is_owner && <MenuItem icon={Share2} label="Share" onClick={() => { setShare(true); setMenu(false); }} />}
-              {doc.is_owner && <MenuItem icon={Star} label={starred ? "Unstar" : "Star"} onClick={() => { void toggleStar(); setMenu(false); }} />}
-              {hasOld && <MenuItem icon={MessagesSquare} label="Earlier questions" onClick={() => { setOldOnes(true); setMenu(false); }} />}
-              <MenuItem icon={History} label="Version history" onClick={() => { setHistory(true); setMenu(false); }} />
-              {standalone ? (
-                <MenuItem
-                  icon={ExternalLink}
-                  label="Open in Promptly"
-                  onClick={() => {
-                    setMenu(false);
-                    window.open(`/files/item/${doc.file_id}`, "_blank", "noopener");
-                  }}
-                />
-              ) : (
-                <MenuItem
-                  icon={AppWindow}
-                  label="Install as an app"
-                  onClick={() => {
-                    setMenu(false);
-                    navigate(`/app/${doc.file_id}/`);
-                  }}
-                />
-              )}
-              <MenuItem
-                icon={Download}
-                label="Download (JSON)"
-                onClick={() => {
-                  setMenu(false);
-                  void downloadAuthed({ id: doc.file_id, filename: `${doc.title}${spec?.suffix ?? ""}.json` });
-                }}
-              />
-            </div>
-          )}
-        </div>
-      </header>}
+      {!bare && (
+        <PageHeader
+          title={app}
+          // As its own app there's nowhere to go back to.
+          onBack={!standalone && fromFiles ? () => navigate(-1) : undefined}
+          sections={!phoneBar && !onboarding && inSwitch.length > 1 ? inSwitch.map((t) => ({ value: t.id, label: t.label })) : undefined}
+          section={shown ?? ""}
+          onSection={setTab}
+          end={
+            <>
+              <SaveState item={item} />
+              {spec && <IconButton label="Ask" icon={Sparkles} active={asking} onClick={shell.toggleAsk} />}
+            </>
+          }
+          more={shell.menu}
+          action={primary ? { label: primary.label, icon: iconOf(primary.icon), onClick: primary.onClick } : undefined}
+        />
+      )}
 
       <FileBanners doc={doc} item={item} filled={module?.filled} />
-
-      {!bare && !phoneBar && tabs.length > 1 && !onboarding && (
-        <nav aria-label={`${spec?.name ?? "Item"} sections`} className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--border)] px-2 [scrollbar-width:none] md:px-4">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              aria-current={t.id === shown ? "page" : undefined}
-              className={cn(
-                "relative flex h-11 items-center gap-2 whitespace-nowrap px-3 text-sm font-medium transition",
-                t.id === shown ? "text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
-              )}
-            >
-              <t.icon className="h-4 w-4" />
-              {t.label}
-              {t.id === shown && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--item-accent-fill)]" />}
-            </button>
-          ))}
-        </nav>
-      )}
 
       <div className="relative flex min-h-0 flex-1">
         <Main
@@ -428,9 +322,9 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
       {phoneBar && (
         <nav
           aria-label={`${spec?.name ?? "Item"} sections`}
-          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] pb-safe backdrop-blur"
+          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border)] bg-[var(--bg)] pb-safe"
         >
-          {tabs.map((t) => {
+          {inSwitch.map((t) => {
             const on = t.id === shown;
             return (
               <button
@@ -439,8 +333,8 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
                 onClick={() => setTab(t.id)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition",
-                  on ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]",
+                  "flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition",
+                  on ? "text-[var(--text)]" : "text-[var(--text-muted)]",
                 )}
               >
                 <t.icon className={cn("h-[22px] w-[22px]", on && "item-pop")} />
@@ -494,7 +388,7 @@ function FileBanners({ doc, item, filled }: { doc: ItemDoc<any>; item: ItemHandl
       item.accept(res.data, res.revision);
       setSize(res.size_bytes);
       setOpen(false);
-      toast.success("Older data moved to an archive file next to this one.");
+      toast.success("The older things are in a file next to this one.");
     } catch (e) {
       toast.error(extractError(e));
     } finally {
@@ -515,93 +409,50 @@ function FileBanners({ doc, item, filled }: { doc: ItemDoc<any>; item: ItemHandl
           <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
           <span className="min-w-0 flex-1">
             This file is {pct}% full.{" "}
-            {doc.can_archive ? "Archive older data to keep it fast." : "Start a new file for the next period soon."}
+            {doc.can_archive ? "Put older things away to keep it quick." : "Start a new one soon."}
           </span>
           {doc.can_archive && (
-            <button type="button" onClick={() => setOpen(true)} className="rounded-lg border border-[var(--border)] px-2 py-1 font-medium hover:bg-[var(--hover)]">
-              Archive older data
-            </button>
+            <Button size="sm" onClick={() => setOpen(true)}>
+              Put older things away
+            </Button>
           )}
         </div>
       )}
-      {open && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 md:items-center" role="dialog" aria-modal="true" aria-label="Archive older data">
-          <div className="w-full max-w-md rounded-t-3xl bg-[var(--bg)] p-5 shadow-[var(--shadow-lg)] md:rounded-2xl">
-            <h2 className="text-base font-semibold text-[var(--text)]">Archive older data</h2>
-            <p className="mt-1 text-sm text-[var(--text-muted)]">
-              Everything before this date moves to a new file next to this one — still yours, still searchable, and your
-              chats can still read it. This file keeps the rest.
-            </p>
-            <label className="mt-4 flex flex-col gap-1 text-xs font-medium text-[var(--text-muted)]">
-              Archive everything before
-              <input
-                type="date"
-                value={before}
-                onChange={(e) => setBefore(e.target.value)}
-                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--text)]"
-              />
-            </label>
-            <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setOpen(false)} className="h-11 flex-1 rounded-xl border border-[var(--border)] text-sm">
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={busy || !before}
-                onClick={() => void run()}
-                className="h-11 flex-1 rounded-xl bg-[var(--item-accent-fill)] text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {busy ? "Archiving…" : "Archive"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Put older things away"
+        description="Everything before this day moves to a file of its own next to this one. It stays yours, and search and your chats still find it."
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" loading={busy} disabled={!before} onClick={() => void run()}>
+              Put away
+            </Button>
+          </>
+        }
+      >
+        <Field label="Everything before">
+          <TextInput type="date" value={before} onChange={(e) => setBefore(e.target.value)} />
+        </Field>
+      </Dialog>
     </>
   );
 }
 
-function SaveState({ item, name, title }: { item: ItemHandle<unknown>; name: string; title: string }) {
-  // The app name under the title says what kind of thing this is; when the
-  // title already is the app name, saying it twice is noise.
-  const same = name.trim().toLowerCase() === title.trim().toLowerCase();
-  const map = {
-    saved: { icon: Check, text: "Saved", cls: "" },
-    saving: { icon: Loader2, text: "Saving…", cls: "animate-spin" },
-    offline: { icon: CloudOff, text: "Offline — will save when back", cls: "" },
-    error: { icon: TriangleAlert, text: "Not saved", cls: "" },
-    readonly: { icon: null, text: `View only · ${name}`, cls: "" },
-  } as const;
-  const s = map[item.status];
-  return (
-    <div className={cn("flex items-center gap-1 px-1.5 text-[11px] leading-tight", item.status === "offline" || item.status === "error" ? "text-[var(--warning)]" : "text-[var(--text-muted)]")} aria-live="polite">
-      {s.icon && <s.icon className={cn("h-3 w-3", s.cls)} />}
-      <span className="truncate">{item.status === "saved" && !same ? name : s.text}</span>
-    </div>
-  );
-}
+/** An icon as a component; a drawn one (an app not rebuilt yet) becomes the plus. */
+const iconOf = (icon: unknown) => (isValidElement(icon) ? undefined : (icon as ComponentType<{ className?: string }> | undefined));
 
-function MenuItem({
-  icon: Icon,
-  label,
-  onClick,
-  disabled,
-}: {
-  icon: typeof Share2;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
+/** Only what needs knowing: that it saved is not news. (Offline has its own line under the top.) */
+function SaveState({ item }: { item: ItemHandle<unknown> }) {
+  const said = item.status === "error" ? "Not saved" : item.status === "readonly" ? "View only" : "";
   return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-40"
-    >
-      <Icon className="h-4 w-4 text-[var(--text-muted)]" />
-      {label}
-    </button>
+    <span role="status" className={said ? cn("mr-1 flex items-center gap-1 whitespace-nowrap ui-small", item.status === "error" && "!text-[var(--warning)]") : "sr-only"}>
+      {item.status === "error" && <TriangleAlert className="h-3.5 w-3.5" aria-hidden />}
+      {said}
+    </span>
   );
 }

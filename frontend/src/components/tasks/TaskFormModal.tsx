@@ -317,7 +317,7 @@ export function TaskFormModal({
                 key={`${m.provider_id}::${m.model_id}`}
                 value={`${m.provider_id}::${m.model_id}`}
               >
-                {m.display_name} · {m.provider_name}
+                {m.display_name}, {m.provider_name}
               </option>
             ))}
           </select>
@@ -344,11 +344,11 @@ export function TaskFormModal({
           <div>
             <div className="mb-1 flex items-center justify-between">
               <label className={labelCls}>Connectors</label>
-              <span className="text-[11px] text-[var(--text-muted)]">
+              <span className="text-xs text-[var(--text-muted)]">
                 {connectorIds.size} selected
               </span>
             </div>
-            <p className="mb-2 text-[11px] text-[var(--text-muted)]">
+            <p className="mb-2 text-xs text-[var(--text-muted)]">
               Let this run call read-only tools from these connectors
               (e.g. list devices, fetch issues) and analyse what it finds.
             </p>
@@ -373,7 +373,7 @@ export function TaskFormModal({
                   />
                   <span className="text-[var(--text)]">{c.name}</span>
                   {c.kind !== "mcp" && (
-                    <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+                    <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-text)]">
                       {c.kind}
                     </span>
                   )}
@@ -388,7 +388,7 @@ export function TaskFormModal({
 
         {/* ---- Schedule ---- */}
         <div className="rounded-card border border-[var(--border)] p-3">
-          <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="mb-3 text-xs font-semibold text-[var(--text-muted)]">
             Schedule
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -555,7 +555,7 @@ export function TaskFormModal({
             <option value="allow">Start it anyway (runs may overlap)</option>
             <option value="skip">Skip this fire — wait for the next slot</option>
           </select>
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Use “skip” for long automations so a slow run can’t stack up.
           </p>
         </div>

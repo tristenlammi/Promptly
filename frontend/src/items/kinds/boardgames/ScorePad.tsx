@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { gone } from "@/items/gone";
 import type { ItemHandle } from "@/items/useItem";
 import { Card, Chip, Field, IconButton, ItemButton, Segmented, Sheet, TextArea, TextInput, fmtDuration, nowISO } from "@/items/ui";
 import { cn } from "@/utils/cn";
@@ -216,9 +217,9 @@ export function ScorePad({
   const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats]);
   const padTitle = (t: Target) => {
     const r = rows.find((x) => x.key === t.row);
-    if (t.kind === "cat") return `${r?.name ?? ""} · ${catById.get(t.cat)?.name ?? ""}`;
-    if (t.kind === "round") return `${r?.name ?? ""} · Round ${t.round + 1}`;
-    return `${r?.name ?? ""} · Score`;
+    if (t.kind === "cat") return `${r?.name ?? ""}, ${catById.get(t.cat)?.name ?? ""}`;
+    if (t.kind === "round") return `${r?.name ?? ""}, Round ${t.round + 1}`;
+    return `${r?.name ?? ""}, Score`;
   };
   const nextTarget = (t: Target): Target | null => {
     const idx = rows.findIndex((r) => r.key === t.row);
@@ -249,8 +250,8 @@ export function ScorePad({
         <h1 className="truncate text-base font-semibold text-[var(--text)]">{game?.name ?? "Game"}</h1>
         <p className="truncate text-xs text-[var(--text-muted)]">
           {WIN_LABELS[win]}
-          {target !== null && ` · first to ${target}`}
-          {pad === "rounds" && ` · round ${round + 1}${game?.scoring.rounds ? ` of ${game.scoring.rounds}` : ""}`}
+          {target !== null && `, first to ${target}`}
+          {pad === "rounds" && `, round ${round + 1}${game?.scoring.rounds ? ` of ${game.scoring.rounds}` : ""}`}
         </p>
       </div>
       <button
@@ -299,10 +300,10 @@ export function ScorePad({
             )}
           >
             {place !== undefined && place !== null && (
-              <span className={cn("absolute left-1.5 top-1 text-[10px] font-bold tabular-nums", lead ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{ordinal(place)}</span>
+              <span className={cn("absolute left-1.5 top-1 text-xs font-bold tabular-nums", lead ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{ordinal(place)}</span>
             )}
             {r.isTeam ? <TeamBadge team={r} size={28} /> : <PlayerBadge player={r} size={28} crown={lead} />}
-            <span className="w-full truncate text-center text-[11px] font-medium text-[var(--text-muted)]">{r.name}</span>
+            <span className="w-full truncate text-center text-xs font-medium text-[var(--text-muted)]">{r.name}</span>
             {showScores && <span className="text-xl font-bold leading-none tabular-nums text-[var(--text)]">{fmtScore(totals.get(r.key))}</span>}
           </button>
         );
@@ -387,7 +388,7 @@ export function ScorePad({
     if (c.hint) bits.push(c.hint);
     if (c.requires && v !== null && !scores[c.requires]) bits.push(`doesn't count until ${catById.get(c.requires)?.name ?? 'its box'} scores`);
     else if ((c.multiplier !== 1 || c.subtract) && v !== null) bits.push(`= ${fmtScore(categoryPoints(c, v, scores))} pts`);
-    return bits.join(" · ");
+    return bits.join(", ");
   };
 
   // ---- phone: one player's categories
@@ -403,7 +404,7 @@ export function ScorePad({
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold text-[var(--text)]">{r.name}</div>
             <div className="truncate text-xs text-[var(--text-muted)]">
-              {[r.seat?.faction, `${cats.filter((c) => r.entry.scores[c.id] !== undefined).length} of ${cats.length} scored`].filter(Boolean).join(" · ")}
+              {[r.seat?.faction, `${cats.filter((c) => r.entry.scores[c.id] !== undefined).length} of ${cats.length} scored`].filter(Boolean).join(", ")}
             </div>
           </div>
           <span className="text-2xl font-bold tabular-nums text-[var(--item-accent)]">{fmtScore(totals.get(r.key))}</span>
@@ -415,7 +416,7 @@ export function ScorePad({
             const t: Target = { kind: "cat", row: r.key, cat: c.id };
             return (
               <div key={c.id}>
-                {head && <div className="pt-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{head}</div>}
+                {head && <div className="pt-3 text-xs font-semibold text-[var(--text-muted)]">{head}</div>}
                 {bigControl({ t, cat: c, label: c.name + (c.multiplier !== 1 ? ` ×${c.multiplier}` : "") + (c.subtract ? " (−)" : ""), sub: catSub(c, r.entry.scores[c.id] ?? null, r.entry.scores) })}
               </div>
             );
@@ -472,7 +473,7 @@ export function ScorePad({
             <tr className="border-b border-[var(--border)]">
               <th className="sticky left-0 z-10 bg-[var(--surface)] px-3 py-2 text-left text-xs font-medium text-[var(--text-muted)]">{pad === "rounds" ? "Round" : "Category"}</th>
               {rows.map((r) => (
-                <th key={r.key} scope="col" className={cn("px-2 py-2 text-center", leaders.has(r.key) && "bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]")}>
+                <th key={r.key} scope="col" className={cn("px-2 py-2 text-center", leaders.has(r.key) && "bg-[var(--active)]")}>
                   <div className="flex flex-col items-center gap-1">
                     {r.isTeam ? <TeamBadge team={r} size={28} /> : <PlayerBadge player={r} size={28} crown={leaders.has(r.key)} />}
                     <span className="max-w-[96px] truncate text-xs font-semibold text-[var(--text)]">{r.name}</span>
@@ -488,7 +489,7 @@ export function ScorePad({
               return [
                 head ? (
                   <tr key={`${l.key}-h`}>
-                    <td colSpan={rows.length + 1} className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    <td colSpan={rows.length + 1} className="px-3 pb-1 pt-3 text-xs font-semibold text-[var(--text-muted)]">
                       {head}
                     </td>
                   </tr>
@@ -498,10 +499,10 @@ export function ScorePad({
                     <span className="block truncate" title={l.cat?.hint || undefined}>
                       {l.label}
                     </span>
-                    {l.cat?.hint && !isPhone && <span className="block truncate text-[11px] font-normal text-[var(--text-muted)]">{l.cat.hint}</span>}
+                    {l.cat?.hint && !isPhone && <span className="block truncate text-xs font-normal text-[var(--text-muted)]">{l.cat.hint}</span>}
                   </th>
                   {rows.map((r) => (
-                    <td key={r.key} className={cn("px-1.5 py-1 text-center", leaders.has(r.key) && "bg-[color-mix(in_srgb,var(--item-accent)_6%,transparent)]")}>
+                    <td key={r.key} className={cn("px-1.5 py-1 text-center", leaders.has(r.key) && "bg-[var(--hover)]")}>
                       {cellInput(l.target(r))}
                     </td>
                   ))}
@@ -511,7 +512,7 @@ export function ScorePad({
             {(game?.scoring.bonuses ?? []).map((b) => (
               <tr key={b.id} className="border-b border-[var(--border)]">
                 <th scope="row" className="sticky left-0 bg-[var(--surface)] px-3 py-2 text-left font-medium text-[var(--text-muted)]">
-                  {b.name} <span className="text-[11px]">({b.threshold}+ → {b.points})</span>
+                  {b.name} <span className="text-xs">({b.threshold}+ → {b.points})</span>
                 </th>
                 {rows.map((r) => {
                   const s = bonusStates(game, r.entry, cats).find((x) => x.id === b.id);
@@ -562,7 +563,7 @@ export function ScorePad({
     <div className="flex items-center justify-between gap-2">
       <IconButton label="Previous round" icon={ChevronLeft} onClick={() => setRound(round - 1)} disabled={round === 0 || readOnly} />
       <div className="text-center">
-        <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">Round</div>
+        <div className="text-xs font-medium text-[var(--text-muted)]">Round</div>
         <div className="text-2xl font-bold tabular-nums text-[var(--text)]" aria-live="polite">
           {round + 1}
           {game?.scoring.rounds ? <span className="text-base font-medium text-[var(--text-muted)]"> / {game.scoring.rounds}</span> : null}
@@ -617,7 +618,7 @@ export function ScorePad({
           <span key={r.key} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] py-1 pl-1 pr-3 text-sm">
             {r.isTeam ? <TeamBadge team={r} size={26} /> : <PlayerBadge player={r} size={26} />}
             {r.name}
-            {r.seat?.faction && <span className="text-xs text-[var(--text-muted)]">· {r.seat.faction}</span>}
+            {r.seat?.faction && <span className="text-xs text-[var(--text-muted)]">{r.seat.faction}</span>}
           </span>
         ))}
       </div>
@@ -657,11 +658,11 @@ export function ScorePad({
           {bigRows("round")}
           {cats.length > 0 && (
             <Card padded={false} className="px-3 py-1">
-              <h2 className="pt-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">End-of-game scoring</h2>
+              <h2 className="pt-2 text-xs font-semibold text-[var(--text-muted)]">End-of-game scoring</h2>
               <div className="divide-y divide-[var(--border)]">
                 {cats.flatMap((c) =>
                   rows.map((r) => (
-                    <div key={`${c.id}-${r.key}`}>{bigControl({ t: { kind: "cat", row: r.key, cat: c.id }, cat: c, label: `${r.name} · ${c.name}`, sub: c.hint || undefined })}</div>
+                    <div key={`${c.id}-${r.key}`}>{bigControl({ t: { kind: "cat", row: r.key, cat: c.id }, cat: c, label: `${r.name}, ${c.name}`, sub: c.hint || undefined })}</div>
                   )),
                 )}
               </div>
@@ -703,7 +704,7 @@ export function ScorePad({
           {body()}
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-[200px] flex-1">{finishBar}</div>
-            <ItemButton variant="ghost" icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => setRules(true)}>
+            <ItemButton variant="ghost" icon={<Sparkles className="h-4 w-4" />} onClick={() => setRules(true)}>
               Rules question
             </ItemButton>
           </div>
@@ -721,7 +722,7 @@ export function ScorePad({
             {pad === "rounds" && showScores && (
               <div className="flex items-center gap-3">
                 {roundNav}
-                <span className="text-xs text-[var(--text-muted)]">Type in any cell · Tab to move · double-click for the number pad</span>
+                <span className="text-xs text-[var(--text-muted)]">Type in any cell, Tab to move, double-click for the number pad</span>
               </div>
             )}
             {body()}
@@ -736,7 +737,7 @@ export function ScorePad({
                     {r.isTeam ? <TeamBadge team={r} size={26} /> : <PlayerBadge player={r} size={26} crown={leaders.has(r.key)} />}
                     <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
                       {r.name}
-                      {r.seat?.faction && <span className="text-xs text-[var(--text-muted)]"> · {r.seat.faction}</span>}
+                      {r.seat?.faction && <span className="text-xs text-[var(--text-muted)]">, {r.seat.faction}</span>}
                     </span>
                     {showScores && <span className="text-sm font-semibold tabular-nums text-[var(--text)]">{fmtScore(totals.get(r.key))}</span>}
                   </li>
@@ -751,7 +752,7 @@ export function ScorePad({
             )}
             {game?.scoring.notes && <Card className="text-xs text-[var(--text-muted)]">{game.scoring.notes}</Card>}
             {finishBar}
-            <ItemButton variant="ghost" icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => setRules(true)}>
+            <ItemButton variant="ghost" icon={<Sparkles className="h-4 w-4" />} onClick={() => setRules(true)}>
               Rules question
             </ItemButton>
           </aside>
@@ -781,7 +782,7 @@ export function ScorePad({
           <ItemButton block onClick={() => (setNotes(true), setMenu(false))}>
             Notes & location
           </ItemButton>
-          <ItemButton block icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => (setMenu(false), setRules(true))}>
+          <ItemButton block icon={<Sparkles className="h-4 w-4" />} onClick={() => (setMenu(false), setRules(true))}>
             Ask a rules question
           </ItemButton>
           {game?.scoring.tiebreaker && <p className="px-1 text-xs text-[var(--text-muted)]">Tiebreaker: {game.scoring.tiebreaker}</p>}
@@ -790,10 +791,10 @@ export function ScorePad({
             variant="danger"
             icon={<Trash2 className="h-4 w-4" />}
             onClick={() => {
-              if (!window.confirm("Throw this game away without logging it?")) return;
               item.update((d) => {
                 d.plays = d.plays.filter((p) => p.id !== play.id);
               });
+              gone(item, "Threw that game away");
               setMenu(false);
               onBack();
             }}

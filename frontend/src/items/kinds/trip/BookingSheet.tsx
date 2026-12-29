@@ -315,7 +315,7 @@ function WhenField({
 }) {
   const abbr = local && tz && validZone(tz) ? zoneAbbr(local, tz) : "";
   return (
-    <Field label={label} hint={showTz ? (tz && !validZone(tz) ? "Unknown time zone — pick one from the list" : abbr ? `${tz} · ${abbr}` : "Time zone of that place") : undefined}>
+    <Field label={label} hint={showTz ? (tz && !validZone(tz) ? "Unknown time zone — pick one from the list" : abbr ? `${tz}, ${abbr}` : "Time zone of that place") : undefined}>
       <div className={showTz ? "grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]" : ""}>
         {dateOnly ? (
           <TextInput type="date" value={local?.slice(0, 10) ?? ""} min={min} onChange={(e) => onLocal(e.target.value ? `${e.target.value}T00:00` : null)} />

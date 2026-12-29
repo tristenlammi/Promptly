@@ -270,7 +270,7 @@ export function gameMeta(g: Game): string {
   const bits = [g.min_players === g.max_players ? `${g.min_players} players` : `${g.min_players}–${g.max_players} players`];
   if (g.play_minutes) bits.push(`${g.play_minutes} min`);
   if (g.weight) bits.push(`weight ${g.weight.toFixed(1)}`);
-  return bits.join(" · ");
+  return bits.join(", ");
 }
 
 /** A short prompt box that hands a typed question to the AI panel. */

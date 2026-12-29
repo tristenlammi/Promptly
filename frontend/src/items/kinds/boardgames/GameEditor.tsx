@@ -194,7 +194,7 @@ export function GameEditor({
             <ItemButton
               size="sm"
               variant="ghost"
-              icon={<Sparkles className="h-3.5 w-3.5 text-[var(--item-accent)]" />}
+              icon={<Sparkles className="h-3.5 w-3.5" />}
               onClick={() => {
                 onClose();
                 ask(`Set up the official scoring sheet for ${g.name || "this game"}${gameId ? " (update the existing game)" : ""}`);

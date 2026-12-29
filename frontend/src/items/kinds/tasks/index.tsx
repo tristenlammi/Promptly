@@ -1,4 +1,4 @@
-import { CalendarRange, List, ListTodo, Plus, Settings2, Sun } from "lucide-react";
+import { CalendarRange, List, ListTodo, Settings2, Sun } from "lucide-react";
 import type { ComponentType } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -7,7 +7,6 @@ import type { ItemModule, ItemViewProps } from "@/items/types";
 import "./tasks.css";
 
 import { ListsView } from "./ListsView";
-import { requestQuickAdd } from "./parts";
 import { SettingsView } from "./SettingsView";
 import { TaskEditor } from "./TaskEditor";
 import { TodayView } from "./TodayView";
@@ -47,18 +46,8 @@ const module: ItemModule<TasksData> = {
     { id: "today", label: "Today", icon: Sun, View: withLinkedTask(TodayView) },
     { id: "upcoming", label: "Upcoming", icon: CalendarRange, View: withLinkedTask(UpcomingView) },
     { id: "lists", label: "Lists", icon: List, View: withLinkedTask(ListsView) },
-    { id: "settings", label: "Settings", icon: Settings2, View: SettingsView },
+    { id: "settings", label: "Settings", icon: Settings2, inMenu: true, View: SettingsView },
   ],
-  primaryAction: (h, { goTo }) =>
-    h.canEdit
-      ? {
-          label: "New task",
-          icon: <Plus className="h-4 w-4" />,
-          onClick: () => {
-            if (!requestQuickAdd()) goTo("today");
-          },
-        }
-      : null,
 };
 
 export default module;

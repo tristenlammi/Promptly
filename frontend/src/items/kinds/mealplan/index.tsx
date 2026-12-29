@@ -96,7 +96,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
           Skip for now
         </ItemButton>
       </div>
-      <button type="button" onClick={() => ask("Help me set up Recipes: ask me a few quick questions about my household, diet and schedule, then set my preferences.")} className="inline-flex items-center gap-1.5 self-center text-sm font-medium text-[var(--item-accent)]">
+      <button type="button" onClick={() => ask("Help me set up Recipes: ask me a few quick questions about my household, diet and schedule, then set my preferences.")} className="inline-flex items-center gap-1.5 self-center text-sm font-medium text-[var(--accent-text)]">
         <Sparkles className="h-4 w-4" /> Or say how you eat, and Ask sets it up
       </button>
     </Page>
@@ -112,14 +112,6 @@ const module: ItemModule<MealPlanData> = {
     { id: "groceries", label: "Groceries", icon: ShoppingCart, View: GroceryView },
     { id: "kitchen", label: "Kitchen", icon: Refrigerator, View: KitchenView },
   ],
-  primaryAction: (h, { ask }) =>
-    h.canEdit
-      ? {
-          label: "Plan my week",
-          icon: <Sparkles className="h-4 w-4" />,
-          onClick: () => ask("Plan my meals for the rest of this week around my preferences, allergies and pantry, then offer to make the grocery list.", { send: false }),
-        }
-      : null,
   needsOnboarding: (d) => !d.preferences?.onboarded && !(d.recipes?.length) && !(d.plan?.length),
   Onboarding,
 };

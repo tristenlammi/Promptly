@@ -1,8 +1,9 @@
+import { useMain } from "@/items/main";
 import { BookOpen, Flame, History, Lightbulb, PenLine, RefreshCw, Settings2, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { ItemViewProps } from "@/items/types";
-import { Card, EmptyState, Fab, IconButton, ItemButton, Page, Section, addDays, todayISO, weekStart } from "@/items/ui";
+import { Card, EmptyState, IconButton, ItemButton, Page, Section, addDays, todayISO, weekStart } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { moodColor } from "./constants";
@@ -63,11 +64,12 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
 
   const write = (o: Parameters<typeof editor.open>[0] = {}) => editor.open(o);
 
+  useMain(canEdit && { label: "Write", icon: PenLine, run: () => write() });
   const header = (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="text-sm text-[var(--text-muted)]">{fmtFullDay(today)}</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)] md:text-3xl">{greeting()}.</h1>
+        <h1 className="text-xl font-semibold text-[var(--text)]">{greeting()}.</h1>
       </div>
       <IconButton label="Journal settings" icon={Settings2} onClick={() => setSettings(true)} />
     </div>
@@ -81,9 +83,9 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
       {unsaved.slice(0, 3).map((d) => (
         <div key={d.entryId} className="flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-sm text-[var(--text-muted)]">
-            {fmtFullDay(d.draft.date)} · {d.draft.title || plain(d.draft.body).slice(0, 80) || "Check-in"}
+            {fmtFullDay(d.draft.date)}, {d.draft.title || plain(d.draft.body).slice(0, 80) || "Check-in"}
           </p>
-          <ItemButton size="sm" variant="primary" onClick={() => write({ entryId: d.entryId })}>
+          <ItemButton size="sm" onClick={() => write({ entryId: d.entryId })}>
             Continue
           </ItemButton>
         </div>
@@ -98,23 +100,18 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
         <span className="text-xs text-[var(--text-muted)]">Tap to start an entry</span>
       </div>
       <MoodPicker value={null} onChange={(m) => m && write({ mood: m })} size="lg" />
-      {!isPhone && (
-        <ItemButton variant="primary" size="lg" icon={<PenLine className="h-4 w-4" />} onClick={() => write()}>
-          Write
-        </ItemButton>
-      )}
     </Card>
   );
 
   const promptCard = data.settings.show_prompt && (
-    <Card className="flex flex-col gap-3 bg-[color-mix(in_srgb,var(--item-accent)_8%,var(--surface))]">
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--item-accent)]">
+    <Card className="flex flex-col gap-3">
+      <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-muted)]">
         <Lightbulb className="h-3.5 w-3.5" /> Prompt of the day
       </div>
       <p className="text-[17px] leading-relaxed text-[var(--text)]">{prompt}</p>
       <div className="flex gap-2">
         {canEdit && (
-          <ItemButton variant="primary" size="sm" onClick={() => write({ prompt, templateId: null })}>
+          <ItemButton size="sm" onClick={() => write({ prompt, templateId: null })}>
             Write about this
           </ItemButton>
         )}
@@ -144,7 +141,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
   );
 
   const todayList = (
-    <Section title={todays.length ? `Today · ${todays.length} ${todays.length === 1 ? "entry" : "entries"}` : "Today"}>
+    <Section title={todays.length ? `Today, ${todays.length} ${todays.length === 1 ? "entry" : "entries"}` : "Today"}>
       {todays.length ? (
         <div className="flex flex-col gap-2">
           {todays.map((e) => (
@@ -162,7 +159,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
           }
           action={
             canEdit ? (
-              <ItemButton variant="primary" icon={<PenLine className="h-4 w-4" />} onClick={() => write()}>
+              <ItemButton icon={<PenLine className="h-4 w-4" />} onClick={() => write()}>
                 Write your {data.entries.length ? "entry" : "first entry"}
               </ItemButton>
             ) : undefined
@@ -189,7 +186,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
         const future = w.d > today;
         return (
           <div key={w.d} role="listitem" aria-label={`${fmtFullDay(w.d)}: ${w.n ? `${w.n} ${w.n === 1 ? "entry" : "entries"}` : "no entry"}`} className="flex flex-1 flex-col items-center gap-1">
-            <span className={cn("text-[11px] font-medium", isToday ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{fmtDow(w.d).slice(0, 2)}</span>
+            <span className={cn("text-xs font-medium", isToday ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{fmtDow(w.d).slice(0, 2)}</span>
             <span
               className={cn(
                 "flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
@@ -197,7 +194,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
                 !w.n && "border border-dashed border-[var(--border)]",
                 future && "opacity-40",
               )}
-              style={w.n ? { background: w.mood ? `color-mix(in srgb, ${moodColor(w.mood)} 55%, var(--surface))` : "color-mix(in srgb, var(--item-accent) 30%, var(--surface))", color: "var(--text)" } : { color: "var(--text-muted)" }}
+              style={w.n ? { background: w.mood ? `color-mix(in srgb, ${moodColor(w.mood)} 55%, var(--surface))` : "color-mix(in srgb, var(--text) 12%, var(--surface))", color: "var(--text)" } : { color: "var(--text-muted)" }}
             >
               {Number(w.d.slice(8))}
             </span>
@@ -210,7 +207,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
   const streakCard = (
     <Card className="flex flex-col gap-3">
       <div className="flex items-center gap-4">
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--well)] text-[var(--text-muted)]">
         <Flame className="h-6 w-6" />
       </span>
       <div className="min-w-0 flex-1">
@@ -218,7 +215,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
           {streakText}
         </p>
         <p className="text-xs text-[var(--text-muted)] tabular-nums">
-          Longest {streak.longest} · {streak.daysWritten} days written · {weekWords.toLocaleString()} words this week
+          Longest {streak.longest}, {streak.daysWritten} days written, {weekWords.toLocaleString()} words this week
         </p>
       </div>
       </div>
@@ -253,7 +250,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
             onClick={() => setReading(entry.id)}
             className="flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition hover:border-[var(--highlight)]"
           >
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--item-accent)]">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
               <History className="h-3.5 w-3.5" /> {years === 1 ? "A year ago" : `${years} years ago`}
             </span>
             <span className="truncate text-sm font-semibold text-[var(--text)]">{headingOf(entry)}</span>
@@ -294,8 +291,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
           </div>
         </div>
       )}
-      {isPhone && <div className="h-16" aria-hidden />}
-      {isPhone && canEdit && <Fab label="Write" icon={PenLine} onClick={() => write()} />}
+      {isPhone && <div className="h-20" aria-hidden />}
       <ReaderSheet entryId={reading} onClose={() => setReading(null)} item={item} ask={ask} />
       <SettingsSheet open={settings} onClose={() => setSettings(false)} item={item} ask={ask} />
     </Page>

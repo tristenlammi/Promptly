@@ -333,14 +333,14 @@ export function TaskEditor({ item, taskId, onClose }: { item: ItemHandle<TasksDa
           </Field>
         </Row>
 
-        <Row icon={ListChecks} label={`Steps${task.steps.length ? ` · ${task.steps.filter((x) => x.done).length}/${task.steps.length}` : ""}`}>
+        <Row icon={ListChecks} label={`Steps${task.steps.length ? `, ${task.steps.filter((x) => x.done).length}/${task.steps.length}` : ""}`}>
           <Steps task={task} readOnly={ro} edit={edit} />
         </Row>
         {task.created_at && (
           <p className="flex items-center gap-1 px-1 text-xs text-[var(--text-muted)]">
             <Clock className="h-3 w-3" />
             Added {fmtDay(task.created_at.slice(0, 10))}
-            {task.done_at ? ` · done ${fmtDay(task.done_at.slice(0, 10))}` : ""}
+            {task.done_at ? `, done ${fmtDay(task.done_at.slice(0, 10))}` : ""}
           </p>
         )}
       </fieldset>

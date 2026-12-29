@@ -1,13 +1,13 @@
+import { useMain } from "@/items/main";
 import { ArrowRight, ArrowRightLeft, Coins, HandCoins, PiggyBank, Plus, Receipt, Sparkles, Trash2, UserRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { TWO_COL, useTripWidth } from "./layout";
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
-import { Avatar, Card, Chip, EmptyState, Fab, Field, IconButton, ItemButton, List, ListRow, Page, ProgressBar, Section, Segmented, Select, Sheet, Stat, StatGrid, TextInput, Toggle, todayISO, uid } from "@/items/ui";
+import { Avatar, Card, Chip, EmptyState, Field, IconButton, ItemButton, List, ListRow, Page, ProgressBar, Section, Segmented, Select, Sheet, Stat, StatGrid, TextInput, Toggle, todayISO, uid } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
-import { onAddExpense, takeAddExpense } from "./bus";
 import { BudgetSpentCard } from "./CrossApp";
 import { budget, expenseSplit, lockedRate, meId, money, phaseOf, settleUp, toHome, toMajor, toMinor } from "./logic";
 import { assignChanged, claimMe } from "./ops";
@@ -433,14 +433,6 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
   const [filter, setFilter] = useState<Category | "all">("all");
   const userId = useUserId();
   const me = meId(t, userId);
-  // The header's "Add expense" (from any tab: the shell switches here first).
-  useEffect(() => {
-    if (!item.canEdit) return;
-    if (takeAddExpense()) setAdding(true);
-    return onAddExpense(() => {
-      if (takeAddExpense()) setAdding(true);
-    });
-  }, [item.canEdit]);
   const b = useMemo(() => budget(t), [t]);
   const s = useMemo(() => settleUp(t), [t]);
   const names = Object.fromEntries(t.travellers.map((x) => [x.id, x.name]));
@@ -515,7 +507,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
                     </span>
                   </div>
                   <ProgressBar value={r.budget ? actual / r.budget : actual ? 1 : 0} color={over ? "var(--danger)" : undefined} />
-                  {r.planned > 0 && <span className="text-[11px] tabular-nums text-[var(--text-muted)]">+ {money(r.planned, home, { compact: true })} planned in the itinerary</span>}
+                  {r.planned > 0 && <span className="text-xs tabular-nums text-[var(--text-muted)]">+ {money(r.planned, home, { compact: true })} planned in the itinerary</span>}
                 </div>
               );
             })
@@ -591,7 +583,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
               {t.settlements.map((x) => (
                 <li key={x.id} className="flex items-center justify-between gap-2">
                   <span>
-                    {fmtDate(x.date)} · {names[x.from_id]} → {names[x.to_id]} {money(x.amount_minor, home)}
+                    {fmtDate(x.date)}, {names[x.from_id]} → {names[x.to_id]} {money(x.amount_minor, home)}
                   </span>
                   {item.canEdit && (
                     <button type="button" className="text-[var(--danger)]" onClick={() => item.update((d) => void (d.settlements = d.settlements.filter((z) => z.id !== x.id)))}>
@@ -632,7 +624,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           ))
         )}
         {item.canEdit && (
-          <button type="button" className="mt-1 self-start text-xs font-medium text-[var(--item-accent)]" onClick={() => ask("Look up today's exchange rates for this trip's currencies (cite the source and date) and set them.")}>
+          <button type="button" className="mt-1 self-start text-xs font-medium text-[var(--accent-text)]" onClick={() => ask("Look up today's exchange rates for this trip's currencies (cite the source and date) and set them.")}>
             Look up today's rates
           </button>
         )}
@@ -640,18 +632,11 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
     </Section>
   );
 
+  useMain(item.canEdit && { label: "Add expense", icon: Receipt, run: () => setAdding(true) });
   const list = (
     <Section
       title="Expenses"
       hint={t.expenses.length ? `${t.expenses.length} logged` : undefined}
-      action={
-        !isPhone &&
-        item.canEdit && (
-          <ItemButton size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-            Expense
-          </ItemButton>
-        )
-      }
     >
       {t.expenses.length > 0 && (
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
@@ -670,15 +655,14 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           icon={Receipt}
           title="No expenses yet"
           text="Log what you spend in any currency — it converts to your home currency and works out who owes whom."
-          action={item.canEdit && <ItemButton variant="primary" onClick={() => setAdding(true)}>Add an expense</ItemButton>}
-        />
+                  />
       ) : (
         byDay.map(([day, list]) => {
           const total = list.reduce((a, e) => a + (toHome(t, e.amount_minor, e.currency, e.per_home) ?? 0), 0);
           return (
             <div key={day} className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between px-1 text-xs text-[var(--text-muted)]">
-                <span className="font-semibold uppercase tracking-wide">{fmtDate(day)}</span>
+                <span className="font-semibold first-letter:uppercase">{fmtDate(day)}</span>
                 <span className="tabular-nums">{money(total, home)}</span>
               </div>
               <List>
@@ -689,12 +673,12 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
                     <ListRow
                       key={e.id}
                       title={e.title}
-                      subtitle={[CATEGORY_LABEL[e.category], t.travellers.length > 1 && e.paid_by ? `${names[e.paid_by] ?? "?"} paid` : "", split].filter(Boolean).join(" · ")}
+                      subtitle={[CATEGORY_LABEL[e.category], t.travellers.length > 1 && e.paid_by ? `${names[e.paid_by] ?? "?"} paid` : "", split].filter(Boolean).join(", ")}
                       onClick={item.canEdit ? () => setEditing(e) : undefined}
                       trailing={
                         <span className="flex flex-col items-end">
                           <span className="text-sm font-semibold tabular-nums text-[var(--text)]">{money(e.amount_minor, e.currency)}</span>
-                          {inHome !== null && <span className="text-[11px] tabular-nums text-[var(--text-muted)]">≈ {money(inHome, home)}</span>}
+                          {inHome !== null && <span className="text-xs tabular-nums text-[var(--text-muted)]">≈ {money(inHome, home)}</span>}
                         </span>
                       }
                     />
@@ -731,7 +715,6 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           </div>
         </div>
       )}
-      {isPhone && item.canEdit && <Fab label="Expense" icon={Plus} onClick={() => setAdding(true)} />}
       {item.canEdit && <ExpenseSheet item={item} open={adding || !!editing} expense={editing} onClose={() => { setAdding(false); setEditing(null); }} />}
       {item.canEdit && <RatesSheet item={item} open={rates} onClose={() => setRates(false)} />}
       {item.canEdit && <BudgetSheet item={item} open={budgetOpen} onClose={() => setBudgetOpen(false)} />}

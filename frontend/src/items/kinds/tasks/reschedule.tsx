@@ -195,7 +195,7 @@ export function ReschedulePopover({ anchor, task, weekStart, onPick, onClose }: 
       role="menu"
       aria-label={`Move “${task.title}” to another day`}
       style={{ position: "fixed", left, width: W, ...(below ? { top: anchor.bottom + 6 } : { bottom: window.innerHeight - anchor.top + 6 }) }}
-      className="tasks-pop z-[80] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-lg)]"
+      className="ui-pop ui-menu motion-pop-in z-[80]"
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         if ((e.target as HTMLElement).tagName === "INPUT") return;
@@ -212,7 +212,7 @@ export function ReschedulePopover({ anchor, task, weekStart, onPick, onClose }: 
           type="button"
           role="menuitem"
           onClick={() => pick(c.due)}
-          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none"
+          className="ui-menu-row"
         >
           <c.icon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <span className="flex-1">{c.label}</span>

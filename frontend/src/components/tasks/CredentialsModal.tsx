@@ -152,11 +152,11 @@ export function CredentialsModal({
                   <code className="text-sm font-medium text-[var(--text)]">
                     {s.name}
                   </code>
-                  <span className="ml-1 truncate text-[11px] text-[var(--text-muted)]">
+                  <span className="ml-1 truncate text-xs text-[var(--text-muted)]">
                     {s.allowed_hosts?.length
                       ? `only ${s.allowed_hosts.join(", ")}`
-                      : "any host"}{" "}
-                    · updated {formatRelativeTime(s.updated_at)}
+                      : "any host"}
+                    , updated {formatRelativeTime(s.updated_at)}
                   </span>
                   <div className="ml-auto flex shrink-0 items-center gap-1">
                     <button
@@ -283,7 +283,7 @@ export function CredentialsModal({
                 placeholder="api.stripe.com — empty = any host"
                 className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
-              <span className="mt-1 block text-[10px] font-normal">
+              <span className="mt-1 block text-xs font-normal">
                 A step that would send this credential anywhere else fails
                 instead.
               </span>

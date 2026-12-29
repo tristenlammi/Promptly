@@ -85,7 +85,7 @@ export function DeckSelect({
 }
 
 const STATE_STYLE: Record<CardStateLabel, string> = {
-  new: "text-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]",
+  new: "text-[var(--text)] bg-[var(--active)]",
   learning: "text-[var(--danger)] bg-[var(--danger-bg)]",
   review: "text-[var(--success)] bg-[var(--success-bg)]",
   suspended: "text-[var(--warning)] bg-[var(--warning-bg)]",
@@ -93,7 +93,7 @@ const STATE_STYLE: Record<CardStateLabel, string> = {
 
 export function StateBadge({ state, className }: { state: CardStateLabel; className?: string }) {
   return (
-    <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-[10px] font-semibold uppercase tracking-wide", STATE_STYLE[state], className)}>
+    <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-xs font-semibold first-letter:uppercase", STATE_STYLE[state], className)}>
       {state}
     </span>
   );
@@ -180,7 +180,7 @@ export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, numb
 /** Column captions for ``DueCounts`` (same widths, so they line up). */
 export function DueHeader({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]", className)} aria-hidden>
+    <span className={cn("inline-flex items-center text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]", className)} aria-hidden>
       <span className="w-9 text-center">New</span>
       <span className="w-9 text-center">Learn</span>
       <span className="w-9 text-center">Due</span>

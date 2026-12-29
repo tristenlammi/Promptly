@@ -214,7 +214,7 @@ export function FinishSheet({
                 const r = rows.find((x) => x.key === k)!;
                 return (
                   <li key={k} className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5">
-                    <span className="w-9 text-center text-sm font-bold tabular-nums text-[var(--item-accent)]">{ordinal(i + 1)}</span>
+                    <span className="w-9 text-center text-sm font-bold tabular-nums text-[var(--accent-text)]">{ordinal(i + 1)}</span>
                     {badge(r, 28)}
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text)]">{r.name}</span>
                     <button type="button" aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] disabled:opacity-30">
@@ -388,10 +388,10 @@ export function Celebration({
           {lost ? <span className="text-4xl">🎲</span> : win === "coop" ? <PartyPopper className="h-10 w-10 text-[#C98F00]" /> : <Trophy className="h-10 w-10 text-[#C98F00] item-pop" />}
         </div>
         <div aria-live="assertive">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{game?.name}</p>
+          <p className="text-xs font-semibold text-[var(--text-muted)]">{game?.name}</p>
           <h2 className="mt-1 text-2xl font-bold text-[var(--text)]">{headline}</h2>
           {top && top.score !== null && win !== "coop" && <p className="mt-1 text-sm text-[var(--text-muted)]">with {fmtScore(top.score)} points</p>}
-          {firstTimers.length > 0 && <p className="mt-1 text-sm text-[var(--item-accent)]">Beginner's luck — first time playing! ✨</p>}
+          {firstTimers.length > 0 && <p className="mt-1 text-sm text-[var(--accent-text)]">Beginner's luck — first time playing! ✨</p>}
           {play.tiebreak_note && <p className="mt-1 text-xs text-[var(--text-muted)]">{play.tiebreak_note}</p>}
         </div>
         {win !== "coop" && (
@@ -400,7 +400,7 @@ export function Celebration({
               const isTeam = "id" in e && teams;
               const name = isTeam ? (e as Team).name : (players.get((e as Seat).player_id)?.name ?? "?");
               return (
-                <li key={isTeam ? (e as Team).id : (e as Seat).player_id} className={cn("flex items-center gap-2 rounded-2xl px-3 py-2", e.winner ? "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]" : "bg-[var(--surface-2)]")}>
+                <li key={isTeam ? (e as Team).id : (e as Seat).player_id} className={cn("flex items-center gap-2 rounded-2xl px-3 py-2", e.winner ? "bg-[var(--active)]" : "bg-[var(--surface-2)]")}>
                   <span className="w-8 text-left text-sm font-bold tabular-nums text-[var(--text-muted)]">{e.place ? ordinal(e.place) : ""}</span>
                   {isTeam ? <TeamBadge team={e as Team} size={28} /> : <PlayerBadge player={players.get((e as Seat).player_id)} size={28} crown={e.winner} />}
                   <span className="min-w-0 flex-1 truncate text-left text-sm font-medium text-[var(--text)]">{name}</span>

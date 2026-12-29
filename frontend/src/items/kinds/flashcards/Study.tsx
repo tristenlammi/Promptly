@@ -215,7 +215,7 @@ function Overview({
             <span className="text-6xl font-semibold tabular-nums tracking-tight text-[var(--text)]" aria-live="polite">
               {c.total}
             </span>
-            <span className="text-sm text-[var(--text-muted)]">due today · about {minutes} min</span>
+            <span className="text-sm text-[var(--text-muted)]">due today, about {minutes} min</span>
           </div>
           <div className="grid w-full max-w-xs grid-cols-3 divide-x divide-[var(--border)] rounded-2xl bg-[var(--surface-2)] py-2">
             {(
@@ -229,7 +229,7 @@ function Overview({
                 <span className="text-lg font-semibold tabular-nums" style={{ color: v ? tone : "var(--text-muted)" }}>
                   {v}
                 </span>
-                <span className="text-[11px] text-[var(--text-muted)]">{label}</span>
+                <span className="text-xs text-[var(--text-muted)]">{label}</span>
               </span>
             ))}
           </div>
@@ -245,12 +245,12 @@ function Overview({
           <span>
             <span className="font-semibold tabular-nums text-[var(--text)]">{st.days}</span>
             -day streak
-            {!st.studiedToday && st.days > 0 ? " · study today to keep it" : ""}
+            {!st.studiedToday && st.days > 0 ? ", study today to keep it" : ""}
           </span>
         </span>
         {t.doneToday > 0 && (
           <span className="flex items-center gap-1.5">
-            <Clock className="h-4 w-4" /> {t.doneToday} done · {fmtDuration(todayLogMs / 1000)}
+            <Clock className="h-4 w-4" /> {t.doneToday} done, {fmtDuration(todayLogMs / 1000)}
           </span>
         )}
       </div>
@@ -372,7 +372,7 @@ function WeekAhead({ counts, firstDay }: { counts: number[]; firstDay: number })
   return (
     <div>
       <p className="mb-2 text-xs text-[var(--text-muted)]">
-        <span className="font-semibold tabular-nums text-[var(--text)]">{total}</span> reviews in the next 7 days · tomorrow{" "}
+        <span className="font-semibold tabular-nums text-[var(--text)]">{total}</span> reviews in the next 7 days, tomorrow{" "}
         <span className="font-semibold tabular-nums text-[var(--text)]">{counts[0] ?? 0}</span>
       </p>
       <div className="grid grid-cols-7 gap-1.5" role="img" aria-label={`Reviews due on the next 7 days: ${counts.join(", ")}`}>
@@ -380,7 +380,7 @@ function WeekAhead({ counts, firstDay }: { counts: number[]; firstDay: number })
           const d = new Date((firstDay + i) * 86_400_000);
           return (
             <div key={i} className="flex flex-col items-center gap-1">
-              <span className="text-[11px] font-medium tabular-nums text-[var(--text-muted)]">{v}</span>
+              <span className="text-xs font-medium tabular-nums text-[var(--text-muted)]">{v}</span>
               <div className="flex h-12 w-full items-end overflow-hidden rounded-md bg-[var(--surface-2)]">
                 <div
                   className="w-full rounded-md bg-[var(--item-accent-fill)]"
@@ -390,7 +390,7 @@ function WeekAhead({ counts, firstDay }: { counts: number[]; firstDay: number })
                   }}
                 />
               </div>
-              <span className="text-[11px] text-[var(--text-muted)]">
+              <span className="text-xs text-[var(--text-muted)]">
                 {d.toLocaleDateString([], {
                   weekday: "narrow",
                   timeZone: "UTC",
@@ -977,10 +977,10 @@ function Session({
         <IconButton label="End session" icon={X} onClick={() => (answers.length ? setFinished(true) : onExit())} />
         <div className="min-w-0 flex-1 px-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-sm font-medium text-[var(--text)]">{cram ? `Cram · ${deckName}` : deckName}</span>
+            <span className="truncate text-sm font-medium text-[var(--text)]">{cram ? `Cram, ${deckName}` : deckName}</span>
             {cram ? (
               <span className="shrink-0 text-xs tabular-nums text-[var(--text-muted)]">
-                {answers.length} done · {cramQueue.current.length} left
+                {answers.length} done, {cramQueue.current.length} left
               </span>
             ) : (
               <QueueCounts fresh={counts.fresh} learning={counts.learning} review={counts.review} current={srs?.state ?? null} />
@@ -995,7 +995,7 @@ function Session({
           {menu && card && (
             <div
               role="menu"
-              className="absolute right-0 top-11 z-10 w-52 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-lg)]"
+              className="ui-pop ui-menu motion-pop-in absolute right-0 top-11 z-10 w-52"
             >
               {item.canEdit && (
                 <MenuItem
@@ -1032,7 +1032,7 @@ function Session({
         </div>
       </div>
       {cram && (
-        <p className="mt-2 shrink-0 text-center text-[11px] text-[var(--text-muted)]">
+        <p className="mt-2 shrink-0 text-center text-xs text-[var(--text-muted)]">
           {choice ? "Learn (multiple choice)" : "Cram"} — your schedule isn't affected
         </p>
       )}
@@ -1083,12 +1083,12 @@ function Session({
               <span className="ml-auto flex shrink-0 items-center gap-2">
                 {card.flagged && <Flag className="h-3.5 w-3.5 text-[var(--warning)]" aria-label="Flagged" />}
                 {srs.state === "new" && (
-                  <span className="rounded-full bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--item-accent)]">
+                  <span className="rounded-full bg-[var(--active)] px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-[var(--text)]">
                     New
                   </span>
                 )}
                 {(srs.state === "learning" || srs.state === "relearning") && (
-                  <span className="rounded-full bg-[var(--danger-bg)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--danger)]">
+                  <span className="rounded-full bg-[var(--danger-bg)] px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-[var(--danger)]">
                     {srs.state === "relearning" ? "Relearn" : "Learning"}
                   </span>
                 )}
@@ -1168,7 +1168,7 @@ function Session({
                         state === "idle" && "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] enabled:hover:bg-[var(--hover)]",
                       )}
                     >
-                      {!isPhone && <kbd className="text-[10px] text-[var(--text-muted)]">{i + 1}</kbd>}
+                      {!isPhone && <kbd className="text-xs text-[var(--text-muted)]">{i + 1}</kbd>}
                       <span className="min-w-0 flex-1 break-words">{ch.text}</span>
                     </button>
                   );
@@ -1216,14 +1216,14 @@ function Session({
                       </span>
                     )}
                     <span style={suggested ? undefined : { color: tone }}>{label}</span>
-                    {!isPhone && <span className={cn("text-[10px] font-normal", suggested ? "text-white/80" : "text-[var(--text-muted)]")}>{key}</span>}
+                    {!isPhone && <span className={cn("text-xs font-normal", suggested ? "text-white/80" : "text-[var(--text-muted)]")}>{key}</span>}
                   </button>
                 );
               })}
             </div>
           )}
           {isPhone && revealed && answers.length < 3 && (
-            <p className="mt-1.5 text-center text-[11px] text-[var(--text-muted)]">Tip: swipe the card left for Again, right for Good</p>
+            <p className="mt-1.5 text-center text-xs text-[var(--text-muted)]">Tip: swipe the card left for Again, right for Good</p>
           )}
         </div>
       )}
@@ -1289,11 +1289,11 @@ function MenuItem({
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex h-11 w-full items-center gap-2.5 px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]"
+      className="ui-menu-row"
     >
       <Icon className="h-4 w-4 text-[var(--text-muted)]" />
       <span className="flex-1">{label}</span>
-      {hint && <kbd className="text-[10px] text-[var(--text-muted)]">{hint}</kbd>}
+      {hint && <kbd className="text-xs text-[var(--text-muted)]">{hint}</kbd>}
     </button>
   );
 }
@@ -1332,7 +1332,7 @@ function Summary({
   const left = countsOf(today(data, now, cfg, ids));
   return (
     <div className="mx-auto flex h-full w-full max-w-md flex-col items-center justify-center gap-6 px-6 py-8 text-center">
-      <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] text-[var(--item-accent)] item-pop">
+      <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[var(--well)] text-[var(--text-muted)] item-pop">
         <CheckCircle2 className="h-10 w-10" />
       </span>
       <div>
@@ -1341,7 +1341,7 @@ function Summary({
         </h2>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           {n} card{n === 1 ? "" : "s"} in {fmtDuration(ms / 1000)}
-          {!cram && st.days > 0 ? ` · ${st.days}-day streak` : ""}
+          {!cram && st.days > 0 ? `, ${st.days}-day streak` : ""}
         </p>
       </div>
       {n > 0 && (
@@ -1381,7 +1381,7 @@ function Summary({
         {onContinue && left.total > 0 ? (
           <>
             <ItemButton variant="primary" block size="lg" className="h-14 text-base" onClick={onContinue}>
-              Keep going · {left.total} left
+              Keep going, {left.total} left
             </ItemButton>
             <ItemButton block size="lg" onClick={onDone}>
               Done for now

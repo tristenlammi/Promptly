@@ -195,10 +195,10 @@ export function StatsTab({ item, isPhone, ask, doc }: ItemViewProps<Data>) {
           label="True retention"
           icon={Target}
           value={s.retention === null ? "–" : `${(s.retention * 100).toFixed(1)}%`}
-          delta={`target ${Math.round(cfg.retention * 100)}% · ${s.rev} reviews`}
+          delta={`target ${Math.round(cfg.retention * 100)}%, ${s.rev} reviews`}
           tone={retTone}
         />
-        <Stat label="Time studied" icon={Clock} value={fmtDuration(s.ms / 1000)} delta={`${fmtNum(s.reviews)} reviews · ${s.studiedDays}/${n} days`} />
+        <Stat label="Time studied" icon={Clock} value={fmtDuration(s.ms / 1000)} delta={`${fmtNum(s.reviews)} reviews, ${s.studiedDays}/${n} days`} />
       </StatGrid>
 
       <div ref={gridRef} className={cn("grid gap-5", gridW >= 880 && "grid-cols-2")}>
@@ -224,14 +224,14 @@ export function StatsTab({ item, isPhone, ask, doc }: ItemViewProps<Data>) {
             )}
           </Panel>
         </Section>
-        <Section title="Due in the next 30 days" hint={`${fc.reduce((a, v) => a + v, 0)} reviews · tomorrow ${fc[1] ?? 0}`}>
+        <Section title="Due in the next 30 days" hint={`${fc.reduce((a, v) => a + v, 0)} reviews, tomorrow ${fc[1] ?? 0}`}>
           <Panel>
             <Bars data={fcData} height={160} unit="due" />
           </Panel>
         </Section>
         <Section
           title="Card states"
-          hint={`Mature = interval of 21 days or more${breakdown.recall !== null ? ` · average recall right now ${Math.round(breakdown.recall * 100)}%` : ""}`}
+          hint={`Mature = interval of 21 days or more${breakdown.recall !== null ? `, average recall right now ${Math.round(breakdown.recall * 100)}%` : ""}`}
         >
           <Panel className="flex flex-col gap-3">
             <div className="flex h-4 w-full overflow-hidden rounded-full bg-[var(--surface-2)]" role="img" aria-label="Card states">

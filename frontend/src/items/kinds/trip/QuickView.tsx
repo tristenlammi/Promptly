@@ -24,7 +24,7 @@ const EDGE: Record<Booking["type"], [string, string]> = {
 function at(local: string | null, tz: string): string {
   if (!local) return "";
   const z = zoneAbbr(local, tz);
-  return `${fmtDate(local.slice(0, 10))} · ${fmtHM(timeOf(local))}${z ? ` ${z}` : ""}`;
+  return `${fmtDate(local.slice(0, 10))}, ${fmtHM(timeOf(local))}${z ? ` ${z}` : ""}`;
 }
 
 /** "Show booking" at the gate / front desk: the reference big enough to
@@ -51,7 +51,7 @@ export function BookingQuickView({ trip, booking, onClose, onOpenFull }: { trip:
           </div>
           {b.confirmation ? (
             <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] p-4 text-center">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Booking reference</span>
+              <span className="text-xs font-semibold text-[var(--text-muted)]">Booking reference</span>
               <span className="select-all font-mono text-3xl font-bold tracking-[0.2em] text-[var(--text)]">{b.confirmation}</span>
               <CopyCode code={b.confirmation} />
             </div>
@@ -61,8 +61,8 @@ export function BookingQuickView({ trip, booking, onClose, onOpenFull }: { trip:
           <div className="grid grid-cols-2 gap-3">
             <Meta label={sw}>{at(b.start, b.start_tz)}</Meta>
             <Meta label={ew}>{at(b.end, b.end_tz || b.start_tz)}</Meta>
-            {isJourney(b.type) && <Meta label="From">{[b.from_code, b.from_place].filter(Boolean).join(" · ")}</Meta>}
-            {isJourney(b.type) && <Meta label="To">{[b.to_code, b.to_place].filter(Boolean).join(" · ")}</Meta>}
+            {isJourney(b.type) && <Meta label="From">{[b.from_code, b.from_place].filter(Boolean).join(", ")}</Meta>}
+            {isJourney(b.type) && <Meta label="To">{[b.to_code, b.to_place].filter(Boolean).join(", ")}</Meta>}
             <Meta label="Terminal">{[b.terminal_from, b.terminal_to].filter(Boolean).join(" → ")}</Meta>
             <Meta label="Seat">{b.seat}</Meta>
             <Meta label="Cabin">{b.cabin}</Meta>
@@ -75,7 +75,7 @@ export function BookingQuickView({ trip, booking, onClose, onOpenFull }: { trip:
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
               <span className="min-w-0 flex-1">{b.address}</span>
               {maps && !offline && (
-                <a href={maps} target="_blank" rel="noreferrer" className="shrink-0 text-sm font-medium text-[var(--item-accent)]">
+                <a href={maps} target="_blank" rel="noreferrer" className="shrink-0 text-sm font-medium text-[var(--accent-text)]">
                   Map
                 </a>
               )}

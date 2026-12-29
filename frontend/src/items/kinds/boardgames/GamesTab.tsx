@@ -1,9 +1,12 @@
+import { useMain } from "@/items/main";
 import { BookOpen, Check, ExternalLink, Library, Pencil, Play as PlayIcon, Plus, Search, Sparkles, Star, Trash2, Trophy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { gone } from "@/items/gone";
+import { promptText } from "@/components/shared/PromptDialog";
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
-import { Card, Chip, EmptyState, Fab, IconButton, ItemButton, List, ListRow, Page, ScrollRow, Section, Sheet, Stat, TextInput, fmtDay } from "@/items/ui";
+import { Card, Chip, EmptyState, IconButton, ItemButton, List, ListRow, Page, ScrollRow, Section, Sheet, Stat, TextInput, fmtDay } from "@/items/ui";
 import { TrendChart } from "@/items/ui/charts";
 import { cn } from "@/utils/cn";
 
@@ -88,6 +91,7 @@ export function GamesTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
   }, [data.games, q, filter, counts]);
 
   const selected = data.games.find((g) => g.id === sel) ?? (split ? list[0] : undefined);
+  useMain(item.canEdit && (split || !sel) && { label: "Add game", icon: Plus, run: () => setEditing({ id: null }) });
   const play = (g: Game) => {
     requestStart(item.fileId, g.id);
     goTo("play");
@@ -135,7 +139,7 @@ export function GamesTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
           </ScrollRow>
           {item.canEdit && (
             <Card onClick={() => setBrowsing(true)} className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--well)] text-[var(--text-muted)]">
                 <Library className="h-5 w-5" />
               </span>
               <span className="min-w-0 flex-1">
@@ -173,7 +177,7 @@ export function GamesTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
                       <FavStar on={g.favorite} />
                     </span>
                   }
-                  subtitle={`${gameMeta(g)}${g.owned ? "" : " · wishlist"}`}
+                  subtitle={`${gameMeta(g)}${g.owned ? "" : ", wishlist"}`}
                   trailing={counts.get(g.id) ? <span className="tabular-nums">{counts.get(g.id)!.n}×</span> : null}
                 />
               ))}
@@ -188,7 +192,6 @@ export function GamesTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
           {detail}
         </Sheet>
       )}
-      {isPhone && item.canEdit && !sel && <Fab label="New game" icon={Plus} onClick={() => setEditing({ id: null })} />}
 
       <GameEditor open={!!editing} onClose={() => setEditing(null)} item={item} gameId={editing?.id ?? null} ask={ask} onSaved={(id) => setSel(id)} />
       <TemplatesSheet open={browsing} onClose={() => setBrowsing(false)} item={item} onAdded={(id) => setSel(id)} />
@@ -211,11 +214,11 @@ function GameDetail({ item, game, onPlay, onEdit, ask, onDeleted }: { item: Item
   };
   const remove = () => {
     const n = item.data.plays.filter((p) => p.game_id === game.id).length;
-    if (!window.confirm(n ? `Delete ${game.name} and its ${n} logged plays?` : `Delete ${game.name}?`)) return;
     item.update((d) => {
       d.plays = d.plays.filter((p) => p.game_id !== game.id);
       d.games = d.games.filter((g) => g.id !== game.id);
     });
+    gone(item, n ? `Deleted ${game.name} and ${n === 1 ? "its one play" : `its ${n} plays`}` : `Deleted ${game.name}`);
     onDeleted();
   };
   return (
@@ -230,7 +233,7 @@ function GameDetail({ item, game, onPlay, onEdit, ask, onDeleted }: { item: Item
           {game.categories.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {game.categories.map((c) => (
-                <span key={c} className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+                <span key={c} className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs text-[var(--text-muted)]">
                   {c}
                 </span>
               ))}
@@ -247,11 +250,11 @@ function GameDetail({ item, game, onPlay, onEdit, ask, onDeleted }: { item: Item
       </div>
       <div className="flex flex-wrap gap-2">
         {item.canEdit && (
-          <ItemButton variant="primary" icon={<PlayIcon className="h-4 w-4" />} onClick={onPlay}>
+          <ItemButton icon={<PlayIcon className="h-4 w-4" />} onClick={onPlay}>
             Play {game.name}
           </ItemButton>
         )}
-        <ItemButton icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => setRules(true)}>
+        <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => setRules(true)}>
           Rules question
         </ItemButton>
         {game.bgg_id && (
@@ -269,9 +272,9 @@ function GameDetail({ item, game, onPlay, onEdit, ask, onDeleted }: { item: Item
       <Card className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold text-[var(--text)]">Scoring</h3>
         <p className="text-sm text-[var(--text)]">
-          {WIN_LABELS[sc.win]} · {PAD_LABELS[sc.pad].toLowerCase()}
-          {sc.rounds ? ` · ${sc.rounds} rounds` : ""}
-          {sc.target_score !== null ? ` · first to ${sc.target_score}` : ""}
+          {WIN_LABELS[sc.win]}, {PAD_LABELS[sc.pad].toLowerCase()}
+          {sc.rounds ? `, ${sc.rounds} rounds` : ""}
+          {sc.target_score !== null ? `, first to ${sc.target_score}` : ""}
         </p>
         {sc.categories.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -366,7 +369,7 @@ function GameDetail({ item, game, onPlay, onEdit, ask, onDeleted }: { item: Item
               <div className="flex flex-wrap gap-2">
                 {st.seatWins.map((s) => (
                   <div key={s.seat} className="flex min-w-[64px] flex-col items-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-                    <span className="text-[11px] text-[var(--text-muted)]">Seat {s.seat}</span>
+                    <span className="text-xs text-[var(--text-muted)]">Seat {s.seat}</span>
                     <span className="text-base font-semibold tabular-nums text-[var(--text)]">{fmtPct(s.wins / Math.max(1, s.plays))}</span>
                   </div>
                 ))}
@@ -399,7 +402,7 @@ function TemplatesSheet({ open, onClose, item, onAdded }: { open: boolean; onClo
   const generic = list.filter((t) => t.id.startsWith("generic"));
   const add = async (t: TemplateRow) => {
     const generic = t.id.startsWith("generic");
-    const name = generic ? window.prompt("What's the game called?")?.trim().slice(0, 100) : null;
+    const name = generic ? (await promptText({ title: "What's the game called?", confirmLabel: "Add", maxLength: 100 })) : null;
     if (generic && !name) return;
     setBusy(t.id);
     try {
@@ -431,7 +434,7 @@ function TemplatesSheet({ open, onClose, item, onAdded }: { open: boolean; onClo
             {t.name} {!t.id.startsWith("generic") && <span className="text-xs font-normal text-[var(--text-muted)]">({t.year})</span>}
           </div>
           <div className="truncate text-xs text-[var(--text-muted)]">
-            {t.id.startsWith("generic") ? WIN_LABELS[t.win] + " · " + PAD_LABELS[t.pad].toLowerCase() : `${t.players} · ${t.minutes} min · ${t.score_categories.length ? t.score_categories.join(", ") : WIN_LABELS[t.win]}`}
+            {t.id.startsWith("generic") ? WIN_LABELS[t.win] + ", " + PAD_LABELS[t.pad].toLowerCase() : `${t.players}, ${t.minutes} min, ${t.score_categories.length ? t.score_categories.join(", ") : WIN_LABELS[t.win]}`}
           </div>
         </div>
         {inLib ? (

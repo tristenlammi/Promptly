@@ -109,7 +109,7 @@ export function SendToList({ item, fileId }: { item: ItemHandle<MealPlanData>; f
           </span>
         </ItemButton>
         {menu && (
-          <div role="menu" aria-label="Send the grocery list to" className="absolute left-0 top-10 z-50 w-64 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-lg)]">
+          <div role="menu" aria-label="Send the grocery list to" className="ui-pop ui-menu motion-pop-in absolute left-0 top-10 z-50 w-64">
             <Choice icon={StickyNote} label={first} onClick={() => void toNote(target?.note?.id ?? null)} />
             <Choice icon={NotebookPen} label="Another note…" onClick={() => (setMenu(false), setPicking(true))} />
           </div>
@@ -123,7 +123,7 @@ export function SendToList({ item, fileId }: { item: ItemHandle<MealPlanData>; f
 
 function Choice({ icon: Icon, label, onClick }: { icon: typeof ListChecks; label: string; onClick: () => void }) {
   return (
-    <button type="button" role="menuitem" onClick={onClick} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none">
+    <button type="button" role="menuitem" onClick={onClick} className="ui-menu-row">
       <Icon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </button>
@@ -170,7 +170,7 @@ function PickNote({ open, onClose, onPick }: { open: boolean; onClose: () => voi
                 <button type="button" onClick={() => onPick(n.id)} className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left text-sm hover:bg-[var(--hover)]">
                   <ListChecks className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
                   <span className="min-w-0 flex-1 truncate text-[var(--text)]">{displayTitle(n)}</span>
-                  <span className="shrink-0 text-xs text-[var(--text-muted)]">{n.items_total - n.items_checked} left{n.is_owner ? "" : " · shared"}</span>
+                  <span className="shrink-0 text-xs text-[var(--text-muted)]">{n.items_total - n.items_checked} left{n.is_owner ? "" : ", shared"}</span>
                 </button>
               </li>
             ))}

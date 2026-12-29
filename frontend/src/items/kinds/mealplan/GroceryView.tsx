@@ -1,8 +1,10 @@
-import { Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, ShoppingBasket, ShoppingCart, Sparkles, Store, Trash2, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMain } from "@/items/main";
+import { Loader2, Pencil, Plus, RefreshCw, ShoppingBasket, ShoppingCart, Sparkles, Store, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
+import { gone } from "@/items/gone";
+import { MenuButton } from "@/components/shared/Menu";
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
 import { Card, Chip, EmptyState, Field, ItemButton, Page, ProgressBar, Section, Select, Sheet, TextInput, addDays, fmtAgo, todayISO, uid } from "@/items/ui";
@@ -77,9 +79,6 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
   const [editing, setEditing] = useState<string | null>(null);
   const [regen, setRegen] = useState(false);
   const [store, setStore] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  usePopoverDismiss(menu, menuRef, () => setMenu(false));
   const can = item.canEdit;
 
   const toggle = (i: GroceryItem) => setChecked(item, i.id, !i.checked);
@@ -101,30 +100,40 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
 
   const total = g.items.length;
   const menuEl = can && (
-    <div className="relative" ref={menuRef}>
-      <button type="button" aria-label="More list actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] md:h-10 md:w-10">
-        <MoreHorizontal className="h-5 w-5" />
-      </button>
-      {menu && (
-        <div role="menu" className="absolute right-0 top-12 z-50 w-60 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-lg)]">
-          <MenuBtn icon={Trash2} label="Clear checked items" disabled={!done.length} onClick={() => { setMenu(false); clearChecked(); }} />
-          <MenuBtn icon={X} label="Clear the whole list" disabled={!g.items.length} onClick={() => { setMenu(false); if (window.confirm("Clear the whole grocery list?")) item.update((d) => { d.grocery = { items: [], start: null, end: null, generated_at: null, covered: [], removed: [] }; }); }} />
-          <MenuBtn icon={Share2} label="Share with your household" onClick={() => { setMenu(false); toast.info("Use ⋯ → Share at the top to give your household edit access — everyone shops from the same list (each device syncs when it saves) and gets the reminders."); }} />
-          <MenuBtn icon={Sparkles} label="Tidy the list" onClick={() => { setMenu(false); ask("Tidy my grocery list: merge duplicates, fix aisles, and tell me anything I might be missing for this week's meals."); }} />
-        </div>
-      )}
-    </div>
+    <MenuButton
+      label="More for the list"
+      placement="bottom-end"
+      items={[
+        {
+          icon: Trash2,
+          label: "Clear what's ticked",
+          disabled: !done.length,
+          onSelect: () => {
+            clearChecked();
+            gone(item, "Cleared what was ticked");
+          },
+        },
+        {
+          icon: X,
+          label: "Clear the whole list",
+          disabled: !g.items.length,
+          onSelect: () => {
+            item.update((d) => {
+              d.grocery = { items: [], start: null, end: null, generated_at: null, covered: [], removed: [] };
+            });
+            gone(item, "Cleared the list");
+          },
+        },
+        { icon: Sparkles, label: "Tidy the list", onSelect: () => ask("Tidy my grocery list: merge duplicates, fix aisles, and tell me anything I might be missing for this week's meals.") },
+      ]}
+    />
   );
   const regenBtn = can && (
     <ItemButton size={isPhone ? "md" : "sm"} block={isPhone} icon={<RefreshCw className="h-4 w-4" />} onClick={() => setRegen(true)}>
       {g.start ? "Update from plan" : "From plan"}
     </ItemButton>
   );
-  const shopBtn = total > 0 && (
-    <ItemButton size={isPhone ? "md" : "sm"} block={isPhone} variant="primary" icon={<Store className="h-4 w-4" />} onClick={() => setStore(true)}>
-      {isPhone ? "Start shopping" : "Shop"}
-    </ItemButton>
-  );
+  useMain(total > 0 && { label: isPhone ? "Start shopping" : "Shop", icon: Store, run: () => setStore(true) });
   const header = (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-2">
@@ -134,11 +143,10 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
           </p>
           <p className="text-sm text-[var(--text-muted)]">
             {g.start && g.end ? `For ${fmtRange(g.start, g.end)}` : "Add items, or build it from your plan"}
-            {g.generated_at ? ` · updated ${fmtAgo(g.generated_at)}` : ""}
+            {g.generated_at ? `, updated ${fmtAgo(g.generated_at)}` : ""}
           </p>
         </div>
         {!isPhone && regenBtn}
-        {!isPhone && shopBtn}
         {menuEl}
       </div>
       {total > 0 && (
@@ -151,12 +159,7 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
       )}
       {/* "Send to list": your Shopping note by default (Notes N2.3), another note, or Tasks. */}
       {open.length > 0 && <SendToList item={item} fileId={item.fileId} />}
-      {isPhone && (regenBtn || shopBtn) && (
-        <div className={cn("grid gap-2", regenBtn && shopBtn ? "grid-cols-2" : "grid-cols-1")}>
-          {regenBtn}
-          {shopBtn}
-        </div>
-      )}
+      {isPhone && regenBtn}
     </div>
   );
 
@@ -168,8 +171,8 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
         add();
       }}
     >
-      <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an item — “2 lb apples”, “paper towels”" aria-label="Add an item" enterKeyHint="done" />
-      <ItemButton type="submit" variant="primary" disabled={!text.trim()} aria-label="Add item" icon={<Plus className="h-4 w-4" />}>
+      <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something, like “2 lb apples”" aria-label="Add an item" enterKeyHint="done" />
+      <ItemButton type="submit" disabled={!text.trim()} aria-label="Add item" icon={<Plus className="h-4 w-4" />}>
         {!isPhone && "Add"}
       </ItemButton>
     </form>
@@ -266,18 +269,9 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
   );
 }
 
-function MenuBtn({ icon: Icon, label, onClick, disabled }: { icon: typeof Trash2; label: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" role="menuitem" disabled={disabled} onClick={onClick} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-40">
-      <Icon className="h-4 w-4 text-[var(--text-muted)]" />
-      {label}
-    </button>
-  );
-}
-
 function Row({ i, onToggle, onEdit, big }: { i: GroceryItem; onToggle?: () => void; onEdit?: () => void; big?: boolean }) {
   const amt = fmtAmounts(i.amounts);
-  const sub = [i.recipes.length ? `for ${i.recipes.slice(0, 3).join(", ")}${i.recipes.length > 3 ? ` +${i.recipes.length - 3}` : ""}` : "", i.note].filter(Boolean).join(" · ");
+  const sub = [i.recipes.length ? `for ${i.recipes.slice(0, 3).join(", ")}${i.recipes.length > 3 ? ` +${i.recipes.length - 3}` : ""}` : "", i.note].filter(Boolean).join(", ");
   return (
     <div className={cn("flex items-center [contain-intrinsic-size:auto_56px] [content-visibility:auto]", big ? "min-h-[68px]" : "min-h-[52px]")}>
       <button
@@ -503,7 +497,7 @@ function InStore({ item, onClose }: { item: ItemHandle<MealPlanData>; onClose: (
         <div className="mx-auto max-w-2xl">
           {groups.map((g) => (
             <section key={g.aisle}>
-              <h2 className="sticky top-0 z-10 flex items-baseline gap-2 border-b border-[var(--border)] bg-[var(--on,var(--bg))] px-4 pb-2 pt-4 text-sm font-semibold uppercase tracking-wide text-[var(--item-accent)]">
+              <h2 className="sticky top-0 z-10 flex items-baseline gap-2 border-b border-[var(--border)] bg-[var(--on,var(--bg))] px-4 pb-2 pt-4 text-sm font-semibold text-[var(--accent-text)]">
                 {AISLES[g.aisle] ?? "Other"}
                 <span className="text-xs font-medium normal-case tracking-normal text-[var(--text-muted)] tabular-nums">{g.items.length} left</span>
               </h2>
@@ -517,7 +511,7 @@ function InStore({ item, onClose }: { item: ItemHandle<MealPlanData>; onClose: (
           {open.length === 0 && <p className="px-4 py-10 text-center text-lg font-medium text-[var(--text)]">All done — nice shop!</p>}
           {done.length > 0 && (
             <section className="mt-4 opacity-70">
-              <h2 className="px-4 pb-1 pt-4 text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">In the cart</h2>
+              <h2 className="px-4 pb-1 pt-4 text-sm font-semibold text-[var(--text-muted)]">In the cart</h2>
               <div className="divide-y divide-[var(--border)]">
                 {done.map((i) => (
                   <Row key={i.id} i={i} big onToggle={item.canEdit ? () => toggle(i) : undefined} />

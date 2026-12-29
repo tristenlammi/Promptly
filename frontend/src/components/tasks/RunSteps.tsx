@@ -44,12 +44,12 @@ export function RunSteps({ steps }: { steps: NodeRun[] }) {
             )}
           </summary>
           {(s.unresolved?.length ?? 0) > 0 && (
-            <p className="border-t border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--warning)]">
+            <p className="border-t border-[var(--border)] px-3 py-1.5 text-xs text-[var(--warning)]">
               These variables had no value and were left as written:{" "}
               {s.unresolved!.map((v) => `{{${v}}}`).join(", ")}
             </p>
           )}
-          <pre className="promptly-scroll max-h-64 overflow-auto whitespace-pre-wrap break-words border-t border-[var(--border)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
+          <pre className="promptly-scroll max-h-64 overflow-auto whitespace-pre-wrap break-words border-t border-[var(--border)] px-3 py-2 text-xs leading-relaxed text-[var(--text-muted)]">
             {s.output || "(no output)"}
           </pre>
         </details>

@@ -103,7 +103,7 @@ export function StorePage() {
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-[var(--text)]">{f.title}</span>
                     <span className="block truncate text-xs text-[var(--text-muted)]">
-                      {it?.name ?? f.kind} · {fmtAgo(f.updated_at)}
+                      {it?.name ?? f.kind}, {fmtAgo(f.updated_at)}
                     </span>
                   </span>
                 </button>

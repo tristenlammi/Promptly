@@ -30,7 +30,7 @@ export function RecipeThumb({ recipe, size = 48, className }: { recipe: Pick<Rec
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] font-semibold text-[var(--accent-text)]",
+        "flex shrink-0 items-center justify-center rounded-xl bg-[var(--active)] font-semibold text-[var(--text)]",
         className,
       )}
       style={{ width: size, height: size, fontSize: size * 0.4 }}

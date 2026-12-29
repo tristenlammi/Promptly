@@ -61,7 +61,7 @@ function EntryBadges({ entry }: { entry: Entry }) {
   return (
     <>
       {(entry.ai_drafted || entry.ai_edited) && (
-        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--item-accent)]" aria-label={entry.ai_drafted ? "Drafted by Ask" : "Edited by Ask"} />
+        <Sparkles className="h-3.5 w-3.5 shrink-0" aria-label={entry.ai_drafted ? "Drafted by Ask" : "Edited by Ask"} />
       )}
       {entry.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--item-accent)]" aria-label="Starred" />}
     </>
@@ -121,13 +121,13 @@ export function TimelineRow({
       aria-label={`${fmtFullDay(entry.date)}, ${fmtClock(entry.time)}: ${headingOf(entry)}`}
       className={cn(
         "relative flex w-full items-start gap-3 rounded-xl px-2 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
-        selected ? "bg-[color-mix(in_srgb,var(--item-accent)_13%,transparent)]" : "hover:bg-[var(--hover)] active:bg-[var(--hover)]",
+        selected ? "bg-[var(--active)]" : "hover:bg-[var(--hover)] active:bg-[var(--hover)]",
       )}
     >
       <div className="flex w-10 shrink-0 flex-col items-center pt-0.5" aria-hidden>
         {firstOfDay && (
           <>
-            <span className={cn("text-[11px] font-semibold uppercase tracking-wide", isToday ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{fmtDow(entry.date)}</span>
+            <span className={cn("text-xs font-semibold first-letter:uppercase", isToday ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{fmtDow(entry.date)}</span>
             <span className={cn("text-[22px] font-semibold leading-none tabular-nums", isToday ? "text-[var(--item-accent)]" : "text-[var(--text)]")}>{Number(entry.date.slice(8))}</span>
           </>
         )}
@@ -175,7 +175,7 @@ export function EntryReader({
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-1">
           <p className="min-w-0 flex-1 text-sm text-[var(--text-muted)]">
-            {fmtFullDay(entry.date)} · <span className="tabular-nums">{fmtClock(entry.time)}</span>
+            {fmtFullDay(entry.date)}, <span className="tabular-nums">{fmtClock(entry.time)}</span>
           </p>
           {item.canEdit && (
             <>
@@ -237,21 +237,21 @@ export function EntryReader({
 
       {(entry.ai_drafted || entry.ai_edited) && (
         <p className="flex items-center gap-2 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text-muted)]">
-          <Sparkles className="h-3.5 w-3.5 text-[var(--item-accent)]" />{" "}
+          <Sparkles className="h-3.5 w-3.5" />{" "}
           {entry.ai_drafted ? "Drafted by Ask, for you." : "Changed by Ask, for you."}
         </p>
       )}
-      {entry.prompt && <blockquote className="border-l-[3px] border-[var(--item-accent)] pl-3 text-sm italic text-[var(--text-muted)]">{entry.prompt}</blockquote>}
+      {entry.prompt && <blockquote className="border-l-[3px] border-[var(--border-strong)] pl-3 text-sm italic text-[var(--text-muted)]">{entry.prompt}</blockquote>}
 
       {entry.gratitude.length > 0 && (
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
             <Heart className="h-3.5 w-3.5 text-[var(--item-accent)]" /> Grateful for
           </p>
           <ol className="flex flex-col gap-1.5">
             {entry.gratitude.map((g, i) => (
               <li key={i} className="flex gap-2 text-[15px] text-[var(--text)]">
-                <span className="w-4 shrink-0 font-semibold tabular-nums text-[var(--item-accent)]">{i + 1}</span>
+                <span className="w-4 shrink-0 font-semibold tabular-nums text-[var(--accent-text)]">{i + 1}</span>
                 {g}
               </li>
             ))}
@@ -265,7 +265,7 @@ export function EntryReader({
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
         {entry.tags.map((t) => (
-          <span key={t} className="rounded-full bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--text)]">
+          <span key={t} className="rounded-full bg-[var(--active)] px-2.5 py-1 text-xs font-medium text-[var(--text)]">
             #{t}
           </span>
         ))}
@@ -275,7 +275,7 @@ export function EntryReader({
           onClick={() => ask(`Help me reflect on my journal entry from ${entry.date}${entry.title ? ` (“${entry.title}”)` : ""} — entry id ${entry.id}. Ask me one or two good questions.`)}
           className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
         >
-          <Sparkles className="h-4 w-4 text-[var(--item-accent)]" /> Reflect on this
+          <Sparkles className="h-4 w-4" /> Reflect on this
         </button>
       </footer>
     </article>

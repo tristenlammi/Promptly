@@ -1,3 +1,4 @@
+import { useMain } from "@/items/main";
 import {
   DndContext,
   DragOverlay,
@@ -42,7 +43,7 @@ import { SendToSheet } from "@/components/share/SendToSheet";
 
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
-import { Avatar, Card, Chip, EmptyState, Fab, IconButton, ItemButton, List, Page, ScrollRow, Section, Segmented, Sheet, TextInput, todayISO, uid } from "@/items/ui";
+import { Avatar, Card, Chip, EmptyState, IconButton, ItemButton, List, Page, ScrollRow, Section, Segmented, Sheet, TextInput, todayISO, uid } from "@/items/ui";
 import { TogetherGroups, TogetherNext } from "@/together/Together";
 import { useTogether } from "@/together/useTogether";
 import { cn } from "@/utils/cn";
@@ -100,16 +101,14 @@ export function TripHero({ item, title, issues, onIssues, compact }: { item: Ite
   return (
     <>
       <div
-        className="relative overflow-hidden rounded-3xl p-4 text-white shadow-[var(--shadow-sm)] md:p-5"
-        style={{ background: `linear-gradient(135deg, ${t.color} 0%, color-mix(in srgb, ${t.color} 62%, #000) 100%)` }}
+        className="relative overflow-hidden rounded-[var(--r-tile)] p-4 text-white md:p-5"
+        // Dark enough for white words on every colour.
+        style={{ background: `color-mix(in srgb, ${t.color} 72%, #000)` }}
       >
-        <span aria-hidden className="pointer-events-none absolute -right-3 -top-4 select-none text-[88px] leading-none opacity-25 md:text-[110px]">
-          {t.emoji}
-        </span>
         <div className="relative flex flex-col gap-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/80">{STATUS_LABEL[t.status]}</p>
+              <p className="text-xs font-semibold text-white/80">{STATUS_LABEL[t.status]}</p>
               <h1 className={cn("truncate font-semibold", compact ? "text-lg" : "text-2xl")}>
                 <span aria-hidden className="mr-1.5">
                   {t.emoji}
@@ -193,7 +192,7 @@ export function IssuesSheet({ open, onClose, issues, onDay, ask }: { open: boole
               {i.dates && onDay && (
                 <button
                   type="button"
-                  className="mt-0.5 text-xs font-medium text-[var(--item-accent)]"
+                  className="mt-0.5 text-xs font-medium text-[var(--accent-text)]"
                   onClick={() => {
                     onDay(i.dates![0]);
                     onClose();
@@ -223,7 +222,7 @@ function NextUpCard({ trip, now, onOpen, onShow }: { trip: Trip; now: number; on
   return (
     <Card className="flex flex-col gap-3 border-[var(--highlight)]">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--item-accent)]">Next up</span>
+        <span className="text-xs font-semibold text-[var(--accent-text)]">Next up</span>
         <span className="text-xs font-semibold tabular-nums text-[var(--text)]" aria-live="polite">
           {fmtCountdown(first.at - now)}
         </span>
@@ -233,9 +232,9 @@ function NextUpCard({ trip, now, onOpen, onShow }: { trip: Trip; now: number; on
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold text-[var(--text)]">{first.title}</p>
           <p className="truncate text-sm tabular-nums text-[var(--text-muted)]">
-            {fmtDate(first.day)} · {fmtHM(first.time)}
+            {fmtDate(first.day)}, {fmtHM(first.time)}
             {abbr ? ` ${abbr}` : ""}
-            {first.sub ? ` · ${first.sub}` : ""}
+            {first.sub ? `, ${first.sub}` : ""}
           </p>
         </div>
         <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
@@ -279,10 +278,10 @@ function eventLine(e: BookingEvent): { title: string; sub: string } {
         title: `${bookingLabel(b)}`,
         sub: [`${from ?? ""} ${fmtHM(e.time)} ${zone}`.trim(), arr && `→ ${to ?? ""} ${arr}`.trim(), mins !== null && fmtMinutes(mins), b.terminal_from && `T${b.terminal_from}`, b.seat && `Seat ${b.seat}`]
           .filter(Boolean)
-          .join("  ·  "),
+          .join(", "),
       };
     }
-    return { title: `Arrive ${to ?? ""}`.trim(), sub: `${bookingLabel(b)} · ${fmtHM(e.time)} ${zoneAbbr(b.end, b.end_tz)}`.trim() };
+    return { title: `Arrive ${to ?? ""}`.trim(), sub: `${bookingLabel(b)}, ${fmtHM(e.time)} ${zoneAbbr(b.end, b.end_tz)}`.trim() };
   }
   const where = b.address || b.from_place;
   return { title: `${e.word}: ${bookingLabel(b)}`, sub: [fmtHM(e.time), e.until && `– ${fmtHM(e.until)}`, where].filter(Boolean).join(" ") };
@@ -303,7 +302,7 @@ function EventRow({ e, onOpen }: { e: BookingEvent; onOpen: () => void }) {
         <p className="truncate text-xs tabular-nums text-[var(--text-muted)]">{sub}</p>
       </div>
       {e.booking.confirmation && (
-        <span className="hidden max-w-[6.5rem] shrink-0 truncate rounded-md border border-dashed sm:block border-[var(--border)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--text)]" aria-label={`Booking ref ${e.booking.confirmation}`}>
+        <span className="hidden max-w-[6.5rem] shrink-0 truncate rounded-md border border-dashed sm:block border-[var(--border)] px-1.5 py-0.5 font-mono text-xs font-semibold text-[var(--text)]" aria-label={`Booking ref ${e.booking.confirmation}`}>
           {e.booking.confirmation}
         </span>
       )}
@@ -321,7 +320,7 @@ function ItemRow({ trip, it, canEdit, onOpen, onToggleDone, dragHandle, dragging
   dragging?: boolean;
 }) {
   const cost = it.cost_minor ? money(it.cost_minor, it.currency || trip.settings.home_currency, { compact: true }) : "";
-  const sub = [it.place, it.area && it.area !== it.place ? it.area : "", it.duration_min ? fmtMinutes(it.duration_min) : "", cost].filter(Boolean).join(" · ");
+  const sub = [it.place, it.area && it.area !== it.place ? it.area : "", it.duration_min ? fmtMinutes(it.duration_min) : "", cost].filter(Boolean).join(", ");
   const done = it.status === "done";
   return (
     <div
@@ -337,8 +336,8 @@ function ItemRow({ trip, it, canEdit, onOpen, onToggleDone, dragHandle, dragging
           <p className={cn("truncate text-sm font-semibold text-[var(--text)]", done && "text-[var(--text-muted)] line-through")}>{it.title}</p>
           {sub && <p className="truncate text-xs tabular-nums text-[var(--text-muted)]">{sub}</p>}
         </div>
-        {it.status === "booked" && <span className="rounded-full bg-[color-mix(in_srgb,var(--success)_16%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">Booked</span>}
-        {it.status === "idea" && <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">Idea</span>}
+        {it.status === "booked" && <span className="rounded-full bg-[color-mix(in_srgb,var(--success)_16%,transparent)] px-2 py-0.5 text-xs font-semibold text-[var(--success)]">Booked</span>}
+        {it.status === "idea" && <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-semibold text-[var(--text-muted)]">Idea</span>}
       </button>
       {canEdit && (
         <button
@@ -423,19 +422,19 @@ function DayList({ trip, dates, selected, onSelect, today, noStay }: { trip: Tri
                 aria-current={d === selected ? "date" : undefined}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition",
-                  d === selected ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)]" : "hover:bg-[var(--hover)]",
+                  d === selected ? "bg-[var(--active)]" : "hover:bg-[var(--hover)]",
                   over && "ring-2 ring-[var(--highlight)]",
                 )}
               >
                 <span className={cn("flex w-9 shrink-0 flex-col items-center rounded-lg py-0.5 text-center", d === today && "bg-[var(--item-accent-fill)] text-white")}>
-                  <span className="text-[10px] font-semibold uppercase leading-tight">{fmtWeekday(d)}</span>
+                  <span className="text-xs font-semibold first-letter:uppercase leading-tight">{fmtWeekday(d)}</span>
                   <span className="text-sm font-semibold leading-tight tabular-nums">{fmtDayNum(d)}</span>
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-[var(--text)]">{entry?.title || dest?.name || `Day ${n + 1}`}</span>
                   <span className="block truncate text-xs text-[var(--text-muted)]">
                     {count ? `${count} planned` : "Nothing yet"}
-                    {noStay.has(d) ? " · no stay" : ""}
+                    {noStay.has(d) ? ", no stay" : ""}
                   </span>
                 </span>
               </button>
@@ -465,7 +464,7 @@ function DayStrip({ dates, selected, onSelect, today }: { dates: string[]; selec
             d === selected ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
           )}
         >
-          <span className="text-[10px] font-semibold uppercase">{fmtWeekday(d)}</span>
+          <span className="text-xs font-semibold first-letter:uppercase">{fmtWeekday(d)}</span>
           <span className="text-base font-semibold tabular-nums">{fmtDayNum(d)}</span>
           {d === today && d !== selected && <span className="mt-0.5 h-1 w-1 rounded-full bg-[var(--item-accent-fill)]" />}
         </button>
@@ -527,8 +526,8 @@ function DayView({ item, day, index, events, onEdit, ask, goTo, isPhone, onShow 
     <section className="flex flex-col gap-3" aria-label={fmtDate(day, true)}>
       <div className="flex items-start justify-between gap-2 px-1">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            {index >= 0 ? `Day ${index + 1} · ` : ""}
+          <p className="text-xs font-semibold text-[var(--text-muted)]">
+            {index >= 0 ? `Day ${index + 1}, ` : ""}
             {fmtDate(day, true)}
           </p>
           {item.canEdit ? (
@@ -697,7 +696,7 @@ function IdeasPanel({ item, dates, onEdit, onSchedule, ask, compact }: {
       <div className="flex items-center justify-between gap-2 px-1">
         <div>
           <h2 className="text-sm font-semibold text-[var(--text)]">Ideas</h2>
-          <p className="text-xs text-[var(--text-muted)]">{t.ideas.length ? `${t.ideas.length} places · grouped by area${dates.length ? " · drag onto a day" : ""}` : "Places you might visit"}</p>
+          <p className="text-xs text-[var(--text-muted)]">{t.ideas.length ? `${t.ideas.length} places, grouped by area${dates.length ? ", drag onto a day" : ""}` : "Places you might visit"}</p>
         </div>
         {item.canEdit && (
           <ItemButton size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => onEdit({ kind: "idea", idea: null })}>
@@ -735,8 +734,8 @@ function IdeasPanel({ item, dates, onEdit, onSchedule, ask, compact }: {
       ) : (
         groups.map(([area, list]) => (
           <div key={area} className="flex flex-col gap-1.5">
-            <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              <MapPin className="h-3 w-3" /> {area} <span className="font-normal normal-case">· {list.length}</span>
+            <p className="flex items-center gap-1.5 px-1 text-xs font-semibold text-[var(--text-muted)]">
+              <MapPin className="h-3 w-3" /> {area} <span className="font-normal normal-case">{list.length}</span>
             </p>
             <List>
               {list.map((i) => (
@@ -747,10 +746,10 @@ function IdeasPanel({ item, dates, onEdit, onSchedule, ask, compact }: {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--text)]">
                           <span className="truncate">{i.title}</span>
-                          {i.priority === "must" && <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] px-1.5 text-[10px] font-semibold text-[var(--item-accent)]">MUST</span>}
+                          {i.priority === "must" && <span className="shrink-0 rounded-full bg-[var(--active)] px-1.5 text-xs font-semibold text-[var(--text)]">MUST</span>}
                         </span>
                         <span className="block truncate text-xs text-[var(--text-muted)]">
-                          {[i.hours, i.book_ahead ? "Book ahead" : "", i.duration_min ? fmtMinutes(i.duration_min) : "", i.tags.map((x) => `#${x}`).join(" ")].filter(Boolean).join(" · ") || i.place || PRIORITY_LABEL[i.priority]}
+                          {[i.hours, i.book_ahead ? "Book ahead" : "", i.duration_min ? fmtMinutes(i.duration_min) : "", i.tags.map((x) => `#${x}`).join(" ")].filter(Boolean).join(", ") || i.place || PRIORITY_LABEL[i.priority]}
                         </span>
                       </span>
                     </button>
@@ -803,9 +802,9 @@ function ScheduleSheet({ idea, dates, trip, onClose, onPick }: { idea: Idea | nu
                   d === day ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)]",
                 )}
               >
-                <span className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">{fmtWeekday(d)}</span>
+                <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">{fmtWeekday(d)}</span>
                 <span className="text-base font-semibold tabular-nums text-[var(--text)]">{fmtDayNum(d)}</span>
-                <span className="text-[10px] text-[var(--text-muted)]">{n ? `${n} planned` : "free"}</span>
+                <span className="text-xs text-[var(--text-muted)]">{n ? `${n} planned` : "free"}</span>
               </button>
             );
           })}
@@ -1097,6 +1096,8 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
       goTo={goTo}
     />
   );
+  const ideasOpen = narrow && view === "ideas";
+  useMain(item.canEdit && { label: ideasOpen ? "Add idea" : "Add to the plan", icon: Plus, run: () => setEdit(ideasOpen ? { kind: "idea", idea: null } : { kind: "item", day: selected, item: null }) });
   const hero = <TripHero item={item} title={doc.title} issues={issues} onIssues={() => setShowIssues(true)} compact={false} />;
   const next = <NextUpCard trip={t} now={now} onOpen={openNext} onShow={(b) => setShowing(b.id)} />;
 
@@ -1111,7 +1112,7 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
             options={[
               { value: "all", label: "Overview" },
               { value: "days", label: <span className="inline-flex items-center gap-1.5"><ListOrdered className="h-4 w-4" /> Itinerary</span> },
-              { value: "ideas", label: <span className="inline-flex items-center gap-1.5"><Lightbulb className="h-4 w-4" /> Ideas{t.ideas.length ? ` · ${t.ideas.length}` : ""}</span> },
+              { value: "ideas", label: <span className="inline-flex items-center gap-1.5"><Lightbulb className="h-4 w-4" /> Ideas {t.ideas.length || ""}</span> },
             ]}
           />
           {view === "all" ? (
@@ -1125,13 +1126,6 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
           ) : (
             ideasPanel
           )}
-          {item.canEdit && view !== "all" && (
-            <Fab
-              label={view === "ideas" ? "Idea" : "Add"}
-              icon={Plus}
-              onClick={() => setEdit(view === "ideas" ? { kind: "idea", idea: null } : { kind: "item", day: selected, item: null })}
-            />
-          )}
         </Page>
       ) : (
         <Page wide className="max-w-[1400px]">
@@ -1144,7 +1138,7 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
                 aria-pressed={view === "all"}
                 className={cn(
                   "flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-                  view === "all" ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
+                  view === "all" ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
                 )}
               >
                 <Sparkle className="h-4 w-4" /> Overview
@@ -1160,10 +1154,10 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
                   onClick={() => setView("ideas")}
                   className={cn(
                     "flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm font-medium transition",
-                    view === "ideas" ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
+                    view === "ideas" ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
                   )}
                 >
-                  <Lightbulb className="h-4 w-4" /> Ideas {t.ideas.length ? `· ${t.ideas.length}` : ""}
+                  <Lightbulb className="h-4 w-4" /> Ideas {t.ideas.length || ""}
                 </button>
               )}
             </aside>

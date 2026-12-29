@@ -135,7 +135,7 @@ export function KitchenView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
                   <TextInput inputMode="numeric" disabled={!can} value={p.protein_g_per_day ?? ""} onChange={(e) => { const n = parseInt(e.target.value, 10); set({ protein_g_per_day: n >= 10 && n <= 400 ? n : null }); }} placeholder="100" />
                 </Field>
               </div>
-              <ItemButton variant="ghost" size="sm" className="self-start" icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => ask("Review my preferences and suggest anything that would make my meal plans better (time limits, slots, budget, targets).")}>
+              <ItemButton variant="ghost" size="sm" className="self-start" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Review my preferences and suggest anything that would make my meal plans better (time limits, slots, budget, targets).")}>
                 Review with AI
               </ItemButton>
             </Card>
@@ -235,7 +235,7 @@ function Pantry({ item }: { item: ItemHandle<MealPlanData> }) {
                 </option>
               ))}
             </Select>
-            <ItemButton type="submit" variant="primary" disabled={!name.trim()} icon={<Plus className="h-4 w-4" />} aria-label="Add to pantry" />
+            <ItemButton type="submit" disabled={!name.trim()} icon={<Plus className="h-4 w-4" />} aria-label="Add to pantry" />
           </form>
         )}
         {data.pantry.length === 0 ? (
@@ -314,7 +314,7 @@ function AisleOrder({ item }: { item: ItemHandle<MealPlanData> }) {
         {!open ? (
           <button type="button" onClick={() => setOpen(true)} className="flex min-h-[52px] w-full items-center px-4 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]">
             <span className="min-w-0 flex-1 truncate text-[var(--text-muted)]">{order.slice(0, 6).map((a) => AISLES[a]).join(" → ")}…</span>
-            <span className="ml-2 font-medium text-[var(--item-accent)]">Reorder</span>
+            <span className="ml-2 font-medium text-[var(--accent-text)]">Reorder</span>
           </button>
         ) : (
           <ol className="divide-y divide-[var(--border)]">

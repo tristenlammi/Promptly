@@ -23,7 +23,7 @@ const SAMPLE: { type: "basic" | "reversed" | "cloze" | "typein"; front: string; 
   {
     type: "basic",
     front: "What do the four buttons mean?",
-    back: "**Again** — forgot · **Hard** — remembered with effort · **Good** — remembered · **Easy** — instant",
+    back: "**Again** — forgot, **Hard** — remembered with effort, **Good** — remembered, **Easy** — instant",
     note: "The small label over each button is when you'll see the card next. Swipe left for Again, right for Good.",
     tags: ["tour"],
   },
@@ -55,7 +55,7 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
     <Page className="justify-center">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5 py-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] text-[var(--item-accent)]">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--well)] text-[var(--text-muted)]">
             <Layers className="h-7 w-7" />
           </span>
           <h1 className="text-xl font-semibold text-[var(--text)]">Remember anything</h1>
@@ -117,16 +117,19 @@ const module: ItemModule<Data> = {
   ],
   // Every tab has the add sheet; when none is showing (the phone's Ask tab)
   // the intent waits for the Study tab.
-  primaryAction: (h, { goTo }) =>
-    h.canEdit
-      ? {
-          label: "Add card",
-          icon: <Plus className="h-4 w-4" />,
-          onClick: () => {
-            if (!request("add", {})) goTo("study");
+  // On Study the main thing is studying; adding a card is in the menu there.
+  more: (h, { goTo, tab }) =>
+    h.canEdit && (tab === "study" || tab === "stats")
+      ? [
+          {
+            label: "Add card",
+            icon: Plus,
+            onSelect: () => {
+              if (!request("add", {})) goTo("study");
+            },
           },
-        }
-      : null,
+        ]
+      : [],
   needsOnboarding: (d) => !d.settings?.onboarded && !(d.cards?.length) && !(d.decks?.length),
   Onboarding,
 };

@@ -1,9 +1,11 @@
+import { useMain } from "@/items/main";
 import { Archive, Check, Flame, GitMerge, Pencil, Plus, Star, Trash2, Trophy, UserRound, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { gone } from "@/items/gone";
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
-import { Card, Chip, EmptyState, Fab, Field, IconButton, ItemButton, List, ListRow, Page, Section, Select, Sheet, Stat, Toggle, fmtDay, todayISO, uid } from "@/items/ui";
+import { Card, Chip, EmptyState, Field, IconButton, ItemButton, List, ListRow, Page, Section, Select, Sheet, Stat, Toggle, fmtDay, todayISO, uid } from "@/items/ui";
 import { TrendChart } from "@/items/ui/charts";
 import { PersonInput } from "@/items/ui/PersonInput";
 import { useAuthStore } from "@/store/authStore";
@@ -45,6 +47,7 @@ export function PlayersTab({ item, isPhone, ask }: ItemViewProps<Data>) {
   const selected = data.players.find((p) => p.id === sel) ?? (split ? list[0] : undefined);
   const archivedCount = data.players.filter((p) => p.archived).length;
 
+  useMain(item.canEdit && (split || !sel) && { label: "Add player", icon: Plus, run: () => setEditing({ id: null }) });
   const detail = selected && <PlayerDetail item={item} player={selected} onEdit={() => setEditing({ id: selected.id })} ask={ask} onGone={() => setSel(null)} />;
 
   return (
@@ -53,13 +56,6 @@ export function PlayersTab({ item, isPhone, ask }: ItemViewProps<Data>) {
         <div className="flex min-w-0 flex-col gap-3">
           <Section
             title={`${list.length} player${list.length === 1 ? "" : "s"}`}
-            action={
-              item.canEdit && !isPhone ? (
-                <ItemButton size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing({ id: null })}>
-                  Player
-                </ItemButton>
-              ) : undefined
-            }
           >
             {data.players.length === 0 ? (
               <EmptyState
@@ -68,7 +64,7 @@ export function PlayersTab({ item, isPhone, ask }: ItemViewProps<Data>) {
                 text="Add yourself and the friends you play with. New names you type when starting a game are added too."
                 action={
                   item.canEdit && (
-                    <ItemButton variant="primary" onClick={() => setEditing({ id: null })}>
+                    <ItemButton onClick={() => setEditing({ id: null })}>
                       Add a player
                     </ItemButton>
                   )
@@ -87,17 +83,17 @@ export function PlayersTab({ item, isPhone, ask }: ItemViewProps<Data>) {
                       title={
                         <span className="flex items-center gap-1">
                           <span className="truncate">{p.name}</span>
-                          {p.me && <span className="rounded-full bg-[var(--surface-2)] px-1.5 text-[10px] font-semibold text-[var(--text-muted)]">ME</span>}
+                          {p.me && <span className="rounded-full bg-[var(--surface-2)] px-1.5 text-xs font-semibold text-[var(--text-muted)]">ME</span>}
                           <FavStar on={p.favorite} />
                           {p.archived && <Archive className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-label="Archived" />}
                         </span>
                       }
-                      subtitle={c ? `${c.plays} plays · ${c.wins} wins` : "No plays yet"}
+                      subtitle={c ? `${c.plays} plays, ${c.wins} wins` : "No plays yet"}
                       trailing={
                         c && c.plays > 0 ? (
                           <span className="flex flex-col items-end leading-tight">
                             <span className="text-sm font-semibold tabular-nums text-[var(--text)]">{fmtPct(c.wins / c.plays)}</span>
-                            {elo.has(p.id) && <span className="text-[11px] tabular-nums text-[var(--text-muted)]">Elo {elo.get(p.id)}</span>}
+                            {elo.has(p.id) && <span className="text-xs tabular-nums text-[var(--text-muted)]">Elo {elo.get(p.id)}</span>}
                           </span>
                         ) : undefined
                       }
@@ -120,7 +116,6 @@ export function PlayersTab({ item, isPhone, ask }: ItemViewProps<Data>) {
           {detail}
         </Sheet>
       )}
-      {isPhone && item.canEdit && !sel && <Fab label="Player" icon={Plus} onClick={() => setEditing({ id: null })} />}
       <PlayerEditor open={!!editing} onClose={() => setEditing(null)} item={item} playerId={editing?.id ?? null} onSaved={(id) => setSel(id)} />
     </Page>
   );
@@ -135,11 +130,11 @@ function PlayerDetail({ item, player, onEdit, ask, onGone }: { item: ItemHandle<
   const hasPlays = st.plays > 0;
   const [boxRef, width] = useWidth<HTMLDivElement>();
   const remove = () => {
-    if (!window.confirm(`Remove ${player.name}?`)) return;
     item.update((d) => {
       d.players = d.players.filter((p) => p.id !== player.id);
       if (d.settings.me_player_id === player.id) d.settings.me_player_id = null;
     });
+    gone(item, `Removed ${player.name}`);
     onGone();
   };
   return (
@@ -151,7 +146,7 @@ function PlayerDetail({ item, player, onEdit, ask, onGone }: { item: ItemHandle<
             {player.name} <FavStar on={player.favorite} className="h-4 w-4" />
           </h2>
           <p className="text-sm text-[var(--text-muted)]">
-            {player.me ? "That's you · " : ""}
+            {player.me ? "That's you, " : ""}
             {st.lastPlayed ? `last played ${fmtDay(st.lastPlayed)}` : "no plays yet"}
           </p>
         </div>
@@ -196,7 +191,7 @@ function PlayerDetail({ item, player, onEdit, ask, onGone }: { item: ItemHandle<
                   key={r.gameId}
                   leading={<GameTile game={r.game} size={36} />}
                   title={r.game?.name ?? "?"}
-                  subtitle={`${r.wins}/${r.plays} wins${r.avgPlace ? ` · avg ${r.avgPlace.toFixed(1)}` : ""}${r.best !== null ? ` · best ${fmtScore(r.best)}` : ""}`}
+                  subtitle={`${r.wins}/${r.plays} wins${r.avgPlace ? `, avg ${r.avgPlace.toFixed(1)}` : ""}${r.best !== null ? `, best ${fmtScore(r.best)}` : ""}`}
                   trailing={r.elo !== null ? <span className="tabular-nums">{r.elo}</span> : null}
                 />
               ))}
@@ -210,7 +205,7 @@ function PlayerDetail({ item, player, onEdit, ask, onGone }: { item: ItemHandle<
                     key={pid}
                     leading={<PlayerBadge player={pmap.get(pid)} size={32} />}
                     title={pmap.get(pid)?.name ?? "?"}
-                    subtitle={`${r.played} games${r.ties ? ` · ${r.ties} tied` : ""}`}
+                    subtitle={`${r.played} games${r.ties ? `, ${r.ties} tied` : ""}`}
                     trailing={
                       <span className={cn("font-semibold tabular-nums", r.wins > r.losses ? "text-[var(--success)]" : r.wins < r.losses ? "text-[var(--danger)]" : "text-[var(--text)]")}>
                         {r.wins}–{r.losses}
@@ -226,12 +221,12 @@ function PlayerDetail({ item, player, onEdit, ask, onGone }: { item: ItemHandle<
               {st.recent.map((r) => (
                 <span
                   key={r.play.id}
-                  title={`${games.get(r.play.game_id)?.name} · ${r.play.date}`}
-                  className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs", r.won ? "bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] text-[var(--text)]" : "bg-[var(--surface-2)] text-[var(--text-muted)]")}
+                  title={`${games.get(r.play.game_id)?.name}, ${r.play.date}`}
+                  className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs", r.won ? "bg-[var(--active)] text-[var(--text)]" : "bg-[var(--surface-2)] text-[var(--text-muted)]")}
                 >
                   {r.won ? <Trophy className="h-3 w-3" /> : null}
                   {games.get(r.play.game_id)?.name}
-                  {r.place && !r.won ? ` · ${ordinal(r.place)}` : ""}
+                  {r.place && !r.won ? `, ${ordinal(r.place)}` : ""}
                 </span>
               ))}
             </div>

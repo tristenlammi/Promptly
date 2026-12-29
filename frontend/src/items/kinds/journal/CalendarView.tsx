@@ -55,7 +55,7 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
         <div className="text-center">
           <h2 className="text-base font-semibold text-[var(--text)]">{fmtMonth(ym)}</h2>
           <p className="text-xs tabular-nums text-[var(--text-muted)]">
-            {monthDays} {monthDays === 1 ? "day" : "days"} written{monthMood ? ` · mood ${monthMood.toFixed(1)}` : ""}
+            {monthDays} {monthDays === 1 ? "day" : "days"} written{monthMood ? `, mood ${monthMood.toFixed(1)}` : ""}
           </p>
         </div>
         <button type="button" aria-label="Next month" onClick={() => setYm(shiftMonth(ym, 1))} disabled={ym >= today.slice(0, 7)} className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] disabled:opacity-30">
@@ -64,7 +64,7 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
       </div>
       <div className="grid grid-cols-7 gap-1.5 text-center" role="grid" aria-label={fmtMonth(ym)}>
         {heads.map((h, i) => (
-          <span key={i} className="pb-1 text-[11px] font-medium text-[var(--text-muted)]" aria-hidden>
+          <span key={i} className="pb-1 text-xs font-medium text-[var(--text-muted)]" aria-hidden>
             {h}
           </span>
         ))}
@@ -94,7 +94,7 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
             >
               {Number(c.slice(8))}
               {list && !avg && <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-[var(--item-accent-fill)]" aria-hidden />}
-              {list && list.length > 1 && <span className="absolute right-1 top-0.5 text-[9px] font-semibold opacity-60">{list.length}</span>}
+              {list && list.length > 1 && <span className="absolute right-1 top-0.5 text-xs font-semibold opacity-60">{list.length}</span>}
               {isToday && <span className="absolute bottom-1 h-0.5 w-3 rounded-full bg-[var(--text)] opacity-60" aria-hidden />}
             </button>
           );
@@ -111,16 +111,16 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
             ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]">
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
         {MOODS.map((m) => (
           <span key={m.value} className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: m.color }} aria-hidden /> {m.label}
           </span>
         ))}
       </div>
-      {!isPhone && <p className="text-center text-[11px] text-[var(--text-muted)]">← → ↑ ↓ to move · Enter to open</p>}
+      {!isPhone && <p className="text-center text-xs text-[var(--text-muted)]">← → ↑ ↓ to move, Enter to open</p>}
       {ym !== today.slice(0, 7) && (
-        <button type="button" onClick={() => { setYm(today.slice(0, 7)); setDay(today); }} className="self-center text-xs font-medium text-[var(--item-accent)]">
+        <button type="button" onClick={() => { setYm(today.slice(0, 7)); setDay(today); }} className="self-center text-xs font-medium text-[var(--accent-text)]">
           Back to today
         </button>
       )}

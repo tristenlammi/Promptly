@@ -1,10 +1,11 @@
+import { useMain } from "@/items/main";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CheckSquare, ChevronDown, Flag, FolderInput, ListChecks, PauseCircle, Plus, RotateCcw, Search, Sparkles, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
-import { Chip, EmptyState, Fab, Field, IconButton, ItemButton, ScrollRow, Sheet, TextInput } from "@/items/ui";
+import { Chip, EmptyState, Field, IconButton, ItemButton, ScrollRow, Sheet, TextInput } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { allTags, cardState, deckSeed, deckTree, ensureDeck, matches, oneLine } from "./cards";
@@ -207,6 +208,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
     </div>
   );
 
+  useMain(item.canEdit && !selecting && { label: "Add card", icon: Plus, run: () => setAdding(true) });
   const list = (
     <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", isPhone && "pb-24")}>
       {hits.length === 0 ? (
@@ -217,7 +219,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
             text={data.cards.length ? "Try fewer filters, or search with tag:, deck:, is:due, type:cloze." : "Add cards here or import a deck."}
             action={
               item.canEdit && !data.cards.length ? (
-                <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
+                <ItemButton icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
                   Add cards
                 </ItemButton>
               ) : undefined
@@ -268,7 +270,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
                     <span className="block truncate text-sm font-medium text-[var(--text)]">{oneLine(c.front, 160) || "—"}</span>
                     <span className="block truncate text-xs text-[var(--text-muted)]">
                       {c.back ? oneLine(c.back, 120) : c.type === "cloze" ? `${c.srs.length} cloze${c.srs.length === 1 ? "" : "s"}` : ""}
-                      {c.tags.length ? ` · #${c.tags.slice(0, 3).join(" #")}` : ""}
+                      {c.tags.length ? `, #${c.tags.slice(0, 3).join(" #")}` : ""}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
@@ -282,7 +284,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
                         <StateBadge state={st} />
                       )}
                     </span>
-                    <span className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                    <span className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
                       <DeckDot color={data.decks.find((d) => d.id === c.deck_id)?.color ?? "var(--border)"} size={6} />
                       <span className="max-w-[96px] truncate">{paths.get(c.deck_id)?.split("::").pop()}</span>
                     </span>
@@ -326,7 +328,6 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
         </div>
         {bulkBar}
         <div className="flex min-h-0 flex-1 flex-col border-t border-[var(--border)] bg-[var(--surface)]">{list}</div>
-        {item.canEdit && !selecting && <Fab label="Add" icon={Plus} onClick={() => setAdding(true)} />}
         {sheets}
       </div>
     );
@@ -337,7 +338,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
       {sideFilters && (
         <aside className="flex w-56 shrink-0 flex-col gap-4 overflow-y-auto border-r border-[var(--border)] p-4 xl:w-60">
           <div>
-            <p className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Decks</p>
+            <p className="mb-1 px-2 text-xs font-semibold text-[var(--text-muted)]">Decks</p>
             <SideItem active={!deck} onClick={() => setDeck("")} label="All decks" n={data.cards.length} />
             {deckTree(data.decks).map(({ deck: d, depth }) => (
               <SideItem key={d.id} active={deck === d.id} onClick={() => setDeck(d.id)} label={d.name} depth={depth} color={d.color} />
@@ -345,7 +346,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
           </div>
           {tags.length > 0 && (
             <div>
-              <p className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Tags</p>
+              <p className="mb-1 px-2 text-xs font-semibold text-[var(--text-muted)]">Tags</p>
               <SideItem active={!tag} onClick={() => setTag("")} label="Any tag" />
               {tags.slice(0, 60).map((t) => (
                 <SideItem key={t.tag} active={tag === t.tag} onClick={() => setTag(t.tag)} label={`#${t.tag}`} n={t.n} />
@@ -374,11 +375,6 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
             >
               Review with AI
             </ItemButton>
-            {item.canEdit && (
-              <ItemButton size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAdding(true)}>
-                Add card
-              </ItemButton>
-            )}
           </div>
         </div>
         {bulkBar}
@@ -467,7 +463,7 @@ function SideItem({
       className={cn(
         "flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm transition",
         active
-          ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] font-medium text-[var(--text)]"
+          ? "bg-[var(--active)] font-medium text-[var(--text)]"
           : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
       )}
       style={{ paddingLeft: 8 + depth * 14 }}

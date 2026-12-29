@@ -167,10 +167,10 @@ export function ImportSheet({ item, open, onClose }: { item: ItemHandle<Data>; o
                 <div key={i} className="px-3 py-2 text-sm">
                   <p className="truncate font-medium text-[var(--text)]">{oneLine(c.front, 140)}</p>
                   <p className="truncate text-xs text-[var(--text-muted)]">
-                    {c.type !== "basic" ? `${c.type} · ` : ""}
+                    {c.type !== "basic" ? `${c.type}, ` : ""}
                     {oneLine(c.back, 140)}
-                    {c.deck ? ` · ${c.deck}` : ""}
-                    {c.tags.length ? ` · #${c.tags.join(" #")}` : ""}
+                    {c.deck ? `, ${c.deck}` : ""}
+                    {c.tags.length ? `, #${c.tags.join(" #")}` : ""}
                   </p>
                 </div>
               ))}

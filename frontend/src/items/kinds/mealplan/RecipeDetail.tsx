@@ -5,6 +5,7 @@ import { cn } from "@/utils/cn";
 
 import { LinkedSection } from "@/components/links/LinkedSection";
 import { SendToSheet } from "@/components/share/SendToSheet";
+import { gone } from "@/items/gone";
 import type { ItemHandle } from "@/items/useItem";
 import { Card, Chip, ItemButton, Section, Segmented, Stepper, fmtDay, safeHref, todayISO, uid } from "@/items/ui";
 import { toast } from "@/store/toastStore";
@@ -124,7 +125,7 @@ export function RecipeDetail({
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {recipe.cuisine && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent-text)]">{recipe.cuisine}</p>}
+          {recipe.cuisine && <p className="text-xs font-semibold text-[var(--accent-text)]">{recipe.cuisine}</p>}
           <h2 className="text-2xl font-semibold leading-tight text-[var(--text)]">{recipe.title}</h2>
           {from && (
             <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-flex min-h-[28px] max-w-full items-center gap-1 text-sm text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text)] hover:underline">
@@ -138,7 +139,7 @@ export function RecipeDetail({
         <Stars value={recipe.rating} onChange={can ? (v) => patch((r) => (r.rating = v)) : undefined} size="sm" />
         {recipe.times_cooked > 0 && (
           <span className="text-sm text-[var(--text-muted)]">
-            Cooked {recipe.times_cooked}×{recipe.last_cooked ? ` · last ${fmtDay(recipe.last_cooked)}` : ""}
+            Cooked {recipe.times_cooked}×{recipe.last_cooked ? `, last ${fmtDay(recipe.last_cooked)}` : ""}
           </span>
         )}
       </div>
@@ -146,7 +147,7 @@ export function RecipeDetail({
         <div className="grid divide-x divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-2.5" style={{ gridTemplateColumns: `repeat(${timeCells.length}, minmax(0, 1fr))` }}>
           {timeCells.map(([label, v]) => (
             <div key={label} className="flex flex-col items-center px-1 text-center">
-              <span className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
+              <span className="text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">{label}</span>
               <span className="text-[15px] font-semibold tabular-nums text-[var(--text)]">{v}</span>
             </div>
           ))}
@@ -164,7 +165,7 @@ export function RecipeDetail({
 
   const actions = (
     <div className={wide ? "flex flex-wrap gap-2" : "flex flex-col gap-2"}>
-      <ItemButton variant="primary" size={wide ? "md" : "lg"} block={!wide} icon={<ChefHat className="h-5 w-5" />} onClick={() => onCook(servings, measures)}>
+      <ItemButton variant={wide ? "secondary" : "primary"} size={wide ? "md" : "lg"} block={!wide} icon={<ChefHat className="h-5 w-5" />} onClick={() => onCook(servings, measures)}>
         Start cooking
       </ItemButton>
       {can && (
@@ -244,7 +245,7 @@ export function RecipeDetail({
             </p>
             {groups.map((g, gi) => (
               <div key={gi} className="flex flex-col">
-                {g.name && <p className="pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{g.name}</p>}
+                {g.name && <p className="pb-1 pt-1 text-xs font-semibold text-[var(--text-muted)]">{g.name}</p>}
                 <ul className="-mx-2 flex flex-col">
                   {g.items.map((i) => {
                     const on = have.has(i.id);
@@ -264,7 +265,7 @@ export function RecipeDetail({
                             {line(i)}
                           </span>
                           {flaggedTexts.has(i.item + (i.note ? `, ${i.note}` : "")) && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 self-start rounded-md bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--danger)]">
+                            <span className="inline-flex shrink-0 items-center gap-0.5 self-start rounded-md bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] px-1.5 py-0.5 text-xs font-semibold text-[var(--danger)]">
                               <TriangleAlert className="h-3 w-3" aria-hidden /> Allergen
                             </span>
                           )}
@@ -287,7 +288,7 @@ export function RecipeDetail({
                   <li key={k} className="flex flex-col gap-3">
                     {s.heading && <h3 className={cn("text-base font-semibold text-[var(--text)]", k > 0 && "border-t border-[var(--border)] pt-4")}>{say(s.heading)}</h3>}
                     <div className="flex gap-3">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_15%,transparent)] text-sm font-semibold tabular-nums text-[var(--accent-text)]">{k + 1}</span>
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--well)] text-sm font-semibold tabular-nums text-[var(--text-muted)]">{k + 1}</span>
                       <div className="flex min-w-0 flex-1 flex-col gap-2">
                         <p className="pt-0.5 text-base leading-relaxed text-[var(--text)] [overflow-wrap:anywhere]">{say(s.text)}</p>
                         <StepUses uses={s.uses} ingredients={ingredients} />
@@ -330,7 +331,7 @@ export function RecipeDetail({
                       {Math.round(v as number)}
                       <span className="ml-0.5 text-xs font-normal text-[var(--text-muted)]">{unit}</span>
                     </span>
-                    <span className="text-[11px] text-[var(--text-muted)]">{label}</span>
+                    <span className="text-xs text-[var(--text-muted)]">{label}</span>
                   </div>
                 ))}
               </div>
@@ -347,7 +348,7 @@ export function RecipeDetail({
 
       <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
         <span className="flex-1" />
-        <ItemButton variant="ghost" size="sm" icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => ask(estimateAsk(recipe))}>
+        <ItemButton variant="ghost" size="sm" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask(estimateAsk(recipe))}>
           {n ? "Check nutrition" : "Estimate nutrition"}
         </ItemButton>
         <ItemButton variant="ghost" size="sm" icon={<Send className="h-4 w-4" />} onClick={() => setSending(true)}>
@@ -379,11 +380,11 @@ export function RecipeDetail({
               className="text-[var(--danger)]"
               icon={<Trash2 className="h-4 w-4" />}
               onClick={() => {
-                if (!window.confirm(`Delete “${recipe.title}”? Planned meals keep its name.`)) return;
                 item.update((d) => {
                   d.recipes = d.recipes.filter((x) => x.id !== recipe.id);
                   for (const e of d.plan) if (e.recipe_id === recipe.id) e.recipe_id = null;
                 });
+                gone(item, `Deleted “${recipe.title}”`);
                 onBack?.();
               }}
             >

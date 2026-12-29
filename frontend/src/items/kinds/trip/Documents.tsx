@@ -1,3 +1,4 @@
+import { useMain } from "@/items/main";
 import { BadgeCheck, CircleDashed, Clock3, ExternalLink, IdCard, Paperclip, Plus, ShieldCheck, Sparkles, Stamp, Syringe } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -81,6 +82,7 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
     });
   };
 
+  useMain(item.canEdit && { label: "Add document", icon: Plus, run: () => setEditing(blankDoc()) });
   return (
     <div className="flex flex-col gap-4">
       {docIssues.length > 0 && (
@@ -123,11 +125,6 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
               What do we need?
             </ItemButton>
           )}
-          {item.canEdit && !isPhone && (
-            <ItemButton size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing(blankDoc())}>
-              Document
-            </ItemButton>
-          )}
         </div>
       </div>
       {t.documents.length === 0 ? (
@@ -135,7 +132,7 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
           icon={IdCard}
           title="Documents checklist"
           text="Add each traveller's passport to check it's valid long enough, plus visas, ETAs, insurance and permits. Rules change — always confirm on the official government site."
-          action={item.canEdit && <ItemButton variant="primary" onClick={() => addPassports()}>Add everyone's passport</ItemButton>}
+          action={item.canEdit && <ItemButton onClick={() => addPassports()}>Add everyone's passport</ItemButton>}
         />
       ) : (
         groups.map(([tid, list]) => (
@@ -153,12 +150,12 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
                         <Icon className="h-4 w-4" />
                       </span>
                     }
-                    title={d.title || `${DOC_LABEL[d.type]}${d.country ? ` · ${d.country}` : ""}`}
+                    title={d.title || `${DOC_LABEL[d.type]}${d.country ? `, ${d.country}` : ""}`}
                     subtitle={
                       warn ? (
                         <span className="text-[var(--warning)]">{warn}</span>
                       ) : (
-                        [d.expires && `Expires ${fmtDate(d.expires)} ${d.expires.slice(0, 4)}`, d.remind_on && d.status !== "done" && `Reminder ${fmtDate(d.remind_on)}`, d.reference].filter(Boolean).join(" · ") || DOC_LABEL[d.type]
+                        [d.expires && `Expires ${fmtDate(d.expires)} ${d.expires.slice(0, 4)}`, d.remind_on && d.status !== "done" && `Reminder ${fmtDate(d.remind_on)}`, d.reference].filter(Boolean).join(", ") || DOC_LABEL[d.type]
                       )
                     }
                     onClick={item.canEdit ? () => setEditing(d) : undefined}

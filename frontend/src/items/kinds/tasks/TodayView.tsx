@@ -2,12 +2,12 @@ import { CalendarCheck, Plus, Sparkles, Sun } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { ItemViewProps } from "@/items/types";
-import { EmptyState, Fab, ItemButton, Page, ProgressRing, parseDay, todayISO } from "@/items/ui";
+import { EmptyState, ItemButton, Page, ProgressRing, parseDay, todayISO } from "@/items/ui";
 
 import { HabitsAboveTasks } from "@/items/kinds/habits/Strip";
 
 import { buckets, doneOn, sortKey } from "./logic";
-import { AddSheet, Fold, QuickAdd, SectionHead, TaskGroup, TaskRow, useQuickAddRequest, useToggle } from "./parts";
+import { AddSheet, Fold, Many, QuickAdd, SectionHead, TaskGroup, TaskRow, useNewTask, useToggle } from "./parts";
 import { moveMany, useReschedule } from "./reschedule";
 import { TaskEditor } from "./TaskEditor";
 import type { TasksData } from "./types";
@@ -25,7 +25,7 @@ export function TodayView({ item, isPhone, ask, doc }: ItemViewProps<TasksData>)
   const done = useMemo(() => doneOn(data, today), [data, today]);
   const doneTasks = useMemo(() => data.tasks.filter((t) => t.done && t.done_at?.slice(0, 10) === today).sort(sortKey), [data.tasks, today]);
   const total = b.today.length + b.overdue.length + done.length;
-  useQuickAddRequest(() => (isPhone ? setAdding(true) : document.querySelector<HTMLInputElement>("[aria-label='New task']")?.focus()));
+  useNewTask(item.canEdit, isPhone, () => setAdding(true));
   const row = (t: (typeof b.today)[number], showDue = false) => (
     <TaskRow key={t.id} task={t} data={data} onToggle={() => toggle(t)} onOpen={() => setOpen(t.id)} canEdit={item.canEdit} showDue={showDue} onReschedule={(due) => move(t, due)} />
   );
@@ -37,8 +37,8 @@ export function TodayView({ item, isPhone, ask, doc }: ItemViewProps<TasksData>)
           {done.length}/{total}
         </ProgressRing>
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold text-[var(--text)]">Today</h1>
-          <p className="text-sm text-[var(--text-muted)]">{parseDay(today).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
+          <h1 className="text-xl font-semibold text-[var(--text)]">{parseDay(today).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</h1>
+          <p className="ui-small">{total - done.length === 0 ? "Nothing left to do" : `${total - done.length} left`}</p>
         </div>
         {(b.today.length + b.overdue.length > 2) && (
           <ItemButton size="sm" variant="ghost" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Plan my day: put today's and overdue tasks in a sensible order and tell me what to push if it's too much.")}>
@@ -47,14 +47,14 @@ export function TodayView({ item, isPhone, ask, doc }: ItemViewProps<TasksData>)
         )}
       </header>
 
-      {item.canEdit && !isPhone && <QuickAdd item={item} due={today} placeholder="Add a task for today — or “… tomorrow 3pm”, “… every Mon”" />}
+      {item.canEdit && !isPhone && <QuickAdd item={item} due={today} placeholder="Add a task for today, or “… tomorrow 3pm”" />}
 
       {doc.is_owner && <HabitsAboveTasks />}
 
       {b.overdue.length > 0 && (
         <section className="flex flex-col gap-2">
           <SectionHead
-            title={`Overdue · ${b.overdue.length}`}
+            title={<>Overdue <Many n={b.overdue.length} /></>}
             tone="danger"
             action={
               item.canEdit && (
@@ -73,7 +73,7 @@ export function TodayView({ item, isPhone, ask, doc }: ItemViewProps<TasksData>)
       )}
 
       <section className="flex flex-col gap-2">
-        {b.overdue.length > 0 && <SectionHead title={`Today · ${b.today.length}`} tone="accent" />}
+        {b.overdue.length > 0 && <SectionHead title={<>Today <Many n={b.today.length} /></>} />}
         {b.today.length ? (
           <TaskGroup>{b.today.map((t) => row(t))}</TaskGroup>
         ) : (
@@ -110,7 +110,6 @@ export function TodayView({ item, isPhone, ask, doc }: ItemViewProps<TasksData>)
         </Fold>
       )}
 
-      {isPhone && item.canEdit && <Fab label="Add" icon={Plus} onClick={() => setAdding(true)} />}
       <AddSheet item={item} open={adding} onClose={() => setAdding(false)} due={today} />
       <TaskEditor item={item} taskId={open} onClose={() => setOpen(null)} />
     </Page>

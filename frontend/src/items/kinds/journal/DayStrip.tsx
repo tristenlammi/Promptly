@@ -43,7 +43,7 @@ export function DayStrip({ fileId, date, body, onAdd }: { fileId: string; date: 
       >
         <CalendarDays className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text)]">
-          Your day <span className="font-normal text-[var(--text-muted)]">· {bits.join(" · ")} — add to this entry</span>
+          Your day <span className="font-normal text-[var(--text-muted)]">{bits.join(", ")} — add to this entry</span>
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-[var(--text-muted)] transition", open && "rotate-180")} />
       </button>
@@ -78,7 +78,7 @@ export function DayStrip({ fileId, date, body, onAdd }: { fileId: string; date: 
           )}
           {data.photos.length > 0 && (
             <>
-              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                 <Images className="h-3 w-3" /> Tap a photo to add it
               </div>
               <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:thin]">

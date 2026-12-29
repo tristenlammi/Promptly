@@ -432,14 +432,14 @@ export function nextUp(t: Trip, now: number, limit = 3): NextUp[] {
         tz: e.edge === "start" ? e.booking.start_tz : e.booking.end_tz || e.booking.start_tz,
         sub: [e.edge === "start" ? e.booking.from_place || e.booking.address : e.booking.to_place, e.booking.confirmation && `Ref ${e.booking.confirmation}`]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
       });
   }
   for (const d of t.days)
     for (const it of d.items) {
       const at = itemInstant(t, d.date, it);
       if (at !== null && at >= now && it.status !== "done")
-        out.push({ at, title: it.title, sub: [it.place, it.area].filter(Boolean).join(" · "), day: d.date, time: it.time ?? "", tz: dayZone(t, d.date), item: it });
+        out.push({ at, title: it.title, sub: [it.place, it.area].filter(Boolean).join(", "), day: d.date, time: it.time ?? "", tz: dayZone(t, d.date), item: it });
     }
   return out.sort((a, b) => a.at - b.at).slice(0, limit);
 }

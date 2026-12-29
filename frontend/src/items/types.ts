@@ -9,10 +9,9 @@ import type { ItemHandle } from "./useItem";
  * What an item kind's frontend exports (``src/items/kinds/<kind>/index.tsx``,
  * ``export default`` an {@link ItemModule}). The registry finds it on its own.
  *
- * The shell (``ItemShell``) owns the chrome — header, title, save state, the
- * AI panel (a side panel on desktop, an "Ask" tab on a phone), share,
- * history, download — and renders the module's **tabs**: a bottom tab bar on
- * a phone, a tab strip on desktop. Each tab gets the live item handle.
+ * The shell (``ItemShell``) owns the chrome — the shared ``PageHeader`` with its
+ * name, its parts in one grey switch, Ask, the main action and the menu
+ * (share, versions, download) — and renders the module's **tabs**. Each tab gets the live item handle.
  */
 export interface ItemModule<T = any> {
   kind: string;
@@ -27,11 +26,11 @@ export interface ItemModule<T = any> {
   /** An optional quick action in the header ("Start workout", "Add expense").
    *  ``nav`` switches tab / asks the assistant; to open a view's own sheet,
    *  switch to the tab and have the view read a ``?do=`` param or listen
-   *  for an event. */
-  primaryAction?: (
-    h: ItemHandle<T>,
-    nav: { goTo: (tabId: string) => void; ask: (prompt: string, opts?: { send?: boolean }) => void },
-  ) => { label: string; icon?: ReactNode; onClick: () => void } | null;
+   *  for an event. ``nav.tab`` is the part that is open: each part may have
+   *  its own. On a phone the views draw their own ``Fab``. */
+  primaryAction?: (h: ItemHandle<T>, nav: ItemNav) => { label: string; icon?: ComponentType<{ className?: string }> | ReactNode; onClick: () => void } | null;
+  /** The app's own rows, above Share and the rest in the menu at the top. */
+  more?: (h: ItemHandle<T>, nav: ItemNav) => MenuItem[];
   /** How full the file is by the app's own limit (0–1), when it reaches that
    *  before it's too large: the page then offers to archive older data. */
   filled?: (data: T) => number;
@@ -41,10 +40,18 @@ export interface ItemModule<T = any> {
   Onboarding?: ComponentType<ItemViewProps<T>>;
 }
 
+export interface ItemNav {
+  goTo: (tabId: string) => void;
+  ask: (prompt: string, opts?: { send?: boolean }) => void;
+  tab: string;
+}
+
 export interface ItemTab<T = any> {
   id: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
+  /** Not one of the parts in the switch: a row in the menu (Settings). */
+  inMenu?: boolean;
   View: ComponentType<ItemViewProps<T>>;
 }
 

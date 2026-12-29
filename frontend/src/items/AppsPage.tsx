@@ -31,6 +31,7 @@ import { cn } from "@/utils/cn";
 import { itemsApi, type LauncherApp } from "./api";
 import { useBuiltInApps, useNavApps, type NavApp } from "./navApps";
 import "./ui/items.css";
+import { confirm } from "@/components/shared/ConfirmDialog";
 
 /**
  * ``/apps`` — the launcher: the apps this person added, as tiles they
@@ -78,7 +79,7 @@ export function AppsPage() {
   };
 
   const remove = async (app: LauncherApp) => {
-    if (!window.confirm(`Remove ${app.name} from your apps? Its files stay in My files › Apps › ${app.name}.`)) return;
+    if (!(await confirm({ title: `Remove ${app.name}?`, message: `What you made with it stays in Files, under Apps, ${app.name}.`, confirmLabel: "Remove" }))) return;
     try {
       await itemsApi.remove(app.kind);
       setOrder((o) => o.filter((a) => a.kind !== app.kind));
@@ -333,7 +334,7 @@ function BuiltInTile({
       </button>
       <span className="flex w-full flex-col items-center px-1 text-center">
         <span className="w-full truncate text-xs font-medium text-[var(--text)]">{name}</span>
-        {blurb && <span className="line-clamp-2 text-[11px] leading-tight text-[var(--text-muted)]">{blurb}</span>}
+        {blurb && <span className="line-clamp-2 text-xs leading-tight text-[var(--text-muted)]">{blurb}</span>}
       </span>
       {editing && <PinButton name={name} pinned={pinned} onTogglePin={onTogglePin} />}
     </li>
@@ -402,7 +403,7 @@ function Tile({
         <span className="w-full truncate text-xs font-medium text-[var(--text)]">{app.name}</span>
         {/* Store taglines are a sentence: only where the tiles are wide. */}
         {app.tagline && (
-          <span className="hidden w-full truncate text-[11px] leading-tight text-[var(--text-muted)] md:block" title={app.tagline}>
+          <span className="hidden w-full truncate text-xs leading-tight text-[var(--text-muted)] md:block" title={app.tagline}>
             {app.tagline}
           </span>
         )}

@@ -9,7 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import { PlayerBadge } from "./bits";
 import { GamesTab } from "./GamesTab";
 import { PlayersTab } from "./PlayersTab";
-import { PlayTab, requestStart } from "./PlayTab";
+import { PlayTab } from "./PlayTab";
 import { StatsTab } from "./StatsTab";
 import type { Data, Player } from "./types";
 import { PALETTE } from "./types";
@@ -148,18 +148,6 @@ const module: ItemModule<Data> = {
     { id: "stats", label: "Stats", icon: BarChart3, View: StatsTab },
     { id: "players", label: "Players", icon: Users, View: PlayersTab },
   ],
-  primaryAction: (h, { goTo }) =>
-    h.canEdit
-      ? {
-          label: "New game",
-          icon: <Plus className="h-4 w-4" />,
-          onClick: () => {
-            // The Play tab opens "Start a game" as soon as it's showing.
-            requestStart(h.fileId, "");
-            goTo("play");
-          },
-        }
-      : null,
   needsOnboarding: (d) => !d.settings?.onboarded && (d.players?.length ?? 0) === 0 && (d.games?.length ?? 0) === 0,
   Onboarding,
 };
