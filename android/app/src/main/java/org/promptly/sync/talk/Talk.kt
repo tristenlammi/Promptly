@@ -94,13 +94,11 @@ object Talk {
     // ------------------------------------------------------------ starting
     /** Start a conversation. Call it from the visible sheet: the microphone's
      *  foreground service may only start from there (or the tile, a notification). */
-    /** [locked]: started by a car's or headset's Bluetooth button on a locked phone,
-     *  which you allowed in Account -> Voice: private reads stay behind the lock. */
     /** [wakeFloor]: "Hey Promptly" opened it, and this is how loud the room was just
      *  before. Then it first waits, on the phone only, to hear you speak
      *  ([WakeGate]): until you do nothing is sent, the music plays on and the
      *  phone's audio is left alone, and if you don't it closes without a sound. */
-    fun start(context: Context, locked: Boolean = false, wakeFloor: Double? = null) {
+    fun start(context: Context, wakeFloor: Double? = null) {
         val app = context.applicationContext
         appContext = app
         synchronized(this) {
@@ -113,7 +111,7 @@ object Talk {
         thread(name = "talk-start") {
             try {
                 val gate = if (wakeFloor != null) heardYou(app, wakeFloor) ?: return@thread else null
-                begin(app, locked, gate)
+                begin(app, gate)
             } catch (e: Exception) {
                 Log.w(TAG, "Talk couldn't start", e)
                 failed(app, TalkProblem("failed", "Talk couldn't start.", true))
@@ -149,16 +147,16 @@ object Talk {
         Handler(Looper.getMainLooper()).post { appContext?.let { TalkService.stop(it) } }
     }
 
-    private fun begin(app: Context, locked: Boolean, gate: WakeGate? = null) {
+    private fun begin(app: Context, gate: WakeGate? = null) {
         try {
-            beginWith(app, locked, gate)
+            beginWith(app, gate)
         } finally {
             // It never got as far as a conversation: let go of the gate's microphone.
             if (gate != null && current == null) gate.close()
         }
     }
 
-    private fun beginWith(app: Context, locked: Boolean, gate: WakeGate?) {
+    private fun beginWith(app: Context, gate: WakeGate?) {
         val account = Store(app).account
         if (account == null) {
             failed(app, TalkProblem("not_linked", "Link this phone to your Promptly first.", false))
@@ -235,7 +233,7 @@ object Talk {
                 TalkProtocol.hello(
                     caps, TimeZone.getDefault().id, Locale.getDefault().toLanguageTag(),
                     turnMode = if (tapToTalk(app)) "tap" else null,
-                    locked = locked,
+                    locked = made.ui.value.locked,
                 )
             },
         )
@@ -246,6 +244,15 @@ object Talk {
         // Its first (empty) state is skipped: this one already says "starting".
         mirror = scope.launch { made.ui.collect { if (it.phase != Phase.OFF) _ui.value = it } }
 
+        // Locked as it is now, and then whenever that changes: private things wait for
+        // an unlock from the moment the lock screen is up. The car's screen isn't one.
+        made.lock(shut(app))
+        thread(name = "talk-lock") {
+            while (current === session) {
+                made.lock(shut(app))
+                Thread.sleep(LOCK_CHECK_MS)
+            }
+        }
         made.start(captions)
         if (gate != null) lingerThenEnd(session)
         thread(name = "talk-mic", priority = Thread.MAX_PRIORITY) {
@@ -267,6 +274,8 @@ object Talk {
             }
         }
     }
+
+    private fun shut(app: Context): Boolean = PhoneActions.locked(app) && !Voice.inCar
 
     /** Android Auto is connected (P Maps on the car's screen, or the phone in car mode). */
     fun carConnected(context: Context): Boolean =
@@ -307,7 +316,7 @@ object Talk {
                 // Nothing understood at all counts too: a noise after a false alarm
                 // mustn't leave it open.
                 val idle = u.phase == Phase.LIVE && u.state == "listening" && !u.hearing && u.ask == null &&
-                    !u.muted && !u.paused && !session.speaker.playing
+                    !u.muted && !u.paused && !u.unlock && !session.speaker.playing
                 if (!idle) {
                     quietSince = 0L
                     continue
@@ -323,6 +332,7 @@ object Talk {
     }
 
     private const val WAKE_LINGER_MS = 8_000L
+    private const val LOCK_CHECK_MS = 300L
     @Volatile private var appContext: Context? = null
     /** The sheet was closed while it waited for you to speak. */
     @Volatile private var cancelled = false

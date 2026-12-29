@@ -183,7 +183,7 @@ class AssistantSettingsActivity : ComponentActivity() {
                     Column(Modifier.weight(1f)) {
                         Text("Answer when the phone is locked")
                         Text(
-                            "On: it answers without unlocking, but anything private (calling, messaging, opening apps) still waits for an unlock. Off: it asks you to unlock first.",
+                            "On: anyone near the phone can set timers and alarms, add to the shopping list, control lights and music at home, and ask general questions. Your day, messages and everything else that's yours need an unlock. Off: it asks you to unlock first.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

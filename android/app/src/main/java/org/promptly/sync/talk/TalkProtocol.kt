@@ -49,8 +49,8 @@ object TalkProtocol {
     val CAR_CAPS = listOf("timer", "alarm", "navigate")
 
     /** [turnMode]: "tap" when this phone is set to Tap to talk (else the account's
-     *  own choice). [locked]: started from a Bluetooth button on a locked phone
-     *  (WP-T13): private reads stay behind the lock. */
+     *  own choice). [locked]: the phone is locked right now, so the server keeps
+     *  everything private back; [lock] says when that changes. */
     fun hello(
         caps: List<String>,
         tz: String?,
@@ -82,6 +82,9 @@ object TalkProtocol {
             .put("turn_mode", "tap")
             .put("interrupt_mode", "tap")
             .apply { trip?.let { put("trip", it) } }
+
+    /** The phone locked, or was unlocked, while you talk. */
+    fun lock(locked: Boolean): JSONObject = JSONObject().put("type", "lock").put("locked", locked)
 
     /** The trip as it is now, sent before each turn (the latest wins). Your position
      *  is for the server's own look-ups; the model never sees it. */
@@ -118,6 +121,7 @@ object TalkProtocol {
                 sending = o.optJSONObject("card")?.let { Sending(it.optString("to"), it.optString("text"), it.optString("short")) }?.takeIf { it.text.isNotBlank() },
             )
             "ask_done" -> TalkEvent.AskDone(o.optString("approval_id"), o.optString("outcome"))
+            "unlock" -> TalkEvent.Unlock(o.optInt("wait_s", 60))
             // The server nests the device action: {type: "action", action: {type: "set_timer", ...}}.
             "action" -> o.optJSONObject("action")?.let { TalkEvent.Action(it) } ?: TalkEvent.Unknown(type)
             "stop_audio" -> TalkEvent.StopAudio
@@ -134,6 +138,8 @@ object TalkProtocol {
 data class Sending(val to: String, val text: String, val short: String)
 
 sealed interface TalkEvent {
+    /** What you asked needs the phone unlocked; it's answered by itself if that happens within [waitS]. */
+    data class Unlock(val waitS: Int) : TalkEvent
     data class Ready(
         val sessionId: String,
         val resumed: Boolean,

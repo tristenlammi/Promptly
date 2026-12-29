@@ -74,6 +74,52 @@ class TalkCoreTest {
     }
 
     @Test
+    fun locking_the_phone_tells_the_server_and_clears_what_was_said() {
+        socket.say("type" to "heard", "text" to "What's on today?", "message_id" to null)
+        socket.say("type" to "reply", "text" to "The dentist at nine", "done" to false)
+        socket.say("type" to "ask", "question" to "Send Sam this?", "approval_id" to "ap1", "expires_in" to 20)
+        core.lock(true)
+        core.lock(true)
+        assertEquals(true, socket.sent("lock").single().getBoolean("locked"))
+        assertTrue(ui.locked && ui.exchanges.isEmpty() && ui.ask == null)
+        // The rest of that answer is still said, but not put on the lock screen.
+        socket.say("type" to "reply", "text" to "The dentist at nine, then lunch.", "done" to true)
+        socket.say("type" to "spoken", "chars" to 8)
+        socket.say("type" to "card", "kind" to "my_day", "meta" to JSONObject().put("title", "Today"))
+        assertTrue(ui.exchanges.isEmpty() && ui.cards.isEmpty())
+        // What's said next is.
+        socket.say("type" to "heard", "text" to "Set a timer.", "message_id" to null)
+        socket.say("type" to "reply", "text" to "Done.", "done" to true)
+        assertEquals("Done.", ui.exchanges.single().reply)
+    }
+
+    @Test
+    fun it_asks_for_an_unlock_until_you_do_or_it_gives_up() {
+        core.lock(true)
+        socket.say("type" to "unlock", "wait_s" to 60)
+        assertTrue(ui.unlock)
+        ticker.advance(60_000)
+        assertFalse(ui.unlock)
+        socket.say("type" to "unlock", "wait_s" to 60)
+        core.lock(false)
+        assertFalse(ui.unlock || ui.locked)
+        assertEquals(listOf(true, false), socket.sent("lock").map { it.getBoolean("locked") })
+        // Already unlocked by the time it asks: nothing to do.
+        socket.say("type" to "unlock", "wait_s" to 60)
+        assertFalse(ui.unlock)
+    }
+
+    @Test
+    fun a_conversation_picked_up_again_hears_about_the_lock() {
+        socket.listener.onFailure()
+        core.lock(true)
+        ticker.advance(600)
+        socket.listener.onOpen()
+        socket.ready(resumed = true)
+        assertEquals(true, socket.sent("lock").single().getBoolean("locked"))
+    }
+
+    @Test
     fun speech_frames_reach_the_speaker() {
         socket.listener.onBytes(TalkProtocol.withSeq(0, ByteArray(960)))
         assertEquals(1, speaker.pushed.size)

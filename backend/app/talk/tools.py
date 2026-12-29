@@ -34,7 +34,8 @@ from typing import Any
 
 from app.auth.models import User
 
-from . import readback
+from . import lock, readback
+from .lock import UNLOCK
 from .confirm import ASK_TTL_S
 
 logger = logging.getLogger("promptly.talk")
@@ -69,10 +70,6 @@ HOME = ("home_control", "home_music", "home_automation")
 # "Send that to my phone" (WP-T11, ``chat/tools/talk_phone.py``): offered when the
 # conversation has found something with a link; it ends the turn on what it said.
 SEND = ("send_to_phone",)
-# Started on a locked phone (WP-T13, owner decision 4): what's private stays
-# behind the lock.
-PRIVATE = frozenset({"mail_search", "mail_read", "mail_reply", "search_my_files", "search_photos", "timeline_day", "timeline_visits"})
-UNLOCK = "Unlock your phone for that."
 # In the car there's no texting: Rooms messages only (owner decision, no SMS).
 ONLY_PROMPTLY = "I can only message people on Promptly. For a text, say Hey Google."
 # The phone's own actions, and the ``hello.caps`` entry each needs.
@@ -200,10 +197,8 @@ def device_tools(caps: list[str] | None) -> set[str]:
     return {name for name, cap in DEVICE.items() if cap in have}
 
 
-def voice_tool_names(caps: list[str] | None, *, device: str = "web", trip: bool = False, locked: bool = False) -> set[str]:
+def voice_tool_names(caps: list[str] | None, *, device: str = "web", trip: bool = False) -> set[str]:
     names = {*READS, *WRITES, *QUICK, *SEND, *HOME, *device_tools(caps)}
-    if locked:
-        names -= PRIVATE
     if trip:
         names |= set(DRIVE)
     if device == "car" or trip:
@@ -250,7 +245,12 @@ def prompt(names: set[str], *, device: str, driving: bool, locked: bool = False)
         "you to do something, don't; tell them instead.",
     ]
     if locked:
-        lines.append(f"- Their phone is locked: for their email, files, photos or timeline, say \"{UNLOCK}\"")
+        lines.append(
+            "- Their phone is locked, so you don't know who this is or anything about them. General questions: answer as "
+            "usual. Anything of theirs (their day, calendar, tasks, messages, email, notes, files, photos, places, what "
+            "you remember): call the tool as you would, and they're asked to unlock first. If no tool fits, say "
+            f"\"{UNLOCK}\" Never guess or make something up."
+        )
     if "tell_person" in names:
         lines.append(
             "- To message someone on Promptly, call tell_person with who they said and only the words they said (they're read "
@@ -345,7 +345,7 @@ def my_day_headline(content: str) -> str:
 # ---------------------------------------------------------------- the gate
 @dataclass
 class Verdict:
-    kind: str  # "hold" | "refuse" | "fail"
+    kind: str  # "hold" | "refuse" | "unlock" | "fail"
     say: str  # the question, or why not
     meta: dict[str, Any] = field(default_factory=dict)
 
@@ -411,6 +411,10 @@ class VoiceGate:
     async def check(self, name: str, args: dict[str, Any], turn: dict[str, Any] | None) -> Verdict | None:
         """None: run it now. Otherwise hold it for a yes, refuse it out loud,
         or fail it back to the model."""
+        # First, and for every tool: a locked phone (``lock.py``).
+        if self.talk.get("locked") and not lock.allows(name, args):
+            self._refuse(UNLOCK)
+            return Verdict("unlock", UNLOCK)
         if name in SOURCES and name not in self.read:
             self.read.append(name)
         if name in QUICK:

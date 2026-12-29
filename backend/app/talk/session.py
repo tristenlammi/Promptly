@@ -43,7 +43,7 @@ from typing import Any
 
 from app.auth.models import User
 
-from . import confirm, drive, fastpath, followup, links, lists, readback, reply as chat, tools as voice_tools
+from . import confirm, drive, fastpath, followup, links, lists, lock, readback, reply as chat, tools as voice_tools
 from app.today import briefing
 
 from .access import SPEEDS, VoicePrefs, answer_source, record_turn
@@ -137,6 +137,7 @@ class Reply:
     tool_started: dict[str, float] = field(default_factory=dict)
     ask: dict[str, Any] | None = None  # a change held for a yes in this reply
     cards: list[dict[str, Any]] = field(default_factory=list)
+    unlock: bool = False  # it needs the phone unlocked
     said_tool: bool = False  # the car heard "Checking your calendar." already
     cut: dict[str, str] | None = None  # in the car: a gist of this; the rest goes to the phone
 
@@ -285,6 +286,11 @@ class TalkSession:
         # first, and how many have gone (WP-T11, ``followup.py``).
         self.links: list[dict[str, str]] = []
         self.sent = 0
+        # The phone is locked (``lock.py``): the first thing said since, and what
+        # was asked that waits for an unlock.
+        self.locked = bool(hello.locked) and hello.device != "car"
+        self.locked_from: uuid.UUID | None = None
+        self.unlocking: tuple[UserTurn, float] | None = None
 
     # ------------------------------------------------------------ lifecycle
     async def start(self, transport: Transport) -> None:
@@ -493,10 +499,52 @@ class TalkSession:
         elif kind == "trip":
             # Where the trip is now, from the phone (WP-T9). No ``to``: it ended.
             self.trip = drive.parse(msg)
+        elif kind == "lock":
+            if isinstance(msg.get("locked"), bool):
+                await self._on_lock(msg["locked"])
         elif kind == "bye":
             await self._close("bye")
         elif kind == "hello":
             pass  # a resumed client may say hello again; the session already knows it
+
+    # ------------------------------------------------------------ the phone's lock
+    async def _on_lock(self, locked: bool) -> None:
+        """The phone locked or was unlocked. A car's screen isn't a locked phone."""
+        if self.hello.device == "car" or locked == self.locked:
+            return
+        self.locked = locked
+        self.locked_from = None
+        waiting, self.unlocking = self.unlocking, None
+        if locked or waiting is None or time.monotonic() - waiting[1] > lock.UNLOCK_S:
+            return
+        # Unlocked for what they asked: answer it, in place of "unlock your phone".
+        turn = waiting[0]
+        self.last_activity = time.monotonic()
+        r = self.reply
+        if r is not None and not r.cancelled:
+            await self._barge_in(r)
+        if turn.message_id is not None:
+            await chat.discard(None, self.conv, turn.message_id)
+        again = UserTurn(text=turn.text, speech_end=time.monotonic(), typed=True)
+        again.message_id = turn.message_id
+        again.voice = turn.voice
+        self.turn = again
+        await self.send({"type": "heard", "text": again.text, "message_id": None if self.conv.ephemeral else str(again.message_id)})
+        await self._answer(again)
+
+    async def _need_unlock(self, turn: UserTurn, *, timing: UserTurn | None = None) -> None:
+        """Say it needs an unlock, and remember what they asked."""
+        message_id = None
+        if turn.message_id is not None:
+            message_id = await chat.add_reply(
+                self.conv, self.user, turn.message_id, lock.UNLOCK, voice={"spoken": True, "interrupted": False, "fast_path": True}
+            )
+        await self._speak(lock.UNLOCK, timing or turn, message_id=message_id)
+        await self._wait_for_unlock(turn)
+
+    async def _wait_for_unlock(self, turn: UserTurn) -> None:
+        self.unlocking = (turn, time.monotonic())
+        await self.send({"type": "unlock", "wait_s": int(lock.UNLOCK_S)})
 
     async def _typed(self, words: str) -> None:
         now = time.monotonic()
@@ -708,10 +756,16 @@ class TalkSession:
             turn.pending = True
             return
         turn.pending = False
+        self.unlocking = None
+        if self.locked and self.locked_from is None:
+            self.locked_from = turn.message_id
         if self._can_undo(turn):
             await self._undo(turn)
             return
         if turn.pending_action is None and briefing.asked(turn.text):
+            if self.locked:
+                await self._need_unlock(turn)
+                return
             await self._briefing(turn)
             return
         if not turn.commands_checked and turn.pending_action is None:
@@ -727,6 +781,12 @@ class TalkSession:
             except Exception:  # noqa: BLE001 - fail open: the model still answers
                 logger.exception("talk: command matching failed")
                 hit = None
+            if hit is not None and self.locked and hit.suggestion:
+                hit = None  # a guess would say the name of one of their commands
+            if hit is not None and self.locked:
+                # Their own commands can read and send anything.
+                await self._need_unlock(turn)
+                return
             if hit is not None:
                 await self._command(turn, hit)
                 return
@@ -743,7 +803,7 @@ class TalkSession:
         from app.home import automations
 
         try:
-            ran = await automations.said(self.user.id, turn.text, locked=bool(self.hello.locked))
+            ran = await automations.said(self.user.id, turn.text, locked=self.locked)
         except Exception:  # noqa: BLE001 - fail open: the model still answers
             logger.exception("talk: the home automation phrase failed")
             return False
@@ -867,12 +927,15 @@ class TalkSession:
             "trip": self.trip,
             "said": turn.text[:2000],
             "tz": self.hello.tz,
-            "links": list(self.links),
+            # What it found before the phone locked stays unsaid.
+            "links": [] if self.locked else list(self.links),
             "sent": self.sent,
-            "locked": bool(self.hello.locked),
+            "locked": self.locked,
+            "since": str(self.locked_from) if self.locked and self.locked_from else None,
         }
-        if turn.pending_action:
-            info["pending"] = turn.pending_action
+        held = turn.pending_action
+        if held and (not self.locked or lock.allows(held.get("tool"), held.get("arguments"))):
+            info["pending"] = held
         return info
 
     # ------------------------------------------------------------ the fast path
@@ -1012,6 +1075,14 @@ class TalkSession:
         is that yes or no, for the timings of what's said next."""
         self._clear_ask(ask)
         said_to = answer or UserTurn(text="", speech_end=time.monotonic(), typed=True)
+        if yes and self.locked and (ask.kind == "command" or not lock.allows(ask.tool, ask.arguments)):
+            # Asked before the phone locked, or by whoever picked it up since:
+            # nothing is done, and once it's unlocked they're asked again.
+            await self.send({"type": "ask_done", "approval_id": ask.approval_id, "outcome": "declined"})
+            if ask.kind == "approval":
+                await self._decline_quietly(ask)
+            await self._need_unlock(ask.turn, timing=said_to)
+            return
         if ask.kind == "command":
             await self.send({"type": "ask_done", "approval_id": ask.approval_id, "outcome": "approved" if yes else "declined"})
             if yes and ask.hit is not None:
@@ -1279,6 +1350,9 @@ class TalkSession:
                 await self.send({"type": "card", "message_id": shown_id, **card})
             if r.ask is not None and r.message_id is not None:
                 await self._ask_approval(r)
+            elif r.unlock or (self.locked and lock.UNLOCK in r.splitter.raw):
+                # (Or the model said so itself, with no tool for it.)
+                await self._wait_for_unlock(r.turn)
 
     async def _tool_finished(self, r: Reply, ev: dict[str, Any]) -> None:
         """A tool the model ran: its time, a held change, a phone action, a card."""
@@ -1286,6 +1360,9 @@ class TalkSession:
         if t0 is not None:
             r.tool_ms += int((time.monotonic() - t0) * 1000)
         meta = ev.get("meta") or {}
+        if ev.get("error_kind") == "voice_unlock":
+            r.unlock = True
+            return
         if meta.get("approval") == "pending" and meta.get("native"):
             r.ask = {
                 "call_id": str(ev.get("id") or ""),

@@ -63,8 +63,9 @@ import kotlin.concurrent.thread
  *  talk, it answers, you talk over it to interrupt, and it carries on if the screen
  *  locks ([Talk]). If the server has no live Talk, or it's turned off in the
  *  settings, it's one question at a time over `/api/assistant`, as before.
- *  It can appear over the lock screen only to ask you to unlock: nothing is heard or
- *  shown until you do, and it can't come back on the lock screen afterwards.
+ *  On a locked phone it asks you to unlock first, unless you let it answer there
+ *  ("Hey Promptly", or a Bluetooth button). Then the server keeps everything private
+ *  back, and it asks for the unlock when what you want needs one.
  *  How it looks is yours to pick on this phone ([VoicePanel]): the bar, or the light. */
 class AssistantActivity : ComponentActivity() {
     /** What has to be sorted out before it can listen. */
@@ -155,29 +156,42 @@ class AssistantActivity : ComponentActivity() {
             return
         }
         gate.value = Gate.UNLOCK
+        unlock(then = ::begin, otherwise = ::finish)
+    }
+
+    /** Ask for the PIN, face or finger. */
+    private fun unlock(then: () -> Unit, otherwise: () -> Unit) {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || !keyguard.isKeyguardLocked) return then()
+        if (unlocking) return
         unlocking = true
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 unlocking = false
-                begin()
+                then()
             }
 
             override fun onDismissCancelled() {
                 unlocking = false
-                finish()
+                otherwise()
             }
 
             override fun onDismissError() {
                 unlocking = false
-                finish()
+                otherwise()
             }
         })
     }
 
-    private fun begin(locked: Boolean = false) {
+    /** Over the lock screen no longer: lock the phone again and it's gone from it. */
+    private fun unlocked() = setShowWhenLocked(false)
+
+    private fun begin() = begin(locked = false)
+
+    private fun begin(locked: Boolean) {
         look.value = Talk.look(this)
         // From here on it's your answers: lock the phone and they're gone. Started
-        // locked from a Bluetooth button, the sheet stays over the lock screen.
+        // locked, the sheet stays over the lock screen until you unlock.
         setShowWhenLocked(locked)
         if (Maps.server(this) == null) {
             gate.value = Gate.NOT_LINKED
@@ -198,11 +212,11 @@ class AssistantActivity : ComponentActivity() {
         // One engine (WP-T14): always Talk; one question at a time is only the
         // fallback when Talk can't start (an older server, a weak connection).
         mode.value = Mode.TALK
-        startTalk(locked)
+        startTalk()
     }
 
-    private fun startTalk(locked: Boolean = false) {
-        Talk.start(this, locked, wakeFloor)
+    private fun startTalk() {
+        Talk.start(this, wakeFloor)
         // Only the once: Try again, or the next thing you ask, starts as the button does.
         wakeFloor = null
         // The notification that keeps it going after the screen locks may only start
@@ -221,6 +235,14 @@ class AssistantActivity : ComponentActivity() {
 
     /** One question at a time over `/api/assistant`, once Talk has let go of the microphone. */
     private fun classic(why: String?) {
+        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
+            // This way doesn't know about the lock, so it only starts once you've unlocked.
+            Talk.dismissEnded()
+            gate.value = Gate.UNLOCK
+            unlock(then = { gate.value = Gate.OPEN; classic(why) }, otherwise = ::finish)
+            return
+        }
+        unlocked()
         mode.value = Mode.CLASSIC
         fellBack.value = why
         Talk.dismissEnded()
@@ -425,6 +447,9 @@ class AssistantActivity : ComponentActivity() {
         override fun clearNotice() {
             Talk.clearNotice()
         }
+        override fun unlock() {
+            this@AssistantActivity.unlock(then = ::unlocked, otherwise = {})
+        }
         override fun settings() {
             startActivity(Intent(this@AssistantActivity, AssistantSettingsActivity::class.java))
         }
@@ -436,6 +461,10 @@ class AssistantActivity : ComponentActivity() {
         LaunchedEffect(ui.waiting) {
             if (!ui.waiting && Talk.live && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) TalkService.start(this@AssistantActivity)
         }
+        // Unlocked, however that was done: it isn't for the lock screen any more.
+        LaunchedEffect(ui.locked) { if (!PhoneActions.locked(this@AssistantActivity)) unlocked() }
+        // What you asked needs it: ask straight away, so a glance or a finger is enough.
+        LaunchedEffect(ui.unlock) { if (ui.unlock) talkActions.unlock() }
         LaunchedEffect(ui.phase, ui.problem) {
             if (ui.phase != Phase.ENDED) return@LaunchedEffect
             val problem = ui.problem

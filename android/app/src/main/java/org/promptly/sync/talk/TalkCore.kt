@@ -69,6 +69,10 @@ data class TalkUi(
     val startedAt: Long = 0L,
     /** "Hey Promptly" opened it and it's waiting, on the phone only, for you to speak. */
     val waiting: Boolean = false,
+    /** The phone is locked: the server only does what anyone may. */
+    val locked: Boolean = false,
+    /** What you asked waits for you to unlock the phone. */
+    val unlock: Boolean = false,
 )
 
 /** Plays the server's speech: [Playback] over an `AudioTrack` on the phone. */
@@ -142,6 +146,9 @@ class TalkCore(
     private var mutedForYield = false
     private var cancelAskTimer: (() -> Unit)? = null
     private var awaitingSound = false
+    private var cancelUnlockTimer: (() -> Unit)? = null
+    /** Locked while it was answering: the rest of that answer isn't put on the screen. */
+    private var unseen = false
 
     private val client = TalkClient(opener, ticker, hello, object : TalkClient.Listener {
         override fun onEvent(event: TalkEvent) = event(event)
@@ -171,7 +178,10 @@ class TalkCore(
     /** [tapped]: the car's way, one press per turn. What you say while the socket
      *  opens is kept for the turn you pressed for. */
     fun start(captions: Boolean = true, tapped: Boolean = false) = ticker.run {
-        _ui.value = TalkUi(phase = Phase.STARTING, captions = captions, startedAt = ticker.now(), turnMode = if (tapped) "tap" else "hands_free")
+        _ui.value = TalkUi(
+            phase = Phase.STARTING, captions = captions, startedAt = ticker.now(), turnMode = if (tapped) "tap" else "hands_free",
+            locked = _ui.value.locked,
+        )
         client.sendEarly = tapped
         noteTrail()
         client.start()
@@ -191,6 +201,8 @@ class TalkCore(
                     )
                 }
                 client.handsFree = ev.turnMode == "hands_free"
+                // Picked up again: it may have missed the phone locking.
+                if (ev.resumed) client.send(TalkProtocol.lock(_ui.value.locked))
                 // Picked up again while paused for a call: keep it quiet.
                 if (_ui.value.paused || _ui.value.muted) client.send(JSONObject().put("type", "mute"))
             }
@@ -202,7 +214,13 @@ class TalkCore(
                 noteTrail()
                 watcher?.state(ev.state)
             }
+            is TalkEvent.Unlock -> {
+                set { copy(unlock = locked) }
+                cancelUnlockTimer?.invoke()
+                cancelUnlockTimer = ticker.after(ev.waitS * 1000L) { set { copy(unlock = false) } }
+            }
             is TalkEvent.Partial -> {
+                unseen = false
                 set {
                     val last = exchanges.lastOrNull()
                     if (last != null && !last.youFinal) copy(exchanges = exchanges.dropLast(1) + last.copy(you = ev.text))
@@ -211,6 +229,7 @@ class TalkCore(
                 if (ev.text.isNotBlank()) watcher?.words()
             }
             is TalkEvent.Heard -> {
+                unseen = false
                 replyComing()
                 set {
                     var list = exchanges
@@ -225,10 +244,10 @@ class TalkCore(
                         if (same) list.dropLast(1) + last!!.copy(you = ev.text, youFinal = true, messageId = ev.messageId)
                         else list + Exchange(++keys, you = ev.text, youFinal = true, messageId = ev.messageId)
                     }
-                    copy(exchanges = list.takeLast(MAX_EXCHANGES), notice = null, cards = emptyList(), timer = null)
+                    copy(exchanges = list.takeLast(MAX_EXCHANGES), notice = null, cards = emptyList(), timer = null, unlock = false)
                 }
             }
-            is TalkEvent.Reply -> set {
+            is TalkEvent.Reply -> if (!unseen) set {
                 val last = exchanges.lastOrNull()
                 if (last == null || last.replyDone || last.interrupted) {
                     if (last != null && last.replyDone && !last.interrupted && last.reply == ev.text) this
@@ -237,12 +256,12 @@ class TalkCore(
                     copy(exchanges = exchanges.dropLast(1) + last.copy(reply = ev.text, replyDone = ev.done, youFinal = true))
                 }
             }
-            is TalkEvent.Spoken -> set {
+            is TalkEvent.Spoken -> if (!unseen) set {
                 val last = exchanges.lastOrNull() ?: return@set this
                 copy(exchanges = exchanges.dropLast(1) + last.copy(spoken = ev.chars))
             }
             is TalkEvent.Tool -> set { copy(tool = ev.label.ifBlank { null }) }
-            is TalkEvent.Card -> {
+            is TalkEvent.Card -> if (!unseen) {
                 val meta = ev.meta
                 val title = meta.optString("title").ifBlank { meta.optString("summary") }.ifBlank { cardLabel(ev.kind, meta) }
                 val url = meta.optString("url").takeIf { it.isNotBlank() }
@@ -251,7 +270,7 @@ class TalkCore(
                 }.orEmpty()
                 set { copy(cards = (cards + TalkCard(++keys, ev.kind, title.take(120), url, rows, meta.optInt("more"))).takeLast(4)) }
             }
-            is TalkEvent.Ask -> {
+            is TalkEvent.Ask -> if (!unseen) {
                 val ttl = ev.expiresIn * 1000L
                 // The server's clock starts once the question has been said; give the
                 // card the same window from when it's shown.
@@ -391,6 +410,21 @@ class TalkCore(
 
     /** Where the trip is now (the car, before each turn). */
     fun trip(trip: JSONObject) = ticker.run { client.send(TalkProtocol.trip(trip)) }
+
+    /** The phone locked or was unlocked. Locked: the server keeps what's private back
+     *  from here on, and nothing said before stays to be read on the lock screen. */
+    fun lock(locked: Boolean) = ticker.run {
+        if (_ui.value.locked == locked) return@run
+        client.send(TalkProtocol.lock(locked))
+        cancelUnlockTimer?.invoke()
+        if (locked) {
+            cancelAskTimer?.invoke()
+            unseen = true
+            set { copy(locked = true, unlock = false, exchanges = emptyList(), cards = emptyList(), ask = null, tool = null, notice = null) }
+        } else {
+            set { copy(locked = false, unlock = false) }
+        }
+    }
 
     // ------------------------------------------------------------ buttons
     /** Stop it talking (what you heard stays in the conversation). */

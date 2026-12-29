@@ -3972,7 +3972,13 @@ async def _dispatch_tools(
                     plan.append((call_id, name, "held", verdict))
                 else:
                     plan.append(
-                        (call_id, name, "fail", (verdict.say, f"voice_{verdict.kind}", None))
+                        (
+                            call_id,
+                            name,
+                            "fail",
+                            # The session waits for the unlock (app/talk/lock.py).
+                            (verdict.say, f"voice_{verdict.kind}", {"error_kind": "voice_unlock"} if verdict.kind == "unlock" else None),
+                        )
                     )
                 continue
 
@@ -4828,6 +4834,15 @@ async def _stream_generator(
             # Defensive fallback for any pre-0054 row whose parent chain
             # doesn't reach the triggering message: use the flat scan.
             history_rows = list(all_rows)
+        # Talk to a locked phone: anyone may be asking, so the model hears
+        # nothing from before it locked, and below nothing about the person
+        # either (app/talk/lock.py).
+        _talk_ctx = ctx.get("talk") if ctx.get("voice") else None
+        locked_turn = isinstance(_talk_ctx, dict) and bool(_talk_ctx.get("locked"))
+        if locked_turn:
+            from app.talk import lock as talk_lock
+
+            history_rows = talk_lock.since(history_rows, _talk_ctx.get("since"), triggering_user_msg_id)
 
         # The triggering user turn's text — the retrieval query for BOTH the
         # workspace-injection path and the conversation attachment-RAG path.
@@ -5498,7 +5513,7 @@ async def _stream_generator(
         # Resolved once here: the tool-category gate, the tool-aware
         # system prompt, the memory block, and the capture pass all key
         # off it, and they're spread across a few hundred lines.
-        memory_mode = _resolve_memory_mode(user)
+        memory_mode = "off" if locked_turn else _resolve_memory_mode(user)
         from app.files.drive_index import chat_mode_for
 
         drive_chat_mode = "off" if voice_turn else chat_mode_for(user)
@@ -5524,10 +5539,13 @@ async def _stream_generator(
         voice_gate = None
         if voice_turn:
             if talk_turn is not None:
-                enabled_categories |= await _talk_categories(db, user, memory_mode, talk_turn)
+                # Locked, memory is still offered: asking for it is what
+                # gets them asked to unlock (the gate stops it running).
+                enabled_categories |= await _talk_categories(db, user, _resolve_memory_mode(user), talk_turn)
                 turn_state["talk"] = {
                     "device": talk_turn.get("device") or "web",
                     "driving": bool(talk_turn.get("driving")),
+                    "locked": locked_turn,
                     # Talk phase 2: read by the trip's tools and the
                     # "your own words" check, never shown to the model.
                     "trip": talk_turn.get("trip"),
@@ -5650,7 +5668,6 @@ async def _stream_generator(
                 talk_turn.get("caps"),
                 device=str(talk_turn.get("device") or "web"),
                 trip=bool(talk_turn.get("trip")),
-                locked=bool(talk_turn.get("locked")),
             )
             available = {n: t for n, t in available.items() if n in _voice_names}
             if available:
@@ -6380,6 +6397,11 @@ async def _stream_generator(
         # LAST so it's the highest-priority layer — format/length for
         # speech should win over any verbose persona or instruction.
         if voice_turn:
+            if locked_turn:
+                # Their instructions, their chat's, files, memory: none of it
+                # goes to a locked phone. The date and their town stay.
+                system_prompt = None
+                turn_context = [personal_context] if personal_context else []
             system_prompt = merge_system_prompt(
                 VOICE_SYSTEM_PROMPT, system_prompt or ""
             )

@@ -143,14 +143,3 @@ def test_your_own_words():
     assert ownwords.own("I'll be there about 5:40.", "tell Mum when I'll get there", to="mum", arrival="5:40 PM")
     assert not ownwords.own("I'll be there about 5:40, traffic is terrible.", "tell Mum when I'll get there", to="mum", arrival="5:40 PM")
     assert not ownwords.own("I'll be there about 5:40.", "tell Mum when I'll get there", to="mum")
-
-
-def test_a_locked_phone_keeps_private_things_behind_the_lock():
-    from app.talk import tools as voice_tools
-
-    open_ = voice_tools.voice_tool_names(["timer"], device="android")
-    locked = voice_tools.voice_tool_names(["timer"], device="android", locked=True)
-    assert voice_tools.PRIVATE & open_
-    assert not voice_tools.PRIVATE & locked
-    assert "my_day" in locked and "set_timer" in locked
-    assert voice_tools.UNLOCK in voice_tools.prompt(locked, device="android", driving=False, locked=True)

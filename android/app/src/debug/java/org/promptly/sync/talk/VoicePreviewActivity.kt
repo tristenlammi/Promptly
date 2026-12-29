@@ -50,6 +50,7 @@ class VoicePreviewActivity : ComponentActivity() {
                         override fun openCard(card: TalkCard) = Unit
                         override fun oneAtATime() = Unit
                         override fun clearNotice() { stage.core.clearNotice() }
+                        override fun unlock() = Unit
                         override fun settings() = Unit
                     },
                     scroll,

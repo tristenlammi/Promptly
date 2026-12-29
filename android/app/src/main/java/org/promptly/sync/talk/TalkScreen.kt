@@ -71,6 +71,7 @@ interface TalkActions {
     fun openCard(card: TalkCard)
     fun oneAtATime()
     fun clearNotice()
+    fun unlock()
     fun settings()
 }
 
@@ -162,13 +163,14 @@ fun ColumnScope.TalkBody(ui: TalkUi, actions: TalkActions, scroll: ScrollState) 
         aside?.let { Words(it, Type.body, Modifier.padding(top = 4.dp), color = ink.dim) }
     }
 
+    if (ui.unlock) Arrive("unlock") { Box(Modifier.padding(top = 12.dp)) { MainButton("Unlock", actions::unlock) } }
     ui.ask?.let { Arrive(it.approvalId) { AskCard(it, actions) } }
     ui.timer?.let { Arrive(it.endsAt) { TimerCard(it) } }
     ui.cards.takeLast(2).forEach { card -> Arrive(card.key) { if (card.rows.isNotEmpty()) DayCard(card) else LinkCard(card, actions) } }
 
     // Something to answer or look at came in below: bring it up.
-    LaunchedEffect(ui.ask?.approvalId, ui.timer?.endsAt, ui.cards.lastOrNull()?.key) {
-        if (ui.ask != null || ui.timer != null || ui.cards.isNotEmpty()) {
+    LaunchedEffect(ui.ask?.approvalId, ui.timer?.endsAt, ui.cards.lastOrNull()?.key, ui.unlock) {
+        if (ui.unlock || ui.ask != null || ui.timer != null || ui.cards.isNotEmpty()) {
             delay(60)
             scroll.animateScrollTo(scroll.maxValue)
         }

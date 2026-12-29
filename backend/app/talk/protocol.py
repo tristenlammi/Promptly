@@ -24,6 +24,8 @@ Client -> server, JSON text
     ``trip {to, arrive_at, left_s, left_m, delay_min, next_stop?, lat?, lon?,
     shape?}`` (phase 2: the trip now, sent any time, the latest wins; the
     position and road are for the server's own look-ups, never the model's).
+    ``lock {locked}`` (the phone locked or was unlocked: while it's locked only
+    what ``lock.py`` lists is done; ``hello.locked`` says how it starts).
     ``device: car`` always means tap to interrupt.
 Client -> server, binary
     4-byte big-endian sequence number + one Opus packet, or PCM16 mono 16 kHz.
@@ -47,7 +49,9 @@ Server -> client, JSON text
     decides it too; ``card {to, text, short}`` comes with it when words will be
     sent: who to, all of them, and a short question to show above),
     ``ask_done {approval_id, outcome:
-    approved|declined|failed|expired}``, ``action {action: {type, ...}}``
+    approved|declined|failed|expired}``, ``unlock {wait_s}`` (what they asked
+    needs the phone unlocked: it's answered by itself if ``lock {locked:
+    false}`` comes within that time), ``action {action: {type, ...}}``
     (for the phone, only kinds its ``hello.caps`` listed: ``set_timer
     {seconds, label?}``, ``set_alarm {hour, minute, label?}``, ``dial
     {name?, number?}``, ``message {name?, number?, text?}``, ``open_app
@@ -98,9 +102,7 @@ class Hello(BaseModel):
     turn_mode: Literal["hands_free", "tap"] | None = None
     interrupt_mode: Literal["talk", "tap"] | None = None
     trip: dict[str, Any] | None = None
-    # Phase 2 (WP-T13): started from a Bluetooth button on a locked phone (the
-    # person allowed it in Account -> Voice). Their email, files, photos and
-    # timeline stay behind the lock for this conversation.
+    # The phone is locked right now (``lock.py``); ``lock`` says when that changes.
     locked: bool = False
 
     @field_validator("lang", mode="before")

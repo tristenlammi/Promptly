@@ -320,7 +320,7 @@ function TalkSettings() {
       {choice(
         "talk_bluetooth_locked",
         "Bluetooth button on a locked phone",
-        "Lets a car's or headset's voice button start Talk on the Android app while your phone is locked. Your email, files, photos and timeline still need an unlock.",
+        "Lets a car's or headset's voice button start Talk on the Android app while your phone is locked. Until you unlock it, it only does timers, alarms, the shopping list, lights and music at home, and general questions.",
         [
           [true, "Allow"],
           [false, "Unlock first"],
