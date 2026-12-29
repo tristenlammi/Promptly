@@ -1,5 +1,5 @@
 import { MapPin, MoreHorizontal } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { PlacePreviewSheet } from "@/components/PlacePreviewSheet";
 import { findAddresses, splitAddresses } from "@/lib/addresses";
@@ -8,9 +8,25 @@ import { useMapsReady } from "@/maps/useMapsReady";
 import { mailApi } from "./api";
 import { withoutQuoted, withoutQuotedText } from "./quoted";
 
-const FRAME_STYLE = `body{margin:0;padding:2px;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#2B2622;background:#fff;word-break:break-word}
+const FRAME_STYLE = `body{margin:0;padding:2px;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#2B2622;background:#fff;word-break:break-word}
 img{max-width:100%;height:auto}table{max-width:100%}a{color:#B85C38}blockquote{margin:0 0 0 12px;padding-left:12px;border-left:2px solid #E5DDD5;color:#6B635B}
 img[data-remote-src]{display:none}`;
+const themed = (dark: boolean) => `:root{color-scheme:${dark ? "dark" : "light"}}body{padding:0;background:transparent;color:${dark ? "#F5F5F4" : "#1A1A19"}}p:first-child{margin-top:0}a{color:inherit}${dark ? "blockquote{border-color:#4A443D;color:#A39B90}" : ""}`;
+
+function useIsDark(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const seen = new MutationObserver(changed);
+      seen.observe(document.documentElement, { attributeFilter: ["class"] });
+      return () => seen.disconnect();
+    },
+    () => document.documentElement.classList.contains("dark"),
+  );
+}
+
+/** Words without colours of their own take the page's, also in the dark. A newsletter that
+ *  picked its colours keeps the white paper it was made on. */
+const OWN_LOOK = /bgcolor|background|(?:^|[\s;"'])color\s*[:=]|<img|<table/i;
 
 /** What an email looks like, in a page of its own. It's a sandbox with no scripts,
  *  and its own rules forbid fetching anything, so a message can't run code or tell
@@ -19,7 +35,7 @@ img[data-remote-src]{display:none}`;
 function QuotedToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
   const label = shown ? "Hide quoted text" : "Show quoted text";
   return (
-    <button type="button" onClick={onToggle} aria-expanded={shown} aria-label={label} title={label} data-testid="mail-quoted-toggle" className="mt-2 inline-flex h-6 items-center rounded-full bg-[var(--hover)] px-2.5 text-[var(--text-muted)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+    <button type="button" onClick={onToggle} aria-expanded={shown} aria-label={label} title={label} data-testid="mail-quoted-toggle" className="ui-reach mt-3 inline-flex h-7 items-center rounded-lg bg-[var(--inset)] px-2.5 text-[var(--text-muted)] hover:text-[var(--text)]">
       <MoreHorizontal className="h-4 w-4" aria-hidden />
     </button>
   );
@@ -44,6 +60,8 @@ export function MessageBody({ html, text, subject, remoteImages, clipped }: { ht
   const trimmedText = useMemo(() => (html ? null : withoutQuotedText(text, subject)), [html, text, subject]);
   const shownText = trimmedText !== null && !quoted ? trimmedText : text;
 
+  const dark = useIsDark();
+  const plain = useMemo(() => !OWN_LOOK.test(html), [html]);
   const page = useMemo(() => {
     let body = trimmed !== null && !quoted ? trimmed : html;
     if (pictures) {
@@ -53,8 +71,8 @@ export function MessageBody({ html, text, subject, remoteImages, clipped }: { ht
       });
     }
     const rules = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><base target="_blank"><style>${FRAME_STYLE}</style></head><body>${body}</body></html>`;
-  }, [html, trimmed, quoted, pictures]);
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><base target="_blank"><style>${FRAME_STYLE}${plain ? themed(dark) : ""}</style></head><body>${body}</body></html>`;
+  }, [html, trimmed, quoted, pictures, plain, dark]);
 
   const measure = () => {
     const doc = frame.current?.contentDocument;
@@ -69,13 +87,13 @@ export function MessageBody({ html, text, subject, remoteImages, clipped }: { ht
   if (!html) {
     return (
       <div>
-        {clipped && <p className="mb-2 text-xs text-[var(--text-muted)]">This email couldn't be shown safely with its formatting, so it's shown as plain text.</p>}
-        <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--text)]">
+        {clipped && <p className="mb-2 text-sm text-[var(--text-muted)]">This email couldn't be shown safely with its formatting, so it's shown as plain text.</p>}
+        <div className="whitespace-pre-wrap break-words text-base leading-relaxed text-[var(--text)]">
           {places.length === 0
             ? shownText
             : splitAddresses(shownText).map((part, i) =>
                 part.address ? (
-                  <button key={i} type="button" onClick={() => setPlace(part.text.replace(/\s+/g, " ").trim())} title="See it on a map" className="inline rounded text-left text-[var(--accent-text)] underline decoration-dotted underline-offset-2 hover:decoration-solid">
+                  <button key={i} type="button" onClick={() => setPlace(part.text.replace(/\s+/g, " ").trim())} title="See it on a map" className="inline rounded text-left underline decoration-[var(--highlight)] decoration-dotted underline-offset-2 hover:decoration-solid">
                     {part.text}
                   </button>
                 ) : (
@@ -102,13 +120,13 @@ export function MessageBody({ html, text, subject, remoteImages, clipped }: { ht
   return (
     <div>
       {remoteImages && !pictures && (
-        <button type="button" onClick={() => void showImages()} disabled={loading} className="mb-2 rounded-lg bg-[var(--hover)] px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-60">
-          {loading ? "Loading pictures…" : "Pictures are hidden so senders can't tell you've opened this. Show them"}
+        <button type="button" onClick={() => void showImages()} disabled={loading} className="mb-3 min-h-10 rounded-xl bg-[var(--inset)] px-3.5 py-2 text-left text-sm text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-60">
+          {loading ? "Loading pictures…" : "Pictures are hidden, so the sender can't tell you opened this. Show them"}
         </button>
       )}
-      <div className="overflow-hidden rounded-xl bg-white p-3">
+      <div className={plain ? "" : "overflow-hidden rounded-xl bg-white p-3"}>
         {/* Scripts stay off, so same-origin only lets us read its height. */}
-        <iframe ref={frame} title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={page} onLoad={measure} style={{ height }} className="w-full border-0" />
+        <iframe ref={frame} title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={page} onLoad={measure} style={{ height, colorScheme: plain && dark ? "dark" : "light" }} className="block w-full border-0" />
       </div>
       {trimmed !== null && (
         <QuotedToggle
@@ -123,8 +141,8 @@ export function MessageBody({ html, text, subject, remoteImages, clipped }: { ht
       {places.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2" aria-label="Places in this email">
           {places.map((address) => (
-            <button key={address} type="button" onClick={() => setPlace(address)} title="See it on a map" className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--hover)] px-2.5 py-1.5 text-xs text-[var(--text)] hover:text-[var(--accent-text)]">
-              <MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{address}</span>
+            <button key={address} type="button" onClick={() => setPlace(address)} title="See it on a map" className="inline-flex max-w-full items-center gap-1.5 min-h-10 rounded-xl bg-[var(--inset)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+              <MapPin className="h-4 w-4 shrink-0" /><span className="truncate">{address}</span>
             </button>
           ))}
         </div>

@@ -375,6 +375,23 @@ def move_found(client: IMAPClient, path: str, message_ids: list[str], target: st
     return [m for m in message_ids if m not in found]
 
 
+def append_draft(client: IMAPClient, path: str, raw: bytes) -> None:
+    client.append(path, raw, flags=[b"\\Draft", b"\\Seen"])
+
+
+def drop_found(client: IMAPClient, path: str, message_ids: list[str]) -> None:
+    """Takes exactly these out of a folder, for good. Only ever for a draft's own copy."""
+    uids = [u for u in (find_uid(client, path, m) for m in message_ids) if u]
+    if not uids:
+        return
+    select(client, path, readonly=False)
+    client.delete_messages(uids)
+    if client.has_capability("UIDPLUS"):
+        client.uid_expunge(uids)
+    else:
+        client.expunge()
+
+
 def append_sent(client: IMAPClient, path: str, raw: bytes) -> None:
     client.append(path, raw, flags=[b"\\Seen"])
 

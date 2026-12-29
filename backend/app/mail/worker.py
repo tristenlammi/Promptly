@@ -18,7 +18,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import aiosmtplib
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 
 import app.db_models  # noqa: F401 — every FK target, in a bare worker process
 from app.auth.models import User
@@ -26,10 +26,11 @@ from app.auth.utils import decrypt_secret
 from app.database import SessionLocal
 from app.net.internal_hosts import may_reach_private_network
 
+from app.notifications.actions import buttons
 from app.notifications.dispatch import notify_user
 from app.suggestions import scan as suggestions
 
-from . import aliases, imap, parse, rules, search, triage
+from . import aliases, drafts, imap, parse, rules, search, sorting, triage
 from .models import MailAccount, MailFolder, MailMessage, MailOp, MailOutbox, MailSnooze, MailThreadLabel
 
 logger = logging.getLogger("promptly.mail.worker")
@@ -42,6 +43,10 @@ INBOX_EVERY_S = 20
 FOLDERS_EVERY_S = 300
 MAX_OP_ATTEMPTS = 5
 MAX_SEND_ATTEMPTS = 5
+# A mail server that can't be reached (your internet was down at eight in the morning)
+# gets longer than one that says no: about four hours, and you're told on the way.
+MAX_UNREACHED_ATTEMPTS = 11
+RETRY_AFTER_S = (30, 60, 90, 120, 300, 600, 1200, 1800, 3600, 3600)
 BACKFILL_BATCH = 100
 # Older mail comes in gradually, up to this much per folder. Postgres holds the
 # text of everything, so a big mailbox takes real disk space.
@@ -169,8 +174,30 @@ async def _keep_sent_copy(account_id: uuid.UUID, raw: bytes) -> str:
         db.add(message)
         await db.flush()
         await _gather_replies(db, account_id, message)
+        user = await _owner(db, account_id)
+        await _sort(db, user, account_id, sent, [message])
         await db.commit()
     return "kept"
+
+
+async def _owner(db, account_id: uuid.UUID) -> User:
+    return await db.scalar(select(User).join(MailAccount, MailAccount.user_id == User.id).where(MailAccount.id == account_id))
+
+
+async def _sort(db, user: User, account_id: uuid.UUID, folder: MailFolder, messages: list[MailMessage]) -> None:
+    """What these are, and who's waiting for whom now that they're here."""
+    if folder.role in ("drafts", "trash", "spam"):
+        # Not part of what a conversation is, or of who has answered.
+        for m in messages:
+            m.kind = m.kind or "other"
+        return
+    own = await sorting.own_addresses(db, user.id)
+    if folder.role == "sent":
+        await sorting.wrote_to(db, user.id, (p.get("addr") or "" for m in messages for p in [*m.to_addrs, *m.cc_addrs]))
+    await sorting.sort_messages(db, user, account_id, messages, own=own)
+    await sorting.settle(db, account_id, {m.thread_key for m in messages}, own)
+    if folder.role != "sent":
+        await sorting.answered_elsewhere(db, account_id, messages)
 
 
 async def _start_automations(account_id: uuid.UUID, messages: list[MailMessage]) -> None:
@@ -190,20 +217,26 @@ async def _start_automations(account_id: uuid.UUID, messages: list[MailMessage])
 
 
 async def _announce(account_id: uuid.UUID, messages: list[MailMessage]) -> None:
-    """A few at once get a line each. A flood gets one line."""
+    """Only people make a sound, unless you asked for machines with something to say
+    too. Newsletters and receipts never do. A few at once get a line each, with the
+    buttons on it. A flood gets one line."""
     async with SessionLocal() as db:
         account = await db.get(MailAccount, account_id)
-    if account is None or not account.notify:
+        user = await db.get(User, account.user_id) if account else None
+    if account is None or account.notify_about == "none":
         return
+    wanted = ("person",) if account.notify_about == "people" else ("person", "other")
     now = datetime.now(timezone.utc)
-    fresh = [m for m in messages if not m.seen and now - m.sent_at < ANNOUNCE_WITHIN]
+    fresh = [m for m in messages if not m.seen and now - m.sent_at < ANNOUNCE_WITHIN and (m.kind or "person") in wanted]
     if len(fresh) > MAX_ANNOUNCED:
         await notify_user(user_id=account.user_id, category="mail", title=f"{len(fresh)} new emails", body=account.email, url="/mail", tag=f"mail-{account.id}", inbox=False, extra={"count": len(fresh)})
         return
     for m in fresh:
+        target = f"{account.id}/{m.thread_key}"
         await notify_user(
-            user_id=account.user_id, category="mail", title=m.from_name or m.from_addr, body=m.subject or "(No subject)",
-            url=f"/mail?open={account.id}/{m.thread_key}", tag=f"mail-{m.thread_key}", inbox=False,
+            user_id=account.user_id, category="mail", title=m.from_name or m.from_addr, body=sorting.said(m.subject),
+            url=f"/mail?open={target}", tag=f"mail-{m.thread_key}", inbox=False,
+            extra=buttons(user, ("mail_done", target), ("mail_later", target), ("mail_reply", target)) if m.kind == "person" else buttons(user, ("mail_done", target), ("mail_later", target)),
         )
 
 
@@ -213,8 +246,13 @@ async def _store(account_id: uuid.UUID, folder_id: uuid.UUID, items: list[tuple[
     sent_to: dict[uuid.UUID, list[str]] = {}
     async with SessionLocal() as db:
         folder = await db.get(MailFolder, folder_id)
+        user = await _owner(db, account_id)
+        if folder is None or user is None:
+            return
         # Oldest first, so replies find the conversation their parent started.
         for uid, flags, found, said in sorted(parsed, key=lambda row: row[2].sent_at):
+            if folder.role == "drafts" and drafts.is_ours(found.message_id):
+                continue  # The mailbox's copy of something being written here.
             lowered = {f.lower() for f in flags}
             state = {"seen": b"\\seen" in lowered, "flagged": b"\\flagged" in lowered, "answered": b"\\answered" in lowered}
             # Something you moved here: the same message, now with its real number.
@@ -255,7 +293,8 @@ async def _store(account_id: uuid.UUID, folder_id: uuid.UUID, items: list[tuple[
                         message_id=found.message_id, in_reply_to=found.in_reply_to, references=found.references, subject=found.subject,
                         from_name=found.from_name, from_addr=found.from_addr, to_addrs=found.to, cc_addrs=found.cc, sent_at=found.sent_at,
                         snippet=found.snippet.replace("\x00", ""), body_text=found.text.replace("\x00", ""), body_html=found.html.replace("\x00", ""), html_clipped=found.html_clipped,
-                        attachments=found.attachments, unsubscribe=found.unsubscribe, reply_to=found.reply_to, invite=found.invite, **state,
+                        attachments=found.attachments, unsubscribe=found.unsubscribe, reply_to=found.reply_to, invite=found.invite,
+                        unsubscribe_post=found.unsubscribe_post, bulk=found.bulk, automatic=found.automatic, **state,
                     )
                     db.add(message)
                     await db.flush()
@@ -265,9 +304,12 @@ async def _store(account_id: uuid.UUID, folder_id: uuid.UUID, items: list[tuple[
                 continue
             arrived.append(message)
             sent_to[message.id] = said
+        await _sort(db, user, account_id, folder, arrived)
         # Aliases first: mail for one that's off leaves before any rule sees it.
         filed = await aliases.on_arrival(db, account_id, folder, [(m, sent_to[m.id]) for m in arrived], fresh=announce)
         quiet = filed | await rules.apply_to_new(db, account_id, folder, [m for m in arrived if m.id not in filed])
+        if announce and folder.role == "inbox":
+            quiet |= await rules.put_away_stopped(db, user.id, folder, [m for m in arrived if m.id not in quiet])
         if folder.role == "inbox" and arrived:
             # A reply brings a snoozed conversation straight back.
             await db.execute(delete(MailSnooze).where(MailSnooze.account_id == account_id, MailSnooze.thread_key.in_({m.thread_key for m in arrived})))
@@ -513,7 +555,10 @@ async def _apply_ops(client, account_id: uuid.UUID) -> None:
         ops = (await db.execute(select(MailOp).where(MailOp.account_id == account_id).order_by(MailOp.created_at).limit(50))).scalars().all()
         for op in ops:
             try:
-                if op.kind == "move_found":
+                if op.kind == "drop_found":
+                    # Nothing to wait for: a draft's copy that isn't there is gone already.
+                    await asyncio.to_thread(imap.drop_found, client, op.folder_path, list(op.uids))
+                elif op.kind == "move_found":
                     missing = await asyncio.to_thread(imap.move_found, client, op.folder_path, list(op.uids), op.target_path)
                     if missing:
                         # The move before this one hasn't landed yet: look again next time.
@@ -534,24 +579,51 @@ async def _apply_ops(client, account_id: uuid.UUID) -> None:
             await db.commit()
 
 
-async def _smtp_send(account: MailAccount, raw: bytes, recipients: list[str]) -> None:
+class MaybeSent(Exception):
+    """The line went while the server was taking the message. It may have it."""
+
+
+class _SmtpLine(aiosmtplib.SMTP):
+    """Knows whether it had started handing over the message itself. Before that,
+    nothing can have gone, and trying again is safe. After it, it isn't."""
+
+    handing_over = False
+
+    async def data(self, message, /, **kw):  # type: ignore[override]
+        self.handing_over = True
+        return await super().data(message, **kw)
+
+
+async def _smtp_send(account: MailAccount, raw: bytes, recipients: list[str]) -> list[str]:
+    """Sends it once. Returns the addresses the server wouldn't take, when it took others."""
     password = decrypt_secret(account.secret_encrypted)
-    if not account.cert_pin:
-        await aiosmtplib.send(
-            raw, sender=account.email, recipients=recipients, hostname=account.smtp_host, port=account.smtp_port,
-            use_tls=account.smtp_security == "ssl", start_tls=account.smtp_security == "starttls",
-            username=account.username, password=password, timeout=60,
-        )
-        return
-    context = imap.pinned_context()
-    link = aiosmtplib.SMTP(hostname=account.smtp_host, port=account.smtp_port, use_tls=account.smtp_security == "ssl", start_tls=False, tls_context=context, timeout=60)
+    pinned = bool(account.cert_pin)
+    link = _SmtpLine(
+        hostname=account.smtp_host, port=account.smtp_port, use_tls=account.smtp_security == "ssl", timeout=60,
+        # With a certificate you agreed to, it's checked below before the password goes.
+        start_tls=False if pinned else account.smtp_security == "starttls", **({"tls_context": imap.pinned_context()} if pinned else {}),
+    )
     await link.connect()
     try:
-        if account.smtp_security == "starttls":
-            await link.starttls(tls_context=context)
-        imap.check_pin(link.get_transport_info("ssl_object").getpeercert(True), account.cert_pin)
+        if pinned:
+            if account.smtp_security == "starttls":
+                await link.starttls(tls_context=imap.pinned_context())
+            imap.check_pin(link.get_transport_info("ssl_object").getpeercert(True), account.cert_pin)
         await link.login(account.username, password)
-        await link.sendmail(account.email, recipients, raw)
+        try:
+            refused, _said = await link.sendmail(account.email, recipients, raw)
+        except aiosmtplib.SMTPResponseException:
+            raise  # It answered, and the answer was no.
+        except (aiosmtplib.SMTPException, OSError, asyncio.TimeoutError) as e:
+            if link.handing_over:
+                raise MaybeSent from e
+            raise
+        # Taken. Saying goodbye can't change that.
+        try:
+            await asyncio.wait_for(link.quit(), timeout=5)
+        except Exception:  # noqa: BLE001
+            pass
+        return list(refused)
     finally:
         link.close()
 
@@ -611,31 +683,82 @@ def _why_not_sent(e: Exception) -> str:
     return ""
 
 
+def _for_good(e: Exception) -> bool:
+    """A server's plain no (5xx) to who it's for or what's in it: asking again gets
+    the same answer, so the person hears it now. A wrong password isn't one: that's
+    put right in the meantime."""
+    if type(e).__name__ == "SMTPRecipientsRefused":
+        codes = [getattr(r, "code", 0) for r in getattr(e, "recipients", [])]
+        return bool(codes) and all(500 <= c < 600 for c in codes)
+    return getattr(e, "code", None) in (550, 551, 552, 553, 554)
+
+
+_UNREACHED = "Couldn't reach your mail server to send it."
+MAY_HAVE_GONE = "The connection dropped while this was being handed over, so it may or may not have gone. Look in Sent, or ask, before you send it again."
+
+
+async def _tell_about_send(account: MailAccount, item: MailOutbox, title: str, words: str) -> None:
+    await notify_user(
+        user_id=account.user_id, category="mail", title=title, body=f"{sorting.said(item.subject)}. {words}"[:300],
+        url="/mail?role=drafts", tag=f"mail-send-{item.id}", inbox=True,
+    )
+
+
+async def _claim(db, item_id: uuid.UUID) -> bool:
+    """Taken to be sent, in one step: stopping it at the same moment either wins or
+    is told it's too late, and nothing is ever picked up twice."""
+    got = await db.execute(
+        update(MailOutbox).where(MailOutbox.id == item_id, MailOutbox.status == "waiting", MailOutbox.send_at <= datetime.now(timezone.utc))
+        .values(status="sending").execution_options(synchronize_session=False)
+    )
+    await db.commit()
+    return bool(got.rowcount)
+
+
 async def _send_due(client, account: MailAccount, allow_private: bool) -> bool:
-    """Sends what's due. True if anything went, so Sent can be looked at straight away."""
+    """Sends what's due. True if anything went, so Sent can be looked at straight away.
+    With no ``client``, its copy for the mailbox's Sent folder is filed later
+    (``_file_sent``): a mailbox that can't be read right now can still send."""
     now = datetime.now(timezone.utc)
     went = False
     async with SessionLocal() as db:
-        due = (await db.execute(
-            select(MailOutbox).where(MailOutbox.account_id == account.id, MailOutbox.status == "waiting", MailOutbox.send_at <= now).limit(10)
-        )).scalars().all()
-        for item in due:
-            raw = item.raw.encode("utf-8", "surrogateescape")
+        due = list((await db.execute(
+            select(MailOutbox.id).where(MailOutbox.account_id == account.id, MailOutbox.status == "waiting", MailOutbox.send_at <= now).order_by(MailOutbox.send_at).limit(10)
+        )).scalars())
+        for item_id in due:
             # From here on it can't be undone, so undo has to say so.
-            item.status = "sending"
-            await db.commit()
+            if not await _claim(db, item_id):
+                continue
+            item = await db.get(MailOutbox, item_id, populate_existing=True)
+            if item is None:
+                continue
+            raw = item.raw.encode("utf-8", "surrogateescape")
+            refused: list[str] = []
             try:
                 await asyncio.to_thread(imap.check_host, account.smtp_host, allow_private)
-                await _smtp_send(account, raw, list(item.recipients))
+                refused = await _smtp_send(account, raw, list(item.recipients)) or []
+            except MaybeSent:
+                item.attempts += 1
+                item.status, item.error = "failed", MAY_HAVE_GONE
+                logger.warning("The line dropped while a message was handed over (%d KB); not tried again by itself", len(raw) // 1024)
+                await db.commit()
+                await _tell_about_send(account, item, "An email may not have gone", MAY_HAVE_GONE)
+                continue
             except Exception as e:  # noqa: BLE001 — shown on the message; retried a few times
                 item.attempts += 1
                 why = _why_not_sent(e)
-                item.error = (f"{why} It'll be tried again." if why else "Couldn't send this. It'll be tried again.") if item.attempts < MAX_SEND_ATTEMPTS else f"Couldn't send this message. {why}".strip()
-                item.status = "failed" if item.attempts >= MAX_SEND_ATTEMPTS else "waiting"
-                item.send_at = now + timedelta(seconds=30 * item.attempts)
+                most = MAX_UNREACHED_ATTEMPTS if why == _UNREACHED else MAX_SEND_ATTEMPTS
+                over = item.attempts >= most or _for_good(e)
+                item.error = f"Couldn't send this message. {why}".strip() if over else (f"{why} It'll be tried again." if why else "Couldn't send this. It'll be tried again.")
+                item.status = "failed" if over else "waiting"
+                item.send_at = datetime.now(timezone.utc) + timedelta(seconds=RETRY_AFTER_S[min(item.attempts, len(RETRY_AFTER_S)) - 1])
                 # The reply number and the size say which it was, and neither names anyone.
                 logger.warning("Sending failed: %s (reply %s, %d KB, port %s %s)", type(e).__name__, getattr(e, "code", "-"), len(raw) // 1024, account.smtp_port, account.smtp_security)
                 await db.commit()
+                if over:
+                    await _tell_about_send(account, item, "An email didn't go", why or "It's in Drafts, to try again.")
+                elif item.attempts == MAX_SEND_ATTEMPTS:
+                    await _tell_about_send(account, item, "An email hasn't gone yet", "Your mail server can't be reached. Promptly keeps trying for a few hours.")
                 continue
             # Its copy goes in first, so the conversation never shows it as neither
             # on its way nor sent (the outbox entry hides once the copy is there).
@@ -645,29 +768,74 @@ async def _send_due(client, account: MailAccount, allow_private: bool) -> bool:
                 kept = f"failed ({type(e).__name__})"
             item.status = "sent"
             item.error = ""
+            # Gmail files what it sends by itself.
+            item.filed = account.provider == "gmail"
+            await drafts.gone_with(db, item.id)
             await db.commit()
             went = True
-            # Gmail files what it sends by itself.
-            if account.provider != "gmail":
-                sent = await db.scalar(select(MailFolder.path).where(MailFolder.account_id == account.id, MailFolder.role == "sent").limit(1))
-                if sent:
-                    await _file_in_sent(client, account, allow_private, sent, raw)
+            if refused:
+                few = ", ".join(refused[:3]) + ("…" if len(refused) > 3 else "")
+                await _tell_about_send(account, item, "Not everyone got your email", f"Your mail server refused {few}. The others got it.")
+            if client is not None:
+                await _file_sent(client, account, allow_private)
             # No addresses, subject or words: only whether it's in its conversation here.
             logger.info("Sent a message (%s mailbox, a reply: %s); its copy here: %s", account.provider, b"\nIn-Reply-To:" in raw, kept)
-        await db.execute(delete(MailOutbox).where(MailOutbox.account_id == account.id, MailOutbox.status == "sent", MailOutbox.send_at < now - timedelta(days=1)))
+        # A copy that never made it to the mailbox's Sent isn't kept for ever either.
+        await db.execute(delete(MailOutbox).where(
+            MailOutbox.account_id == account.id, MailOutbox.status == "sent",
+            or_(MailOutbox.filed & (MailOutbox.send_at < now - timedelta(days=1)), MailOutbox.send_at < now - timedelta(days=14)),
+        ))
         await db.commit()
     return went
+
+
+async def _file_sent(client, account: MailAccount, allow_private: bool) -> None:
+    """What has gone, into the mailbox's own Sent folder."""
+    async with SessionLocal() as db:
+        ids = list((await db.execute(
+            select(MailOutbox.id).where(MailOutbox.account_id == account.id, MailOutbox.status == "sent", MailOutbox.filed.is_(False)).order_by(MailOutbox.send_at).limit(10)
+        )).scalars())
+        if not ids:
+            return
+        sent = await db.scalar(select(MailFolder.path).where(MailFolder.account_id == account.id, MailFolder.role == "sent").limit(1))
+        for item_id in ids:
+            item = await db.get(MailOutbox, item_id)
+            if sent is None or await _file_in_sent(client, account, allow_private, sent, item.raw.encode("utf-8", "surrogateescape")):
+                item.filed = True
+                await db.commit()
 
 
 async def _settle_interrupted_sends(account_id: uuid.UUID) -> None:
     """The worker stopped mid-send, so it may or may not have gone. Say so rather
     than risk sending it twice."""
     async with SessionLocal() as db:
-        await db.execute(
-            update(MailOutbox).where(MailOutbox.account_id == account_id, MailOutbox.status == "sending")
-            .values(status="failed", error="This may not have sent. Check Sent before trying again.")
-        )
+        account = await db.get(MailAccount, account_id)
+        items = (await db.execute(select(MailOutbox).where(MailOutbox.account_id == account_id, MailOutbox.status == "sending"))).scalars().all()
+        for item in items:
+            item.status, item.error = "failed", "This may not have sent. Check Sent before trying again."
         await db.commit()
+        for item in items:
+            await _tell_about_send(account, item, "An email may not have gone", "Promptly was restarted while sending it. Look in Sent before you send it again.")
+
+
+async def _run_sender(account_id: uuid.UUID, wake: asyncio.Event) -> None:
+    """Sends what's due, on its own: a first copy of a big mailbox, or an inbox that
+    can't be read, doesn't hold up what you've sent."""
+    while True:
+        try:
+            async with SessionLocal() as db:
+                due = await db.scalar(select(MailOutbox.id).where(
+                    MailOutbox.account_id == account_id, MailOutbox.status == "waiting", MailOutbox.send_at <= datetime.now(timezone.utc)
+                ).limit(1))
+                account = await db.get(MailAccount, account_id) if due else None
+                owner = await db.get(User, account.user_id) if account else None
+            if account is not None and await _send_due(None, account, may_reach_private_network(owner)):
+                wake.set()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001 — looked at again in a moment
+            logger.warning("Looking for email to send failed: %s", type(e).__name__)
+        await asyncio.sleep(TICK_S)
 
 
 WATCH_RETRY_S = 10
@@ -735,16 +903,19 @@ async def watch_inbox(account_id: uuid.UUID, wake: asyncio.Event) -> None:
 
 async def run_account(account_id: uuid.UUID) -> None:
     wake = asyncio.Event()
-    watcher = asyncio.create_task(watch_inbox(account_id, wake))
+    # Before anything is sent again: what the last run was in the middle of.
+    await _settle_interrupted_sends(account_id)
+    beside = [asyncio.create_task(watch_inbox(account_id, wake)), asyncio.create_task(_run_sender(account_id, wake))]
     try:
         await _run_account(account_id, wake)
     finally:
-        watcher.cancel()
+        for task in beside:
+            task.cancel()
 
 
 async def _run_account(account_id: uuid.UUID, wake: asyncio.Event) -> None:
-    await _settle_interrupted_sends(account_id)
     backoff = 10
+    tried_with = ""
     while True:
         client = None
         try:
@@ -755,6 +926,7 @@ async def _run_account(account_id: uuid.UUID, wake: asyncio.Event) -> None:
                 owner = await db.get(User, account.user_id)
                 allow_private = may_reach_private_network(owner)
                 server = _server(account, allow_private)
+                tried_with = account.secret_encrypted
             client = await asyncio.to_thread(imap.connect, server)
             await _refresh_folders(client, account_id)
             last_inbox = last_all = 0.0
@@ -762,13 +934,14 @@ async def _run_account(account_id: uuid.UUID, wake: asyncio.Event) -> None:
             loop = asyncio.get_running_loop()
             while True:
                 await _apply_ops(client, account_id)
-                went = await _send_due(client, account, allow_private)
+                await _file_sent(client, account, allow_private)
+                await drafts.push(client, account_id)
                 now = loop.time()
                 # What you sent is in Sent on the server now: pick up its number soon.
                 # And the server just said new mail is in (``watch_inbox``).
                 told = wake.is_set()
                 wake.clear()
-                if went or told or now - last_inbox >= INBOX_EVERY_S:
+                if told or now - last_inbox >= INBOX_EVERY_S:
                     every = now - last_all >= FOLDERS_EVERY_S
                     if every:
                         await _refresh_folders(client, account_id)
@@ -796,37 +969,53 @@ async def _run_account(account_id: uuid.UUID, wake: asyncio.Event) -> None:
                     await asyncio.to_thread(client.logout)
                 except Exception:  # noqa: BLE001
                     pass
-        await asyncio.sleep(backoff)
+        # A new password is tried at once, not when this wait is over.
+        until = asyncio.get_running_loop().time() + backoff
+        while asyncio.get_running_loop().time() < until:
+            await asyncio.sleep(TICK_S)
+            async with SessionLocal() as db:
+                if await db.scalar(select(MailAccount.secret_encrypted).where(MailAccount.id == account_id)) != tried_with:
+                    break
         backoff = min(backoff * 2, 300)
 
 
 async def wake_snoozed() -> int:
-    """Back in your Inbox, unread, with a nudge."""
+    """Later has come: back at the top of your Inbox, unread, with a nudge."""
     now = datetime.now(timezone.utc)
     async with SessionLocal() as db:
-        due = (await db.execute(select(MailSnooze).where(MailSnooze.until <= now).limit(50))).scalars().all()
+        due = (await db.execute(select(MailSnooze).where(MailSnooze.until <= now, MailSnooze.woke_at.is_(None)).limit(50))).scalars().all()
         woken: list[tuple[uuid.UUID, MailMessage]] = []
         for snooze in due:
-            latest = await db.scalar(
-                select(MailMessage).join(MailFolder, MailFolder.id == MailMessage.folder_id)
-                .where(MailMessage.account_id == snooze.account_id, MailMessage.thread_key == snooze.thread_key, MailFolder.role == "inbox")
-                .order_by(MailMessage.sent_at.desc()).limit(1)
-            )
-            await db.delete(snooze)
+            folders = {f.id: f for f in (await db.execute(select(MailFolder).where(MailFolder.account_id == snooze.account_id))).scalars()}
+            emails = [m for m in (await db.execute(
+                select(MailMessage).where(MailMessage.account_id == snooze.account_id, MailMessage.thread_key == snooze.thread_key).order_by(MailMessage.sent_at.desc())
+            )).scalars() if folders[m.folder_id].role not in ("trash", "spam", "drafts")]
+            latest = next((m for m in emails if folders[m.folder_id].role == "inbox"), None)
             if latest is None:
+                # Put away meanwhile, or put to Later from another place.
+                latest = next((m for m in emails if folders[m.folder_id].role != "sent"), None)
+                inbox = next((f for f in folders.values() if f.role == "inbox"), None)
+                labelled = await db.scalar(select(MailThreadLabel.label_id).where(MailThreadLabel.account_id == snooze.account_id, MailThreadLabel.thread_key == snooze.thread_key))
+                if latest is not None and inbox is not None and not labelled:
+                    rules.move(db, folders, [latest], inbox)
+            if latest is None:
+                await db.delete(snooze)
                 continue
+            snooze.woke_at = now
             latest.seen = False
             if latest.uid is not None:
-                path = await db.scalar(select(MailFolder.path).where(MailFolder.id == latest.folder_id))
-                db.add(MailOp(account_id=snooze.account_id, kind="unseen", folder_path=path, uids=[latest.uid]))
+                db.add(MailOp(account_id=snooze.account_id, kind="unseen", folder_path=folders[latest.folder_id].path, uids=[latest.uid]))
             woken.append((snooze.account_id, latest))
         await db.commit()
         for account_id, m in woken:
             account = await db.get(MailAccount, account_id)
-            if account is not None and account.notify:
+            # You asked for this one yourself, so only "nothing at all" keeps it quiet.
+            if account is not None and account.notify_about != "none":
+                user, target = await db.get(User, account.user_id), f"{account_id}/{m.thread_key}"
                 await notify_user(
-                    user_id=account.user_id, category="mail", title=f"Back from snooze: {m.from_name or m.from_addr}", body=m.subject or "(No subject)",
-                    url=f"/mail?open={account_id}/{m.thread_key}", tag=f"mail-{m.thread_key}", inbox=False,
+                    user_id=account.user_id, category="mail", title=f"Back from Later: {m.from_name or m.from_addr}", body=sorting.said(m.subject),
+                    url=f"/mail?open={target}", tag=f"mail-{m.thread_key}", inbox=False,
+                    extra=buttons(user, ("mail_done", target), ("mail_later", target), ("mail_reply", target)),
                 )
     return len(due)
 
@@ -845,7 +1034,7 @@ async def _run_snoozes() -> None:
 async def main() -> None:
     running: dict[uuid.UUID, asyncio.Task] = {}
     # Each keeps going for as long as this does.
-    helpers = [asyncio.create_task(job()) for job in (search.run_indexer, triage.run_triage, suggestions.run, _run_snoozes)]  # noqa: F841
+    helpers = [asyncio.create_task(job()) for job in (search.run_indexer, sorting.run_sorting, triage.run_triage, suggestions.run, _run_snoozes)]  # noqa: F841
     while True:
         async with SessionLocal() as db:
             ids = set((await db.execute(select(MailAccount.id))).scalars().all())

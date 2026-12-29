@@ -163,15 +163,35 @@ async def test_porch_invites_are_answered_and_comments_gather_by_post(client, db
 async def test_mail_follows_the_mailbox_and_the_choice(client, db):  # noqa: F811
     ann = await mk_user(db, "ann")
     home, work = await _account(db, ann, "ann@home.example"), await _account(db, ann, "ann@work.example")
-    work.notify = False
+    work.notify_about = "none"
     await db.commit()
     await _mail(db, home, uid=1)
     await _mail(db, home, uid=2)
     await _mail(db, work, uid=1)
     b = await bell(client, ann)
-    assert len(b["lines"]) == 1 and b["lines"][0]["count"] == 2 and b["lines"][0]["url"] == "/mail"
+    assert len(b["lines"]) == 1 and b["lines"][0]["count"] == 2 and b["lines"][0]["url"] == "/mail" and b["lines"][0]["buttons"] == []
     await ok(await client.patch("/api/notifications/preferences", headers=H(ann), json={"ways": {"mail": "off"}}))
     assert (await bell(client, ann))["lines"] == []
+
+
+async def test_mail_from_people_only_with_its_buttons_and_who_waits(client, db):  # noqa: F811
+    ann = await mk_user(db, "ann")
+    home = await _account(db, ann, "ann@home.example")
+    news, bank, sam = [await _mail(db, home, uid=n) for n in (1, 2, 3)]
+    news.kind, bank.kind, sam.kind = "news", "other", "person"
+    await db.commit()
+    line, = (await bell(client, ann))["lines"]
+    assert line["url"] == f"/mail?open={home.id}/{sam.thread_key}" and [x["title"] for x in line["buttons"]] == ["Done", "Later"]
+    home.notify_about = "all"
+    await db.commit()
+    assert [x["count"] for x in (await bell(client, ann))["lines"]] == [2]
+    # Somebody waits: also when it's read, also from a mailbox that keeps quiet.
+    home.notify_about, sam.seen, sam.waiting = "none", True, True
+    await db.commit()
+    line, = (await bell(client, ann))["lines"]
+    assert line["kind"] == "waits" and not line["unread"] and line["body"].startswith("Waits for your answer")
+    # Later takes it off the list until then.
+    assert (await ok(await client.post("/api/bell/do", headers=H(ann), json={"key": line["id"], "action": "mail_later"})))["lines"] == []
 
 
 async def test_an_event_leaves_when_answered_or_over(client, db):  # noqa: F811

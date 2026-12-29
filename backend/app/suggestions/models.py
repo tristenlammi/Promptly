@@ -25,7 +25,8 @@ class Suggestion(UUIDPKMixin, Base):
     account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("mail_accounts.id", ondelete="CASCADE"), nullable=True, index=True)
     # What it is about ("mail:account:thread:event:2027-01-09"), so it is made once.
     key: Mapped[str] = mapped_column(String(200), nullable=False)
-    # "event" goes in the calendar, "task" in Tasks.
+    # "event" goes in the calendar, "task" in Tasks. "phone" and "file" are only ever
+    # here once they're taken, in Mail (``app/mail/facts.py``).
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     # The day it is about. Once that is over, it isn't shown.

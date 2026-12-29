@@ -159,7 +159,7 @@ export function useThreadDrag(onDrop: (row: ThreadRow, target: string) => void, 
       style={{ transformOrigin: "left center", willChange: "transform" }}
       className="pointer-events-none fixed left-0 top-0 z-[70] flex h-[26px] max-w-[170px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] shadow-lg"
     >
-      {hover ? <span style={{ backgroundColor: hover.colour ?? "#D97757" }} className="h-2 w-2 shrink-0 rounded-full" /> : <Mail className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+      {hover ? <span style={{ backgroundColor: hover.colour ?? "var(--highlight)" }} className="h-2 w-2 shrink-0 rounded-full" /> : <Mail className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
       <span className="min-w-0 truncate">{hover?.name ?? nameOf(dragging)}</span>
     </div>,
     document.body,

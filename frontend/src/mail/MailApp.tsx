@@ -1,312 +1,247 @@
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import {
-  AlarmClock, Archive, ArrowLeft, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronDown, ChevronUp, Forward, Inbox, ListFilter, Loader2, Mail, MailOpen, Paperclip, Pen, Plus, Reply, ReplyAll, Search, Send, Settings, Share2, Sparkles, Star, Tag, Trash2, UserPlus, X, type LucideIcon,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
-import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Ban, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronDown, Clock, Columns2, Inbox, ListFilter, Mail, MailOpen, Menu as MenuIcon, PencilLine, Plus, Rows3, SearchX, ShieldAlert, ShieldCheck, Star, Tag, Trash2, UserPlus, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 
-import { ShareWaysSheet } from "@/components/share/ShareWaysSheet";
-import { sendInRooms } from "@/rooms/incomingShare";
-
-import { ContextMenu, type ContextMenuItem } from "@/components/files/ContextMenu";
-import { Skeleton } from "@/components/shared/Skeleton";
+import { useAskPage } from "@/components/ask/context";
+import { BoardButton } from "@/components/frame/BoardButton";
+import { useOwnBar } from "@/components/frame/dockState";
+import { Button } from "@/components/shared/Button";
+import { ErrorState } from "@/components/shared/Callout";
+import { Dialog } from "@/components/shared/Dialog";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { IconButton } from "@/components/shared/IconButton";
+import { Menu, MenuButton, useContextMenu, type MenuItem } from "@/components/shared/Menu";
+import { SkeletonAvatarRows } from "@/components/shared/Skeleton";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
-import { UserAvatar } from "@/components/shared/UserAvatar";
-import { useAuthStore } from "@/store/authStore";
-import { BoardButton } from "@/components/frame/BoardButton";
-import { useAskPage } from "@/components/ask/context";
-import { useInFrame } from "@/components/frame/dockState";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { Sheet as SharedSheet } from "@/items/ui";
-import "@/items/ui/items.css";
+import { useChatModels } from "@/hooks/useProviders";
+import { useSelectedModel } from "@/store/modelStore";
+import { useAskedSettings } from "@/settings/asked";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import { mailApi, personName, shortWhen, type ListFile, type Person, type InviteAnswer, type KnownPerson, type MailAccount, type MailInvite, type Conversation, type MailLabel, type Message, type OutgoingSend, type ThreadAction, type ThreadRow } from "./api";
-import { AccountPicker, AccountSheet, MailboxSheet } from "./AccountSheet";
-import { AliasNotes, replyAlias, sendAsNote, useThreadAliases } from "./Aliases";
-import { asParagraphs, Composer, draftId, loadDraft, type Draft } from "./Composer";
-import { AttachmentViewer, DownloadButton, SaveToFiles, useSavedAttachments } from "./AttachmentViewer";
+import { AccountSheet } from "./AccountSheet";
+import { mailApi, personName, type FoldedLine, type ListFile, type MailAccount, type MailSettings, type Person, type ThreadAction, type ThreadRef, type ThreadRow } from "./api";
+import { askMail } from "./ask";
+import { Bundle } from "./Bundle";
 import { readComposeLink } from "./composeLink";
-import { FileChips, ListFileViewer } from "./FileChips";
-import { addressWith, CHIPS_FULL, CHIPS_SPLIT, layoutInUse, openInAddress, sameEmail } from "./listFiles";
+import { DraftList } from "./DraftList";
 import { useThreadDrag } from "./DragMove";
-import { LabelPicker, LabelPill, LabelsSheet, NewLabelSheet, RuleSheet, type LabelTarget } from "./Labels";
-import { labelRows, labelsInside, readFolded, saveFolded, unfolded } from "./labelTree";
-import { MessageBody } from "./MessageBody";
-import { EditMailboxSheet, EventSheet, MailSettingsSheet, ReminderSheet, SnoozeSheet } from "./Sheets";
-import { useAskedSettings } from "@/settings/asked";
+import type { People } from "./Face";
+import { ListFileViewer } from "./FileChips";
+import { LabelPicker, LabelsSheet, NewLabelSheet, RuleSheet, type LabelTarget } from "./Labels";
+import { daysAgo, hintWords } from "./later";
+import { layoutInUse, sameEmail } from "./listFiles";
+import { ListNotes, OnItsWay } from "./ListNotes";
+import { Answer, FindBox, Idea, Ideas, NarrowBar, NOT_NARROWED, SINCE_DAYS, sourceRows, type Asked, type Narrow } from "./Look";
+import { PLACES, type Role, type View } from "./places";
+import { Boxes, Places, Rail, type PlacesProps } from "./Rail";
+import { Reader, type ReaderDoes } from "./Reader";
+import { Row, type RowDoes, type RowProps } from "./Row";
+import { isQuestion } from "./search";
+import { idOf, inboxPage, inboxSections, nextAfter, type ListPage } from "./sections";
+import { EditMailboxSheet, MailSettingsSheet } from "./Settings";
+import { EventSheet, LaterSheet, ReminderSheet, SortingSheet, StopSheet } from "./Sheets";
+import { asParagraphs, fromServer, type Start } from "./starting";
+import type { SwipeAct } from "./swipe";
+import { useAddress } from "./useAddress";
+import { MAX_PICKED, useMoves } from "./useMoves";
+import { useWriting } from "./useWriting";
+import "./mail.css";
 
-const ROLES: { role: string; label: string; icon: LucideIcon }[] = [
-  { role: "inbox", label: "Inbox", icon: Inbox },
-  { role: "snoozed", label: "Snoozed", icon: AlarmClock },
-  { role: "sent", label: "Sent", icon: Send },
-  { role: "archive", label: "Archive", icon: Archive },
-  { role: "trash", label: "Trash", icon: Trash2 },
-];
-const UNDO_MS = 5000;
-const LEAVE_MS = 200;
-// As many as the server takes at once.
-const MAX_PICKED = 500;
 const NONE: ReadonlySet<string> = new Set();
-// Drafts open side by side. More than this and none of them has room.
-const MAX_DRAFTS = 3;
-
-interface Filters {
-  unread: boolean;
-  files: boolean;
-  from: string;
-  since: "" | "week" | "month" | "year";
-}
-const NO_FILTERS: Filters = { unread: false, files: false, from: "", since: "" };
-const SINCE_DAYS = { week: 7, month: 31, year: 365 };
-
-type ThreadPages = InfiniteData<{ threads: ThreadRow[]; next: string | null }>;
-// Small enough to show the moment you ask, and take back if the mailbox says no.
-const SHOWN_AT_ONCE: ReadonlySet<ThreadAction> = new Set<ThreadAction>(["star", "unstar", "read", "unread", "no_reply"]);
-
-function flagged(row: ThreadRow, action: ThreadAction): ThreadRow {
-  if (action === "star") return { ...row, starred: true };
-  if (action === "unstar") return { ...row, starred: false };
-  if (action === "read") return { ...row, unread: 0 };
-  if (action === "unread") return { ...row, unread: Math.max(1, row.unread) };
-  if (action === "no_reply") return { ...row, needs_reply: false };
-  return row;
-}
+const NO_ROWS: ThreadRow[] = [];
+const OUT_MS = 250;
+const AWAY_MS = 5000;
 
 const SHORTCUTS: [string, string][] = [
   ["c", "Write a new email"],
-  ["/", "Search"],
-  ["j  k", "Next and previous conversation"],
+  ["/", "Search or ask"],
+  ["j  k", "The next one, the one before"],
+  ["e", "Done"],
+  ["l", "Later"],
+  ["#  Delete", "Delete"],
   ["r", "Reply"],
-  ["a", "Reply all"],
+  ["a", "Reply to all"],
   ["f", "Forward"],
-  ["s", "Star, or remove the star"],
-  ["u", "Mark as unread and go back to the list"],
-  ["e", "Archive"],
-  ["#  Delete", "Move to Trash"],
-  ["Ctrl+A", "Select everything in the list"],
-  ["Ctrl+Enter", "Send what you're writing"],
-  ["Esc", "Put away what you're writing, clear a selection, or close a conversation"],
-  ["?", "Show this list"],
+  ["s", "Star, or take the star off"],
+  ["u", "Mark as unread, and back to the list"],
+  ["v", "Move to a label"],
+  ["Ctrl A", "Choose everything in the list"],
+  ["Ctrl Enter", "Send what you're writing"],
+  ["Esc", "Close what's open"],
 ];
 
-interface View {
-  role: string;
-  account?: string;
-  label?: string;
-  needsReply?: boolean;
+const EMPTY: Partial<Record<Role, { title: string; description?: string }>> = {
+  snoozed: { title: "Nothing put off", description: "Press Later on an email and it comes back when you want it." },
+  owed: { title: "Everyone has answered", description: "When you ask something and hear nothing for a few days, it shows up here." },
+  sent: { title: "Nothing sent yet" },
+  archive: { title: "Nothing put away yet", description: "Emails you're done with are kept here." },
+  spam: { title: "No spam" },
+  trash: { title: "The trash is empty" },
+};
+
+const NO_LABELS: RowProps["labels"] = [];
+const NO_QUICK: SwipeAct[] = [];
+const JUST_DELETE: SwipeAct[] = ["delete"];
+const ALL_QUICK: SwipeAct[] = ["done", "later", "delete"];
+const SWIPES = { later: { left: "later", done: true }, delete: { left: "delete", done: true }, only: { left: "delete", done: false } } satisfies Record<string, RowProps["swipe"]>;
+
+const letterStart = (account_id: string, letter: { to: string; subject: string; text: string }): Start => ({ account_id, to: letter.to, subject: letter.subject, html: asParagraphs(letter.text) });
+
+function EmptyIcon({ role }: { role?: Role }) {
+  const Icon = PLACES.find((p) => p.role === role)?.icon ?? Tag;
+  return <Icon className="h-5 w-5" />;
 }
 
-const SWIPE_AT = 0.35;
+/** What a sheet is open for. One at a time. */
+type SheetOpen =
+  | { kind: "places" | "labels" | "settings" | "add" | "sorting" | "keys" }
+  | { kind: "box"; account: MailAccount }
+  | { kind: "later"; rows: (ThreadRef & { later?: string | null })[] }
+  | { kind: "label"; targets: LabelTarget[] }
+  | { kind: "newlabel"; rows: ThreadRow[] }
+  | { kind: "rule"; target: LabelTarget }
+  | { kind: "event" | "remind"; at: ThreadRef; subject: string }
+  | { kind: "stop"; at: ThreadRef; from: Person }
+  | { kind: "files"; files: ListFile[]; start: number };
 
-interface Open {
-  account_id: string;
-  key: string;
-}
-
-type People = Record<string, KnownPerson>;
-
-const idOf = (row: Open) => `${row.account_id}/${row.key}`;
-const conversations = (n: number) => `${n} conversation${n === 1 ? "" : "s"}`;
-
-/** The contact's own picture when you know them, otherwise their initial. Yours is your Promptly picture. */
-function Avatar({ person, people, own = false, size = 36 }: { person: Person; people: People; own?: boolean; size?: number }) {
-  const known = people[person.addr.toLowerCase()];
-  const user = useAuthStore((s) => s.user);
-  if (own && user?.avatar_url) return <UserAvatar name={personName(person)} avatarUrl={user.avatar_url} color="#D97757" size={size} className="shrink-0" />;
-  return <UserAvatar name={known?.name || personName(person)} avatarUrl={known?.photo ?? undefined} color="#D97757" size={size} className="shrink-0" />;
-}
-
-function shownName(person: Person, people: People): string {
-  return people[person.addr.toLowerCase()]?.name || personName(person);
+function Quiet({ syncing }: { syncing: boolean }) {
+  return (
+    <div className="em-quiet">
+      <Check size={44} strokeWidth={1.5} aria-hidden />
+      <h2>{syncing ? "Getting your mail" : "Nobody is waiting for you"}</h2>
+      <p>{syncing ? "The newest shows up first. You can already use Mail." : "New email shows up here."}</p>
+    </div>
+  );
 }
 
 export function MailApp() {
-  const isMobile = useIsMobile();
+  const phone = useIsMobile();
+  const narrow = useIsMobile(1023);
   const qc = useQueryClient();
-  const { data: overview, isLoading } = useQuery({ queryKey: ["mail-overview"], queryFn: mailApi.overview, refetchInterval: (q) => (q.state.data?.outgoing?.length ? 3000 : 20_000) });
-  // Split (the list beside the email) or the full-width list: your choice, kept on the
-  // server so it's the same on every computer. A phone is always list, then email.
-  const { data: mailSettings, isLoading: settingsLoading } = useQuery({ queryKey: ["mail-settings"], queryFn: mailApi.settings, retry: 1 });
-  const full = layoutInUse(mailSettings?.layout, isMobile) === "full";
-  const fullNow = useRef(full);
-  fullNow.current = full;
-  const navigate = useNavigate();
+  const location = useLocation();
+  useChatModels();
+  const model = useSelectedModel();
+  const { data: overview, isLoading, isError, refetch } = useQuery({ queryKey: ["mail-overview"], queryFn: mailApi.overview, refetchInterval: (q) => (q.state.data?.outgoing?.some((o) => !o.later) ? 3000 : 20_000) });
+  // Kept on the server, so it's the same on every computer. A phone is always list, then email.
+  const { data: settings, isLoading: settingsLoading } = useQuery({ queryKey: ["mail-settings"], queryFn: mailApi.settings, retry: 1 });
+  const layout = layoutInUse(settings?.layout, phone);
+  const accounts = useMemo(() => overview?.accounts ?? [], [overview]);
+  const labels = useMemo(() => overview?.labels ?? [], [overview]);
+
   const [view, setView] = useState<View>({ role: "inbox" });
-  const [typed, setTyped] = useState("");
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState<Open | null>(null);
-  // What you're writing: several at once, one open and the rest minimised along the bottom.
-  const [drafts, setDrafts] = useState<{ id: string; n: number; draft: Draft }[]>([]);
-  const [activeDraft, setActiveDraft] = useState<string | null>(null);
-  const draftsNow = useRef(drafts);
-  draftsNow.current = drafts;
-  const draftCount = useRef(0);
-  const [selectMode, setSelectMode] = useState(false);
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [help, setHelp] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [managing, setManaging] = useState(false);
-  const [labelsOpen, setLabelsOpen] = useState(false);
-  const [folded, setFolded] = useState(readFolded);
-  const [menu, setMenu] = useState<{ row: ThreadRow; x: number; y: number } | null>(null);
-  const [placeMenu, setPlaceMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
-  // Picked with Ctrl or Shift, to act on together. What's left the list drops out by itself.
+  const { open, setOpen, intent, setIntent } = useAddress(phone || layout === "full");
+  const [sheet, setSheet] = useState<SheetOpen | null>(null);
+  const close = useCallback(() => setSheet(null), []);
+  useAskedSettings(() => setSheet({ kind: "settings" }));
   const [picked, setPicked] = useState<ReadonlySet<string>>(NONE);
   const anchor = useRef<string | null>(null);
-  const [labelling, setLabelling] = useState<LabelTarget[] | null>(null);
-  const [ruleFor, setRuleFor] = useState<LabelTarget | null>(null);
-  const [snoozing, setSnoozing] = useState<Open[] | null>(null);
-  const [editing, setEditing] = useState<MailAccount | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  useAskedSettings(() => setSettingsOpen(true));
-  // An attachment opened from its name on the list, with the same email's others.
-  const [viewing, setViewing] = useState<{ files: ListFile[]; start: number } | null>(null);
-  // Full list: the email you just closed, so you can see where you were.
-  const [lastOpen, setLastOpen] = useState<string | null>(null);
-  const panel = useRef<HTMLElement>(null);
-  const hidden = useRef(new Set<string>());
-  // Closing up before it's gone, so the list settles rather than jumps.
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-  const [hiddenTick, setHiddenTick] = useState(0);
-  const leavingTimers = useRef(new Map<string, number>());
-  const [naming, setNaming] = useState<ThreadRow[] | null>(null);
-  const accounts = useMemo(() => overview?.accounts ?? [], [overview]);
-  const location = useLocation();
-  const undoTimer = useRef<number | null>(null);
-  const undoToast = useRef<string | null>(null);
-  // Archived or binned and still inside the undo time: one run, one notice.
-  const away = useRef<{ action: "archive" | "trash"; rows: Open[]; last: Open[]; timer: number; shown: string } | null>(null);
-  // Notices sit above the folders bar on a phone, not over it.
-  const inFrame = useInFrame();
-  useBottomBarInset(56, isMobile && !open && !inFrame);
-  // Moves still inside their undo time, by conversation: call one to send it now.
-  const waiting = useRef(new Map<string, (closing?: boolean) => void>());
-  const [prefill, setPrefill] = useState<string | null>(null);
-  const [eventFor, setEventFor] = useState<(Open & { subject: string }) | null>(null);
-  const [remindFor, setRemindFor] = useState<(Open & { subject: string }) | null>(null);
-  const labels = useMemo(() => overview?.labels ?? [], [overview]);
-  // One mailbox picked: Ask names it and looks there first. An open email says so itself.
-  const picking = view.account ? accounts.find((a) => a.id === view.account) : undefined;
-  useAskPage(picking ? { app: "mail", open: { name: picking.email, ref: { kind: "mailbox", id: picking.id } }, ideas: ["What's new in this mailbox?", "Who is waiting for an answer from me?"] } : null);
+  // The email you just closed, so you can see where you were.
+  const [was, setWas] = useState<string | null>(null);
+  const openId = open ? idOf(open) : null;
 
-  /** Start writing, or go back to what you'd started: one draft per email you're answering. */
-  const write = useCallback((d: Draft) => {
-    const id = draftId(d);
-    const has = draftsNow.current.some((x) => x.id === id);
-    if (!has && draftsNow.current.length >= MAX_DRAFTS) {
-      toast.info("That's three on the go. Send or close one first.");
-      return;
-    }
-    draftCount.current += 1;
-    const n = draftCount.current;
-    if (!has) setDrafts((v) => [...v, { id, n, draft: d }]);
-    // Already open, and this one arrives with words in it: those are what you asked for.
-    else if (d.html) setDrafts((v) => v.map((x) => (x.id === id ? { id, n, draft: d } : x)));
-    setActiveDraft(id);
+  // ---- looking and asking
+
+  const [typed, setTyped] = useState("");
+  const [search, setSearch] = useState("");
+  const [finding, setFinding] = useState(false);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [only, setOnly] = useState<Narrow>(NOT_NARROWED);
+  const find = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSearch(typed.trim()), 180);
+    return () => window.clearTimeout(t);
+  }, [typed]);
+  const looking = finding || !!typed.trim() || !!asked;
+  const stopLooking = useCallback(() => {
+    setTyped(""); setSearch(""); setAsked(null); setFinding(false); setOnly(NOT_NARROWED);
+    find.current?.blur();
   }, []);
-  const closeDraft = useCallback((id: string) => {
-    setDrafts((v) => v.filter((x) => x.id !== id));
-    setActiveDraft((a) => (a === id ? null : a));
-  }, []);
-  // A reply is written in the conversation it answers, next to the newest email, unless you
-  // chose its own window in Mail settings. Phones keep the sheet over the email.
-  const inlineReplies = !isMobile && mailSettings?.reply_in !== "window";
-  // The ones you've taken out of their conversation, into a window.
-  const [popped, setPopped] = useState<ReadonlySet<string>>(new Set());
-  const openKey = open?.key;
-  const inPlace = (d: { id: string; draft: Draft }) => inlineReplies && !!openKey && !popped.has(d.id) && d.draft.thread_key === openKey && Boolean(d.draft.reply_to || d.draft.forward_of);
-  // The draft the dock has open. One written in the conversation isn't the dock's.
-  const dockActive = drafts.some((d) => d.id === activeDraft && !inPlace(d)) ? activeDraft : null;
-  // A draft changes place when you open another email, or come back to the one it answers.
-  // The box it was in saves its words as it goes: carry them over. Nothing written, and
-  // you've left the conversation: there's nothing to keep along the bottom.
-  const placed = useRef(new Map<string, boolean>());
-  // Attachments aren't saved with the words, so the box hands them over as it goes.
-  const carried = useRef(new Map<string, Partial<Draft>>());
-  useEffect(() => {
-    const next = new Map(drafts.map((d) => [d.id, inPlace(d)]));
-    const moved = drafts.filter((d) => placed.current.has(d.id) && placed.current.get(d.id) !== next.get(d.id));
-    placed.current = next;
-    for (const d of moved) {
-      const kept = carried.current.get(d.id) ?? {};
-      carried.current.delete(d.id);
-      const saved = loadDraft(d.draft);
-      const written = popped.has(d.id) || Object.keys(saved).length > 0 || (kept.files?.length ?? 0) + (kept.fromFiles?.length ?? 0) > 0;
-      const leftBehind = !next.get(d.id);
-      if (leftBehind && !written) { closeDraft(d.id); continue; }
-      if (written) {
-        draftCount.current += 1;
-        const n = draftCount.current;
-        setDrafts((v) => v.map((x) => (x.id === d.id ? { ...x, n, draft: { ...x.draft, ...saved, ...kept } } : x)));
-      }
-      if (leftBehind) setActiveDraft((a) => (popped.has(d.id) ? d.id : a === d.id ? null : a));
+  const askNow = async (question: string) => {
+    if (!model) return;
+    setTyped(question);
+    const mine: Asked = { question, got: null, error: null };
+    setAsked(mine);
+    find.current?.blur();
+    try {
+      const got = await mailApi.ask({ question, provider_id: model.provider_id, model_id: model.model_id, account_id: view.account });
+      setAsked((a) => (a === mine ? { ...mine, got } : a));
+    } catch (e) {
+      setAsked((a) => (a === mine ? { ...mine, error: apiErrorMessage(e, "Couldn't ask that just now. Searching still works.") } : a));
     }
-    // Sent, closed or thrown away: the next reply to that email starts in its conversation.
-    if ([...popped].some((id) => !next.has(id))) setPopped((v) => new Set([...v].filter((id) => next.has(id))));
-  }, [drafts, openKey, inlineReplies, popped, closeDraft]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
 
-  // Arrived from a notification, Today, Ctrl+K or a task, maybe with a draft from Chat.
-  // Where the effect below has sent the address and it hasn't arrived yet. Those arrivals
-  // are ours: following them would put back an email you've already moved on from
-  // (j, j in quick succession).
-  const ours = useRef<string[]>([]);
-  useEffect(() => {
-    const at = openInAddress(location.search);
-    const mine = ours.current.indexOf(at ? idOf(at) : "");
-    if (mine >= 0) {
-      ours.current = ours.current.slice(mine + 1);
-      return;
-    }
-    ours.current = [];
-    if (at) {
-      setOpen((o) => (o && o.account_id === at.account_id && o.key === at.key ? o : at));
-      const hash = new URLSearchParams(location.hash.slice(1)).get("draft");
-      if (hash) {
-        setPrefill(hash);
-        window.history.replaceState(window.history.state, "", location.pathname + location.search);
-      }
-    } else if (fullNow.current) {
-      // Full list: the browser's Back took the address back to the list.
-      setOpen(null);
-    }
-  }, [location.search, location.hash, location.pathname]);
+  // ---- the list
 
-  // Full list: the open email is in the address, so Back closes it and a reload or a
-  // link opens it again. Opening one from the list is a step Back can undo; moving
-  // to the next one isn't a new step.
-  // Nothing synced yet: the address you arrived with is followed, never overwritten.
-  const synced = useRef<{ at: string | null; open: Open | null }>({ at: null, open });
-  useEffect(() => {
-    const was = synced.current;
-    synced.current = { at: location.key, open };
-    if (!full) return;
-    // The address moved by itself (Back, a link): the effect above follows it.
-    if (was.at !== location.key && was.open === open) return;
-    const at = openInAddress(location.search);
-    if (at ? !!open && at.account_id === open.account_id && at.key === open.key : !open) return;
-    const fromList = !!(location.state as { mailFromList?: boolean } | null)?.mailFromList;
-    ours.current.push(open ? idOf(open) : "");
-    if (open) navigate({ pathname: location.pathname, search: addressWith(location.search, open) }, at ? { replace: true, state: location.state } : { state: { mailFromList: true } });
-    else if (fromList) navigate(-1);
-    else navigate({ pathname: location.pathname, search: addressWith(location.search, null) }, { replace: true });
-  }, [open, full, location, navigate]);
+  const sections = !search && view.role === "inbox" && !view.label;
+  const place = `${view.label ?? view.role}/${view.account ?? ""}/${search}`;
+  const list = useInfiniteQuery({
+    queryKey: ["mail-threads", search ? "search" : view.role, view.account, search ? undefined : view.label, search, search ? only.people : false, search ? only.files : false],
+    queryFn: async ({ pageParam }): Promise<ListPage> => {
+      const before = pageParam ?? undefined;
+      if (sections) return inboxPage(await mailApi.inbox({ account: view.account, before }));
+      if (search) return mailApi.threads({ q: search, account: view.account, people: only.people || undefined, has_file: only.files || undefined, before });
+      return mailApi.threads(view.label ? { label: view.label, account: view.account, before } : { role: view.role, account: view.account, before });
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    refetchInterval: 20_000,
+    enabled: accounts.length > 0 && (!!search || view.role !== "drafts" || !!view.label),
+  });
 
-  // Full list: reading happens in the panel, so that's where the keyboard goes. Closing
-  // it hands the keyboard back to the email you were on, without moving the list.
-  const wasOpen = useRef<Open | null>(null);
+  // What was new when you came stays under New after you've read it, until you go elsewhere.
+  const seenNew = useRef<{ place: string; ids: Set<string> }>({ place, ids: new Set() });
+  if (seenNew.current.place !== place) seenNew.current = { place, ids: new Set() };
   useEffect(() => {
-    const before = wasOpen.current;
-    wasOpen.current = open;
-    if (!full) return;
-    if (open) panel.current?.focus({ preventScroll: true });
-    else if (before) {
-      setLastOpen(idOf(before));
-      document.querySelector<HTMLElement>(`[data-mail-row="${CSS.escape(idOf(before))}"] button`)?.focus({ preventScroll: true });
-    }
-  }, [open, full]);
+    if (sections) for (const r of list.data?.pages[0]?.fresh ?? []) seenNew.current.ids.add(idOf(r));
+  }, [list.data, sections]);
+
+  const leavingNow = useRef<(rows: ThreadRef[]) => void>(() => undefined);
+  const moves = useMoves(place, useCallback((rows) => leavingNow.current(rows), []));
+  const { gone, leaving } = moves;
+  const pages = list.data?.pages;
+  const parts = useMemo(() => inboxSections(sections ? pages ?? [] : [], seenNew.current.ids, gone), [sections, pages, gone]);
+  const plain = useMemo(() => {
+    if (sections || !pages) return NO_ROWS;
+    const since = search && only.since ? Date.now() - SINCE_DAYS[only.since] * 86_400_000 : 0;
+    return pages.flatMap((p) => p.threads).filter((r) => !gone.has(idOf(r)) && (!search || !only.unread || r.unread > 0) && (!since || new Date(r.at).getTime() >= since));
+  }, [sections, pages, gone, search, only]);
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const [foldedRows, setFoldedRows] = useState<Record<string, ThreadRow[]>>({});
+  const onFoldRows = useCallback((kind: FoldedLine["kind"], rows: ThreadRow[]) => setFoldedRows((v) => (v[kind] === rows || (!v[kind]?.length && !rows.length) ? v : { ...v, [kind]: rows })), []);
+  const found = useMemo(() => (asked?.got ? sourceRows(asked.got) : NO_ROWS), [asked]);
+  /** Everything on the screen, top to bottom: what j and k walk through. */
+  const rows = useMemo(() => (asked ? found : sections ? [...parts.waiting, ...parts.fresh, ...parts.folded.flatMap((f) => (foldedRows[f.kind] ?? NO_ROWS).filter((r) => !gone.has(idOf(r)))), ...parts.earlier] : plain), [asked, found, sections, parts, foldedRows, plain, gone]);
+  const pickedRows = useMemo(() => rows.filter((r) => picked.has(idOf(r))), [rows, picked]);
+
+  const addresses = useMemo(() => [...new Set(rows.flatMap((r) => [r.from, ...(r.to?.slice(0, 1) ?? [])]).map((p) => p.addr.toLowerCase()))].filter(Boolean).sort(), [rows]);
+  const { data: people = {} as People } = useQuery({ queryKey: ["mail-known-people", addresses], queryFn: () => mailApi.knownPeople(addresses), enabled: addresses.length > 0, staleTime: 5 * 60_000, placeholderData: (old) => old });
+
+  // A choice belongs to the list you made it in.
+  useEffect(() => { setPicked(NONE); setWas(null); anchor.current = null; }, [place]);
+
+  // Older mail arrives as you get near the end.
+  const scroller = useRef<HTMLDivElement>(null);
+  const older = useRef<HTMLDivElement>(null);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  useEffect(() => {
+    const el = older.current;
+    if (!el || !hasNextPage || isFetchingNextPage || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) void fetchNextPage(); }, { root: scroller.current, rootMargin: "500px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, rows.length]);
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [view.role, view.label, view.account, search, asked]);
+
+  // ---- writing
+
+  const { refresh, act, moveAway, moveTo, later } = moves;
+  const writing = useWriting({ phone, inline: !phone && settings?.reply_in !== "window", open, accounts, onChanged: refresh });
+  const { write } = writing;
+  const newEmail = useCallback(() => write({ account_id: view.account ?? accounts[0]?.id ?? "", to: "", subject: "" }), [write, view.account, accounts]);
 
   // A new draft from a link (Passwords' account deletion request): filled in, never sent.
   const composed = useRef("");
@@ -316,1562 +251,522 @@ export function MailApp() {
     if (!link || composed.current === location.key) return;
     composed.current = location.key;
     window.history.replaceState(window.history.state, "", location.pathname);
-    const from = accounts.find((a) => a.id === link.from)?.id ?? accounts[0]?.id ?? "";
-    write({ account_id: from, to: link.to, subject: link.subject, html: asParagraphs(link.body) });
+    write({ account_id: accounts.find((a) => a.id === link.from)?.id ?? accounts[0]?.id ?? "", to: link.to, subject: link.subject, html: asParagraphs(link.body) });
   }, [overview, accounts, write, location.search, location.hash, location.pathname, location.key]);
 
+  // ---- opening, closing, and what comes next
+
+  const panel = useRef<HTMLElement>(null);
+  const [fading, setFading] = useState<ThreadRef | null>(null);
+  const before = useRef<ThreadRef | null>(open);
   useEffect(() => {
-    const t = window.setTimeout(() => setSearch(typed.trim()), 250);
+    const last = before.current;
+    before.current = open;
+    if (open) {
+      setFading(null);
+      // Over the whole list, reading happens in the panel: that's where the keyboard goes.
+      if (layout === "full" && !phone) panel.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!last) return;
+    setWas(idOf(last));
+    if (!phone) document.querySelector<HTMLElement>(`[data-mail-row="${CSS.escape(idOf(last))}"] button:not([tabindex="-1"])`)?.focus({ preventScroll: true });
+    if (!phone || prefersReducedMotion()) return;
+    setFading(last);
+    const t = window.setTimeout(() => setFading(null), OUT_MS);
     return () => window.clearTimeout(t);
-  }, [typed]);
+  }, [open, phone, layout]);
 
-  const listKey = ["mail-threads", view.role, view.account, view.label, view.needsReply, search];
-  const list = useInfiniteQuery({
-    queryKey: listKey,
-    queryFn: ({ pageParam }) => mailApi.threads({ role: view.role, account: view.account, label: view.label, needs_reply: view.needsReply || undefined, q: search || undefined, before: pageParam ?? undefined }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next,
-    refetchInterval: 20_000,
-    enabled: accounts.length > 0,
-  });
-  const allRows = useMemo(
-    () => (list.data?.pages.flatMap((p) => p.threads) ?? []).filter((t) => !hidden.current.has(`${t.account_id}/${t.key}`)),
-    [list.data, hiddenTick], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  // Narrowing down what a search found. It works on what's loaded: more arrives as you scroll.
-  const filtering = !!search && (filters.unread || filters.files || !!filters.from || !!filters.since);
-  const rows = useMemo(() => {
-    if (!filtering) return allRows;
-    const since = filters.since ? Date.now() - SINCE_DAYS[filters.since] * 86_400_000 : 0;
-    return allRows.filter((t) => (!filters.unread || t.unread > 0)
-      && (!filters.files || t.attachments)
-      && (!filters.from || t.from.addr.toLowerCase() === filters.from)
-      && (!since || new Date(t.at).getTime() >= since));
-  }, [allRows, filtering, filters]);
-  const senders = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const t of allRows) if (t.from.addr && !seen.has(t.from.addr.toLowerCase())) seen.set(t.from.addr.toLowerCase(), personName(t.from));
-    return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [allRows]);
+  const asking = useMemo(() => new Set([...parts.waiting, ...parts.fresh].map(idOf)), [parts]);
+  // These leave the list. The next email on a computer; the list on a phone.
+  leavingNow.current = (away) => {
+    const ids = new Set(away.map(idOf));
+    setPicked((v) => (v.size ? NONE : v));
+    if (!open || !ids.has(idOf(open))) return;
+    const next = phone ? null : nextAfter(rows, asking, new Set([...leaving, ...ids]), idOf(open));
+    setOpen(next && { account_id: next.account_id, key: next.key });
+  };
 
-  const pickedRows = useMemo(() => rows.filter((r) => picked.has(idOf(r))), [rows, picked]);
-
-  // A selection belongs to the list you made it in.
-  useEffect(() => {
-    setPicked(NONE);
-    setSelectMode(false);
-    setLastOpen(null);
-    anchor.current = null;
-  }, [view.role, view.label, view.account, view.needsReply, search]);
-  useEffect(() => {
-    if (!search) setFilters(NO_FILTERS);
-  }, [search]);
-  // Once what you picked has been dealt with, tapping opens emails again.
-  const hadPicked = useRef(false);
-  useEffect(() => {
-    if (hadPicked.current && picked.size === 0) setSelectMode(false);
-    hadPicked.current = picked.size > 0;
-  }, [picked]);
-
-  // Older mail arrives as you get near the end of the list.
-  const scroller = useRef<HTMLDivElement>(null);
-  const older = useRef<HTMLDivElement>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
-  useEffect(() => {
-    const el = older.current;
-    if (!el || !hasNextPage || isFetchingNextPage || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((seen) => {
-      if (seen.some((x) => x.isIntersecting)) void fetchNextPage();
-    }, { root: scroller.current, rootMargin: "400px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, rows.length, open, isMobile]);
-
-  // Names and pictures from your Contacts, for whoever's on screen.
-  const addresses = useMemo(() => [...new Set(rows.map((r) => r.from.addr.toLowerCase()))].sort(), [rows]);
-  const { data: people = {} as People } = useQuery({
-    queryKey: ["mail-known-people", addresses],
-    queryFn: () => mailApi.knownPeople(addresses),
-    enabled: addresses.length > 0,
-    staleTime: 5 * 60_000,
-  });
-
-  const refresh = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ["mail-threads"] });
-    void qc.invalidateQueries({ queryKey: ["mail-overview"] });
-    void qc.invalidateQueries({ queryKey: ["mail-conversation"] });
-  }, [qc]);
-
-  /** A star or a read mark shows straight away. Call what this gives back to undo that. */
-  const showNow = useCallback((many: Open[], action: ThreadAction) => {
-    const ids = new Set(many.map(idOf));
-    const before = [...qc.getQueriesData({ queryKey: ["mail-threads"] }), ...qc.getQueriesData({ queryKey: ["mail-conversation"] })];
-    // An answer already on its way would put the old mark back.
-    void qc.cancelQueries({ queryKey: ["mail-threads"] });
-    void qc.cancelQueries({ queryKey: ["mail-conversation"] });
-    qc.setQueriesData<ThreadPages>({ queryKey: ["mail-threads"] }, (old) => (old
-      ? { ...old, pages: old.pages.map((page) => ({ ...page, threads: page.threads.map((t) => (ids.has(idOf(t)) ? flagged(t, action) : t)) })) }
-      : old));
-    // Not "unread": the open conversation would only mark itself read again.
-    if (action === "star" || action === "unstar" || action === "read") {
-      for (const at of many) {
-        qc.setQueryData<Conversation>(["mail-conversation", at.account_id, at.key], (old) => (old
-          ? { ...old, messages: old.messages.map((m, i) => (action === "read" ? { ...m, seen: true } : action === "unstar" ? { ...m, starred: false } : i === old.messages.length - 1 ? { ...m, starred: true } : m)) }
-          : old));
-      }
-    }
-    return () => {
-      for (const [key, data] of before) qc.setQueryData(key, data);
-    };
-  }, [qc]);
-
-  const act = useCallback(async (row: Open, action: ThreadAction) => {
-    const takeBack = SHOWN_AT_ONCE.has(action) ? showNow([row], action) : null;
-    try {
-      await mailApi.act(row.account_id, row.key, action);
-      refresh();
-    } catch (e) {
-      takeBack?.();
-      toast.error(apiErrorMessage(e, "Couldn't do that."));
-    }
-  }, [refresh, showNow]);
-
-  const leave = useCallback((id: string) => {
-    setLeaving((v) => new Set(v).add(id));
-    leavingTimers.current.set(id, window.setTimeout(() => {
-      leavingTimers.current.delete(id);
-      hidden.current.add(id);
-      setHiddenTick((n) => n + 1);
-    }, LEAVE_MS));
-  }, []);
-
-  const stay = useCallback((id: string) => {
-    // The server can answer before the row has finished closing.
-    const timer = leavingTimers.current.get(id);
-    if (timer !== undefined) window.clearTimeout(timer);
-    leavingTimers.current.delete(id);
-    hidden.current.delete(id);
-    setHiddenTick((n) => n + 1);
-    setLeaving((v) => {
-      const next = new Set(v);
-      next.delete(id);
-      return next;
-    });
-  }, []);
-
-  /** Send what's been archived or binned so far, now. */
-  const flushAway = useCallback((closing = false) => {
-    const b = away.current;
-    if (!b) return;
-    away.current = null;
-    window.clearTimeout(b.timer);
-    waiting.current.delete("away");
-    toast.dismiss(b.shown);
-    if (closing) {
-      mailApi.actManyAsPageCloses(b.rows, b.action);
-      return;
-    }
-    const ids = b.rows.map(idOf);
-    void (async () => {
-      try {
-        await mailApi.actMany(b.rows, b.action);
-        // Kept off the list until the new list is here, or it flashes back.
-        await qc.invalidateQueries({ queryKey: ["mail-threads"] });
-        void qc.invalidateQueries({ queryKey: ["mail-overview"] });
-        void qc.invalidateQueries({ queryKey: ["mail-conversation"] });
-      } catch (e) {
-        toast.error(apiErrorMessage(e, "Couldn't do that."));
-      } finally {
-        ids.forEach(stay);
-      }
-    })();
-  }, [qc, stay]);
-
-  /** Off the list at once. It only really happens once the undo has passed.
-   *  Several in a row (swiping down the list) share one notice that counts
-   *  them; its Undo puts back the last one. */
-  const moveAway = useCallback((what: Open | Open[], action: "archive" | "trash", _label?: string) => {
-    const many = Array.isArray(what) ? what : [what];
-    many.map(idOf).forEach(leave);
-    setPicked(NONE);
-    setOpen((o) => (o && many.some((r) => r.key === o.key) ? null : o));
-    // The other kind of move, or a very long run: the earlier ones go now.
-    if (away.current && (away.current.action !== action || away.current.rows.length + many.length > MAX_PICKED)) flushAway();
-    const before = away.current;
-    if (before) window.clearTimeout(before.timer);
-    const rows = before ? [...before.rows, ...many] : many;
-    const n = rows.length;
-    const words = action === "archive" ? (n > 1 ? `Archived ${conversations(n)}` : "Archived") : (n > 1 ? `Moved ${conversations(n)} to Trash` : "Moved to Trash");
-    const timer = window.setTimeout(() => flushAway(), UNDO_MS);
-    let shown = before?.shown ?? "";
-    if (shown) toast.update(shown, { message: words });
-    else {
-      shown = toast.success(words, {
-        // Ours to take down: it stays for as long as Undo still works.
-        duration: 0,
-        action: {
-          label: "Undo",
-          onClick: () => {
-            // Undo is for the last one you moved; the ones before it go now.
-            const b = away.current;
-            if (!b) return;
-            b.last.map(idOf).forEach(stay);
-            b.rows = b.rows.filter((r) => !b.last.includes(r));
-            if (b.rows.length) flushAway();
-            else {
-              away.current = null;
-              window.clearTimeout(b.timer);
-              waiting.current.delete("away");
-            }
-          },
-        },
-      });
-    }
-    away.current = { action, rows, last: many, timer, shown };
-    waiting.current.set("away", flushAway);
-  }, [leave, stay, flushAway]);
-
-  const sendAway = useCallback((chosen: Open[], action: "archive" | "trash") => {
-    const n = chosen.length;
-    moveAway(chosen, action, action === "archive" ? (n > 1 ? `Archived ${conversations(n)}` : "Archived") : (n > 1 ? `Moved ${conversations(n)} to Trash` : "Moved to Trash"));
-  }, [moveAway]);
-
-  // Going to look for it means you've finished with Undo, and it has to be there.
-  useEffect(() => {
-    for (const send of [...waiting.current.values()]) send();
-  }, [view.role, view.label, view.account]);
-
-  // Closing the app or leaving it on a phone mustn't lose what you just did.
-  useEffect(() => {
-    const closing = () => {
-      for (const send of [...waiting.current.values()]) send(true);
-    };
-    const hiddenNow = () => {
-      if (document.visibilityState === "hidden") closing();
-    };
-    window.addEventListener("pagehide", closing);
-    document.addEventListener("visibilitychange", hiddenNow);
-    return () => {
-      window.removeEventListener("pagehide", closing);
-      document.removeEventListener("visibilitychange", hiddenNow);
-    };
-  }, []);
-
-  /** Into a label, or back to the Inbox, straight away: undo puts it back where it was. */
-  const moveNow = useCallback(async (many: (Open & { labels: string[] })[], labelId: string | null, words: string, cameFrom: "inbox" | "archive" | "trash", fromLabel?: string) => {
-    const ids = many.map(idOf);
-    if (undoTimer.current) window.clearTimeout(undoTimer.current);
-    if (undoToast.current) toast.dismiss(undoToast.current);
-    undoToast.current = null;
-    ids.forEach(leave);
-    setPicked(NONE);
-    setOpen((o) => (o && many.some((r) => r.key === o.key) ? null : o));
-    const put = async (which: Open[], label: string | null, action: ThreadAction) => {
-      if (label) await mailApi.labelMany(which, label);
-      else await mailApi.actMany(which, action);
-    };
-    const settled = async () => {
-      await qc.invalidateQueries({ queryKey: ["mail-threads"] });
-      void qc.invalidateQueries({ queryKey: ["mail-overview"] });
-    };
-    try {
-      await put(many, labelId, "inbox");
-      await settled();
-    } catch (e) {
-      ids.forEach(stay);
-      toast.error(apiErrorMessage(e, "Couldn't move that."));
-      return;
-    }
-    ids.forEach(stay);
-    const shown = toast.success(words, {
-      action: {
-        label: "Undo",
-        onClick: () => {
-          if (undoToast.current === shown) {
-            if (undoTimer.current) window.clearTimeout(undoTimer.current);
-            undoToast.current = null;
-          }
-          // Each back where it was, which isn't always the same place.
-          const places = new Map<string | null, Open[]>();
-          for (const row of many) {
-            const place = row.labels[0] ?? fromLabel ?? null;
-            places.set(place, [...(places.get(place) ?? []), row]);
-          }
-          void (async () => {
-            for (const [place, which] of places) await put(which, place, cameFrom);
-            await settled();
-          })().catch((e) => toast.error(apiErrorMessage(e, "Couldn't put that back.")));
-        },
-      },
-    });
-    undoToast.current = shown;
-    undoTimer.current = window.setTimeout(() => {
-      toast.dismiss(shown);
-      if (undoToast.current === shown) undoToast.current = null;
-    }, UNDO_MS);
-  }, [leave, stay, qc]);
-
-  // What you sent from here and could still take back, so Undo in Sent reopens it too.
-  const heldBack = useRef(new Map<string, Draft>());
-  const takeBack = useCallback(async (id: string) => {
-    try {
-      await mailApi.undoSend(id);
-      const snapshot = heldBack.current.get(id);
-      heldBack.current.delete(id);
-      if (snapshot) write(snapshot);
-      else toast.success("Not sent.");
-    } catch (e) {
-      toast.error(apiErrorMessage(e, "Too late: that's already gone."));
-    }
-    refresh();
-  }, [refresh, write]);
-
-  const sent = useCallback((id: string, seconds: number, snapshot: Draft) => {
-    closeDraft(draftId(snapshot));
-    heldBack.current.set(id, snapshot);
-    refresh();
-    let shown = "";
-    const timer = window.setTimeout(() => { toast.dismiss(shown); refresh(); }, seconds * 1000);
-    shown = toast.info("Sending…", {
-      // Undo is there for exactly as long as the email is held back.
-      duration: seconds * 1000 + 1000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          window.clearTimeout(timer);
-          void mailApi.undoSend(id).then(() => { heldBack.current.delete(id); write(snapshot); refresh(); }).catch((e) => toast.error(apiErrorMessage(e, "Too late: that's already gone.")));
-        },
-      },
-    });
-  }, [refresh, write, closeDraft]);
-
-  const snooze = useCallback(async (many: Open[], when: Date) => {
-    setSnoozing(null);
-    setPicked(NONE);
-    setOpen((o) => (o && many.some((r) => r.key === o.key) ? null : o));
-    try {
-      for (const at of many) await mailApi.snooze(at.account_id, at.key, when);
-      toast.success(`Snoozed until ${when.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}.`);
-      refresh();
-    } catch (e) {
-      toast.error(apiErrorMessage(e, "Couldn't snooze that."));
-      refresh();
-    }
-  }, [refresh]);
-
-  const cameFrom: "inbox" | "archive" | "trash" = view.role === "archive" || view.role === "trash" ? view.role : "inbox";
-  const moveToLabel = useCallback((many: (Open & { labels: string[] })[], labelId: string, known?: string) => {
-    const name = known ?? labels.find((l) => l.id === labelId)?.name ?? "label";
-    void moveNow(many, labelId, many.length > 1 ? `Moved ${conversations(many.length)} to ${name}` : `Moved to ${name}`, cameFrom, view.label);
-  }, [moveNow, labels, cameFrom, view.label]);
-
-  const toInbox = useCallback((many: (Open & { labels: string[] })[], fromLabel?: string) => {
-    void moveNow(many, null, many.length > 1 ? `Moved ${conversations(many.length)} to Inbox` : "Moved to Inbox", cameFrom, fromLabel);
-  }, [moveNow, cameFrom]);
-
-  // Dragging one of those you've picked brings the rest with it.
-  const dropped = useCallback((row: ThreadRow, target: string) => {
-    const chosen = picked.has(idOf(row)) ? pickedRows : [row];
-    const [kind, value] = target.split(":");
-    if (kind === "label") moveToLabel(chosen, value);
-    else if (kind === "new") setNaming(chosen);
-    else if (value === "inbox") toInbox(chosen, view.label);
-    else if (value === "archive") sendAway(chosen, "archive");
-    else if (value === "trash") sendAway(chosen, "trash");
-    else if (value === "snoozed") setSnoozing(chosen);
-  }, [picked, pickedRows, moveToLabel, toInbox, sendAway, view.label]);
-  const { dragging, hover, startDrag, card } = useThreadDrag(dropped, (row) => (picked.has(idOf(row)) && pickedRows.length > 1 ? conversations(pickedRows.length) : personName(row.from)));
-
-  const newMessage = useCallback((): Draft => ({ account_id: view.account ?? accounts[0]?.id ?? "", to: "", subject: "" }), [view.account, accounts]);
-
-  /** The next conversation down the list, or the one before. */
-  const openAt = open ? rows.findIndex((r) => r.key === open.key && r.account_id === open.account_id) : -1;
+  const openAt = openId ? rows.findIndex((r) => idOf(r) === openId) : -1;
   const step = useCallback((by: number) => {
     const next = rows[Math.min(rows.length - 1, Math.max(0, openAt + by))];
     if (!next) return;
     setOpen({ account_id: next.account_id, key: next.key });
     document.querySelector(`[data-mail-row="${CSS.escape(idOf(next))}"]`)?.scrollIntoView({ block: "nearest" });
-    // Nearly at the end of what's loaded: get the older ones ready.
     if (by > 0 && openAt + by >= rows.length - 3 && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [rows, openAt, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [rows, openAt, setOpen, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  // The keys people already know.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      // What you're writing has its own keys. Everywhere else, the list's still work.
-      if (target.closest("input, textarea, select, [contenteditable], [data-mail-composer]")) return;
-      // These keys are for the list. A menu or sheet on top has its own, and Delete
-      // there must never reach the emails underneath.
-      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-      // Reading an email, Ctrl+A is for its words.
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && (!open || picked.size > 0) && rows.length > 0) {
-        e.preventDefault();
-        if (rows.length > MAX_PICKED) toast.info(`That's the first ${MAX_PICKED}: the most at one time.`);
-        setPicked(new Set(rows.slice(0, MAX_PICKED).map(idOf)));
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "?") {
-        e.preventDefault();
-        setHelp(true);
-        return;
-      }
-      // Esc puts away what you're writing first. It's kept, along the bottom.
-      if (e.key === "Escape" && dockActive) {
-        setActiveDraft(null);
-        return;
-      }
-      const canTrash = view.role !== "trash" || !!view.label;
-      if (pickedRows.length > 0) {
-        if (e.key === "Escape") setPicked(NONE);
-        else if (e.key === "e") sendAway(pickedRows, "archive");
-        else if ((e.key === "#" || e.key === "Delete") && canTrash) sendAway(pickedRows, "trash");
-        if (["Escape", "e", "#", "Delete"].includes(e.key)) return;
-      }
-      if (open && e.key === "Delete" && canTrash) {
-        moveAway(open, "trash", "Moved to Trash");
-        return;
-      }
-      if (e.key === "j" || e.key === "k") {
-        step(e.key === "j" ? 1 : -1);
-      } else if (e.key === "c" && accounts[0]) {
-        e.preventDefault();
-        write(newMessage());
-      } else if (e.key === "/") {
-        e.preventDefault();
-        document.getElementById("mail-search")?.focus();
-      } else if (e.key === "Escape") {
-        setOpen(null);
-      } else if (open && e.key === "e") {
-        moveAway(open, "archive", "Archived");
-      } else if (open && e.key === "#") {
-        moveAway(open, "trash", "Moved to Trash");
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, rows, accounts, newMessage, write, dockActive, moveAway, sendAway, picked, pickedRows, view.role, view.label, step]);
+  const go = (next: Partial<View>) => {
+    setView((v) => ({ role: "inbox", account: v.account, ...next }));
+    setOpen(null);
+    stopLooking();
+    setSheet((s) => (s?.kind === "places" || s?.kind === "labels" ? null : s));
+  };
 
-  if (isLoading || (settingsLoading && !isMobile)) return <div className="flex h-full items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-[var(--text-muted)]" /></div>;
+  /** One, or several with Ctrl or Shift as in a list of files. */
+  const pick = (row: ThreadRow, e?: ReactMouseEvent) => {
+    const id = idOf(row);
+    let next: Set<string>;
+    if (e?.shiftKey) {
+      const to = rows.findIndex((r) => idOf(r) === id);
+      const start = rows.findIndex((r) => idOf(r) === (openId ?? anchor.current ?? id));
+      const from = start < 0 ? to : start;
+      const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map(idOf);
+      next = new Set(e.ctrlKey || e.metaKey ? [...picked, ...range] : range);
+    } else {
+      next = new Set(picked);
+      // With Ctrl, the one you're reading is where it started.
+      if (next.size === 0 && (e?.ctrlKey || e?.metaKey) && openId && openId !== id) next.add(openId);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      anchor.current = id;
+    }
+    if (next.size > MAX_PICKED) toast.info(`That's the first ${MAX_PICKED}: the most at one time.`);
+    setPicked(new Set([...next].slice(0, MAX_PICKED)));
+    // Choosing takes over from reading.
+    if (openId) { anchor.current = openId; setOpen(null); }
+  };
 
-  if (accounts.length === 0) {
-    return (
-      <div className="relative flex h-full flex-col items-center justify-center gap-3 bg-[var(--bg,transparent)] px-6 text-center">
-        <BoardButton className="absolute left-3 top-3" />
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--text)_9%,transparent)]"><Mail className="h-7 w-7 text-[var(--accent-text)]" /></span>
-        <h1 className="text-xl font-semibold text-[var(--text)]">All your email, in one calm place</h1>
-        <p className="max-w-sm text-sm text-[var(--text-muted)]">Connect any mailbox: Gmail, Proton, Fastmail, your work address. Your mail stays where it is, and you can add as many as you like.</p>
-        <button type="button" onClick={() => setAdding(true)} className="mt-2 inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90"><Plus className="h-4 w-4" />Add a mailbox</button>
-        {adding && <AccountSheet onClose={() => setAdding(false)} onSaved={() => { setAdding(false); refresh(); }} />}
-      </div>
-    );
-  }
-
-  const showRole = (role: string) => { setView((v) => ({ ...v, role, label: undefined, needsReply: false })); setOpen(null); setTyped(""); setLabelsOpen(false); };
-  const showLabel = (label: string) => { setView((v) => ({ ...v, label, needsReply: false })); setOpen(null); setTyped(""); setLabelsOpen(false); };
-  const picker = (
-    <AccountPicker
-      accounts={accounts}
-      folders={overview?.folders ?? []}
-      current={view.account}
-      onPick={(id) => { setView((v) => ({ ...v, account: id })); setOpen(null); }}
-      onAdd={() => setAdding(true)}
-      onManage={() => setManaging(true)}
-      onSettings={() => setSettingsOpen(true)}
-    />
-  );
+  const inPlace = search || view.label ? null : view.role;
+  const cameFrom = view.role === "archive" || view.role === "trash" || view.role === "spam" ? view.role : "inbox";
   const shownLabel = labels.find((l) => l.id === view.label);
-  const icon = "h-4 w-4";
-  const markAllRead = async (place: { role?: string; labels?: string[] }) => {
+  const toInbox = (which: ThreadRow[]) => void moveTo(which, null, { place: cameFrom, label: view.label });
+  const doOne = (row: ThreadRow, what: SwipeAct) => {
+    if (what === "done") moveAway(row, "archive");
+    else if (what === "delete") moveAway(row, "trash");
+    else setSheet({ kind: "later", rows: [row] });
+  };
+  const askAgain = (row: ThreadRef) => { setIntent({ kind: "nudge" }); setOpen({ account_id: row.account_id, key: row.key }); };
+
+  // One object for the whole list: a row draws again only when it changed itself.
+  const rowMenu = useContextMenu<ThreadRow>();
+  const doing = useRef<RowDoes | null>(null);
+  doing.current = {
+    open: (row, e) => {
+      if (e?.shiftKey || e?.ctrlKey || e?.metaKey || (picked.size > 0 && phone)) return pick(row, e);
+      setPicked(NONE);
+      anchor.current = idOf(row);
+      setOpen({ account_id: row.account_id, key: row.key });
+    },
+    pick,
+    menu: (row, e) => {
+      // Holding a finger on it chooses it: that's in the row itself.
+      if (phone) return e.preventDefault();
+      if (!picked.has(idOf(row))) setPicked(NONE);
+      rowMenu.open(e, row);
+    },
+    act: doOne,
+    file: (row, file) => setSheet({ kind: "files", ...sameEmail(row.files ?? [], file) }),
+  };
+  const dropped = useCallback((row: ThreadRow, target: string) => {
+    const chosen = picked.has(idOf(row)) ? pickedRows : [row];
+    const [kind, value] = target.split(":");
+    if (kind === "label") void moveTo(chosen, { id: value, name: labels.find((l) => l.id === value)?.name ?? "the label" }, { place: cameFrom, label: view.label });
+    else if (kind === "new") setSheet({ kind: "newlabel", rows: chosen });
+    else if (value === "inbox") void moveTo(chosen, null, { place: cameFrom, label: view.label });
+    else if (value === "snoozed") setSheet({ kind: "later", rows: chosen });
+    else moveAway(chosen, value as "archive" | "trash" | "spam");
+  }, [picked, pickedRows, moveTo, moveAway, labels, cameFrom, view.label]);
+  const { dragging, hover, startDrag, card } = useThreadDrag(dropped, (row) => (picked.has(idOf(row)) && pickedRows.length > 1 ? `${pickedRows.length} emails` : personName(row.from)));
+  const drag = useRef(startDrag);
+  drag.current = startDrag;
+  const does = useMemo<RowDoes>(() => ({
+    open: (...a) => doing.current!.open(...a), pick: (...a) => doing.current!.pick(...a), menu: (...a) => doing.current!.menu(...a), act: (...a) => doing.current!.act(...a), file: (...a) => doing.current!.file(...a),
+    drag: phone ? undefined : (...a) => drag.current(...a),
+  }), [phone]);
+
+  // ---- newsletters and receipts, all at once
+
+  const [hiding, setHiding] = useState<Partial<Record<FoldedLine["kind"], boolean>>>({});
+  const waitingAway = useRef(new Map<FoldedLine["kind"], () => void>());
+  const putAllAway = (line: FoldedLine) => {
+    const { kind } = line;
+    const until = new Date();
+    const account = view.account;
+    const name = kind === "news" ? "newsletter" : "receipt";
+    setHiding((v) => ({ ...v, [kind]: true }));
+    const back = () => setHiding((v) => ({ ...v, [kind]: false }));
+    const run = () => {
+      window.clearTimeout(timer);
+      waitingAway.current.delete(kind);
+      toast.dismiss(shown);
+      void mailApi.putAwayFolded(kind, account, until)
+        .then(() => Promise.all([qc.invalidateQueries({ queryKey: ["mail-threads"] }), qc.invalidateQueries({ queryKey: ["mail-overview"] })]))
+        .catch((e) => toast.error(apiErrorMessage(e, "Couldn't put those away.")))
+        .finally(() => { back(); setFolds((v) => ({ ...v, [kind]: false })); });
+    };
+    const shown = toast.success(`${line.total} ${name}${line.total === 1 ? "" : "s"} put away`, { duration: 0, action: { label: "Undo", onClick: () => { window.clearTimeout(timer); waitingAway.current.delete(kind); back(); } } });
+    const timer = window.setTimeout(run, AWAY_MS);
+    waitingAway.current.set(kind, run);
+  };
+  useEffect(() => {
+    const all = waitingAway.current;
+    const flush = () => { for (const run of [...all.values()]) run(); };
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
+    document.addEventListener("visibilitychange", hidden);
+    return () => { document.removeEventListener("visibilitychange", hidden); flush(); };
+  }, []);
+
+  // ---- menus
+
+  const targetOf = (row: ThreadRow): LabelTarget => ({ account_id: row.account_id, key: row.key, from: row.from, subject: row.subject, labels: row.labels });
+  const markAllRead = async (where: { role?: string; labels?: string[] }) => {
     try {
-      const marked = await mailApi.markAllRead({ ...place, account: view.account });
-      if (marked > 0) toast.success(`Marked ${conversations(marked)} as read.`);
-      else toast.info("Nothing unread there.");
+      const marked = await mailApi.markAllRead({ ...where, account: view.account });
+      toast.success(marked ? `${marked} email${marked === 1 ? "" : "s"} marked as read` : "Nothing unread there");
       refresh();
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't mark those as read."));
     }
   };
-  const markAllItem = (place: { role?: string; labels?: string[] }): ContextMenuItem => ({ label: "Mark all as read", icon: <CheckCheck className={icon} />, onClick: () => void markAllRead(place) });
-  // What's on screen is a whole place, unless it's search results or just what needs a reply.
-  const markAllHere: ContextMenuItem[] = search || view.needsReply ? [] : [markAllItem(view.label ? { labels: [view.label] } : { role: view.role })];
-  const openPlaceMenu = (e: ReactMouseEvent, items: ContextMenuItem[]) => {
-    e.preventDefault();
-    setPlaceMenu({ x: e.clientX, y: e.clientY, items });
+  const rowItems = (row: ThreadRow): MenuItem[] => {
+    const back = inPlace === "archive" || inPlace === "trash" || inPlace === "spam";
+    // On one of the chosen ones, it's for all of them.
+    if (picked.has(idOf(row)) && pickedRows.length > 1) {
+      return [
+        back ? { label: "Back to the inbox", icon: Inbox, onSelect: () => toInbox(pickedRows) } : { label: "Done", icon: Check, hint: "e", onSelect: () => moveAway(pickedRows, "archive") },
+        inPlace !== "spam" && inPlace !== "trash" && { label: "Later", icon: Clock, hint: "l", onSelect: () => setSheet({ kind: "later", rows: pickedRows }) },
+        inPlace !== "trash" && { label: "Delete", icon: Trash2, hint: "#", danger: true, onSelect: () => moveAway(pickedRows, "trash") },
+        { type: "divider" },
+        ...pickedMore,
+      ];
+    }
+    return [
+      back ? { label: inPlace === "spam" ? "Not spam" : "Back to the inbox", icon: inPlace === "spam" ? ShieldCheck : Inbox, onSelect: () => toInbox([row]) } : { label: "Done", icon: Check, hint: "e", onSelect: () => doOne(row, "done") },
+      inPlace === "snoozed" && { label: "Bring it back now", icon: Inbox, onSelect: () => void later([row], null) },
+      inPlace !== "spam" && inPlace !== "trash" && { label: inPlace === "snoozed" ? "Another time" : "Later", icon: Clock, hint: "l", onSelect: () => doOne(row, "later") },
+      inPlace !== "trash" && { label: "Delete", icon: Trash2, hint: "#", danger: true, onSelect: () => doOne(row, "delete") },
+      { type: "divider" },
+      { label: row.unread ? "Mark as read" : "Mark as unread", icon: row.unread ? MailOpen : Mail, onSelect: () => void act(row, row.unread ? "read" : "unread") },
+      { label: row.starred ? "Remove star" : "Star", icon: Star, onSelect: () => void act(row, row.starred ? "unstar" : "star") },
+      (row.waiting || row.needs_reply) && { label: "No answer needed", icon: Check, onSelect: () => void act(row, "no_reply") },
+      { label: "Choose", icon: CheckSquare, onSelect: () => pick(row) },
+      { type: "divider" },
+      { label: "Add to calendar", icon: CalendarPlus, onSelect: () => setSheet({ kind: "event", at: row, subject: row.subject }) },
+      { label: "Remind me", icon: CheckSquare, onSelect: () => setSheet({ kind: "remind", at: row, subject: row.subject }) },
+      !people[row.from.addr.toLowerCase()] && { label: "Add to Contacts", icon: UserPlus, onSelect: () => void mailApi.addContact(row.from.name, row.from.addr).then(() => { toast.success(`${personName(row.from)} is in your Contacts`); void qc.invalidateQueries({ queryKey: ["mail-known-people"] }); }).catch((e) => toast.error(apiErrorMessage(e, "Couldn't add that contact."))) },
+      { label: "Move to a label", icon: Tag, onSelect: () => setSheet({ kind: "label", targets: [targetOf(row)] }) },
+      { label: "Make a rule", icon: ListFilter, onSelect: () => setSheet({ kind: "rule", target: targetOf(row) }) },
+      row.kind === "news" && inPlace !== "spam" && { label: "Stop these", icon: Ban, onSelect: () => setSheet({ kind: "stop", at: row, from: row.from }) },
+      inPlace !== "spam" && { label: "It's spam", icon: ShieldAlert, onSelect: () => moveAway(row, "spam") },
+    ];
   };
+  const flagAll = (action: ThreadAction) => () => void act(pickedRows, action);
+  const pickedMore: MenuItem[] = [
+    pickedRows.some((r) => r.unread > 0) && { label: "Mark as read", icon: MailOpen, onSelect: flagAll("read") },
+    pickedRows.some((r) => !r.unread) && { label: "Mark as unread", icon: Mail, onSelect: flagAll("unread") },
+    pickedRows.some((r) => !r.starred) && { label: "Star", icon: Star, onSelect: flagAll("star") },
+    pickedRows.some((r) => r.starred) && { label: "Remove star", icon: Star, onSelect: flagAll("unstar") },
+    { label: "Move to a label", icon: Tag, onSelect: () => { const one = pickedRows[0]?.labels[0]; setSheet({ kind: "label", targets: pickedRows.map((r) => ({ ...targetOf(r), labels: pickedRows.every((c) => c.labels[0] === one) ? r.labels : [] })) }); } },
+    inPlace !== "spam" && { label: pickedRows.length > 1 ? "They're spam" : "It's spam", icon: ShieldAlert, onSelect: () => moveAway(pickedRows, "spam") },
+  ];
+  const placeMenu = useContextMenu<{ role?: Role; labels?: string[] }>();
 
-  /** Pick out conversations with Ctrl or Shift, as in a file list. A plain click just opens one. */
-  const clickRow = (e: ReactMouseEvent, row: ThreadRow) => {
-    const id = idOf(row);
-    const adding = e.ctrlKey || e.metaKey;
-    let next: Set<string>;
-    if (e.shiftKey) {
-      const to = rows.findIndex((r) => idOf(r) === id);
-      const start = anchor.current ?? (open ? idOf(open) : id);
-      const found = rows.findIndex((r) => idOf(r) === start);
-      const from = found < 0 ? to : found;
-      const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map(idOf);
-      next = new Set(adding ? [...picked, ...range] : range);
-    } else if (adding || (isMobile && (picked.size > 0 || selectMode))) {
-      next = new Set(picked);
-      // The one you're reading is where it started.
-      if (next.size === 0 && open && idOf(open) !== id) next.add(idOf(open));
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      anchor.current = id;
-    } else {
-      setPicked(NONE);
-      anchor.current = id;
-      setOpen({ account_id: row.account_id, key: row.key });
+  // ---- the keys people already know
+
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keys.current = (e) => {
+    if (e.defaultPrevented) return;
+    const target = e.target as HTMLElement;
+    // What you're writing has its own keys.
+    if (target.closest("input, textarea, select, [contenteditable], [data-mail-composer]")) return;
+    // A menu or a sheet on top has its own, and Delete there must never reach the emails underneath.
+    if (document.querySelector('[role="menu"], [role="dialog"]')) return;
+    // Reading an email, Ctrl+A is for its words.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && (!open || picked.size > 0) && rows.length > 0) {
+      e.preventDefault();
+      if (rows.length > MAX_PICKED) toast.info(`That's the first ${MAX_PICKED}: the most at one time.`);
+      setPicked(new Set(rows.slice(0, MAX_PICKED).map(idOf)));
       return;
     }
-    if (next.size > MAX_PICKED) toast.info(`That's the first ${MAX_PICKED}: the most at one time.`);
-    setPicked(new Set([...next].slice(0, MAX_PICKED)));
-    setOpen(null);
-  };
-
-  const pickedItems = (): ContextMenuItem[] => {
-    const chosen = pickedRows;
-    const backToInbox = !view.label && (view.role === "archive" || view.role === "trash");
-    const flag = (action: ThreadAction) => () => {
-      const takeBack = showNow(chosen, action);
-      void mailApi.actMany(chosen, action).then(refresh).catch((e) => { takeBack(); toast.error(apiErrorMessage(e, "Couldn't do that.")); });
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const which: ThreadRow[] | ThreadRef[] = pickedRows.length ? pickedRows : open ? [rows[openAt] ?? open] : [];
+    const run: Record<string, (() => void) | undefined> = {
+      "?": () => setSheet({ kind: "keys" }),
+      j: () => step(1),
+      k: () => step(-1),
+      c: accounts[0] && newEmail,
+      "/": () => find.current?.focus(),
+      e: which.length && inPlace !== "archive" ? () => moveAway(which, "archive") : undefined,
+      l: which.length && inPlace !== "spam" && inPlace !== "trash" ? () => setSheet({ kind: "later", rows: which }) : undefined,
+      "#": which.length && inPlace !== "trash" ? () => moveAway(which, "trash") : undefined,
+      Escape: () => { if (writing.window) writing.putAway(); else if (picked.size) setPicked(NONE); else if (open) setOpen(null); else if (looking) stopLooking(); },
     };
-    const firstLabels = chosen[0]?.labels ?? [];
-    return [
-      ...(chosen.some((r) => r.unread > 0) ? [{ label: "Mark as read", icon: <MailOpen className={icon} />, onClick: flag("read") }] : []),
-      ...(chosen.some((r) => r.unread === 0) ? [{ label: "Mark as unread", icon: <Mail className={icon} />, onClick: flag("unread") }] : []),
-      ...(chosen.some((r) => !r.starred) ? [{ label: "Star", icon: <Star className={icon} />, onClick: flag("star") }] : []),
-      ...(chosen.some((r) => r.starred) ? [{ label: "Remove star", icon: <Star className={`${icon} fill-current`} />, onClick: flag("unstar") }] : []),
-      ...(view.role === "snoozed" && !view.label ? [] : [{ label: "Snooze…", icon: <AlarmClock className={icon} />, onClick: () => setSnoozing(chosen) }]),
-      // Ticked in the list only if they're all there already.
-      { label: "Move to label…", icon: <Tag className={icon} />, onClick: () => setLabelling(chosen.map((r) => ({ account_id: r.account_id, key: r.key, from: r.from, subject: r.subject, labels: chosen.every((c) => c.labels[0] === firstLabels[0]) ? firstLabels : [] }))) },
-      backToInbox
-        ? { label: "Move to Inbox", icon: <Inbox className={icon} />, onClick: () => toInbox(chosen) }
-        : { label: "Archive", icon: <Archive className={icon} />, onClick: () => sendAway(chosen, "archive") },
-      ...(view.role === "trash" && !view.label ? [] : [{ label: "Move to Trash", icon: <Trash2 className={icon} />, destructive: true, onClick: () => sendAway(chosen, "trash") }]),
-    ];
+    const does = run[e.key === "Delete" ? "#" : e.key];
+    if (!does) return;
+    e.preventDefault();
+    does();
   };
-
-  const menuItems = (row: ThreadRow): ContextMenuItem[] => {
-    const at = { account_id: row.account_id, key: row.key };
-    const target: LabelTarget = { ...at, from: row.from, subject: row.subject, labels: row.labels };
-    const backToInbox = !view.label && (view.role === "archive" || view.role === "trash");
-    return [
-      row.unread > 0
-        ? { label: "Mark as read", icon: <MailOpen className={icon} />, onClick: () => void act(at, "read") }
-        : { label: "Mark as unread", icon: <Mail className={icon} />, onClick: () => void act(at, "unread") },
-      ...markAllHere,
-      // A phone has no Ctrl or Shift. Once one's picked, tapping picks more.
-      ...(isMobile ? [{ label: "Select", icon: <CheckSquare className={icon} />, onClick: () => { setSelectMode(true); setPicked(new Set([idOf(row)])); anchor.current = idOf(row); } }] : []),
-      row.starred
-        ? { label: "Remove star", icon: <Star className={icon} />, onClick: () => void act(at, "unstar") }
-        : { label: "Star", icon: <Star className={icon} />, onClick: () => void act(at, "star") },
-      ...(row.needs_reply ? [{ label: "No reply needed", icon: <Check className={icon} />, onClick: () => void act(at, "no_reply") }] : []),
-      view.role === "snoozed" && !view.label
-        ? { label: "Back to Inbox now", icon: <Inbox className={icon} />, onClick: () => void mailApi.unsnooze(at.account_id, at.key).then(refresh) }
-        : { label: "Snooze…", icon: <AlarmClock className={icon} />, onClick: () => setSnoozing([at]) },
-      { label: "Add to calendar…", icon: <CalendarPlus className={icon} />, onClick: () => setEventFor({ ...at, subject: row.subject }) },
-      { label: "Remind me…", icon: <CheckSquare className={icon} />, onClick: () => setRemindFor({ ...at, subject: row.subject }) },
-      ...(people[row.from.addr.toLowerCase()] ? [] : [{ label: "Add to Contacts", icon: <UserPlus className={icon} />, onClick: () => void mailApi.addContact(row.from.name, row.from.addr).then(() => { toast.success("Added to Contacts."); void qc.invalidateQueries({ queryKey: ["mail-known-people"] }); }).catch((e) => toast.error(apiErrorMessage(e, "Couldn't add that contact."))) }]),
-      { label: "Move to label…", icon: <Tag className={icon} />, onClick: () => setLabelling([target]) },
-      { label: "Make a rule from this…", icon: <ListFilter className={icon} />, onClick: () => setRuleFor(target) },
-      backToInbox
-        ? { label: "Move to Inbox", icon: <Inbox className={icon} />, onClick: () => void act(at, "inbox") }
-        : { label: "Archive", icon: <Archive className={icon} />, onClick: () => moveAway(at, "archive", "Archived") },
-      ...(view.role === "trash" && !view.label ? [] : [{ label: "Move to Trash", icon: <Trash2 className={icon} />, destructive: true, onClick: () => moveAway(at, "trash", "Moved to Trash") }]),
-    ];
-  };
-
-  /** On a row as you point at it, on a computer. A phone has swipes and press and hold. */
-  const quickActions = (row: ThreadRow): QuickAction[] => {
-    const at = { account_id: row.account_id, key: row.key };
-    const backToInbox = !view.label && (view.role === "archive" || view.role === "trash");
-    return [
-      backToInbox
-        ? { label: "Move to Inbox", icon: Inbox, onClick: () => void act(at, "inbox") }
-        : { label: "Archive", icon: Archive, onClick: () => moveAway(at, "archive", "Archived") },
-      ...(view.role === "trash" && !view.label ? [] : [{ label: "Move to Trash", icon: Trash2, onClick: () => moveAway(at, "trash", "Moved to Trash") }]),
-      row.unread > 0
-        ? { label: "Mark as read", icon: MailOpen, onClick: () => void act(at, "read") }
-        : { label: "Mark as unread", icon: Mail, onClick: () => void act(at, "unread") },
-      view.role === "snoozed" && !view.label
-        ? { label: "Back to Inbox now", icon: Inbox, onClick: () => void mailApi.unsnooze(at.account_id, at.key).then(refresh) }
-        : { label: "Snooze", icon: AlarmClock, onClick: () => setSnoozing([at]) },
-    ];
-  };
-
-  const unreadInbox = (overview?.folders ?? []).filter((f) => f.role === "inbox" && (!view.account || f.account_id === view.account)).reduce((n, f) => n + f.unread, 0);
-  const problem = accounts.find((a) => a.status === "error");
-
-  // Somewhere an email can land: not where it already is.
-  const dropTarget = (id: string, name: string, colour?: string) => {
-    const here = view.label ? id === `label:${view.label}` : id === `role:${view.role}`;
-    return dragging && !here ? { "data-mail-drop": id, "data-mail-drop-name": name, "data-mail-drop-colour": colour } : {};
-  };
-  const dropStyle = (id: string, colour = "#D97757"): CSSProperties | undefined => {
-    if (hover === id) return { backgroundColor: `${colour}33`, boxShadow: `inset 0 0 0 1.5px ${colour}`, transform: "scale(1.02)" };
-    return undefined;
-  };
-  const CAN_LAND = new Set(["inbox", "snoozed", "archive", "trash"]);
-  const chip = (on: boolean) => `inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs md:h-7 ${on ? "border-transparent bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:bg-[var(--hover)]"}`;
-
-  const rail = (
-    <nav aria-label="Mail folders" className="flex w-60 shrink-0 flex-col border-r border-[var(--border)] p-3">
-      <BoardButton className="-ml-1 mb-1" />
-      <div className="mb-2 shrink-0">{picker}</div>
-      <div data-mail-rail-scroll className="promptly-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-0.5">
-      <button type="button" onClick={() => write(newMessage())} className="mb-3 inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] text-sm font-medium text-white hover:opacity-90"><Pen className="h-4 w-4" />Compose</button>
-      {ROLES.map(({ role, label, icon: Icon }) => (
-        <button key={role} type="button" onClick={() => showRole(role)} onContextMenu={(e) => openPlaceMenu(e, [markAllItem({ role })])} aria-current={!view.label && view.role === role ? "page" : undefined} {...(CAN_LAND.has(role) ? dropTarget(`role:${role}`, role === "snoozed" ? "Snooze" : `Move to ${label}`) : {})} style={dropStyle(`role:${role}`)} className={`flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-[background-color,box-shadow,transform,opacity] duration-150 ease-out ${dragging && !CAN_LAND.has(role) ? "opacity-40 " : ""}${!view.label && view.role === role ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
-          <Icon className="h-4 w-4" /><span className="flex-1 text-left">{label}</span>
-          {role === "inbox" && unreadInbox > 0 && <span className="text-xs font-medium text-[var(--accent-text)]">{unreadInbox}</span>}
-        </button>
-      ))}
-      <div className="mb-1 mt-5 flex shrink-0 items-center justify-between pl-2.5">
-        <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Labels</p>
-        <button type="button" onClick={() => setLabelsOpen(true)} aria-label="Manage labels and rules" title="Manage labels and rules" className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--hover)]"><Settings className="h-3.5 w-3.5" /></button>
-      </div>
-      {/* Dragging an email opens everything, so any label can take it. */}
-      {unfolded(labelRows(labels), dragging ? new Set() : folded).map((r) => {
-        const l = r.label;
-        const key = r.path.toLowerCase();
-        const isFolded = folded.has(key) && !dragging;
-        const count = isFolded ? r.unreadInside : (l?.unread ?? 0);
-        const padding = { paddingLeft: `${0.625 + r.depth * 0.875}rem` };
-        return (
-          <div key={r.path} className="relative shrink-0">
-            {l ? (
-              <button type="button" onClick={() => showLabel(l.id)} onContextMenu={(e) => openPlaceMenu(e, [markAllItem({ labels: [l.id, ...(isFolded ? labelsInside(labels, r.path).map((x) => x.id) : [])] }), { label: "Manage labels and rules…", icon: <Settings className={icon} />, onClick: () => setLabelsOpen(true) }])} aria-current={view.label === l.id ? "page" : undefined} aria-label={l.name} title={l.name} {...dropTarget(`label:${l.id}`, `Move to ${l.name}`, l.color)} style={{ ...padding, ...dropStyle(`label:${l.id}`, l.color) }} className={`flex h-8 w-full items-center gap-2.5 rounded-lg text-sm transition-[background-color,box-shadow,transform] duration-150 ease-out ${r.hasChildren ? "pr-8" : "pr-2.5"} ${view.label === l.id ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
-                <span style={{ backgroundColor: l.color }} className="h-2 w-2 shrink-0 rounded-full" /><span className="min-w-0 flex-1 truncate text-left">{r.name}</span>
-                {count > 0 && <span className="text-xs font-medium text-[var(--accent-text)]">{count}</span>}
-              </button>
-            ) : (
-              // Only a heading: there's a label inside it, but none called this.
-              <div onContextMenu={(e) => openPlaceMenu(e, [markAllItem({ labels: labelsInside(labels, r.path).map((x) => x.id) })])} style={padding} title={r.path} className="flex h-8 w-full items-center gap-2.5 pr-8 text-sm text-[var(--text-muted)]">
-                <span className="min-w-0 flex-1 truncate">{r.name}</span>
-                {count > 0 && <span className="text-xs font-medium text-[var(--accent-text)]">{count}</span>}
-              </div>
-            )}
-            {r.hasChildren && (
-              <button
-                type="button"
-                aria-expanded={!isFolded}
-                aria-label={`${isFolded ? "Show" : "Hide"} labels inside ${r.path}`}
-                onClick={() => {
-                  const next = new Set(folded);
-                  if (next.has(key)) next.delete(key);
-                  else next.add(key);
-                  setFolded(next);
-                  saveFolded(next);
-                }}
-                className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--hover)]"
-              >
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isFolded ? "-rotate-90" : ""}`} />
-              </button>
-            )}
-          </div>
-        );
-      })}
-      {labels.length === 0 && !dragging && <p className="px-2.5 py-1 text-xs text-[var(--text-muted)]">Drag an email here to start a label, or right-click one to make a rule.</p>}
-      <div className={`grid shrink-0 transition-[grid-template-rows,opacity] duration-150 ease-out ${dragging ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-        <div className="min-h-0 overflow-hidden">
-          <div {...(dragging ? { "data-mail-drop": "new:", "data-mail-drop-name": "Move to a new label" } : {})} style={dropStyle("new:")} className="mt-1 flex h-8 items-center gap-2.5 rounded-lg border border-dashed border-[var(--border)] px-2.5 text-sm text-[var(--text-muted)] transition-[background-color,box-shadow,transform] duration-150 ease-out"><Plus className="h-3.5 w-3.5" />New label</div>
-        </div>
-      </div>
-      </div>
-    </nav>
-  );
-
-  // The folders on a phone: a bar at the bottom in Mail's own window; inside
-  // Promptly a row under the search, as the Ask box has the bar's place.
-  const folderTab = (on: boolean) => (inFrame ? `flex h-9 flex-none items-center rounded-[10px] px-3 text-sm ${on ? "bg-[var(--active)] font-medium text-[var(--text)]" : "text-[var(--text-muted)]"}` : `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${on ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`);
-  const folderBar = (
-    <nav aria-label="Mail folders" className={inFrame ? "flex shrink-0 gap-0.5 overflow-x-auto px-2 pb-2 [scrollbar-width:none]" : "flex border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)]"}>
-      {ROLES.filter((r) => r.role !== "snoozed").map(({ role, label, icon: Icon }) => (
-        <button key={role} type="button" onClick={() => showRole(role)} className={folderTab(!view.label && view.role === role)}>{!inFrame && <Icon className="h-5 w-5" />}{label}</button>
-      ))}
-      <button type="button" onClick={() => setLabelsOpen(true)} className={folderTab(!!view.label)}>{!inFrame && <Tag className="h-5 w-5" />}Labels</button>
-    </nav>
-  );
-
-  const listPane = (
-    <section aria-label="Conversations" data-mail-layout={full ? "full" : "split"} className={`flex min-h-0 flex-col ${isMobile ? "w-full flex-1" : full ? "min-w-0 flex-1" : "w-96 shrink-0 border-r border-[var(--border)]"}`}>
-      {isMobile && <div className="px-2 pt-2">{picker}</div>}
-      <div className="flex items-center gap-2 p-3">
-        {isMobile && <BoardButton className="-ml-1" />}
-        <div className={`flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl bg-[var(--hover)] px-3 ${full ? "max-w-2xl" : ""}`}>
-          <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-          <input id="mail-search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search your mail" aria-label="Search your mail" className="min-w-0 flex-1 bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />
-          {typed && <button type="button" onClick={() => setTyped("")} aria-label="Clear search" className="-mr-2 flex h-10 w-9 shrink-0 items-center justify-center"><X className="h-4 w-4 text-[var(--text-muted)]" /></button>}
-        </div>
-        {/* A phone has no Ctrl or Shift, so picking several gets a button of its own. */}
-        {isMobile && rows.length > 0 && (
-          <button type="button" onClick={() => { if (selectMode) setPicked(NONE); setSelectMode((v) => !v); }} aria-pressed={selectMode} aria-label="Select conversations" title="Select" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selectMode ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}><CheckSquare className="h-5 w-5" /></button>
-        )}
-      </div>
-      {isMobile && inFrame && !search && folderBar}
-      {search && (
-        <div role="group" aria-label="Narrow down the search" className="promptly-scroll flex shrink-0 items-center gap-1.5 overflow-x-auto px-3 pb-2">
-          <button type="button" aria-pressed={filters.unread} onClick={() => setFilters((f) => ({ ...f, unread: !f.unread }))} className={chip(filters.unread)}>Unread</button>
-          <button type="button" aria-pressed={filters.files} onClick={() => setFilters((f) => ({ ...f, files: !f.files }))} className={chip(filters.files)}><Paperclip className="h-3 w-3" />Has attachment</button>
-          <select aria-label="From" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} className={`${chip(!!filters.from)} max-w-[11rem] cursor-pointer appearance-none truncate outline-none`}>
-            <option value="">From anyone</option>
-            {senders.map(([addr, name]) => <option key={addr} value={addr}>{name}</option>)}
-          </select>
-          <select aria-label="Date" value={filters.since} onChange={(e) => setFilters((f) => ({ ...f, since: e.target.value as Filters["since"] }))} className={`${chip(!!filters.since)} cursor-pointer appearance-none outline-none`}>
-            <option value="">Any time</option>
-            <option value="week">Past week</option>
-            <option value="month">Past month</option>
-            <option value="year">Past year</option>
-          </select>
-          {filtering && <button type="button" onClick={() => setFilters(NO_FILTERS)} className="h-10 shrink-0 px-1.5 text-xs font-medium text-[var(--accent-text)] md:h-7">Clear</button>}
-        </div>
-      )}
-      {(pickedRows.length > 0 || (isMobile && selectMode)) && (
-        <div role="toolbar" aria-label="Selected conversations" className="promptly-scroll flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border)] px-3 pb-2">
-          <button type="button" onClick={() => { setPicked(NONE); setSelectMode(false); }} aria-label="Clear selection" title="Clear selection (Esc)" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--hover)] md:h-8 md:w-8"><X className="h-4 w-4" /></button>
-          {pickedRows.length > 0
-            ? <span className="min-w-[5.5rem] flex-1 truncate pl-1 text-sm font-medium text-[var(--text)]">{pickedRows.length} selected</span>
-            : <span className="min-w-0 flex-1 truncate pl-1 text-sm text-[var(--text-muted)]">Tap the ones you want</span>}
-          {pickedRows.length > 0 && pickedItems().map((item) => (
-            <button key={item.label} type="button" onClick={item.onClick} aria-label={item.label} title={item.label} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)] md:h-8 md:w-8">{item.icon}</button>
-          ))}
-        </div>
-      )}
-      {problem && <p className="mx-3 mb-2 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-xs text-[var(--text)]"><strong>{problem.email}:</strong> {problem.status_detail} <button type="button" onClick={() => setEditing(problem)} className="font-medium text-[var(--accent-text)] underline">Update password</button></p>}
-      {(overview?.failed ?? []).map((f) => (
-        <div key={f.id} role="alert" className="mx-3 mb-2 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-xs text-[var(--text)]">
-          <p><strong>{f.subject || "(No subject)"}:</strong> {f.error}</p>
-          <div className="mt-1 flex gap-3 font-medium">
-            <button type="button" onClick={() => void mailApi.retrySend(f.id).then(refresh)} className="text-[var(--accent-text)]">Try again</button>
-            <button type="button" onClick={() => void mailApi.dismissSend(f.id).then(refresh)} className="text-[var(--text-muted)]">Dismiss</button>
-          </div>
-        </div>
-      ))}
-      {!view.label && view.role === "sent" && !search && (overview?.outgoing ?? []).map((o) => (
-        <OnItsWay key={o.id} send={o} canReopen={heldBack.current.has(o.id)} onUndo={() => void takeBack(o.id)} />
-      ))}
-      {overview?.sorting && !view.label && view.role === "inbox" && !search && (
-        <div className="flex gap-1.5 px-3 pb-2">
-          <button type="button" aria-pressed={!view.needsReply} onClick={() => setView((v) => ({ ...v, needsReply: false }))} className={`h-10 rounded-full px-3 text-xs md:h-7 ${!view.needsReply ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>Everything</button>
-          <button type="button" aria-pressed={!!view.needsReply} onClick={() => setView((v) => ({ ...v, needsReply: true }))} className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs md:h-7 ${view.needsReply ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
-            <Sparkles className="h-3 w-3 text-[var(--accent-text)]" />Needs a reply{(overview.needs_reply ?? 0) > 0 && <span className="font-medium text-[var(--accent-text)]">{overview.needs_reply}</span>}
-          </button>
-        </div>
-      )}
-      {shownLabel && (
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 pb-2 text-sm font-medium text-[var(--text)]">
-          <span style={{ backgroundColor: shownLabel.color }} className="h-2.5 w-2.5 shrink-0 rounded-full" /><span className="min-w-0 flex-1 truncate">{shownLabel.name}</span>
-          <button type="button" onClick={() => showRole("inbox")} aria-label="Back to Inbox" className="-my-2 flex h-10 w-10 shrink-0 items-center justify-center text-[var(--text-muted)] md:my-0 md:h-6 md:w-6"><X className="h-4 w-4" /></button>
-        </div>
-      )}
-      <div onContextMenu={(e) => { if (!e.defaultPrevented && markAllHere.length) openPlaceMenu(e, markAllHere); }} ref={scroller} data-mail-list-scroll aria-busy={list.isLoading || undefined} className={`promptly-scroll min-h-0 flex-1 overflow-y-auto ${isMobile ? "pb-24" : ""}`}>
-        {list.isLoading && (
-          <div>
-            <p className="sr-only" role="status">Getting your mail…</p>
-            {[72, 55, 64, 48, 70, 58, 66, 52].map((w, i) => (
-              <div key={i} aria-hidden className="flex gap-3 border-b border-[var(--border)] px-3 py-3">
-                <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1 space-y-2 py-0.5">
-                  <div className="flex items-center justify-between gap-3"><Skeleton className="h-3.5 w-28" /><Skeleton className="h-3 w-8" /></div>
-                  <Skeleton className="h-3.5 w-3/5" />
-                  <div style={{ width: `${w}%` }}><Skeleton className="h-3 w-full" /></div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {!list.isLoading && rows.length === 0 && (
-          <p className="p-8 text-center text-sm text-[var(--text-muted)]">
-            {filtering ? (list.hasNextPage ? "Nothing matches those filters yet. Looking through older mail…" : "Nothing matches those filters.") : search ? "Nothing found." : view.needsReply ? "Nothing's waiting on you." : view.role === "snoozed" ? "Nothing snoozed. Snooze an email to bring it back when you can deal with it." : shownLabel?.fetching ? "Fetching this label's mail from your mailbox. It'll appear here as it arrives." : view.label ? `Nothing here yet. ${isMobile ? "Press and hold an email and choose Move to label" : "Drag an email onto this label"}, or make a rule.` : accounts.some((a) => !a.last_sync_at) ? "Fetching your mail for the first time. This can take a few minutes." : "Nothing here. Enjoy the quiet."}
-          </p>
-        )}
-        {rows.map((row, i) => (
-          <div key={`${row.account_id}/${row.key}`} data-mail-row={idOf(row)}>
-          {row.related && !rows[i - 1]?.related && <p className="px-4 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Related</p>}
-          <div style={{ gridTemplateRows: leaving.has(`${row.account_id}/${row.key}`) ? "0fr" : "1fr", transitionDuration: `${LEAVE_MS}ms` }} className={`grid transition-[grid-template-rows,opacity] ease-out ${leaving.has(`${row.account_id}/${row.key}`) ? "opacity-0" : "opacity-100"}`}>
-          <div className={`min-h-0 overflow-hidden transition-opacity duration-150 ${dragging && (idOf(dragging) === idOf(row) || (picked.has(idOf(dragging)) && picked.has(idOf(row)))) ? "opacity-40" : ""}`}>
-          <ThreadItem key={`${row.account_id}/${row.key}`} wide={full} onFile={(f) => setViewing(sameEmail(row.files ?? [], f))} quick={isMobile || row.related || pickedRows.length > 0 ? undefined : quickActions(row)} onDragStart={isMobile ? undefined : startDrag} row={row} selected={open?.key === row.key || picked.has(idOf(row))} last={full && !open && picked.size === 0 && lastOpen === idOf(row)} picked={picked.has(idOf(row))} colour={accounts.length > 1 ? accounts.find((a) => a.id === row.account_id)?.color : undefined} people={people} labels={row.labels.filter((id) => id !== view.label).flatMap((id) => labels.filter((l) => l.id === id))} onOpen={(e) => clickRow(e, row)} onMenu={(x, y) => { if (!picked.has(idOf(row))) setPicked(NONE); setMenu({ row, x, y }); }} onSwipe={isMobile && pickedRows.length === 0 ? (a) => (a === "archive" ? moveAway(row, "archive", "Archived") : moveAway(row, "trash", "Moved to Trash")) : undefined} />
-          </div>
-          </div>
-          </div>
-        ))}
-        {list.hasNextPage && (
-          <div ref={older}>
-            <button type="button" onClick={() => void list.fetchNextPage()} className="flex min-h-10 w-full items-center justify-center gap-2 p-3 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)]">{list.isFetchingNextPage ? <><Loader2 className="h-4 w-4 animate-spin" />Getting older mail…</> : "Show older"}</button>
-          </div>
-        )}
-      </div>
-      {isMobile && (
-        <button type="button" onClick={() => write(newMessage())} aria-label="Compose" className="absolute bottom-4 right-4 z-10 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-strong)] text-white shadow-lg"><Pen className="h-5 w-5" /></button>
-      )}
-    </section>
-  );
-
-  const reading = open ? (
-    <ConversationPane
-      key={open.key}
-      open={open}
-      showBack={isMobile}
-      panel={full ? { onPrev: openAt > 0 ? () => step(-1) : undefined, onNext: openAt >= 0 && openAt < rows.length - 1 ? () => step(1) : undefined } : undefined}
-      labels={labels}
-      mine={accounts.map((a) => a.email.toLowerCase())}
-      prefill={prefill}
-      onPrefilled={() => setPrefill(null)}
-      onAddEvent={(subject) => setEventFor({ ...open, subject })}
-      onRemind={(subject) => setRemindFor({ ...open, subject })}
-      onLabel={(t) => setLabelling([t])}
-      onSnooze={() => setSnoozing([open])}
-      onUnsnooze={() => void mailApi.unsnooze(open.account_id, open.key).then(refresh)}
-      onBack={() => setOpen(null)}
-      onAct={(action) => void act(open, action)}
-      onMove={(action, label) => moveAway(open, action, label)}
-      onWrite={write}
-      inlineReplies={inlineReplies}
-      newestLast={mailSettings?.newest === "bottom"}
-      writing={drafts.filter(inPlace).map((d) => (
-        <Composer key={`${d.id}:${d.n}`} inline draft={d.draft} accounts={accounts} onClose={() => closeDraft(d.id)} onMinimise={() => undefined} onExpand={() => undefined} onPopOut={() => setPopped((v) => new Set(v).add(d.id))} onCarry={(kept) => carried.current.set(d.id, kept)} onSent={sent} />
-      ))}
-      markRead={() => { void qc.invalidateQueries({ queryKey: ["mail-overview"] }); void qc.invalidateQueries({ queryKey: ["mail-threads"] }); }}
-    />
-  ) : (
-    !isMobile && !full && (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-[var(--text-muted)]">
-        {pickedRows.length > 0
-          ? <><CheckSquare className="h-8 w-8 opacity-40" /><p className="text-sm">{conversations(pickedRows.length)} selected</p></>
-          : <><Mail className="h-8 w-8 opacity-40" /><p className="text-sm">Pick a conversation to read.</p></>}
-      </div>
-    )
-  );
-
-  // What you're writing. On a computer it's docked along the bottom,
-  // so the mail behind it stays in reach. On a phone the open one covers the screen.
-  const docked = drafts.filter((d) => !inPlace(d));
-  const minimisedDrafts = docked.filter((d) => d.id !== dockActive);
-  const dock = docked.length > 0 && (
-    <div className={isMobile ? "contents" : "pointer-events-none absolute bottom-0 right-4 top-[6%] z-30 flex max-w-[calc(100%-2rem)] flex-row-reverse items-end gap-3"}>
-      {docked.map((d) => (
-        <Composer
-          key={`${d.id}:${d.n}`}
-          draft={d.draft}
-          accounts={accounts}
-          minimised={d.id !== dockActive}
-          slot={minimisedDrafts.indexOf(d)}
-          onClose={() => closeDraft(d.id)}
-          onMinimise={() => setActiveDraft((a) => (a === d.id ? null : a))}
-          onExpand={() => setActiveDraft(d.id)}
-          onCarry={(kept) => carried.current.set(d.id, kept)}
-          onSent={sent}
-        />
-      ))}
-    </div>
-  );
-
-  return (
-    <div className="relative flex h-full min-h-0 flex-col bg-[var(--bg,transparent)]">
-      <div className="relative flex min-h-0 flex-1">
-        {!isMobile && rail}
-        {full ? (
-          // The list keeps the whole width and stays where it is, mounted, so its scroll is
-          // kept; the open email covers all of it, search bar included. Folders stay beside it.
-          <div className="relative flex min-w-0 flex-1 overflow-hidden">
-            {listPane}
-            {reading && <section ref={panel} tabIndex={-1} aria-label="Open conversation" data-mail-panel className="mail-panel absolute inset-0 z-20 flex min-w-0 flex-col bg-[var(--bg,var(--surface))] outline-none">{reading}</section>}
-          </div>
-        ) : (
-          <>
-            {(!isMobile || !open) && listPane}
-            {reading && <div className="flex min-w-0 flex-1 flex-col">{reading}</div>}
-          </>
-        )}
-        {!isMobile && dock}
-      </div>
-      {isMobile && !open && !inFrame && folderBar}
-      {isMobile && dock}
-      <SharedSheet open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts" size="sm">
-        <dl className="space-y-1 pb-2">
-          {SHORTCUTS.map(([keys, does]) => (
-            <div key={keys} className="flex items-center gap-3 py-1 text-sm">
-              <dt className="w-24 shrink-0"><kbd className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--text)]">{keys}</kbd></dt>
-              <dd className="min-w-0 flex-1 text-[var(--text)]">{does}</dd>
-            </div>
-          ))}
-        </dl>
-      </SharedSheet>
-      {eventFor && <EventSheet accountId={eventFor.account_id} threadKey={eventFor.key} subject={eventFor.subject} onClose={() => setEventFor(null)} />}
-      {remindFor && <ReminderSheet accountId={remindFor.account_id} threadKey={remindFor.key} subject={remindFor.subject} onClose={() => setRemindFor(null)} />}
-      {snoozing && <SnoozeSheet onPick={(when) => void snooze(snoozing, when)} onClose={() => setSnoozing(null)} />}
-      {settingsOpen && <MailSettingsSheet phone={isMobile} onClose={() => setSettingsOpen(false)} />}
-      {viewing && <ListFileViewer key={`${viewing.files[0].message_id}/${viewing.start}`} files={viewing.files} start={viewing.start} onClose={() => setViewing(null)} />}
-      {editing && <EditMailboxSheet account={editing} onClose={() => setEditing(null)} />}
-      {managing && (
-        <MailboxSheet
-          accounts={accounts}
-          current={view.account}
-          onPick={(id) => { setView((v) => ({ ...v, account: id })); setOpen(null); setManaging(false); }}
-          onAdd={() => { setManaging(false); setAdding(true); }}
-          onEdit={(a) => { setManaging(false); setEditing(a); }}
-          onClose={() => setManaging(false)}
-          onRemoved={(id) => { setView((v) => (v.account === id ? { ...v, account: undefined } : v)); setOpen(null); refresh(); }}
-        />
-      )}
-      {adding && <AccountSheet onClose={() => setAdding(false)} onSaved={() => { setAdding(false); refresh(); }} />}
-      {menu && <ContextMenu open x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={picked.has(idOf(menu.row)) && pickedRows.length > 1 ? pickedItems() : menuItems(menu.row)} />}
-      {placeMenu && <ContextMenu open x={placeMenu.x} y={placeMenu.y} onClose={() => setPlaceMenu(null)} items={placeMenu.items} />}
-      {labelsOpen && <LabelsSheet labels={labels} current={view.label} top={isMobile ? <button type="button" onClick={() => showRole("snoozed")} className="mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]"><AlarmClock className="h-4 w-4 text-[var(--text-muted)]" />Snoozed</button> : undefined} onPick={showLabel} onClose={() => setLabelsOpen(false)} onRemoved={(id) => { if (view.label === id) showRole("inbox"); }} />}
-      {labelling && (
-        <LabelPicker
-          target={labelling[0]}
-          labels={labels}
-          onMove={(id) => { moveToLabel(labelling, id); setLabelling(null); }}
-          onToInbox={() => { toInbox(labelling); setLabelling(null); }}
-          onClose={() => setLabelling(null)}
-          onMakeRule={labelling.length === 1 ? () => { setRuleFor(labelling[0]); setLabelling(null); } : undefined}
-        />
-      )}
-      {naming && <NewLabelSheet labels={labels} onMade={(id) => { void qc.invalidateQueries({ queryKey: ["mail-overview"] }); moveToLabel(naming, id, "your new label"); setNaming(null); }} onClose={() => setNaming(null)} />}
-      {card}
-      {ruleFor && <RuleSheet target={ruleFor} labels={labels} onClose={() => setRuleFor(null)} />}
-    </div>
-  );
-}
-
-interface QuickAction {
-  label: string;
-  icon: typeof Archive;
-  onClick: () => void;
-}
-
-function ThreadItem({ row, selected, picked, colour, people, labels, onOpen, onMenu, onSwipe, onDragStart, quick, wide, last, onFile }: { wide: boolean; last: boolean; onFile: (file: ListFile) => void; quick?: QuickAction[]; onDragStart?: (e: ReactPointerEvent<HTMLElement>, row: ThreadRow) => void; row: ThreadRow; selected: boolean; picked: boolean; colour?: string; people: People; labels: MailLabel[]; onOpen: (e: ReactMouseEvent) => void; onMenu: (x: number, y: number) => void; onSwipe?: (action: "archive" | "trash") => void }) {
-  const unread = row.unread > 0;
-  // Press and hold on a phone is the right-click of a computer.
-  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
-  const origin = useRef({ x: 0, y: 0 });
-  const held = useRef(false);
-  // Swipe right to archive, left to delete. Only once you're clearly going sideways.
-  const [slide, setSlide] = useState(0);
-  // drag: under the finger. back: let go early, springing home. out: let go
-  // past the mark, sliding off. shut: the gap it left closing up.
-  const [phase, setPhase] = useState<"idle" | "drag" | "back" | "out" | "shut">("idle");
-  const [tall, setTall] = useState(0);
-  const sideways = useRef(false);
-  const wasArmed = useRef(false);
-  const shell = useRef<HTMLDivElement>(null);
-  const mark = (shell.current?.offsetWidth ?? 360) * SWIPE_AT;
-  const armed = Math.abs(slide) > mark;
-  const pull = Math.min(1, Math.abs(slide) / mark);
-  // Which way it went, kept while it springs home (slide is 0 by then).
-  const side = useRef(1);
-  if (slide !== 0) side.current = slide > 0 ? 1 : -1;
-  const right = side.current > 0;
-  const cancelPress = () => {
-    if (press.current) window.clearTimeout(press.current.timer);
-    press.current = null;
-  };
-  // Names of what's attached go on a line of their own, under the words.
-  const hasFiles = (row.files?.length ?? 0) > 0;
-  const sliding: CSSProperties = {
-    transform: slide ? `translateX(${slide}px)` : undefined,
-    transition: phase === "drag" || phase === "idle" ? undefined : "transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1)",
-  };
-  // The one you just closed keeps a quiet mark down its edge: where you were, not a selection.
-  const face = `${selected ? "bg-[color-mix(in_srgb,var(--accent)_10%,var(--bg,var(--surface)))]" : "bg-[var(--bg,var(--surface))] group-hover/row:bg-[var(--hover)]"} ${last ? "shadow-[inset_3px_0_0_var(--accent)]" : ""}`;
-  return (
-    <div
-      ref={shell}
-      className="group/row relative overflow-hidden"
-      style={phase === "out" || phase === "shut" ? { height: phase === "shut" ? 0 : tall, transition: "height 170ms cubic-bezier(0.3, 0, 0.2, 1)" } : undefined}
-    >
-    {(slide !== 0 || phase !== "idle") && (
-      <div
-        aria-hidden
-        className={`absolute inset-0 flex items-center gap-2 px-5 text-sm font-medium text-white transition-opacity duration-150 ${right ? "justify-start bg-[var(--accent-strong)]" : "flex-row-reverse justify-start bg-[var(--danger-fill)]"}`}
-        style={{ opacity: armed || phase === "out" || phase === "shut" ? 1 : 0.55 + pull * 0.25 }}
-      >
-        <span className="transition-transform duration-150" style={{ transform: `scale(${armed ? 1.2 : 0.7 + pull * 0.3})` }}>
-          {right ? <Archive className="h-5 w-5" /> : <Trash2 className="h-5 w-5" />}
-        </span>
-        <span className="transition-opacity duration-150" style={{ opacity: armed ? 1 : 0 }}>{right ? "Archive" : "Delete"}</span>
-      </div>
-    )}
-    <button
-      type="button"
-      onClick={(e) => { if (held.current) held.current = false; else onOpen(e); }}
-      // Shift would otherwise select the text between the two rows.
-      onMouseDown={(e) => { if (e.shiftKey || e.ctrlKey || e.metaKey) e.preventDefault(); }}
-      onPointerDown={onDragStart ? (e) => onDragStart(e, row) : undefined}
-      onContextMenu={(e) => { e.preventDefault(); cancelPress(); onMenu(e.clientX, e.clientY); }}
-      onTouchStart={(e) => {
-        const t = e.touches[0];
-        held.current = false;
-        const timer = window.setTimeout(() => { press.current = null; held.current = true; navigator.vibrate?.(12); onMenu(t.clientX, t.clientY); }, 500);
-        press.current = { timer, x: t.clientX, y: t.clientY };
-        origin.current = { x: t.clientX, y: t.clientY };
-        sideways.current = false;
-      }}
-      onTouchMove={(e) => {
-        const t = e.touches[0];
-        if (press.current && (Math.abs(t.clientX - press.current.x) > 10 || Math.abs(t.clientY - press.current.y) > 10)) cancelPress();
-        const dx = t.clientX - origin.current.x;
-        const dy = t.clientY - origin.current.y;
-        if (onSwipe && !sideways.current && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) sideways.current = true;
-        if (sideways.current && phase !== "out" && phase !== "shut") {
-          if (phase !== "drag") setPhase("drag");
-          setSlide(dx);
-          // A tick as it crosses the mark, either way.
-          const now = Math.abs(dx) > mark;
-          if (now !== wasArmed.current) {
-            wasArmed.current = now;
-            if (now) navigator.vibrate?.(10);
-          }
-        }
-      }}
-      onTouchEnd={() => {
-        cancelPress();
-        if (sideways.current && phase === "drag") {
-          held.current = true;
-          window.setTimeout(() => { held.current = false; }, 300);
-          const action = slide > 0 ? "archive" : "trash";
-          if (!armed) {
-            setPhase("back");
-            setSlide(0);
-            window.setTimeout(() => setPhase("idle"), 220);
-          } else if (prefersReducedMotion()) {
-            setPhase("idle");
-            setSlide(0);
-            onSwipe?.(action);
-          } else {
-            const width = shell.current?.offsetWidth ?? 360;
-            setTall(shell.current?.offsetHeight ?? 0);
-            setPhase("out");
-            setSlide(slide > 0 ? width : -width);
-            window.setTimeout(() => setPhase("shut"), 170);
-            window.setTimeout(() => {
-              onSwipe?.(action);
-              // Still here (it couldn't be moved): back where it was.
-              setPhase("idle");
-              setSlide(0);
-            }, 340);
-          }
-        }
-        sideways.current = false;
-        wasArmed.current = false;
-      }}
-      onTouchCancel={() => { cancelPress(); sideways.current = false; wasArmed.current = false; if (phase === "drag") { setPhase("back"); setSlide(0); window.setTimeout(() => setPhase("idle"), 220); } }}
-      aria-current={selected || last ? "true" : undefined}
-      aria-pressed={picked ? true : undefined}
-      style={{ WebkitTouchCallout: "none", touchAction: "pan-y", ...sliding }}
-      className={`relative flex w-full gap-3 border-b border-[var(--border)] text-left transition-colors ${wide ? `items-center px-4 pt-2.5 ${hasFiles ? "pb-10" : "pb-2.5"}` : `px-3 pt-3 ${hasFiles ? "pb-12 md:pb-10" : "pb-3"}`} ${face}`}>
-      {picked
-        ? <span className={`flex shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white ${wide ? "h-7 w-7" : "h-9 w-9"}`}><Check className={wide ? "h-4 w-4" : "h-5 w-5"} /></span>
-        : <Avatar person={row.from} people={people} size={wide ? 28 : 36} />}
-      {wide ? (
-        // One line, as in a full-width list: who, then the subject running into the preview, then when.
-        <>
-          <span className={`w-44 shrink-0 truncate text-sm ${unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{unread && <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full bg-[var(--accent)] align-middle" />}{shownName(row.from, people)}{row.count > 1 && <span className="ml-1 font-normal text-[var(--text-muted)]">{row.count}</span>}</span>
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            {row.needs_reply && <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
-            <span className="min-w-0 truncate text-sm">
-              <span className={unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}>{row.subject || "(No subject)"}</span>
-              {(row.summary || row.snippet) && <span className="text-[var(--text-muted)]"><span aria-hidden className="mx-1.5">·</span>{row.summary || row.snippet}</span>}
-            </span>
-          </span>
-          {labels.slice(0, 2).map((l) => <LabelPill key={l.id} label={l} />)}
-          {row.attachments && !hasFiles && <Paperclip className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
-          {row.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-[var(--accent)] text-[var(--accent-text)]" />}
-          {colour && <span style={{ backgroundColor: colour }} className="h-2 w-2 shrink-0 rounded-full" />}
-          <span className={`w-16 shrink-0 text-right text-xs ${unread ? "font-semibold text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`}>{shortWhen(row.at)}</span>
-        </>
-      ) : (
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2">
-          <span className={`min-w-0 flex-1 truncate text-sm ${unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{unread && <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full bg-[var(--accent)] align-middle" />}{shownName(row.from, people)}{row.count > 1 && <span className="ml-1 font-normal text-[var(--text-muted)]">{row.count}</span>}</span>
-          {colour && <span style={{ backgroundColor: colour }} className="h-2 w-2 shrink-0 rounded-full" />}
-          <span className={`shrink-0 text-xs ${unread ? "font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`}>{shortWhen(row.at)}</span>
-        </span>
-        <span className={`block truncate text-sm ${unread ? "font-semibold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{row.subject || "(No subject)"}</span>
-        <span className="flex items-center gap-1.5">
-          {row.needs_reply && <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
-          <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{row.summary || row.snippet}</span>
-          {labels.slice(0, 2).map((l) => <LabelPill key={l.id} label={l} />)}
-          {row.attachments && !hasFiles && <Paperclip className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-          {row.starred && <Star className="h-3 w-3 shrink-0 fill-[var(--accent)] text-[var(--accent-text)]" />}
-        </span>
-      </span>
-      )}
-    </button>
-    {/* Over the row, not inside its button: each name is a button of its own. The space
-        for it is the row's extra padding, and anywhere between the names still opens the email. */}
-    {hasFiles && <FileChips files={row.files} total={row.files_total} room={wide ? CHIPS_FULL : CHIPS_SPLIT} onOpen={onFile} style={sliding} className={`absolute ${wide ? "bottom-2.5 left-[15.25rem] right-4" : "bottom-2.5 left-[3.75rem] right-3"}`} />}
-    {quick && (
-      <div role="group" aria-label="Quick actions" className={`absolute ${wide ? "right-3 top-[7px]" : hasFiles ? "bottom-10 right-2" : "bottom-2 right-2"} flex items-center gap-0.5 rounded-lg border border-[var(--border)] p-0.5 opacity-0 shadow-sm transition-opacity duration-100 focus-within:opacity-100 group-hover/row:opacity-100 ${selected ? "bg-[var(--surface)]" : "bg-[var(--bg,var(--surface))]"}`}>
-        {quick.map((q) => (
-          <button key={q.label} type="button" aria-label={q.label} title={q.label} onClick={q.onClick} className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]">
-            <q.icon className="h-4 w-4" />
-          </button>
-        ))}
-      </div>
-    )}
-    </div>
-  );
-}
-
-function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPrefilled, onAddEvent, onRemind, onLabel, onSnooze, onUnsnooze, onBack, onAct, onMove, onWrite, inlineReplies = false, newestLast = false, writing = [], markRead }: {
-  open: Open;
-  showBack: boolean;
-  /** Opened over the full-width list: a way back to it, and on to the next one. */
-  panel?: { onPrev?: () => void; onNext?: () => void };
-  labels: MailLabel[];
-  mine: string[];
-  prefill: string | null;
-  onPrefilled: () => void;
-  onAddEvent: (subject: string) => void;
-  onRemind: (subject: string) => void;
-  onLabel: (t: LabelTarget) => void;
-  onSnooze: () => void;
-  onUnsnooze: () => void;
-  onBack: () => void;
-  onAct: (a: ThreadAction) => void;
-  onMove: (a: "archive" | "trash", label: string) => void;
-  onWrite: (d: Draft) => void;
-  /** Replies are written here, next to the newest email, not in the dock. */
-  inlineReplies?: boolean;
-  /** The newest email is at the bottom, and the reply box under it. Otherwise both are at the top. */
-  newestLast?: boolean;
-  /** The replies and forwards being written in this conversation. */
-  writing?: ReactElement[];
-  markRead: () => void;
-}) {
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["mail-conversation", open.account_id, open.key],
-    queryFn: () => mailApi.conversation(open.account_id, open.key),
-    // A reply on its way: look again soon, so it settles into the conversation as sent.
-    refetchInterval: (q) => (q.state.data?.messages.some((m) => m.outgoing && m.outgoing.status !== "failed") ? 3000 : false),
-  });
-  const aliasInfo = useThreadAliases(open.account_id, open.key);
-  useAskPage({
-    app: "mail",
-    open: { name: data?.subject || "This email", ref: { kind: "mail", id: idOf(open) } },
-    ideas: ["What do they want from me?", "Write a friendly reply", "Put this in my calendar"],
-  });
-  const marked = useRef(false);
   useEffect(() => {
-    if (!data || marked.current || data.messages.every((m) => m.seen)) return;
-    marked.current = true;
-    void mailApi.act(open.account_id, open.key, "read").then(markRead).catch(() => undefined);
-  }, [data, open, markRead]);
-
-  const addresses = useMemo(() => [...new Set((data?.messages ?? []).map((m) => m.from.addr.toLowerCase()))].sort(), [data]);
-  const { data: people = {} as People } = useQuery({ queryKey: ["mail-known-people", addresses], queryFn: () => mailApi.knownPeople(addresses), enabled: addresses.length > 0, staleTime: 5 * 60_000 });
-  // A reply Chat drafted: open it ready to check and send.
-  useEffect(() => {
-    if (!data || !prefill) return;
-    const newest = data.messages.findLast((m) => !m.outgoing) ?? data.messages[data.messages.length - 1];
-    const own = mine.includes(newest.from.addr.toLowerCase());
-    onWrite({
-      account_id: open.account_id, to: own ? newest.to.map((p) => p.addr).join(", ") : newest.reply_to || newest.from.addr,
-      subject: data.subject.toLowerCase().startsWith("re:") ? data.subject : `Re: ${data.subject}`, reply_to: newest.id, thread_key: open.key,
-      html: asParagraphs(prefill), quoting: "Drafted in Chat. Check it before sending. The email you're replying to will be quoted below this.",
-    });
-    onPrefilled();
-  }, [data, prefill]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // r, a, f, s and u, as people know them. Filled in below, once the conversation's here.
-  const keys = useRef<Record<string, (() => void) | undefined>>({});
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, select, [contenteditable], [data-mail-composer]")) return;
-      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-      const run = keys.current[e.key];
-      if (!run) return;
-      e.preventDefault();
-      run();
-    };
+    const onKey = (e: KeyboardEvent) => keys.current(e);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Newest at the bottom: start there, or at the first one you haven't read.
-  const scroller = useRef<HTMLDivElement>(null);
-  const placedAt = useRef(false);
-  useEffect(() => {
-    if (!data || placedAt.current) return;
-    placedAt.current = true;
-    if (!newestLast || data.messages.length < 2) return;
-    const from = data.messages.find((m) => !m.seen && !m.outgoing) ?? data.messages.findLast((m) => !m.outgoing);
-    const box = scroller.current;
-    const at = from && box?.querySelector(`[data-message="${CSS.escape(from.id)}"]`);
-    if (box && at) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
-  }, [data, newestLast]);
-  const [showAll, setShowAll] = useState(false);
-  const [offerClosed, setOfferClosed] = useState(false);
-  const [shareWays, setShareWays] = useState(false);
-  const navigate = useNavigate();
-  const qc = useQueryClient();
 
-  const iconButton = "flex h-10 w-10 shrink-0 items-center justify-center md:h-9 md:w-9 rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-[var(--text-muted)]";
-  const backToList = panel && <button type="button" onClick={onBack} aria-label="Back to the list" title="Back to the list (Esc)" className={iconButton}><ArrowLeft className="h-5 w-5" /></button>;
-  if (isLoading) return <>{backToList && <header className="flex items-center border-b border-[var(--border)] px-3 py-2">{backToList}</header>}<div className="flex flex-1 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-[var(--text-muted)]" /></div></>;
-  if (isError || !data) return <>{backToList && <header className="flex items-center border-b border-[var(--border)] px-3 py-2">{backToList}</header>}<p className="p-6 text-sm text-[var(--text-muted)]">Couldn't open this conversation.</p></>;
-  // What a reply answers: the newest email that's really in the mailbox, not one still on its way.
-  const last = data.messages.findLast((m) => !m.outgoing) ?? data.messages[data.messages.length - 1];
-  const starred = data.messages.some((m) => m.starred);
-  const isMine = (addr: string) => mine.includes(addr.toLowerCase());
-  const others = (people: { addr: string }[]) => people.map((p) => p.addr).filter((a) => a && !isMine(a));
-  // Replying to your own message means writing to whoever you sent it to.
-  const whoTo = (m: Message) => {
-    const to = isMine(m.from.addr) ? others(m.to) : [m.reply_to || m.from.addr];
-    return { to, rest: [...new Set([...others(m.to), ...others(m.cc)])].filter((a) => !to.includes(a)) };
+  useOwnBar(phone);
+  useBottomBarInset(phone && !writing.busy ? 72 : 0, phone);
+  useAskPage(open ? null : askMail(undefined, accounts.find((a) => a.id === view.account)));
+
+  // ---- drawing
+
+  if (isLoading || settingsLoading) return <div className="em"><div className="w-full max-w-xl p-5 pt-16"><SkeletonAvatarRows /></div></div>;
+  if (isError && !overview) return <div className="em"><ErrorState><p>Your mail couldn't be reached just now.</p><Button className="mt-3" onClick={() => void refetch()}>Try again</Button></ErrorState></div>;
+
+  const added = () => {
+    refresh();
+    // Asked once, when you add a mailbox. Never without a model to ask it about.
+    setSheet(settings && !settings.asked && model ? { kind: "sorting" } : null);
   };
-  const everyoneElse = whoTo(last).rest;
-  // Someone who isn't you and isn't in your Contacts yet.
-  const sender = data.messages.findLast((m) => !m.outgoing && !isMine(m.from.addr))?.from;
-  const stranger = !!sender && !people[sender.addr.toLowerCase()];
-  const addSender = () => {
-    if (!sender) return;
-    void mailApi.addContact(sender.name, sender.addr)
-      .then(() => { toast.success(`${sender.name || sender.addr} is in your Contacts.`); void qc.invalidateQueries({ queryKey: ["mail-known-people"] }); })
-      .catch((e) => toast.error(apiErrorMessage(e, "Couldn't add that contact.")));
-  };
-  // The gist as words anyone can read (a link to your mailbox would open for nobody else).
-  const share = async () => {
-    const who = last.from.name || last.from.addr;
-    const gist = (data.summary || last.text || "").replace(/\s+\n/g, "\n").trim().slice(0, 1200);
-    const words = `${data.subject || "(No subject)"}\nFrom ${who}, ${new Date(last.at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}\n\n${gist}`;
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: data.subject, text: words });
-        return;
-      } catch (e) {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(words);
-      toast.success("Copied. Paste it into a message.");
-    } catch {
-      toast.error("Couldn't copy that.");
-    }
-  };
-  // Into a Rooms conversation: the subject, who it's from and a short piece of
-  // it, as a draft you can trim before sending. The link is to your own
-  // mailbox, so it opens for you and nobody else.
-  const shareInRooms = () => {
-    const who = last.from.name || last.from.addr;
-    const on = new Date(last.at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
-    const gist = (data.summary || last.text || "").replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim();
-    const excerpt = gist.length > 500 ? `${gist.slice(0, 500).replace(/\s+\S*$/, "")}…` : gist;
-    const link = `/mail?open=${open.account_id}/${encodeURIComponent(open.key)}`;
-    const text = [
-      `**${(data.subject || "(No subject)").replace(/\*/g, "")}**`,
-      `Email from ${who}, ${on}`,
-      ...(excerpt ? ["", `> ${excerpt}`] : []),
-      "",
-      `[Open the email](${link}) (opens only for me)`,
-    ].join("\n");
-    sendInRooms(navigate, { text });
-  };
-  const reSubject = data.subject.toLowerCase().startsWith("re:") ? data.subject : `Re: ${data.subject}`;
-  const viaAlias = replyAlias(aliasInfo, data.messages.map((m) => m.id));
-  const reply = (m: Message, all: boolean) => {
-    const who = whoTo(m);
-    onWrite({
-      account_id: open.account_id, to: who.to.join(", "), cc: all ? who.rest.join(", ") : "", subject: reSubject, reply_to: m.id, thread_key: open.key,
-      quoting: `The email you're replying to will be quoted below this.`,
-      ...(viaAlias && viaAlias.send_as !== "refused" ? { from_alias: viaAlias.address, from_alias_note: sendAsNote(viaAlias.send_as, viaAlias.send_as_text) } : {}),
-    });
-  };
-  const forward = (m: Message) => onWrite({
-    account_id: open.account_id, to: "", subject: data.subject.toLowerCase().startsWith("fwd:") ? data.subject : `Fwd: ${data.subject}`, forward_of: m.id, thread_key: open.key,
-    quoting: m.attachments.length ? `The original email and its ${m.attachments.length === 1 ? "attachment" : `${m.attachments.length} attachments`} will be included below this.` : "The original email will be included below this.",
-  });
-  keys.current = {
-    r: () => reply(last, false),
-    a: () => reply(last, true),
-    f: () => forward(last),
-    s: () => onAct(starred ? "unstar" : "star"),
-    u: () => { onAct("unread"); onBack(); },
-  };
-  // A long conversation you've already read: the first and the newest, the rest a tap away.
-  // A reply still on its way is never tucked away.
-  const settled = data.messages.filter((m) => !m.outgoing);
-  const middle = settled.slice(1, -1);
-  const tucked = !showAll && middle.length >= 2 && middle.every((m) => m.seen);
-  const shown = tucked ? [settled[0], last, ...data.messages.filter((m) => m.outgoing)] : data.messages;
-  const earlier = (
-    <button type="button" onClick={() => setShowAll(true)} className="flex min-h-10 w-full items-center gap-3 px-1 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
-      <span className="flex w-9 shrink-0 justify-center"><ChevronDown className="h-3.5 w-3.5" /></span>Show {middle.length} earlier messages
-    </button>
-  );
-  const myAddress = isMine(last.from.addr) ? last.from : [...last.to, ...last.cc].find((p) => isMine(p.addr)) ?? { name: "", addr: mine[0] ?? "" };
-  // The reply box, or a line to start one from: beside your picture, next to the newest email.
-  const answering = inlineReplies && (writing.length > 0 ? writing : [
-    <button key="start" type="button" data-testid="mail-reply-here" onClick={() => reply(last, false)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-sm text-[var(--text-muted)] transition-colors hover:border-[var(--highlight)] hover:text-[var(--text)]">
-      <Reply className="h-4 w-4 shrink-0" /><span className="min-w-0 truncate">Reply to {personName(isMine(last.from.addr) && last.to[0] ? last.to[0] : last.from)}</span>
-    </button>,
-  ]).map((box, i) => (
-    <div key={(box as ReactElement).key ?? i} className="flex items-start gap-3 px-1">
-      <span className="mt-1 shrink-0"><Avatar person={myAddress} people={people} own /></span>{box}
-    </div>
-  ));
-  const action = "inline-flex h-10 shrink-0 items-center gap-1.5 md:h-8 whitespace-nowrap rounded-lg border border-[var(--border)] px-2.5 text-xs text-[var(--text)] transition-colors hover:border-[var(--highlight)]";
-  // In the wide panel the words keep to a comfortable width, in the middle.
-  const column = panel ? "px-[max(1rem,calc((100%-60rem)/2))]" : "px-4";
-  return (
-    <>
-      <header className="flex items-center gap-1 border-b border-[var(--border)] px-3 py-2">
-        {showBack && <button type="button" onClick={onBack} aria-label="Back" className={iconButton}><ArrowLeft className="h-5 w-5" /></button>}
-        {backToList}
-        {/* On a phone the buttons leave the subject a few letters: it gets its own lines below. */}
-        {showBack ? <span className="flex-1" /> : <h2 className="min-w-0 flex-1 truncate px-1 text-[15px] font-semibold text-[var(--text)]">{data.subject || "(No subject)"}</h2>}
-        {panel && (
-          <>
-            <button type="button" onClick={panel.onPrev} disabled={!panel.onPrev} aria-label="Previous conversation" title="Previous conversation (k)" className={iconButton}><ChevronUp className="h-[18px] w-[18px]" /></button>
-            <button type="button" onClick={panel.onNext} disabled={!panel.onNext} aria-label="Next conversation" title="Next conversation (j)" className={iconButton}><ChevronDown className="h-[18px] w-[18px]" /></button>
-            <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-[var(--border)]" />
-          </>
-        )}
-        <button type="button" onClick={() => onAct(starred ? "unstar" : "star")} aria-label={starred ? "Remove star" : "Star"} title={starred ? "Remove star (s)" : "Star (s)"} className={iconButton}><Star className={`h-[18px] w-[18px] ${starred ? "fill-[var(--accent)] text-[var(--accent-text)]" : ""}`} /></button>
-        <button type="button" onClick={() => onLabel({ account_id: open.account_id, key: open.key, from: data.messages[0].from, subject: data.subject, labels: data.labels })} aria-label="Label" title="Label" className={iconButton}><Tag className="h-[18px] w-[18px]" /></button>
-        <button type="button" onClick={onSnooze} aria-label="Snooze" title="Snooze" className={iconButton}><AlarmClock className="h-[18px] w-[18px]" /></button>
-        <button type="button" onClick={() => onMove("archive", "Archived")} aria-label="Archive" className={iconButton}><Archive className="h-[18px] w-[18px]" /></button>
-        <button type="button" onClick={() => onMove("trash", "Moved to Trash")} aria-label="Move to Trash" className={iconButton}><Trash2 className="h-[18px] w-[18px]" /></button>
-      </header>
-      <div className="promptly-scroll flex shrink-0 gap-1.5 overflow-x-auto border-b border-[var(--border)] px-3 py-2">
-        <button type="button" onClick={() => reply(last, false)} className={action}><Reply className="h-3.5 w-3.5" />Reply</button>
-        {everyoneElse.length > 0 && <button type="button" onClick={() => reply(last, true)} className={action}><ReplyAll className="h-3.5 w-3.5" />Reply all</button>}
-        <button type="button" onClick={() => forward(last)} className={action}><Forward className="h-3.5 w-3.5" />Forward</button>
-        <button type="button" onClick={() => onAddEvent(data.subject)} className={action}><CalendarPlus className="h-3.5 w-3.5" />Add to calendar</button>
-        <button type="button" onClick={() => onRemind(data.subject)} className={action}><CheckSquare className="h-3.5 w-3.5" />Remind me</button>
-        {stranger && <button type="button" onClick={addSender} className={action}><UserPlus className="h-3.5 w-3.5" />Add to Contacts</button>}
-        <button type="button" onClick={() => setShareWays(true)} className={action}><Share2 className="h-3.5 w-3.5" />Share</button>
-        <ShareWaysSheet
-          open={shareWays}
-          onClose={() => setShareWays(false)}
-          title="Share this email"
-          what={data.subject || "(No subject)"}
-          onRooms={shareInRooms}
-          onOther={() => void share()}
-        />
+  if (accounts.length === 0) {
+    return (
+      <div className="em">
+        <BoardButton className="absolute left-2 top-2" />
+        <div className="m-auto">
+          <EmptyState icon={<Mail className="h-5 w-5" />} title="All your email, in one calm place" description="Gmail, iCloud, your work address: add as many as you like. Your mail stays where it is." action={<Button variant="primary" leftIcon={<Plus size={18} />} onClick={() => setSheet({ kind: "add" })}>Add a mailbox</Button>} />
+        </div>
+        {sheet?.kind === "add" && <AccountSheet onClose={close} onSaved={added} />}
       </div>
-      <div ref={scroller} className={`promptly-scroll min-h-0 flex-1 space-y-3 overflow-y-auto py-4 ${column}`}>
-        {showBack && <h2 className="line-clamp-3 text-lg font-semibold leading-snug text-[var(--text)]">{data.subject || "(No subject)"}</h2>}
-        {data.suggest && !offerClosed && (
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)]">
-            {data.suggest === "bill" ? <CheckSquare className="h-4 w-4 shrink-0 text-[var(--accent-text)]" /> : <CalendarPlus className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />}
-            <span className="min-w-0 flex-1">{data.suggest === "bill" ? "This looks like a bill." : "This looks like a booking or a date to keep."}</span>
-            <button type="button" onClick={() => (data.suggest === "bill" ? onRemind(data.subject) : onAddEvent(data.subject))} className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-3 text-xs font-medium text-[var(--accent-text)] md:min-h-8">
-              {data.suggest === "bill" ? "Remind me to pay it" : "Add to calendar"}
-            </button>
-            <button type="button" onClick={() => setOfferClosed(true)} aria-label="Not now" className="flex h-10 w-8 shrink-0 items-center justify-center text-[var(--text-muted)] md:h-8"><X className="h-4 w-4" /></button>
+    );
+  }
+
+  const spam = (overview?.folders ?? []).filter((f) => f.role === "spam" && (!view.account || f.account_id === view.account)).reduce((n, f) => n + f.unread, 0);
+  const unread = (overview?.folders ?? []).filter((f) => f.role === "inbox" && (!view.account || f.account_id === view.account)).reduce((n, f) => n + f.unread, 0);
+  const placeName = shownLabel?.name ?? PLACES.find((p) => p.role === view.role)?.label ?? "Mail";
+  const places: PlacesProps = {
+    view, accounts, labels,
+    counts: { inbox: unread, snoozed: overview?.later, owed: overview?.owed, drafts: overview?.drafts, spam },
+    onRole: (role) => go({ role }),
+    onLabel: (label) => go({ label }),
+    onBox: (account) => { setView((v) => ({ ...v, account })); setOpen(null); },
+    onLabels: () => setSheet({ kind: "labels" }),
+    onSettings: () => setSheet({ kind: "settings" }),
+    onPlaceMenu: (e, where) => placeMenu.open(e, where),
+    dragging: !!dragging,
+    hover,
+  };
+  const colours = accounts.length > 1 && !view.account ? new Map(accounts.map((a) => [a.id, a.color])) : null;
+  const left = settings?.swipe ?? "later";
+  const swipe: RowProps["swipe"] = asked || search ? null : view.label || view.role === "inbox" ? SWIPES[left] : view.role === "archive" || view.role === "sent" ? SWIPES.only : null;
+  const quick: SwipeAct[] = phone ? NO_QUICK : inPlace === "trash" || inPlace === "spam" ? NO_QUICK : inPlace === "archive" ? JUST_DELETE : ALL_QUICK;
+  const dragId = dragging ? idOf(dragging) : null;
+  const draw = (row: ThreadRow, i: number, of: ThreadRow[], extra?: Partial<RowProps>) => {
+    const id = idOf(row);
+    return (
+      <Row
+        key={id} row={row} does={does} people={people} colour={colours?.get(row.account_id)}
+        labels={row.labels.length ? labels.filter((l) => l.id !== view.label && row.labels.includes(l.id)) : NO_LABELS}
+        wide={layout === "full"} on={openId === id} was={was === id && !open} picked={picked.has(id)} leaving={leaving.has(id)}
+        dragged={!!dragId && (dragId === id || (picked.has(dragId) && picked.has(id)))} last={i === of.length - 1}
+        swipe={swipe} quick={quick} {...extra}
+      />
+    );
+  };
+  const extraFor = (row: ThreadRow): Partial<RowProps> | undefined => {
+    if (search) return { typed: search };
+    if (view.label) return undefined;
+    if (view.role === "sent") return { toThem: true };
+    if (view.role === "snoozed" && row.later) return { when: hintWords(new Date(row.later)) };
+    if (view.role === "spam") return { extra: <button type="button" className="em-pill" onClick={() => toInbox([row])}><ShieldCheck size={16} aria-hidden />Not spam</button> };
+    if (view.role === "owed") return { toThem: true, gist: `You asked ${daysAgo(row.at)}`, extra: <><button type="button" className="em-pill" onClick={() => askAgain(row)}>Ask again</button><button type="button" className="em-pill" onClick={() => void act(row, "not_owed")}>No need</button></> };
+    return undefined;
+  };
+
+  const loading = list.isLoading;
+  const syncing = accounts.some((a) => a.status === "syncing" && (!view.account || a.id === view.account));
+  const canAsk = !!model;
+  const tail = <div ref={older} className="em-tail">{isFetchingNextPage && <SkeletonAvatarRows count={3} />}</div>;
+  const headed = (title: string, which: ThreadRow[]) => which.length > 0 && <section aria-label={title}><h2 className="em-sect">{title}</h2><div role="list">{which.map((r, i) => draw(r, i, which))}</div></section>;
+
+  let body: ReactNode;
+  if (asked) {
+    body = <><Answer asked={asked} />{found.length > 0 && <div role="list">{found.map((r, i) => draw(r, i, found))}</div>}</>;
+  } else if (looking && !typed.trim()) {
+    body = canAsk ? <Ideas onAsk={(q) => void askNow(q)} /> : <p className="em-hint pt-4">Half a word is enough. Every folder is searched.</p>;
+  } else if (looking) {
+    body = (
+      <>
+        <NarrowBar value={only} onChange={setOnly} />
+        {canAsk && <div className="em-ideas"><Idea onClick={() => void askNow(typed.trim())}>Ask: {typed.trim()}</Idea></div>}
+        {loading || search !== typed.trim() ? <div className="px-5 pt-3"><SkeletonAvatarRows count={4} /></div>
+          : plain.length > 0 ? <div role="list" aria-label="Found">{plain.map((r, i) => draw(r, i, plain, { typed: search }))}</div>
+            : !hasNextPage && <EmptyState compact className="mt-6" icon={<SearchX className="h-5 w-5" />} title="No email has those words" description={canAsk ? "Try fewer words, or ask." : "Try fewer words."} />}
+        {tail}
+      </>
+    );
+  } else if (view.role === "drafts" && !view.label) {
+    body = <DraftList account={view.account} colourOf={(id) => colours?.get(id)} onOpen={(d) => void writing.carryOn(d)} onStop={(id) => void writing.takeBack(id)} onWrite={newEmail} />;
+  } else if (list.isError && !pages) {
+    body = <ErrorState><p>These emails couldn't be loaded just now.</p><Button className="mt-3" onClick={() => void list.refetch()}>Try again</Button></ErrorState>;
+  } else if (loading) {
+    body = <div className="px-5 pt-3"><SkeletonAvatarRows /></div>;
+  } else if (sections) {
+    const folded = parts.folded.filter((f) => f.total > 0);
+    body = (
+      <>
+        {parts.waiting.length + parts.fresh.length === 0 && <Quiet syncing={syncing} />}
+        {headed("Waiting for your answer", parts.waiting)}
+        {headed("New", parts.fresh)}
+        {folded.length > 0 && (
+          <div className="em-bundles">
+            {folded.map((f) => (
+              <Bundle
+                key={f.kind} line={f} account={view.account} open={!!folds[f.kind] && !hiding[f.kind]} onToggle={() => setFolds((v) => ({ ...v, [f.kind]: !v[f.kind] }))} onRows={onFoldRows}
+                leaving={leaving} openId={openId} picked={picked} people={people} does={does} hiding={!!hiding[f.kind]}
+                onStop={(row) => setSheet({ kind: "stop", at: row, from: row.from })} onAway={() => putAllAway(f)}
+              />
+            ))}
           </div>
         )}
-        {data.summary && (
-          <p className="flex gap-2 rounded-xl bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2.5 text-sm text-[var(--text)]">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" /><span className="min-w-0">{data.summary}</span>
-          </p>
-        )}
-        {data.snoozed_until && (
-          <p className="flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-xs text-[var(--text)]">
-            <AlarmClock className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" /><span className="flex-1">Snoozed until {new Date(data.snoozed_until).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>
-            <button type="button" onClick={onUnsnooze} className="font-medium text-[var(--accent-text)]">Back to Inbox</button>
-          </p>
-        )}
-        <AliasNotes info={aliasInfo} accountId={open.account_id} threadKey={open.key} />
-        {data.labels.length > 0 && <div className="flex flex-wrap gap-1.5">{labels.filter((l) => data.labels.includes(l.id)).map((l) => <LabelPill key={l.id} label={l} />)}</div>}
-        {!newestLast && answering}
-        <div className="divide-y divide-[var(--border)]">
-          {(newestLast ? shown : [...shown].reverse()).map((m) => (
-            <div key={m.id} data-message={m.id}>
-              {tucked && !newestLast && m === settled[0] && <div className="border-b border-[var(--border)]">{earlier}</div>}
-              <MessageCard
-                message={m}
-                people={people}
-                own={isMine(m.from.addr)}
-                startOpen={m === last || !m.seen || !!m.outgoing}
-                onReply={m.outgoing ? undefined : (all) => reply(m, all)}
-                onForward={m.outgoing ? undefined : () => forward(m)}
-                replyAll={whoTo(m).rest.length > 0}
-              />
-              {tucked && newestLast && m === settled[0] && <div className="border-t border-[var(--border)]">{earlier}</div>}
-            </div>
-          ))}
-        </div>
-        {newestLast && answering}
-      </div>
+        {headed("Earlier", parts.earlier)}
+        {tail}
+      </>
+    );
+  } else {
+    const outgoing = inPlace === "sent" ? (overview?.outgoing ?? []).filter((o) => !o.later) : [];
+    const empty = view.label ? { title: "Nothing in this label yet", description: phone ? "Open an email, press the three dots, and move it here." : "Drag an email here, or move it from its menu." } : EMPTY[view.role];
+    body = (
+      <>
+        {shownLabel?.fetching && <p className="em-hint" role="status">Still fetching the older ones from your mailbox.</p>}
+        {inPlace === "owed" && plain.length > 0 && <p className="em-hint">You wrote to them and haven't heard back.</p>}
+        {inPlace === "spam" && plain.length > 0 && <p className="em-hint">Your mail service or you put these here. They go by themselves after a while.</p>}
+        {outgoing.map((o) => <OnItsWay key={o.id} send={o} onUndo={() => void writing.takeBack(o.id)} />)}
+        {plain.length > 0 ? <div role="list" aria-label={placeName}>{plain.map((r, i) => draw(r, i, plain, extraFor(r)))}</div>
+          : outgoing.length === 0 && !hasNextPage && empty && <EmptyState className="mt-10" icon={<EmptyIcon role={view.label ? undefined : view.role} />} title={empty.title} description={empty.description} />}
+        {tail}
+      </>
+    );
+  }
+
+  const readerFor = open ?? fading;
+  const readerDoes: ReaderDoes = {
+    back: () => setOpen(null),
+    prev: openAt > 0 ? () => step(-1) : undefined,
+    next: openAt >= 0 && openAt < rows.length - 1 ? () => step(1) : undefined,
+    done: () => open && moveAway(open, "archive"),
+    later: (until) => open && setSheet({ kind: "later", rows: [{ ...open, later: until }] }),
+    remove: () => open && moveAway(open, "trash"),
+    spam: () => open && moveAway(open, "spam"),
+    inbox: () => open && void moveTo([rows[openAt] ?? open], null, { place: cameFrom, label: view.label }),
+    comeBack: () => open && void later([rows[openAt] ?? open], null, inPlace !== "snoozed"),
+    act: (a) => open && void act(open, a),
+    label: (t) => setSheet({ kind: "label", targets: [t] }),
+    rule: (target) => setSheet({ kind: "rule", target }),
+    event: (subject) => open && setSheet({ kind: "event", at: open, subject }),
+    remind: (subject) => open && setSheet({ kind: "remind", at: open, subject }),
+    stop: (from) => open && setSheet({ kind: "stop", at: open, from }),
+    write,
+    carryOn: (d) => void writing.carryOn(d),
+    seen: refresh,
+  };
+
+  const findBox = (
+    <FindBox ref={find} value={typed} canAsk={canAsk} onChange={(v) => { setTyped(v); setAsked(null); }} onFocus={() => setFinding(true)} onBlur={() => setFinding(false)}
+      onEnter={() => { const q = typed.trim(); if (canAsk && q && (isQuestion(q) || (search === q && !loading && plain.length === 0))) void askNow(q); else find.current?.blur(); }}
+      onClose={stopLooking} showClose={looking} />
+  );
+  const chosen = (
+    <>
+      <IconButton label="Choose none" icon={X} onClick={() => setPicked(NONE)} />
+      <b className="mr-auto whitespace-nowrap font-semibold">{pickedRows.length} chosen</b>
+      {cameFrom !== "inbox" && !view.label ? <IconButton label="Back to the inbox" icon={Inbox} onClick={() => toInbox(pickedRows)} /> : <IconButton label="Done" icon={Check} onClick={() => moveAway(pickedRows, "archive")} />}
+      {cameFrom !== "trash" && cameFrom !== "spam" && <IconButton label="Later" icon={Clock} onClick={() => setSheet({ kind: "later", rows: pickedRows })} />}
+      {cameFrom !== "trash" && <IconButton label="Delete" icon={Trash2} onClick={() => moveAway(pickedRows, "trash")} />}
+      <MenuButton label="More" items={pickedMore} />
     </>
   );
-}
-
-function inviteWhen(i: MailInvite): string {
-  if (i.all_day) {
-    const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
-    return i.end && i.end !== i.start ? `${day(i.start)} to ${day(i.end)}` : `${day(i.start)}, all day`;
-  }
-  const start = new Date(i.start);
-  const words = start.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  return i.end ? `${words} to ${new Date(i.end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : words;
-}
-
-/** An invitation, answered here: it goes in your calendar and the organiser gets told. */
-function InviteCard({ message }: { message: Message }) {
-  const invite = message.invite!;
-  const qc = useQueryClient();
-  const [answer, setAnswer] = useState<InviteAnswer | null>(invite.answer);
-  const [eventUrl, setEventUrl] = useState(invite.event_url);
-  const [busy, setBusy] = useState(false);
-  const say = async (next: InviteAnswer) => {
-    setBusy(true);
-    try {
-      const got = await mailApi.rsvp(message.id, next);
-      setAnswer(got.answer);
-      setEventUrl(got.event_url);
-      toast.success(next === "declined" ? "Declined." : `Added to your calendar${got.told_organiser ? " and the organiser's been told" : ""}.`);
-      void qc.invalidateQueries({ queryKey: ["mail-conversation"] });
-    } catch (e) {
-      toast.error(apiErrorMessage(e, "Couldn't answer that."));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const button = (value: InviteAnswer, label: string) => (
-    <button key={value} type="button" disabled={busy} aria-pressed={answer === value} onClick={() => void say(value)} className={`h-8 rounded-lg px-3 text-xs font-medium disabled:opacity-60 ${answer === value ? "bg-[var(--accent-strong)] text-white" : "border border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"}`}>{label}</button>
+  const picking = pickedRows.length > 0;
+  const layoutButton = !phone && (
+    <IconButton label={layout === "split" ? "Full list" : "Side by side"} icon={layout === "split" ? Rows3 : Columns2} onClick={() => {
+      const next = layout === "split" ? "full" : "split";
+      qc.setQueryData<MailSettings>(["mail-settings"], (old) => old && { ...old, layout: next });
+      void mailApi.setLayout(next).then((s) => qc.setQueryData(["mail-settings"], s)).catch((e) => toast.error(apiErrorMessage(e, "Couldn't keep that.")));
+    }} />
   );
-  const replied = invite.method === "REPLY" ? invite.attendees.find((a) => a.said) : undefined;
   return (
-    <div className="mb-3 rounded-xl border border-[var(--highlight)] bg-[var(--highlight-soft)] p-3 text-sm">
-      <p className={`font-medium text-[var(--text)] ${invite.cancelled ? "line-through" : ""}`}>{invite.title}</p>
-      <p className="text-xs text-[var(--text-muted)]">{inviteWhen(invite)}{invite.location ? ` · ${invite.location}` : ""}</p>
-      {invite.organizer && invite.method !== "REPLY" && <p className="text-xs text-[var(--text-muted)]">From {invite.organizer.name || invite.organizer.addr}</p>}
-      {!invite.zone_sure && <p className="mt-1 text-xs text-[var(--warning)]">The invite's time zone isn't clear, so check the time.</p>}
-      {invite.repeats && !invite.cancelled && invite.method !== "REPLY" && <p className="mt-1 text-xs text-[var(--text-muted)]">This repeats. Only the first date goes in your calendar for now.</p>}
-      {replied ? (
-        <p className="mt-2 text-xs text-[var(--text)]">{replied.name || replied.addr} said {replied.said === "going" ? "yes" : replied.said === "maybe" ? "maybe" : "no"}.</p>
-      ) : invite.cancelled ? (
-        <div className="mt-2 flex items-center gap-3 text-xs">
-          <span className="font-medium text-[var(--danger)]">Cancelled</span>
-          {eventUrl && <button type="button" disabled={busy} onClick={() => void mailApi.removeCancelled(message.id).then(() => setEventUrl(null))} className="font-medium text-[var(--accent-text)]">Remove from my calendar</button>}
-        </div>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {button("going", "Yes")}{button("maybe", "Maybe")}{button("declined", "No")}
-          {eventUrl && <RouterLink to={eventUrl} className="ml-1 text-xs font-medium text-[var(--accent-text)]">Open in Calendar</RouterLink>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** In Sent, an email that hasn't gone yet: counting down while it can still be taken
- *  back, then going, or saying it's being tried again. */
-function OnItsWay({ send, canReopen, onUndo }: { send: OutgoingSend; canReopen: boolean; onUndo: () => void }) {
-  const left = () => Math.ceil((new Date(send.send_at).getTime() - Date.now()) / 1000);
-  const [seconds, setSeconds] = useState(left);
-  useEffect(() => {
-    setSeconds(left());
-    const tick = window.setInterval(() => setSeconds(left()), 500);
-    return () => window.clearInterval(tick);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [send.send_at]);
-  const held = send.can_undo && seconds > 0;
-  const state = send.error || (held ? `Sending in ${seconds} s` : "Sending…");
-  return (
-    <div role="status" className="mx-3 mb-2 flex items-center gap-3 rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--text)]">
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{send.subject || "(No subject)"}</span>
-        <span className="block truncate text-[var(--text-muted)]">To {send.to.join(", ") || "…"} · {state}</span>
-      </span>
-      {held && <button type="button" onClick={onUndo} className="-my-2 h-10 shrink-0 px-1 font-medium text-[var(--accent-text)] md:my-0 md:h-7">{canReopen ? "Undo" : "Don't send"}</button>}
-    </div>
-  );
-}
-
-/** A reply that couldn't go: why, and a way to send it again or let it go. */
-function NotSent({ outboxId, error }: { outboxId: string; error: string }) {
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const run = async (what: "retry" | "dismiss") => {
-    setBusy(true);
-    try {
-      await (what === "retry" ? mailApi.retrySend(outboxId) : mailApi.dismissSend(outboxId));
-      await qc.invalidateQueries({ queryKey: ["mail-conversation"] });
-      void qc.invalidateQueries({ queryKey: ["mail-overview"] });
-    } catch (e) {
-      toast.error(apiErrorMessage(e, what === "retry" ? "Couldn't try that again." : "Couldn't remove that."));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-xs text-[var(--text)]">
-      <span className="min-w-0 flex-1">{error || "This reply couldn't be sent."}</span>
-      <button type="button" disabled={busy} onClick={() => void run("retry")} className="font-medium text-[var(--accent-text)] disabled:opacity-60">Try again</button>
-      <button type="button" disabled={busy} onClick={() => void run("dismiss")} className="text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-60">Remove</button>
-    </div>
-  );
-}
-
-/** One email in a conversation: a line when it's closed, the whole of it when it's open.
- *  Flat on the page, its words lined up under the name. */
-function MessageCard({ message, people, own, startOpen, onReply, onForward, replyAll }: { message: Message; people: People; own: boolean; startOpen: boolean; onReply?: (all: boolean) => void; onForward?: () => void; replyAll?: boolean }) {
-  const [open, setOpen] = useState(startOpen);
-  const [dated, setDated] = useState(false);
-  const fullDate = new Date(message.at).toLocaleString([], { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
-  const small = "flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] md:h-8 md:w-8";
-  const [viewing, setViewing] = useState<number | null>(null);
-  const files = useSavedAttachments(message.id);
-  const outgoing = message.outgoing;
-  const failed = outgoing?.status === "failed";
-  const name = shownName(message.from, people);
-  return (
-    <article className={failed ? "rounded-lg bg-[color-mix(in_srgb,var(--danger)_5%,transparent)]" : ""}>
-      <div className="flex items-center">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-3 text-left">
-          <Avatar person={message.from} people={people} own={own} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-[var(--text)]">{name}{open && name !== message.from.addr && <span className="ml-1.5 hidden text-xs font-normal text-[var(--text-muted)] md:inline">&lt;{message.from.addr}&gt;</span>}</span>
-            <span className="block truncate text-xs text-[var(--text-muted)]">{open ? `to ${message.to.map(personName).join(", ") || "you"}` : message.text.slice(0, 160)}</span>
-          </span>
-        </button>
-        {/* The short time is enough at a glance. Tap it for the whole date. */}
-        {outgoing ? (
-          <span role="status" className={`inline-flex shrink-0 items-center gap-1 pl-2 pr-1 text-xs ${failed ? "font-medium text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>
-            {!failed && <Loader2 className="h-3 w-3 animate-spin" />}{failed ? "Not sent" : "Sending…"}
-          </span>
+    <div className="em" data-layout={layout} data-mail-layout={layout} data-phone={phone || undefined} data-reading={(phone && !!open) || undefined} data-picking={picking || undefined}>
+      {!narrow && <Rail {...places} onWrite={newEmail} />}
+      <div className="em-list">
+        {phone ? (
+          <div className="em-phtop"><BoardButton /><h1>{looking ? "Search" : placeName}</h1>{!looking && <Boxes asLine accounts={accounts} current={view.account} onPick={places.onBox} />}</div>
         ) : (
-          <button type="button" onClick={() => setDated((v) => !v)} aria-expanded={dated} aria-label={`Sent ${fullDate}`} title={fullDate} className="flex h-10 min-w-10 shrink-0 items-center justify-end px-2 text-xs text-[var(--text-muted)] hover:text-[var(--text)]">{shortWhen(message.at)}</button>
-        )}
-        {open && onReply && (
           <>
-            <button type="button" onClick={() => onReply(false)} aria-label="Reply" title="Reply to this email" className={small}><Reply className="h-4 w-4" /></button>
-            {replyAll && <button type="button" onClick={() => onReply(true)} aria-label="Reply all" title="Reply to everyone on this email" className={small}><ReplyAll className="h-4 w-4" /></button>}
-            {onForward && <button type="button" onClick={onForward} aria-label="Forward" title="Forward this email" className={small}><Forward className="h-4 w-4" /></button>}
+            {narrow && (
+              <div className="em-top">
+                <BoardButton />
+                <button type="button" className="em-title" aria-haspopup="dialog" onClick={() => setSheet({ kind: "places" })}><span>{placeName}</span><ChevronDown size={18} aria-hidden /></button>
+                <IconButton label="Write" icon={PencilLine} onClick={newEmail} />
+              </div>
+            )}
+            <div className="em-top">{picking ? chosen : <>{findBox}{layoutButton}</>}</div>
           </>
         )}
-      </div>
-      {failed && outgoing && <NotSent outboxId={outgoing.id} error={outgoing.error} />}
-      {dated && <p className="px-1 pb-2 text-xs text-[var(--text-muted)] md:pl-[3.25rem]">Sent {fullDate}</p>}
-      {open && (
-        <div className="px-1 pb-5 md:pl-[3.25rem]">
-          {message.invite && <InviteCard message={message} />}
-          <MessageBody html={message.html} text={message.text} subject={message.subject} remoteImages={message.remote_images} clipped={message.html_clipped} />
-          {message.attachments.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {message.attachments.map((a, i) => (
-                <span key={a.part} className="inline-flex max-w-full items-center rounded-lg bg-[var(--hover)] text-xs text-[var(--text)]">
-                  <button type="button" onClick={() => setViewing(i)} title={`Open ${a.name}`} className="flex min-w-0 items-center gap-1.5 rounded-l-lg py-1.5 pl-2.5 pr-1 hover:text-[var(--accent-text)]"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{a.name}</span></button>
-                  <DownloadButton messageId={message.id} part={a.part} name={a.name} className="flex h-8 w-8 shrink-0 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)]" doneClassName="!text-[#2E9E5B]" />
-                  <SaveToFiles saved={files.saved.has(a.part)} saving={files.saving.has(a.part)} onSave={() => void files.save(a.part)} name={a.name} className="h-8 w-8" />
-                </span>
-              ))}
+        <div ref={scroller} className="em-scroll promptly-scroll">
+          {!looking && (
+            <div className="em-notes">
+              <ListNotes accounts={accounts} failed={overview?.failed ?? []} late={(overview?.outgoing ?? []).filter((o) => !o.later && o.error)} onStop={(id) => void writing.takeBack(id)} askSorting={!!settings && !settings.asked && !!model && !syncing} onFix={(account) => setSheet({ kind: "box", account })} onOpenDraft={(id) => void mailApi.getDraft(id).then((d) => write(fromServer(d))).catch((e) => toast.error(apiErrorMessage(e, "Couldn't open that.")))} onSorting={() => setSheet({ kind: "sorting" })} />
             </div>
           )}
+          <div className="em-rows">{body}</div>
         </div>
+        {phone && (
+          <div className="em-bar" role="toolbar" aria-label="Mail">
+            {picking ? chosen : (
+              <>
+                {!looking && <IconButton label="Places" icon={MenuIcon} onClick={() => setSheet({ kind: "places" })} />}
+                {findBox}
+                {!looking && <button type="button" className="em-write" aria-label="Write" onClick={newEmail}><PencilLine size={20} aria-hidden /></button>}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {readerFor ? (
+        <main ref={panel} tabIndex={-1} className="em-read" aria-label="Email" data-in={(phone && !fading) || undefined} data-out={(!open && !!fading) || undefined}>
+          <Reader
+            key={idOf(readerFor)} open={readerFor} shape={phone ? "phone" : layout === "full" ? "over" : "beside"} labels={labels} mine={accounts.map((a) => a.email.toLowerCase())}
+            intent={open ? intent : null} onIntent={() => setIntent(null)} newestLast={settings?.newest === "bottom"} writing={writing.inEmail} does={readerDoes}
+          />
+        </main>
+      ) : layout === "split" && !phone && <main className="em-none"><Mail size={36} strokeWidth={1.25} aria-hidden /><p>Pick an email to read it here</p></main>}
+      {writing.dock}
+      {writing.boxes}
+      {card}
+      <Menu {...rowMenu.menuProps} label="This email" items={rowMenu.target ? rowItems(rowMenu.target) : []} />
+      <Menu {...placeMenu.menuProps} label="This place" items={placeMenu.target ? [{ label: "Mark all as read", icon: CheckCheck, onSelect: () => void markAllRead(placeMenu.target!) }] : []} />
+
+      {sheet?.kind === "places" && <Dialog open size="sm" title="Mail" onClose={close}><div className="em-sheetplaces"><Places {...places} dragging={false} hover={null} /></div></Dialog>}
+      {sheet?.kind === "labels" && <LabelsSheet labels={labels} current={view.label} onPick={(label) => go({ label })} onClose={close} onRemoved={(id) => { if (view.label === id) go({}); }} />}
+      {sheet?.kind === "settings" && <MailSettingsSheet phone={phone} accounts={accounts} onAdd={() => setSheet({ kind: "add" })} onEdit={(account) => setSheet({ kind: "box", account })} onClose={close} />}
+      {sheet?.kind === "add" && <AccountSheet onClose={close} onSaved={added} />}
+      {sheet?.kind === "sorting" && <SortingSheet onClose={close} />}
+      {sheet?.kind === "box" && <EditMailboxSheet account={sheet.account} onClose={close} onRemoved={(id) => { if (view.account === id) setView((v) => ({ ...v, account: undefined })); if (open?.account_id === id) setOpen(null); refresh(); }} />}
+      {sheet?.kind === "later" && <LaterSheet onClose={close} onPick={(when) => { const which = sheet.rows; close(); void later(which, when, inPlace === "snoozed" || inPlace === "sent" || inPlace === "owed" || inPlace === "archive"); }} />}
+      {sheet?.kind === "label" && (
+        <LabelPicker target={sheet.targets[0]} labels={labels} onClose={close}
+          onMove={(id) => { const which = sheet.targets; close(); void qc.refetchQueries({ queryKey: ["mail-overview"] }).then(() => { const name = qc.getQueryData<typeof overview>(["mail-overview"])?.labels.find((l) => l.id === id)?.name ?? "the label"; return moveTo(which, { id, name }, { place: cameFrom, label: view.label }); }); }}
+          onToInbox={() => { const which = sheet.targets; close(); void moveTo(which, null, { place: cameFrom, label: view.label }); }}
+          onMakeRule={sheet.targets.length === 1 ? () => setSheet({ kind: "rule", target: sheet.targets[0] }) : undefined}
+        />
       )}
-      {viewing !== null && <AttachmentViewer messageId={message.id} attachments={message.attachments} start={viewing} saved={files.saved} saving={files.saving} onSave={(part) => void files.save(part)} onClose={() => setViewing(null)} />}
-    </article>
+      {sheet?.kind === "newlabel" && <NewLabelSheet labels={labels} onClose={close} onMade={(id) => { const which = sheet.rows; close(); void moveTo(which, { id, name: "the new label" }, { place: cameFrom, label: view.label }); }} />}
+      {sheet?.kind === "rule" && <RuleSheet target={sheet.target} labels={labels} onClose={close} />}
+      {sheet?.kind === "event" && <EventSheet accountId={sheet.at.account_id} threadKey={sheet.at.key} subject={sheet.subject} onClose={close} />}
+      {sheet?.kind === "remind" && <ReminderSheet accountId={sheet.at.account_id} threadKey={sheet.at.key} subject={sheet.subject} onClose={close} />}
+      {sheet?.kind === "stop" && (
+        <StopSheet at={sheet.at} from={sheet.from} onClose={() => { close(); refresh(); }} onSpam={() => moveAway(sheet.at, "spam")}
+          onLetter={(letter, got) => { leavingNow.current(got.put_away); refresh(); write(letterStart(sheet.at.account_id, letter)); }}
+          onDone={(got) => {
+            leavingNow.current(got.put_away);
+            refresh();
+            toast.success(`${personName(got.from)} was told to stop`, { action: { label: "Undo", onClick: () => void (async () => {
+              try { await mailApi.keepThese(got.from.addr); if (got.put_away.length) await mailApi.actMany(got.put_away, "inbox"); } catch (e) { toast.error(apiErrorMessage(e, "Couldn't put those back.")); }
+              refresh();
+            })() } });
+          }}
+        />
+      )}
+      {sheet?.kind === "files" && <ListFileViewer files={sheet.files} start={sheet.start} onClose={close} />}
+      {sheet?.kind === "keys" && <Dialog open size="sm" title="Keys" onClose={close}><dl className="em-keys">{SHORTCUTS.map(([key, what]) => <div key={key}><dt>{key.split("  ").map((k) => <kbd key={k}>{k}</kbd>)}</dt><dd>{what}</dd></div>)}</dl></Dialog>}
+    </div>
   );
 }

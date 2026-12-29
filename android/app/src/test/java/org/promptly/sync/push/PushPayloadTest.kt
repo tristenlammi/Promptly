@@ -39,6 +39,30 @@ class PushPayloadTest {
     }
 
     @Test
+    fun anEmailsReplyOpensItWithAnAnswerStarted() {
+        val p = PushPayload.parse(
+            """{"title":"Ann","body":"Lunch?","url":"/mail?open=box/key","tag":"mail-key","category":"mail",
+               "actions":[{"action":"mail_done","title":"Done","token":"t1.sig"},{"action":"mail_later","title":"Later","token":"t2.sig"},
+                          {"action":"mail_reply","title":"Reply","token":"t3.sig"}]}""",
+        )
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        PushNotes.show(app, p)
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        val shown = nm.activeNotifications.single { it.tag == "mail-key" }.notification
+        assertEquals(listOf("Done", "Later", "Reply"), shown.actions.map { it.title.toString() })
+        // Done and Later work in the background; Reply opens the page (Android lets only a tap do that).
+        assertEquals(listOf(true, true, false), shown.actions.map { it.actionIntent.isBroadcast })
+        assertTrue(shown.actions[2].actionIntent.isActivity)
+        val open = org.robolectric.Shadows.shadowOf(shown.actions[2].actionIntent).savedIntent
+        assertEquals("/mail?open=box/key&reply=1", open.getStringExtra(Open.EXTRA_PATH))
+        assertEquals(Open.MAIL, open.getStringExtra(Open.EXTRA_LAUNCHER))
+        // The notification goes with the tap.
+        org.robolectric.Robolectric.buildActivity(org.promptly.sync.widgets.OpenActivity::class.java, open).create()
+        assertTrue(nm.activeNotifications.none { it.tag == "mail-key" })
+    }
+
+    @Test
     fun withoutSoundHasAChannelOfItsOwn() {
         val p = PushPayload.parse("""{"title":"Ann","body":"hi","tag":"room:abc","category":"room_message","silent":true}""")
         assertTrue(p.silent)

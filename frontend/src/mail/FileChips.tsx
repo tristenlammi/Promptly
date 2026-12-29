@@ -26,8 +26,8 @@ const TINTS: Partial<Record<FileKind, string>> = {
 };
 
 /** The names of what's attached, under an email in the list. Each opens that file
- *  without opening the email. They share the one line: when it's too short, the
- *  names give way (each cut in its middle) and the "+N" never does. It sits over the row rather than inside its button,
+ *  without opening the email. They share the one line: when it's too short, each
+ *  gets an equal part of it (cut in its middle) and the "+N" never gives way. It sits over the row rather than inside its button,
  *  so a chip is a button of its own: reachable with Tab, and a click on it is
  *  never a click on the row. */
 export function FileChips({ files, total, room, onOpen, className = "", style }: {
@@ -53,12 +53,12 @@ export function FileChips({ files, total, room, onOpen, className = "", style }:
             data-mail-chip
             onClick={(e) => { e.stopPropagation(); onOpen(f); }}
             aria-label={`Open attachment ${f.name}, ${sizeWords(f.size)}`}
-            title={`${f.name} · ${sizeWords(f.size)}`}
-            className={`pointer-events-auto inline-flex h-8 min-w-0 md:h-6 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] pl-2 pr-2.5 text-xs text-[var(--text)] transition-colors hover:border-[var(--highlight)] hover:text-[var(--accent-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)] max-w-[15rem]`}
+            title={`${f.name}, ${sizeWords(f.size)}`}
+            className={`pointer-events-auto inline-flex h-8 min-w-0 md:h-7 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] pl-2 pr-2.5 text-[13px] text-[var(--text)] transition-colors hover:border-[var(--highlight)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)] max-w-max flex-[1_1_0]`}
           >
             <Icon aria-hidden className={`h-3.5 w-3.5 shrink-0 ${TINTS[fileKind(f.name, f.mime)] ?? "text-[var(--text-muted)]"}`} />
             {/* Cut in the middle: the start gives way, the end (with what kind of file it is) stays. */}
-            <span aria-hidden className="flex min-w-0"><span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span><span className="shrink-0 whitespace-pre">{end}</span></span>
+            <span aria-hidden className="flex min-w-0 max-w-[13rem]"><span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span><span className="shrink-0 whitespace-pre">{end}</span></span>
           </button>
         );
       })}
