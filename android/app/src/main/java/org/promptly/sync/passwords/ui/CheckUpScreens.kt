@@ -98,7 +98,7 @@ internal fun CheckUpScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
                     }) { desk.go(Go.Entry(f.item.id)) }
                 }
             }
-        } else Big(Marks.Check, "Nothing to change", if (desk.checkNote?.at != null) "Every password is strong, different, and in no known leak." else "Every password is strong and different.", Modifier.testTag("all-good"))
+        } else Big(Marks.Check, "Nothing to change", if (desk.items.none { !it.body.str("password").isNullOrEmpty() }) "Once you've saved some logins, the ones to change are here." else if (desk.checkNote?.at != null) "Every password is strong, different, and in no known leak." else "Every password is strong and different.", Modifier.testTag("all-good"))
 
         if (better != null && (better.passkeys.isNotEmpty() || better.codes.isNotEmpty() || better.http.isNotEmpty())) {
             Section("Easier and safer, when you have time")

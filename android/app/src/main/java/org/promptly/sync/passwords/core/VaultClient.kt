@@ -1704,7 +1704,8 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
             })
         })
         onMoved?.invoke(item.id, newId)
-        sync()
+        // It's done on the server: a sync that fails now is the next one's business.
+        runCatching { sync() }
         return get(newId) ?: Item(newId, to.id, 0, false, item.updatedAt, carry(item.body))
     }
 

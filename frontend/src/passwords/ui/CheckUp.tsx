@@ -94,6 +94,7 @@ function CheckUp() {
   }, [vault]);
   useReminders();
   const first = list[0];
+  const empty = !first && !vault.allItems().some((i) => i.body.password);
   if (!check.list) return <Page title="Check-up"><Spinner label="Looking through your vault…" /></Page>;
   const wait = check.running;
   return (
@@ -101,7 +102,7 @@ function CheckUp() {
       testId="check-up"
       title={first ? `${list.length} ${list.length === 1 ? "password" : "passwords"} to change` : "Check-up"}
       sub={first ? "The worst is first. It takes about a minute each." : undefined}
-      action={first && <Button kind="primary" onClick={() => open({ t: "fix", id: first.item.id })}aria-label={`Start with ${first.item.body.title}`}><span>Start<span className="hidden sm:inline"> with {first.item.body.title}</span></span></Button>}
+      action={first && <Button kind="primary" onClick={() => open({ t: "fix", id: first.item.id })} aria-label={`Start with ${first.item.body.title}`}><span>Start<span className="hidden sm:inline"> with {first.item.body.title}</span></span></Button>}
     >
       <MailAlerts onChange={(item) => open({ t: "fix", id: item.id })} />
       {shown.length > 0 ? (
@@ -119,7 +120,7 @@ function CheckUp() {
         <div className="pw-big" data-testid="all-good">
           <DrawnTick />
           <h3>Nothing to change</h3>
-          <p className="text-[var(--text-muted)]">{check.at ? "Every password is strong, different, and in no known leak." : "Every password is strong and different."}</p>
+          <p className="text-[var(--text-muted)]">{empty ? "Once you've saved some logins, the ones to change are here." : check.at ? "Every password is strong, different, and in no known leak." : "Every password is strong and different."}</p>
         </div>
       )}
 
@@ -136,7 +137,7 @@ function CheckUp() {
       <Group title="Also looked at">
         <div className="ui-list">
           <GoRow icon={CopyCheck} testId="duplicates" title="Saved twice" value={dupes.groups.length || "None"} onClick={() => go("duplicates")} />
-          <GoRow icon={ScanSearch} title="Passwords lying around" detail="In your Mail, Files and Photos" value={stray} onClick={() => go("stray")} />
+          <GoRow icon={ScanSearch} title="Passwords lying around" detail="In your Mail, Files and Photos" value={stray === 0 ? "None" : stray} onClick={() => go("stray")} />
           <GoRow icon={UserSearch} title="Accounts without a login" detail="Sites your email knows and your vault doesn't" onClick={() => go("check-up/accounts")} />
           <GoRow icon={MailWarning} title="Leaks with your email address" onClick={() => go("check-up/leaks")} />
           {soon > 0 && <GoRow icon={Hourglass} title="Runs out soon" value={soon} onClick={() => go("check-up/expiring")} />}

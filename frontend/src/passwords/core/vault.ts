@@ -1983,7 +1983,9 @@ export class VaultClient {
       items: [{ id: item.id, base_revision: cached.revision, new_id: newId, blob, versions }],
     });
     this.onMoved?.(item.id, newId);
-    await this.sync();
+    // It's done on the server. A sync that fails now is the next sync's business: called a failure,
+    // they'd share it again.
+    await this.sync().catch(() => undefined);
     return this.get(newId) ?? { ...item, id: newId, vaultId: to.id, body: carry(item.body) };
   }
 
