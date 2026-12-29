@@ -306,7 +306,12 @@ internal class Desk(val activity: PasswordsActivity, val client: VaultClient, va
         private set
 
     fun sync(after: () -> Unit = {}) {
-        if (syncing) return
+        if (syncing) {
+            // What happened since that one began, it may have missed.
+            val before = waiting
+            waiting = { before?.invoke(); after() }
+            return
+        }
         syncing = true
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { withSession(client) { client.sync() } } }
@@ -317,8 +322,14 @@ internal class Desk(val activity: PasswordsActivity, val client: VaultClient, va
             }.onFailure { if (it is OfflineError) offline = true else say(errorText(it), bad = true) }
             listen()
             after()
+            waiting?.let {
+                waiting = null
+                sync(it)
+            }
         }
     }
+    /** Asked for while one was running. */
+    private var waiting: (() -> Unit)? = null
 
     // ---- Saying and doing ------------------------------------------------------------------------
     var said by mutableStateOf<Said?>(null)

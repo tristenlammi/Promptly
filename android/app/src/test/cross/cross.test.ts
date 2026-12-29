@@ -21,6 +21,7 @@ import { editDistance, hostOf, lookalikeOf, matchItems, matchUrl, skeleton } fro
 import { newBody, touch } from "../../../../../frontend/src/passwords/core/model";
 import { getAssertion, makeCredential } from "../../../../../frontend/src/passwords/core/passkey";
 import { MemoryStore } from "../../../../../frontend/src/passwords/core/store";
+import { withRule } from "../../../../../frontend/src/passwords/core/testing/rule";
 import { totpCode } from "../../../../../frontend/src/passwords/core/totp";
 import { VaultClient } from "../../../../../frontend/src/passwords/core/vault";
 
@@ -47,7 +48,7 @@ const patientFetch: typeof fetch = async (input, init) => {
 };
 
 function client(token: string) {
-  return new VaultClient(new VaultApi(BASE, () => token, patientFetch), new MemoryStore());
+  return withRule(new VaultClient(new VaultApi(BASE, () => token, patientFetch), new MemoryStore()));
 }
 
 /** Several suites share this stack, and account creation has a rate limit: wait it out. */

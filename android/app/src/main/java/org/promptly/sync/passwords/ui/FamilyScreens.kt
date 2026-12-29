@@ -108,7 +108,10 @@ internal fun FamilyScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
     var everyone by rememberSaveable { mutableStateOf(false) }
     var person by remember { mutableStateOf<Person?>(null) }
     var making by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    // Each time somebody comes here, also when they're back before the last goodbye had faded.
+    val here = Trail.place == Place.Family
+    LaunchedEffect(here) {
+        if (!here) return@LaunchedEffect
         words = withContext(Dispatchers.IO) { runCatching { client.myIdentityWords() }.getOrDefault(emptyList()) }
         desk.sync()
         desk.loadPeople()

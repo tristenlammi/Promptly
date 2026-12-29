@@ -50,6 +50,8 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 private val BASE: String get() = System.getProperty("pw.stack") ?: ""
+/** The backend container of the stack under test, as the browser suites name it. */
+private val BACKEND: String get() = System.getenv("PW_BACKEND") ?: "PromptlyPw-Backend"
 private const val MASTER = "correct horse battery staple 7!"
 
 private const val SEED = """
@@ -81,7 +83,7 @@ asyncio.run(main())
 data class StackUser(val id: String, val username: String, val token: String, val appFull: String, val appOld: String)
 
 private fun makeUser(tag: String): StackUser {
-    val p = ProcessBuilder("docker", "exec", "-i", "-e", "PW_USERS=$tag", "PromptlyPw-Backend", "python", "-").redirectErrorStream(false).start()
+    val p = ProcessBuilder("docker", "exec", "-i", "-e", "PW_USERS=$tag", BACKEND, "python", "-").redirectErrorStream(false).start()
     p.outputStream.use { it.write(SEED.toByteArray()) }
     val out = p.inputStream.bufferedReader().readText()
     p.waitFor(120, TimeUnit.SECONDS)
@@ -374,9 +376,9 @@ class StackTests {
         val frontend = Fixtures.frontend
         val config = File(frontend.parentFile, "android/app/src/test/cross/vitest.config.mts").absolutePath
         val cmd = if (System.getProperty("os.name").lowercase().contains("win")) {
-            listOf("cmd", "/c", "npx", "vitest", "run", "--config", config, "--reporter=dot")
+            listOf("cmd", "/c", "npx", "--no-install", "vitest", "run", "--config", config, "--reporter=dot")
         } else {
-            listOf("npx", "vitest", "run", "--config", config, "--reporter=dot")
+            listOf("npx", "--no-install", "vitest", "run", "--config", config, "--reporter=dot")
         }
         val pb = ProcessBuilder(cmd).directory(frontend).redirectErrorStream(true)
         pb.environment()["PW_STACK_URL"] = BASE
@@ -1555,7 +1557,7 @@ class StackTests {
     /** A throwaway message in a throwaway user's Mail, with the real server reading it. From a bash-free
      *  pipe into the container, as the users are. */
     private fun python(script: String): String {
-        val p = ProcessBuilder("docker", "exec", "-i", "PromptlyPw-Backend", "python", "-").redirectErrorStream(false).start()
+        val p = ProcessBuilder("docker", "exec", "-i", BACKEND, "python", "-").redirectErrorStream(false).start()
         p.outputStream.use { it.write(script.toByteArray()) }
         val out = p.inputStream.bufferedReader().readText()
         val err = p.errorStream.bufferedReader().readText()
