@@ -338,6 +338,10 @@ async def read_back(db, user: User, name: str, args: dict[str, Any]) -> tuple[st
         from app.chat.tools.habits import question as about_habits
 
         return about_habits(args), None
+    if name == "my_money":
+        from app.chat.tools.money import question as about_money
+
+        return about_money(args), None
     if name == "add_to_note":
         # Notes phase 2 (N2.4): named from the real note, or why it can't.
         called, problem = await note_called(db, user, args)
@@ -404,6 +408,7 @@ _DONE = {
     "tell_person": "Sent.",
     "my_tasks": "Done.",
     "my_habits": "Done.",
+    "my_money": "Added.",
     "create_note": "Saved.",
     "add_to_note": "Added.",
     "tick_note_items": "Done.",

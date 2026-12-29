@@ -34,7 +34,7 @@ import json
 import logging
 import uuid
 
-from datetime import date, datetime
+from datetime import date
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
@@ -44,6 +44,7 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import SessionLocal, get_db
 from app.items import service
+from app.items.kinds.budget.glance import owner_today
 from app.items.kinds.budget import ask, house, kinds, money, receipt, up
 
 logger = logging.getLogger("promptly.items.budget.routes")
@@ -76,15 +77,10 @@ async def _owner(db: AsyncSession, row, user: User) -> User:  # noqa: ANN001
 # --------------------------------------------------------------- the number
 
 
-async def _today(db: AsyncSession, row) -> date:  # noqa: ANN001
-    owner = await db.get(User, row.user_id)
-    return datetime.now(service.zone_for(owner)).date()  # type: ignore[arg-type]
-
-
 @router.get("/{file_id}/now")
 async def now(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     row, doc = await _edit(db, user, file_id)
-    today = await _today(db, row)
+    today = await owner_today(db, row)
     joined = row.user_id != user.id and await house.file_for(db, user) == file_id
     return {
         "revision": doc.revision,
@@ -103,7 +99,7 @@ async def where(file_id: uuid.UUID, start: date, end: date, db: AsyncSession = D
     row, doc = await _edit(db, user, file_id)
     if not 0 < (end - start).days <= 3660:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Those days don't work.")
-    return money.where_it_went(doc.data, await _today(db, row), start, end) or {}
+    return money.where_it_went(doc.data, await owner_today(db, row), start, end) or {}
 
 
 class Question(BaseModel):
@@ -113,7 +109,7 @@ class Question(BaseModel):
 @router.post("/{file_id}/ask")
 async def ask_it(file_id: uuid.UUID, body: Question, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     row, doc = await _edit(db, user, file_id)
-    return ask.answer(doc.data, body.text, await _today(db, row)) or {"answer": None, "more": ""}
+    return ask.answer(doc.data, body.text, await owner_today(db, row)) or {"answer": None, "more": ""}
 
 
 @router.get("/{file_id}/tidy")
@@ -128,7 +124,7 @@ async def read_receipt(file_id: uuid.UUID, request: Request, photo: UploadFile =
     raw = await photo.read(receipt.MAX_BYTES + 1)
     if len(raw) > receipt.MAX_BYTES:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That photo is too big.")
-    return await receipt.read(db, user, request, raw, doc.data, await _today(db, row))
+    return await receipt.read(db, user, request, raw, doc.data, await owner_today(db, row))
 
 
 class KindOf(BaseModel):

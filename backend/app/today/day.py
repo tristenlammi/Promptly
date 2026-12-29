@@ -306,6 +306,7 @@ async def gather(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         due = [c for c in work.get("cards") or [] if c.get("due") and c["due"] <= today.isoformat()]
         raw["cards"] = {"count": work["due_count"], "title": due[0]["title"] if due else "", "url": due[0]["url"] if due else "/workspaces"}
     b = sec.get("budget") or {}
+    raw["money"] = b if b.get("ok") else None
     raw["bills"] = [{**x, "date": date.fromisoformat(x["date"]), "url": b.get("url")} for x in b.get("bills") or [] if x.get("kind") == "bill"]
 
     known: dict[str, str] = {}

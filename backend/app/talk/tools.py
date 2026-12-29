@@ -58,12 +58,12 @@ WRITES = (
     # Talk phase 2 (WP-T10): a Rooms message to someone on Promptly, and notes.
     "post_to_room", "create_note", "tick_note_items",
     # Tasks by their words, and telling someone something.
-    "my_tasks", "my_habits", "tell_person",
+    "my_tasks", "my_habits", "my_money", "tell_person",
 )
 # Adding to a checklist runs at once, with "undo" (owner decision 5, ``lists.py``),
 # unless the turn read outside content or it's going onto a text note.
-# and so does ticking a habit: a tap, said out loud.
-QUICK = ("add_to_note", "my_habits")
+# and so does ticking a habit, or saying what was spent: a tap, said out loud.
+QUICK = ("add_to_note", "my_habits", "my_money")
 # Promptly Home: lights, scenes and speakers happen at once (a light is as
 # easily switched back); the tool never opens, unlocks or disarms anything.
 # On a turn that read outside content its own guard asks first.
@@ -98,7 +98,7 @@ NOT_ON_VOICE = (
 # itself and it always needed a yes.
 GUARDED = frozenset(
     {"calendar_add_event", "calendar_change_event", "use_item", "remember", "post_to_room", "create_note", "add_to_note", "tick_note_items",
-     "my_tasks", "my_habits", "tell_person"}
+     "my_tasks", "my_habits", "my_money", "tell_person"}
 )
 
 # Tool categories a spoken turn may draw from; the names above narrow them.
@@ -144,6 +144,7 @@ LABELS = {
     "use_item": "Getting that ready",
     "my_tasks": "Getting that ready",
     "my_habits": "Looking at your habits",
+    "my_money": "Checking your budget",
     "tell_person": "Getting that ready",
     "timeline_day": "Checking your timeline",
     "timeline_visits": "Checking your timeline",
@@ -264,6 +265,11 @@ def prompt(names: set[str], *, device: str, driving: bool, locked: bool = False)
         lines.append(
             "- 'Did my vitamins', 'two more glasses of water', 'I meditated': my_habits do=done straight away, all in one call, and "
             "they can say undo. Never ask first, and never praise."
+        )
+    if "my_money" in names:
+        lines.append(
+            "- Money: my_money do=left for 'how much can I spend', do=afford for 'can we afford', do=add straight away for 'I spent 14.50 on "
+            "lunch' (they can say undo). Say its sentence as it is: never your own sum."
         )
     if "add_to_note" in names:
         lines.append(
@@ -431,7 +437,7 @@ class VoiceGate:
             # going onto a text note: then it's asked about like any change.
             from . import lists
 
-            if name == "my_habits" and args.get("do") == "how":
+            if (name == "my_habits" and args.get("do") == "how") or (name == "my_money" and args.get("do") != "add"):
                 return None
             if not (turn or {}).get("untrusted") and not self.read and await lists.quick(self.user, args, name):
                 self.quick.add(name)

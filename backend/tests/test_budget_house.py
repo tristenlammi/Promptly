@@ -430,3 +430,94 @@ async def test_ask_in_the_box(client, pair):  # noqa: F811
     # No model here: a photo says what to do instead, and nothing is added.
     r = await client.post(f"{K}/{fid}/receipt", headers=_auth(ana), files={"photo": ("r.jpg", b"not a photo", "image/jpeg")})
     assert r.status_code == 400
+
+
+# ================================================= the same number everywhere
+
+
+async def test_the_same_number_in_the_app_today_chat_voice_and_the_widget(client, db, pair, monkeypatch):  # noqa: F811
+    from app.chat.tools.base import ToolContext, ToolError
+    from app.chat.tools.money import MyMoneyTool, take_back
+    from app.items.kinds.budget.glance import describe
+    from app.talk import instant
+    from app.today.hub import budget_section
+    from app.widgets import glance
+
+    ana, _ben, admin = pair
+    fid = await _budget(client, ana)
+    now = datetime.now(TZ)
+    today = now.date()
+    r = await client.post(f"/api/items/{fid}/actions/set_up", headers=_auth(ana), json={"args": {
+        "pays": [{"amount": 2000, "frequency": "fortnightly", "next": (today + timedelta(days=9)).isoformat()}],
+        "bills": [{"name": "Internet", "amount": 79, "cadence": "fortnightly", "next_due": (today + timedelta(days=2)).isoformat()}]}})
+    assert r.status_code == 200, r.text
+    n = (await client.get(f"{K}/{fid}/now", headers=_auth(ana))).json()["number"]
+    assert n["free_cents"] == 192_100 and n["free_text"] == "$1,921"
+
+    from app.items import service
+
+    _row, doc = await service.primary_file(db, ana, "budget")  # type: ignore[misc]
+    sec = budget_section(uuid.UUID(fid), doc.data, today)
+    assert sec and sec["free"] == n["free_text"] and sec["payday"] == n["payday"] and [b["name"] for b in sec["bills"]] == ["Internet"]
+    got = (await glance.build(db, ana, ["budget"], now))["budget"]
+    assert got["left"] == n["free_text"] and got["state"] == "ok"
+
+    ctx_ = ToolContext(db=db, user=ana, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={})
+    said = await MyMoneyTool().run(ctx_, {"do": "left"})
+    assert said.content == n["say"]
+    voice = await instant.answer(ana, "How much can I spend?", caps=[], tz="Australia/Sydney", away=False)
+    assert voice and voice.say == n["say"] and voice.private
+    voice = await instant.answer(ana, "Can we afford tyres at $480?", caps=[], tz="Australia/Sydney", away=False)
+    assert voice and voice.say == (await MyMoneyTool().run(ctx_, {"do": "afford", "amount": 480})).content
+    assert n["say"] in await describe(db, ana, uuid.UUID(fid))
+
+    # What they bought, in one call; undo takes it off again.
+    out = await MyMoneyTool().run(ctx_, {"do": "add", "lines": ["lunch 14.50", "petrol 82.10 shell yesterday"]})
+    after = (await client.get(f"{K}/{fid}/now", headers=_auth(ana))).json()["number"]
+    assert after["free_cents"] == n["free_cents"] - 9_660 and after["say"] in out.content
+    await take_back(db, ana, out.meta["take_back"])
+    await db.commit()
+    assert (await client.get(f"{K}/{fid}/now", headers=_auth(ana))).json()["number"]["free_cents"] == n["free_cents"]
+    with pytest.raises(ToolError):
+        await MyMoneyTool().run(ctx_, {"do": "add", "lines": ["lunch"]})
+
+    # Nobody else, an admin neither.
+    with pytest.raises(service.ItemNotFound):
+        await describe(db, admin, uuid.UUID(fid))
+    with pytest.raises(ToolError):
+        await MyMoneyTool().run(ToolContext(db=db, user=admin, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={}), {"do": "left"})
+    assert await instant.answer(admin, "How much can I spend?", caps=[], tz="Australia/Sydney", away=False) is None
+
+
+@pytest.mark.parametrize("words, cents", [
+    ("How much can I spend?", 0), ("How much money do we have left until payday?", 0), ("What's my budget looking like?", 0), ("how much have I got left to spend", 0),
+    ("Can we afford tyres at $480?", 48_000), ("Can I afford 60 dollars for shoes", 6_000), ("can we afford dinner for 45.50", 4_550),
+])
+def test_money_said_out_loud(words, cents):
+    from app.talk import instant
+
+    a = instant.parse(words)
+    assert a and a.kind == "money" and a.cents == cents
+
+
+@pytest.mark.parametrize("words", ["How much time have I got left?", "Can we afford a couch for $1,200 and tyres at 480", "Can we afford a holiday?", "How much can I spend on food and put 50 in savings", "How much is left of the cake"])
+def test_money_left_to_the_model(words):
+    from app.talk import instant
+
+    a = instant.parse(words)
+    assert a is None or a.kind != "money"
+
+
+def test_the_brief_speaks_of_money_on_payday_and_below_zero():
+    from app.today import brief
+    from tests.brief_days import day
+
+    base = {"ok": True, "url": "/apps/budget/f", "over": False, "today_is_payday": False}
+    raw = day("thu 8:10")
+    raw["money"] = {**base, "free": "$1,240", "payday": (raw["now"].date() + timedelta(days=14)).isoformat()}
+    assert "1,240" not in " ".join(f.text for f in brief.facts(raw))
+    raw["money"]["today_is_payday"] = True
+    fact = next(f for f in brief.facts(raw) if f.kind == "money")
+    assert fact.text == "It's payday, and $1,240 is free to spend." and fact.local
+    raw["money"].update(over=True, free="$40", payday=(raw["now"].date() + timedelta(days=3)).isoformat())
+    assert next(f for f in brief.facts(raw) if f.kind == "money").text.startswith("You're over by $40, and payday is ")
