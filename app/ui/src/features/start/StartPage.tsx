@@ -1,4 +1,4 @@
-import { FolderPlus, SquarePen } from "lucide-react";
+import { ChevronRight, FolderPlus, SquarePen } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useProjectsShowing } from "@/app/dockPrefs";
 import { href } from "@/app/router";
@@ -11,6 +11,7 @@ import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { threadsOf, useListed } from "@/features/there/store";
 import { UsageMeters } from "@/features/usage/UsageMeters";
 import { usageRings } from "@/features/usage/usage";
+import { cn } from "@/lib/cn";
 import { plural, shortAgo } from "@/lib/format";
 import { waitingWords } from "@/lib/needsYou";
 import { useFixesReady, useJobsReady, useOrganising, useProjects, useProviders, useThreads, useUsage } from "@/stores";
@@ -143,6 +144,7 @@ export function StartPage() {
               ))}
             </div>
             {many ? <p className="pt-2 text-xs text-fg-muted">{places.length - 10} more. Type a name in the box below to find one.</p> : null}
+            <Archived />
           </Tile>
           <Usage style={at()} />
         </div>
@@ -212,6 +214,35 @@ function ProjectLine({ place: { project, standing, there }, on, now }: { place: 
         {ready ? <span className="text-accent-text">{ready}</span> : standing.running > 0 ? <Spinner size="sm" label="Working" /> : standing.updated_at > 0 ? shortAgo(standing.updated_at, now) : null}
       </span>
     </a>
+  );
+}
+
+/** The projects that were put away, of this computer: one line, that opens in place. */
+function Archived() {
+  const { projects } = useProjects();
+  const { archived } = useOrganising();
+  const [open, setOpen] = useState(false);
+  const away = projects.filter((p) => p.id in archived);
+  if (away.length === 0) return null;
+  return (
+    <div className="pt-1.5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="focus-ring flex h-small items-center gap-1 rounded-row text-xs text-fg-muted transition-colors hover:text-fg">
+        <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+        {plural(away.length, "archived project")}
+      </button>
+      {open ? (
+        <div className="st-lines" data-two="">
+          {away.map((p) => (
+            <a key={p.id} href={href({ name: "project", projectId: p.id })} data-grow="" className="st-l text-fg-muted" title={p.path}>
+              <ProjectTile project={p} />
+              <span className="st-words">
+                <span>{p.name}</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
