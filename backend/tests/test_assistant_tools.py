@@ -250,3 +250,16 @@ def test_the_question_for_tasks_says_everything_that_changes():
     assert q == "Change Ring the plumber: move it to Tuesday 5 January at 9 AM, call it Tap, put it in Home, make it repeat weekly, note: Ask for Dave?"
     assert tasks_question({"do": "change", "overdue": True, "due": "2027-01-04"}, []) == "Change all your overdue tasks: move them to Monday 4 January?"
     assert tasks_question({"do": "add", "due": "2027-01-04", "notes": "x"}, ["Milk", "Eggs"]) == "Add Milk and Eggs to your tasks for Monday 4 January, note: x?"
+
+
+def test_what_reaches_someone_or_changes_something_is_audited():
+    from app.auth.audit import tool_is_audited
+
+    assert all(tool_is_audited(n) for n in ("my_tasks", "tell_person", "mail_write"))
+
+
+async def test_only_looking_at_tasks_isnt(db, family):
+    """An admin isn't told when somebody looks at their list (router: ``only_read``)."""
+    looked = await MyTasksTool().run(_ctx(db, family.alex), {"do": "list"})
+    done = await MyTasksTool().run(_ctx(db, family.alex), {"do": "done", "tasks": ["rego"]})
+    assert looked.meta["only_read"] is True and not done.meta.get("only_read")

@@ -283,7 +283,7 @@ class MyTasksTool(Tool):
         more = f"\n…and {len(rows) - 60} more." if len(rows) > 60 else ""
         return ToolResult(
             content=f"Today is {today:%A %Y-%m-%d}. {len(rows)} open task{'' if len(rows) == 1 else 's'}:\n" + ("\n".join(lines) or "(none)") + more,
-            meta={"url": f"/files/item/{row.id}", "summary": f"{len(rows)} task{'' if len(rows) == 1 else 's'}"},
+            meta={"url": f"/files/item/{row.id}", "summary": f"{len(rows)} task{'' if len(rows) == 1 else 's'}", "only_read": True},
         )
 
 

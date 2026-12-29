@@ -16,13 +16,19 @@ async function auth(page: Page): Promise<string> {
 
 test("moves an event and tells someone, from one message", async ({ alice: page, bob }) => {
   const headers = { Authorization: await auth(page) };
+  // Left by a run that was cut short: with two haircuts it asks which one.
+  const span = [0, 60].map((d) => encodeURIComponent(new Date(Date.now() + d * 86_400_000).toISOString()));
+  const list = await (await page.request.get(`/api/calendar/events?start=${span[0]}&end=${span[1]}`, { headers })).json();
+  for (const e of (Array.isArray(list) ? list : list.events) as { title: string; event_id: string }[]) {
+    if (e.title === "Haircut") await page.request.delete(`/api/calendar/events/${e.event_id}`, { headers });
+  }
   const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
   const made = await page.request.post("/api/calendar/events", {
     headers,
     data: { title: "Haircut", start: `${day}T10:00`, end: `${day}T10:30`, timezone: "UTC" },
   });
   expect(made.ok(), await made.text()).toBe(true);
-  const id = (await made.json()).id as string;
+  const id = (await made.json()).event.event_id as string;
   try {
     await page.locator('button[aria-haspopup="listbox"]').first().click();
     await page.getByRole("option", { name: /E2E Mock Tools/ }).click();
@@ -34,10 +40,10 @@ test("moves an event and tells someone, from one message", async ({ alice: page,
     await expect(page.locator(".promptly-message:not(.flex-row-reverse)").last()).toContainText("Tool said: Sent to");
 
     // Really done, once, and the half hour kept.
-    const after = await (await page.request.get(`/api/calendar/events/${id}`, { headers })).json();
-    expect(after.start).toMatch(/T16:00/);
-    expect(after.end).toMatch(/T16:30/);
-    expect(new Date(after.start.slice(0, 10)).getUTCDay()).toBe(4);
+    const after = (await (await page.request.get(`/api/calendar/events/${id}`, { headers })).json()).event;
+    const [start, end] = [new Date(after.series_start), new Date(after.series_end)];
+    expect(start.toLocaleString("en-AU", { timeZone: after.tz, weekday: "long", hour: "numeric", hourCycle: "h23" })).toMatch(/Thursday.*16/);
+    expect(end.getTime() - start.getTime()).toBe(30 * 60_000);
     await bob.goto("/rooms");
     await expect(bob.getByText("The haircut is on Thursday at 4 now.").first()).toBeVisible();
 
@@ -46,7 +52,9 @@ test("moves an event and tells someone, from one message", async ({ alice: page,
       await page.setViewportSize({ width, height });
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
+        await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), colorScheme === "dark");
         await expect(did).toBeVisible();
+        await page.waitForTimeout(500); // the menu slides away on a phone
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(wide).toBeLessThanOrEqual(0);
         if (shots) await page.screenshot({ path: `${shots}/moved-and-told-${name}-${colorScheme}.png` });

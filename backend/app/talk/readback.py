@@ -214,7 +214,7 @@ async def reply_to_whom(db, user: User, args: dict[str, Any]) -> tuple[dict[str,
     return {"message_id": str(row.id), "text": str(args.get("text") or "")[:4000], "to": row.from_name or reply_address(row)}, None
 
 
-async def _event_title(db, user: User, args: dict[str, Any]) -> tuple[str | None, str | None]:  # noqa: ANN001
+async def event_called(db, user: User, args: dict[str, Any]) -> tuple[str | None, str | None]:  # noqa: ANN001
     from fastapi import HTTPException
 
     from app.calendars import core
@@ -340,7 +340,7 @@ async def read_back(db, user: User, name: str, args: dict[str, Any]) -> tuple[st
         problem, called = await cant_use(db, user, args)
         return question(name, args, called=called), problem
     if name == "calendar_change_event":
-        called, problem = await _event_title(db, user, args)
+        called, problem = await event_called(db, user, args)
         return question(name, args, called=called), problem
     return question(name, args), None
 

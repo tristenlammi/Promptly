@@ -4553,14 +4553,15 @@ async def _dispatch_tools(
 
             result = out
 
-            # Audit the success.
-            await _audit_tool_event(
-                db,
-                request=request,
-                user=user,
-                event_type=EVENT_TOOL_INVOKED,
-                tool_name=name,
-            )
+            # Audit the success (not a look by a tool that can also change things).
+            if not (result.meta or {}).get("only_read"):
+                await _audit_tool_event(
+                    db,
+                    request=request,
+                    user=user,
+                    event_type=EVENT_TOOL_INVOKED,
+                    tool_name=name,
+                )
 
             # Resolve any attachment ids the tool produced into the same
             # chip-snapshot shape user uploads use, so the frontend

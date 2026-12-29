@@ -67,9 +67,10 @@ class TellPersonTool(Tool):
             msg = await rooms_router.send(room_id, rooms_router.MessageIn(body=body), db=ctx.db, user=ctx.user)
         except HTTPException as e:
             raise ToolError(str(e.detail)) from e
+        called = who.called(person)
         return ToolResult(
-            content=f"Sent to {who.called(person)} (@{person.user.username}) in Rooms.",
-            meta={"url": f"/rooms/r/{room_id}", "room_id": str(room_id), "message_id": msg["id"], "summary": f"Told {who.called(person)}"},
+            content=f"Sent to {called}{'' if called == person.user.username else f' (@{person.user.username})'} in Rooms.",
+            meta={"url": f"/rooms/r/{room_id}", "room_id": str(room_id), "message_id": msg["id"], "summary": f"Told {called}"},
         )
 
     async def _otherwise(self, ctx: ToolContext, person: Any, body: str) -> ToolResult:
