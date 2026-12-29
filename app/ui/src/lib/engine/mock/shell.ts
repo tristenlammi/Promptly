@@ -1,10 +1,11 @@
-import type { PpBookmark, PpPane, PpPromptlyState, PpShell, PpWebArgs, PpWebState, PpWebTab } from "@/lib/shell";
+import { BROWSER_CHAT_ID } from "./seed/browserChat";
+import type { PpBookmark, PpHistoryCall, PpPane, PpPromptlyState, PpShell, PpWebArgs, PpWebState, PpWebTab } from "@/lib/shell";
 
 /**
  * A pretend desktop shell for the mock (`?mock&shell`, `?mock&shell=browser`): the three sides, a
  * dozen tabs and some bookmarks, so that the whole window can be looked at in a plain browser. The
- * pages are coloured sheets drawn where the shell would lay the real ones. Not every question is
- * answered: what is not known does nothing.
+ * first web page has a chat beside it (Ask). The pages are coloured sheets drawn where the shell
+ * would lay the real ones. Not every question is answered: what is not known does nothing.
  */
 
 const SERVER = "https://promptly.example";
@@ -15,7 +16,7 @@ const TABS: PpWebTab[] = [
   tab(1, "Mail", `${SERVER}/mail`, { pinned: true, app: "mail" }),
   tab(2, "Calendar", `${SERVER}/calendar`, { pinned: true, app: "calendar" }),
   tab(3, "Rooms", `${SERVER}/rooms`, { pinned: true, app: "rooms" }),
-  tab(4, "Low Head Campground, bookings", "https://campground.example/low-head"),
+  tab(4, "Low Head Campground, bookings", "https://campground.example/low-head", { place: BROWSER_CHAT_ID }),
   tab(5, "Tide times for the river mouth", "https://tides.example/low-head", { asleep: true }),
   tab(6, "Bike racks that fit a wagon", "https://racks.example/wagon", { group: 1 }),
   tab(7, "Rack fitting guide", "https://fitting.example/guide", { group: 1 }),
@@ -23,6 +24,13 @@ const TABS: PpWebTab[] = [
   tab(9, "Rust release notes", "https://releases.example/rust", { group: 2 }),
   tab(10, "Sourdough, step by step", "https://bread.example/sourdough"),
   tab(11, "", ""),
+];
+
+/** What the pretend history finds. */
+const PAST = [
+  { title: "Bike racks that fit a wagon", url: "https://racks.example/wagon" },
+  { title: "Bike shop on the corner, opening hours", url: "https://bikeshop.example/hours" },
+  { title: "How to carry three bikes safely", url: "https://outdoors.example/three-bikes" },
 ];
 
 const BAR: PpBookmark[] = [
@@ -147,6 +155,13 @@ export function startMockShell(first: string): void {
     "group-set": (a) => tellWeb({ groups: web.groups.map((g) => (g.id === a.group ? { ...g, ...(a.on === undefined ? {} : { open: a.on }), ...(a.text === undefined ? {} : { name: a.text }) } : g)) }),
     split: (a) => tellWeb({ splits: [{ tabs: [web.active!, a.id!], sizes: [0.5, 0.5] }] }),
     unsplit: () => tellWeb({ splits: [] }),
+    history: (a) => {
+      const call = a.call as PpHistoryCall | undefined;
+      if (call?.do !== "suggest") return null;
+      const word = call.text.toLowerCase();
+      const pages = PAST.filter((p) => `${p.title} ${p.url}`.toLowerCase().includes(word));
+      return { typed: null, starts: [], pages: pages.map((p, i) => ({ ...p, page: i + 1, score: 5 - i })) };
+    },
     panel: (a) => tellWeb({ panel: web.panel ? null : a.text === "vault" ? "vault" : "site" }),
   };
 

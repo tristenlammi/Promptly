@@ -191,17 +191,18 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--highlig
 /* Only while something is held: once it is let go everything is where it belongs already. */
 .sorting .mark { transition: transform 190ms cubic-bezier(.2, .8, .2, 1), background 120ms, box-shadow 120ms; }
 .sorting .mark:not(.take, .join):hover { background: none; }
-@property --over { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --under { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@keyframes more-over { 0% { --over: 0px; } 8%, 100% { --over: 28px; } }
-@keyframes more-under { 0%, 92% { --under: 28px; } 100% { --under: 0px; } }
+/* Names of their own: what is registered here counts for the whole window, and `--over` is a colour. */
+@property --fade-over { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-under { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more-over { 0% { --fade-over: 0px; } 8%, 100% { --fade-over: 28px; } }
+@keyframes more-under { 0%, 92% { --fade-under: 28px; } 100% { --fade-under: 0px; } }
 .folder {
   position: fixed; z-index: 62; width: 236px; max-height: calc(100vh - 16px); display: flex; flex-direction: column; padding: 5px; border-radius: 14px;
   background: var(--over); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: unfold 170ms cubic-bezier(.2, .9, .25, 1.1); color: var(--fg); font-size: 13.5px;
   /* As tall as it needs. One that is longer than the window goes on under the wheel, and fades out where there is more. */
   & .list {
     overflow-y: auto; min-height: 32px; scrollbar-width: none;
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--over), #000 calc(100% - var(--under)), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-over), #000 calc(100% - var(--fade-under)), transparent);
     animation: more-over 1s linear both, more-under 1s linear both; animation-timeline: scroll(self), scroll(self);
   }
   & .none { padding: 8px 10px; color: var(--fg-subtle); font-size: 13px; }

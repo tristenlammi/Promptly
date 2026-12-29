@@ -176,6 +176,10 @@ pub fn desktop_look(
     Ok(())
 }
 
+/// The most the page's dock takes at the bottom, names and the space around it included
+/// (`DOCK_ROOM` in the web app's `frame/dockState.ts` is 108).
+const DOCK: f64 = 120.0;
+
 /// What the page keeps for its own menus around the vault, in the screen's pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Room {
@@ -205,7 +209,8 @@ impl Room {
         };
         let left = at_most(self.left, width * 0.45);
         let top = at_most(self.top, height * 0.25);
-        let bottom = at_most(self.bottom, height * 0.2);
+        // The dock is as high in a low window as in a tall one.
+        let bottom = at_most(self.bottom, (height * 0.2).max(DOCK.min(height * 0.4)));
         [left, top, width - left, height - top - bottom]
     }
 }
@@ -278,6 +283,13 @@ mod tests {
             room(260.0, 48.0, 0.0).around(1200.0, 800.0),
             [260.0, 48.0, 940.0, 752.0]
         );
+        // A low window: the dock keeps all of its room, and the vault still most of the page.
+        assert_eq!(
+            room(0.0, 0.0, 108.0).around(900.0, 492.0),
+            [0.0, 0.0, 900.0, 384.0]
+        );
+        let [_, _, _, h] = room(0.0, 0.0, 1e9).around(420.0, 270.0);
+        assert!(h >= 160.0);
         for odd in [
             room(1e9, 1e9, 1e9),
             room(f64::INFINITY, f64::NAN, -5.0),

@@ -15,6 +15,8 @@ export function Kbd({ chord, children, className }: { chord?: string; children?:
           className={cn(
             "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs",
             "bg-well px-1 font-sans text-[11px] font-medium leading-none text-fg-muted",
+            // On a filled button they are written in its own colour.
+            "in-data-[variant=primary]:bg-current/20 in-data-[variant=primary]:text-inherit in-data-[variant=danger]:bg-current/20 in-data-[variant=danger]:text-inherit",
           )}
         >
           {p}

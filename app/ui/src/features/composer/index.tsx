@@ -366,8 +366,8 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
         onDrop={onDrop}
       >
         {beside?.row ? (
-          <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-1.5 pt-0.5">
-            <span className="text-xs text-fg-muted">Looking at</span>
+          <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-1.5 pt-0.5 has-[[role=listitem]:only-child]:flex-nowrap">
+            <span className="shrink-0 text-xs text-fg-muted">Looking at</span>
             <div className="contents" aria-label="Sent along" role="list">
               {beside.row}
             </div>
