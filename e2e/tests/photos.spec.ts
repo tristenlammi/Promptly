@@ -83,6 +83,6 @@ test("photos show by date taken, can be archived, and a folder can be left out",
   await showRow(page, folderName);
   const row = page.locator("li:not(nav li)").filter({ has: page.getByRole("button", { name: folderName, exact: true }) }).last();
   await row.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("button", { name: "Hide from Photos" }).click();
+  await page.getByRole("menuitem", { name: "Hide from Photos" }).click();
   await expect.poll(async () => (await july2021(page, auth)).filter((n) => names.includes(n)).length).toBe(0);
 });

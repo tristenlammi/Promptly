@@ -72,7 +72,7 @@ test.describe("files", () => {
     await expect(row(alice, folder)).toBeVisible();
 
     await row(alice, folder).getByRole("button", { name: "More actions" }).click();
-    await alice.getByRole("button", { name: "Share", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Share", exact: true }).click();
     const share = alice.getByRole("dialog").filter({ has: alice.getByRole("heading", { name: "Share folder" }) });
     await share.getByRole("combobox", { name: "Search people" }).fill(run.users.bob.username);
     await share.getByRole("listbox", { name: "People" }).getByRole("option", { name: new RegExp(run.users.bob.username) }).click();
@@ -103,7 +103,7 @@ test.describe("files", () => {
     await expect(row(page, folder)).toBeVisible();
 
     await row(page, folder).getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("button", { name: "Trash", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Trash", exact: true }).click();
     await expect(row(page, folder)).toHaveCount(0);
 
     // R-209: the trashed folder shows where it was; restore names the place.
@@ -115,7 +115,7 @@ test.describe("files", () => {
     const trashed = page.locator("li:not(nav li)").filter({ hasText: folder }).last();
     await expect(trashed.getByText(/From My files/)).toBeVisible();
     await trashed.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(page.getByText(`Restored “${folder}” to My files`)).toBeVisible();
   });
 
@@ -178,7 +178,7 @@ test.describe("files", () => {
     await expect(results.getByText(`My files / E2E kickoff ${stamp}`, { exact: true })).toBeVisible();
     // "Show in folder" (row menu) opens where it lives.
     await results.getByText(`inside-${stamp}`, { exact: true }).click({ button: "right" });
-    await page.getByRole("button", { name: "Show in folder" }).click();
+    await page.getByRole("menuitem", { name: "Show in folder" }).click();
     await expect(page).toHaveURL(new RegExp(`/files/folder/${folderId}$`));
     await page.goBack();
 
@@ -872,9 +872,9 @@ test.describe("files", () => {
       await expect(toggle).toHaveAttribute("aria-checked", "false");
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-checked", "true");
-      await expect(dialog.getByText(/Indexing…|searchable/)).toBeVisible();
+      await expect(dialog.getByText(/Reading…|searchable/)).toBeVisible();
     } else {
-      await expect(dialog.getByText(/An administrator needs to set up an embedding model/)).toBeVisible();
+      await expect(dialog.getByText(/An admin sets this up first/)).toBeVisible();
     }
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
@@ -888,8 +888,8 @@ test.describe("files", () => {
       const folderRow = row(page, folder);
       await folderRow.hover();
       await folderRow.getByRole("button", { name: "More actions" }).first().click();
-      await page.getByRole("button", { name: "Leave out of AI search" }).click();
-      await page.getByRole("button", { name: /^AI search/ }).click();
+      await page.getByRole("menuitem", { name: "Leave out of AI search" }).click();
+      await page.getByRole("menuitem", { name: /^AI search/ }).click();
     } else {
       // The folder list is as it was when the page loaded (turning AI
       // search on refreshes it), so load it again with the new folder.
@@ -1024,7 +1024,7 @@ test.describe("organise with AI", () => {
     await page.getByRole("button", { name: "Send message" }).click();
 
     await expect(page.getByText("AI proposes: organise your files")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("move 2 items, 1 new folder")).toBeVisible();
+    await expect(page.getByText("move 2 items, 1 new folder").last()).toBeVisible();
     await page.getByRole("button", { name: "Preview" }).click();
     const list = page.getByRole("list", { name: "Proposed file changes" });
     await expect(list.getByText(`e2e-loose-one-${stamp}.txt`)).toBeVisible();
@@ -1073,7 +1073,7 @@ test("a folder downloads as a zip with its folders inside", async ({ alice: page
   await showRow(page, `E2E zip ${stamp}`);
   await row(page, `E2E zip ${stamp}`).getByRole("button", { name: "More actions" }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Download", exact: true }).click();
   const d = await download;
   expect(d.url()).toMatch(/\/m\//);
   expect(d.suggestedFilename()).toBe(`E2E zip ${stamp}.zip`);
