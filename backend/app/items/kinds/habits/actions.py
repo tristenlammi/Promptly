@@ -6,7 +6,7 @@ counter), moments from ``ctx.now``.
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -377,11 +377,13 @@ def _log_one(ctx: ItemContext, data: dict, p: LogEntry) -> tuple[dict, date, flo
 
 
 def log_habit(ctx: ItemContext, data: dict, p: LogEntry) -> ActionOutcome:
+    before = _get_log(find(data, p.habit), _day(ctx, data, p.day))
+    before = dict(before) if before else None
     h, day, value = _log_one(ctx, data, p)
     when = "" if day == today_for(ctx, data) else f" on {day.isoformat()}"
     return ActionOutcome(
         summary=f"{_label(h)}: {fmt_value(h, value, day)}{when}",
-        result={"id": h["id"], "day": day.isoformat(), "value": value, "last_30_days": E.say_hits(h, today_for(ctx, data))},
+        result={"id": h["id"], "day": day.isoformat(), "value": value, "before": before, "last_30_days": E.say_hits(h, today_for(ctx, data))},
     )
 
 
@@ -430,6 +432,34 @@ def put_back(ctx: ItemContext, data: dict, p: PutBack) -> ActionOutcome:
     if p.log is not None:
         _put_log(h, E.parse_day(p.day), {**p.log.model_dump(exclude={"day"})})
     return ActionOutcome(summary=f"{h['name']}: put back", result={"id": h["id"], "day": p.day})
+
+
+class Timer(BaseModel):
+    habit: str = Field(description="Habit id")
+    do: Literal["start", "stop", "cancel"]
+
+
+def time_habit(ctx: ItemContext, data: dict, p: Timer) -> ActionOutcome:
+    """The timer of a habit that counts minutes. It's kept in the file, so it
+    runs on when the page is closed and stops on any device."""
+    h = find(data, p.habit)
+    t = h.get("active_timer")
+    if p.do == "start":
+        if not t:
+            h["active_timer"] = {"started_at": ctx.now.isoformat(), "day": today_for(ctx, data).isoformat()}
+        return ActionOutcome(summary=f"{h['name']}: timer started", result={"id": h["id"], "minutes": 0})
+    h["active_timer"] = None
+    if not t or p.do == "cancel":
+        return ActionOutcome(summary=f"{h['name']}: timer stopped", result={"id": h["id"], "minutes": 0})
+    ran = (ctx.now - datetime.fromisoformat(t["started_at"])).total_seconds() / 60
+    minutes = int(min(1440, max(1, round(ran))))
+    before = _get_log(h, E.parse_day(t["day"]))
+    before = dict(before) if before else None
+    _log_one(ctx, data, LogEntry(habit=h["id"], day=t["day"], value=minutes, add=True))
+    return ActionOutcome(
+        summary=f"{h['name']}: {minutes} minute{'' if minutes == 1 else 's'}",
+        result={"id": h["id"], "minutes": minutes, "day": t["day"], "before": before},
+    )
 
 
 class LogMany(BaseModel):
@@ -772,6 +802,7 @@ ACTIONS = [
         chat=False,
     ),
     ItemAction("put_back", "Undo a tap: the day as it was before.", PutBack, put_back, chat=False),
+    ItemAction("time_habit", "Start or stop the timer of a habit that counts minutes.", Timer, time_habit, chat=False),
     ItemAction(
         "habit_stats",
         "Real numbers for one habit or all: how many of the last 30 days, which weekdays slip, today's status.",

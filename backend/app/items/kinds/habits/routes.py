@@ -2,6 +2,7 @@
 
   ``GET    /around``                   the page's other half: the habit we do
                                        together, invites, Sunday's idea
+  ``GET    /row``                      today's circles, as Today and Tasks draw them
   ``GET    /follow``                   what a new habit could follow by itself
   ``POST   /{file_id}/fill``           tick the last 30 days from the app a habit follows
   ``POST   /{file_id}/together``       ask people to do one habit with me
@@ -69,6 +70,17 @@ async def around(db: AsyncSession = Depends(get_db), user: User = Depends(get_cu
     data = (found[1].data if found else None) or {}
     today = E.logical_today(*_now(user, data))
     return {"day": today.isoformat(), "idea": sunday_idea(data, today), **await together.state(db, user, today)}
+
+
+@router.get("/row")
+async def row(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict | None:
+    from app.today.core import habit_circles, habits_section
+
+    found = await service.primary_file(db, user, "habits")
+    section = habits_section(found[0].id, found[1].data or {}, datetime.now(service.zone_for(user))) if found else None
+    if section:
+        section["circles"] = await habit_circles(db, user, section)
+    return section
 
 
 @router.get("/follow")

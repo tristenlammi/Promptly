@@ -322,6 +322,15 @@ def habits_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None
     }
 
 
+async def habit_circles(db: AsyncSession, user: User, section: dict) -> list[dict]:
+    """Who has done the habits we do together today: a piece of the circle each."""
+    if not any(h["circle_id"] for h in section["habits"]):
+        return []
+    from app.items.kinds.habits.together import state
+
+    return (await state(db, user, date.fromisoformat(section["day"])))["circles"]
+
+
 def workout_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
     d = today.isoformat()
     sessions = [s for s in data.get("planned", []) if s.get("date") == d and s.get("status") in ("planned", "done")]
@@ -554,6 +563,11 @@ async def build(db: AsyncSession, user: User, now: datetime | None = None, *, ph
 
     await app("tasks", "tasks", lambda fid, d: tasks_section(fid, d, today))
     await app("habits", "habits", lambda fid, d: habits_section(fid, d, now))
+    if "habits" in sec:
+        try:
+            sec["habits"]["circles"] = await habit_circles(db, user, sec["habits"])
+        except Exception:  # noqa: BLE001
+            await trouble(db, user, out, "habits")
     await app("workout", "workout", lambda fid, d: workout_section(fid, d, today))
     await app("meals", "mealplan", lambda fid, d: meals_section(fid, d, today))
 
@@ -581,5 +595,5 @@ async def build(db: AsyncSession, user: User, now: datetime | None = None, *, ph
 
 __all__ = [
     "build", "day_bounds", "directions_url", "event_days", "events_on", "occurrences_between", "greeting", "local_clock", "on_this_day", "photos_taken_on",
-    "rooms_unread", "tasks_section", "habits_section", "workout_section", "meals_section", "trouble", "zone_of",
+    "rooms_unread", "tasks_section", "habits_section", "habit_circles", "workout_section", "meals_section", "trouble", "zone_of",
 ]

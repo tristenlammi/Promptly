@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 
+import type { MenuItem } from "@/components/shared/Menu";
+
 import type { ItemDoc } from "./api";
 import type { ItemHandle } from "./useItem";
 
@@ -16,6 +18,9 @@ export interface ItemModule<T = any> {
   kind: string;
   /** Tabs, in order. The first is where the item opens. 2–5 on a phone. */
   tabs: ItemTab<T>[];
+  /** The view draws its own top (``PageHeader`` or ``TopNav``): the shell keeps
+   *  only what lies around it, and hands over its menu in ``shell``. */
+  bare?: boolean;
   /** A lucide icon for Files / the Store, when the name in the spec isn't
    *  one the shared icon map knows. */
   icon?: ComponentType<{ className?: string; style?: React.CSSProperties }>;
@@ -51,4 +56,6 @@ export interface ItemViewProps<T = any> {
   /** Switch to another of this item's tabs. */
   goTo: (tabId: string) => void;
   doc: ItemDoc<T>;
+  /** For a ``bare`` view: what the shell's header would have had. */
+  shell?: { menu: MenuItem[]; asking: boolean; toggleAsk: () => void };
 }

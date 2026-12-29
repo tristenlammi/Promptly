@@ -83,6 +83,20 @@ async def test_a_tap_ticks_adds_and_is_taken_back(db):
     assert (await get(db, ann))["habits"][0]["logs"] == []
 
 
+async def test_the_timer_runs_on_and_adds_its_minutes(db, client):
+    ann = await mk_user(db, "ann")
+    day = today_of(ann).isoformat()
+    fid = await put(db, ann, "habits", {"habits": [hb("play", type="duration", target=20, logs=[{"day": day, "value": 5}])]})
+    await act(db, ann, "time_habit", {"habit": "play", "do": "start"})
+    row = (await client.get("/api/items/k/habits/row", headers=H(ann))).json()
+    assert row["file_id"] == str(fid) and row["habits"][0]["timer"] and row["circles"] == []
+    got = (await act(db, ann, "time_habit", {"habit": "play", "do": "stop"})).result
+    assert got["minutes"] == 1 and got["before"]["value"] == 5
+    assert (await get(db, ann))["habits"][0]["logs"][0]["value"] == 6
+    # Stopped on another device already: nothing is added twice.
+    assert (await act(db, ann, "time_habit", {"habit": "play", "do": "stop"})).result["minutes"] == 0
+
+
 def test_thirty_days_never_start_again_from_nothing():
     logs = [{"day": (TODAY - timedelta(days=i)).isoformat(), "value": 1} for i in range(1, 41) if i not in (3, 4, 9, 20)]
     h = SPEC.validate({"habits": [hb("read", start_date="2026-05-01", logs=logs)]})["habits"][0]
