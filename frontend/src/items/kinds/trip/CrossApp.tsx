@@ -31,6 +31,21 @@ function blur(hash: string | null): string | undefined {
 const albumKey = (fileId: string, tripId: string) => ["trip", "album", fileId, tripId] as const;
 const spendKey = (fileId: string, tripId: string) => ["trip", "spending", fileId, tripId] as const;
 
+function useTripAlbum(item: ItemHandle<Trip>) {
+  return useQuery({
+    queryKey: albumKey(item.fileId, item.data.id),
+    queryFn: () => crossApi.tripAlbum(item.fileId, item.data.id),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+/** The trip has its album, with photos in it (undefined: not known yet). */
+export function useHasAlbum(item: ItemHandle<Trip>): boolean | undefined {
+  const { data, isPending } = useTripAlbum(item);
+  return isPending ? undefined : !!data?.album?.count;
+}
+
 /** "Photos from the trip": a strip of the album's first photos, or the
  *  button that makes the album. */
 export function TripAlbumStrip({ item }: { item: ItemHandle<Trip> }) {
@@ -38,12 +53,7 @@ export function TripAlbumStrip({ item }: { item: ItemHandle<Trip> }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const { data } = useQuery({
-    queryKey: albumKey(item.fileId, t.id),
-    queryFn: () => crossApi.tripAlbum(item.fileId, t.id),
-    staleTime: 60_000,
-    retry: false,
-  });
+  const { data } = useTripAlbum(item);
   // Before the trip there are no photos to gather: offer it once it starts.
   if (!data || (!data.album && (!item.canEdit || (!!t.start && t.start > todayISO())))) return null;
 
@@ -65,7 +75,7 @@ export function TripAlbumStrip({ item }: { item: ItemHandle<Trip> }) {
   const album = data.album;
   return (
     <Section
-      title="Trip photos"
+      title={album ? "Trip photos" : undefined}
       hint={album ? `${album.count} photo${album.count === 1 ? "" : "s"} · your photos from the trip's dates` : undefined}
       action={
         item.canEdit && album ? (

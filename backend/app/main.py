@@ -967,3 +967,8 @@ from app.invites.router import router as join_router  # noqa: E402
 
 app.include_router(invites_admin_router, prefix="/api/admin/invites", tags=["invites"])
 app.include_router(join_router, prefix="/api/join", tags=["invites"])
+
+# --- Everything about a trip, event or person on one page (app/together) ---
+from app.together.router import router as together_router  # noqa: E402
+
+app.include_router(together_router, prefix="/api/together", tags=["together"])

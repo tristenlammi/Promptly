@@ -30,12 +30,19 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Joining sets up the phone too, one thing on a page: a picture, the app, photo backup, notifications, their own password vault, the calendar, and a first message to you. Every page can be left for later, and what's left waits as one card on their Today. Started on a computer? It shows a code, and the phone carries on where they were.
 - A child you invite starts with your default model only, so much of the assistant a day, no making pictures, and Study at a child's level. A guest gets messages and a little of the assistant. All of it can be changed under Edit.
 - The assistant can tell an admin who has joined and what they still have to set up. It never makes or shows an invite link.
+- Everything about a trip in one place: a trip now opens on an Overview with what's next and, below it, the emails, events, tasks, files, notes, saved places, photos and spending that belong to it, without you filing anything. Each says in a few words why it's there, like "Has booking number QX7K2P".
+- The same for an event (in its details) and for a person (on their page): their emails, what's coming up, trips, tasks, notes and files with them.
+- "Might belong": things Promptly isn't sure about wait at the bottom with Add and Not this. A no is remembered, for you only.
+- On a shared trip or event everyone sees their own things only. Nobody sees your emails, files or photos there, and Add says who will see it.
+- Ask the assistant "what do I need for the trip?" and it looks at all of that in one go. Rooms, Porch, Journal and Health stay out of it.
+- Ctrl+K finds trips and people and opens their page.
 
 ### Changed
 - "Read me my day" reads the same sentences you see on Today, instead of counting things up.
 - Today no longer says the same thing twice: what the sentences at the top say is left out of the rows under them.
 - Today: "Finish setting up" and "Install Promptly" moved under the sentences about your day.
 - Signing in with your name no longer minds capitals: "sam" finds "Sam".
+- A trip's photo album now sits in its Overview. The itinerary and ideas are one tap away, and links to a trip open that trip.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 

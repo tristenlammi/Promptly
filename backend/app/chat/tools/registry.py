@@ -166,6 +166,11 @@ from app.chat.tools.family import FAMILY_TOOLS  # noqa: E402
 
 REGISTRY.extend(FAMILY_TOOLS)
 
+# Everything about a trip, event or person in one go (category "apps").
+from app.chat.tools.together import EverythingAboutTool  # noqa: E402
+
+REGISTRY.append(EverythingAboutTool())
+
 # Quick name -> instance lookup so dispatch isn't an O(n) scan over the
 # registry on every model-emitted call. Built once at import time and
 # kept private so callers go through ``get_tool`` and we have one place

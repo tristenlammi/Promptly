@@ -24,6 +24,8 @@ room_msg    room message id                        people in the room
 chat_msg    chat message id                        the chat's owner (or workspace, if shared)
 note        Notes note id                          owner or member, not trashed (app/notes)
 porch_post  Porch post id                           who can see it in Porch (``porch.access``)
+mail        mail account id : conversation key      only the mailbox's owner
+place       P Maps saved place id                   only whoever saved it
 ==========  =====================================  =========================
 
 :func:`resolve` answers the thing as ``user`` sees it, or None when they
@@ -56,7 +58,11 @@ UUID_KINDS = ("file", "folder", "photo", "album", "event", "person", "user", "wi
 UUID_KINDS = (*UUID_KINDS, "note")
 # Porch (WP-P1.6): a post, as the people who can see it see it.
 UUID_KINDS = (*UUID_KINDS, "porch_post")
-KINDS: tuple[str, ...] = (*UUID_KINDS, *IN_ITEM)
+# A place saved in P Maps (app/together): only ever its owner's.
+UUID_KINDS = (*UUID_KINDS, "place")
+# ``<uuid>:<id inside it>``: app files, and an email conversation in a mailbox.
+SUB_KINDS: tuple[str, ...] = (*IN_ITEM, "mail")
+KINDS: tuple[str, ...] = (*UUID_KINDS, *SUB_KINDS)
 # Kinds whose text can mention things (the "Mentioned in" side).
 SOURCE_KINDS = ("file", "room_msg", "chat_msg", "journal")
 SOURCE_KINDS = (*SOURCE_KINDS, "note")  # Notes
@@ -68,6 +74,7 @@ LABELS = {
     "porch_post": "Porch post",
 }
 LABELS["note"] = "Note"  # Notes
+LABELS |= {"mail": "Email", "place": "Place"}
 
 
 def witem_kind(kind: str | None) -> str:
@@ -89,7 +96,7 @@ def valid(kind: str, id_: str) -> bool:
     """Is ``(kind, id)`` well formed? (Says nothing about whether it exists.)"""
     if kind in UUID_KINDS:
         return _uuid(id_) is not None
-    if kind in IN_ITEM:
+    if kind in SUB_KINDS:
         fid, _, sub = (id_ or "").partition(":")
         return _uuid(fid) is not None and bool(_SUB_RE.match(sub))
     return False
@@ -145,6 +152,8 @@ async def _in_item(db: AsyncSession, user: User, kind: str, id_: str) -> dict | 
         out = {k: got.get(k) for k in ("title", "subtitle", "href", "thumb", "emoji", "image_url")}
         if kind == "task":
             out["href"] = f"/apps/tasks/{fid}?task={sub}"
+        if kind == "trip":
+            out["href"] = f"/apps/trip/{fid}?trip={sub}"  # that trip, not just the app
         return out
     found = await _app_data(db, user, id_, IN_ITEM[kind])
     if found is None:
@@ -281,6 +290,41 @@ async def _note(db: AsyncSession, user: User, nid: uuid.UUID) -> dict | None:
     return {"title": display_title(note), "subtitle": "Note" + (f" · {snippet}" if snippet else ""), "href": f"/notes/n/{nid}"}
 
 
+async def _mail(db: AsyncSession, user: User, id_: str) -> dict | None:
+    """An email conversation: its mailbox's owner's, and nobody else's."""
+    from app.mail.models import MailAccount, MailFolder, MailMessage
+
+    acc, _, key = id_.partition(":")
+    row = (
+        await db.execute(
+            select(MailMessage.subject, MailMessage.from_name, MailMessage.from_addr, MailMessage.sent_at)
+            .join(MailAccount, MailAccount.id == MailMessage.account_id)
+            .join(MailFolder, MailFolder.id == MailMessage.folder_id)
+            .where(MailAccount.user_id == user.id, MailMessage.account_id == uuid.UUID(acc), MailMessage.thread_key == key, MailFolder.role.not_in(("trash", "spam", "drafts")))
+            .order_by(MailMessage.sent_at.desc())
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        return None
+    from app.crossapp.shares import _day_text
+
+    subject = re.sub(r"^(?:(?:re|fwd?|fw)\s*:\s*)+", "", row.subject or "", flags=re.IGNORECASE).strip()
+    who = row.from_name or row.from_addr
+    return {"title": subject or "(No subject)", "subtitle": " · ".join(x for x in ("Email", who, _day_text(row.sent_at.date().isoformat())) if x), "href": f"/mail?open={acc}/{key}"}
+
+
+async def _place(db: AsyncSession, user: User, pid: uuid.UUID) -> dict | None:
+    from urllib.parse import quote
+
+    from app.maps.models import MapPlace
+
+    p = await db.get(MapPlace, pid)
+    if p is None or p.user_id != user.id:
+        return None
+    return {"title": p.name, "subtitle": "Place" + (f" · {p.address}" if p.address else ""), "href": f"/maps?to={p.lat},{p.lon},{quote(p.name)}"}
+
+
 async def resolve(db: AsyncSession, user: User, kind: str, id_: str) -> dict | None:
     """``{kind, id, label, title, subtitle, href, thumb, emoji, image_url}`` as
     ``user`` sees the thing, or None when they can't (or it's gone)."""
@@ -290,6 +334,8 @@ async def resolve(db: AsyncSession, user: User, kind: str, id_: str) -> dict | N
         out: dict | None
         if kind in IN_ITEM:
             out = await _in_item(db, user, kind, id_)
+        elif kind == "mail":
+            out = await _mail(db, user, id_)
         else:
             oid = uuid.UUID(id_)
             if kind in ("file", "photo", "folder", "album"):
@@ -311,6 +357,8 @@ async def resolve(db: AsyncSession, user: User, kind: str, id_: str) -> dict | N
                 out = await _room_msg(db, user, oid)
             elif kind == "note":
                 out = await _note(db, user, oid)
+            elif kind == "place":
+                out = await _place(db, user, oid)
             elif kind == "porch_post":
                 from app.porch.handoffs import card as porch_card
 

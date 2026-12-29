@@ -15,6 +15,8 @@ import {
   LayoutGrid,
   Lightbulb,
   Link2,
+  Mail,
+  MapPin,
   MessageSquare,
   MessagesSquare,
   Plane,
@@ -64,6 +66,8 @@ export const KIND_ICONS: Record<ThingKind, LucideIcon> = {
   chat_msg: MessagesSquare,
   note: Lightbulb,
   porch_post: House,
+  mail: Mail,
+  place: MapPin,
 };
 
 export const connectionsKey = (ref: ThingRef) => ["connections", ref.kind, ref.id] as const;

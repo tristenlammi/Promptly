@@ -3,15 +3,12 @@ import {
   ArrowLeft,
   Ban,
   Cake,
-  CalendarDays,
   CalendarPlus,
   ChevronRight,
   Contact as ContactIcon,
   ListChecks,
   StickyNote,
   ExternalLink,
-  FileText,
-  Folder,
   Hash,
   Heart,
   House,
@@ -28,25 +25,26 @@ import {
   UserRound,
   Video,
 } from "lucide-react";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import type { ThingRef } from "@/api/connections";
 import { peopleHubApi, type PersonPage, type PersonRef, type PersonSection } from "@/api/peopleHub";
 import { roomsApi } from "@/api/rooms";
 import { PersonAvatar } from "@/components/people/PeoplePicker";
-import { LinkedSection } from "@/components/links/LinkedSection";
 import { blockPerson, unblockPerson } from "@/components/people/blockActions";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
-import { fmt, parseYmd, sameDay, addDays, timeLabel } from "@/calendar/dates";
 import { daysFrom, fmtDate, mapsHref, nextOccurrence, smsHref, telHref } from "@/items/kinds/contacts/model";
 import { birthdayLabel, contactPath, photosPersonPath } from "@/items/kinds/contacts/photosLink";
 import { todayISO } from "@/items/ui";
 import { BOOTSTRAP_KEY } from "@/rooms/cache";
 import { calls } from "@/rtc/call/actions";
 import { toast } from "@/store/toastStore";
+import { TogetherGroups, TogetherNext } from "@/together/Together";
+import { useTogether } from "@/together/useTogether";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 import "@/notes/notes.css";
@@ -62,8 +60,9 @@ function usePersonRef(): PersonRef | null {
 
 /**
  * One person, everywhere (``/people/…``): their contact card, photos of
- * them, what's coming up with them, your conversations, and the files you've
- * shared — whichever of Contacts, Photos or their Promptly account you came
+ * them, your conversations, and everything gathered about them (events,
+ * trips, tasks, emails, files, notes: see ``together/``) — whichever of Contacts, Photos or
+ * their Promptly account you came
  * from. Only what you can already see anywhere else shows up here.
  */
 export function PersonHubPage() {
@@ -116,6 +115,8 @@ export function PersonHubPage() {
   );
 }
 
+const OWN_NOTES = ["notes"] as const;
+
 function PersonBody({ p }: { p: PersonPage }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -131,6 +132,18 @@ function PersonBody({ p }: { p: PersonPage }) {
       return `${d.label || "Anniversary"} · ${inDays === 0 ? "today" : fmtDate(next, { year: false })}`;
     });
   const first = p.name.split(" ")[0] || p.name;
+  // On your contact for them if you have one, else their Photos person,
+  // else their account.
+  const contactRef = c ? `${c.file_id}:${c.contact_id}` : null;
+  const photoRef = p.photo_person_id ?? null;
+  const userRef = p.user?.id ?? null;
+  const about = useMemo<ThingRef | null>(
+    () => (contactRef ? { kind: "contact", id: contactRef } : photoRef ? { kind: "person", id: photoRef } : userRef ? { kind: "user", id: userRef } : null),
+    [contactRef, photoRef, userRef],
+  );
+  // Notes you share with them have their own section here, with "See all".
+  const ownNotes = (p.sections ?? []).some((x) => x.key === "notes" && x.items.length > 0);
+  const t = useTogether(about, { hide: ownNotes ? OWN_NOTES : undefined });
   const other = p.user && !p.is_me ? p.user : null;
   // Call / Text / Email / Directions from the contact card's first number,
   // email and address.
@@ -253,6 +266,8 @@ function PersonBody({ p }: { p: PersonPage }) {
         </section>
       )}
 
+      <TogetherNext t={t} />
+
       {/* Contact card */}
       <Section title="Contact" icon={<ContactIcon className="h-4 w-4" />}>
         {c ? (
@@ -294,6 +309,9 @@ function PersonBody({ p }: { p: PersonPage }) {
           />
         )}
       </Section>
+
+      {/* Events, trips, tasks, emails, files and notes with them. */}
+      <TogetherGroups t={t} title={p.is_me ? "From your apps" : `You and ${first}`} />
 
       {/* Photos */}
       <Section
@@ -347,31 +365,6 @@ function PersonBody({ p }: { p: PersonPage }) {
 
       {other && (
         <>
-          {/* Coming up */}
-          <Section title="Coming up together" icon={<CalendarDays className="h-4 w-4" />}>
-            {p.events.length ? (
-              <ul className="flex flex-col">
-                {p.events.map((e) => (
-                  <li key={e.id}>
-                    <Link to={`/calendar/?event=${e.event_id}`} className="flex min-h-12 items-center gap-3 rounded-lg px-1 py-1.5 hover:bg-[var(--hover)]">
-                      <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: e.color || "var(--accent)" }} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-[var(--text)]">{e.title}</span>
-                        <span className="block truncate text-xs text-[var(--text-muted)]">
-                          {whenText(e.start, e.all_day)}
-                          {e.location ? ` · ${e.location}` : ""}
-                        </span>
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty text={`Nothing planned with ${first} in the next few months.`} />
-            )}
-          </Section>
-
           {/* Messages */}
           <Section title="Messages" icon={<MessageCircle className="h-4 w-4" />}>
             <div className="flex flex-col">
@@ -391,31 +384,6 @@ function PersonBody({ p }: { p: PersonPage }) {
             </div>
           </Section>
 
-          {/* Files */}
-          <Section title="Shared files" icon={<FileText className="h-4 w-4" />}>
-            {p.files.length ? (
-              <ul className="flex flex-col">
-                {p.files.map((f) => (
-                  <li key={`${f.type}-${f.id}`}>
-                    <Link
-                      to={f.type === "folder" ? `/files/folder/${f.id}${f.direction === "theirs" ? "?scope=shared" : ""}` : `/files/f/${f.id}`}
-                      className="flex min-h-12 items-center gap-3 rounded-lg px-1 py-1.5 hover:bg-[var(--hover)]"
-                    >
-                      {f.type === "folder" ? <Folder className="h-4 w-4 shrink-0 text-[var(--text-muted)]" /> : <FileText className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-[var(--text)]">{f.name}</span>
-                        <span className="block text-xs text-[var(--text-muted)]">{f.direction === "mine" ? `You shared with ${first}` : `${first} shared with you`}</span>
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty text={`You and ${first} haven't shared any files with each other.`} />
-            )}
-          </Section>
-
           {/* Other apps' sections ("On Porch", "Notes"), as you're allowed to see them. */}
           {(p.sections ?? []).map((s) => (
             <AppSection key={s.key} s={s} />
@@ -423,30 +391,8 @@ function PersonBody({ p }: { p: PersonPage }) {
         </>
       )}
 
-      {/* Links and mentions — on your contact for them if you have one,
-          else their Photos person, else their account. */}
-      <LinkedSection
-        thing={
-          c
-            ? { kind: "contact", id: `${c.file_id}:${c.contact_id}` }
-            : p.photo_person_id
-              ? { kind: "person", id: p.photo_person_id }
-              : p.user
-                ? { kind: "user", id: p.user.id }
-                : null
-        }
-        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4"
-      />
     </div>
   );
-}
-
-/** "Today · 7:00 PM", "Fri, Nov 14", in your time zone. */
-function whenText(start: string, allDay: boolean): string {
-  const now = new Date();
-  const d = allDay ? parseYmd(start) : new Date(start);
-  const day = sameDay(d, now) ? "Today" : sameDay(d, addDays(now, 1)) ? "Tomorrow" : fmt(d, { weekday: "short", month: "short", day: "numeric" });
-  return allDay ? `${day} · All day` : `${day} · ${timeLabel(d)}`;
 }
 
 function Section({ title, icon, extra, children }: { title: string; icon: ReactNode; extra?: ReactNode; children: ReactNode }) {
