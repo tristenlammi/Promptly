@@ -159,7 +159,7 @@ function useDock(auth: Auth) {
       if (ids.some((id) => !BUILT_IN_APPS.some((a) => a.id === id))) quietly(api<{ apps?: Added[] }>("/items/launcher"), (b) => setAdded(b.apps ?? []));
       if (ids.includes("porch")) quietly(api<{ available?: boolean }>("/porch/available"), (b) => setPorch(b.available === true));
     });
-    quietly(api<{ unread_count?: number }>("/notifications/inbox?limit=1"), (b) => setUnread(b.unread_count ?? 0));
+    quietly(api<{ unread?: number }>("/bell"), (b) => setUnread(b.unread ?? 0));
     return () => {
       live = false;
     };

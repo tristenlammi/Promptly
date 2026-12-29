@@ -90,7 +90,11 @@ export const SECTIONS: SectionDef[] = [
     name: "Notifications",
     icon: Bell,
     words: "push alerts bell sound",
-    pages: [{ id: "", name: "Notifications", settings: [] }],
+    pages: [{ id: "", name: "Notifications", settings: [
+      ["this-device", "Notifications on this device", "allow subscribe turn on push"], ["test", "Try a notification", "test send"], ["devices", "Your other devices", "phone computer rename remove"],
+      ["tell-me", "Who may tell you", "mail rooms calendar porch projects reminders sound silent off mute categories pages phone invitations"], ["quiet", "Quiet hours", "do not disturb night sleep"], ["quiet-weekend", "Other quiet hours at the weekend", "friday saturday"], ["quiet-calls", "Calls wait in quiet hours", "ring do not disturb"],
+      ["all", "Nothing on any device", "master switch all off pause"], ["summary", "Morning summary", "daily digest once a day"],
+    ] }],
   },
   {
     id: "apps",

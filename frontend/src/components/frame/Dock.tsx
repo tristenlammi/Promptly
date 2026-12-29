@@ -9,7 +9,7 @@ import { Menu, useContextMenu, type MenuItem } from "@/components/shared/Menu";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTyping } from "@/hooks/useTyping";
 import { useNavBadges } from "@/hooks/useNavBadges";
-import { useInbox } from "@/hooks/useInbox";
+import { useBellCount, useBellLive } from "@/hooks/useBell";
 import type { NavApp } from "@/items/builtInApps";
 import { useAllApps, useNavApps } from "@/items/navApps";
 import { desktopLook } from "@/lib/desktop";
@@ -122,7 +122,8 @@ export function Dock() {
   // The desktop app's own dock, beside this one, does the same.
   useEffect(() => void desktopLook({ names: names.names }), [names.names]);
   const cards = useLiveCards();
-  const news = useInbox().data?.unread_count ?? 0;
+  const news = useBellCount();
+  useBellLive();
   const invites = useInviteCount();
   const ids = useMemo(() => apps.map((a) => a.id), [apps]);
   const badges = useNavBadges(ids);

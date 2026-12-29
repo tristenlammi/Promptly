@@ -6,6 +6,10 @@
 .set-row > select.ui-field,
 .set-select { width: auto; max-width: min(100%, 300px); }
 .set-input { width: min(100%, 220px); }
+/* A short control stays beside its name on a phone too. */
+.set-row.set-tight { flex-wrap: nowrap; }
+.set-tight > .set-words { flex-basis: 0; }
+.set-tight > select.ui-field { width: 168px; flex: none; }
 .set-slide { display: flex; align-items: center; gap: 8px; width: min(100%, 300px); min-height: 36px; }
 .set-slide > input { flex: 1; min-width: 0; accent-color: var(--accent); }
 .ui-row.set-sub { min-height: 34px; padding-block: 5px; }

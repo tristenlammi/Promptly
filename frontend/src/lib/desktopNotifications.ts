@@ -21,6 +21,8 @@ export interface DesktopItem {
   body?: unknown;
   url?: unknown;
   category?: unknown;
+  /** "Without sound" in Settings, Notifications. */
+  silent?: unknown;
   /** Unix seconds when it was sent. */
   at?: unknown;
   /** A "this was read elsewhere" note for phones: nothing to show. */
@@ -40,7 +42,7 @@ export interface Looking {
 export const STALE_SECONDS = 120;
 
 /** The toast for one item, or null when there's nothing to show. Pure. */
-export function toastFor(item: DesktopItem, looking: Looking): { title: string; body: string; url: string | null } | null {
+export function toastFor(item: DesktopItem, looking: Looking): { title: string; body: string; url: string | null; silent?: boolean } | null {
   if (!item || typeof item !== "object" || item.clear) return null;
   const title = typeof item.title === "string" ? item.title.trim() : "";
   if (!title) return null;
@@ -55,7 +57,7 @@ export function toastFor(item: DesktopItem, looking: Looking): { title: string; 
       /* can't tell: show it */
     }
   }
-  return { title, body: typeof item.body === "string" ? item.body : "", url };
+  return { title, body: typeof item.body === "string" ? item.body : "", url, ...(item.silent === true ? { silent: true } : {}) };
 }
 
 let run: AbortController | null = null;

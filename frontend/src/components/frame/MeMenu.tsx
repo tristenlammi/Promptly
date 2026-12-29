@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Menu, type MenuItem } from "@/components/shared/Menu";
 import type { PopoverAnchor } from "@/components/shared/Popover";
 import { UserAvatar } from "@/components/shared/UserAvatar";
-import { useInbox } from "@/hooks/useInbox";
+import { useBellCount } from "@/hooks/useBell";
 import { useWorkspaceInvites } from "@/hooks/useWorkspaces";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import { logout } from "@/lib/session";
@@ -30,7 +30,7 @@ export function MeMenu({ open, onClose, anchor, onPick }: { open: boolean; onClo
   const user = useAuthStore((s) => s.user);
   const theme = useThemeStore((s) => s.theme);
   const invites = useInviteCount();
-  const news = useInbox().data?.unread_count ?? 0;
+  const news = useBellCount();
   const show = useFrame((s) => s.show);
   const install = useInstallPrompt();
   const dark = theme === "dark" || (theme === "system" && document.documentElement.classList.contains("dark"));

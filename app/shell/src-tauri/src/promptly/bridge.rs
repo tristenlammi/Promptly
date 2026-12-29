@@ -133,6 +133,7 @@ pub async fn desktop_notify(
     title: String,
     body: Option<String>,
     path: Option<String>,
+    silent: Option<bool>,
 ) -> Result<(), String> {
     let shell = app.state::<Shell>();
     from_server(&webview, &shell)?;
@@ -148,9 +149,12 @@ pub async fn desktop_notify(
     // and a click on it just brings Promptly forward.
     let leads = Leads::Promptly(path.as_deref().and_then(in_app_path));
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || notify::show(&handle, &title, &body, leads))
-        .await
-        .map_err(|_| "The notification could not be shown.".to_owned())?
+    let silent = silent.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        notify::show_as(&handle, &title, &body, leads, silent)
+    })
+    .await
+    .map_err(|_| "The notification could not be shown.".to_owned())?
 }
 
 #[tauri::command]
@@ -343,7 +347,13 @@ mod tests {
         let place = |s: &str| serde_json::from_value::<Place>(serde_json::json!(s)).ok();
         assert_eq!(place("browser").map(Place::name), Some("browser"));
         assert_eq!(place("projects").map(Place::name), Some("projects"));
-        for bad in ["", "Browser", "permissions", "general", "browser\"); alert(1); (\""] {
+        for bad in [
+            "",
+            "Browser",
+            "permissions",
+            "general",
+            "browser\"); alert(1); (\"",
+        ] {
             assert_eq!(place(bad), None, "{bad}");
         }
     }

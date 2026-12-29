@@ -98,12 +98,13 @@ export function inAppPath(url: unknown, origin: string = typeof window !== "unde
 }
 
 /** Show a toast through the app. False in a browser, or if it couldn't be shown. */
-export async function desktopNotify(note: { title: string; body?: string; url?: string | null }): Promise<boolean> {
+export async function desktopNotify(note: { title: string; body?: string; url?: string | null; silent?: boolean }): Promise<boolean> {
   const info = await desktopInfo();
   if (!info || !note.title.trim()) return false;
   const args: Record<string, unknown> = { title: note.title, body: note.body ?? "" };
   const path = info.bridge >= 2 ? inAppPath(note.url) : null;
   if (path) args.path = path;
+  if (note.silent) args.silent = true;
   return (await call("desktop_notify", args)) !== null;
 }
 
