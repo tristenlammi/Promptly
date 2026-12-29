@@ -17,7 +17,14 @@ export function StrengthMeter({ password, inputs }: { password: string; inputs?:
       live = false;
     };
   }, [password, inputs]);
-  if (!s) return null;
+  // The room for it is there before the answer, so a button below doesn't move away from a click.
+  if (!s)
+    return password ? (
+      <div className="grid gap-1.5" aria-hidden>
+        <div className="pw-strength" />
+        <p className="ui-small">&nbsp;</p>
+      </div>
+    ) : null;
   return (
     <div className="grid gap-1.5" data-testid="strength">
       <div className="pw-strength" aria-hidden>
@@ -25,7 +32,7 @@ export function StrengthMeter({ password, inputs }: { password: string; inputs?:
       </div>
       <p className="ui-small">
         {s.label}
-        {s.crackTime ? `. Guessing it would take about ${s.crackTime}.` : ""} {s.warning}
+        {s.crackTime ? `. Guessing it would take ${/^\d/.test(s.crackTime) ? "about " : ""}${s.crackTime}.` : ""} {s.warning}
       </p>
     </div>
   );
