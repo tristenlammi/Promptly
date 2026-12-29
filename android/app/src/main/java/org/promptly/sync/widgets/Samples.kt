@@ -60,27 +60,96 @@ object Samples {
         return WidgetState(snapshot = Snapshot(now(), zone.id, cal, tasks, null), loaded = true)
     }
 
+    /** Made-up timers and alarms for the Clock widgets' previews. */
+    fun clock(now: Long): org.promptly.sync.clock.ClockState {
+        val week = java.time.DayOfWeek.entries.toSet() - setOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY)
+        return org.promptly.sync.clock.ClockState(
+            timers = listOf(
+                org.promptly.sync.clock.ClockTimer("t1", "Pasta", 9 * 60_000L, now + 6 * 60_000 + 41_000),
+                org.promptly.sync.clock.ClockTimer("t2", "Laundry", 45 * 60_000L, now + 31 * 60_000 + 8_000),
+            ),
+            alarms = listOf(
+                org.promptly.sync.clock.ClockAlarm("a1", "", 6, 30, week),
+                org.promptly.sync.clock.ClockAlarm("a2", "Swimming", 7, 15, setOf(java.time.DayOfWeek.SATURDAY)),
+                org.promptly.sync.clock.ClockAlarm("a3", "Bins out", 19, 0, setOf(java.time.DayOfWeek.TUESDAY), on = false),
+            ),
+        )
+    }
+
+    /** A made-up week of weather, from today: a warm day, a storm in the afternoon, then showers and sun. */
+    fun weather(zone: ZoneId = ZoneId.systemDefault(), fetchedAt: Long = now()): org.json.JSONObject {
+        val today = LocalDate.now(zone)
+        val skies = listOf(1, 95, 61, 80, 3, 0, 2)
+        val highs = listOf(29, 31, 24, 23, 25, 28, 30)
+        val lows = listOf(19, 21, 18, 16, 15, 17, 19)
+        val temp = org.json.JSONArray()
+        val code = org.json.JSONArray()
+        val rain = org.json.JSONArray()
+        for (d in 0 until 7) for (h in 0 until 24) {
+            val warm = kotlin.math.sin((h - 8) / 24.0 * 2 * Math.PI) / 2 + 0.5
+            temp.put(lows[d] + (highs[d] - lows[d]) * warm)
+            val wet = skies[d] >= 51 && h in 13..18
+            code.put(if (wet) skies[d] else if (h in 9..12) 2 else if (skies[d] == 3) 3 else if (h % 5 == 0) 2 else skies[d].takeIf { it < 3 } ?: 1)
+            rain.put(if (wet) 70 else 5)
+        }
+        val days = org.json.JSONArray()
+        for (d in 0 until 7) days.put(
+            org.json.JSONObject().put("date", today.plusDays(d.toLong()).toString()).put("code", skies[d]).put("high", highs[d]).put("low", lows[d]).put("rain", if (skies[d] >= 51) 70 else 5)
+                .put("rise", "${today.plusDays(d.toLong())}T05:12").put("set", "${today.plusDays(d.toLong())}T18:44"),
+        )
+        return org.json.JSONObject().put("state", "ok").put("at", java.time.Instant.ofEpochMilli(fetchedAt).atZone(zone).toOffsetDateTime().toString()).put("offset", zone.rules.getOffset(java.time.Instant.now()).totalSeconds)
+            .put("hours", org.json.JSONObject().put("from", "${today}T00:00").put("temp", temp).put("code", code).put("rain", rain)).put("days", days)
+    }
+
     /** Made-up numbers for the at-a-glance widgets' previews. */
+    /** Habits, the month, meals and a budget, on days around today. */
+    private fun apps(j: org.json.JSONObject) {
+        val t = LocalDate.now()
+        fun habit(id: String, name: String, emoji: String, color: String, done: Boolean, streak: Int, type: String = "yes_no", target: Int = 1, value: Int = if (done) 1 else 0) =
+            """{"id": "$id", "name": "$name", "emoji": "$emoji", "color": "$color", "type": "$type", "target": $target, "value": $value, "done": $done, "streak": $streak, "streak_unit": "day"}"""
+        j.put("habits", org.json.JSONObject("""{"state": "ok", "file_id": "f", "day": "$t", "url": "/apps/habits/f", "left": 3, "habits": [
+            ${habit("a", "Read", "📖", "#4F7FE0", true, 12)}, ${habit("b", "Water", "💧", "#3AA6B9", false, 4, "count", 8, 5)}, ${habit("c", "Walk", "🚶", "#3E9E6A", false, 6)},
+            ${habit("d", "Stretch", "🧘", "#9B6BD3", false, 0)}, ${habit("e", "Piano", "🎹", "#D97757", true, 3)}]}"""))
+        val days = org.json.JSONObject()
+        val colors = listOf("#4F7FE0", "#23A85A", "#D97757", "#9B6BD3")
+        for (i in -25..30) if (i % 3 == 0 || i % 7 == 2) days.put(t.plusDays(i.toLong()).toString(), org.json.JSONArray(colors.shuffled(java.util.Random(i.toLong())).take(1 + Math.floorMod(i, 3))))
+        j.put("month", org.json.JSONObject().put("today", "$t").put("days", days).put("next", org.json.JSONArray("""[
+            {"day": "$t", "time": "3:15 pm", "title": "School pick-up", "color": "#4F7FE0", "url": "/calendar"}, {"day": "$t", "time": "5:00 pm", "title": "Swimming", "color": "#23A85A", "url": "/calendar"},
+            {"day": "${t.plusDays(1)}", "time": null, "title": "Mum's birthday", "color": "#D97757", "url": "/calendar"}, {"day": "${t.plusDays(3)}", "time": "9:00 am", "title": "Car service", "color": "#9B6BD3", "url": "/calendar"}]""")))
+        val dishes = listOf("Chicken tacos", "Lentil soup", "Pasta al limone", null, "Homemade pizza", "Salmon and greens", "Roast")
+        val week = dishes.mapIndexed { i, d ->
+            val meals = org.json.JSONArray()
+            if (d != null) meals.put(org.json.JSONObject().put("slot", "dinner").put("title", d))
+            org.json.JSONObject().put("day", t.plusDays(i.toLong()).toString()).put("meals", meals)
+        }
+        j.put("meals", org.json.JSONObject().put("state", "ok").put("url", "/apps/mealplan/f?tab=plan").put("days", org.json.JSONArray(week)))
+        j.put("budget", org.json.JSONObject("""{"state": "ok", "url": "/apps/budget/f", "label": "${t.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())}", "spent": "${'$'}1,358.20", "budgeted": "${'$'}2,200.00",
+            "left": "${'$'}841.80", "over": false, "pct": 62, "days_left": 12, "bills": [{"name": "Internet", "date": "${t.plusDays(1)}", "amount": "${'$'}79.00"}, {"name": "Car insurance", "date": "${t.plusDays(4)}", "amount": "${'$'}112.40"}, {"name": "Music", "date": "${t.plusDays(6)}", "amount": "${'$'}12.99"}]}"""))
+    }
+
     fun hub(): HubState {
         val eta = java.time.OffsetDateTime.now().plusMinutes(14).toString()
+        val eta2 = java.time.OffsetDateTime.now().plusMinutes(31).toString()
         val j = org.json.JSONObject(
             """
             {"counts": {"rooms": 3, "tasks": 2, "porch": 1, "mail": 4, "calendar": 2},
              "today": {"greeting": "Good morning", "weather": "Sunny, 27 degrees.", "events_left": 2, "tasks_due": 3, "tasks_overdue": 0,
-                       "birthdays": ["Sam"], "next": {"title": "School pick-up", "time": "3:15 pm", "leave_by": "2:55 pm", "minutes": 14}},
+                       "birthdays": ["Sam"], "later": [{"time": "5:00 pm", "title": "Swimming"}, {"time": "7:30 pm", "title": "Dinner at Kate's"}], "next": {"title": "School pick-up", "time": "3:15 pm", "leave_by": "2:55 pm", "minutes": 14}},
              "macros": {"kcal": 1240, "kcal_target": 2200, "protein": 72, "protein_target": 140},
-             "social": {"rooms": {"unread": 3, "items": [{"name": "Family", "where": "Home", "unread": 2}, {"name": "Sam", "where": "Direct message", "unread": 1}]},
+             "social": {"rooms": {"unread": 4, "items": [{"name": "Weekend plans", "unread": 1}, {"name": "Family", "where": "Home", "unread": 2}, {"name": "Sam", "where": "Direct message", "unread": 1}]},
                         "porch": {"new": 2, "from": ["Mum"], "thumb": null}},
              "maps": {"places": [{"kind": "home", "name": "Home", "minutes": 18, "traffic": true}, {"kind": "work", "name": "Work", "minutes": 25}],
                       "next": {"title": "School pick-up", "minutes": 14, "leave_by_label": "2:55 pm"}},
-             "trips": [{"user_id": "s", "name": "Sam", "destination": "Home", "eta": "$eta"}],
+             "trips": [{"user_id": "s", "name": "Sam", "destination": "Home", "eta": "$eta"}, {"user_id": "k3", "name": "Kate", "destination": "School", "eta": "$eta2"}],
              "health": {"weight": "82.4 kg", "unit": "kg", "series": [83.5, 83.2, null, 82.9, 82.8, 82.6, 82.4], "change": "−1.1 kg",
-                        "workout": {"name": "Upper body", "date": "today", "time": "17:30"}},
-             "mail": {"unread": 4, "items": [{"from": "School office", "subject": "Excursion form"}, {"from": "Bank", "subject": "Your statement is ready"}]},
+                        "workout": {"name": "Upper body", "date": "${LocalDate.now()}", "time": "17:30"}},
+             "mail": {"unread": 4, "items": [{"from": "School office", "subject": "Excursion form"}, {"from": "Bank", "subject": "Your statement is ready"}, {"from": "Kate", "subject": "Saturday lunch?"}, {"from": "Library", "subject": "Two books due back"}]},
              "study": {"due": 3, "subject": "How tides work", "percent": 40, "next": "Spring tides", "next_url": "/study", "review_url": "/study/review",
                        "streak": 4, "today": false, "url": "/study"}}
             """.trimIndent(),
         )
+        j.put("weather", weather())
+        apps(j)
         return HubState(j, now(), null, 1)
     }
 }

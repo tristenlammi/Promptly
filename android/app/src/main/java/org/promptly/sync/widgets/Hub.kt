@@ -84,14 +84,31 @@ object HubStore {
         // Sections we didn't ask for this time stay as they were.
         val merged = JSONObject(_state.value.json.toString())
         answer.keys().forEach { k -> merged.put(k, answer.get(k)) }
+        write(d, merged, now)
+        lock.withLock { _state.value = HubState(merged, now, porch, _state.value.version + 1) }
+    }
+
+    /** The server's answer to a habit ticked here, so it doesn't flicker back before the next refresh. */
+    suspend fun habit(ctx: Context, habit: JSONObject) = withContext(Dispatchers.IO) {
+        load(ctx)
+        lock.withLock {
+            val s = _state.value
+            val json = JSONObject(s.json.toString())
+            val sec = json.optJSONObject("habits") ?: return@withLock
+            if (!HabitsLogic.patch(sec, habit)) return@withLock
+            write(dir(ctx), json, s.fetchedAt)
+            _state.value = s.copy(json = json, version = s.version + 1)
+        }
+    }
+
+    private fun write(d: File, answer: JSONObject, at: Long) {
         val file = File(d, "hub.json")
         val tmp = File(d, "hub.json.tmp")
-        tmp.writeText(JSONObject().put("answer", merged).put("fetched_at", now).toString())
+        tmp.writeText(JSONObject().put("answer", answer).put("fetched_at", at).toString())
         if (!tmp.renameTo(file)) {
             file.delete()
             tmp.renameTo(file)
         }
-        lock.withLock { _state.value = HubState(merged, now, porch, _state.value.version + 1) }
     }
 
     suspend fun wipe(ctx: Context) = withContext(Dispatchers.IO) {

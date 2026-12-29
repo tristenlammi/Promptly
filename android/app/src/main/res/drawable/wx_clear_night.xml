@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by android/gen_widget_art.py: change it there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@color/wx_moon" android:pathData="M14.07,4.27A8,8 0 1,0 19.73,14.07A6.56,6.56 0 0,1 14.07,4.27Z" />
+</vector>

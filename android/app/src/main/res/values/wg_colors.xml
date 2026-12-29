@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets' colours for what Glance doesn't draw (clocks, the weather's
+     pictures): the same warm palette as WColors in WidgetUi.kt. -->
+<resources>
+    <color name="wg_ink">#FF1C1917</color>
+    <color name="wg_ink_soft">#FF6B635C</color>
+    <color name="wg_dial">#FFFFFFFF</color>
+    <color name="wg_glass">#80FFFFFF</color>
+    <color name="wx_sun">#FFEBA53A</color>
+    <color name="wx_moon">#FF8C86A6</color>
+    <color name="wx_cloud">#FFB4ACA3</color>
+    <color name="wx_rain">#FF4C8FC4</color>
+    <color name="wx_bolt">#FFE0912A</color>
+    <color name="wg_switch_off">#B9B2A9</color>
+</resources>

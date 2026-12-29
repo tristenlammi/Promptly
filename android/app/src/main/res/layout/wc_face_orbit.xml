@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by android/gen_widget_art.py: change it there. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wc_disc_orbit" android:importantForAccessibility="no" />
+    <TextClock android:id="@+id/wc_text"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:singleLine="true"
+        android:fontFamily="sans-serif-medium" android:textColor="#FFFFFFFF" android:textSize="14dp" android:textAlignment="gravity" />
+    <AnalogClock android:id="@+id/wc_analog" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:dial="@drawable/wc_orbit" android:hand_hour="@drawable/wc_orbit_hour" android:hand_minute="@drawable/wc_orbit_minute" />
+</FrameLayout>

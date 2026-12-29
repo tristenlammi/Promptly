@@ -124,6 +124,7 @@ def test_today_and_the_apps_are_shaped_from_todays_sections():
     sec = {
         "events": {"events": [
             {"title": "Dentist", "start": later.isoformat(), "end": (later + timedelta(hours=1)).isoformat()},
+            {"title": "Swimming", "start": (later + timedelta(hours=6)).isoformat(), "end": (later + timedelta(hours=7)).isoformat()},
             {"title": "Breakfast", "start": (now - timedelta(hours=2)).isoformat(), "end": (now - timedelta(hours=1)).isoformat()},
         ]},
         "maps": {"next": {"title": "Dentist", "minutes": 18, "leave_by_label": "10:37 am"}},
@@ -136,7 +137,8 @@ def test_today_and_the_apps_are_shaped_from_todays_sections():
     }
     t = glance.today(sec, {"greeting": "Good morning, Ann", "date": "2026-11-12"}, now, tz, "Sunny, 31 degrees.")
     assert t["next"]["title"] == "Dentist" and t["next"]["time"] == "11:00 am" and t["next"]["leave_by"] == "10:37 am"
-    assert t["events_left"] == 1 and t["tasks_due"] == 3 and t["tasks_overdue"] == 1
+    assert t["events_left"] == 2 and t["tasks_due"] == 3 and t["tasks_overdue"] == 1
+    assert t["later"] == [{"title": "Swimming", "time": "5:00 pm"}]
     assert t["birthdays"] == ["Sam"] and t["weather"] == "Sunny, 31 degrees."
 
     m = glance.macros(sec)

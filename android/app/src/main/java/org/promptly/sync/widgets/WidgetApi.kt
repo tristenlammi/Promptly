@@ -112,6 +112,7 @@ class WidgetApi(private val account: Store.Account) : WidgetBackend {
         val b = op.body
         val (method, path, body) = when (op.type) {
             Op.COMPLETE -> Triple("POST", "/api/widgets/tasks/complete", JSONObject(b.toString()).put("client_id", op.id))
+            Op.HABIT -> Triple("POST", "/api/widgets/habits/log", JSONObject(b.toString()).put("client_id", op.id))
             Op.ADD_TASK -> Triple("POST", "/api/widgets/tasks", JSONObject(b.toString()).put("client_id", op.id))
             Op.NEW_NOTE -> Triple(
                 "POST", "/api/widgets/notes",

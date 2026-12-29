@@ -33,6 +33,7 @@ data class PanelGrid(val cols: Int, val rows: Int, val rowHeight: Float, val til
         const val MAX_TILE = 76f
         /** Room around each icon, so neighbours never touch. */
         const val GAP = 16f
+        const val ROW_GAP = 9f
         val SIZES = mapOf("small" to 36f, "medium" to 44f, "large" to 56f)
 
         fun of(count: Int, w: Float, h: Float, layout: PanelLayout): PanelGrid {
@@ -45,7 +46,7 @@ data class PanelGrid(val cols: Int, val rows: Int, val rowHeight: Float, val til
                 // size you chose, made smaller only if a cell can't hold them.
                 val rowHeight = height / layout.rows
                 val want = SIZES[layout.icon] ?: SIZES.getValue("medium")
-                val tile = min(want, min(width / layout.cols - GAP, rowHeight - label - GAP)).coerceIn(MIN_TILE, MAX_TILE)
+                val tile = min(want, min(width / layout.cols - GAP, rowHeight - label - ROW_GAP)).coerceIn(MIN_TILE, MAX_TILE)
                 return PanelGrid(layout.cols, layout.rows, rowHeight, tile, layout.labels)
             }
             // Fit: try each column count and keep the one with the biggest icons
@@ -54,7 +55,7 @@ data class PanelGrid(val cols: Int, val rows: Int, val rowHeight: Float, val til
             for (cols in PanelLayout.MIN_COLS..PanelLayout.MAX_COLS) {
                 val rows = ceil(n / cols.toFloat()).toInt().coerceAtLeast(1)
                 val rowHeight = height / rows
-                val tile = min(width / cols - GAP, rowHeight - label - GAP).coerceAtMost(MAX_TILE)
+                val tile = min(width / cols - GAP, rowHeight - label - ROW_GAP).coerceAtMost(MAX_TILE)
                 if (tile < MIN_TILE) continue
                 val g = PanelGrid(cols, rows, rowHeight, tile, layout.labels)
                 val b = best
@@ -63,7 +64,7 @@ data class PanelGrid(val cols: Int, val rows: Int, val rowHeight: Float, val til
             // Too many apps to show at once: the smallest icons, whole rows, the rest scroll.
             return best ?: run {
                 val cols = (width / (MIN_TILE + GAP)).toInt().coerceIn(PanelLayout.MIN_COLS, PanelLayout.MAX_COLS)
-                val rows = (height / (MIN_TILE + GAP + label)).toInt().coerceAtLeast(1)
+                val rows = (height / (MIN_TILE + ROW_GAP + label)).toInt().coerceAtLeast(1)
                 PanelGrid(cols, rows, height / rows, MIN_TILE, layout.labels)
             }
         }

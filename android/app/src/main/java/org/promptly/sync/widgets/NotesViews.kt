@@ -17,6 +17,24 @@ object NotesLogic {
     /** The most cards a Notes widget lists. */
     const val MAX_CARDS = 24
 
+    /** Which cards go in which of [cols] columns of [room] dp: each where there's most
+     *  room, whole or (true) as only its title when it's too tall; [more] dp is kept
+     *  for the "3 more notes" line when they don't all fit. */
+    fun columns(cards: List<NoteCard>, cols: Int, room: Float, more: Float, height: (NoteCard, Boolean) -> Float): List<List<Pair<NoteCard, Boolean>>> {
+        fun place(space: Float): List<List<Pair<NoteCard, Boolean>>> {
+            val used = FloatArray(cols)
+            val out = List(cols) { mutableListOf<Pair<NoteCard, Boolean>>() }
+            for (c in cards) {
+                val i = used.indices.minBy { used[it] }
+                val brief = listOf(false, true).firstOrNull { used[i] + height(c, it) <= space } ?: break
+                out[i] += c to brief
+                used[i] += height(c, brief)
+            }
+            return out
+        }
+        return place(room).takeIf { p -> p.sumOf { it.size } == cards.size } ?: place(room - more)
+    }
+
     private fun JSONArray?.strings(): List<String> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it).takeIf { s -> s.isNotBlank() } }
 
