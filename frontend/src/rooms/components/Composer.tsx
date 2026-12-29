@@ -424,7 +424,7 @@ export const Composer = forwardRef<
         {asks && !editing && (
           <p className="rm-note" role="status">
             <Sparkles aria-hidden />
-            {replyTo ? "Promptly will see these two messages, and nothing else here." : "Promptly will see this message, and nothing else here."}
+            {replyTo ? "Promptly will see the words of these two messages, and nothing else here." : "Promptly will see the words of this message, and nothing else here."}
           </p>
         )}
 

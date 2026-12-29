@@ -316,7 +316,8 @@ test.describe("Call history and missed calls", () => {
     await rows(bob).first().getByTestId("calls-call-back").click();
     await expect(screen(bob)).toBeVisible({ timeout: 15_000 });
     await expect(status(bob)).toHaveText("Calling…", { timeout: 20_000 });
-    await expect(incoming(alice)).toContainText(name("bob"), { timeout: 20_000 });
+    // Bob is in Alice's Contacts: she reads the name she gave him, and nobody else does.
+    await expect(incoming(alice)).toContainText("Mum", { timeout: 20_000 });
     await decline(alice);
     await expect(bob.getByTestId("call-ended")).toContainText("Can't talk right now", { timeout: 15_000 });
     await expect(screen(bob)).toHaveCount(0, { timeout: 15_000 });

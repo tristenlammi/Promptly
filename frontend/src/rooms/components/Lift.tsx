@@ -200,7 +200,8 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
     add(canChange(m, ctx.meId) && !ctx.readOnly, "Change", Pencil, () => ctx.onEdit(m));
     add(!ctx.readOnly && !liveOf(m), m.pinned ? "Don't keep any more" : "Keep for everyone", m.pinned ? PinOff : Pin, () => void togglePin(m));
     add(words, "Copy", Copy, () => void copyText({ ...m, body: words }));
-    add(!ctx.readOnly && (words || photos.length) && !liveOf(m), "Ask Promptly", Sparkles, () => ctx.onAsk(m));
+    // It never sees a picture, so there has to be something to read.
+    add(!ctx.readOnly && (words || pollOf(m)) && !liveOf(m), "Ask Promptly", Sparkles, () => ctx.onAsk(m));
     add(m.reactions.length, "Who reacted", Smile, () => ctx.onReacted(m, m.reactions[0].emoji));
     add(own && previewOf(m), "Take the link's card off", Link2Off, () => void removePreview(m.id));
     add((own || ctx.canModerate) && !m.deleted, own ? "Take it back" : "Remove for everyone", Undo2, () => deleteMessage(m), { danger: true });
