@@ -321,7 +321,7 @@ or anyone else.
 
 **What the server admin can and can't see.** The app carries the same
 statement (it isn't linked from the menus; open
-`/settings/safe/activity#privacy-statement`):
+`/settings/safe#privacy-statement`):
 
 > In Promptly, your admin manages accounts, storage and the server. The app
 > never shows them your chats, mail, files, photos, notes, tasks, calendar,

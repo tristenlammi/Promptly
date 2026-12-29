@@ -39,7 +39,7 @@ test("a device gets its own password once, and revoking it cuts it off", async (
   const username = (await ready_.getByLabel("Username", { exact: true }).textContent())!.trim();
   expect(password).toMatch(/^pmt_[0-9A-Za-z]{36}$/);
   await expect(ready_.getByLabel("Server (WebDAV)", { exact: true })).toHaveText(/\/dav\/$/);
-  const row = panel.getByRole("listitem").filter({ hasText: name });
+  const row = panel.getByRole("button", { name: new RegExp(name) });
   await ready_.getByRole("button", { name: "Done" }).click();
   await expect(row).toContainText("Not used yet");
 
@@ -53,7 +53,7 @@ test("a device gets its own password once, and revoking it cuts it off", async (
   await expect(panel).not.toContainText(password);
   await expect(row).toContainText("Last used");
 
-  await row.getByRole("button").first().click();
+  await row.click();
   await page.getByRole("dialog", { name }).getByRole("button", { name: "Disconnect" }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: "Disconnect" }).click();
   await expect(row).toHaveCount(0);

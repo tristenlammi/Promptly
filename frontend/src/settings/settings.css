@@ -11,7 +11,12 @@
 .set-tight > .set-words { flex-basis: 0; }
 .set-tight > select.ui-field { width: 168px; flex: none; }
 .set-slide { display: flex; align-items: center; gap: 8px; width: min(100%, 300px); min-height: 36px; }
-.set-slide > input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.set-slide > input { flex: 1; min-width: 0; height: 24px; accent-color: var(--accent); appearance: none; background: none; cursor: pointer; border-radius: 12px; }
+.set-slide > input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--at), color-mix(in srgb, var(--text) 16%, transparent) var(--at)); }
+.set-slide > input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--at), color-mix(in srgb, var(--text) 16%, transparent) var(--at)); }
+.set-slide > input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 4px rgb(0 0 0 / 0.25); }
+.set-slide > input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 4px rgb(0 0 0 / 0.25); }
+.set-slide > input:disabled { opacity: 0.5; cursor: default; }
 .ui-row.set-sub { min-height: 34px; padding-block: 5px; }
 .ui-row.set-sub .ui-row-title { font-weight: 400; }
 .set-long > .set-words:empty, .set-long > .set-words { display: none; }

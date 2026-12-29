@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, ready, stamp, test } from "../fixtures";
 
 test.describe("import & export", () => {
-  test("a ChatGPT export imports from Account settings, and a retry skips it", async ({ bob: page }, info) => {
+  test("a ChatGPT export imports from Settings, and a retry skips it", async ({ bob: page }, info) => {
     const title = `Imported trip ${stamp}`;
     const chatgpt = [
       {
@@ -24,7 +24,7 @@ test.describe("import & export", () => {
     await page.goto("/settings/you/data");
     await ready(page);
     const importOnce = async () => {
-      await page.getByRole("button", { name: "Import conversations" }).click();
+      await page.getByRole("button", { name: "Choose a file" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.locator('input[type="file"]').setInputFiles(file);
       await dialog.getByRole("button", { name: "Import", exact: true }).click();
@@ -44,7 +44,7 @@ test.describe("import & export", () => {
     // R-310: everything comes back out in one re-importable file — with
     // the branch the user kept (R-306).
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export all conversations" }).click();
+    await page.getByRole("button", { name: "Download" }).click();
     const body = JSON.parse(readFileSync(await (await download).path(), "utf-8"));
     expect(body.format).toBe("promptly.conversations");
     const conv = body.conversations.find((c: { conversation: { title: string } }) => c.conversation.title === title);

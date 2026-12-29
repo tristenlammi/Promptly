@@ -288,7 +288,7 @@ function SpeechModels({ data }: { data: TalkAdmin }) {
                 <span className="block text-xs text-[var(--text-muted)]">
                   A fast voice model makes Talk answer sooner. Pick one under{" "}
                   <Link to="/settings/server/models?part=defaults" className="font-medium text-[var(--accent)] underline">
-                    Models, Defaults
+                    Models
                   </Link>
                   .
                 </span>

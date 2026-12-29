@@ -298,7 +298,7 @@ test("the setup wizard's Maps step: several countries, nothing started when it w
   await expect(go).toBeEnabled();
   expect(chosen).toEqual([]);
   await go.click();
-  await expect(page).toHaveURL(/\/admin\?tab=setup/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/settings\/server$/, { timeout: 20_000 });
   expect(chosen).toEqual([{ ids: ["new-zealand", "monaco"], force: false }]);
 
   // Back on the step: what's chosen and how it's going; more can be added.
@@ -330,7 +330,7 @@ test("with P Maps off the card isn't shown, and only admins can ask", async ({ d
   test.skip(real.available === true, "this stack runs the real maps container");
   await page.goto("/settings/server/maps");
   await ready(page);
-  await expect(page.getByText("Live traffic", { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Traffic", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("maps-regions-card")).toHaveCount(0);
 
   const auth = { Authorization: await bearer(alice) };

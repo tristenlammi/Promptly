@@ -174,12 +174,9 @@ export function SearchProvidersPanel() {
     <section>
       <div className="mb-4 flex items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-[var(--text-muted)]">
-          Providers that power <code>web_search</code> in chats, research
-          agents, and automations. Every search tries these{" "}
-          <span className="font-medium">top-to-bottom</span> — the next is used
-          only if one errors or returns nothing. A quota/auth failure pauses
-          that provider for a week (and pings admins) so a dead key isn't
-          retried on every search.
+          Where Promptly looks things up. The first one is asked, and the next
+          when it doesn&rsquo;t answer. One that refuses its key, or is used up,
+          rests for a week, and you&rsquo;re told.
         </p>
         <Button
           variant="primary"
@@ -197,7 +194,7 @@ export function SearchProvidersPanel() {
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-card border border-dashed border-[var(--border)] px-6 py-8 text-center text-sm text-[var(--text-muted)]">
-          No search providers configured — web search is unavailable until
+          None yet. Promptly can't search the web until
           one is added.
         </div>
       ) : (

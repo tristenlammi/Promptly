@@ -89,6 +89,7 @@ test("a suggestion waits for a yes or a no, and shows where it came from", async
 
 test("learning from other apps is off until you turn it on", async ({ bob: page }) => {
   const state = await store(page);
+  await page.getByRole("button", { name: "More", exact: true }).click();
   const mail = page.getByRole("switch", { name: /^Mail/ });
   await expect(mail).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Look now" })).toHaveCount(0);
@@ -97,12 +98,13 @@ test("learning from other apps is off until you turn it on", async ({ bob: page 
   await expect(mail).toBeChecked();
   await expect.poll(() => state.saved).toEqual([{ mail: true, calendar: false, health: false }]);
   await page.getByRole("button", { name: "Look now" }).click();
-  await expect(page.getByText("2 new suggestions to review.")).toBeVisible();
+  await expect(page.getByText("2 to look at, at the top.")).toBeVisible();
 });
 
 test("an admin's no on AI reading mail is shown, and the switch can't be used", async ({ bob: page }) => {
   await page.route("**/api/memory/learning", (r) => r.fulfill({ json: { mail: false, calendar: false, health: false, mail_allowed: false } }));
   await page.goto("/settings/you/memory");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("switch", { name: /^Mail/ })).toBeDisabled();
   await expect(page.getByText("An admin turned off that AI reads mail")).toBeVisible();
 });
@@ -110,6 +112,7 @@ test("an admin's no on AI reading mail is shown, and the switch can't be used", 
 test("older chats are only read when you ask", async ({ bob: page }) => {
   const state = await store(page);
   await expect.poll(() => state.posted).toEqual([]);
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Read them" }).click();
   await expect(page.getByText(/14 chats to read/)).toBeVisible();
   expect(state.posted).toContain("POST /read-older-chats");
@@ -117,7 +120,7 @@ test("older chats are only read when you ask", async ({ bob: page }) => {
 
 test("what's no longer true can be put back", async ({ bob: page }) => {
   const state = await store(page);
-  await page.getByRole("button", { name: "No longer true (1)" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByText("User drove a Hilux")).toBeVisible();
   await page.getByRole("button", { name: "Put back: User drove a Hilux" }).click();
   await expect.poll(() => state.posted).toContain("POST /p1/restore");

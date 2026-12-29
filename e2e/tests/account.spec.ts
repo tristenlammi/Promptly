@@ -7,7 +7,7 @@ test.describe("account", () => {
     await (await youMenu(page)).getByRole("menuitem", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/settings/);
 
-    const list = page.getByRole("navigation", { name: "Settings" });
+    const list = page.getByRole("region", { name: "Settings" });
     await list.getByRole("link", { name: /^Passwords and devices/ }).click();
     await expect(page).toHaveURL(/\/settings\/safe$/);
     await expect(page.getByText("Two-step verification", { exact: true })).toBeVisible();
@@ -33,7 +33,7 @@ test.describe("account", () => {
     await page.goto("/files");
     await ready(page);
     const menu = await youMenu(page);
-    for (const item of ["Settings", "What's new", "Colours", "Archived chats", "Trash", "Send feedback", "Log out"]) {
+    for (const item of ["Settings", "What's new", "Look", "Archived chats", "Trash", "Send feedback", "Log out"]) {
       await expect(menu.getByRole("menuitem", { name: item })).toBeVisible();
     }
     await expect(menu.getByRole("menuitem", { name: /^(Light|Dark)$/ })).toBeVisible();

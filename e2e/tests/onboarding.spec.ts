@@ -61,7 +61,7 @@ test("an admin adds someone, and their first sign-in is easy", async ({ dana: ad
   await expect(checklist.locator('li[data-ok="true"]')).toHaveCount(0);
   await next.fill("welcome123!");
   await expect(checklist.locator('li[data-ok="true"]')).toHaveCount(3);
-  await page.getByLabel("Confirm new password").fill("welcome123!");
+  await page.getByLabel("New password again").fill("welcome123!");
   await page.getByRole("button", { name: "Change password" }).click();
   const error = page.getByTestId("password-error");
   await expect(error).toHaveText("That password is too common. Choose something less guessable.");
@@ -69,7 +69,7 @@ test("an admin adds someone, and their first sign-in is easy", async ({ dana: ad
 
   await next.fill(mine);
   await expect(error).toHaveCount(0);
-  await page.getByLabel("Confirm new password").fill(mine);
+  await page.getByLabel("New password again").fill(mine);
   await page.getByRole("button", { name: "Change password" }).click();
 
   // --- The welcome, on Today ---

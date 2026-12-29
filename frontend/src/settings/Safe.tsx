@@ -335,7 +335,7 @@ export function Devices() {
   return (
     <>
       <Rows
-        title="Phones and apps"
+        title="Connected"
         hint="Each has a password of its own, so one can go without the others."
         action={
           <Button size="sm" onClick={() => setAdding(true)}>

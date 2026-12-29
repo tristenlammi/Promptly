@@ -285,7 +285,7 @@ function ProblemCard() {
                   navigate("/settings/apps/calls");
                 }}
               >
-                Test calls
+                Try a call
               </ItemButton>
             )}
           </div>

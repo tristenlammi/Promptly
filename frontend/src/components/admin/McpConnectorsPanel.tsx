@@ -107,12 +107,12 @@ export function McpConnectorsPanel() {
   };
 
   return (
-    <>
+    <div>
       <div className="mb-4 flex items-center justify-between">
         <p className="max-w-xl text-sm text-[var(--text-muted)]">
-          Connect remote MCP servers so the AI can use their tools in chat
-          (when the Tools toggle is on). Read-only by default — tools a server
-          marks destructive are blocked.
+          Other services the AI may use in a chat (MCP). At first it can only
+          look things up there; what a service says would destroy something is
+          blocked.
         </p>
         <Button
           variant="primary"
@@ -131,7 +131,7 @@ export function McpConnectorsPanel() {
       ) : connectors.length === 0 ? (
         <div className="rounded-card border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--text-muted)]">
           <Plug className="mx-auto mb-2 h-6 w-6 opacity-50" />
-          No connectors yet. Add one (try the GitHub preset).
+          No connectors yet. GitHub is a good first one.
         </div>
       ) : (
         <ul className="space-y-2">
@@ -229,7 +229,7 @@ export function McpConnectorsPanel() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

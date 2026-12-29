@@ -51,6 +51,11 @@ function Index({ sections, admin, phone, section, page }: { sections: SectionDef
   const found = useMemo(() => findSettings(query, { admin }), [query, admin]);
   const results = useRef<HTMLDivElement>(null);
   const asking = query.trim().length > 0;
+  // The open page is in sight, also far down a long list.
+  const here = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    here.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [section?.id, page?.id]);
 
   const move = (e: KeyboardEvent, by: number) => {
     const links = [...(results.current?.querySelectorAll<HTMLElement>("a") ?? [])];
@@ -62,7 +67,7 @@ function Index({ sections, admin, phone, section, page }: { sections: SectionDef
   };
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div ref={here} className="flex min-h-full flex-col">
       <div className="sticky top-0 z-10 bg-[var(--on,var(--bg))]">
         <PageHeader title="Settings" />
         <div className="px-3 pb-2">

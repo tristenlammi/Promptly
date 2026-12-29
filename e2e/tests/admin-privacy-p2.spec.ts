@@ -83,7 +83,7 @@ test("a password reset by the admin is shown to the person; the privacy statemen
   await expect(page.getByText(/Your administrator reset your password on/)).toHaveCount(0);
 
   // The statement is still there for anyone given its address.
-  await page.goto("/settings/safe/activity#privacy-statement");
+  await page.goto("/settings/safe#privacy-statement");
   await ready(page);
   await expect(page.locator("#privacy-statement")).toContainText("Only Passwords is.");
   await context.close();

@@ -23,7 +23,8 @@ test.describe("memory", () => {
 
     // R-264: the download used to be a 401 error page, not the memories.
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: "Save a file" }).click();
     const file = await (await download).path();
     expect(readFileSync(file, "utf-8")).toContain(fact);
 

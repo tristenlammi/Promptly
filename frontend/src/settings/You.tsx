@@ -157,7 +157,7 @@ export function Language() {
         at="units"
         title="Units"
         detail={settings.units === "imperial" ? "Pounds, inches, miles, °F" : settings.units === "metric" ? "Kilos, centimetres, kilometres, °C" : undefined}
-        value={settings.units ?? ("" as "metric")}
+        value={settings.units ?? (/-US$/.test(navigator.language) ? "imperial" : "metric")}
         onChange={(units) => void save({ units })}
         options={[
           { value: "metric", label: "Metric" },

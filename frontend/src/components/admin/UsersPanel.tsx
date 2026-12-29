@@ -284,7 +284,7 @@ export function UsersPanel() {
   }, [users, showNoMfaOnly, search, statusFilter, sortBy]);
 
   return (
-    <>
+    <div>
       <InvitePeople />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs">
@@ -305,8 +305,8 @@ export function UsersPanel() {
               aria-pressed={showNoMfaOnly}
               title={
                 showNoMfaOnly
-                  ? "Showing only users without multi-factor authentication — click to show everyone"
-                  : "These users haven't enrolled in multi-factor authentication — click to filter the list to them"
+                  ? "Show everyone again"
+                  : "Show only people without two-step verification"
               }
               className={cn(
                 "rounded-full transition",
@@ -314,7 +314,7 @@ export function UsersPanel() {
               )}
             >
               <Pill tone="warn" icon={<ShieldAlert className="h-3 w-3" />}>
-                {noMfaCount} without MFA
+                {noMfaCount} without two-step
               </Pill>
             </button>
           )}
@@ -558,7 +558,7 @@ export function UsersPanel() {
         user={modal.kind === "usage" ? modal.user : null}
         onClose={close}
       />
-    </>
+    </div>
   );
 }
 
@@ -807,10 +807,10 @@ function StatusBadges({ user }: { user: AdminUser }) {
       {user.mfa_enrolled_method ? (
         <span
           className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]"
-          title={`MFA: ${user.mfa_enrolled_method}${user.mfa_enrolled_at ? ` · enrolled ${new Date(user.mfa_enrolled_at).toLocaleDateString()}` : ""}`}
+          title={`Two-step verification: ${user.mfa_enrolled_method}${user.mfa_enrolled_at ? ` · enrolled ${new Date(user.mfa_enrolled_at).toLocaleDateString()}` : ""}`}
         >
           <ShieldCheck className="h-3 w-3 text-emerald-500" />
-          MFA
+          Two-step
         </span>
       ) : (
         <span
@@ -818,7 +818,7 @@ function StatusBadges({ user }: { user: AdminUser }) {
           title="No second factor enrolled"
         >
           <ShieldAlert className="h-3 w-3" />
-          No MFA
+          No two-step
         </span>
       )}
     </div>

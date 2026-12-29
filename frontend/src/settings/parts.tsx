@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { Select, TextInput } from "@/components/shared/Field";
@@ -186,7 +186,7 @@ export function Slide({ at, title, detail, value, min, max, step = 1, unit = "",
   return (
     <Row at={at} title={title} detail={detail}>
       <span className="set-slide">
-        <input type="range" aria-label={title} aria-valuetext={words} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onDone} onKeyUp={onDone} />
+        <input type="range" style={{ "--at": `${((value - min) / (max - min)) * 100}%` } as CSSProperties} aria-label={title} aria-valuetext={words} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onDone} onKeyUp={onDone} />
         <span className="ui-small w-14 shrink-0 text-right tabular-nums">{words}</span>
       </span>
     </Row>

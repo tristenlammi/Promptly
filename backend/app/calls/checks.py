@@ -171,7 +171,7 @@ async def checklist(redis) -> dict:
                 "address", "Your internet address", "warn",
                 f"{detail} The calls service last told callers {server_ip['ip']}.",
                 "Your home internet address changed. Restart the calls service: docker compose restart livekit "
-                "(livekit-desktop on Docker Desktop), then run Test calls again.",
+                "(livekit-desktop on Docker Desktop), then try a call again (Settings, Apps, Calls).",
             ))
         else:
             checks.append(Check("address", "Your internet address", "ok", detail))
@@ -183,7 +183,7 @@ async def checklist(redis) -> dict:
         checks.append(Check(
             "webhooks", "Promptly hears from the calls service", "unknown",
             "Nothing heard yet. The calls service only reports when someone connects.",
-            "Run Test calls. If this stays grey afterwards, check docker compose logs livekit for webhook errors.",
+            "Try a call (Settings, Apps, Calls). If this stays grey afterwards, check docker compose logs livekit for webhook errors.",
         ))
     else:
         checks.append(Check("webhooks", "Promptly hears from the calls service", "unknown", "Checked once the calls service is running."))
@@ -209,7 +209,7 @@ async def checklist(redis) -> dict:
             "outside", "Works from outside your home", "unknown",
             "Not tested from outside yet."
             + (f" At home: {connection_words(inside)}." if inside else ""),
-            f"{forward} Then open Test calls on a phone with Wi-Fi off.",
+            f"{forward} Then try a call on a phone with Wi-Fi off (Settings, Apps, Calls).",
         ))
 
     up = outside.get("download_mbps") if outside else None
@@ -225,7 +225,7 @@ async def checklist(redis) -> dict:
     else:
         checks.append(Check(
             "upload", "Upload speed for streams", "unknown",
-            "Measured when someone runs Test calls from outside your home.",
+            "Measured when someone tries a call from outside your home.",
         ))
 
     return {"checks": [asdict(c) for c in checks], "ports": {"udp": udp, "tcp": tcp}}

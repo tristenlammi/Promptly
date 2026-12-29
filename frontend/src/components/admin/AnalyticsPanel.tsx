@@ -95,10 +95,8 @@ export function AnalyticsPanel() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[var(--text-muted)]">
-          Showing the last <strong>{days}</strong> days, for the whole server.
-          Costs are in US dollars: some reported by the provider, some
-          estimated from the prices on file (Admin &gt; Model prices). Each
-          figure says which.
+          Everybody together, in US dollars: as the companies charge it, or
+          worked out from the prices below. Each figure says which.
         </div>
         <RangePicker value={days} onChange={setDays} />
       </div>
