@@ -142,6 +142,7 @@ function Projects({ here }: { here: boolean }) {
           ) : list.length > 0 ? (
             <ProjectList
               computers={list}
+              bar={own && phone}
               at={place && { computer: place.computer, project: place.project ?? inThread }}
               onOpen={(c, row) => go({ computer: c, project: row.project.id, thread: row.waiting?.id ?? null })}
               onLetIn={(c) => {
