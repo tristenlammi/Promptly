@@ -7,6 +7,9 @@
 export type NoteKind = "text" | "list";
 export type NoteView = "home" | "archive" | "trash" | "reminders";
 
+/** A line of a text note with ticks, as its card shows it: words, or an item of ``items``. */
+export type CardLine = { text: string } | { item: string };
+
 /** A list's options; ``aisles`` keeps it sorted by aisle in ``aisle_order`` (N2.2). */
 export interface ListOpts {
   hide_checked?: boolean;
@@ -27,8 +30,9 @@ export interface NoteItem {
   updated_at?: string | null;
   /** On a list kept by aisle: a Meal Plan aisle key ("dairy"). */
   aisle?: string | null;
-  /** Sent from a Meal Plan's grocery list. */
+  /** Sent from a Meal Plan's grocery list (``ref``: which line of it). */
   from_plan?: boolean;
+  ref?: string | null;
 }
 
 export interface NoteLabel {
@@ -130,7 +134,11 @@ export interface Note {
   body_text?: string;
   color: string;
   list_opts: ListOpts;
+  /** What can be ticked: a list's lines, or the ticks among the words of a
+   *  text note (its ``tick`` blocks say where each one stands). */
   items: NoteItem[];
+  /** Card of a text note with ticks: its first lines as they stand. */
+  lines?: CardLine[] | null;
   items_total: number;
   items_checked: number;
   pinned: boolean;
@@ -138,6 +146,11 @@ export interface Note {
   archived_at?: string | null;
   position: number;
   seen_seq: number;
+  /** Your shopping list (you have one). */
+  shopping?: boolean;
+  /** When you put it on the board, or put it away (``board.ts``). */
+  board_at?: string | null;
+  away_at?: string | null;
   labels: NoteLabel[];
   owner_id: string;
   is_owner: boolean;
@@ -168,6 +181,13 @@ export interface Note {
   members?: { user_id: string; added_by: string | null; added_at: string }[];
   can?: { edit: boolean; share: boolean; delete: boolean; leave: boolean };
   users?: Record<string, NoteUser>;
+  /** Who else has it open now. */
+  here?: string[];
+  /** A list: what is often ticked off on it, and the aisle someone gave a thing. */
+  often?: string[];
+  placed?: Record<string, string>;
+  /** Offers about its words ("Add to calendar") you said no to (``found.ts``). */
+  found_off?: string[];
 }
 
 /** What this device knows about a note: the last copy the server confirmed. */
@@ -223,15 +243,48 @@ export function attachmentCounts(n: Note): AttachmentCounts {
   return (a as AttachmentCounts) ?? { images: 0, audio: 0, audio_ms: 0 };
 }
 
-/** A note's plain text (the body, line by line). */
-export function docText(doc: DocNode | null | undefined): string {
-  if (!doc) return "";
+export const BOX = "☐ ";
+export const TICKED = "☑ ";
+
+/** The item a line to tick stands for. */
+export function tickId(b: DocNode | null | undefined): string | null {
+  if (b?.type !== "tick") return null;
+  const id = b.attrs?.id;
+  return typeof id === "string" && id ? id : null;
+}
+export const tickBlock = (id: string): DocNode => ({ type: "tick", attrs: { id } });
+
+/** A body with its items, in order (``body.lines`` on the server): words as
+ *  ``block``, a line to tick as ``item``. Items it doesn't name come last. */
+export function bodyLines(doc: DocNode | null | undefined, items: NoteItem[]): ({ block: DocNode; item?: undefined } | { item: NoteItem; block?: undefined })[] {
+  const left = new Map(items.map((i) => [i.id, i]));
+  const out: ReturnType<typeof bodyLines> = [];
+  for (const b of doc?.content ?? []) {
+    if (b.type !== "tick") {
+      out.push({ block: b });
+      continue;
+    }
+    const it = left.get(tickId(b) ?? "");
+    if (!it) continue;
+    left.delete(it.id);
+    out.push({ item: it });
+  }
+  for (const it of [...left.values()].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) out.push({ item: it });
+  return out;
+}
+
+/** A note's plain text (the body, line by line), its ticks with a box before them. */
+export function docText(doc: DocNode | null | undefined, items: NoteItem[] = []): string {
+  if (!doc && !items.length) return "";
   const inline = (n: DocNode): string => {
     if (n.type === "text") return n.text ?? "";
     if (n.type === "hardBreak") return "\n";
     return (n.content ?? []).map(inline).join("");
   };
-  return (doc.content ?? []).map(inline).join("\n").replace(/\n+$/, "");
+  return bodyLines(doc, items)
+    .map((l) => (l.item ? (l.item.checked ? TICKED : BOX) + l.item.text : inline(l.block)))
+    .join("\n")
+    .replace(/\n+$/, "");
 }
 
 /** A body from plain text: a paragraph per line. */
@@ -266,8 +319,11 @@ export function blockId(): string {
 export function displayTitle(n: Pick<Note, "title" | "snippet" | "body_text" | "items">): string {
   if (n.title.trim()) return n.title.trim();
   const text = n.body_text ?? n.snippet ?? "";
-  const first = text.split("\n").find((l) => l.trim());
-  if (first) return first.trim().slice(0, 80);
+  const first = text
+    .split("\n")
+    .map((l) => l.replace(/^[☐☑]\s*/, "").trim())
+    .find(Boolean);
+  if (first) return first.slice(0, 80);
   const item = n.items.find((i) => i.text.trim());
   return item ? item.text.trim().slice(0, 80) : "Untitled note";
 }
@@ -276,14 +332,15 @@ export function isEmptyNote(n: Pick<Note, "title" | "kind" | "body_doc" | "items
   if (n.title.trim()) return false;
   const c = n.attachments ? attachmentCounts(n as Note) : null;
   if (c && (c.images || c.audio)) return false;
-  if (n.kind === "list") return !n.items.some((i) => i.text.trim());
+  if (n.items.some((i) => i.text.trim())) return false;
+  if (n.kind === "list") return true;
   const text = n.body_doc !== undefined ? docText(n.body_doc) : n.body_text ?? n.snippet ?? "";
   return !text.trim();
 }
 
 /** What AI in a note proposes (``POST /notes/{id}/ai/{action}``): nothing is
  *  saved until the person uses it. */
-export type AiAction = "tidy" | "to_list" | "title" | "to_tasks" | "to_event";
+export type AiAction = "tidy" | "to_list" | "title" | "to_tasks" | "to_event" | "look";
 export type AiProposal =
   | { action: "tidy"; text: string; body_doc: DocNode | null }
   | { action: "to_list"; items: string[] }
@@ -298,7 +355,16 @@ export type AiProposal =
       all_day: boolean;
       location: string;
       description: string;
-    };
+    }
+  | ({ action: "look" } & LookResult);
+/** What a model found when it was asked to read one note ("Look closer"). */
+export interface LookResult {
+  dates: { title: string; date: string; start: string | null; end: string | null; place: string }[];
+  people: { name: string; phone: string; email: string }[];
+  places: { name: string; address: string }[];
+  recipe: boolean;
+  tasks: { title: string; due: string | null }[];
+}
 export interface ProposedTask {
   title: string;
   due: string | null;

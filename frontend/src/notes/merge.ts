@@ -18,7 +18,7 @@ function sem(n: DocNode | null | undefined): unknown {
   if (!n) return null;
   return [
     n.type,
-    n.type === "heading" ? n.attrs?.level ?? 2 : 0,
+    n.type === "heading" ? n.attrs?.level ?? 2 : n.type === "tick" ? n.attrs?.id ?? 0 : 0,
     n.type === "text" ? n.text ?? "" : null,
     (n.marks ?? []).map((m) => (m.type === "link" ? `link:${String(m.attrs?.href ?? "")}` : m.type)).sort(),
     (n.content ?? []).map(sem),
