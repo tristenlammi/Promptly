@@ -34,8 +34,9 @@ The pattern language of ``words``::
     "invoice*"             words that start so
     "add|put + calendar"   both parts somewhere in the message, any order
     "let ~ know"           up to five words in between
-    {day} {time} {url} {verb}   a day or date; a time; a web address; a word
-                                that asks for a change (move, add, cancel…)
+    {day} {time} {url} {money} {verb}   a day or date; a time; a web address; an
+                                amount of money; a word that asks for a change
+                                (move, add, cancel…)
 
 Matching is on lower-case text without accents.
 """
@@ -65,6 +66,7 @@ _CLASSES = {
     ),
     "{time}": r"\b(?:\d{1,2}(?::\d{2})? ?(?:am|pm)|\d{1,2}:\d{2}|at \d{1,2}|noon|midday|half past|quarter (?:to|past)|o'clock|this (?:morning|afternoon|evening))\b",
     "{url}": r"(?:https?://|www\.)\S+|\b[a-z0-9-]+\.(?:com|org|net|au|co|io|uk|nz|de|fr|es|it|nl|eu)(?:/\S*)?\b",
+    "{money}": r"[$£€] ?\d|\b\d{1,5}\.\d{2}\b|\b\d+ (?:dollars?|bucks|euros?|pounds?)\b",
     "{verb}": (
         r"\b(?:add|put|book(?:ed)?|schedul\w*|reschedul\w*|plan|organi[sz]e|arrange|sort|set up|make|create|mov(?:e|ed|ing)|shift|push|pull|bring forward|postpone|"
         r"delay|chang\w*|swap|cancel\w*|call off|delet\w*|remov\w*|drop|invite|uninvite|accept|decline|rsvp|block out|pencil in|fix|update|edit|rename|"

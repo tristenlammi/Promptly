@@ -45,6 +45,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.auth.cookies import cookie_secure
 from app.auth.audit import (
@@ -1551,7 +1552,9 @@ async def update_preferences(
     # ``settings`` is JSONB — mutating the dict in place won't flag the
     # column as dirty under SQLAlchemy's default change-tracking. Build
     # a fresh dict and reassign so the UPDATE actually fires.
-    merged = dict(current_user.settings or {})
+    # Read under a lock: two changes at the same moment must both count.
+    held = (await db.execute(select(User.settings).where(User.id == current_user.id).with_for_update())).scalar_one()
+    merged = dict(held or {})
     # Any string field whose value lands as ``""`` is a "clear this
     # preference" signal from the frontend (the panel renders a Reset
     # button that PATCHes ``location: ""`` rather than the field being
@@ -1565,8 +1568,9 @@ async def update_preferences(
             merged[key] = {**(merged.get(key) or {}), **{k: v for k, v in value.items() if v is not None}}
         else:
             merged[key] = value
-    before_tz = (current_user.settings or {}).get("timezone")
+    before_tz = (held or {}).get("timezone")
     current_user.settings = merged
+    flag_modified(current_user, "settings")  # also when it is what this request first read
     if "timezone" in updates and merged.get("timezone") != before_tz:
         # Photos without a time zone of their own follow yours (WP-9.3).
         from app.photos.library import refile_zoneless

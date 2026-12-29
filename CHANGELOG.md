@@ -22,6 +22,15 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Workout: a new screen for in the gym. One exercise at a time, the weight and repetitions large, what you did last time beside it, and one big button that is always in the same place. All warm-ups are one tap.
+- Workout: train without a plan. Pick an exercise, say how many sets, do them, and it asks for the next one until you finish. If you like, keep it to do again.
+- Workout: "Taken?" Do it later, or swap for an exercise that trains the same muscles with what is there, just for today or always.
+- Workout: say where you are (gym, home, a hotel) and how long you have. The workout fits itself at once, also without signal, and each place remembers its equipment.
+- Workout: runs, swims, rides and classes in a few seconds: what, how long, easy, steady or hard.
+- Workout: two short tips in plain words for every exercise.
+- Workout: when you finish, you see what went better than last time and which habit was ticked. Health shows what you trained today.
+- Workout: the coach shows what it would change, before and after, and one tap does it. "I've got half an hour", "my shoulder hurts" and "I can't do Saturday" are good things to say.
+- Clock: a gentle timer that buzzes, makes one short sound and ends by itself. The rest between two sets uses it, on Android also with the screen off, and it follows your phone's silent setting.
 - Windows app, Projects: a start page. What needs you, what's being worked on, what's new, what to go on with, all your projects (also those on your other computers) and how much of your subscriptions is used.
 - Windows app, Projects: the box (Ctrl+K) comes up from the dock, and its last line starts a new chat with what you typed.
 - Ask is one conversation beside every page. Ask about a note, go to Calendar, carry on: it comes along. Open it from the dock, with Ctrl+J or with an app's Ask button; on a phone it comes up from the bottom. The page makes room, and you can drag how wide it is.
@@ -55,10 +64,10 @@ The in-app version tag (in the You menu) reads the injected
 - Android widget: Alarms shows your next alarm large, with a switch, and the others under it.
 - Android widget: Weather at your Home, on the sky as it is outside: now, the next hours, when the rain comes, and the week. It works without signal and says when a forecast is old.
 - Android: the phone's widget picker shows a picture of every Promptly widget, light and dark. Before, phones older than Android 15 only saw the logo.
-- Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back.
+- Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back. Each has the same line picture as in Habits, which turns white when it's done, and says how it's going ("26 of the last 30 days") where there's room.
 - Android widget: Month shows the month with a dot in your events' colours, and what's coming up when there's room.
 - Android widget: Dinner says what's planned tonight and the days after, from P Recipes, with your grocery list one tap away.
-- Android widget: Budget shows what's left this month, how far along you are and the bills on their way.
+- Android widget: Budget shows what's free to spend until payday, what that is a day, and the next bills. The plus opens Budget ready to type what you spent.
 - Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen. Asked to check or cancel a timer, it says it can't, instead of making something up.
 - Android: the assistant has a new look, and there are two to pick from in Phone assistant (the cog on it opens that). The bar, which everyone starts with, is a small panel that floats over what you're doing and is only as tall as the answer; its line moves with your voice. The light goes dark all over, with words large enough to read from across the room and a warm light that rises as you talk.
 - Android: the assistant shows the real thing beside its answer: your day as a list, a timer counting down, and a message whole, with who it's for, above Send and Don't send.
@@ -81,11 +90,22 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: "cancel swimming" finds every swimming event in the next four months and asks which one, "paid the rego" ticks it off, and a reminder is written in the language you asked in.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
+- Notes is a board now: the notes you're using, each as a card you can tick, play and read right there. What you keep at hand comes first, then what changed last. A note nobody touched for two weeks goes into a drawer (Home, Family, Trips: your own labels), and older ones fold into one line for each month.
+- Notes: one line to write anything. "Oat milk and limes" offers to put them on the shopping list, "call the vet Thursday 3pm" offers a reminder, "Packing: passport, charger" makes a list, and anything else is a note.
+- Notes: one shopping list. Recipes, the assistant, your voice and the Shopping list in Tasks all add to it, and what was still on the one in Tasks has moved over. Share it and you see who has it open and who got what.
+- Notes: "Start shopping" fills the screen with one aisle at a time and keeps it on. Tick with your thumb, and the next aisle comes by itself. It works without reception: your ticks wait on the phone, and nothing two people do at the same moment is lost.
+- Notes: things to buy find their aisle by themselves, soap and batteries too. Put one in another aisle and the list remembers. What you often buy is one tap away.
+- Notes: ticks inside any note, between the words.
+- Notes: ask your notes. Type "what's the gate code?" in the search box and press Enter: the answer comes from your own notes, with the note beside it. Nothing goes to a model before you press Enter.
+- Notes: a date, a phone number, an address or a recipe in a note gets a button: Add to calendar, Save the contact, Save the place, Save to Recipes, Make tasks. It is found without AI. "Look closer" lets AI read that one note.
+- Notes: "Earlier versions" in a note's menu, to look at them and put one back.
+- Chat: change a note, take something off a list, be reminded about a note, put a label on it, and share it (it always asks you first). What it changed can be undone from its card.
+- Notes: Ask stands beside an open note, and both can be used at once. "Ask about this note" is in the note's menu.
 - Habits is one page now: today's habits as circles, and the last five weeks underneath. Tap a circle and it fills like water from under your finger. Tap a name for its month, where a tap puts a forgotten day right.
-- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there.
+- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there. The tile on the board is as high as its circles need.
 - Habits: add one in a line, "read 20 minutes every evening". The picture, colour, days, time and the rest are one tap away.
 - Habits: some tick themselves. Finish a workout, write in your journal, finish a lesson, or reach your protein, water, steps or sleep. Promptly offers it when you add the habit, and you can still tick it yourself.
-- Habits: do one together. Ask the people you live with, and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
+- Habits: do one together. Ask the people you live with (not guests), and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
 - Habits: say it and it's ticked. "Did my vitamins and two glasses of water" works in any chat and out loud, and you can undo it.
 - Habits: when one keeps slipping, Promptly offers one small change with a button, such as ten minutes at weekends. On Sunday it looks at whether any needs one. Ask "why does reading keep slipping?" for the same in a chat.
 - Habits: rest one, or all of them, until a day you choose. A habit can have a smaller goal at weekends.
@@ -100,8 +120,19 @@ The in-app version tag (in the You menu) reads the injected
 - Contacts: groups are tabs on the list, each with Message all and Plan something.
 - Contacts: "Priya is here twice" shows once at the top, with Join and an undo.
 - Chat: ask "what should I know before I see Sam?" and it looks at your calendar, your email and what you wrote about them.
+- Budget starts with one number: what's free to spend until payday. It's your pay, less your bills, what you save and what you've spent. Tap it to see how it was made, line by line.
+- Budget: one box. Type "lunch 14.50", say it, or take a photo of the receipt. It works out the kind, adds it at once, also without a connection, and Undo takes it back.
+- Budget: ask in the same box. "Can we afford tyres at 480?" is answered right there from your own numbers, without AI.
+- Budget: set up in three questions. What you're paid, when the next one comes, and what has to be paid. A bank statement or Up Bank can fill it in, and neither is needed.
+- Budget: one for the house. Ask someone in, and you both open the same budget, see everything in it and who added it. Your own budget waits for you if you leave.
+- Budget: when a pay comes with money left over, it asks once. One tap saves it; otherwise it carries over.
+- Budget: Up Bank's Savers, Covers, Forwards and round-ups count as what they are. Moving your own money is never spending.
+- Budget: ask in a chat or out loud how much is free, or say what you spent. On a locked phone only after you unlock it.
+- Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- Workout has three places now: Today, Plan and Progress. Your history is part of Progress, settings are under More, and old links still work. Progress opens with a sentence, such as "Stronger on four of your five big lifts"; the expert numbers are one tap further.
+- Workout: the ready-made plans fit your days and your equipment, and an earlier plan can be put back.
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
 - Windows app, Projects: the page lies on the same ground as Promptly's, with a dock under it: Start, your projects with how many chats wait for you, New, the box to find or ask, Plugins and You. In a chat the dock steps aside and leaves the room to your work; the small grey handle at the bottom brings it back, and "Keep the dock while working" keeps it there. The list of projects and chats is where it was.
 - Windows app, Projects: the app opens on the start page, no longer in the last project. "Go on with" there leads back to it.
@@ -146,6 +177,10 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: small models, such as ones on your own computer, get a set share of tools, and long chats and looked-up text are shortened to fit, oldest first, and the model is told something was left out.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
+- Notes: tap a line anywhere to tick it. It is crossed out and slides into the basket under the list. Changing, moving and removing lines is behind the pencil, and everything you remove can be undone.
+- Notes: the search box marks the words it found.
+- Notes: the long menu of a note is short now, with the rest one step further.
+- Recipes: "Send to list" goes to your shopping list or another list in Notes. Sending it to Tasks is gone, so there is one list.
 - Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
 - Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
 - Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
@@ -153,15 +188,30 @@ The in-app version tag (in the You menu) reads the injected
 - Contacts: calls, emails and plans together count as having been in touch by themselves, and so does the day of your last message in Rooms (only the day, and the assistant doesn't get it). You get a gentle line at the top, only for people you chose. The Keep in touch tab is gone.
 - Contacts: a first name is never enough to say someone is on Promptly. It asks once if it's them, and remembers your answer.
 - Contacts: people and their page are side by side on a computer, and the picture glides from the list onto the page.
+- Budget: one page instead of four tabs. Bills, Where it went and Savings are one tap away; all purchases, charts, accounts, rules and the budget by month are in the menu. Nothing you had is gone.
+- Budget: ten kinds for a new budget instead of forty. An older one keeps its own, with an offer to tidy them.
+- Budget: a bank statement says what's new in it before anything is added, and only asks about its columns when it can't tell. What it doesn't know it asks one at a time, with four likely answers.
+- Budget: bills are one calm list, by date. A bit goes aside from every pay, so a yearly bill is no surprise.
+- Budget: line pictures instead of emoji, and no red.
+- Today: the Budget tile and the brief say the same number. The brief speaks of money only on payday or when you're over.
 
 ### Fixed
+- With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
+- **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
+- In every app kept in a file: what you change is on your device at once, and a change made without a connection finds its place again when another device changed the same list.
+- Workout: no more "Rest day" on a day you trained, and a run without a plan shows on Today and in Calendar.
+- Workout: a warm-up no longer marks an exercise as done, runs and classes don't count as sets for the legs, and yoga can be logged.
+- Without a connection there is one message at the top of an open app, not three, and none over the buttons at the bottom.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
 - Windows app, Promptly side: in a low window Passwords no longer lies over the top edge of the dock.
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
+- Every app that keeps its things in a file (Habits, Tasks, Meals and the rest): closing the page just as a change was being saved could add it a second time on the next visit, or take out the wrong entry. It's in there once now.
 - Today: ticking a counted habit adds one, as it does in Habits, and unticking takes one off. It used to jump to the whole goal, then wipe the day.
-- Budget: the amount a day counts every bill still to come this month, and the Budget tab shows the same number.
+- Budget: the amount a day counts every bill on its way, also after the end of the month, and it's the same number everywhere.
+- Budget: a shop you go to often is no longer taken for a subscription. A charge that looks regular is a question, and counts after your yes.
+- Budget: "27 dec" in what you type is a day, never an amount.
 - Contacts: someone whose first name happens to be a username here is asked about ("Is this @ben on Promptly?") before Contacts says it's them or offers to call them. Importing people you already have fills in what's missing instead of adding them twice.
 - Mail: on a phone, Send no longer runs off the edge of a reply.
 - Rooms: when @promptly can't answer, the room no longer sees a technical error.
@@ -175,10 +225,14 @@ The in-app version tag (in the You menu) reads the injected
 - Admin → Users: the menu of someone low on the screen opens upwards, so Delete can be reached.
 - Windows app, browser: the icons of websites are there again from the start. They were saved all along, but the tabs and bookmarks could be drawn before the app had read them, and then stayed letters.
 - Windows app, browser: bookmarks no longer lose their icons when old history is removed just after the app starts.
+- Rooms: changing your answer in a poll right after voting counts. The second tap used to be lost.
+- Without a connection, something that can't be loaded no longer reloads the page you're on and takes it away.
+- Settings changed quickly one after another are all kept, such as three apps put in the dock in a row. One could undo another.
 
 ### Removed
 - The sidebar, its narrow strip of icons, and the menu that slid in on a phone. Everything in them has a new place: see All apps and the menu behind your picture.
 - Habits: the Stats and Review tabs, the scores and runs, and the warning after two missed days. The weekly reviews you wrote are still there to read, under More.
+- Budget: the calendar of the next five weeks of bills. The list has the days, and bills are in Calendar.
 
 ## [0.73.0] - 2026-12-29
 

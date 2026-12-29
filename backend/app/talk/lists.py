@@ -4,8 +4,7 @@ decision 5).
 "Add milk to the shopping list" runs at once: "Added milk to Shopping. Say undo
 to take it off." Saying yes for every grocery is the kind of friction that
 makes people stop using it, and an add is harmless and easy to take back. Only
-for adds to a checklist (your Shopping note, or the Shopping list in Tasks when
-you have no such note), and never on a turn that read outside content: then it
+for adds to a checklist, your shopping list among them, and never on a turn that read outside content: then it
 is read back and waits for a yes like any change. An add to a text note waits
 for a yes too, because it can't be taken back exactly.
 
@@ -25,7 +24,7 @@ from app.auth.models import User
 
 logger = logging.getLogger("promptly.talk")
 
-QUICK = frozenset({"add_to_note", "my_habits"})
+QUICK = frozenset({"add_to_note", "my_habits", "my_money"})
 UNDO_S = 120.0
 SAY_UNDO = "Say undo to take it off."
 SAY_UNDO_TICK = "Say undo to take it back."
@@ -45,6 +44,8 @@ async def quick(user: User, args: dict[str, Any], name: str = "add_to_note") -> 
     only the tick is as light as that; changing one is asked about."""
     if name == "my_habits":
         return args.get("do") == "done"
+    if name == "my_money":
+        return args.get("do") == "add"
     from app.chat.tools.base import ToolContext, ToolError
     from app.chat.tools.notes import _resolve
     from app.database import SessionLocal
@@ -108,6 +109,12 @@ async def undo(user: User, held: dict[str, Any]) -> str:
                 except chat_undo.CantUndo as e:
                     return str(e)
                 return f"Taken back: {held['what']}." if held.get("what") else "Taken back."
+            if me is not None and info.get("budget"):
+                from app.chat.tools.money import take_back as take_money_back
+
+                await take_money_back(db, me, info)
+                await db.commit()
+                return "Taken back."
             if me is None or not items:
                 return "There's nothing to undo."
             if info.get("note"):
@@ -120,15 +127,6 @@ async def undo(user: User, held: dict[str, Any]) -> str:
                     await service.delete_item(db, me, note, uuid.UUID(iid))
                 await db.commit()
                 await _tell(ToolContext(db=db, user=me, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={}), note)
-            elif info.get("tasks"):
-                from app.items import service as item_service
-                from app.notes.reminders import _edit_tasks
-
-                async def drop(ctx: Any, spec: Any, data: dict) -> None:
-                    await item_service.run_action(ctx, spec, data, "delete_tasks", {"tasks": items})
-
-                await _edit_tasks(db, me, uuid.UUID(str(info["tasks"])), drop)
-                await db.commit()
             else:
                 return "There's nothing to undo."
     except Exception:  # noqa: BLE001 - say so rather than pretend

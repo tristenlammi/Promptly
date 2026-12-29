@@ -13,12 +13,15 @@ Plan's Kitchen view, ``preferences.aisle_order``). Notes uses both:
 
 The store order is the note's own (``list_opts.aisle_order``), saved from the
 Meal Plan of whoever first sorted the list or turned keeping sorted on, so it
-doesn't change with who adds. English food names only (that's what the food
-list knows); anything it doesn't know is "Other", at the end.
+doesn't change with who adds. English words only. ``shop_words.json`` adds
+what isn't food (soap, batteries, cat food) and says the aisles' names in plain
+words; anything unknown is "Everything else", at the end.
 """
 from __future__ import annotations
 
+import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,13 +31,24 @@ from app.items.kinds.mealplan import foods
 
 from .models import Note, NoteItem
 
-AISLES: dict[str, str] = dict(foods.AISLES)
+_SHOP = json.loads((Path(__file__).parent / "shop_words.json").read_text("utf-8"))
+AISLES: dict[str, str] = {k: _SHOP["names"].get(k, v) for k, v in foods.AISLES.items()}
+_WORDS: list[tuple[str, str]] = sorted(((w, a) for a, ws in _SHOP["words"].items() for w in ws), key=lambda t: -len(t[0]))
 DEFAULT_ORDER: list[str] = list(foods.AISLE_ORDER)
 
 
 def aisle_of(text: str) -> str:
     """The aisle for an item's words (``other`` when unsure)."""
-    return foods.aisle_for(text or "") if (text or "").strip() else "other"
+    if not (text or "").strip():
+        return "other"
+    low = foods.normalize(text)
+    ours = next((a for w, a in _WORDS if foods._has_phrase(low, w)), "other")
+    # "Glad wrap" is no bread; a word such as "fruit" only counts when the
+    # food list has nothing better ("fruit juice").
+    if ours == "household":
+        return ours
+    food = foods.aisle_for(text)
+    return ours if food == "other" else food
 
 
 def clean_order(raw: Any) -> list[str]:

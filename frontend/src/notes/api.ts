@@ -11,6 +11,19 @@ export interface Page {
   related?: Note[];
 }
 
+/** An answer from your notes, and the ones it came from. */
+export interface Answer {
+  answer: string;
+  found: boolean;
+  /** Ids of the notes it says it used, best first. */
+  from: string[];
+  notes: Note[];
+  users: Record<string, NoteUser>;
+}
+
+/** An item that comes back (Undo), as it was. */
+export type ItemBack = Pick<NoteItem, "id" | "text" | "parent_id" | "checked"> & { position: number; checked_by?: string | null; aisle?: string | null; ref?: string | null };
+
 export interface NewNote {
   client_id: string;
   kind: NoteKind;
@@ -37,6 +50,11 @@ export interface NotePatch {
 
 export type BulkAction = "pin" | "unpin" | "archive" | "unarchive" | "color" | "label" | "unlabel" | "trash";
 
+/** Changes wait in a queue behind each other, so one that hangs (a phone at
+ *  the back of a shop) gives up and is tried again: every one of them may be
+ *  sent twice. */
+const QUEUE = { timeout: 20_000 };
+
 export const notesApi = {
   async list(view: NoteView, opts: { q?: string; cursor?: string | null; limit?: number } = {}): Promise<Page> {
     const { data } = await apiClient.get<Page>("/notes", {
@@ -49,28 +67,48 @@ export const notesApi = {
     return data.note;
   },
   async create(body: NewNote): Promise<Note> {
-    const { data } = await apiClient.post<{ note: Note }>("/notes", body);
+    const { data } = await apiClient.post<{ note: Note }>("/notes", body, QUEUE);
     return data.note;
   },
   async patch(id: string, body: NotePatch): Promise<Note> {
-    const { data } = await apiClient.patch<{ note: Note }>(`/notes/${id}`, body);
+    const { data } = await apiClient.patch<{ note: Note }>(`/notes/${id}`, body, QUEUE);
     return data.note;
   },
   async addItem(id: string, body: { id: string; text: string; after_id?: string | null; parent_id?: string | null; checked?: boolean }): Promise<NoteItem> {
-    const { data } = await apiClient.post<{ item: NoteItem }>(`/notes/${id}/items`, body);
+    const { data } = await apiClient.post<{ item: NoteItem }>(`/notes/${id}/items`, body, QUEUE);
     return data.item;
   },
   async patchItem(id: string, itemId: string, body: { text?: string; checked?: boolean; parent_id?: string | null; position?: number; aisle?: string }): Promise<void> {
-    await apiClient.patch(`/notes/${id}/items/${itemId}`, body);
+    await apiClient.patch(`/notes/${id}/items/${itemId}`, body, QUEUE);
   },
   async deleteItem(id: string, itemId: string): Promise<void> {
-    await apiClient.delete(`/notes/${id}/items/${itemId}`);
+    await apiClient.delete(`/notes/${id}/items/${itemId}`, QUEUE);
   },
-  async itemsBulk(id: string, action: "untick_all" | "delete_ticked" | "sort" | "sort_aisle"): Promise<void> {
-    await apiClient.post(`/notes/${id}/items/bulk`, { action });
+  /** ``ids``: only these (what the person saw). */
+  async itemsBulk(id: string, action: "untick_all" | "delete_ticked" | "sort" | "sort_aisle", ids?: string[]): Promise<void> {
+    await apiClient.post(`/notes/${id}/items/bulk`, { action, ids }, QUEUE);
   },
-  async me(id: string, body: { pinned?: boolean; archived?: boolean; position?: number; seen?: boolean }): Promise<void> {
-    await apiClient.put(`/notes/${id}/me`, body);
+  /** Undo of a removal: they are back as they were. */
+  async itemsPut(id: string, items: ItemBack[]): Promise<void> {
+    await apiClient.post(`/notes/${id}/items/put`, { items }, QUEUE);
+  },
+  async me(id: string, body: { pinned?: boolean; archived?: boolean; position?: number; seen?: boolean; board?: boolean; shopping?: boolean; found_off?: string[] }): Promise<void> {
+    await apiClient.put(`/notes/${id}/me`, body, QUEUE);
+  },
+  /** You have it open (or not any more): who else has. */
+  async here(id: string, here: boolean): Promise<string[]> {
+    const { data } = await apiClient.post<{ here: string[] }>(`/notes/${id}/here`, { here });
+    return data.here;
+  },
+  /** Which list is your shopping list. ``moved``: how many things came over from Tasks. */
+  async shopping(): Promise<{ note_id: string | null; moved: number }> {
+    const { data } = await apiClient.get<{ note_id: string | null; moved: number }>("/notes/shopping");
+    return data;
+  },
+  /** Ask your notes: those that fit go to the model with the question. */
+  async ask(question: string, model: { provider_id: string; model_id: string }, signal?: AbortSignal): Promise<Answer> {
+    const { data } = await apiClient.post<Answer>("/notes/ask", { question, ...model }, { timeout: 150_000, signal });
+    return data;
   },
   async labels(id: string, tagIds: string[]): Promise<NoteLabel[]> {
     const { data } = await apiClient.put<{ labels: NoteLabel[] }>(`/notes/${id}/labels`, { tag_ids: tagIds });
@@ -158,6 +196,10 @@ export const notesApi = {
     const { data } = await apiClient.get<{ versions: NoteVersionRow[] }>(`/notes/${id}/versions`);
     return data.versions;
   },
+  async version(id: string, versionId: string): Promise<NoteVersion> {
+    const { data } = await apiClient.get<{ version: NoteVersion }>(`/notes/${id}/versions/${versionId}`);
+    return data.version;
+  },
   async restoreVersion(id: string, versionId: string): Promise<Note> {
     const { data } = await apiClient.post<{ note: Note }>(`/notes/${id}/versions/${versionId}/restore`);
     return data.note;
@@ -213,6 +255,10 @@ export interface NoteVersionRow {
   title: string;
   kind: string;
   preview: string;
+}
+
+export interface NoteVersion extends NoteVersionRow {
+  snapshot: { title: string; kind: NoteKind; body_doc: DocNode | null; color: string; items: NoteItem[] };
 }
 
 export interface ToTasksResult {

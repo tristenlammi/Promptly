@@ -107,11 +107,14 @@ async def make_note(
         # Too long (or not a body we can keep): its plain text, cut to fit.
         text = B.doc_text(body_doc) if isinstance(body_doc, dict) and body_doc.get("type") == "doc" else ""
         body_doc = B.text_doc(text[: B.MAX_TEXT - 100])
+    # An export's lines to tick name its items; these get ids of their own.
+    items = [{"id": uuid.uuid4(), "text": i["text"], "checked": bool(i.get("checked")), "indent": bool(i.get("indent"))} for i in spec.get("items") or []]
+    ids = {str(i["id"]).lower(): new["id"] for i, new in zip(spec.get("items") or [], items, strict=True) if i.get("id")}
     note, _made = await service.create(
         db, user, note_id=None, kind=spec.get("kind") or "text", title=str(spec.get("title") or "")[:300],
-        body_doc=body_doc if spec.get("kind") != "list" else None,
+        body_doc=B.remap(body_doc, ids) if spec.get("kind") != "list" else None,
         text=None if spec.get("kind") == "text" else "",
-        items=[{"text": i["text"], "checked": bool(i.get("checked")), "indent": bool(i.get("indent"))} for i in spec.get("items") or []],
+        items=items,
         color=spec.get("color") or "default", tag_ids=tag_ids, pinned=bool(spec.get("pinned")),
         archived=bool(spec.get("archived")), source="import",
     )
@@ -304,8 +307,7 @@ async def export_files(
             "color": n.color,
             "markdown": arc[len(NOTES_DIR):],
             "body_doc": n.body_doc if n.kind == "text" else None,
-            "items": [{"text": it.text, "checked": it.checked, "indent": it.parent_id is not None} for it in its if it.text.strip()]
-            if n.kind == "list" else None,
+            "items": [{"id": str(it.id), "text": it.text, "checked": it.checked, "indent": it.parent_id is not None} for it in its if it.text.strip()] or None,
             "labels": names,
             "attachments": [
                 {"path": p[len("Promptly/"):], "kind": a.kind, "inPhotos": lib, **({"transcript": a.transcript} if a.transcript else {})}

@@ -79,7 +79,7 @@ test.describe("notes: pictures and voice", () => {
     await page.goto(`/notes/n/${id}`);
     const dialog = page.getByRole("dialog", { name: title });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Add image" }).click();
+    await dialog.getByRole("button", { name: "Add a picture" }).click();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: "From this device" }).click();
     await (await chooser).setFiles(png("cover.png"));

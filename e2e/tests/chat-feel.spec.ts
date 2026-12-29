@@ -95,7 +95,7 @@ test.describe("chat feel", () => {
     await expect(page.getByText(/word2\b/)).toBeVisible();
     await page.waitForTimeout(800); // the smooth scroll
 
-    const scroller = page.locator(".promptly-scroll").first();
+    const scroller = page.getByRole("region", { name: "Chat", exact: true }).locator(".promptly-scroll").first();
     const top = await scroller.evaluate((el) => el.getBoundingClientRect().top);
     const bubbleTop = await userMsgs(page).last().evaluate((el) => el.getBoundingClientRect().top);
     expect(bubbleTop - top).toBeLessThan(80);

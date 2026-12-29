@@ -367,6 +367,8 @@ async def habits(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
     """Today's habits, each with how it's going. ``until``: when this day ends for the
     person (theirs can run past midnight); after that the phone waits for the next."""
     from app.items.kinds.habits import engine as E
+    from app.items.kinds.habits.actions import ICONS
+    from app.items.kinds.habits.pictures import picture_of
     from app.today.core import habits_section
 
     own = await _own(db, user, "habits")
@@ -391,7 +393,7 @@ async def habits(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 — how it's going is an extra
             said = "new"
         # ``streak``: phones before 1.24 read it; there are no runs any more, and 0 shows nothing.
-        rows.append({**h, "name": h["name"][:80], "said": "" if said == "new" else said, "streak": 0, "streak_unit": "day"})
+        rows.append({**h, "name": h["name"][:80], "icon": picture_of(h, ICONS), "said": "" if said == "new" else said, "streak": 0, "streak_unit": "day"})
     return {**out, "file_id": sec["file_id"], "day": sec["day"], "habits": rows, "left": sec["left"]}
 
 
@@ -454,7 +456,7 @@ async def meals(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
 
 
 async def budget(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
-    """The budget month: what's left, the bills coming up and what ran over."""
+    """What's free to spend until payday, and the bills coming up."""
     from app.today.hub import budget_section
 
     own = await _own(db, user, "budget")

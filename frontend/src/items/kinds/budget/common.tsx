@@ -5,6 +5,7 @@ import type { ItemHandle } from "@/items/useItem";
 import { Sheet, TextInput } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
+import { KindIcon } from "./kinds";
 import { money } from "./logic";
 import type { BudgetData, Category } from "./types";
 
@@ -34,10 +35,10 @@ export function CatBadge({ cat, size = 36, transfer }: { cat?: Category | null; 
   return (
     <span
       aria-hidden
-      className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_12%,var(--surface-2))]"
-      style={{ width: size, height: size, fontSize: size * 0.5 }}
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--well)] text-[var(--text-muted)]"
+      style={{ width: size, height: size }}
     >
-      {transfer ? "↔️" : cat?.emoji || (cat ? cat.name[0] : "❔")}
+      <KindIcon cat={cat} transfer={transfer} className="h-1/2 w-1/2" />
     </span>
   );
 }
@@ -67,7 +68,7 @@ export function CategoryPicker({
   onClose,
   onPick,
   value,
-  title = "Category",
+  title = "What kind",
   kinds = ["expense", "income"],
   footer,
   header,
@@ -103,7 +104,7 @@ export function CategoryPicker({
         {header && <div className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">{header}</div>}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-          <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a category" className="pl-9" aria-label="Find a category" />
+          <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a kind" className="pl-9" aria-label="Find a kind" />
         </div>
       </div>
       <div className="flex flex-col gap-4 pb-2">
@@ -113,7 +114,7 @@ export function CategoryPicker({
             onClick={() => onPick(null)}
             className="flex min-h-[44px] items-center gap-3 rounded-xl px-2 text-left text-sm text-[var(--text-muted)] hover:bg-[var(--hover)]"
           >
-            <CatBadge size={32} /> Uncategorised
+            <CatBadge size={32} /> No kind
           </button>
         )}
         {groups.map(({ g, cats }) => (
@@ -127,18 +128,18 @@ export function CategoryPicker({
                   onClick={() => onPick(c.id)}
                   className={cn(
                     "flex min-h-[44px] items-center gap-3 rounded-xl px-2 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-                    value === c.id && "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]",
+                    value === c.id && "bg-[var(--active)]",
                   )}
                 >
                   <CatBadge cat={c} size={32} />
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                  {value === c.id && <Check className="h-4 w-4 text-[var(--item-accent)]" />}
+                  {value === c.id && <Check className="h-4 w-4" />}
                 </button>
               ))}
             </div>
           </div>
         ))}
-        {!groups.length && <p className="py-6 text-center text-sm text-[var(--text-muted)]">No category matches “{q}”.</p>}
+        {!groups.length && <p className="py-6 text-center text-sm text-[var(--text-muted)]">No kind matches “{q}”.</p>}
       </div>
     </Sheet>
   );
@@ -150,7 +151,7 @@ export function Bar({ value, over, thin }: { value: number; over?: boolean; thin
     <div className={cn(thin ? "h-1" : "h-2", "w-full overflow-hidden rounded-full bg-[var(--surface-2)]")} role="presentation">
       <div
         className="h-full rounded-full transition-[width] duration-500"
-        style={{ width: `${v * 100}%`, background: over ? "var(--danger)" : v > 0.9 && v < 1 ? "var(--warning, #d9902f)" : "var(--item-accent)" }}
+        style={{ width: `${v * 100}%`, background: over ? "var(--text)" : "color-mix(in srgb, var(--text) 45%, transparent)" }}
       />
     </div>
   );

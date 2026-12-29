@@ -20,6 +20,40 @@ export const noteOps = {
   color(ids: string[], color: string) {
     for (const id of ids) notesActions.patch(id, { color });
   },
+  /** Off the board, into its drawer; with ``label``, into that one. */
+  away(ids: string[], label?: NoteLabel | null) {
+    const s = useNotes.getState();
+    const was = ids.map((id) => s.notes[id]).filter((n) => n && !n.shopping);
+    if (!was.length) {
+      toast.info("The shopping list stays on the board.");
+      return;
+    }
+    for (const n of was) {
+      if (label && !n.labels.some((l) => l.name.toLowerCase() === label.name.toLowerCase())) notesActions.setLabels(n.id, [...n.labels, label]);
+      notesActions.me(n.id, { board: false });
+    }
+    const where = label?.name ?? (was.length === 1 ? was[0].labels[0]?.name : undefined);
+    toast.info(`${was.length === 1 ? "" : `${was.length} notes `}${where ? `put away in ${where}` : "put away"}`.replace(/^p/, "P"), {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          for (const n of was) {
+            if (label) notesActions.setLabels(n.id, n.labels);
+            notesActions.me(n.id, { board: true });
+            if (n.pinned) {
+              notesActions.me(n.id, { pinned: true });
+              notesActions.me(n.id, { position: n.position });
+            }
+          }
+        },
+      },
+    });
+  },
+  /** Back on the board for two weeks. */
+  board(ids: string[]) {
+    for (const id of ids) notesActions.me(id, { board: true });
+    toast.info(`${plural(ids.length, "Note", "notes")} on the board`, { action: { label: "Undo", onClick: () => ids.forEach((id) => notesActions.me(id, { board: false })) } });
+  },
   archive(ids: string[], archived: boolean) {
     const wasPinned = new Map(ids.map((id) => [id, useNotes.getState().notes[id]?.pinned ?? false]));
     for (const id of ids) notesActions.me(id, { archived });

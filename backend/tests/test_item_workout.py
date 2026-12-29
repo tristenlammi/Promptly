@@ -583,7 +583,7 @@ def test_reminders_before_sessions():
     assert set(by) == {"Evening at 18:00", "Legs today"}
     assert by["Evening at 18:00"].due_at == datetime(2026, 11, 2, 17, 15, tzinfo=TZ)
     assert by["Legs today"].due_at == datetime(2026, 11, 4, 7, 15, tzinfo=TZ)
-    assert "Back Squat (Barbell) 3×5" in by["Legs today"].body and "~" in by["Legs today"].body
+    assert "Back Squat (Barbell) 3×5" in by["Legs today"].body and "about" in by["Legs today"].body
     assert "@" not in by["Legs today"].body  # no load in a plan, so none in its reminder
     # Moving a session changes its key (so it's sent again); done ones are quiet.
     keys = {r.key for r in rs}

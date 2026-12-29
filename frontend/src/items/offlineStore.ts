@@ -3,22 +3,21 @@
  * no connection — the gym basement, a plane, the supermarket:
  *
  *   docs    the last state the server confirmed, per file (opens offline)
- *   outbox  changes not yet saved: a JSON patch against the revision they
- *           were made on — survives the phone killing the app; sent (or
+ *   outbox  changes not yet saved, with ids for places (jsonpatch.ts) — survives the phone killing the app; sent (or
  *           replayed onto a newer state) next time the file opens online
  *
  * Keyed by user + file, and wiped with the rest of a person's data when
  * someone else signs in on this browser (lib/session.ts).
  */
 import type { ItemDoc } from "./api";
-import type { PatchOp } from "./jsonpatch";
+import type { KeptOp } from "./jsonpatch";
 
 const DB = "promptly-items";
 const VERSION = 1;
 
 export interface Outbox {
   base_revision: number;
-  ops: PatchOp[];
+  ops: KeptOp[];
   at: string;
 }
 
@@ -67,6 +66,9 @@ export const offlineStore = {
     run<ItemDoc<T>>("docs", "readonly", (s) => s.get(key(userId, fileId))),
   putDoc: (userId: string, doc: ItemDoc<unknown>) =>
     run("docs", "readwrite", (s) => s.put(doc, key(userId, doc.file_id))),
+  /** What else a page showed of a file (a sum the server made), to show again offline. */
+  getShown: <T>(userId: string, fileId: string) => run<T>("docs", "readonly", (s) => s.get(`${key(userId, fileId)}:shown`)),
+  putShown: (userId: string, fileId: string, shown: unknown) => run("docs", "readwrite", (s) => s.put(shown, `${key(userId, fileId)}:shown`)),
   getOutbox: (userId: string, fileId: string) => run<Outbox>("outbox", "readonly", (s) => s.get(key(userId, fileId))),
   putOutbox: (userId: string, fileId: string, box: Outbox) => run("outbox", "readwrite", (s) => s.put(box, key(userId, fileId))),
   clearOutbox: (userId: string, fileId: string) => run("outbox", "readwrite", (s) => s.delete(key(userId, fileId))),

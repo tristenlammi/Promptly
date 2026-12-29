@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
-import { isChunkLoadError } from "@/utils/lazyWithRetry";
+import { isChunkLoadError, serverAnswers } from "@/utils/lazyWithRetry";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -51,8 +51,11 @@ export class ErrorBoundary extends Component<
     if (isChunkLoadError(error)) {
       const flag = "chunk-reload:boundary";
       if (!sessionStorage.getItem(flag)) {
-        sessionStorage.setItem(flag, "1");
-        window.location.reload();
+        void serverAnswers().then((yes) => {
+          if (!yes) return;
+          sessionStorage.setItem(flag, "1");
+          window.location.reload();
+        });
         return;
       }
     }

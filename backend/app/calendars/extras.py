@@ -166,10 +166,12 @@ def _in(day: str | None, start: date, end: date) -> bool:
 
 
 async def workouts_in(db: AsyncSession, user: User, start: date, end: date) -> list[dict]:
-    """Planned training sessions in [start, end), and (from today on) the
+    """Training in [start, end): what's planned, what was done without a plan
+    (a run, a class), and (from today on) the
     person's usual training days (``settings.training_days``) that have no
     session planned yet, with what the day is for ("Legs")."""
     from app.items import service
+    from app.items.kinds.workout import science as training
 
     out: list[dict] = []
     today = _local_today(user)
@@ -186,6 +188,12 @@ async def workouts_in(db: AsyncSession, user: User, start: date, end: date) -> l
                 "kind": "session", "file_id": fid, "id": s.get("id"), "day": day, "time": s.get("time"),
                 "name": s.get("name") or "Workout", "done": s.get("status") == "done",
                 "exercises": len(s.get("exercises") or []),
+            })
+        for w in training.unplanned(data, start.isoformat(), end.isoformat()):
+            planned_days.add(w["date"])
+            out.append({
+                "kind": "session", "file_id": fid, "id": w.get("id"), "day": w["date"], "time": training.began(w),
+                "name": w.get("name") or "Workout", "done": True, "exercises": len(w.get("exercises") or []),
             })
         settings = data.get("settings") or {}
         focus = settings.get("day_focus") or {}
@@ -230,39 +238,23 @@ async def meals_in(db: AsyncSession, user: User, start: date, end: date) -> list
 
 async def bills_in(db: AsyncSession, user: User, start: date, end: date) -> list[dict]:
     """Bills and subscriptions (from Budget) falling due in [start, end):
-    each live one's next due day, rolled on by its cadence."""
+    the ones they said yes to, a paid one on the day it was paid."""
     from app.items import service
-    from app.items.kinds.budget import logic, subscriptions
+    from app.items.kinds.budget import logic
+    from app.items.kinds.budget.glance import bills_between
 
-    out: list[dict] = []
-    for row, doc in await service.list_items(db, user, "budget", archives=False):
-        data = doc.data or {}
-        cur = (data.get("settings") or {}).get("currency", "AUD")
-        for s in data.get("subscriptions", []):
-            if not s.get("next_due") or not subscriptions.is_live(s):
-                continue
-            cadence = s.get("cadence") or "monthly"
-            try:
-                d = logic.parse_day(s["next_due"])
-            except ValueError:
-                continue
-            for _ in range(800):  # far behind the range: catch up (bounded)
-                if d >= start:
-                    break
-                d = logic.next_due_from(d, cadence)
-            n = 0
-            while d < end and n < 60:
-                out.append({
-                    "file_id": str(row.id), "id": s.get("id"), "day": d.isoformat(), "name": s.get("name") or "Bill",
-                    "kind": s.get("kind") or "subscription", "cadence": cadence,
-                    "amount": ("about " if s.get("variable") else "") + logic.fmt(int(s.get("amount_cents") or 0), cur),
-                })
-                d = logic.next_due_from(d, cadence)
-                n += 1
-            if len(out) >= MAX_EXTRA:
-                break
-    out.sort(key=lambda x: (x["day"], x["name"]))
-    return out[:MAX_EXTRA]
+    found = await service.primary_file(db, user, "budget")
+    if found is None:
+        return []
+    row, doc = found
+    cur = (doc.data.get("settings") or {}).get("currency", "AUD")
+    return [
+        {
+            "file_id": str(row.id), "id": x["id"], "day": x["day"].isoformat(), "name": x["name"], "kind": x["kind"], "cadence": x["cadence"],
+            "amount": ("about " if x["variable"] else "") + logic.fmt(x["cents"], cur),
+        }
+        for x in bills_between(doc.data, start, end)[:MAX_EXTRA]
+    ]
 
 
 async def trips_in(db: AsyncSession, user: User, start: date, end: date) -> list[dict]:

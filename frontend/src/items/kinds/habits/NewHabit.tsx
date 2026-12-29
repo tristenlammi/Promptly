@@ -18,7 +18,7 @@ import { HabitForm, Reminders } from "./HabitForm";
 import { FOLLOW, sayIt } from "./press";
 import { fieldsOf, understand } from "./say";
 import type { Habit, HabitsData, HabitType } from "./types";
-import type { HabitTools } from "./useHabits";
+import { useAtHome, type HabitTools } from "./useHabits";
 import { blankHabit, clock, describeHabit } from "./util";
 
 const IDEAS = ["Floss before bed", "Walk 10 minutes after lunch", "Gym three times a week", "Ring Mum each week"];
@@ -32,6 +32,7 @@ export function NewHabit({ open, onClose, onAdded, item, own, tools }: { open: b
   const [more, setMore] = useState(false);
   const [auto, setAuto] = useState(true);
   const [who, setWho] = useState<"me" | "us">("me");
+  const atHome = useAtHome();
   const [people, setPeople] = useState<RoomUser[]>([]);
   useEffect(() => {
     if (!open) return;
@@ -135,7 +136,7 @@ export function NewHabit({ open, onClose, onAdded, item, own, tools }: { open: b
                 <Toggle label={`Tick it from ${FOLLOW[rule].app}`} checked={auto} onChange={setAuto} />
               </label>
             )}
-            {own && (
+            {own && atHome && (
               <div className="flex flex-col gap-3">
                 <Segmented
                   label="Who does it"
@@ -150,7 +151,7 @@ export function NewHabit({ open, onClose, onAdded, item, own, tools }: { open: b
                 {who === "us" && (
                   <>
                     <p className="ui-small">Everyone gets a piece of the circle, and sees this habit only.</p>
-                    <PeoplePicker selected={people} onChange={setPeople} />
+                    <PeoplePicker home selected={people} onChange={setPeople} />
                   </>
                 )}
               </div>

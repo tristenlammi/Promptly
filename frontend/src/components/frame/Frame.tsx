@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate, useSearchParams, type Location } from "react-router-dom";
 
 import { UploadProgressPanel } from "@/components/files/UploadProgressPanel";
@@ -16,6 +16,7 @@ import { useConversationsQuery } from "@/hooks/useConversations";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { appKeyFor, isFilesAlone, isOwnAppWindow } from "@/lib/appLaunch";
 import { useComposerStore } from "@/store/composerStore";
+import { toast } from "@/store/toastStore";
 import { useUIStore } from "@/store/uiStore";
 
 import { AppsSheet } from "./AppsSheet";
@@ -28,8 +29,7 @@ import { LiveFeeds } from "./live/LiveFeeds";
 import "./frame.css";
 
 // Comes a moment after the first page, so that it doesn't slow that down.
-const loadBox = () => import("./box/Box").then((m) => ({ default: m.Box }));
-const Box = lazy(loadBox);
+const loadBox = () => import("./box/Box").then((m) => m.Box);
 
 /** Pages that show the full upload list themselves. */
 const DRIVE_ROUTE = /^\/(files|workspaces|photos)(\/|$)/;
@@ -109,13 +109,9 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
   useArrivals();
   useThemeSync();
   const boxOpen = useUIStore((s) => s.boxOpen);
+  useTypedAhead(boxOpen);
   const closeBox = useUIStore((s) => s.closeBox);
-  const [boxSeen, setBoxSeen] = useState(false);
-  if (boxOpen && !boxSeen) setBoxSeen(true);
-  useEffect(() => {
-    const t = window.setTimeout(() => void loadBox().catch(() => undefined), 1500);
-    return () => window.clearTimeout(t);
-  }, []);
+  const Box = useBox(boxOpen, closeBox);
   const screen = useScreen(phone);
 
   const showPage = phase !== "board";
@@ -130,6 +126,7 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
             aria-hidden={!onBoard || undefined}
             onClickCapture={(e) => rememberTile(e.target)}
           >
+            <AdminNoticeBanner className="pt-[calc(0.5rem+env(safe-area-inset-top,0px))]" />
             {board}
           </div>
         )}
@@ -151,11 +148,7 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
       <FrameDialogs />
       <NetworkStatusToast />
       <WelcomeDialog />
-      {boxSeen && (
-        <Suspense fallback={null}>
-          <Box open={boxOpen} onClose={closeBox} />
-        </Suspense>
-      )}
+      {Box && <Box open={boxOpen} onClose={closeBox} />}
       {/* The watcher is always there, so that what an upload adds shows up
           everywhere; the list itself only where files are. Elsewhere the dock
           says it (a phone keeps the pill). */}
@@ -167,6 +160,31 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
   );
 }
 
+/** The box, once it has arrived. If it can't be fetched (no connection), the
+ *  page you're on stays, and it is tried again the next time. */
+function useBox(open: boolean, close: () => void) {
+  const [part, setPart] = useState<{ Box: ComponentType<{ open: boolean; onClose: () => void }> } | null>(null);
+  useEffect(() => {
+    if (part) return;
+    let here = true;
+    const load = () =>
+      loadBox().then(
+        (Box) => here && setPart({ Box }),
+        () => {
+          if (!here || !open) return;
+          close();
+          toast.error("This needs a connection. Try again when you're back online.");
+        },
+      );
+    const t = window.setTimeout(load, open ? 0 : 1500);
+    return () => {
+      here = false;
+      window.clearTimeout(t);
+    };
+  }, [part, open, close]);
+  return part?.Box;
+}
+
 /** Keeps the list of chats for all that shows it. */
 function Chats() {
   useConversationsQuery();
@@ -174,9 +192,11 @@ function Chats() {
 }
 
 function Page({ pages }: { pages: ReactNode }) {
+  // (Projects lies on this place and shows it itself.)
+  const { pathname } = useLocation();
   return (
     <>
-      <AdminNoticeBanner />
+      {pathname !== "/projects" && <AdminNoticeBanner />}
       {/* Pages are loaded when they are first opened. The boundary is here, so
           that the dock stays while one comes, or when one breaks. */}
       <RouteBoundary>
@@ -238,6 +258,32 @@ function useArrivals() {
     next.delete("search");
     setParams(next, { replace: true });
   }, [params, setParams, open]);
+}
+
+/** Whoever types right after Ctrl+K loses nothing: until the box has the
+ *  keyboard, what is typed is kept for it. */
+function useTypedAhead(boxOpen: boolean) {
+  useLayoutEffect(() => {
+    if (!boxOpen) return;
+    const stop = () => window.removeEventListener("keydown", on, true);
+    const on = (e: KeyboardEvent) => {
+      const field = document.querySelector<HTMLInputElement>(".bx-in input");
+      if (field) {
+        // It is there: the letter goes on into it.
+        if (!field.closest('[role="dialog"]')?.contains(document.activeElement)) field.focus({ preventScroll: true });
+        return stop();
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const { boxText, openBox } = useUIStore.getState();
+      if (e.key === "Backspace") openBox(boxText.slice(0, -1));
+      else if (e.key.length === 1) openBox(boxText + e.key);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", on, true);
+    return stop;
+  }, [boxOpen]);
 }
 
 const isField = (el: EventTarget | null) => {

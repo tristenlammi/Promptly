@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, EyeOff } from "lucide-react";
 
 import type { HabitsToday, TodayHabit } from "@/api/today";
@@ -10,6 +10,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { habitsApi } from "./api";
+import { fitTile, phoneHeight, tileHeight, type Fit } from "./fit";
 import { buzzFull, closingWords, PressCircle, piecesOf, saidOf, sayIt } from "./press";
 
 interface Tapped {
@@ -70,10 +71,10 @@ function usePressed(section: HabitsToday) {
 
 /**
  * The habits above the tasks: a row of small circles, the same ones as in
- * Habits. In the tile on the board and in Tasks. ``most`` = as many
- * as fit, ``across`` = that many beside each other.
+ * Habits. In the tile on the board and in Tasks. ``fit`` = how they lie
+ * in the room there is, with how many more there are in the last place.
  */
-export function HabitStrip({ section, most, across }: { section: HabitsToday; most?: number; across?: number }) {
+export function HabitStrip({ section, fit }: { section: HabitsToday; fit?: Fit }) {
   const { habits, handsOf, mine } = usePressed(section);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -96,9 +97,9 @@ export function HabitStrip({ section, most, across }: { section: HabitsToday; mo
   });
 
   const shown = habits.filter((h) => h.in_tasks !== false);
-  const some = most && shown.length > most ? shown.slice(0, most) : shown;
+  const some = fit ? shown.slice(0, fit.shown) : shown;
   return (
-    <div className="hc-row" role="group" aria-label="Habits" style={across ? { gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` } : undefined}>
+    <div className="hc-row" role="group" aria-label="Habits" style={fit ? ({ gridTemplateColumns: `repeat(${fit.across}, minmax(0, 1fr))`, "--hc": `${fit.size}px` } as CSSProperties) : undefined}>
       {some.map((h) => (
         <div key={h.id}>
           <PressCircle
@@ -113,6 +114,14 @@ export function HabitStrip({ section, most, across }: { section: HabitsToday; mo
           <span aria-hidden>{h.name}</span>
         </div>
       ))}
+      {shown.length > some.length && (
+        <div>
+          <Link to={section.url} className="hc hc-more" aria-label={`${shown.length - some.length} more in Habits`}>
+            +{shown.length - some.length}
+          </Link>
+          <span aria-hidden>More</span>
+        </div>
+      )}
       <Menu
         open={open}
         onClose={() => setOpen(false)}
@@ -139,6 +148,32 @@ async function showHere(qc: ReturnType<typeof useQueryClient>, section: HabitsTo
     toast.error(apiErrorMessage(e, "That didn't work. Try again."));
   }
   await qc.invalidateQueries({ queryKey: ["today"] });
+}
+
+/** The same in the tile on the board: they use the room it has. On a phone it
+ *  is the other way round, and the tile is as high as they need. */
+export function HabitTile({ section, columns, phone }: { section: HabitsToday; columns: number; phone: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const look = () => setRoom((r) => (r?.w === el.clientWidth && r.h === el.clientHeight ? r : { w: el.clientWidth, h: el.clientHeight }));
+    look();
+    if (typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(look);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  const n = section.habits.filter((h) => h.in_tasks !== false).length;
+  const w = room?.w || (phone ? 326 : columns * 293 - 48);
+  const least = phone ? phoneHeight(n, w) : tileHeight(n, columns);
+  // Their size comes from the tile's, never the other way: it would only ever grow.
+  return (
+    <div ref={box} className="hc-fit" style={phone ? { flex: "none", height: least } : undefined}>
+      <HabitStrip section={section} fit={fitTile(n, w, phone ? least : room?.h || least)} />
+    </div>
+  );
 }
 
 /** How many of the ones that show still have to be today. */

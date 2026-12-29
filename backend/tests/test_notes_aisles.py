@@ -163,3 +163,17 @@ async def test_restoring_the_version_from_before_a_sort_brings_the_old_order_bac
     assert r.status_code == 200
     restored = r.json()["note"]
     assert texts(restored) == ["Milk", "Apples"]
+
+
+def test_words_for_what_isnt_food():
+    from pathlib import Path
+
+    from app.notes import aisles
+
+    said = ["Milk", "Dishwasher tablets", "AA batteries", "Glad wrap", "Cat food", "Frozen veg", "Fruit juice", "Fruit", "Baked beans", "Gizmo"]
+    assert [aisles.aisle_of(t) for t in said] == ["dairy", "household", "household", "household", "household", "frozen", "drinks", "produce", "canned", "other"]
+    assert set(aisles.AISLES) == set(aisles.foods.AISLES)
+    # The app's copy (a test image has only the backend: nothing to compare).
+    front = Path(__file__).resolve().parents[2] / "frontend" / "src" / "notes" / "shop_words.json"
+    if front.exists():
+        assert front.read_text("utf-8") == (Path(aisles.__file__).parent / "shop_words.json").read_text("utf-8")

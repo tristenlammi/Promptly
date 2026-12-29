@@ -31,12 +31,15 @@ export function PeoplePicker({
   onChange,
   exclude = [],
   single,
+  home,
   autoFocus,
 }: {
   selected: RoomUser[];
   onChange: (next: RoomUser[]) => void;
   exclude?: string[];
   single?: boolean;
+  /** Only the people who live here (Admin → Users). */
+  home?: boolean;
   autoFocus?: boolean;
 }) {
   const [q, setQ] = useState("");
@@ -51,8 +54,8 @@ export function PeoplePicker({
     return () => window.clearTimeout(t);
   }, [q]);
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["people-hub", "search", debounced],
-    queryFn: () => peopleHubApi.search(debounced),
+    queryKey: ["people-hub", "search", debounced, home ? "home" : "all"],
+    queryFn: () => peopleHubApi.search(debounced, { home }),
     staleTime: 60_000,
   });
   const people = (data ?? []).filter((p) => !p.user || !exclude.includes(p.user.id));
@@ -91,7 +94,7 @@ export function PeoplePicker({
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
           autoFocus={autoFocus}
-          placeholder="Search people or contacts"
+          placeholder={home ? "Search the people at home" : "Search people or contacts"}
           aria-label="Search people"
           role="combobox"
           aria-expanded
@@ -121,7 +124,7 @@ export function PeoplePicker({
           })}
         </div>
       )}
-      {!debounced && people.length > 0 && <p className="px-1 text-xs font-medium text-[var(--text-muted)]">People on Promptly</p>}
+      {!debounced && people.length > 0 && <p className="px-1 text-xs font-medium text-[var(--text-muted)]">{home ? "People at home" : "People on Promptly"}</p>}
       <ul
         ref={listRef}
         id={listId}
@@ -133,7 +136,7 @@ export function PeoplePicker({
         {isError && <li className="p-4 text-center text-sm text-[var(--danger)]">Couldn't load people.</li>}
         {!isLoading && !isError && people.length === 0 && (
           <li className="p-4 text-center text-sm text-[var(--text-muted)]">
-            {debounced ? (debounced.length < 2 ? "Keep typing…" : "Nobody by that name.") : "Nobody else is on this Promptly yet."}
+            {debounced ? (debounced.length < 2 ? "Keep typing…" : "Nobody by that name.") : home ? "Nobody else at home is on this Promptly yet." : "Nobody else is on this Promptly yet."}
           </li>
         )}
         {people.map((p, i) => {

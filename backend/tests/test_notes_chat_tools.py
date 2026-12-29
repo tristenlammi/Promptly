@@ -6,7 +6,7 @@
   as data; your own notes don't;
 * every write is refused on an untrusted turn, through the shared guard;
 * "my shopping list" goes to your Shopping/Groceries note (yours or shared
-  with you), otherwise to the Shopping list in Tasks.
+  with you), otherwise to a new one.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ async def test_the_tools_are_offered_as_their_own_category():
     from app.chat.tools.prompt import build_tools_system_prompt
     from app.chat.tools.registry import tools_in
 
-    assert {t.name for t in tools_in({"notes"})} == {"find_notes", "read_note", "create_note", "add_to_note", "tick_note_items"}
+    assert {t.name for t in tools_in({"notes"})} == {"find_notes", "read_note", "create_note", "add_to_note", "tick_note_items", "change_note", "remind_about_note", "share_note"}
     p = build_tools_system_prompt({"apps", "notes"})
     assert "add_to_note" in p and "shopping list" in next(t for t in tools_in({"notes"}) if t.name == "add_to_note").description
     assert "add_to_note" not in build_tools_system_prompt({"apps", "calendar"})
@@ -151,7 +151,7 @@ async def test_the_shopping_list_goes_to_the_shared_note(client, db, world, live
     assert next(i for i in n["items"] if i["text"] == "Bananas")["checked"] is True
 
 
-async def test_without_a_shopping_note_it_goes_to_tasks(client, db, world):  # noqa: F811
+async def test_without_a_shopping_list_one_is_made(client, db, world):  # noqa: F811
     w = world
     *_, add, _tick = tools()
     cat = w["cat"]
@@ -160,14 +160,23 @@ async def test_without_a_shopping_note_it_goes_to_tasks(client, db, world):  # n
     old = await new_list(client, cat, title="Groceries", items=("Flour",))
     await client.put(f"/api/notes/{old['id']}/me", headers=H(cat), json={"archived": True})
     out = await add.run(ctx(db, cat), {"note": "shopping list", "items": ["Oat milk", "Eggs"]})
-    assert "Tasks" in out.content and out.meta["url"].startswith("/apps/tasks/")
-    assert await tasks_shopping(db, cat) == ["Oat milk", "Eggs"] or sorted(await tasks_shopping(db, cat)) == ["Eggs", "Oat milk"]
+    made = await get(client, cat, out.meta["note"])
+    assert made["title"] == "Shopping" and made["kind"] == "list" and made["shopping"] and made["list_opts"]["aisles"]
+    assert {i["text"] for i in made["items"]} == {"Oat milk", "Eggs"} and await tasks_shopping(db, cat) == []
     assert [i["text"] for i in (await get(client, cat, old["id"]))["items"]] == ["Flour"]
-    # Once there is a Groceries note (a text one), lines go there instead.
+    # It is the one from now on, whatever else gets that name, and nothing is on it twice.
+    await new_list(client, cat, title="Shopping list", items=())
+    out = await add.run(ctx(db, cat), {"note": "the shopping list", "items": ["Jam", "eggs"]})
+    assert out.meta["note"] == made["id"] and "already" in out.content
+    assert sorted(i["text"] for i in (await get(client, cat, made["id"]))["items"]) == ["Eggs", "Jam", "Oat milk"]
+
+
+async def test_a_text_note_called_groceries_still_takes_lines(client, db):  # noqa: F811
+    cat = await mk_user(db, "cat")
+    *_, add, _tick = tools()
     g = await new_note(client, cat, title="Groceries:", text="Bread")
     out = await add.run(ctx(db, cat), {"note": "groceries", "items": ["Butter"]})
-    assert out.meta["note"] == g["id"]
-    assert (await get(client, cat, g["id"]))["body_text"] == "Bread\nButter"
+    assert out.meta["note"] == g["id"] and (await get(client, cat, g["id"]))["body_text"] == "Bread\nButter"
     # A list beats a text note.
     lst = await new_list(client, cat, title="shopping", items=())
     out = await add.run(ctx(db, cat), {"note": "the shopping list", "items": ["Jam"]})
@@ -190,7 +199,7 @@ async def test_create_and_add_by_title(client, db):  # noqa: F811
     assert (await get(client, ann, out.meta["note"]))["kind"] == "text"
     with pytest.raises(ToolError):
         await create.run(ctx(db, ann), {})
-    with pytest.raises(ToolError, match="checklist"):
+    with pytest.raises(ToolError, match="nothing to tick"):
         await tick.run(ctx(db, ann), {"note": "Plumber", "items": ["x"]})
     await create.run(ctx(db, ann), {"title": "Packing list", "text": "x"})
     with pytest.raises(ToolError, match="Several"):

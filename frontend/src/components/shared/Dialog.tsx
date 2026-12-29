@@ -31,7 +31,7 @@ import { usePresence } from "./usePresence";
  *
  * size         how wide on a computer: "sm" to ask, "md", "lg", "full".
  * dismissible  false: only a button closes it (a form that mustn't get lost).
- * label        its name where there is no title.
+ * label        its name where there is no title, or the title is more than words.
  *
  * To ask yes or no use ``confirm()``, for one line of text ``promptText()``.
  */
@@ -187,8 +187,8 @@ export function Dialog(props: DialogProps) {
         tabIndex={-1}
         aria-modal={closing ? undefined : "true"}
         aria-hidden={closing || undefined}
-        aria-labelledby={title ? titleId : undefined}
-        aria-label={title ? undefined : label}
+        aria-labelledby={title && !label ? titleId : undefined}
+        aria-label={label}
         aria-describedby={description ? textId : undefined}
         data-sheet={phone || undefined}
         data-tall={size === "full" || undefined}

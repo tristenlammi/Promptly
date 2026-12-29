@@ -8,7 +8,9 @@
   reordering never conflict. Ids are made by the client (retries are safe).
 * :class:`NoteMember` — someone the owner shared the note with. The owner
   isn't a member row.
-* :class:`NoteUserState` — each person's own pin, archive and order.
+* :class:`NoteUserState` — each person's own pin, archive, order, board and
+  which list is their shopping list.
+* :class:`NoteItemMemory` — what a list has learnt: bought often, aisles.
 * :class:`NoteAttachment` — an image or recording (a Drive file of whoever
   added it); filled in by N1.3.
 * :class:`NoteReminder` — a person's reminder, which is a task in their Tasks
@@ -35,6 +37,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -117,6 +120,7 @@ class NoteMember(Base):
 
 class NoteUserState(Base):
     __tablename__ = "note_user_state"
+    __table_args__ = (Index("uq_note_user_state_shopping", "user_id", unique=True, postgresql_where=text("shopping")),)
 
     note_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("notes.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
@@ -127,6 +131,26 @@ class NoteUserState(Base):
     position: Mapped[float] = mapped_column(Float(precision=53), nullable=False, default=0.0, server_default="0")
     # The note's change_seq when you last saw it ("changed by Sam" dot).
     seen_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # 0530: this is your shopping list (one each); when you last put the note
+    # back on your board or away (``board.py``); offers you said no to.
+    shopping: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    board_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    away_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    found_off: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+
+
+class NoteItemMemory(Base):
+    """What a list has learnt (0530, ``memory.py``): how often a thing was
+    bought from it, and the aisle someone moved it to (over the word list's)."""
+
+    __tablename__ = "note_item_memory"
+
+    note_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("notes.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)  # the words, folded (``memory.key_of``)
+    text: Mapped[str] = mapped_column(String(200), nullable=False)
+    times: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    aisle: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class NoteAttachment(Base):
@@ -185,6 +209,6 @@ class NoteVersion(Base):
 
 
 __all__ = [
-    "COLORS", "KINDS", "SOURCES", "Note", "NoteAttachment", "NoteItem", "NoteMember", "NoteReminder",
+    "COLORS", "KINDS", "SOURCES", "Note", "NoteAttachment", "NoteItem", "NoteItemMemory", "NoteMember", "NoteReminder",
     "NoteUserState", "NoteVersion",
 ]

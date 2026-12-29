@@ -128,7 +128,10 @@ async def test_tonights_dinner_comes_from_recipes():
 
 def _training(*ago: int, today: dict | None = None, planned: str | None = None) -> dict:
     ws = [{"id": f"w{n}", "date": (TODAY - timedelta(days=n)).isoformat(), "started_at": None} for n in ago]
-    return {"workouts": ws + ([today] if today else []), "planned": [{"id": "s", "date": TODAY.isoformat(), "time": planned, "status": "planned"}] if planned else []}
+    from app.items.kinds.workout.models import WorkoutData
+
+    data = {"workouts": ws + ([today] if today else []), "planned": [{"id": "s", "date": TODAY.isoformat(), "time": planned, "status": "planned"}] if planned else []}
+    return WorkoutData.model_validate(data).model_dump(mode="json")  # as Workout itself keeps it
 
 
 def test_a_shake_after_training_and_only_then():

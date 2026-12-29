@@ -1,0 +1,37 @@
+{
+  "_comment": "Things to buy that aren't food, for Notes' shopping list (food is in items/kinds/mealplan/foods.json), and the aisles' names in plain words. frontend/src/notes/shop_words.json is a copy; a test fails when they differ.",
+  "names": {
+    "produce": "Fruit and veg",
+    "bakery": "Bakery",
+    "meat": "Meat and chicken",
+    "seafood": "Fish",
+    "dairy": "Milk, cheese and eggs",
+    "deli": "Deli",
+    "frozen": "Frozen",
+    "pantry": "Pantry",
+    "canned": "Cans and jars",
+    "baking": "Baking",
+    "spices": "Spices",
+    "condiments": "Sauces and spreads",
+    "international": "From around the world",
+    "snacks": "Snacks",
+    "drinks": "Drinks",
+    "household": "Cleaning and home",
+    "other": "Everything else"
+  },
+  "words": {
+    "household": [
+      "dishwasher", "dishwashing", "washing powder", "washing up liquid", "laundry", "fabric softener", "stain remover", "bleach", "disinfectant", "cleaner", "cleaning spray", "scourer", "steel wool", "mop", "broom", "dustpan", "rubber gloves", "glad wrap", "cling wrap", "freezer bag", "sandwich bag", "garbage bag", "rubbish bag", "toilet roll", "toilet cleaner", "air freshener",
+      "conditioner", "body wash", "shower gel", "hand wash", "hand cream", "moisturiser", "deodorant", "toothbrush", "mouthwash", "dental floss", "razor", "shaving", "cotton bud", "cotton wool", "tampon", "sanitary pad", "sunscreen", "sun cream", "insect repellent", "band aid", "plasters", "bandage", "paracetamol", "ibuprofen", "panadol", "nurofen", "vitamins",
+      "nappy", "nappies", "diaper", "baby wipe", "wipes", "baby formula",
+      "cat food", "dog food", "cat litter", "dog treat", "bird seed", "fish food",
+      "battery", "batteries", "light bulb", "lightbulb", "candle", "matches", "lighter", "charcoal", "firelighter", "wrapping paper", "birthday card", "sticky tape", "envelope", "stamps", "flowers", "potting mix"
+    ],
+    "produce": ["mandarin", "fruit", "veg", "vegetables", "salad"],
+    "snacks": ["lollies", "sweets"],
+    "drinks": ["soft drink", "cordial", "lemonade"],
+    "pantry": ["weet bix"],
+    "condiments": ["vegemite", "marmite"],
+    "canned": ["baked beans"]
+  }
+}

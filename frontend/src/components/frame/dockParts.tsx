@@ -14,6 +14,12 @@ import "./frame.css";
 
 export type DockIcons = "color" | "line";
 
+/** A window too low for names under the icons. */
+export const isLow = () => window.innerHeight < 560;
+
+/** A window with too little height for a dock beside the page. */
+export const isTight = () => window.innerHeight < 480;
+
 /** Names that are too long to stand under an icon. */
 const SHORT: Record<string, string> = { tasks: "Tasks", health: "Health", meals: "Macros", trip: "Trips", boardgames: "Games" };
 export const shortName = (app: Pick<NavApp, "id" | "name">) => SHORT[app.id] ?? app.name;

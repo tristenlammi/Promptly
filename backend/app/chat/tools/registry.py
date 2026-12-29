@@ -36,7 +36,16 @@ from app.chat.tools.read_workspace_item import ReadWorkspaceItemTool
 from app.chat.tools.run_agents import RunAgentsTool
 from app.chat.tools.search_my_files import SearchMyFilesTool
 from app.chat.tools.web_search import WebSearchTool
-from app.chat.tools.notes import AddToNoteTool, CreateNoteTool, FindNotesTool, ReadNoteTool, TickNoteItemsTool  # Notes
+from app.chat.tools.notes import (  # Notes
+    AddToNoteTool,
+    ChangeNoteTool,
+    CreateNoteTool,
+    FindNotesTool,
+    ReadNoteTool,
+    RemindAboutNoteTool,
+    ShareNoteTool,
+    TickNoteItemsTool,
+)
 from app.chat.tools.workspace_write import (
     ProposeBoardCardsTool,
     ProposeBoardUpdatesTool,
@@ -145,6 +154,9 @@ REGISTRY: list[Tool] = [
     CreateNoteTool(),
     AddToNoteTool(),
     TickNoteItemsTool(),
+    ChangeNoteTool(),
+    RemindAboutNoteTool(),
+    ShareNoteTool(),
 ]
 
 # Talk (WP-T3): the phone's own actions (timer, alarm, call, text, open an
@@ -178,11 +190,13 @@ REGISTRY.append(EverythingAboutTool())
 
 # Whole jobs in one call: tasks by their words, telling someone, a new email.
 from app.chat.tools.habits import MyHabitsTool  # noqa: E402
+from app.chat.tools.money import MyMoneyTool  # noqa: E402
 from app.chat.tools.mail import MailWriteTool  # noqa: E402
 from app.chat.tools.people import TellPersonTool  # noqa: E402
 from app.chat.tools.tasks import MyTasksTool  # noqa: E402
+from app.chat.tools.training import MyTrainingTool  # noqa: E402
 
-REGISTRY.extend([MyTasksTool(), MyHabitsTool(), TellPersonTool(), MailWriteTool()])
+REGISTRY.extend([MyTasksTool(), MyHabitsTool(), MyMoneyTool(), MyTrainingTool(), TellPersonTool(), MailWriteTool()])
 # What else there is, when a message was sent without the tool it needed
 # (category "more", app/chat/tools/select.py). Only the chat router offers it.
 from app.chat.tools.more import MoreTools  # noqa: E402

@@ -21,6 +21,7 @@ import {
   Table,
   Users,
   Wrench,
+  Wallet,
   X,
   Zap,
   BatteryCharging,
@@ -271,6 +272,24 @@ const TOOL_INFO: Record<
     noun: (n) => (n === 1 ? "list" : "lists"),
     icon: StickyNote,
   },
+  change_note: {
+    verb: "Changing a note",
+    past: "changed",
+    noun: (n) => (n === 1 ? "note" : "notes"),
+    icon: StickyNote,
+  },
+  remind_about_note: {
+    verb: "Setting a reminder on a note",
+    past: "set a reminder on",
+    noun: (n) => (n === 1 ? "note" : "notes"),
+    icon: StickyNote,
+  },
+  share_note: {
+    verb: "Sharing a note",
+    past: "shared",
+    noun: (n) => (n === 1 ? "note" : "notes"),
+    icon: StickyNote,
+  },
   // Your day, people and apps. Once done, what was done is said instead
   // (doneSummary): "Moved Dentist and told Sam".
   my_day: {
@@ -314,6 +333,13 @@ const TOOL_INFO: Record<
     once: true,
     noun: (n) => (n === 1 ? "task" : "tasks"),
     icon: ListTodo,
+  },
+  my_money: {
+    verb: "Looking at your budget",
+    past: "looked at your budget",
+    once: true,
+    noun: () => "budget",
+    icon: Wallet,
   },
   my_habits: {
     verb: "Looking at your habits",
@@ -414,6 +440,7 @@ const SAYS_ITSELF = new Set([
   "calendar_change_event",
   "my_tasks",
   "my_habits",
+  "my_money",
   "tell_person",
   "post_to_room",
   "mail_draft_reply",

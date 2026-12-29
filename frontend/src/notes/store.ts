@@ -21,12 +21,12 @@ import { tagsApi } from "@/api/tags";
 import { apiErrorMessage } from "@/utils/apiError";
 import { toast } from "@/store/toastStore";
 
-import { notesApi, type Members } from "./api";
+import { notesApi, type ItemBack, type Members } from "./api";
 import { notesDb } from "./db";
 import { mergeFields } from "./merge";
 import { aisleOf, keptByAisle, orderOf, placeByAisle } from "./aisles";
 import { applyOp, coalesce, grouped, type Base, type BulkItemsAction, type ItemFields, type MeFields, type NoteFields, type Op, type QueuedOp } from "./ops";
-import { isEmptyNote, uuid, type DocNode, type Known, type Note, type NoteAttachment, type NoteItem, type NoteKind, type NoteLabel, type NoteUser, type ReminderIn } from "./types";
+import { isEmptyNote, tickBlock, tickId, uuid, type DocNode, type Known, type Note, type NoteAttachment, type NoteItem, type NoteKind, type NoteLabel, type NoteUser, type ReminderIn } from "./types";
 
 export type SyncState = "idle" | "saving" | "offline" | "retrying" | "signed_out";
 
@@ -45,6 +45,8 @@ interface NotesState {
   /** Notes someone else took away from you (removed you, or deleted it)
    *  while you had them: the last copy, so you can keep one. */
   lost: Record<string, Note>;
+  /** Who else has a note open now ("Sam is here too"). */
+  here: Record<string, string[]>;
 }
 
 export const useNotes = create<NotesState>(() => ({
@@ -59,6 +61,7 @@ export const useNotes = create<NotesState>(() => ({
   loadError: null,
   sync: "idle",
   lost: {},
+  here: {},
 }));
 
 const get = () => useNotes.getState();
@@ -130,6 +133,9 @@ function withState(full: Note, card: Note): Note {
     archived_at: card.archived_at,
     position: card.position,
     seen_seq: card.seen_seq,
+    shopping: card.shopping,
+    board_at: card.board_at,
+    away_at: card.away_at,
     labels: card.labels,
     changed: card.changed,
     has_reminder: card.has_reminder,
@@ -201,7 +207,7 @@ export async function initNotes(uid: string): Promise<void> {
     if (get().ready) void loadLists();
     return;
   }
-  set({ uid, ready: false, known: {}, outbox: [], notes: {}, drafts: {}, loaded: { main: false, trash: false }, sync: "idle", lost: {} });
+  set({ uid, ready: false, known: {}, outbox: [], notes: {}, drafts: {}, loaded: { main: false, trash: false }, sync: "idle", lost: {}, here: {} });
   const [ks, ops, drafts] = await Promise.all([
     notesDb.loadKnown(uid),
     notesDb.loadOutbox(uid),
@@ -217,7 +223,7 @@ export async function initNotes(uid: string): Promise<void> {
   for (const d of Object.values(drafts ?? {})) commitDraftNote(d);
   void notesDb.putMeta(uid, "drafts", {});
   void flush();
-  void loadLists();
+  void loadLists().then(loadShopping);
   if (typeof window !== "undefined") {
     window.addEventListener("online", kick);
     document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && kick());
@@ -285,7 +291,7 @@ async function prefetch(uid: string): Promise<void> {
   try {
     const want = Object.values(get().notes)
       .filter((n) => !n.trashed_at && !n.archived)
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.position - b.position)
+      .sort((a, b) => Number(!!b.shopping) - Number(!!a.shopping) || Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at))
       .slice(0, PREFETCH)
       .filter((n) => get().known[n.id]?.partial)
       .map((n) => n.id);
@@ -328,9 +334,10 @@ export async function fetchNote(id: string, retry = true): Promise<"ok" | "gone"
     const n = await notesApi.get(id);
     addUsers(n.users);
     learn([n], false);
+    setHere(id, n.here ?? []);
     return "ok";
   } catch (e) {
-    if (status(e) === 404) {
+    if (status(e) === 404 || status(e) === 422) {
       lose([id]);
       return "gone";
     }
@@ -358,8 +365,40 @@ export async function searchServer(q: string): Promise<{ ids: string[]; related:
   }
 }
 
-/** The live stream said a note moved. */
-export function onLiveEvent(ev: { type: string; id: string; change_seq?: number }): void {
+/** Which list is your shopping list, once a visit. What Tasks' own shopping
+ *  list still had moves onto it then, and that is said once. */
+export async function loadShopping(): Promise<void> {
+  const uid = get().uid;
+  try {
+    const { note_id, moved } = await notesApi.shopping();
+    if (get().uid !== uid || !note_id) return;
+    if (moved || !get().notes[note_id]?.shopping) await fetchNote(note_id);
+    if (moved) toast.info(`${moved === 1 ? "One thing" : `${moved} things`} to buy moved here from Tasks. There is one shopping list now.`);
+  } catch {
+    // No connection: the note itself says so (``shopping``).
+  }
+}
+
+function setHere(id: string, who: string[]) {
+  const s = get();
+  const others = who.filter((u) => u !== s.uid);
+  if ((s.here[id] ?? []).join() !== others.join()) set({ here: { ...s.here, [id]: others } });
+}
+
+/** You have the note open (or closed it): who else has. */
+export async function sayHere(id: string, here: boolean): Promise<void> {
+  const k = get().known[id];
+  if (!k || k.local || !k.note.shared) return;
+  try {
+    setHere(id, await notesApi.here(id, here));
+  } catch {
+    setHere(id, []); // no connection: nobody knows
+  }
+}
+
+/** The live stream said a note moved, or who has one open. */
+export function onLiveEvent(ev: { type: string; id: string; change_seq?: number; who?: string[] }): void {
+  if (ev.type === "here") return setHere(ev.id, ev.who ?? []);
   if (ev.type === "gone") {
     const k = get().known[ev.id];
     // Your own note going to Trash also comes as "note" — "gone" is final.
@@ -395,8 +434,9 @@ function scheduleRefresh() {
 
 // ------------------------------------------------------------------ the queue
 
-function enqueue(op: Op): void {
+function enqueue(made: Op): void {
   const s = get();
+  const op: Op = { ...made, at: new Date().toISOString() };
   if (s.drafts[op.id]) {
     // A draft is only on this device until it's closed.
     const n = applyOp(s.drafts[op.id], op);
@@ -440,7 +480,7 @@ async function send(q: QueuedOp): Promise<void> {
         kind: n.kind,
         title: n.title,
         body_doc: n.kind === "text" ? n.body_doc ?? null : undefined,
-        items: n.kind === "list" ? grouped(n.items).map((i) => ({ id: i.id, text: i.text, checked: i.checked, indent: !!i.parent_id })) : [],
+        items: n.items.length ? grouped(n.items).map((i) => ({ id: i.id, text: i.text, checked: i.checked, indent: !!i.parent_id })) : [],
         color: n.color,
         tag_ids: (await labelIds(n.labels)) ?? [],
         pinned: n.pinned,
@@ -494,8 +534,11 @@ async function send(q: QueuedOp): Promise<void> {
         if (status(e) !== 404 || !known) throw e;
       }
       return landed(q);
+    case "items_put":
+      await notesApi.itemsPut(op.id, op.items);
+      return landed(q);
     case "items_bulk":
-      await notesApi.itemsBulk(op.id, op.action);
+      await notesApi.itemsBulk(op.id, op.action, op.ids);
       return landed(q);
     case "me":
       await notesApi.me(op.id, op.fields);
@@ -820,7 +863,7 @@ export const notesActions = {
       const parent = item.parent_id ? n.items.find((i) => i.id === item.parent_id) : undefined;
       if (parent || after) aisle = (parent ?? (after?.parent_id ? n.items.find((i) => i.id === after.parent_id) : after))?.aisle ?? null;
       else {
-        aisle = aisleOf(item.text ?? "");
+        aisle = n.placed?.[keyOf(item.text ?? "")] ?? aisleOf(item.text ?? "");
         position = placeByAisle(n.items, aisle, orderOf(n));
       }
     }
@@ -833,13 +876,34 @@ export const notesActions = {
     return iid;
   },
   patchItem(id: string, iid: string, fields: ItemFields) {
-    enqueue({ k: "item_patch", id, iid, fields });
+    enqueue({ k: "item_patch", id, iid, fields, by: get().uid ?? undefined });
   },
   deleteItem(id: string, iid: string) {
     enqueue({ k: "item_delete", id, iid });
   },
-  itemsBulk(id: string, action: BulkItemsAction) {
-    enqueue({ k: "items_bulk", id, action });
+  /** Take these off, with a way back: what ``putItems`` needs to undo it. */
+  takeOff(id: string, iids: string[]): ItemBack[] {
+    const gone = new Set(iids);
+    const items = current(id)?.items ?? [];
+    // The ones under them too: those move up a level, and go back under.
+    const back = items.filter((i) => gone.has(i.id) || (i.parent_id && gone.has(i.parent_id))).map(backOf);
+    for (const iid of iids) enqueue({ k: "item_delete", id, iid });
+    return back;
+  },
+  putItems(id: string, items: ItemBack[]) {
+    if (items.length) enqueue({ k: "items_put", id, items });
+  },
+  itemsBulk(id: string, action: BulkItemsAction, ids?: string[]) {
+    enqueue({ k: "items_bulk", id, action, ids });
+  },
+  /** The shop is done: what was in the basket leaves the list. */
+  finishShop(id: string): ItemBack[] {
+    const items = current(id)?.items ?? [];
+    const done = new Set(items.filter((i) => i.checked).map((i) => i.id));
+    if (!done.size) return [];
+    const back = items.filter((i) => done.has(i.id) || (i.parent_id && done.has(i.parent_id))).map(backOf);
+    enqueue({ k: "items_bulk", id, action: "delete_ticked", ids: [...done] });
+    return back;
   },
   me(id: string, fields: MeFields) {
     enqueue({ k: "me", id, fields });
@@ -885,6 +949,49 @@ export const notesActions = {
     enqueue({ k: "reminder", id, reminder });
   },
 };
+
+const backOf = (i: NoteItem): ItemBack => ({
+  id: i.id,
+  text: i.text,
+  parent_id: i.parent_id,
+  position: i.position ?? 0,
+  checked: i.checked,
+  checked_by: i.checked_by ?? null,
+  aisle: i.aisle ?? null,
+  ref: i.ref ?? null,
+});
+
+/** The same thing, however it is written ("Oat  Milk"): as the server tells. */
+export const keyOf = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase().slice(0, 120);
+
+/** Your shopping list, if you have one. */
+export function shoppingList(notes: Record<string, Note>): Note | undefined {
+  return Object.values(notes).find((n) => n.shopping && !n.trashed_at);
+}
+
+/** Things to buy, onto your one shopping list (made when there is none).
+ *  What is on it and not ticked isn't there twice. Works without a connection. */
+export function toShopping(texts: string[]): { id: string; added: string[]; already: string[] } {
+  let id = shoppingList(get().notes)?.id;
+  if (!id) {
+    const d = newDraft("list", { title: "Shopping" });
+    keepDraft(d);
+    notesActions.me(d, { shopping: true });
+    notesActions.patch(d, { list_opts: { aisles: true } });
+    id = d;
+  }
+  const have = new Set((current(id)?.items ?? []).filter((i) => !i.checked).map((i) => keyOf(i.text)));
+  const added: string[] = [];
+  const already: string[] = [];
+  for (const t of texts.map((x) => x.trim()).filter(Boolean)) {
+    if (have.has(keyOf(t))) already.push(t);
+    else {
+      have.add(keyOf(t));
+      added.push(notesActions.addItem(id, { text: t }, null));
+    }
+  }
+  return { id, added, already };
+}
 
 // ------------------------------------------------------------------ sharing
 // Sharing needs the server's answer (who can be added), so it isn't queued.
@@ -969,7 +1076,8 @@ export function keepCopy(id: string): string | null {
   const ids = new Map(items.map((i) => [i.id, uuid()]));
   const copy = newDraft(n.kind, {
     title: n.title,
-    body_doc: n.body_doc ?? null,
+    // Its lines to tick name the copy's items.
+    body_doc: n.body_doc ? { ...n.body_doc, content: (n.body_doc.content ?? []).map((b) => (ids.has(tickId(b) ?? "") ? tickBlock(ids.get(tickId(b) as string) as string) : b)) } : null,
     body_text: n.body_text ?? "",
     color: n.color,
     items: items.map((i) => ({ ...i, id: ids.get(i.id) as string, parent_id: i.parent_id ? ids.get(i.parent_id) ?? null : null, checked_by: null, created_by: null })),
@@ -996,7 +1104,7 @@ function positionFor(items: NoteItem[], afterId: string | null, _parent: string 
 
 /** Wiped on sign-out with the rest of a person's data. */
 export function resetNotes(): void {
-  set({ uid: null, ready: false, known: {}, outbox: [], notes: {}, drafts: {}, users: {}, loaded: { main: false, trash: false }, sync: "idle", lost: {} });
+  set({ uid: null, ready: false, known: {}, outbox: [], notes: {}, drafts: {}, users: {}, loaded: { main: false, trash: false }, sync: "idle", lost: {}, here: {} });
 }
 
 /** Typing not yet handed to the store (list items wait a moment), per

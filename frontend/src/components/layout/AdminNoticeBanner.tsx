@@ -6,6 +6,7 @@ import { authApi } from "@/api/auth";
 import type { AdminNoticeKind } from "@/api/types";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
+import { cn } from "@/utils/cn";
 
 const WHAT: Record<AdminNoticeKind, string> = {
   password_reset: "reset your password",
@@ -17,9 +18,10 @@ const WHAT: Record<AdminNoticeKind, string> = {
 
 /** "Your administrator reset your password on 9 Nov 2026." Shown once, on
  *  any device, after an admin changed this account (admin privacy AP5),
- *  until the person closes it. The email and notification say the same;
+ *  until the person closes it: above the board and above every page
+ *  (components/frame/Frame.tsx). The email and notification say the same;
  *  Recent activity keeps the full list. */
-export function AdminNoticeBanner() {
+export function AdminNoticeBanner({ className }: { className?: string }) {
   const at = useAuthStore((s) => s.user?.admin_notice_at);
   const kind = useAuthStore((s) => s.user?.admin_notice_kind);
   const setUser = useAuthStore((s) => s.setUser);
@@ -42,7 +44,7 @@ export function AdminNoticeBanner() {
   return (
     <div
       role="status"
-      className="flex items-start gap-2.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-800 dark:text-amber-200"
+      className={cn("flex shrink-0 items-start gap-2.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-800 dark:text-amber-200", className)}
     >
       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1">

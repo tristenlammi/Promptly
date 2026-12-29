@@ -57,7 +57,7 @@ async def build(db: AsyncSession, user: User, *, car: bool = False, now: datetim
         await core.trouble(db, user, out, "hub")
     got = None
     try:
-        got = await day.for_today(db, user, out, may_ask=False, button=False, leave_out=set(SECTIONS) - want)
+        got = await day.for_today(db, user, out, may_ask=False, button=False, asked=True, leave_out=set(SECTIONS) - want)
     except Exception:  # noqa: BLE001
         await core.trouble(db, user, out, "brief")
     parts = [(x["section"], "".join(t for t, _ in x["parts"])) for x in (got or {}).get("lines") or []]
