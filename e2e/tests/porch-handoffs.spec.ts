@@ -186,13 +186,13 @@ test("share to a Room: an outsider in the room sees it isn't shared with them; r
 
   // Alice shares it to the room from the post's menu.
   await alice.goto(`/porch/p/${post}`);
-  await (await openMenu(alice)).item(/^Share to a Room/).click();
-  const send = alice.getByRole("dialog", { name: "Send to…" });
+  await (await openMenu(alice)).item(/^Send to a chat/).click();
+  const send = alice.getByRole("dialog", { name: "Send to" });
   await expect(send.getByText("Only people who can see this post in Porch can open it.", { exact: false })).toBeVisible();
-  await send.getByRole("button", { name: new RegExp(`#general.*Porch room ${stamp}`) }).click();
+  await send.getByRole("button", { name: new RegExp(`Porch room ${stamp}`) }).click();
   await send.getByRole("textbox", { name: "Message" }).fill("Look at him!");
   await send.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(alice.getByText(/Sent to #general/)).toBeVisible();
+  await expect(alice.getByText(new RegExp(`Sent to Porch room ${stamp}`))).toBeVisible();
 
   // Bob (in the group) sees the card; Dana (not) sees it isn't shared with her.
   await bob.goto(`/rooms/r/${roomId}`);
@@ -206,10 +206,10 @@ test("share to a Room: an outsider in the room sees it isn't shared with them; r
   await bob.goto(`/porch/p/${post}`);
   await (await openMenu(bob)).item(/^Reply privately/).click();
   await expect(bob).toHaveURL(/\/rooms\/r\/[0-9a-f-]+\?share=porch_post:/);
-  const attached = bob.getByRole("group", { name: "Attached to your message" });
+  const attached = bob.getByRole("group", { name: "Goes with your message" });
   await expect(attached.getByText(words)).toBeVisible();
   await shot(bob, "reply-privately");
-  await bob.getByRole("textbox", { name: "Message to send with it" }).fill(`So cute! ${stamp}`);
+  await bob.getByRole("textbox", { name: /^Message/ }).fill(`So cute! ${stamp}`);
   await bob.getByRole("button", { name: "Send", exact: true }).click();
   await expect(attached).toHaveCount(0);
   await expect(bob).not.toHaveURL(/share=/);
@@ -268,7 +268,7 @@ test("Photos warns before trashing a photo that's in a Porch post; a phone and a
   await bob.setViewportSize({ width: 390, height: 844 });
   await bob.goto(`/porch/p/${post}`);
   const menu = await openMenu(bob);
-  for (const name of [/^Reply privately/, /^Share to a Room/, /^Make this an event/]) await expect(menu.item(name)).toBeVisible();
+  for (const name of [/^Reply privately/, /^Send to a chat/, /^Make this an event/]) await expect(menu.item(name)).toBeVisible();
   const box = await menu.boundingBox();
   expect(box && box.width).toBeLessThanOrEqual(390);
   expect(await scan(bob, "post menu (phone)", '[role="dialog"]')).toEqual([]);

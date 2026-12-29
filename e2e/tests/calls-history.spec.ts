@@ -262,10 +262,10 @@ test.describe("Call history and missed calls", () => {
     const bob = await person("bob");
     await setTheme(bob, "light");
     await alice.goto("/calendar");
-    await bob.goto("/rooms/dm");
+    await bob.goto("/rooms/");
 
-    // The badge on the Calls button, before Bob looks.
-    const callsBtn = bob.getByRole("navigation", { name: "Spaces" }).getByRole("button", { name: /^Calls/ });
+    // The count on the Calls button, before Bob looks.
+    const callsBtn = bob.getByRole("button", { name: /^Calls/ });
     await expect(callsBtn).toHaveAccessibleName("Calls, 1 missed", { timeout: 20_000 });
     await callsBtn.click();
     await expect(bob).toHaveURL(/\/rooms\/calls$/);
@@ -279,14 +279,13 @@ test.describe("Call history and missed calls", () => {
     await expect(rows(bob).nth(1)).not.toHaveAttribute("data-missed", "true");
     // Looking clears the badge (on every device).
     await expect(callsBtn).toHaveAccessibleName("Calls", { timeout: 15_000 });
-    await expect(bob.getByText("Pick a call on the left", { exact: false })).toBeVisible();
     await shot(bob, "calls-tab-desktop-light.png");
-    axeProblems.push(...(await axe(bob, "calls list", "nav[aria-label=Calls]")));
+    axeProblems.push(...(await axe(bob, "calls list", "[data-testid=calls-list]")));
 
     // Missed only.
-    await bob.getByRole("radio", { name: "Missed" }).click();
+    await bob.getByRole("tab", { name: "Missed", exact: true }).click();
     await expect(rows(bob)).toHaveCount(1);
-    await bob.getByRole("radio", { name: "All" }).click();
+    await bob.getByRole("tab", { name: "All", exact: true }).click();
 
     // Details: every call with Alice, and Call / Video call / Message.
     await missed.getByRole("link").click();
@@ -310,20 +309,20 @@ test.describe("Call history and missed calls", () => {
     await bob.reload();
     await expect(rows(bob)).toHaveCount(1, { timeout: 20_000 });
     await shot(bob, "calls-tab-desktop-dark.png");
-    axeProblems.push(...(await axe(bob, "calls list (dark)", "nav[aria-label=Calls]")));
+    axeProblems.push(...(await axe(bob, "calls list (dark)", "[data-testid=calls-list]")));
 
     // Call back from the row: Alice's page rings; she declines.
     await bob.waitForTimeout(1000);
     await rows(bob).first().getByTestId("calls-call-back").click();
     await expect(screen(bob)).toBeVisible({ timeout: 15_000 });
     await expect(status(bob)).toHaveText("Calling…", { timeout: 20_000 });
-    await expect(incoming(alice)).toContainText(name("bob"), { timeout: 20_000 });
+    // Bob is in Alice's Contacts: she reads the name she gave him, and nobody else does.
+    await expect(incoming(alice)).toContainText("Mum", { timeout: 20_000 });
     await decline(alice);
     await expect(bob.getByTestId("call-ended")).toContainText("Can't talk right now", { timeout: 15_000 });
     await expect(screen(bob)).toHaveCount(0, { timeout: 15_000 });
     // ...and the list has it on top.
-    await expect(rows(bob).first()).toContainText("Outgoing call", { timeout: 15_000 });
-    await expect(rows(bob).first()).toContainText("No answer");
+    await expect(rows(bob).first()).toContainText("Call, no answer", { timeout: 15_000 });
   });
 
   test("Call and Video call on the person page and in Contacts", async () => {
@@ -406,20 +405,19 @@ test.describe("Call history and missed calls", () => {
     }
   });
 
-  test("on a phone: Spaces · Messages · Calls, details, New call", async () => {
+  test("on a phone: the calls, details, calling somebody", async () => {
     test.setTimeout(120_000);
     const phone = await person("bob", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await setTheme(phone, "light");
-    await phone.goto("/rooms/dm");
-    const tab = phone.getByRole("radio", { name: /^Calls/ });
+    await phone.goto("/rooms/");
+    const tab = phone.getByRole("button", { name: /^Calls/ });
     await expect(tab).toBeVisible({ timeout: 20_000 });
-    await expect(phone.getByRole("radio", { name: /^Spaces/ })).toBeVisible();
     await tab.tap();
     await expect(phone).toHaveURL(/\/rooms\/calls$/);
     await expect(rows(phone).first()).toBeVisible({ timeout: 15_000 });
     expect(await noHScroll(phone)).toBe(true);
     await phone.screenshot({ path: path.join(SHOTS, "calls-tab-phone-light.png") });
-    axeProblems.push(...(await axe(phone, "phone calls list", "nav[aria-label=Calls]")));
+    axeProblems.push(...(await axe(phone, "phone calls list", "[data-testid=calls-list]")));
 
     await rows(phone).first().getByRole("link").tap();
     await expect(phone.getByTestId("call-detail")).toBeVisible();
@@ -428,7 +426,7 @@ test.describe("Call history and missed calls", () => {
     await phone.getByRole("button", { name: "Back to calls" }).tap();
     await expect(phone).toHaveURL(/\/rooms\/calls$/);
 
-    await phone.getByRole("button", { name: "New call" }).tap();
+    await phone.getByRole("button", { name: "Call somebody" }).tap();
     await phone.getByTestId("new-call-search").fill("alice");
     await expect(phone.getByTestId("new-call-person").first()).toContainText(name("alice"), { timeout: 15_000 });
     expect(await noHScroll(phone)).toBe(true);

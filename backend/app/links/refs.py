@@ -243,23 +243,19 @@ async def _witem(db: AsyncSession, user: User, iid: uuid.UUID) -> dict | None:
 
 async def _room_msg(db: AsyncSession, user: User, mid: uuid.UUID) -> dict | None:
     from app.rooms import core as rooms_core
-    from app.rooms.models import RoomMessage
+    from app.rooms import names
 
-    msg = await db.get(RoomMessage, mid)
-    if msg is None or msg.deleted_at is not None:
-        return None
     try:
-        room, _sm = await rooms_core.load_room(db, msg.room_id, user)
+        msg, room, _sm = await rooms_core.load_message(db, mid, user)
     except HTTPException:
         return None
-    if room.space_id is not None and room.name:
-        where = f"#{room.name}"
-    else:
-        where = "Direct message" if room.kind == "dm" else (room.name or "Group")
-    author = await db.get(User, msg.author_id) if msg.author_id else None
+    if msg.deleted_at is not None:
+        return None
+    called = await names.label(db, user, room)
+    author = (await names.one(db, user, msg.author_id)).full if msg.author_id else None
     return {
-        "title": f"Message in {where}",
-        "subtitle": (f"{author.username}: " if author else "") + _snip(msg.body),
+        "title": f"Message in {called.name}" if room.space_id else f"Message with {called.name}",
+        "subtitle": (f"{author}: " if author else "") + _snip(msg.body),
         "href": f"/rooms/r/{room.id}?m={msg.seq}",
     }
 

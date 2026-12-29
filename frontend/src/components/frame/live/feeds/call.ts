@@ -2,6 +2,7 @@ import { Mic, MicOff, Phone, PhoneOff } from "lucide-react";
 
 import { calls } from "@/rtc/call/actions";
 import { useCallStore, type CallStoreState } from "@/rtc/call/store";
+import { callName } from "@/rtc/call/words";
 
 import type { LiveCardData, LiveFeed } from "../types";
 
@@ -11,7 +12,7 @@ const SEP = "|";
 function peerNames(s: CallStoreState, onlySpeaking: boolean): string {
   return Object.values(s.peers)
     .filter((p) => !onlySpeaking || p.speaking)
-    .map((p) => s.users[p.userId]?.username || p.name)
+    .map((p) => (s.users[p.userId] ? callName(s.users[p.userId], !!s.call?.group) : p.name))
     .filter(Boolean)
     .sort()
     .join(SEP);

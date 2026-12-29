@@ -747,6 +747,11 @@ async def live(body: LiveBody, db: AsyncSession = Depends(get_db), user: User = 
         )
         trip = bool(moved.rowcount)
     await db.commit()
+    if sharing:
+        # Shared with a chat "until I arrive": there already?
+        from app.rooms import live as rooms_live
+
+        await rooms_live.moved(db, user.id, body.lat, body.lon)
     return {"sharing": sharing, "trip": trip}
 
 

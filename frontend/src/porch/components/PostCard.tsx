@@ -195,7 +195,7 @@ export function PostCard({ post, full = false, media = true, className }: { post
     });
   }
   actions.push({
-    group: "share", label: "Share to a Room",
+    group: "share", label: "Send to a chat",
     icon: MessageSquareShare,
     hint: "Only people who can see this post can open it",
     onClick: () => setSharing(true),

@@ -10,14 +10,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.files.storage import absolute_path
 
 from . import core
-from .models import Room, RoomAttachment, RoomMember, RoomMessage, RoomPollVote, RoomReaction
+from .models import Room, RoomAttachment, RoomMember, RoomMessage, RoomPollVote, RoomReaction, RoomSpace
 
 logger = logging.getLogger("promptly.rooms.service")
 
@@ -31,8 +31,7 @@ THUMB_MAX_PIXELS = 80_000_000
 
 async def dm_refusal(db: AsyncSession, room: Room, user_id: uuid.UUID) -> str | None:
     """In a 1:1 conversation, why ``user_id`` can't post (a block either
-    way, decision D7), or None. Spaces and group conversations: always
-    None. The wording for the blocked person never mentions a block."""
+    way, decision D7), or None. Groups: always None. The wording for the blocked person never mentions a block."""
     if room.space_id is not None or room.kind != "dm":
         return None
     from app.people.blocks import dm_refusal as refusal
@@ -46,8 +45,9 @@ async def dm_refusal(db: AsyncSession, room: Room, user_id: uuid.UUID) -> str | 
 
 
 async def open_dm(db: AsyncSession, user: User, other_ids: list[uuid.UUID]) -> Room:
-    """Make or reuse a conversation with ``other_ids`` (one person: the same
-    1:1 every time). The others see it once there's a message in it. A block
+    """Make or reuse a chat with ``other_ids``: with one person the same 1:1
+    every time, which they see once there's a message in it; with several, the
+    group of exactly these people, or a new one (``groups.start``). A block
     either way refuses a *new* 1:1 conversation (decision D7); an existing
     one opens, read-only (:func:`dm_refusal` stops new messages). Commits.
 
@@ -59,6 +59,15 @@ async def open_dm(db: AsyncSession, user: User, other_ids: list[uuid.UUID]) -> R
     found = set((await db.execute(select(User.id).where(User.id.in_(others), User.disabled.is_(False)))).scalars().all())
     if found != others:
         raise core.not_found("Person")
+    if len(others) > 1:
+        from . import groups
+
+        same = await groups.same_people(db, user, others)
+        space, room = (same[0], None) if same else await groups.start(db, user, others)
+        room = room or await groups.main_room(db, space)
+        (await core.my_state(db, room.id, user.id)).hidden = False
+        await db.commit()
+        return room
     if len(others) == 1:
         other = next(iter(others))
         mine = select(RoomMember.room_id).where(RoomMember.user_id == user.id)
@@ -77,7 +86,7 @@ async def open_dm(db: AsyncSession, user: User, other_ids: list[uuid.UUID]) -> R
         why = await refusal(db, user.id, other)
         if why:
             raise core.forbidden(why)
-    room = Room(space_id=None, kind="dm" if len(others) == 1 else "group", created_by=user.id)
+    room = Room(space_id=None, kind="dm", created_by=user.id)
     db.add(room)
     await db.flush()
     for uid in others | {user.id}:
@@ -154,7 +163,7 @@ async def post_message(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Messages are at most {core.MAX_BODY} characters")
     if reply_to_id is not None:
         parent = await db.get(RoomMessage, reply_to_id)
-        if parent is None or parent.room_id != room.id:
+        if parent is None or parent.room_id != room.id or parent.seq <= await core.from_seq(db, room.id, user.id):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Can't reply to that message")
     atts: list[RoomAttachment] = []
     if attachment_ids:
@@ -194,9 +203,11 @@ async def post_message(
         a.message_id = msg.id
     me = await core.my_state(db, room.id, user.id)
     me.last_read_seq = seq
-    if room.space_id is None:
-        # A new message re-opens a closed conversation for everyone.
-        await db.execute(update(RoomMember).where(RoomMember.room_id == room.id, RoomMember.hidden.is_(True)).values(hidden=False))
+    # A new message (in a topic too) brings back a chat somebody put away.
+    space = await db.get(RoomSpace, room.space_id) if room.space_id else None
+    chat = space.main_room_id if space is not None and space.main_room_id else room.id
+    back = await db.execute(update(RoomMember).where(RoomMember.room_id == chat, RoomMember.hidden.is_(True)).values(hidden=False).returning(RoomMember.user_id))
+    msg.reopened = list(back.scalars())  # type: ignore[attr-defined]  # for the caller's events
     return msg
 
 

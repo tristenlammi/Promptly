@@ -62,7 +62,7 @@ const CARDS: { id: string; title: string; intro?: string }[] = [
   {
     id: "emoji",
     title: "Own emoji",
-    intro: "Each space adds its own. These limits are for every space.",
+    intro: "Each group adds its own. These limits are for every group.",
   },
   // Rows with ``card: "messages"`` appear here: voice messages, polls, read
   // receipts and the like. The card is hidden while it has no rows.
@@ -71,18 +71,18 @@ const CARDS: { id: string; title: string; intro?: string }[] = [
 
 const ROWS: RowDef[] = [
   { key: "link_previews", card: "links", label: "Show a picture and name for links", help: "Off, a link is only a link." },
-  { key: "emoji_max_per_space", card: "emoji", label: "Most emoji a space can have", unit: "emoji" },
+  { key: "emoji_max_per_space", card: "emoji", label: "Most emoji a group can have", unit: "emoji" },
   { key: "emoji_max_kb", card: "emoji", label: "Largest emoji file", unit: "KB" },
   {
     key: "read_receipts",
     card: "messages",
     label: "Sent, delivered and seen",
-    help: "In conversations. Rooms in a space never show it.",
+    help: "Under your own messages, in every chat.",
   },
   {
     key: "default_notify",
     card: "messages",
-    label: "Notifications in a new space",
+    label: "Notifications in a new group",
     choiceLabels: { all: "Every message", mentions: "Only when they're mentioned", none: "Nothing" },
     help: "Where each person starts. They can change it.",
   },
@@ -305,14 +305,14 @@ function ElsewhereCard({ facts }: { facts: RoomsAdmin["facts"] }) {
     ["Files in one message", String(facts.attachments_per_message)],
     ["GIFs one person can save", String(facts.saved_gifs_per_person)],
     ["Largest emoji", `${facts.emoji_max_edge} pixels on a side`],
-    ["Who can make a space", "Anybody here"],
+    ["Who can start a group", "Anybody here"],
     ["Messages are kept", "Until someone deletes them"],
   ];
   return (
     <>
       <Rows>
-        <Go to="/settings/server/calls" title="Calls" detail="Voice rooms, and who can use them" />
-        <Go to="/settings/server/storage" title="Storage" detail="Files sent in Rooms stay with the room" />
+        <Go to="/settings/server/calls" title="Calls" detail="Calls, and who can use them" />
+        <Go to="/settings/server/storage" title="Storage" detail="Files sent in Rooms stay with the chat" />
       </Rows>
       <More label="What is fixed">
         <Rows>

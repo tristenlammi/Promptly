@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from tests.test_rooms import H, _quiet_background, client, make_space, mk_user, people, say  # noqa: F401
+from tests.test_rooms import H, _quiet_background, client, make_space, mk_user, nobody_welcomed, people, say  # noqa: F401
 
 
 def _tone(tmp_path, seconds: float = 2.0, name: str = "voice.webm") -> bytes:
@@ -246,7 +246,7 @@ async def test_a_voice_message_cant_be_edited_and_is_wiped_when_deleted(client, 
 
 async def test_the_notification_reads_the_words(client, db, people, tmp_path, heard, monkeypatch):  # noqa: F811
     import app.notifications.dispatch as dispatch
-    from app.rooms import push, voice
+    from app.rooms import voice
 
     ann, bob, *_ = people
     _sid, room = await make_space(client, ann, bob)
@@ -259,8 +259,8 @@ async def test_the_notification_reads_the_words(client, db, people, tmp_path, he
     monkeypatch.setattr(dispatch, "notify_user", _notify)
     await voice.after_send(uuid.UUID(m["id"]))
     assert len(sent) == 1 and sent[0]["user_id"] == bob.id
-    assert sent[0]["body"].endswith(f"\U0001F3A4 0:02 · {heard['words']}")
-    assert push._plain("\U0001F3A4 0:02") == "\U0001F3A4 0:02"
+    assert sent[0]["body"].endswith(f" said: {heard['words']}")
+
 
 
 # ================================================================== polls

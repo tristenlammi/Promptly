@@ -25,7 +25,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 
 from app.chat.tools.base import Tool, ToolContext, ToolError, ToolResult
 
@@ -455,43 +455,28 @@ async def has_rooms(db, user_id: uuid.UUID) -> bool:  # noqa: ANN001
     return (await db.execute(select(RoomMember.room_id).where(RoomMember.user_id == user_id).limit(1))).first() is not None
 
 
-async def _labelled_rooms(ctx: ToolContext) -> list[tuple[Any, str, str | None, list[str]]]:
-    """Every room the user can see: (room, label, space name, other people's usernames)."""
-    from app.auth.models import User
+async def _labelled_rooms(ctx: ToolContext) -> list[tuple[Any, Any]]:
+    """Every chat the user is in, newest first: (room, what they call it)."""
+    from app.rooms import names
     from app.rooms.core import visible_room_ids
-    from app.rooms.models import Room, RoomMember, RoomSpace
+    from app.rooms.models import Room
 
     ids = await visible_room_ids(ctx.db, ctx.user.id)
     if not ids:
         return []
-    rows = (
-        await ctx.db.execute(
-            select(Room, RoomSpace.name).outerjoin(RoomSpace, RoomSpace.id == Room.space_id).where(Room.id.in_(ids))
-            .order_by(Room.last_message_at.desc().nulls_last())
-        )
-    ).all()
-    dm_ids = [r.id for r, _ in rows if r.space_id is None]
-    others: dict[uuid.UUID, list[str]] = {}
-    if dm_ids:
-        for rid, uname in (
-            await ctx.db.execute(
-                select(RoomMember.room_id, User.username).join(User, User.id == RoomMember.user_id)
-                .where(RoomMember.room_id.in_(dm_ids), RoomMember.user_id != ctx.user.id)
-            )
-        ).all():
-            others.setdefault(rid, []).append(uname)
-    out = []
-    for room, space in rows:
-        if room.space_id is not None:
-            out.append((room, f"#{room.name} in {space}", space, []))
-        else:
-            people = sorted(others.get(room.id, []))
-            label = room.name or ", ".join(people) or "Direct message"
-            out.append((room, f"{'DM' if room.kind == 'dm' else 'group'} with {label}" if not room.name else room.name, None, people))
-    return out
+    rooms = list((await ctx.db.execute(select(Room).where(Room.id.in_(ids)).order_by(Room.last_message_at.desc().nulls_last()))).scalars())
+    called = await names.labels(ctx.db, ctx.user, rooms)
+    return [(r, called[r.id]) for r in rooms]
+
+
+async def _label(ctx: ToolContext, room: Any) -> str:
+    from app.rooms import names
+
+    return (await names.label(ctx.db, ctx.user, room)).name
 
 
 async def _find_room(ctx: ToolContext, ref: str):  # noqa: ANN202
+    from app.auth.models import User
     from app.rooms import core
 
     ref = ref.strip()
@@ -503,33 +488,37 @@ async def _find_room(ctx: ToolContext, ref: str):  # noqa: ANN202
         try:
             room, _sm = await core.load_room(ctx.db, rid, ctx.user)
         except Exception as e:  # noqa: BLE001 — a 404 for rooms you can't see
-            raise ToolError("No room with that id. Use its name, or a username for a direct message.") from e
+            raise ToolError("No chat with that id. Use its name, or somebody's name for a message to them.") from e
         return room
-    want = ref.lower().lstrip("#@").strip()
+    want = " ".join(ref.lower().lstrip("#@").replace("/", " ").replace(",", " ").split())
     rooms = await _labelled_rooms(ctx)
+    alone = {lab.people[0] for r, lab in rooms if r.space_id is None and lab.people}
+    signin = dict((await ctx.db.execute(select(User.id, User.username).where(User.id.in_(alone)))).all()) if alone else {}
 
-    def keys(room, space, people) -> set[str]:  # noqa: ANN001
-        k = {(room.name or "").lower()}
-        if space:
-            s = space.lower()
-            k |= {f"{s}/{room.name.lower()}", f"{room.name.lower()} in {s}", f"{s} {room.name.lower()}"}
-        k |= {p.lower() for p in people if room.kind == "dm"}
+    def keys(room, lab) -> set[str]:  # noqa: ANN001
+        k = {" ".join(lab.name.lower().replace(",", " ").split())}
+        if lab.topic:
+            t, g = lab.topic.lower(), (lab.group or "").lower()
+            k |= {t, f"{t} in {g}"}
+        elif lab.group:
+            # What a group's own chat was called before it was one chat.
+            k |= {f"{lab.group.lower()} general", "general"}
+        elif lab.people:
+            k.add(str(signin.get(lab.people[0], "")).lower())
         return k - {""}
 
-    hits = [r for r, _l, s, p in rooms if want in keys(r, s, p)]
+    hits = [r for r, lab in rooms if want in keys(r, lab)]
+    if len(hits) != 1:
+        exact = [r for r, lab in rooms if not lab.topic and want == lab.name.lower()]
+        hits = exact if len(exact) == 1 else hits
     if not hits:
-        # A space's name on its own: its first room.
-        spaced = [(r, s) for r, _l, s, _p in rooms if s and s.lower() == want]
-        if spaced:
-            hits = [min((r for r, _s in spaced), key=lambda r: r.position)]
-    if not hits:
-        hits = [r for r, label, _s, _p in rooms if want and want in label.lower()]
+        hits = [r for r, lab in rooms if want and want in lab.name.lower()]
     if len(hits) == 1:
         return hits[0]
-    names = ", ".join(label for _r, label, _s, _p in rooms[:15]) or "none"
+    listed = "; ".join(lab.name for _r, lab in rooms[:15]) or "none"
     if not hits:
-        raise ToolError(f"No room matches “{ref}”. Rooms: {names}")
-    raise ToolError(f"Several rooms match “{ref}” — name the space too, or pass its id. Rooms: {names}")
+        raise ToolError(f"No chat matches “{ref}”. Chats: {listed}")
+    raise ToolError(f"Several chats match “{ref}”. Say which by its full name. Chats: {listed}")
 
 
 class PostToRoomTool(Tool):
@@ -538,7 +527,7 @@ class PostToRoomTool(Tool):
     max_per_turn = 3
     timeout_seconds = 20.0
     description = (
-        "Send a message as the user in a room of theirs ('general', 'Family/general'). Everyone there sees it, and the "
+        "Send a message as the user in a group chat of theirs ('Family'; a topic of it: 'Family, Holidays'). Everyone there sees it, and the "
         "user is asked first: only what they asked to say, in their words. For one person use tell_person. You can't read Rooms."
     )
     area = "messages"
@@ -562,8 +551,7 @@ class PostToRoomTool(Tool):
             if not str(args.get("room") or "").strip():
                 raise ToolError("Say which room, or who to message.")
             room = await _find_room(ctx, str(args["room"]))
-            label = next((lab for r, lab, _s, _p in await _labelled_rooms(ctx) if r.id == room.id), room.name)
-            return {**args, "room": label or args["room"]}
+            return {**args, "room": await _label(ctx, room)}
         from app.chat.tools import who
 
         return {**args, "to": (await who.account(ctx, args["to"])).username}
@@ -591,7 +579,7 @@ class PostToRoomTool(Tool):
             elif ref:
                 room = await _find_room(ctx, ref)
                 room_id = room.id
-                label = next((lab for r, lab, _s, _p in await _labelled_rooms(ctx) if r.id == room.id), room.name or "the room")
+                label = await _label(ctx, room)
             else:
                 raise ToolError("Say which room, or who to message.")
             msg = await rooms_router.send(room_id, rooms_router.MessageIn(body=body[:8000]), db=ctx.db, user=ctx.user)

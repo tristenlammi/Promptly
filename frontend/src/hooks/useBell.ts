@@ -26,6 +26,8 @@ const POLL_MS = 60_000;
 /** Your own changes here can take a line away. */
 const WRITES = /^\/?(?:api\/)?(mail|rooms|porch|calls|items|calendar|workspaces)(?:\/|$)/;
 const CHANGING = new Set(["post", "put", "patch", "delete"]);
+/** What can make a line of Rooms go: read or taken back, a chat muted, left or gone. */
+const LESS: ReadonlySet<string> = new Set(["read", "message_delete", "space", "space_delete", "room", "room_delete"]);
 
 let client: QueryClient | null = null;
 let timer = 0;
@@ -118,7 +120,7 @@ export function useBellLive(): void {
             if (ev.type === "bell") {
               bellStale();
               badgesStale();
-            } else if (ev.type === "read" || ev.type === "message_delete") bellStale();
+            } else if (LESS.has(ev.type)) bellStale();
           },
           onReconnect: () => bellStale(),
         });

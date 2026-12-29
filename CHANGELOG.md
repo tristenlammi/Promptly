@@ -22,6 +22,17 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Rooms: one list of chats. People, groups and the family are in one list, newest first, with the last thing said and how much is new. Up to three chats stay at the top, larger, with what's coming up in them.
+- Rooms: groups with a name, a picture and people. Whoever started one decides who may add people and rename it, and hands it on when they leave. Starting a group with the same people offers the one you have.
+- Rooms: a big group can have topics, like Holidays or School, as tabs over the chat.
+- Rooms: swipe a message to answer it, tap it twice for a heart, or hold it: it lifts up with everything you can do with it. Send it on to another chat, make it a task, keep it for everyone, ask Promptly about it. With a mouse or the keyboard too.
+- Rooms: a call in a group rings nobody. It's on, everyone sees who's in it, and whoever has time joins. You can still ring somebody from the call.
+- Rooms: tap a chat's name for all its photos, files, plans and kept messages. Swipe through every photo, save one to your own Photos, or post one to the Porch.
+- Rooms: when everyone has voted in a poll, one button makes the winner a plan everybody can answer. Planning from a message picks up words like Saturday and 6pm.
+- Rooms: the plus button has your newest photos right there, then a file, a GIF, a poll, a plan and where you are: one spot, or live until you arrive. Live says so clearly, stops with one tap, and ends by itself.
+- Rooms: one search finds people, chats, messages, polls, plans and files.
+- Rooms: people have the name you gave them in your Contacts, also in notifications, calls and when you mention them. Nobody sees what you call them.
+- Rooms: a message is on your screen the moment you send it. Without a connection it waits, also when you close the page, and goes out later, once and in order.
 - Study is new: one thing at a time. Pick 5, 10 or 20 minutes and press Start. Each step fills the screen, and the teacher waits behind one button.
 - Study: start a new subject in seconds. Type what you want to learn, answer two quick questions, and your first lesson is ready while the rest of the plan is made. What you already know is asked, not tested.
 - Study: more to do, less to read. Type a number, cut and shade fraction bars, find a place on a number line, build a sentence, tap notes, or play along on your own instrument (the microphone listens only when you ask it to, and nothing is recorded or sent).
@@ -190,6 +201,9 @@ The in-app version tag (in the You menu) reads the injected
 - Tiles on the board ask only for the height they need.
 - Plainer words and shorter sentences all through the app.
 - Promptly for Android: its own screens (photo backup, the camera, offline maps, widgets) are in Promptly's colour, with darker small words that read better.
+- Rooms: spaces became groups. The main room is the group's chat and the other rooms are its topics; voice rooms became group calls. Everything said, every photo and who can see it stayed as it was, and old links and notifications open the right place.
+- Rooms: sending from another app of Promptly (a file, a photo, an event, a form) picks from your chats, newest first.
+- Rooms: asking Promptly in a chat says beforehand exactly what it will see. If it can't answer, only you are told.
 - Study: a wrong answer gets a nudge and another go, and the way is shown if you ask or miss twice. Nothing turns red and no score falls.
 - Study: sums are worked out by Promptly itself, not by the AI. 0.5, 0,5, 1/2 and 2/4 are the same answer.
 - Study: a whole small lesson is written at once, so the next step is there right away. If the AI can't be reached you still get something sensible to do.
@@ -278,6 +292,12 @@ The in-app version tag (in the You menu) reads the injected
 - The last four questions that still came up as a browser's own pop-up (deleting feedback, a group, a connector or a search provider) are asked in Promptly's own window.
 - Maps: a place without a date no longer says "Invalid Date".
 - On a phone, the bar of a running voice conversation shows once, on every page but Rooms, which has its own.
+- Today no longer counts muted chats.
+- Rooms: a video is called a video, not a file.
+- Rooms: "Plan" from a message keeps the day that was named in it.
+- Rooms: when somebody answers a plan, or it moves, everyone in the chat sees it at once. It used to need a reload.
+- Contacts: a group you share with somebody is listed once, not once for every topic.
+- A group call nobody joined isn't shown as a missed call.
 - Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.
 - Macros: "same as yesterday" copies yesterday's food onto today.
 - Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.

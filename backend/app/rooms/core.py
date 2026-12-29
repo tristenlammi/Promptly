@@ -1,9 +1,12 @@
 """Rooms' shared pieces: who can see what, turning rows into JSON, and
 the live feed (one Redis channel per person, read over SSE).
 
-Access: a space room is visible to the space's members; a DM to the people
-in its ``room_members``. Anything you can't see is a 404, never a 403 —
-a room's existence isn't leaked."""
+Access: a group's chat and its topics are visible to the group's members (a
+group is a ``RoomSpace``); a conversation of two to the people in its
+``room_members``. Somebody added later sees what's said from then on
+(``from_seq``): reading, searching, quoting and the live feed all go through
+:func:`readable`, :func:`load_message` and :func:`tell`. Anything you can't
+see is a 404, never a 403: that it exists isn't leaked."""
 from __future__ import annotations
 
 import hashlib
@@ -52,7 +55,7 @@ async def load_space(db: AsyncSession, space_id: uuid.UUID, user: User) -> tuple
     space = await db.get(RoomSpace, space_id)
     me = await space_member(db, space_id, user.id) if space else None
     if space is None or me is None:
-        raise not_found("Space")
+        raise not_found("Group")
     return space, me
 
 
@@ -66,7 +69,7 @@ async def load_room(db: AsyncSession, room_id: uuid.UUID, user: User, *, lock: b
     if lock:
         q = q.with_for_update()
     room = (await db.execute(q)).scalar_one_or_none()
-    if room is None:
+    if room is None or room.archived_at is not None:
         raise not_found()
     if room.space_id is not None:
         sm = await space_member(db, room.space_id, user.id)
@@ -87,6 +90,80 @@ async def member_ids(db: AsyncSession, room: Room) -> list[uuid.UUID]:
     return list((await db.execute(q)).scalars().all())
 
 
+def readable(user_id: uuid.UUID):  # noqa: ANN201
+    """The SQL for "this message was said while they were in the chat"."""
+    start = (
+        select(RoomMember.from_seq)
+        .where(RoomMember.room_id == RoomMessage.room_id, RoomMember.user_id == user_id)
+        .correlate(RoomMessage)
+        .scalar_subquery()
+    )
+    return RoomMessage.seq > func.coalesce(start, 0)
+
+
+async def from_seq(db: AsyncSession, room_id: uuid.UUID, user_id: uuid.UUID) -> int:
+    """Their first day in this chat: they see the messages after this one."""
+    q = select(RoomMember.from_seq).where(RoomMember.room_id == room_id, RoomMember.user_id == user_id)
+    return int(await db.scalar(q) or 0)
+
+
+async def load_message(db: AsyncSession, message_id: uuid.UUID, user: User) -> tuple[RoomMessage, Room, RoomSpaceMember | None]:
+    """A message this person can see, its chat, and their place in the group."""
+    msg = await db.get(RoomMessage, message_id)
+    if msg is None:
+        raise not_found("Message")
+    room, sm = await load_room(db, msg.room_id, user)
+    if msg.seq <= await from_seq(db, room.id, user.id):
+        raise not_found("Message")
+    return msg, room, sm
+
+
+async def readers(db: AsyncSession, room: Room, seq: int) -> list[uuid.UUID]:
+    """Everyone who can see message ``seq`` of ``room``."""
+    late = await _latecomers(db, room.id)
+    return [u for u in await member_ids(db, room) if late.get(u, 0) < seq]
+
+
+async def _latecomers(db: AsyncSession, room_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    q = select(RoomMember.user_id, RoomMember.from_seq).where(RoomMember.room_id == room_id, RoomMember.from_seq > 0)
+    return {uid: start for uid, start in (await db.execute(q)).all()}
+
+
+async def who_sees(db: AsyncSession, room: Room, seq: int) -> list[uuid.UUID]:
+    """The people in a chat who can see its message ``seq``."""
+    late = await _latecomers(db, room.id)
+    return [u for u in await member_ids(db, room) if late.get(u, 0) < seq]
+
+
+async def tell(db: AsyncSession, room: Room, event: dict, seq: int, *, only: Iterable[uuid.UUID] | None = None) -> None:
+    """Send an event about message ``seq`` to the people who can see it. Who
+    came after the message it quotes gets it without the quote."""
+    late = await _latecomers(db, room.id)
+    ids = list(only) if only is not None else await member_ids(db, room)
+    quote = (event.get("message") or {}).get("reply_to")
+    whole, cut = [], []
+    for u in ids:
+        start = late.get(u, 0)
+        if start < seq:
+            (cut if quote and start >= quote["seq"] else whole).append(u)
+    await publish(whole, event)
+    if cut:
+        await publish(cut, {**event, "message": {**event["message"], "reply_to": None}})
+
+
+async def group_room_ids(db: AsyncSession, room: Room) -> list[uuid.UUID]:
+    """A chat and its topics (a topic or a conversation of two: itself)."""
+    space = await db.get(RoomSpace, room.space_id) if room.space_id else None
+    if space is None or space.main_room_id != room.id:
+        return [room.id]
+    return list((await db.execute(select(Room.id).where(Room.space_id == space.id, Room.archived_at.is_(None)))).scalars())
+
+
+async def main_room_ids(db: AsyncSession, space_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    q = select(RoomSpace.main_room_id).where(RoomSpace.id.in_(list(space_ids)), RoomSpace.main_room_id.is_not(None))
+    return set((await db.execute(q)).scalars())
+
+
 async def space_member_ids(db: AsyncSession, space_id: uuid.UUID) -> list[uuid.UUID]:
     return list((await db.execute(select(RoomSpaceMember.user_id).where(RoomSpaceMember.space_id == space_id))).scalars().all())
 
@@ -103,7 +180,7 @@ async def my_state(db: AsyncSession, room_id: uuid.UUID, user_id: uuid.UUID) -> 
 
 async def visible_room_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
     spaces = select(RoomSpaceMember.space_id).where(RoomSpaceMember.user_id == user_id)
-    a = select(Room.id).where(Room.space_id.in_(spaces))
+    a = select(Room.id).where(Room.space_id.in_(spaces), Room.archived_at.is_(None))
     b = select(Room.id).join(RoomMember, RoomMember.room_id == Room.id).where(Room.space_id.is_(None), RoomMember.user_id == user_id)
     return list((await db.execute(a.union(b))).scalars().all())
 
@@ -117,15 +194,30 @@ def user_out(u: User) -> dict:
     return {"id": str(u.id), "username": u.username, "avatar_url": u.avatar_url, "color": effective_color(u)}
 
 
-async def users_map(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[str, dict]:
+async def users_map(db: AsyncSession, ids: Iterable[uuid.UUID], viewer: User | None = None) -> dict[str, dict]:
+    """People as JSON. With ``viewer``, each with what *they* call them
+    (``name``, and a ``short`` one): then it's for that one person only."""
     ids = {i for i in ids if i is not None}
     if not ids:
         return {}
     rows = (await db.execute(select(User).where(User.id.in_(ids)))).scalars().all()
-    return {str(u.id): user_out(u) for u in rows}
+    out = {str(u.id): user_out(u) for u in rows}
+    if viewer is not None:
+        from . import names
+
+        mine = await names.known(db, viewer)
+        for u in rows:
+            if u.id in mine:
+                out[str(u.id)].update(name=mine[u.id].full, short=mine[u.id].short)
+    return out
 
 
 _MENTION = re.compile(r"(?<![\w@])@([A-Za-z0-9_][A-Za-z0-9_.\-]{0,63})")
+
+
+def unmentioned(body: str) -> str:
+    """The same words, calling nobody (a message sent on to another chat)."""
+    return _MENTION.sub(lambda m: "@\u200b" + m.group(1), body or "")
 
 
 async def parse_mentions(db: AsyncSession, body: str, members: list[uuid.UUID]) -> list[str]:
@@ -198,10 +290,13 @@ def attachment_out(a: RoomAttachment) -> dict:
 # ------------------------------------------------------------------ messages
 
 
-def _meta_out(m: RoomMessage) -> dict:
+def _meta_out(m: RoomMessage, viewer_id: uuid.UUID | None = None) -> dict:
     """A message's ``meta`` as sent to pages: a link preview's picture gets
-    its signed address (the file is served by this server, never the site)."""
+    its signed address (the file is served by this server, never the site).
+    That @promptly couldn't answer is only for the person who asked it."""
     meta = m.meta or {}
+    if "unanswered" in meta and (viewer_id is None or viewer_id != m.author_id):
+        meta = {k: v for k, v in meta.items() if k != "unanswered"}
     p = meta.get("preview")
     if isinstance(p, dict) and p.get("image"):
         url = signed_url("roomprev", m.id, f"/api/rooms/previews/{m.id}/image")
@@ -211,6 +306,40 @@ def _meta_out(m: RoomMessage) -> dict:
 
 def _snippet(m: RoomMessage) -> str:
     return "" if m.deleted_at else (m.body or "")[:200]
+
+
+def what_is(m: RoomMessage, mimes: list[str]) -> dict | None:
+    """What a message is besides its words, for a list, a quote and a
+    notification: ``{"type": "photo", "count": 3}``. None: just words."""
+    meta = m.meta or {}
+    for key, kind in (("poll", "poll"), ("voice", "voice"), ("place", "place"), ("live", "live"), ("gif", "gif"), ("event_id", "plan"), ("share", "share"), ("call", "call")):
+        if meta.get(key):
+            return {"type": kind, "count": 1}
+    if not mimes:
+        return None
+    photos = sum(1 for x in mimes if x.startswith("image/"))
+    videos = sum(1 for x in mimes if x.startswith("video/"))
+    kind = "photo" if photos == len(mimes) else "video" if videos == len(mimes) else "media" if photos + videos == len(mimes) else "file"
+    return {"type": kind, "count": len(mimes)}
+
+
+async def _what(db: AsyncSession, msgs: Iterable[RoomMessage]) -> dict[uuid.UUID, dict]:
+    """:func:`what_is` for several, with a small picture when there is one."""
+    msgs = [m for m in msgs if m.deleted_at is None]
+    if not msgs:
+        return {}
+    files: dict[uuid.UUID, list[RoomAttachment]] = {}
+    q = select(RoomAttachment).where(RoomAttachment.message_id.in_([m.id for m in msgs]), RoomAttachment.removed_at.is_(None)).order_by(RoomAttachment.created_at)
+    for a in (await db.execute(q)).scalars():
+        files.setdefault(a.message_id, []).append(a)  # type: ignore[arg-type]
+    out = {}
+    for m in msgs:
+        atts = files.get(m.id, [])
+        w = what_is(m, [a.mime for a in atts])
+        if w is not None:
+            first = next((a for a in atts if a.has_thumb), None)
+            out[m.id] = {**w, "thumb_url": attachment_out(first)["thumb_url"] if first and w["type"] in ("photo", "video", "media") else None}
+    return out
 
 
 async def messages_out(db: AsyncSession, msgs: list[RoomMessage], viewer_id: uuid.UUID | None = None) -> list[dict]:
@@ -239,9 +368,17 @@ async def messages_out(db: AsyncSession, msgs: list[RoomMessage], viewer_id: uui
     replies = {}
     if reply_ids:
         replies = {r.id: r for r in (await db.execute(select(RoomMessage).where(RoomMessage.id.in_(reply_ids)))).scalars()}
+    quoted_what = await _what(db, replies.values())
+    # Quoting something from before the reader's first day here: left out.
+    start: dict[uuid.UUID, int] = {}
+    if replies and viewer_id is not None:
+        q = select(RoomMember.room_id, RoomMember.from_seq).where(RoomMember.user_id == viewer_id, RoomMember.room_id.in_({m.room_id for m in msgs}))
+        start = dict((await db.execute(q)).all())
     out = []
     for m in msgs:
         rt = replies.get(m.reply_to_id) if m.reply_to_id else None
+        if rt is not None and rt.seq <= start.get(m.room_id, 0):
+            rt = None
         deleted = m.deleted_at is not None
         out.append(
             {
@@ -252,7 +389,7 @@ async def messages_out(db: AsyncSession, msgs: list[RoomMessage], viewer_id: uui
                 "kind": m.kind,
                 "body": "" if deleted else m.body,
                 "reply_to": (
-                    {"id": str(rt.id), "seq": rt.seq, "author_id": str(rt.author_id) if rt.author_id else None, "kind": rt.kind, "body": _snippet(rt), "deleted": rt.deleted_at is not None}
+                    {"id": str(rt.id), "seq": rt.seq, "author_id": str(rt.author_id) if rt.author_id else None, "kind": rt.kind, "body": _snippet(rt), "deleted": rt.deleted_at is not None, "what": quoted_what.get(rt.id)}
                     if rt
                     else None
                 ),
@@ -264,7 +401,7 @@ async def messages_out(db: AsyncSession, msgs: list[RoomMessage], viewer_id: uui
                 "edited_at": m.edited_at.isoformat() if m.edited_at else None,
                 "deleted": deleted,
                 "created_at": m.created_at.isoformat() if m.created_at else None,
-                "meta": {} if deleted else _meta_out(m),
+                "meta": {} if deleted else _meta_out(m, viewer_id),
             }
         )
         if m.id in poll_states:
@@ -287,8 +424,8 @@ async def reactions_of(db: AsyncSession, message_id: uuid.UUID) -> list[dict]:
 
 
 async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dict]:
-    """Rooms as one person sees them: unread, mentions, their settings, and
-    (DMs) the members, AI consent and a preview of the last message."""
+    """Chats as one person sees them: unread, mentions, their settings, the
+    last message in a line, who has seen what, and (two people) who."""
     if not rooms:
         return []
     ids = [r.id for r in rooms]
@@ -308,17 +445,28 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
     )
     mentions = dict((await db.execute(mention_q)).all())
     dm_ids = [r.id for r in rooms if r.space_id is None]
-    dm_members: dict[uuid.UUID, list[RoomMember]] = {}
-    previews: dict[uuid.UUID, RoomMessage] = {}
-    if dm_ids:
-        for m in (await db.execute(select(RoomMember).where(RoomMember.room_id.in_(dm_ids)).order_by(RoomMember.joined_at))).scalars():
-            dm_members.setdefault(m.room_id, []).append(m)
-        last = (
-            select(RoomMessage)
-            .join(Room, (Room.id == RoomMessage.room_id) & (Room.last_seq == RoomMessage.seq))
-            .where(RoomMessage.room_id.in_(dm_ids))
-        )
-        previews = {m.room_id: m for m in (await db.execute(last)).scalars()}
+    from . import receipts
+
+    # Everybody's place in each chat: who's in a conversation of two, and how
+    # far everyone has got (Delivered / Seen), for as long as it's a group you
+    # could know the faces of.
+    show_receipts = (await receipts.server(db))[0]
+    space_ids = {r.space_id for r in rooms if r.space_id}
+    in_group: dict[uuid.UUID, set[uuid.UUID]] = {}
+    if space_ids:
+        for sid, uid in (await db.execute(select(RoomSpaceMember.space_id, RoomSpaceMember.user_id).where(RoomSpaceMember.space_id.in_(space_ids)))).all():
+            in_group.setdefault(sid, set()).add(uid)
+    small = {r.id for r in rooms if r.space_id is None or len(in_group.get(r.space_id, ())) <= receipts.MOST_PEOPLE}
+    members_of: dict[uuid.UUID, list[RoomMember]] = {}
+    for m in (await db.execute(select(RoomMember).where(RoomMember.room_id.in_(small if show_receipts else dm_ids)).order_by(RoomMember.joined_at, RoomMember.user_id))).scalars():
+        members_of.setdefault(m.room_id, []).append(m)
+    last = (
+        select(RoomMessage)
+        .join(Room, (Room.id == RoomMessage.room_id) & (Room.last_seq == RoomMessage.seq))
+        .where(RoomMessage.room_id.in_(ids), readable(user.id))
+    )
+    previews: dict[uuid.UUID, RoomMessage] = {m.room_id: m for m in (await db.execute(last)).scalars()}
+    kinds = await _what(db, previews.values())
     # 1:1 conversations closed by a block (D7): who I blocked, and who
     # blocked me (that one only ever shows as "can't send").
     i_blocked: set[uuid.UUID] = set()
@@ -338,9 +486,6 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
         from app.calls.voice import settings_map
 
         voice_settings = await settings_map(db, voice_ids)
-    from . import receipts
-
-    show_receipts = bool(dm_ids) and (await receipts.server(db))[0]
     out = []
     for r in rooms:
         st = mine.get(r.id)
@@ -360,28 +505,37 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
             "notify": st.notify if st else None,
             # Quiet until then (None: not muted for a while).
             "muted_until": receipts.iso(st.muted_until) if st else None,
+            "hidden": st.hidden if st else False,
+            "pinned_at": st.pinned_at.isoformat() if st and st.pinned_at else None,
+            # Messages up to here were said before you came.
+            "from_seq": st.from_seq if st else 0,
         }
         if r.kind == "voice":
             d["voice"] = voice_settings.get(r.id)
+        members = members_of.get(r.id, [])
+        if r.space_id is not None:
+            # Rows of people who've left stay out of it.
+            members = [m for m in members if m.user_id in in_group.get(r.space_id, ())]
+        if show_receipts and r.id in small and r.kind != "voice":
+            # How far the others have got: Delivered / Seen under your messages.
+            d["receipts"] = receipts.receipts_out(members, user.id)
         if r.space_id is None:
-            members = dm_members.get(r.id, [])
             d["members"] = [str(m.user_id) for m in members]
-            d["hidden"] = st.hidden if st else False
-            if show_receipts:
-                # How far the others have got: Delivered / Seen under your messages.
-                d["receipts"] = receipts.receipts_out(members, user.id)
-            if r.kind == "dm":
-                others = {m.user_id for m in members} - {user.id}
-                d["blocked"] = bool(others & i_blocked)
-                d["can_send"] = not (others & (i_blocked | blocked_me))
-            p = previews.get(r.id)
-            if p is not None:
-                d["preview"] = {
-                    "author_id": str(p.author_id) if p.author_id else None,
-                    "kind": p.kind,
-                    "body": "" if p.deleted_at else (p.body or "")[:140],
-                    "deleted": p.deleted_at is not None,
-                }
+            others = {m.user_id for m in members} - {user.id}
+            d["blocked"] = bool(others & i_blocked)
+            d["can_send"] = not (others & (i_blocked | blocked_me))
+        p = previews.get(r.id)
+        if p is not None:
+            d["preview"] = {
+                "seq": p.seq,
+                "author_id": str(p.author_id) if p.author_id else None,
+                "kind": p.kind,
+                "body": "" if p.deleted_at else (p.body or "")[:140],
+                "deleted": p.deleted_at is not None,
+                "what": kinds.get(p.id),
+                "meta": {k: v for k, v in (p.meta or {}).items() if k in ("who", "call")} if not p.deleted_at else {},
+                "created_at": p.created_at.isoformat() if p.created_at else None,
+            }
         out.append(d)
     return out
 
@@ -476,15 +630,10 @@ async def viewing(user_ids: list[uuid.UUID]) -> dict[str, set[str]]:
     return out
 
 
-async def unread_total(db: AsyncSession, user_id: uuid.UUID) -> int:
-    """The Rooms number: the app icon's badge (push ``app_badge``), the
-    sidebar's Rooms badge and the Rooms tab title all show this one count.
-
-    It is exactly ``totals(b).total`` in ``frontend/src/rooms/cache.ts``:
-    a space room you hear everything from counts its unread messages, one
-    set to mentions counts only its unread mentions of you, muted ones
-    count nothing; a DM (not hidden, not muted) counts its unread messages.
-    Keep the two in step."""
+async def unread_rooms(db: AsyncSession, user_id: uuid.UUID) -> list[tuple[Room, str, int]]:
+    """The chats with something new that this person wants to hear about:
+    ``(room, their level for it, how many)``. Muted, hidden and put-away ones
+    are left out. The one rule behind the badge and Today."""
     from . import receipts
 
     levels = {
@@ -492,20 +641,30 @@ async def unread_total(db: AsyncSession, user_id: uuid.UUID) -> int:
         for sm in (await db.execute(select(RoomSpaceMember).where(RoomSpaceMember.user_id == user_id))).scalars()
     }
     states = {m.room_id: m for m in (await db.execute(select(RoomMember).where(RoomMember.user_id == user_id))).scalars()}
-    q = select(Room.id, Room.space_id, Room.last_seq).where(
-        Room.space_id.in_(list(levels)) | (Room.space_id.is_(None) & Room.id.in_([rid for rid, m in states.items() if not m.hidden]))
-    )
+    q = select(Room).where(Room.space_id.in_(list(levels)) | (Room.space_id.is_(None) & Room.id.in_(list(states))), Room.archived_at.is_(None))
+    out = []
+    for r in (await db.execute(q)).scalars():
+        st = states.get(r.id)
+        level = receipts.level(st, levels.get(r.space_id) if r.space_id else None)
+        unread = max(0, r.last_seq - (st.last_read_seq if st else 0))
+        if unread and level != "none" and not (st and st.hidden):
+            out.append((r, level, unread))
+    return out
+
+
+async def unread_total(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """The Rooms number: the app icon's badge (push ``app_badge``), the
+    sidebar's Rooms badge and the Rooms tab title all show this one count.
+
+    It is exactly ``totals(b).total`` in ``frontend/src/rooms/cache.ts``:
+    a chat or topic you hear everything from counts its unread messages, one
+    set to mentions counts only its unread mentions of you, muted and hidden
+    ones count nothing. Keep the two in step."""
     total = 0
     mentions_only: list[uuid.UUID] = []
-    for rid, sid, last in (await db.execute(q)).all():
-        st = states.get(rid)
-        level = receipts.level(st, levels.get(sid) if sid else None)
-        if level == "none":
-            continue
-        unread = max(0, last - (st.last_read_seq if st else 0))
-        if sid is not None and level == "mentions":
-            if unread:
-                mentions_only.append(rid)
+    for r, level, unread in await unread_rooms(db, user_id):
+        if r.space_id is not None and level == "mentions":
+            mentions_only.append(r.id)
             continue
         total += unread
     if mentions_only:

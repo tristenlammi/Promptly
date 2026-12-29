@@ -118,7 +118,7 @@ export function TripHero({ item, title, issues, onIssues, compact }: { item: Ite
               <p className="text-sm text-white/90 tabular-nums">{fmtRange(t.start, t.end)}</p>
             </div>
             <div className="flex shrink-0 gap-1.5">
-              <button type="button" aria-label="Send to a room or person" title="Send to…" onClick={() => setSending(true)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 hover:bg-white/25">
+              <button type="button" aria-label="Send to a chat" title="Send to…" onClick={() => setSending(true)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 hover:bg-white/25">
                 <Send className="h-4 w-4" />
               </button>
               {item.canEdit && (

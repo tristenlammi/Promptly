@@ -462,10 +462,10 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
       if (!m.name)
         return {
           ...base,
-          title: "New room message",
+          title: "New message",
           detail: "Type who to, e.g. message sam see you at 5, or press Enter to pick",
           run: async () => {
-            c.navigate("/rooms/dm");
+            c.navigate("/rooms/new");
             return true;
           },
         };
@@ -480,7 +480,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
       const u = m.user;
       return {
         ...base,
-        title: m.body ? `Message ${u.username}: “${m.body}”` : `Open a direct message with ${u.username}`,
+        title: m.body ? `Message ${u.username}: “${m.body}”` : `Open your chat with ${u.username}`,
         detail: m.body ? "Sends it in Rooms" : "Opens Rooms",
         run: async () => {
           try {

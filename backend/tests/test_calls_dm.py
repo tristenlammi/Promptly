@@ -184,6 +184,13 @@ async def start(client, user, room_id, media="audio", device="web", expect=200):
     return r.json()
 
 
+async def ring_all(client, user, room_id, **kw):
+    """A call in a group rings nobody by itself: start it, then ring them all."""
+    j = await start(client, user, room_id, **kw)
+    out = await act(client, user, j["call"]["id"], "ring")
+    return {**j, "call": {**j["call"], "ringing": out["ringing"]}}
+
+
 async def act(client, user, call_id, what, expect=200, **body):
     r = await client.post(f"/api/calls/{call_id}/{what}", headers=H(user), json=body or None)
     assert r.status_code == expect, r.text
@@ -241,7 +248,7 @@ def of_type(events, kind):
 
 
 def kinds(pushes, user=None):
-    return [p["extra"]["kind"] for p in pushes if user is None or p["user_id"] == str(user.id)]
+    return [p["extra"]["kind"] for p in pushes if "kind" in p["extra"] and (user is None or p["user_id"] == str(user.id))]
 
 
 def lk_room(call_id):
@@ -349,7 +356,7 @@ async def test_ring_answer_and_hang_up(client, db, lk, jobs, events, pushes):
     assert row.ended_at is not None and row.ended_reason == "completed"
     assert lk.deleted == [lk_room(cid)]
     [ln] = await lines(db, w.dm)
-    assert ln.body == "Video call · 12 min"
+    assert ln.body == "Video call, 12 min"
     assert ln.meta["call"]["outcome"] == "completed" and ln.meta["call"]["seconds"] >= 720
     assert set(ln.meta["call"]["joined"]) == {str(w.ann.id), str(w.ben.id)}
     # Both were in it: it isn't unread for either.
@@ -358,7 +365,7 @@ async def test_ring_answer_and_hang_up(client, db, lk, jobs, events, pushes):
         assert read == last
     ended = of_type(events, "call_ended")[-1]
     assert ended[0] == {str(w.ann.id), str(w.ben.id)} and ended[1]["call"]["live"] is False
-    assert of_type(events, "message")[-1][1]["message"]["body"] == "Video call · 12 min"
+    assert of_type(events, "message")[-1][1]["message"]["body"] == "Video call, 12 min"
     # Leaving again is a no-op.
     assert (await act(client, w.ben, cid, "leave"))["left"] is False
 
@@ -532,15 +539,76 @@ async def test_timeout_and_cancel_at_once_leave_one_line(client, db, lk, jobs):
 # ---------------------------------------------------------------- group calls
 
 
-async def test_group_call_rings_everyone_and_anyone_can_join(client, db, lk, jobs, events, pushes):
+async def test_a_group_call_is_there_to_join_and_rings_nobody(client, db, lk, jobs, events, pushes):
+    """What the voice rooms were for: it's on, everyone sees it, nobody's phone rings."""
     w = await world(client, db)
+    pushes.clear()
     j = await start(client, w.ann, w.group)
+    cid = j["call"]["id"]
+    assert j["call"]["group"] is True and j["call"]["ringing"] == [] and j["call"]["in_call"] == [str(w.ann.id)]
+    # It's on from the start: no "Calling…", and the Android app plays no ringing tone.
+    assert j["call"]["answered_at"] == j["call"]["started_at"] and (await call_row(db, cid)).answered_at is None
+    assert [p for p in pushes if p["extra"].get("kind") == "call_ring"] == []
+    for u in (w.ben, w.cat, w.dan):
+        assert [c["id"] for c in (await client.get("/api/rooms/bootstrap", headers=H(u))).json()["calls"]] == [cid]
+    assert (await client.get("/api/rooms/bootstrap", headers=H(w.eve))).json()["calls"] == []
+    # Somebody comes in, and goes; Ann stays, alone, for a while.
+    assert (await act(client, w.cat, cid, "join"))["call"]["id"] == cid
+    await act(client, w.cat, cid, "leave")
+    assert (await call_row(db, cid)).ended_at is None
+    await act(client, w.ann, cid, "leave")
+    row = await call_row(db, cid)
+    assert row.ended_reason == "completed"
+    # Nobody missed a call that never rang them.
+    assert (await client.get("/api/calls/missed", headers=H(w.ben))).json()["count"] == 0
+    [ln] = await lines(db, w.group)
+    assert set(ln.meta["call"]["joined"]) == {str(w.ann.id), str(w.cat.id)}
+
+
+async def test_a_group_call_nobody_joins_ends_by_itself(client, db, lk, jobs):
+    from app.calls import dm
+
+    w = await world(client, db)
+    cid = (await start(client, w.ann, w.group))["call"]["id"]
+    job = [j for j in jobs if j[0] == "call_alone_check"][-1]
+    assert job[2] == dm.NOBODY_SECONDS
+    assert await dm.alone_check(*job[1]) == "ended"
+    assert (await call_row(db, cid)).ended_at is not None
+    assert (await call_row(db, cid)).ended_reason != "missed"
+
+
+async def test_a_topic_calls_the_group(client, db, lk):
+    w = await world(client, db)
+    sid = (await client.get(f"/api/rooms/rooms/{w.group}/where", headers=H(w.ann))).json()
+    boot = (await client.get("/api/rooms/bootstrap", headers=H(w.ann))).json()
+    space = next(s for s in boot["spaces"] if s["main_room_id"] == w.group)
+    assert sid
+    topic = (await client.post(f"/api/rooms/spaces/{space['id']}/rooms", headers=H(w.ann), json={"name": "Holidays"})).json()["id"]
+    cid = (await start(client, w.ben, topic))["call"]
+    assert cid["room_id"] == w.group
+
+
+async def test_leaving_a_group_leaves_its_call(client, db, lk):
+    w = await world(client, db)
+    cid = (await start(client, w.ann, w.group))["call"]["id"]
+    await act(client, w.dan, cid, "join")
+    boot = (await client.get("/api/rooms/bootstrap", headers=H(w.ann))).json()
+    space = next(s for s in boot["spaces"] if s["main_room_id"] == w.group)["id"]
+    assert (await client.delete(f"/api/rooms/spaces/{space}/members/{w.dan.id}", headers=H(w.ann))).status_code == 204
+    assert (lk_room(cid), ident(w.dan)) in lk.removed
+    assert (await client.post(f"/api/calls/{cid}/join", headers=H(w.dan), json={})).status_code == 404
+
+
+async def test_ringing_the_whole_group_and_anyone_can_join(client, db, lk, jobs, events, pushes):
+    w = await world(client, db)
+    pushes.clear()
+    j = await ring_all(client, w.ann, w.group)
     cid = j["call"]["id"]
     assert j["call"]["group"] is True
     assert set(j["call"]["ringing"]) == {str(w.ben.id), str(w.cat.id), str(w.dan.id)}
     ring = {p["user_id"]: p for p in pushes}
     assert set(ring) == {str(w.ben.id), str(w.cat.id), str(w.dan.id)}
-    assert ring[str(w.ben.id)]["body"] == f"{w.ann.username} is starting a call"
+    assert ring[str(w.ben.id)]["body"] == f"{w.ann.username} is calling"
     # The group's title is the other members' names.
     assert w.ann.username in ring[str(w.ben.id)]["title"] and w.ben.username not in ring[str(w.ben.id)]["title"]
 
@@ -577,7 +645,7 @@ async def test_group_call_rings_everyone_and_anyone_can_join(client, db, lk, job
     row = await call_row(db, cid)
     assert row.ended_reason == "completed"
     [ln] = await lines(db, w.group)
-    assert ln.body.startswith("Call · ")
+    assert ln.body.startswith("Call, ")
     assert set(ln.meta["call"]["joined"]) == {str(u.id) for u in (w.ann, w.ben, w.cat, w.dan)}
 
 
@@ -596,14 +664,16 @@ async def test_group_alone_timer_is_stale_when_someone_comes_back(client, db, lk
 
 async def test_group_everyone_declines_or_the_starter_ends_it(client, db, lk):
     w = await world(client, db)
-    cid = (await start(client, w.ann, w.group))["call"]["id"]
+    cid = (await ring_all(client, w.ann, w.group))["call"]["id"]
     await act(client, w.ben, cid, "decline")
     await act(client, w.cat, cid, "decline")
     assert (await call_row(db, cid)).ended_at is None
     await act(client, w.dan, cid, "decline")
-    assert (await call_row(db, cid)).ended_reason == "declined"
+    # It isn't a ring that failed: Ann is in it, and anyone can still come.
+    assert (await call_row(db, cid)).ended_at is None
+    assert (await act(client, w.ann, cid, "end"))["ended_reason"] == "cancelled"
 
-    cid = (await start(client, w.ann, w.group))["call"]["id"]
+    cid = (await ring_all(client, w.ann, w.group))["call"]["id"]
     await act(client, w.ben, cid, "join")
     r = await client.post(f"/api/calls/{cid}/end", headers=H(w.ben))
     assert r.status_code == 403 and "started the call" in r.json()["detail"]
@@ -616,7 +686,7 @@ async def test_group_everyone_declines_or_the_starter_ends_it(client, db, lk):
 
 async def test_ring_again_in_a_group_call(client, db, lk, jobs, pushes):
     w = await world(client, db)
-    cid = (await start(client, w.ann, w.group))["call"]["id"]
+    cid = (await ring_all(client, w.ann, w.group))["call"]["id"]
     await act(client, w.ben, cid, "join")
     await run_timeout(jobs, cid)
     pushes.clear()
@@ -791,10 +861,11 @@ async def test_not_found_for_anyone_who_cant_see(client, db, lk):
     # Eve sees no live calls in anyone else's conversations.
     assert (await client.get("/api/calls/live", headers=H(w.eve))).json()["calls"] == []
 
-    # Space rooms aren't called (voice channels are their calls).
+    # A group you're alone in: there's nobody to call.
     r = await client.post("/api/rooms/spaces", headers=H(w.ann), json={"name": "Family"})
     general = r.json()["room_id"]
-    assert (await client.post("/api/calls", headers=H(w.ann), json={"room_id": general})).status_code == 404
+    assert (await client.post("/api/calls", headers=H(w.ann), json={"room_id": general})).status_code == 409
+    assert (await client.post("/api/calls", headers=H(w.eve), json={"room_id": general})).status_code == 404
 
 
 async def test_calls_off_for_the_server_or_your_group(client, db, lk):
@@ -820,7 +891,7 @@ async def test_calls_off_for_the_server_or_your_group(client, db, lk):
     await db.commit()
     r = await client.post("/api/calls", headers=H(w.ann), json={"room_id": w.dm})
     assert r.status_code == 409 and r.json()["detail"] == f"{w.ben.username} can't take calls right now"
-    j = await start(client, w.ann, w.group)
+    j = await ring_all(client, w.ann, w.group)
     assert j["call"]["ringing"] == [str(w.cat.id)]
     assert (await client.post(f"/api/calls/{j['call']['id']}/join", headers=H(w.ben), json={})).status_code == 404
 
@@ -845,11 +916,16 @@ async def test_one_live_conversation_at_a_time(client, db, lk, events):
     assert (await call_row(db, cid)).ended_reason == "completed"
     assert any(e.get("type") == "call_disconnected" and e["call_id"] == cid and e["reason"] == "elsewhere" for _to, e in events)
 
-    # A voice channel: joining it hangs up the call; answering a call leaves the channel.
+    # An old voice room (nobody can make one any more): joining it hangs up
+    # the call; answering a call leaves it.
     r = await client.post("/api/rooms/spaces", headers=H(w.ann), json={"name": "Lads"})
     space = r.json()["id"]
-    r = await client.post(f"/api/rooms/spaces/{space}/rooms", headers=H(w.ann), json={"name": "Lounge", "kind": "voice"})
-    lounge = r.json()["id"]
+    from app.rooms.models import Room
+
+    voice_room = Room(space_id=uuid.UUID(space), kind="voice", name="Lounge", created_by=w.ann.id)
+    db.add(voice_room)
+    await db.commit()
+    lounge = str(voice_room.id)
     r = await client.post(f"/api/rooms/rooms/{lounge}/voice/join", headers=H(w.ann), json={"device": "web"})
     assert r.status_code == 200, r.text
     assert (await call_row(db, g)).ended_reason == "cancelled"
@@ -1147,10 +1223,9 @@ async def test_a_call_reopens_a_closed_conversation(client, db, lk):
 
 async def test_history_is_yours_alone_and_who_you_knew(client, db, lk, jobs):
     from app.people.blocks import block
-    from app.rooms.models import RoomMember
 
     w = await world(client, db)
-    g = (await start(client, w.ann, w.group))["call"]["id"]
+    g = (await ring_all(client, w.ann, w.group))["call"]["id"]
     await act(client, w.ben, g, "join")
     await run_timeout(jobs, g)  # Cat and Dan missed it
     await act(client, w.ben, g, "leave")
@@ -1177,8 +1252,8 @@ async def test_history_is_yours_alone_and_who_you_knew(client, db, lk, jobs):
 
     # Dan leaves the group: his history keeps the call, with the people it
     # rang then (not who's in the group now), and no calling back.
-    await db.delete(await db.get(RoomMember, (uuid.UUID(w.group), w.dan.id)))
-    await db.commit()
+    sid = next(s["id"] for s in (await client.get("/api/rooms/bootstrap", headers=H(w.dan))).json()["spaces"] if s["main_room_id"] == w.group)
+    assert (await client.delete(f"/api/rooms/spaces/{sid}/members/{w.dan.id}", headers=H(w.dan))).status_code == 204
     hd = (await client.get("/api/calls/history", headers=H(w.dan))).json()
     [c] = hd["calls"]
     assert c["id"] == g and set(c["who"]) == {str(w.ann.id), str(w.ben.id), str(w.cat.id)} and c["can_call"] is False
@@ -1209,7 +1284,7 @@ async def test_removing_and_clearing_only_touch_your_own_history(client, db, lk,
     assert [c["id"] for c in (await client.get("/api/calls/history", headers=H(w.ben))).json()["calls"]] == [b, a]
 
     # Clear: everything ended goes, a live call stays (it's still going).
-    live = (await start(client, w.ann, w.group))["call"]["id"]
+    live = (await ring_all(client, w.ann, w.group))["call"]["id"]
     assert (await client.delete("/api/calls/history", headers=H(w.ann))).status_code == 204
     assert [c["id"] for c in (await client.get("/api/calls/history", headers=H(w.ann))).json()["calls"]] == [live]
     assert len((await client.get("/api/calls/history", headers=H(w.ben))).json()["calls"]) == 3
@@ -1264,7 +1339,7 @@ async def test_the_missed_calls_badge(client, db, lk, jobs, events):
     assert badge_events(w.ben) == []
 
     # A group call counts for everyone who missed it.
-    g = (await start(client, w.ann, w.group))["call"]["id"]
+    g = (await ring_all(client, w.ann, w.group))["call"]["id"]
     await act(client, w.cat, g, "join")
     await run_timeout(jobs, g)
     assert await missed(w.ben) == 1 and await missed(w.dan) == 1 and await missed(w.cat) == 0
@@ -1281,7 +1356,7 @@ async def test_the_missed_calls_badge(client, db, lk, jobs, events):
     assert await missed(w.ben) == 1 and badge_events(w.ben) == [1]
     await act(client, w.ben, back, "leave")
     # Answering (or joining) a call in a conversation does the same.
-    g2 = (await start(client, w.ann, w.group))["call"]["id"]
+    g2 = (await ring_all(client, w.ann, w.group))["call"]["id"]
     await act(client, w.ben, g2, "join")
     assert await missed(w.ben) == 0
 
@@ -1292,17 +1367,16 @@ async def test_the_missed_calls_badge(client, db, lk, jobs, events):
 
 async def test_a_call_sends_the_conversation_to_those_it_reopens(client, db, lk, jobs, events):
     w = await world(client, db)
-    # The group was made by Ann and nobody has written in it: closed for the
-    # others until something happens in it. A call is something.
+    # Everybody put the group away: closed until something happens in it.
+    # Being rung from it is something.
+    for u in (w.ann, w.ben, w.cat, w.dan):
+        assert (await client.patch(f"/api/rooms/rooms/{w.group}/me", headers=H(u), json={"hidden": True})).status_code == 200
     events.clear()
-    g = (await start(client, w.ann, w.group))["call"]["id"]
+    g = (await ring_all(client, w.ann, w.group))["call"]["id"]
     rooms = of_type(events, "room")
     assert sorted(next(iter(to)) for to, _e in rooms) == sorted(str(u.id) for u in (w.ann, w.ben, w.cat, w.dan))
     for to, e in rooms:
         assert e["room"]["id"] == w.group and e["room"]["hidden"] is False
-        assert set(e["room"]["members"]) == {str(u.id) for u in (w.ann, w.ben, w.cat, w.dan)}
-        # The names come with it, for a list that never had them.
-        assert set(e["users"]) == set(e["room"]["members"])
     # Before the ring, so the page knows where the call is.
     order = [(e["type"], next(iter(to))) for to, e in events if len(to) == 1]
     assert order.index(("room", str(w.ben.id))) < order.index(("call_ring", str(w.ben.id)))
@@ -1320,7 +1394,7 @@ async def test_a_call_sends_the_conversation_to_those_it_reopens(client, db, lk,
 
     # Nothing closed: only the caller's own list hears about it.
     events.clear()
-    await start(client, w.ann, w.group)
+    await ring_all(client, w.ann, w.group)
     assert [to for to, _e in of_type(events, "room")] == [{str(w.ann.id)}]
 
     # Calling people from Contacts makes a new group: theirs arrives, named.
@@ -1328,10 +1402,12 @@ async def test_a_call_sends_the_conversation_to_those_it_reopens(client, db, lk,
     r = await client.post("/api/calls/dm", headers=H(w.ben), json={"user_ids": [str(w.eve.id), str(w.dan.id)], "media": "video"})
     assert r.status_code == 200, r.text
     new_room = r.json()["room_id"]
-    got = {next(iter(to)): e for to, e in of_type(events, "room")}
-    assert set(got) == {str(w.ben.id), str(w.eve.id), str(w.dan.id)}
-    assert all(e["room"]["id"] == new_room for e in got.values())
-    assert str(w.ben.id) in got[str(w.eve.id)]["users"]
+    told = {u for to, _e in of_type(events, "space") for u in to}
+    assert told == {str(w.ben.id), str(w.eve.id), str(w.dan.id)}
+    b = (await client.get("/api/rooms/bootstrap", headers=H(w.eve))).json()
+    assert [s["main_room_id"] for s in b["spaces"]] == [new_room] and str(w.ben.id) in b["users"]
+    # They were picked, so they are rung.
+    assert set(r.json()["call"]["ringing"]) == {str(w.eve.id), str(w.dan.id)}
 
 
 async def test_people_you_can_call(client, db, lk):
@@ -1576,13 +1652,14 @@ async def test_a_muted_conversation_does_not_ring_or_leave_a_missed_notification
     await act(client, w.ann, cid, "leave")
 
 
-async def test_a_group_call_rings_everyone_but_whoever_muted_it(client, db, lk, pushes):
+async def test_ringing_a_group_leaves_whoever_muted_it_alone(client, db, lk, pushes):
     from datetime import datetime, timedelta, timezone
 
     w = await world(client, db)
     until = (datetime.now(timezone.utc) + timedelta(hours=8)).isoformat()
     await client.patch(f"/api/rooms/rooms/{w.group}/me", headers=H(w.cat), json={"muted_until": until})
-    await start(client, w.ann, w.group)
+    pushes.clear()
+    await ring_all(client, w.ann, w.group)
     assert kinds(pushes, w.cat) == []
     assert kinds(pushes, w.ben) == ["call_ring"] and kinds(pushes, w.dan) == ["call_ring"]
 

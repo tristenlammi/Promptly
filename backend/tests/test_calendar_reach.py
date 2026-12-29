@@ -177,7 +177,7 @@ async def test_room_reminder_posts_once_and_can_be_turned_off(client, db, people
     msgs = (await client.get(f"/api/rooms/rooms/{rid}/messages", headers=H(bob))).json()
     msgs = msgs["messages"] if isinstance(msgs, dict) else msgs
     post = [m for m in msgs if m["meta"].get("event_reminder") == eid]
-    assert len(post) == 1 and "Starting in 1 hour" in post[0]["body"] and "2 going" in post[0]["body"]
+    assert len(post) == 1 and "starting in 1 hour" in post[0]["body"] and "2 going" in post[0]["body"]
     assert post[0]["author_id"] == str(ann.id) and post[0]["mentions"] == [] and "event_id" not in post[0]["meta"]
 
     # bob (a guest) can't change it; ann turns it off.

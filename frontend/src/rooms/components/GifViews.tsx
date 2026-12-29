@@ -9,13 +9,12 @@
  * straight from the library, which is what its terms require; no referrer
  * is sent, so the library doesn't learn this server's address.
  */
-import { Bookmark, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { useState } from "react";
 
 import { roomsApi, type Attachment, type LibraryGif } from "@/api/rooms";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
-import { cn } from "@/utils/cn";
 
 import { LIBRARY_NAMES, prefersLessMotion } from "../gifs";
 
@@ -45,42 +44,25 @@ export async function saveGif(body: { attachment_id: string } | { gif: LibraryGi
   }
 }
 
-function SaveButton({ onSave }: { onSave: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label="Save to your GIFs"
-      title="Save to your GIFs"
-      onClick={(e) => {
-        e.stopPropagation();
-        onSave();
-      }}
-      className="absolute right-1.5 top-1.5 hidden h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 focus-visible:flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white group-hover/gif:flex"
-    >
-      <Bookmark className="h-4 w-4" />
-    </button>
-  );
-}
-
 function GifBadge({ waiting }: { waiting: boolean }) {
   return (
-    <span className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-white">
+    <span className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold text-white">
       {waiting && <Play className="h-3 w-3 fill-current" />}
       GIF
     </span>
   );
 }
 
-export function AnimatedAttachment({ a, onOpen, saveable }: { a: Attachment; onOpen: () => void; saveable?: boolean }) {
+export function AnimatedAttachment({ a, onOpen }: { a: Attachment; onOpen: () => void }) {
   const [play, setPlay] = useState(() => !prefersLessMotion() && a.size <= AUTOPLAY_BYTES);
   const size = box(a.width, a.height) ?? { width: 220, height: 160 };
   return (
-    <div className="group/gif relative w-fit max-w-full overflow-hidden rounded-xl bg-[var(--surface-2)]">
+    <div className="rm-gif">
       <button
         type="button"
         onClick={() => (play ? onOpen() : setPlay(true))}
         aria-label={play ? `Open ${a.filename}` : `Play ${a.filename}`}
-        className="block max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+        className="block max-w-full"
         style={{ width: size.width, aspectRatio: `${size.width} / ${size.height}` }}
       >
         <img
@@ -92,12 +74,11 @@ export function AnimatedAttachment({ a, onOpen, saveable }: { a: Attachment; onO
         />
       </button>
       <GifBadge waiting={!play} />
-      {saveable && <SaveButton onSave={() => void saveGif({ attachment_id: a.id })} />}
     </div>
   );
 }
 
-export function LibraryGifView({ gif, saveable }: { gif: LibraryGif; saveable?: boolean }) {
+export function LibraryGifView({ gif }: { gif: LibraryGif }) {
   const [play, setPlay] = useState(() => !prefersLessMotion());
   const [broken, setBroken] = useState(false);
   const size = box(gif.width, gif.height) ?? { width: 240, height: 180 };
@@ -105,7 +86,7 @@ export function LibraryGifView({ gif, saveable }: { gif: LibraryGif; saveable?: 
   const label = gif.title || "GIF";
   return (
     <div className="flex max-w-full flex-col gap-0.5">
-      <div className="group/gif relative w-fit max-w-full overflow-hidden rounded-xl bg-[var(--surface-2)]">
+      <div className="rm-gif">
         {broken ? (
           <div className="flex items-center justify-center px-4 text-center text-xs text-[var(--text-muted)]" style={{ width: size.width, height: Math.min(size.height, 120) }}>
             This GIF isn't on {name} any more.
@@ -117,7 +98,7 @@ export function LibraryGifView({ gif, saveable }: { gif: LibraryGif; saveable?: 
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
             aria-label={`Open ${label} on ${name}`}
-            className="block max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="block max-w-full"
             style={{ width: size.width, aspectRatio: `${size.width} / ${size.height}` }}
           >
             <img
@@ -135,16 +116,15 @@ export function LibraryGifView({ gif, saveable }: { gif: LibraryGif; saveable?: 
             type="button"
             onClick={() => setPlay(true)}
             aria-label={`Play ${label}`}
-            className={cn("flex items-center justify-center text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]")}
+            className="flex items-center justify-center text-[var(--text-muted)]"
             style={{ width: size.width, height: Math.min(size.height, 140) }}
           >
             <Play className="h-7 w-7" />
           </button>
         )}
         {!broken && <GifBadge waiting={!play} />}
-        {saveable && !broken && <SaveButton onSave={() => void saveGif({ gif })} />}
       </div>
-      <span className="text-[11px] text-[var(--text-muted)]">via {name}</span>
+      <span className="px-2 text-xs text-[var(--text-muted)]">via {name}</span>
     </div>
   );
 }

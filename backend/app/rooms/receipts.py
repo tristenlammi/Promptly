@@ -2,8 +2,8 @@
 and taking a read conversation's notification off your phone.
 
 **Seen** is the read position every room already keeps (``last_read_seq``),
-shown to the other people in a conversation (a DM or a group conversation).
-Space rooms show none of this: nothing about who read what in a busy room.
+shown to the other people in the chat: two people, or a group of up to
+:data:`MOST_PEOPLE` (in a crowd nobody needs to know who read what).
 
 **Delivered** (``delivered_seq``) is what the server can honestly know:
 
@@ -46,6 +46,7 @@ from .models import Room, RoomMember, RoomSpaceMember
 logger = logging.getLogger("promptly.rooms.receipts")
 
 MUTE_MAX = timedelta(days=7)
+MOST_PEOPLE = 40
 
 
 # ------------------------------------------------------------------ levels
@@ -87,7 +88,7 @@ def iso(until: datetime | None) -> str | None:
 
 
 def shows_receipts(room: Room) -> bool:
-    return room.space_id is None
+    return room.kind != "voice"
 
 
 def receipts_out(members: list[RoomMember], me: uuid.UUID) -> dict[str, dict[str, int]]:
@@ -107,6 +108,8 @@ async def _tell(db: AsyncSession, room: Room, user_id: uuid.UUID) -> None:
         return
     await db.refresh(st)
     others = [u for u in await core.member_ids(db, room) if u != user_id]
+    if len(others) >= MOST_PEOPLE:
+        return
     await core.publish(
         others,
         {
@@ -147,6 +150,7 @@ async def delivered(db: AsyncSession, room: Room, user_id: uuid.UUID, seq: int) 
     if not shows_receipts(room):
         return False
     upto = min(max(seq, 0), room.last_seq)
+    await core.my_state(db, room.id, user_id)
     done = await db.execute(
         update(RoomMember)
         .where(RoomMember.room_id == room.id, RoomMember.user_id == user_id, RoomMember.delivered_seq < upto)
@@ -183,7 +187,7 @@ async def delivered_all(db: AsyncSession, user_id: uuid.UUID) -> None:
                 .where(
                     RoomMember.user_id == user_id,
                     RoomMember.room_id == Room.id,
-                    Room.space_id.is_(None),
+                    Room.archived_at.is_(None),
                     RoomMember.delivered_seq < Room.last_seq,
                 )
                 .values(delivered_seq=Room.last_seq)
@@ -193,7 +197,7 @@ async def delivered_all(db: AsyncSession, user_id: uuid.UUID) -> None:
         await db.commit()
         for rid in rows:
             room = await db.get(Room, rid)
-            if room is not None:
+            if room is not None and user_id in await core.member_ids(db, room):
                 await _tell(db, room, user_id)
     except Exception:  # noqa: BLE001
         await db.rollback()

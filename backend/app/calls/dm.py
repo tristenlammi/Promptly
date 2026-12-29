@@ -1,5 +1,5 @@
-"""Calls in DMs: voice and video calls in 1:1 and group conversations, the
-way Messenger does them. Built on phase 1's LiveKit layer (``app.rtc``).
+"""Calls between two people, and in groups. Built on phase 1's LiveKit layer
+(``app.rtc``).
 
 A call is a ``calls`` row (``kind == "dm"``, one live call per conversation:
 the partial unique index on ``room_id``) and a ``call_participants`` row for
@@ -20,9 +20,11 @@ LiveKit's webhooks can race without two of them both winning. Timers (the
 * **1:1**: the caller rings the other person for 45 s. Answer connects
   them; decline, cancel or no answer ends it ("Missed call"); either
   hanging up ends it for both ("Call · 12 min").
-* **Group**: rings everyone; anyone in the conversation can join while it's
-  live ("Call in progress · Join"); it ends when the last person leaves, or
-  two minutes after only one is left.
+* **Group**: nobody is rung (it took the place of the voice rooms): the
+  others see that a call is on, and join when they like. Whoever is in it can
+  ring people from the call. It ends when the last person leaves, two minutes
+  after only one is left, or after a quarter of an hour if nobody came. A
+  topic has no calls of its own: calling there is calling the group.
 * **One live conversation at a time**: starting, answering or joining a call
   takes you out of any other call and any voice channel (and joining a voice
   channel takes you out of a call).
@@ -71,6 +73,7 @@ MEDIA = ("audio", "video")
 DEVICES = ("web", "android")
 RING_SECONDS = 45
 ALONE_SECONDS = 120  # a group call left with one person
+NOBODY_SECONDS = 15 * 60  # a group call nobody has joined yet
 LOST_AFTER = 90  # in our state but not in LiveKit for this long = gone
 RERING_AFTER = 15  # seconds before the same person can be rung again
 SESSION_TTL = timedelta(hours=12)
@@ -117,7 +120,21 @@ def not_found() -> CallError:
 
 
 def is_dm_room(room: Room | None) -> bool:
-    return room is not None and room.space_id is None and room.kind in ("dm", "group")
+    return room is not None and room.archived_at is None and room.kind in ("dm", "text")
+
+
+def is_group(room: Room | None) -> bool:
+    return room is not None and room.space_id is not None
+
+
+async def call_room(db: AsyncSession, room: Room) -> Room:
+    """Where a call from here happens: a topic's is the group's."""
+    from app.rooms.models import RoomSpace
+
+    space = await db.get(RoomSpace, room.space_id) if room.space_id else None
+    if space is None or space.main_room_id in (None, room.id):
+        return room
+    return await db.get(Room, space.main_room_id) or room
 
 
 # ================================================================ reading
@@ -144,6 +161,8 @@ def _present(parts: dict[uuid.UUID, CallParticipant]) -> list[CallParticipant]:
 
 
 async def _is_member(db: AsyncSession, room: Room, user_id: uuid.UUID) -> bool:
+    if room.space_id is not None:
+        return await rooms_core.space_member(db, room.space_id, user_id) is not None
     return await db.get(RoomMember, (room.id, user_id)) is not None
 
 
@@ -172,16 +191,21 @@ def call_out(call: Call, parts: dict[uuid.UUID, CallParticipant], room: Room | N
     if ringing and call.ended_at is None:
         last = max((p.rung_at for p in ringing if p.rung_at), default=None)
         ring_until = _iso(last + timedelta(seconds=RING_SECONDS)) if last else None
+    # A group's call that rings nobody is on from its first moment: no "Calling…"
+    # and no ringing tone while you wait for somebody to join.
+    through = call.answered_at
+    if through is None and not ringing and call.ended_at is None and room is not None and is_group(room):
+        through = call.started_at
     order = sorted(parts.values(), key=lambda p: (p.first_joined_at is None, p.first_joined_at or p.rung_at or call.started_at))
     return {
         "id": str(call.id),
         "kind": "dm",
         "room_id": str(call.room_id) if call.room_id else None,
-        "group": room.kind == "group" if room is not None else None,
+        "group": is_group(room) if room is not None else None,
         "media": call.media or "audio",
         "started_by": str(call.started_by) if call.started_by else None,
         "started_at": _iso(call.started_at),
-        "answered_at": _iso(call.answered_at),
+        "answered_at": _iso(through),
         "ended_at": _iso(call.ended_at),
         "ended_reason": call.ended_reason,
         "live": call.ended_at is None,
@@ -220,7 +244,7 @@ async def visible_call(db: AsyncSession, user: User, call_id: uuid.UUID) -> tupl
 
 async def live_for(db: AsyncSession, user: User) -> list[dict]:
     """Live calls in your conversations (ringing you, or on with a Join)."""
-    mine = select(RoomMember.room_id).where(RoomMember.user_id == user.id)
+    mine = await rooms_core.visible_room_ids(db, user.id)
     calls = (
         await db.execute(select(Call).where(Call.kind == "dm", Call.ended_at.is_(None), Call.room_id.in_(mine)).order_by(Call.started_at))
     ).scalars().all()
@@ -291,7 +315,7 @@ async def announce_room(db: AsyncSession, room: Room, user_ids: set[uuid.UUID] |
             out = await rooms_core.room_out(db, room, u)
             # The names and pictures of the people in it, which a list that
             # never had this conversation may not know yet.
-            users = await rooms_core.users_map(db, [uuid.UUID(str(m)) for m in out.get("members") or []])
+            users = await rooms_core.users_map(db, [uuid.UUID(str(m)) for m in out.get("members") or []], u)
             await rooms_core.publish([uid], {"type": "room", "room": out, "users": users})
         except Exception:  # noqa: BLE001 — a list refresh must never stop a call
             logger.info("room event for %s not sent", uid, exc_info=True)
@@ -411,7 +435,7 @@ async def refusal(db: AsyncSession, room: Room, user_id: uuid.UUID) -> str | Non
         if await has_blocked(db, user_id, other):
             return "You've blocked this person. Unblock them to call."
         if await has_blocked(db, other, user_id):
-            return "Calls can't be made in this conversation."
+            return "Calls can't be made in this chat."
     return None
 
 
@@ -477,12 +501,16 @@ async def leave_elsewhere(db: AsyncSession, user: User, *, keep_call: uuid.UUID 
             await voice.drop(db, user.id, reason="call")
 
 
-async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettings, media: str, device: str) -> dict:
-    """Call the conversation: rings everyone else for 45 s and connects
-    you. If the conversation already has a live call (they called you at
-    the same moment, or a group call is on), you join that one instead."""
+async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettings, media: str, device: str, *, ring_them: bool | None = None) -> dict:
+    """Call the chat, and connect you. Two people: it rings the other for
+    45 s. A group: nobody is rung, they see it's on (``ring_them``: ring them
+    all the same, for a call started by picking the people). If there's
+    already a live call (they called you at the same moment, or the group's is
+    on), you join that one instead."""
     if not is_dm_room(room):
         raise not_found()
+    room = await call_room(db, room)
+    ringing = not is_group(room) if ring_them is None else ring_them
     why = await refusal(db, room, user.id)
     if why:
         raise CallError(403, why)
@@ -490,9 +518,11 @@ async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettin
     existing = await live_call_of_room(db, room.id)
     if existing is None and not targets:
         if room.kind == "dm":
-            name = skipped[0].username if skipped else "They"
+            from app.rooms import names as chat_names
+
+            name = (await chat_names.one(db, user, skipped[0].id)).full if skipped else "They"
             raise CallError(409, f"{name} can't take calls right now")
-        raise CallError(409, "Nobody in this conversation can take a call right now")
+        raise CallError(409, "Nobody in this chat can take a call right now")
     await leave_elsewhere(db, user, keep_call=existing.id if existing else None)
     # The room's row lock makes two people calling at once meet in one call.
     await db.execute(select(Room.id).where(Room.id == room.id).with_for_update())
@@ -514,7 +544,7 @@ async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettin
             "device": device if device in DEVICES else "web",
         }
     ]
-    for t in targets:
+    for t in targets if ringing else []:
         rows.append(
             {
                 "call_id": call.id, "identity": identity(t.id), "user_id": t.id, "display_name": t.username[:120],
@@ -523,7 +553,7 @@ async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettin
         )
     await db.execute(insert(CallParticipant.__table__), rows)
     # A call re-opens a closed conversation for everyone, like a message.
-    reopened = await _unhide(db, room)
+    reopened = await _unhide(db, room) if ringing else await _unhide(db, room, [user.id])
     # Calling a conversation back: its missed calls are seen.
     seen_now = await _see_missed(db, user.id, room.id)
     await db.commit()
@@ -537,9 +567,14 @@ async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettin
     parts = await _parts(db, call.id)
     from app.calls import ring
 
-    busy = await _busy(db, [t.id for t in targets], call.id)
-    await ring.ring(db, call, room, user, targets, busy=busy, parts=parts)
-    await _defer("call_ring_timeout", str(call.id), now.isoformat(), seconds=RING_SECONDS)
+    if ringing:
+        busy = await _busy(db, [t.id for t in targets], call.id)
+        await ring.ring(db, call, room, user, targets, busy=busy, parts=parts)
+        await _defer("call_ring_timeout", str(call.id), now.isoformat(), seconds=RING_SECONDS)
+    else:
+        await ring.notice(db, call, room, user, targets)
+    if is_group(room):
+        await _start_alone(call.id, NOBODY_SECONDS)
     await _publish_state(db, call, room)
     return await join_out_titled(db, user, call, room, parts, cs)
 
@@ -614,7 +649,7 @@ async def join(db: AsyncSession, user: User, call_id: uuid.UUID, cs: access.Call
 
 async def decline_by_id(db: AsyncSession, user: User, call_id: uuid.UUID) -> dict:
     """Decline a call ringing you. A 1:1 call ends ("Missed call"); a
-    group call ends when nobody answered and everyone declined."""
+    group's goes on for whoever is in it."""
     call, room = await visible_call(db, user, call_id)
     call = await _lock_call(db, call_id)
     if call is None:
@@ -628,10 +663,9 @@ async def decline_by_id(db: AsyncSession, user: User, call_id: uuid.UUID) -> dic
         await db.commit()
         raise CallError(409, "This call isn't ringing you")
     me.ring = "declined"
-    still_ringing = any(p.ring == "ringing" for p in parts.values())
     from app.calls import ring
 
-    if room.kind == "dm" or (call.answered_at is None and not still_ringing):
+    if not is_group(room):
         await _end_locked(db, call, room, parts, "declined")
         await ring.stop(user, call, reason="declined")
         return call_out(call, await _parts(db, call.id), room)
@@ -857,7 +891,7 @@ async def ring_timeout(call_id: str, marker: str) -> str:
             p.ring = "missed"
         room = await db.get(Room, call.room_id) if call.room_id else None
         still = any(p.ring == "ringing" for p in parts.values())
-        if call.answered_at is None and not still:
+        if call.answered_at is None and not still and not is_group(room):
             await _end_locked(db, call, room, parts, "missed", newly_missed=due)
             return "missed"
         await db.commit()
@@ -869,10 +903,10 @@ async def ring_timeout(call_id: str, marker: str) -> str:
         return "missed some"
 
 
-async def _start_alone(call_id: uuid.UUID) -> None:
+async def _start_alone(call_id: uuid.UUID, seconds: int = ALONE_SECONDS) -> None:
     token = uuid.uuid4().hex
-    await redis.set(K_ALONE.format(call_id), token, ex=ALONE_SECONDS + 3600)
-    await _defer("call_alone_check", str(call_id), token, seconds=ALONE_SECONDS)
+    await redis.set(K_ALONE.format(call_id), token, ex=seconds + 3600)
+    await _defer("call_alone_check", str(call_id), token, seconds=seconds)
 
 
 async def alone_check(call_id: str, token: str) -> str:
@@ -892,7 +926,7 @@ async def alone_check(call_id: str, token: str) -> str:
             await db.commit()
             return "not alone"
         room = await db.get(Room, call.room_id) if call.room_id else None
-        await _end_locked(db, call, room, parts, "completed")
+        await _end_locked(db, call, room, parts, "completed" if call.answered_at is not None else "cancelled")
         return "ended"
 
 
@@ -1147,11 +1181,15 @@ async def history(db: AsyncSession, user: User, *, before: datetime | None, limi
     rows = (await db.execute(q)).all()
     more = len(rows) > limit
     rows = rows[:limit]
-    room_ids = list({r.id for _p, _c, r in rows})
     members: dict[uuid.UUID, list[str]] = {}
-    if room_ids:
-        for rid, uid in (await db.execute(select(RoomMember.room_id, RoomMember.user_id).where(RoomMember.room_id.in_(room_ids)))).all():
-            members.setdefault(rid, []).append(str(uid))
+    called: dict[uuid.UUID, str] = {}
+    for r in {r.id: r for _p, _c, r in rows}.values():
+        members[r.id] = [str(u) for u in await rooms_core.member_ids(db, r)]
+    mine_still = [r for r in {r.id: r for _p, _c, r in rows}.values() if str(user.id) in members[r.id]]
+    if mine_still:
+        from app.rooms import names as chat_names
+
+        called = {rid: lab.group or "" for rid, lab in (await chat_names.labels(db, user, mine_still)).items()}
     rung: dict[uuid.UUID, list[str]] = {}
     gone = [c.id for _p, c, r in rows if str(user.id) not in members.get(r.id, [])]
     if gone:
@@ -1173,7 +1211,7 @@ async def history(db: AsyncSession, user: User, *, before: datetime | None, limi
             outcome = "ringing" if p.ring == "ringing" or outgoing else "live"
         member = me in members.get(room.id, [])
         who = [u for u in (members.get(room.id, []) if member else rung.get(call.id, [])) if u != me]
-        can_call = member and not (room.kind == "dm" and any(u in blocked for u in who))
+        can_call = member and not (not is_group(room) and any(u in blocked for u in who))
         if call.started_by:
             people.add(call.started_by)
         for u in who:
@@ -1182,8 +1220,8 @@ async def history(db: AsyncSession, user: User, *, before: datetime | None, limi
             {
                 "id": str(call.id),
                 "room_id": str(room.id),
-                "group": room.kind == "group",
-                "name": room.name,
+                "group": is_group(room),
+                "name": called.get(room.id, ""),
                 "who": who,
                 "media": call.media or "audio",
                 "direction": "outgoing" if outgoing else "incoming",
@@ -1201,7 +1239,7 @@ async def history(db: AsyncSession, user: User, *, before: datetime | None, limi
         )
     return {
         "calls": out,
-        "users": await rooms_core.users_map(db, people),
+        "users": await rooms_core.users_map(db, people, user),
         "next": out[-1]["started_at"] if more and out else None,
         "missed": await missed_count(db, user.id),
     }
@@ -1339,6 +1377,37 @@ async def block_started(db: AsyncSession, a: uuid.UUID, b: uuid.UUID) -> None:
         parts = await _parts(db, cid)
         reason = "completed" if call.answered_at is not None else "cancelled"
         await _end_locked(db, call, room, parts, reason)
+
+
+async def member_gone(db: AsyncSession, room_ids: list[uuid.UUID], user_id: uuid.UUID) -> None:
+    """Somebody left the group, or was taken out: out of its call too."""
+    q = (
+        select(Call.id)
+        .join(CallParticipant, CallParticipant.call_id == Call.id)
+        .where(Call.kind == "dm", Call.ended_at.is_(None), Call.room_id.in_(room_ids), CallParticipant.user_id == user_id)
+    )
+    for cid in (await db.execute(q)).scalars().all():
+        call = await _lock_call(db, cid)
+        me = (await _parts(db, cid)).get(user_id)
+        if call is not None and call.ended_at is None and me is not None and me.ring == "ringing":
+            me.ring = "declined"
+        await db.commit()
+        await leave(db, user_id, cid, reason="access", notify=True)
+
+
+async def rooms_gone(db: AsyncSession, room_ids: list[uuid.UUID]) -> None:
+    """The group is deleted: its call ends, quietly."""
+    for cid in (await db.execute(select(Call.id).where(Call.kind == "dm", Call.ended_at.is_(None), Call.room_id.in_(room_ids)))).scalars().all():
+        call = await _lock_call(db, cid)
+        if call is None or call.ended_at is not None:
+            await db.commit()
+            continue
+        parts = await _parts(db, cid)
+        for p in parts.values():
+            if p.ring == "ringing":
+                p.ring = "declined"
+        room = await db.get(Room, call.room_id) if call.room_id else None
+        await _end_locked(db, call, room, parts, "ended")
 
 
 async def user_gone(db: AsyncSession, user_id: uuid.UUID) -> None:

@@ -205,12 +205,12 @@ export const SECTIONS: SectionDef[] = [
         ["talk-weather", "Weather in Read me my day", "briefing open-meteo"],
         ["talk-slots", "People talking at once", "limit"],
       ] },
-      { id: "rooms", name: "Rooms", words: "messages spaces", settings: [
+      { id: "rooms", name: "Rooms", words: "messages groups topics", settings: [
         ["rooms-link-previews", "Show a picture and name for links", "preview"],
-        ["rooms-emoji-max-per-space", "Most emoji a space can have"],
+        ["rooms-emoji-max-per-space", "Most emoji a group can have"],
         ["rooms-emoji-max-kb", "Largest emoji file"],
         ["rooms-read-receipts", "Sent, delivered and seen"],
-        ["rooms-default-notify", "Notifications in a new space"],
+        ["rooms-default-notify", "Notifications in a new group"],
         ["rooms-voice-messages", "Voice messages"],
         ["rooms-voice-max-seconds", "Longest voice message"],
         ["rooms-voice-transcripts", "Write out voice messages"],
