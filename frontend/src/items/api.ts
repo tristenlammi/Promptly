@@ -153,8 +153,8 @@ export const itemsApi = {
   },
   /** The whole file, answered with the whole file.
    *  Throws an axios error; a 409 carries ``{revision, data}`` (the newer state). */
-  async save<T>(fileId: string, data: T, baseRevision: number): Promise<{ revision: number; data: T }> {
-    const res = await apiClient.put(`/items/${fileId}`, { data, base_revision: baseRevision });
+  async save<T>(fileId: string, data: T, baseRevision: number, saveId: string): Promise<{ revision: number; data: T }> {
+    const res = await apiClient.put(`/items/${fileId}`, { data, base_revision: baseRevision, save_id: saveId });
     return res.data;
   },
   /** Save as a patch against ``baseRevision``; the answer's ``fix`` is what

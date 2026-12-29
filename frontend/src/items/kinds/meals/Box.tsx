@@ -75,7 +75,9 @@ export const Box = forwardRef<
   };
   useEffect(clear, [day]);
 
-  // What the words mean, a breath after the last key.
+  // What the words mean, a breath after the last key. Asked again when the
+  // file moved on: the meal made a moment ago has a name now.
+  const { revision } = item;
   useEffect(() => {
     if (!words) {
       setGot(null);
@@ -96,7 +98,7 @@ export const Box = forwardRef<
       window.clearTimeout(t);
       stop.abort();
     };
-  }, [words, day, item.fileId, macros.just, tries]);
+  }, [words, day, item.fileId, macros.just, tries, revision]);
 
   // Back online: ask again what the words mean.
   useEffect(() => {

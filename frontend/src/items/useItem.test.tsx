@@ -200,3 +200,30 @@ test("a change to an old day that was never sent waits on the device for its mon
   expect(diary().data.days["2026-01-05"].n).toBe(50);
   expect(api.savePatch.mock.calls[0][1]).toEqual([{ op: "replace", path: "/days/2026-01-05/n", value: 50 }]);
 });
+
+test("a save that landed while the app was closing isn't put on top of what came after", async () => {
+  store.getOutbox.mockResolvedValue({ save_id: "s9", ops: [{ op: "add", path: "/things/-", value: { id: "b", n: 0 } }], more: [{ op: "replace", path: "/things/@a/n", value: 3 }] });
+  const now = [{ id: "a", n: 1 }, { id: "b", n: 7 }]; // ticked on the board since
+  api.savePatch.mockResolvedValueOnce({ had: true, revision: 1, data: { things: now } }).mockResolvedValue({ fix: [], revision: 2 });
+  await open(doc(now));
+  await later(3000);
+  expect(api.savePatch.mock.calls.map((c) => [c[1], c[3] === "s9"])).toEqual([
+    [[{ op: "replace", path: "/things/1/n", value: 0 }], true],
+    [[{ op: "replace", path: "/things/0/n", value: 3 }], false],
+  ]);
+  expect(item.data.things).toEqual([{ id: "a", n: 3 }, { id: "b", n: 7 }]);
+});
+
+test("what is kept on the device goes by the name it is sent under", async () => {
+  await open();
+  const saving = gate<unknown>();
+  api.savePatch.mockReturnValue(saving.answer);
+  await act(async () => item.update((d) => void (d.things[0].n = 2)));
+  await later();
+  await act(async () => item.update((d) => void (d.things[0].n = 3)));
+  await later(300);
+  const box = store.putOutbox.mock.lastCall![2];
+  expect(box.save_id).toBe(api.savePatch.mock.calls[0][3]);
+  expect(box.ops).toEqual([{ op: "replace", path: "/things/@a/n", value: 2 }]);
+  expect(box.more).toEqual([{ op: "replace", path: "/things/@a/n", value: 3 }]);
+});

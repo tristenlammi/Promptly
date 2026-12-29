@@ -467,12 +467,17 @@ export function AppOpen() {
 
 export function AppLaunch() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const kind = window.location.pathname.split("/")[2] ?? "";
   useEffect(() => {
     let live = true;
     itemsApi
       .openApp(kind)
-      .then(({ file_id }) => live && navigate(`/apps/${kind}/${file_id}${window.location.search}`, { replace: true }))
+      .then(({ file_id, created }) => {
+        // It has just been added: the dock and All apps have it from now on.
+        if (created) void qc.invalidateQueries({ queryKey: ["apps-launcher"] });
+        if (live) navigate(`/apps/${kind}/${file_id}${window.location.search}`, { replace: true });
+      })
       .catch((err) => {
         toast.error(extractError(err));
         navigate("/apps", { replace: true });
@@ -480,7 +485,7 @@ export function AppLaunch() {
     return () => {
       live = false;
     };
-  }, [kind, navigate]);
+  }, [kind, navigate, qc]);
   return (
     <div className="flex h-full items-center justify-center text-[var(--text-muted)]">
       <Loader2 className="h-5 w-5 animate-spin" />

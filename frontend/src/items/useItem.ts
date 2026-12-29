@@ -80,6 +80,20 @@ const UNDO_DEPTH = 30;
 const OUTBOX_DELAY_MS = 250;
 const CACHE_DELAY_MS = 1500;
 
+/** ``data`` with these changes, as far as they still fit it. */
+function applied<T>(data: T, mutators: ((d: T) => void)[]): T {
+  if (!mutators.length) return data;
+  const { draft, done } = draftOf(data);
+  for (const m of mutators) {
+    try {
+      m(draft);
+    } catch (e) {
+      console.warn("item change no longer applies", e);
+    }
+  }
+  return done();
+}
+
 export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const fileId = doc.file_id;
   const canEdit = doc.access === "edit";
@@ -93,6 +107,10 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const acting = useRef(0);
   // A save on its way, until the server says what became of it.
   const sent = useRef<{ id: string; batch: ((d: T) => void)[] } | null>(null);
+  const nextId = useRef("");
+  nextId.current ||= uid("s_");
+  /** The save that is on its way, or the one that goes next. */
+  const saving = useCallback(() => sent.current ?? { id: nextId.current, batch: isolate.current ? pending.current.slice(0, 1) : pending.current.slice() }, []);
   // A newer state that came while a save was on its way.
   const later = useRef<Answer<T> | null>(null);
   const timer = useRef<number | null>(null);
@@ -135,11 +153,17 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
           void offlineStore.clearOutbox(userId, fileId);
           return;
         }
-        const ops = changes(confirmed.current.data, viewRef.current.data);
-        if (ops.length) {
+        const { id, batch } = saving();
+        const all = batch.length === pending.current.length;
+        const mid = all ? viewRef.current.data : applied(confirmed.current.data, batch);
+        const ops = changes(confirmed.current.data, mid);
+        const more = all ? [] : changes(mid, viewRef.current.data);
+        if (ops.length || more.length) {
           void offlineStore.putOutbox(userId, fileId, {
             base_revision: confirmed.current.revision,
             ops,
+            save_id: id,
+            ...(more.length ? { more } : {}),
             at: new Date().toISOString(),
           });
         }
@@ -149,7 +173,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       if (now || Date.now() - boxWritten.current > OUTBOX_DELAY_MS) write();
       else outboxTimer.current = window.setTimeout(write, OUTBOX_DELAY_MS);
     },
-    [canEdit, fileId, userId],
+    [canEdit, fileId, saving, userId],
   );
 
   const cacheConfirmed = useCallback(() => {
@@ -160,19 +184,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   }, [doc, userId]);
 
   const recompute = useCallback(() => {
-    let d = confirmed.current.data;
-    if (pending.current.length) {
-      const { draft, done } = draftOf(d);
-      for (const m of pending.current) {
-        try {
-          m(draft);
-        } catch (e) {
-          console.warn("item change no longer applies", e);
-        }
-      }
-      d = done();
-    }
-    setView({ ...confirmed.current, data: d });
+    setView({ ...confirmed.current, data: applied(confirmed.current.data, pending.current) });
   }, [setView]);
 
   /** Make ``a`` the confirmed state, if it's newer (``own``: whatever it is).
@@ -226,25 +238,20 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     if (inFlight.current || !pending.current.length || !canEdit || (acting.current && !leaving)) return;
     inFlight.current = true;
     setStatus("saving");
-    sent.current ??= { id: uid("s_"), batch: isolate.current ? pending.current.slice(0, 1) : pending.current.slice() };
+    if (!sent.current) {
+      sent.current = saving();
+      nextId.current = uid("s_");
+    }
     const { id, batch } = sent.current;
     const made = () => {
       const base = confirmed.current;
-      const { draft, done } = draftOf(base.data);
-      for (const m of batch) {
-        try {
-          m(draft);
-        } catch {
-          /* dropped: didn't apply to the newer state */
-        }
-      }
-      const next = done();
+      const next = applied(base.data, batch);
       const ops = diff(base.data, next);
       return { base, next, ops, small: ops.length <= 2000 && JSON.stringify(ops).length <= 256_000 };
     };
     const drop = () => (pending.current = pending.current.filter((m) => !batch.includes(m)));
     const whole = async (next: T, revision: number) => {
-      const res = await itemsApi.save<T>(fileId, next, revision);
+      const res = await itemsApi.save<T>(fileId, next, revision, id);
       confirmed.current = heldOf(res);
     };
     try {
@@ -329,7 +336,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       const wait = retry.current ? Math.min(30_000, 1000 * 2 ** retry.current) : 0;
       timer.current = window.setTimeout(() => void flush(), wait);
     }
-  }, [adopt, cacheConfirmed, canEdit, fileId, open, persistOutbox, recompute, setStatus, tellToday]);
+  }, [adopt, cacheConfirmed, canEdit, fileId, open, persistOutbox, recompute, saving, setStatus, tellToday]);
 
   const schedule = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
@@ -436,12 +443,15 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     if (!canEdit) return;
     let live = true;
     void offlineStore.getOutbox(userId, fileId).then((box) => {
-      const ops = box?.ops;
+      const ops = [...(box?.ops ?? []), ...(box?.more ?? [])];
       const replay = () => {
         boxRead.current = true;
-        if (ops?.length) pending.current.unshift((d) => applyKept(d, ops));
+        const left = [box?.ops, box?.more].filter((x) => x?.length).map((x) => (d: T) => applyKept(d, x as KeptOp[]));
+        pending.current.unshift(...left);
+        // It may have landed just as the app was closed: the server knows it by its name.
+        if (box?.save_id && box.ops.length && !sent.current) sent.current = { id: box.save_id, batch: left.slice(0, 1) };
         if (!live) return;
-        if (ops?.length) {
+        if (ops.length) {
           recompute();
           schedule();
         }
@@ -450,7 +460,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       // About a day in a month that isn't here: that first. Until then it
       // stays where it is, on the device.
       const get = (): void => {
-        const away = live && ops?.length ? missing(confirmed.current, ops) : [];
+        const away = live && ops.length ? missing(confirmed.current, ops) : [];
         if (away.length) void open(away).then(replay, () => window.setTimeout(get, POLL_MS));
         else replay();
       };
