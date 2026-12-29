@@ -683,7 +683,7 @@ class FinishingUiTest {
         // Seen on a locked phone too, from the same check that looks for alerts.
         AlertsCheck.run(ctx)
         device.openNotification()
-        waitFor(By.text("Time for an encrypted export"), 10_000)
+        waitFor(By.text("Time for a backup of your vault"), 10_000)
         device.pressBack()
         assertTrue(Pw.prefs.exportNotifiedAt > 0)
         open()

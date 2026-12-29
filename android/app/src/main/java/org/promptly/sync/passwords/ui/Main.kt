@@ -127,6 +127,7 @@ private fun Open(desk: Desk) {
     }
     val version by Pw.version.collectAsState()
     LaunchedEffect(version) { desk.reread() }
+    LaunchedEffect(desk.everything, desk.vaults, look.sieve) { if (desk.read && !look.sieve.still(desk)) look.sieve = Sieve() }
     // Also when what's read turns out to be nothing, or an empty vault would be looked through forever.
     LaunchedEffect(desk.items, desk.read) { if (desk.read) desk.lookOver(after = 2000) }
     LaunchedEffect(Unit) {

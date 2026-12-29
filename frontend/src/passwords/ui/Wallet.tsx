@@ -27,14 +27,15 @@ const STEP = 80;
 
 type Props = { filter: Filter; openId: string | null; onOpen: (id: string) => void; onClose: () => void; /** Goes up when Ctrl+K is pressed. */ focusSearch: number; /** What was typed to get there. */ first: string; notices: ReactNode };
 
-export function Wallet({ filter, openId, onOpen, onClose, focusSearch, first, notices }: Props) {
+export function Wallet({ filter: asked, openId, onOpen, onClose, focusSearch, first, notices }: Props) {
   const { vault, version, uses, wide, open, go, lock, check, people, copyLine } = useVault();
   const framed = !!useContext(PromptlyNavContext);
   /** The search is open, with this typed already. */
   const [finding, setFinding] = useState<string | null>(null);
   const [deck, setDeck] = useState(false);
   const from = useRef<DOMRect | null>(null);
-  const menu = useFilterMenu(filter);
+  const menu = useFilterMenu(asked);
+  const filter = menu.filter;
   const picked = filter.chip !== "all" || !!menu.name;
 
   const fills = useMemo(() => new Set(people.vaults.filter((v) => v.role === "fill").map((v) => v.id)), [people.vaults]);

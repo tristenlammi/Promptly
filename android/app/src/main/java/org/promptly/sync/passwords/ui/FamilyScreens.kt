@@ -95,6 +95,9 @@ private fun rememberTrusted(): Trusted {
     return t
 }
 
+/** Said with names while they can be read at a glance. */
+private fun notYet(who: List<String>) = "${if (who.size > 5) "${who.size} people here" else Show.andList(who)} ${if (who.size > 1) "haven't" else "hasn't"} set up Passwords yet."
+
 @Composable
 internal fun FamilyScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
     val desk = desk
@@ -144,7 +147,7 @@ internal fun FamilyScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
             }
             if (many) LineRow("Show all ${listed.size} people", Modifier.testTag("people-all"), end = { Icon(Marks.Down, null, Modifier.padding(end = 8.dp).size(18.dp), tint = ink.textMuted) }) { everyone = true }
         } else Notice(if (desk.ready.isNotEmpty() || without.isNotEmpty()) "Share a login with somebody here: open it and tap Share." else "Nobody else here has set up Passwords yet. Once they have, you can share a login with a tap.")
-        if (without.isNotEmpty()) Small("${Show.andList(without.map { it.username })} ${if (without.size > 1) "haven't" else "hasn't"} set up Passwords yet.", Modifier.padding(horizontal = 4.dp))
+        if (without.isNotEmpty()) Small(notYet(without.map { it.username }), Modifier.padding(horizontal = 4.dp))
 
         groups.forEach { (v, name, list) ->
             val named = !client.isDirect(v.vault.id)
@@ -193,7 +196,7 @@ private fun AddSomeone(onBack: () -> Unit) {
         val without = desk.people.filter { !it.hasVault && it.home }
         if (desk.ready.isEmpty()) Notice("Nobody yet. Ask them to open Passwords in their Promptly once and choose a vault password.")
         else Lines { desk.ready.sortedBy { it.username.lowercase() }.forEachIndexed { n, p -> LineRow(p.username, Modifier.testTag("add-${p.username}"), value = if (desk.client.isVerified(p.id)) "Checked" else null, first = n == 0, lead = { FaceOf(p.username) }) { who = p } } }
-        if (without.isNotEmpty()) Small("${Show.andList(without.map { it.username })} ${if (without.size > 1) "haven't" else "hasn't"} set up Passwords yet.", Modifier.padding(horizontal = 4.dp))
+        if (without.isNotEmpty()) Small(notYet(without.map { it.username }), Modifier.padding(horizontal = 4.dp))
     }
 }
 

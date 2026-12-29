@@ -113,7 +113,7 @@ function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () 
       ) : (
         <Callout>{ready.length || without.length ? "Share a login with somebody here: open it and tap their face." : "Nobody else here has set up Passwords yet. Once they have, you can share a login with a tap."}</Callout>
       )}
-      {without.length > 0 && <p className="ui-small -mt-3 px-1">{andList(without.map((p) => p.username))} {without.length > 1 ? "haven't" : "hasn't"} set up Passwords yet.</p>}
+      {without.length > 0 && <p className="ui-small -mt-3 px-1">{notYet(without)}</p>}
 
       {groups.map((g) => <SharedGroup key={g.v.id} {...g} />)}
 
@@ -184,6 +184,9 @@ function SharedGroup({ v, name, items }: { v: VaultInfo; name: string; items: It
   );
 }
 
+/** Said with names while they can be read at a glance. */
+const notYet = (who: { username: string }[]) => `${who.length > 5 ? `${who.length} people here` : andList(who.map((p) => p.username))} ${who.length > 1 ? "haven't" : "hasn't"} set up Passwords yet.`;
+
 function AddSomeone({ onClose }: { onClose: () => void }) {
   const { vault, toast, go } = useVault();
   const { ready, without } = useCandidates();
@@ -219,7 +222,7 @@ function AddSomeone({ onClose }: { onClose: () => void }) {
         ) : (
           <Callout>Nobody yet. Ask them to open Passwords in their Promptly once and choose a vault password.</Callout>
         )}
-        {without.length > 0 && <p className="ui-small">{andList(without.map((p) => p.username))} {without.length > 1 ? "haven't" : "hasn't"} set up Passwords yet.</p>}
+        {without.length > 0 && <p className="ui-small">{notYet(without)}</p>}
       </div>
     </Modal>
   );

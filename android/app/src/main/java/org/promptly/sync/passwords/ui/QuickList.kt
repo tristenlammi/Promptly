@@ -70,6 +70,14 @@ internal data class Sieve(val chip: Show.Chip = Show.Chip.All, val folderId: Str
         (vaultId == null || i.vaultId == vaultId) && Show.fits(i, chip) && !(fillOnly && chip == Show.Chip.Codes)
 }
 
+/** A folder, a tag or a vault that's gone takes its filter with it. */
+internal fun Sieve.still(desk: Desk) = when {
+    folderId != null -> desk.folders().any { it.id == folderId }
+    tag != null -> tag in desk.tags()
+    vaultId != null -> desk.vaults.any { it.vault.id == vaultId }
+    else -> true
+}
+
 /** Outlasts opening an entry and coming back; not the lock. */
 internal class Looking {
     var query by mutableStateOf("")

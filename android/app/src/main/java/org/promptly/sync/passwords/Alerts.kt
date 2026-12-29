@@ -96,7 +96,7 @@ object AlertsCheck {
         val p = Pw.prefs
         if (!ExportReminder.shouldNotify(p.exportLast, p.exportSince, p.exportSnoozedUntil, p.exportNotifiedAt)) return
         p.exportNotifiedAt = System.currentTimeMillis()
-        post(context, 4, "Time for an encrypted export", "Open Passwords to save a copy of your vault.")
+        post(context, 4, "Time for a backup of your vault", "Open Passwords to save a copy of your vault.")
     }
 
     /** One look. Blocking. True when it can stop; false to try again later. */

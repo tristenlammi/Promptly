@@ -35,8 +35,11 @@ export function matches(i: Item, f: Filter, fillOnly = false): boolean {
   return fits(i, f.chip) && !(fillOnly && f.chip === "codes");
 }
 
-/** What the filter button offers: only there for who has any of these. */
-export function useFilterMenu(filter: Filter): { items: MenuItem[]; name: string | null } {
+const EVERYTHING: Filter = { chip: "all" };
+
+/** What the filter button offers: only there for who has any of these. A folder, a tag or a vault that's
+ *  gone takes its filter with it, so nobody's left in front of an empty list. */
+export function useFilterMenu(asked: Filter): { items: MenuItem[]; name: string | null; filter: Filter } {
   const { vault, version, people, go, open } = useVault();
   return useMemo(() => {
     void version;
@@ -45,6 +48,8 @@ export function useFilterMenu(filter: Filter): { items: MenuItem[]; name: string
     const tags = [...new Set(all.flatMap((i) => i.body.tags ?? []))].sort();
     const shared = people.vaults.filter((v) => v.kind !== "personal" && !vault.isDirect(v.id));
     const archived = all.some((i) => i.body.archived);
+    const gone = (!!asked.folderId && !folders.some((f) => f.id === asked.folderId)) || (!!asked.tag && !tags.includes(asked.tag)) || (!!asked.vaultId && people.vaults.length > 0 && !people.vaults.some((v) => v.id === asked.vaultId));
+    const filter = gone && vault.unlocked ? EVERYTHING : asked;
     const items: MenuItem[] = [];
     if (shared.length) items.push({ type: "label", label: "Shared vaults" }, ...people.vaults.filter((v) => !vault.isDirect(v.id)).map((v) => ({ id: v.id, label: v.kind === "personal" ? "Only mine" : v.displayName, checked: filter.vaultId === v.id, onSelect: () => go(`vault/${v.id}`) })));
     if (folders.length) items.push({ type: "label", label: "Folders" }, ...folders.map((f) => ({ id: f.id, label: f.body.title, checked: filter.folderId === f.id, onSelect: () => go(`folder/${f.id}`) })));
@@ -52,8 +57,8 @@ export function useFilterMenu(filter: Filter): { items: MenuItem[]; name: string
     if (archived) items.push({ type: "divider" }, { label: "Put away", checked: !!filter.archived, onSelect: () => go("archive") });
     if (items.length) items.push({ type: "divider" }, { label: "New folder", icon: FolderPlus, onSelect: () => open({ t: "folder" }) });
     const name = filter.folderId ? folders.find((f) => f.id === filter.folderId)?.body.title ?? "Folder" : filter.tag ? filter.tag : filter.vaultId ? people.vaults.find((v) => v.id === filter.vaultId)?.displayName ?? "Vault" : filter.archived ? "Put away" : null;
-    return { items, name };
-  }, [vault, version, people, filter, go, open]);
+    return { items, name, filter };
+  }, [vault, version, people, asked, go, open]);
 }
 
 type Entry = { top: number; h: number } & ({ head: string } | { head?: undefined; item: Item });
@@ -108,7 +113,7 @@ export function CodeButton({ item, onCopy }: { item: Item; onCopy: (item: Item, 
   );
 }
 
-export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch }: { filter: Filter; openId: string | null; onOpen: (id: string, how?: "keys") => void; onClose: () => void; fresh: string | null; /** Goes up when Ctrl+K is pressed. */ focusSearch: number }) {
+export function QuickList({ filter: asked, openId, onOpen, onClose, fresh, focusSearch }: { filter: Filter; openId: string | null; onOpen: (id: string, how?: "keys") => void; onClose: () => void; fresh: string | null; /** Goes up when Ctrl+K is pressed. */ focusSearch: number }) {
   const { vault, version, uses, people, copyLine, open, go, wide } = useVault();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -116,6 +121,8 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
   const search = useRef<HTMLInputElement>(null);
   const rows = useRef<HTMLDivElement>(null);
   const q = query.trim();
+  const menu = useFilterMenu(asked);
+  const filter = menu.filter;
 
   const fills = useMemo(() => new Set(people.vaults.filter((v) => v.role === "fill").map((v) => v.id)), [people.vaults]);
   const { often, rest } = useMemo(() => {
@@ -232,7 +239,6 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
       setPicked(null);
     }
   };
-  const menu = useFilterMenu(filter);
   const stableOpen = useRef(pick);
   stableOpen.current = pick;
   const openRow = useCallback((id: string) => stableOpen.current(id), []);

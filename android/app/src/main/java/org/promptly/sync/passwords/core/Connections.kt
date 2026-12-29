@@ -175,8 +175,8 @@ object ExportReminder {
         due(lastExport, since, snoozedUntil, now) && now - notifiedAt >= SNOOZE_DAYS * DAY_MS
 
     fun text(lastExport: Long, now: Long = System.currentTimeMillis()): String =
-        if (lastExport > 0) "It's been ${(now - lastExport) / DAY_MS} days since this phone made an encrypted export of your vault. A fresh copy, kept off this phone and away from your server, gets you back in if the server's ever lost."
-        else "This phone hasn't made an encrypted export of your vault. A copy kept off this phone and away from your server gets you back in if the server's ever lost."
+        if (lastExport > 0) "It's been ${(now - lastExport) / DAY_MS} days since you saved a backup of your vault from this phone. A fresh copy, kept off this phone and away from your server, gets you back in if the server's ever lost."
+        else "You haven't saved a backup of your vault from this phone yet. A copy kept off this phone and away from your server gets you back in if the server's ever lost."
 }
 
 // ---- Secure Send records --------------------------------------------------------------
