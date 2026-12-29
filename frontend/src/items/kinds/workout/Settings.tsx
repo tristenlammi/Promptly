@@ -55,6 +55,7 @@ export function DaysPicker({ s, set, focus }: { s: Settings; set: (fn: (st: Sett
       }
       if (st.training_days.length) st.days_per_week = st.training_days.length;
     });
+  const [each, setEach] = useState(Object.keys(s.day_focus ?? {}).length > 0);
   const start = s.week_start === "sun" ? 6 : 0;
   const order = Array.from({ length: 7 }, (_, i) => (i + start) % 7);
   const name = (i: number, how: "long" | "short") => weekday(addDays("2026-01-05", i), how);
@@ -67,7 +68,12 @@ export function DaysPicker({ s, set, focus }: { s: Settings; set: (fn: (st: Sett
           </button>
         ))}
       </div>
-      {focus && s.training_days.length > 0 && (
+      {focus && !each && s.training_days.length > 0 && (
+        <Button variant="ghost" className="-ml-3 mt-1" onClick={() => setEach(true)}>
+          Say what each day is for
+        </Button>
+      )}
+      {focus && each && s.training_days.length > 0 && (
         <ul className="wk-focus">
           {order
             .filter((i) => s.training_days.includes(i))
@@ -123,7 +129,7 @@ export function SettingsSheet({ open, onClose, item, ctx, onPlaces }: { open: bo
   const buzz = s.vibrate || s.sound;
   return (
     <Dialog open={open} onClose={onClose} title="Settings" size="lg">
-      <fieldset disabled={!item.canEdit} className="flex min-w-0 flex-col gap-9">
+      <fieldset disabled={!item.canEdit} tabIndex={-1} data-autofocus className="flex min-w-0 flex-col gap-9 outline-none">
         <Part title="Your week">
           <DaysPicker s={s} set={set} focus />
           {!s.training_days.length && <Few label="Times a week" value={s.days_per_week} max={7} onChange={(v) => v && set((st) => void (st.days_per_week = v))} />}

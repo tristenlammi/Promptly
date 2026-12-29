@@ -388,6 +388,7 @@ async def test_after_a_workout_it_says_where_else_it_counts(client, db):  # noqa
     from tests.test_maps_timeline import _hdr
 
     ann, _row = await _mine(db)
+    await db.commit()
     url = "/api/items/k/workout/also"
     assert (await client.get(url, headers=_hdr(ann))).json() == {"habits": [], "health": False}
     habits = await client.post("/api/items/open/habits", headers=_hdr(ann))
@@ -398,6 +399,7 @@ async def test_after_a_workout_it_says_where_else_it_counts(client, db):  # noqa
         assert made.status_code == 200, made.text
     assert (await client.get(url, headers=_hdr(ann))).json() == {"habits": [], "health": True}
     await MyTrainingTool().run(_tool_ctx(db, ann), {"do": "did", "did": [{"what": "yoga", "minutes": 45}]})
+    await db.commit()
     assert (await client.get(url, headers=_hdr(ann))).json() == {"habits": ["Move"], "health": True}
 
 

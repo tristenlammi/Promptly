@@ -1,5 +1,6 @@
 import { Dumbbell } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { Button } from "@/components/shared/Button";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -25,13 +26,14 @@ const WHERE = [
 ];
 
 /** Three questions, one at a time, and it can start. */
-export function Onboarding({ item, goTo }: ItemViewProps<WorkoutData>) {
+export function Onboarding({ item }: ItemViewProps<WorkoutData>) {
+  const [, setParams] = useSearchParams();
   const [step, setStep] = useState(0);
   const s = item.data.settings;
   const set = (fn: (st: Settings) => void) => item.update((d) => fn(d.settings));
   const done = (plan: boolean) => {
     set((st) => void (st.onboarded = true));
-    if (plan) goTo("plan");
+    if (plan) setParams({ tab: "plan", choose: "1" }, { replace: true });
   };
   const same = (a: string[]) => a.length === s.equipment.length && a.every((x) => (s.equipment as string[]).includes(x));
   return (

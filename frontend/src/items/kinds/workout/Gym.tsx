@@ -106,7 +106,7 @@ export interface GymProps {
  */
 export function Gym({ item, ctx, isPhone, onLeave, onFinish, onDrop, onAsk, asking }: GymProps) {
   const w = item.data.active;
-  const [picking, setPicking] = useState(!w || (!!w.fly && allDone(w)));
+  const [picking, setPicking] = useState(!!w?.fly && allDone(w));
   const [list, setList] = useState(false);
   useDockAside();
   useWakeLock();
@@ -148,7 +148,7 @@ export function Gym({ item, ctx, isPhone, onLeave, onFinish, onDrop, onAsk, aski
           <span className="wk-elapsed">{w ? clock(elapsed) : ""}</span>
           <span className="flex items-center">
             {onAsk && <IconButton label="Ask the coach" icon={Sparkles} active={asking} onClick={onAsk} />}
-            {isPhone ? w && <IconButton label="All exercises" icon={LayoutList} onClick={() => setList(true)} /> : w && <Button onClick={finish}>Finish</Button>}
+            {isPhone ? w && <IconButton label="All exercises" icon={LayoutList} onClick={() => setList(true)} /> : w && <Button className="mr-2.5" onClick={finish}>Finish</Button>}
           </span>
         </div>
         {w && w.exercises.length > 0 && (

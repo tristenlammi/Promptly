@@ -126,7 +126,7 @@ export function WorkoutSheet({ id, onClose, item, ctx, onAgain }: { id: string |
           ) : undefined
         }
       >
-        <div className="flex flex-col gap-5">
+        <div tabIndex={-1} data-autofocus className="flex flex-col gap-5 outline-none">
           <ul className="wk-did">
             {w.exercises.map((we) => {
               const ex = ctx.lib.get(we.exercise_id);

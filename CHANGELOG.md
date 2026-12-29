@@ -22,6 +22,15 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Workout: a new screen for in the gym. One exercise at a time, the weight and repetitions large, what you did last time beside it, and one big button that is always in the same place. All warm-ups are one tap.
+- Workout: train without a plan. Pick an exercise, say how many sets, do them, and it asks for the next one until you finish. If you like, keep it to do again.
+- Workout: "Taken?" Do it later, or swap for an exercise that trains the same muscles with what is there, just for today or always.
+- Workout: say where you are (gym, home, a hotel) and how long you have. The workout fits itself at once, also without signal, and each place remembers its equipment.
+- Workout: runs, swims, rides and classes in a few seconds: what, how long, easy, steady or hard.
+- Workout: two short tips in plain words for every exercise.
+- Workout: when you finish, you see what went better than last time and which habit was ticked. Health shows what you trained today.
+- Workout: the coach shows what it would change, before and after, and one tap does it. "I've got half an hour", "my shoulder hurts" and "I can't do Saturday" are good things to say.
+- Clock: a gentle timer that buzzes, makes one short sound and ends by itself. The rest between two sets uses it, on Android also with the screen off, and it follows your phone's silent setting.
 - Windows app, Projects: a start page. What needs you, what's being worked on, what's new, what to go on with, all your projects (also those on your other computers) and how much of your subscriptions is used.
 - Windows app, Projects: the box (Ctrl+K) comes up from the dock, and its last line starts a new chat with what you typed.
 - Ask is one conversation beside every page. Ask about a note, go to Calendar, carry on: it comes along. Open it from the dock, with Ctrl+J or with an app's Ask button; on a phone it comes up from the bottom. The page makes room, and you can drag how wide it is.
@@ -94,6 +103,8 @@ The in-app version tag (in the You menu) reads the injected
 - A habit you delete goes to the Trash.
 
 ### Changed
+- Workout has three places now: Today, Plan and Progress. Your history is part of Progress, settings are under More, and old links still work. Progress opens with a sentence, such as "Stronger on four of your five big lifts"; the expert numbers are one tap further.
+- Workout: the ready-made plans fit your days and your equipment, and an earlier plan can be put back.
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
 - Windows app, Projects: the page lies on the same ground as Promptly's, with a dock under it: Start, your projects with how many chats wait for you, New, the box to find or ask, Plugins and You. In a chat the dock steps aside and leaves the room to your work; the small grey handle at the bottom brings it back, and "Keep the dock while working" keeps it there. The list of projects and chats is where it was.
 - Windows app, Projects: the app opens on the start page, no longer in the last project. "Go on with" there leads back to it.
@@ -143,6 +154,10 @@ The in-app version tag (in the You menu) reads the injected
 - Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
 
 ### Fixed
+- In every app kept in a file: what you change is on your device at once, and a change made without a connection finds its place again when another device changed the same list.
+- Workout: no more "Rest day" on a day you trained, and a run without a plan shows on Today and in Calendar.
+- Workout: a warm-up no longer marks an exercise as done, runs and classes don't count as sets for the legs, and yoga can be logged.
+- Without a connection there is one message at the top of an open app, not three, and none over the buttons at the bottom.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
 - Windows app, Promptly side: in a low window Passwords no longer lies over the top edge of the dock.
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.

@@ -125,7 +125,7 @@ export function SessionSheet({ target, onClose, item, ctx, onStart, onOpen }: { 
         }
       >
         {node && (
-          <div className="flex flex-col gap-5">
+          <div tabIndex={-1} data-autofocus className="flex flex-col gap-5 outline-none">
             {!ro && (
               <div>
                 <div className="wk-days" role="group" aria-label={session ? "Move it to" : "Plan it for"}>

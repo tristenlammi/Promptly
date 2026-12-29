@@ -1,5 +1,5 @@
 import { Settings2, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAskPage } from "@/components/ask/context";
@@ -54,7 +54,7 @@ export function WorkoutPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Wo
   const gym = params.has("gym") && canEdit;
   const ended = params.get("done");
 
-  const [sheet, setSheet] = useState<Sheet>(tab === "settings" ? "settings" : null);
+  const [sheet, setSheet] = useState<Sheet>(tab === "settings" ? "settings" : params.has("choose") ? "plans" : null);
   const [kind, setKind] = useState<Kind | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const [workout, setWorkout] = useState<string | null>(null);
@@ -79,13 +79,14 @@ export function WorkoutPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Wo
       if (s === "today") p.delete("tab");
       else p.set("tab", s);
     });
-  // The settings were a part of their own once.
+  // The settings were a part of their own once; and the first questions lead
+  // straight to the plans.
+  const choose = params.has("choose");
   useEffect(() => {
-    if (tab === "settings") {
-      setSheet("settings");
-      go((p) => p.delete("tab"));
-    }
-  }, [go, tab]);
+    if (tab !== "settings" && !choose) return;
+    setSheet(choose ? "plans" : "settings");
+    go((p) => p.delete(choose ? "choose" : "tab"));
+  }, [choose, go, tab]);
 
   const enter = () => go((p) => p.set("gym", "1"), { replace: false, state: { gym: true } });
   // Back where they came from, so the phone's own Back doesn't lead in again.
@@ -147,6 +148,25 @@ export function WorkoutPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Wo
       { state },
     );
   };
+
+  // Finished, or thrown away, on another device: no use standing here.
+  const mine = useRef<string | null>(null);
+  useEffect(() => {
+    if (!gym) return void (mine.current = null);
+    if (data.active) return void (mine.current = data.active.id);
+    const id = mine.current;
+    if (!id) return;
+    mine.current = null;
+    stopRest(id);
+    const there = data.workouts.some((w) => w.id === id);
+    go(
+      (p) => {
+        p.delete("gym");
+        if (there) p.set("done", id);
+      },
+      { state },
+    );
+  }, [data.active, data.workouts, go, gym, state]);
 
   useAskPage(useMemo(() => askWorkout(item.fileId, data), [item.fileId, data]));
 

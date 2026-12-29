@@ -130,7 +130,7 @@ export function PlanView({ item, ctx, wide, onOpen, onWorkout, onChoose, onSetti
                     !plan.length &&
                     (canEdit && d >= today ? (
                       <button type="button" className="wk-rest-day" aria-label={`Rest. Plan something on ${weekday(d)}`} onClick={() => add(d)}>
-                        <span className="flex-1">Rest</span>
+                        <span className="flex-1">{planned || inWeek ? "Rest" : "Nothing yet"}</span>
                         <Plus className="h-4 w-4" aria-hidden />
                       </button>
                     ) : (

@@ -123,7 +123,7 @@ export function PlacesSheet({ open, onClose, item, ctx }: { open: boolean; onClo
         </Button>
       }
     >
-      <div className="flex flex-col gap-5">
+      <div tabIndex={-1} data-autofocus className="flex flex-col gap-5 outline-none">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Place">
           {places.map((p) => (
             <Chip key={p.id} active={p.id === here.id} onClick={() => set((st) => goToPlace(st, p.id))}>
