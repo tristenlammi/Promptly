@@ -607,7 +607,7 @@ def _alert_admins(title: str, body: str) -> None:
         for uid in admins:
             await notify_user(
                 user_id=uid, category="system_alert", title=title, body=body,
-                url="/admin?tab=models", tag="promptly-embedder-health",
+                url="/settings/server/models", tag="promptly-embedder-health",
             )
 
     from app.background import spawn

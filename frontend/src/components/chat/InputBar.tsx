@@ -103,7 +103,7 @@ interface InputBarProps {
   /** Voice mode (Phase 2) — open the hands-free voice conversation
    *  overlay. Only provided on the main chat surface. */
   onVoiceMode?: () => void;
-  /** False when Talk is off for this account (Admin → Talk): no Talk orb,
+  /** False when Talk is off for this account (Settings, This Promptly, Talk): no Talk orb,
    *  and the + menu offers the tap-to-talk voice mode instead (WP-T6). */
   talkAvailable?: boolean;
   /** Open a Subchat — a floating, throwaway side-conversation that

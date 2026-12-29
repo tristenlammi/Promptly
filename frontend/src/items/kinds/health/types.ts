@@ -1,4 +1,4 @@
-/* The file's shape — mirrors backend/app/items/kinds/health/models.py. */
+/* The file's shape: mirrors backend/app/items/kinds/health/models.py. */
 
 export type Sex = "female" | "male" | "intersex" | "unspecified";
 export type BloodType = "" | "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-" | "unknown";
@@ -38,7 +38,13 @@ export interface Settings {
   refill_days: number;
   appointment_reminders: boolean;
   weigh_in_time: string | null;
+  /** A month before the next one is due. */
+  vaccination_reminders: boolean;
   discreet_reminders: boolean;
+  /** What a doctor said to stay under; wins over the country's line. */
+  bp_target: { sys: number; dia: number; who: string } | null;
+  /** "" = from where they live. */
+  country: "" | "AU" | "GB" | "EU" | "US" | "CA" | "other";
   smoothing: number;
   today_tiles: string[];
   onboarded: boolean;
@@ -80,6 +86,63 @@ export interface Reading {
   bed: string | null;
   quality: number | null;
   note: string;
+  /** Where it came from when nobody typed it here: a ``Source`` id, or "journal". */
+  src?: string;
+  rev?: number;
+  // On rows made from a watch's day (./watch.ts), never in ``readings``:
+  low?: number | null;
+  high?: number | null;
+  deep?: number;
+  rem?: number;
+  light?: number;
+  awake?: number;
+  what?: string;
+}
+
+/** A watch, a scale or a phone that readings come from. */
+export interface Source {
+  id: string;
+  name: string;
+  kind: "watch" | "phone" | "scale" | "other";
+  off: boolean;
+}
+
+export interface SleepSpan {
+  id: string;
+  start: string;
+  end: string;
+  h: number;
+  deep?: number;
+  rem?: number;
+  light?: number;
+  awake?: number;
+  src: string;
+}
+
+export interface Move {
+  id: string;
+  what?: string;
+  start: string;
+  min: number;
+  km?: number;
+  kcal?: number;
+  src: string;
+}
+
+export interface DayTotal {
+  v: number;
+  low?: number;
+  high?: number;
+  src: string;
+}
+
+export interface WatchDay {
+  steps?: DayTotal;
+  resting_hr?: DayTotal;
+  heart?: DayTotal;
+  spo2?: DayTotal;
+  sleep?: SleepSpan[];
+  moves?: Move[];
 }
 
 export interface Symptom {
@@ -196,6 +259,8 @@ export interface LabResult {
   time?: string;
   /** The report it came from. */
   source?: string;
+  /** That report, when it was attached. */
+  source_file_id?: string | null;
 }
 
 export interface Vaccination {
@@ -222,6 +287,11 @@ export interface HealthData {
   appointments: Appointment[];
   labs: LabResult[];
   vaccinations: Vaccination[];
+  /** From a watch or a phone, by day. */
+  watch?: Record<string, WatchDay>;
+  sources?: Source[];
+  /** What the person took out again, so that it doesn't come back. */
+  gone?: string[];
 }
 
 /** Hard ceilings, mirroring models.py. Nothing is trimmed at a cap — the UI

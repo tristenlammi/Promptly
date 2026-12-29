@@ -9,7 +9,7 @@ import { Menu, useContextMenu, type MenuItem } from "@/components/shared/Menu";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTyping } from "@/hooks/useTyping";
 import { useNavBadges } from "@/hooks/useNavBadges";
-import { useInbox } from "@/hooks/useInbox";
+import { useBellCount, useBellLive } from "@/hooks/useBell";
 import type { NavApp } from "@/items/builtInApps";
 import { useAllApps, useNavApps } from "@/items/navApps";
 import { desktopLook } from "@/lib/desktop";
@@ -21,7 +21,7 @@ import { AppFace, dockLabel, isLow, isTight, PlainFace, shortName, type DockIcon
 import { appAt, DOCK_ROOM, useDockRoom, useFrame, type DockMode } from "./dockState";
 import { rootOf } from "./grow";
 import { LivePill, useLiveCards } from "./live/LiveCards";
-import { MeMenu, MyFace, useInviteCount } from "./MeMenu";
+import { MeMenu, MyFace } from "./MeMenu";
 
 /** What is at the bottom right now. */
 export function useDockMode(): DockMode {
@@ -117,8 +117,8 @@ export function Dock() {
   // The desktop app's own dock, beside this one, does the same.
   useEffect(() => void desktopLook({ names: names.names }), [names.names]);
   const cards = useLiveCards();
-  const news = useInbox().data?.unread_count ?? 0;
-  const invites = useInviteCount();
+  const news = useBellCount();
+  useBellLive();
   const ids = useMemo(() => apps.map((a) => a.id), [apps]);
   const badges = useNavBadges(ids);
   const { width, low } = useWindow();
@@ -309,8 +309,8 @@ export function Dock() {
           {named && <span className="dk-name">All apps</span>}
         </button>
         {!phone && (
-          <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label={invites ? `You, ${invites} ${invites === 1 ? "invite" : "invites"}` : "You"} title={named ? undefined : "You"} aria-haspopup="menu" aria-expanded={me} className="dk">
-            <PlainFace n={invites}>
+          <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label="You" title={named ? undefined : "You"} aria-haspopup="menu" aria-expanded={me} className="dk">
+            <PlainFace>
               <MyFace size={30} />
             </PlainFace>
             {named && <span className="dk-name">You</span>}

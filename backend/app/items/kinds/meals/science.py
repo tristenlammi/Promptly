@@ -317,7 +317,7 @@ def _kg_from(item: dict, in_weight_list: bool) -> float | None:
 
 
 def weights_from_health(health: Any) -> list[tuple[str, float]]:
-    """Weigh-ins from a Body & Health file, whatever its exact shape: any
+    """Weigh-ins from a Health file, whatever its exact shape: any
     list of records with a day and a weight (``weight_kg`` / ``kg`` /
     ``{"metric": "weight", "value"}``…), or a ``{day: {...}}`` map."""
     found: dict[str, list[float]] = {}

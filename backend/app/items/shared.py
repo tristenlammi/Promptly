@@ -196,7 +196,7 @@ async def prefill(user: User, kind: str, data: dict) -> dict:
 
 
 async def account_changed(db: AsyncSession, user: User, keys: set[str]) -> None:
-    """Account → About you changed currency, units or time format: write it
+    """Settings, You changed currency, units or time format: write it
     into every app. Units also set the shared body units (kg/lb, cm/in)."""
     s = _settings(user)
     for facet in FACETS:

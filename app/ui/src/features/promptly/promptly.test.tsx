@@ -42,6 +42,15 @@ it("switches through the shell, and keeps Projects as it was underneath", async 
   expect(calls.show).toHaveBeenLastCalledWith(false);
 });
 
+it("shows its own settings when Promptly's lead there", async () => {
+  show();
+  await screen.findByRole("radio", { name: /Promptly/ });
+  tell({ showing: true });
+  act(() => void window.dispatchEvent(new CustomEvent("pp-shell:settings", { detail: "browser" })));
+  expect(location.hash).toBe("#/settings/browser");
+  expect(calls.show).toHaveBeenLastCalledWith(false);
+});
+
 it("asks for the address and says why it did not work", async () => {
   show();
   await screen.findByRole("radio", { name: /Promptly/ });

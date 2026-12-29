@@ -212,5 +212,5 @@ async def test_a_device_that_deletes_everything_is_named_in_the_alert(db, user, 
         assert await mass_delete.check(db, user) is True
     finally:
         set_credential(None)
-    assert "“Old laptop”" in sent[0]["body"] and "Account → Devices" in sent[0]["body"]
+    assert "“Old laptop”" in sent[0]["body"] and "Settings, Passwords and devices, Phones and apps" in sent[0]["body"]
     assert sent[0]["url"] == f"/files/trash?restore=app_password:{dev.id}"

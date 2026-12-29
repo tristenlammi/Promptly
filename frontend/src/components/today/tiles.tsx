@@ -1,18 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
+import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
 
-import type { TodayAttention, TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
+import type { TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
+import type { BellLine } from "@/api/bell";
 import { workspacesApi } from "@/api/workspaces";
 import { timeLabel } from "@/calendar/dates";
+import { useFrame, useInFrame } from "@/components/frame/dockState";
+import { BellFace } from "@/components/frame/News";
 import { Button } from "@/components/shared/Button";
 import { CheckCircle } from "@/components/shared/CheckRow";
 import { IconButton } from "@/components/shared/IconButton";
 import { Mark } from "@/components/shared/Mark";
 import { ProgressBar, ProgressRing } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
+import { useBellActions } from "@/hooks/useBell";
 import { itemsApi } from "@/items/api";
 import { tileHeight } from "@/items/kinds/habits/fit";
+import { Face } from "@/items/kinds/health/Face";
 import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
 import { Plate } from "@/items/kinds/meals/plate/Plate";
 import { onDay } from "@/items/kinds/meals/rows";
@@ -312,19 +317,14 @@ function MedsTile({ health, room }: { health: Has<"health">; room: Room }) {
   );
 }
 
-const MOODS: [number, string, string][] = [
-  [1, "😞", "Very low"],
-  [2, "🙁", "Low"],
-  [3, "😐", "Okay"],
-  [4, "🙂", "Good"],
-  [5, "😄", "Great"],
-];
+const MOODS = ["Very low", "Low", "Okay", "Good", "Great"];
 
 function HealthTile({ health, today, hideWater, room }: { health: Has<"health">; today: string; hideWater: boolean; room: Room }) {
   const { busy, run } = useRun();
   const [weight, setWeight] = useState("");
   const log = (metric: string, value: number, done: string) => run(metric, () => itemsApi.action(health.file_id, "log_metrics", { readings: [{ metric, value }] }), done);
   const mood = health.numbers.find((n) => n.metric === "mood");
+  const feel = Math.round(parseFloat(mood?.value ?? "") || 0);
   const goals = health.goals.filter((g) => !(hideWater && g.metric === "water"));
   // A number with a daily goal shows how far along it is instead.
   const withGoal = new Set(health.goals.map((g) => g.metric));
@@ -332,7 +332,7 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
   const next = health.appointments[0];
   const more = room.w > 1;
   return (
-    <Tile mark={<AppMark app="health" />} title="Body & Health" to={health.url}>
+    <Tile mark={<AppMark app="health" />} title="Health" to={health.url}>
       <div className={more ? "grid grid-cols-2 gap-x-7" : "flex min-h-0 flex-1 flex-col"}>
         <div className={more ? undefined : "flex min-h-0 flex-1 flex-col"}>
           <form
@@ -345,7 +345,7 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
           >
             <span className="min-w-0 flex-1">
               <span className="tl-num block truncate">{health.weight ?? "–"}</span>
-              <span className="tl-second">{health.weight_change ? `${health.weight_change} in 30 days` : health.weight_day ? `Weight, ${dayName(health.weight_day, today).toLowerCase()}` : "Weight"}</span>
+              <span className="tl-second">{health.weight_change ? `${health.weight_change} in 30 days` : health.weight_day ? `Weight, ${dayName(health.weight_day, today).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}` : "Weight"}</span>
             </span>
             <input value={weight} onChange={(e) => setWeight(e.target.value)} inputMode="decimal" aria-label={`Log weight in ${health.weight_unit}`} placeholder={health.weight_unit} className="ui-field !w-[58px]" />
             <Button size="sm" type="submit" disabled={!!busy || !weight} className="mb-px">
@@ -355,11 +355,11 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
           <Sparkline values={health.weight_series} label="Weight over the last 30 days" className={more || room.phone ? "mt-3" : "mt-3 !h-auto min-h-7 max-h-20 flex-1"} />
           {mood && (
             <div className="mt-3">
-              <p className="tl-second">{mood.value ? `Mood today: ${mood.value}` : "How are you feeling?"}</p>
+              <p className="tl-second">{MOODS[feel - 1] ? `Mood today: ${MOODS[feel - 1].toLowerCase()}` : "How are you feeling?"}</p>
               <div className="-mx-1.5 flex justify-between">
-                {MOODS.map(([v, face, name]) => (
-                  <button key={v} type="button" disabled={!!busy} aria-label={name} title={name} onClick={() => void log("mood", v, "Mood logged")} className="ui-reach grid h-9 w-9 place-items-center rounded-[10px] text-xl transition hover:bg-[var(--hover)] active:scale-90">
-                    {face}
+                {MOODS.map((name, i) => (
+                  <button key={name} type="button" disabled={!!busy} aria-label={name} aria-pressed={feel === i + 1} title={name} onClick={() => void log("mood", i + 1, "Mood logged")} className="ui-reach grid h-9 w-9 place-items-center rounded-[10px] text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] active:scale-90 aria-pressed:bg-[var(--highlight-soft)] aria-pressed:text-[var(--text)]">
+                    <Face value={i + 1} size={26} />
                   </button>
                 ))}
               </div>
@@ -885,33 +885,45 @@ function DiscoverTile({ apps }: { apps: TodayData["discover"] }) {
 
 const ATTENTION_ICON: Record<string, LucideIcon> = { med: Pill, task: ListTodo, appointment: Stethoscope, bill: Receipt, budget: Wallet, person: Cake, message: MessageCircle, automation: Workflow, leave: Navigation, arriving: Navigation, trip: Plane, mail: Mail };
 
-/** What needs you now, most pressing first. */
-function AttentionTile({ items, room }: { items: TodayAttention[]; room: Room }) {
-  const navigate = useNavigate();
-  const go = (a: TodayAttention) => {
-    const here = a.anchor && document.getElementById(`today-${a.anchor}`);
-    if (!here) return navigate(a.url);
-    here.scrollIntoView({ behavior: "smooth", block: "center" });
-    here.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
-  };
+/** What needs you now, most pressing first: the lines of the bell that wait for
+ *  something, with what can be done right here. */
+function AttentionTile({ items, room }: { items: BellLine[]; room: Room }) {
+  const { open, press, callBack } = useBellActions();
+  const inFrame = useInFrame();
+  const all = useFrame((s) => s.show);
   const { shown, more } = cut(items, room, 46);
   return (
     <Tile title="Needs you" aside={items.length > 1 ? items.length : undefined}>
       <Lines two={room.w > 1} label="Needs you">
-        {shown.map((a, i) => {
-          const Icon = ATTENTION_ICON[a.kind] ?? AlertTriangle;
+        {shown.map((a) => {
+          const Icon = ATTENTION_ICON[a.kind] as LucideIcon | undefined;
+          const button = a.call ? { do: "", title: "Call back" } : a.buttons[0];
           return (
-            <button key={`${a.kind}-${i}`} type="button" onClick={() => go(a)} className="tl w-[calc(100%+16px)]">
-              <Icon aria-hidden className={a.level === "danger" ? "!text-[var(--danger)]" : a.level === "warn" ? "!text-[var(--accent)]" : undefined} />
-              <span className="tl-words">
-                <span className="font-medium">{a.title}</span>
-                {a.detail && <span className="tl-second">{a.detail}</span>}
-              </span>
-            </button>
+            <div key={a.id} className="flex min-w-0 items-center gap-1.5">
+              <button type="button" onClick={() => open(a)} className="tl min-w-0 flex-1">
+                {Icon && !a.actor ? <Icon aria-hidden className={a.level === "danger" ? "!text-[var(--danger)]" : a.level === "warn" ? "!text-[var(--accent)]" : undefined} /> : <BellFace line={a} size={22} />}
+                <span className="tl-words">
+                  <span className="font-medium">{a.title}</span>
+                  {a.body && <span className="tl-second">{a.body}</span>}
+                </span>
+              </button>
+              {button && (
+                <Button size="sm" aria-label={`${button.title}: ${a.title}`} onClick={() => void (a.call ? callBack(a) : press(a, button.do))}>
+                  {button.title}
+                </Button>
+              )}
+            </div>
           );
         })}
       </Lines>
-      {more > 0 && <p className="tl-more">and {more} more</p>}
+      {more > 0 &&
+        (inFrame ? (
+          <button type="button" className="tl-more hover:text-[var(--text)]" onClick={() => all("inbox")}>
+            and {more} more
+          </button>
+        ) : (
+          <p className="tl-more">and {more} more</p>
+        ))}
     </Tile>
   );
 }
@@ -955,14 +967,14 @@ function healthRows(h: Has<"health">) {
   return rows(52 + line + (mood ? 62 : numbers * 30) + (h.appointments.length ? 50 : 0));
 }
 
-/** The tiles there is something to say on, by their key. */
-export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): Record<string, Def | undefined> {
+/** The tiles there is something to say on, by their key. ``attention``: what
+ *  needs them, from the bell (``useBell``), without what the brief says. */
+export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, attention: BellLine[] = []): Record<string, Def | undefined> {
   const s = data.sections;
   const agenda = agendaOf(data, !hidden.has("events"));
   const calendar = s.events || data.schedule.items.length > 0 || data.schedule.all_day.length > 0;
   const rest = calendar && !hidden.has("events") ? agenda.rest : data.coming;
   const bookings = data.bookings ?? [];
-  const attention = data.attention.filter((a) => !a.said);
   const glance = glanceOf(s, (k) => hidden.has(k));
   const today = Math.min(agenda.left.length, 5);
   const calendarPx = (data.schedule.all_day.length ? 32 : 0) + (today ? today * 46 : 30) + (agenda.next.length ? 28 + agenda.next.length * 46 : 0);

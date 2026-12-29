@@ -3,7 +3,7 @@
 The dumps in ``./data/backups`` protect against a bad update, not a dead
 disk, a stolen box or a house fire: they sit on the machine they protect.
 This sends encrypted, deduplicated snapshots to a target the admin picks in
-Admin → Backups:
+Settings, This Promptly, Backups:
 
 * ``folder`` — a USB disk or NAS share, mounted on the host at
   ``OFFSITE_BACKUP_DIR`` (``/app/offsite`` in here);
@@ -323,7 +323,7 @@ async def run_offsite() -> None:
         logger.exception("off-site backup failed")
         msg = str(e) if isinstance(e, OffsiteError) else f"Unexpected error: {e}"
         await _finish(run.id, status="failed", error=msg[:2000],
-                      alert=("Off-site backup failed", f"Tonight's off-site copy failed: {msg[:300]} — see Admin → Backups."))
+                      alert=("Off-site backup failed", f"Tonight's off-site copy failed: {msg[:300]} — see Settings, This Promptly, Backups."))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 

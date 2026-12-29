@@ -12,7 +12,7 @@ import { cn } from "@/utils/cn";
 const KEY = ["admin", "feedback"];
 
 /**
- * Admin → Feedback: what people wrote with the Send feedback button. Who,
+ * Settings, This Promptly, Feedback: what people wrote with the Send feedback button. Who,
  * when and the words; nothing about where they were in the app. Mark one
  * read, or delete it.
  */

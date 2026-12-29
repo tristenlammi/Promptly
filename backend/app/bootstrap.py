@@ -231,7 +231,7 @@ async def provision_env_model_provider() -> None:
 
     Only runs when there is no provider yet, so it never fights an operator
     who has since configured providers in the admin panel. First match wins,
-    in preference order; the rest can be added from Admin → Models.
+    in preference order; the rest can be added from Settings, This Promptly, Models.
     """
     settings = get_settings()
     candidates: list[tuple[str, str, str]] = [

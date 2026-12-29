@@ -161,7 +161,7 @@ async def test_everyone_reports_go_to_the_server_admins(client, db, people, push
     assert report_pushes(pushes, cat) == []
     assert await group_queue(client, cat, fam) == []
     assert (await ok(await client.get("/api/admin/porch", headers=H(ann))))["open_reports"] == 1
-    # Ann's queue: Admin → Porch and Everyone's own Reports tab, the same.
+    # Ann's queue: Settings, This Promptly, Porch and Everyone's own Reports tab, the same.
     q = await admin_queue(client, ann)
     assert len(q) == 1 and q[0]["target"]["body"] == "For all"
     # Fam isn't hers, so it isn't named.

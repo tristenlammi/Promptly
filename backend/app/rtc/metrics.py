@@ -1,4 +1,4 @@
-"""LiveKit's own Prometheus counters, read for the Admin > Calls usage card:
+"""LiveKit's own Prometheus counters, read for the Settings, This Promptly, Calls usage card:
 bytes sent to people (the home's upload), and when the server started (so
 the hourly check knows which public address it learned at start).
 

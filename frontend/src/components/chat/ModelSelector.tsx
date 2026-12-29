@@ -120,7 +120,7 @@ export function ModelSelector({ compact = false, upward = false, floating = fals
       }
       return (
         <button
-          onClick={() => navigate("/admin?tab=models")}
+          onClick={() => navigate("/settings/server/models")}
           aria-label="Configure a model"
           title="Configure a model"
           className={cn(
@@ -146,7 +146,7 @@ export function ModelSelector({ compact = false, upward = false, floating = fals
     }
     return (
       <button
-        onClick={() => navigate("/admin?tab=models")}
+        onClick={() => navigate("/settings/server/models")}
         className="inline-flex items-center gap-1.5 rounded-input border border-dashed border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
       >
         Configure a model

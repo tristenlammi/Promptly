@@ -57,7 +57,8 @@ async def send_due(db) -> int:  # noqa: ANN001
             body=rem.body,
             url=await _note_url(db, rem, f) or _item_url(rem, f),
             tag=f"item:{rem.key}"[:120],
-            # A task gets "Done" / "Snooze 1 hour" buttons, a habit "Done" / "Later".
+            # A task gets "Done" / "Snooze 1 hour" buttons, a habit "Done" / "Later",
+            # a medicine "Taken" / "Skip".
             extra=await _buttons(db, rem, f),
         )
         n += 1
@@ -106,14 +107,14 @@ async def _done_since(db, rem, f) -> bool:  # noqa: ANN001
 async def _buttons(db, rem, f) -> dict | None:  # noqa: ANN001
     from app.auth.models import User
     from app.items.models import ItemDocument
-    from app.notifications.actions import habit_buttons, task_buttons
+    from app.notifications.actions import dose_buttons, habit_buttons, task_buttons
 
     doc = await db.get(ItemDocument, f.id)
     user = await db.get(User, rem.user_id)
     if doc is None or user is None:
         return None
-    make = {"tasks": task_buttons, "habits": habit_buttons}.get(doc.kind)
-    return make(user, f.id, rem.key) if make else None
+    make = {"tasks": task_buttons, "habits": habit_buttons, "health": dose_buttons}.get(doc.kind)
+    return {**((make(user, f.id, rem.key) if make else None) or {}), "app": doc.kind}
 
 
 async def refresh_all(db) -> None:  # noqa: ANN001

@@ -120,6 +120,15 @@ def _measured(metric: str) -> Callable[[dict, DayOf, bool], dict[date, float]]:
     return amounts
 
 
+def _weighed(data: dict, day_of: DayOf, timed: bool) -> dict[date, float]:
+    """That there's a weigh-in, and never the number."""
+    out: dict[date, float] = {}
+    for r in data.get("readings") or []:
+        if r.get("metric") == "weight":
+            _add(out, day_of(r["at"][:10], r["at"]), 1)
+    return out
+
+
 def _health_goal(metric: str, otherwise: float) -> Callable[[dict, date], float | None]:
     def goal(data: dict, day: date) -> float | None:
         g = next((g for g in data.get("goals") or [] if g.get("metric") == metric and g.get("target")), None)
@@ -134,6 +143,7 @@ RULES: dict[str, Rule] = {
     "lesson": Rule("study", "Study", "when you finish a lesson"),
     "protein": Rule("meals", "Macros", "when you reach your protein", _eaten("protein"), _eat_goal("protein"), "g protein"),
     "water": Rule("meals", "Macros", "when you reach your water", _eaten("water_ml"), _eat_goal("water_ml"), "ml"),
+    "weigh_in": Rule("health", "Health", "when you weigh yourself", _weighed),
     "steps": Rule("health", "Health", "when you reach your steps", _measured("steps"), _health_goal("steps", 8000), "steps"),
     "sleep": Rule("health", "Health", "when you sleep long enough", _measured("sleep"), _health_goal("sleep", 7.5), "hours"),
 }

@@ -1,4 +1,4 @@
-"""About you, once: the body details and weigh-ins that Body & Health
+"""About you, once: the body details and weigh-ins that Health
 (``health``), Macros (``meals``) and Workout (``workout``) all ask for.
 
 * **Profile** — sex, date of birth (or just the birth year), height and the
@@ -151,6 +151,10 @@ def apply_weights(kind: str, data: dict, upserts: dict[str, float], deletes: set
         readings = list(data.get("readings") or [])
         kept = [r for r in readings if not (r.get("metric") == "weight" and (r.get("at") or "")[:10] in deletes)]
         changed = len(kept) != len(readings)
+        # One a scale sent stays out when the scale sends it again.
+        gone = [r["id"] for r in readings if r.get("src") and r.get("metric") == "weight" and (r.get("at") or "")[:10] in deletes]
+        if gone:
+            data["gone"] = [*(data.get("gone") or []), *gone]
         ids = {r.get("id") for r in kept}
         for d, kg in upserts.items():
             same_day = [r for r in kept if r.get("metric") == "weight" and (r.get("at") or "")[:10] == d]
@@ -158,6 +162,7 @@ def apply_weights(kind: str, data: dict, upserts: dict[str, float], deletes: set
                 last = max(same_day, key=lambda r: r.get("at") or "")
                 if last.get("value") is None or round(float(last["value"]), 2) != kg:
                     last["value"] = kg
+                    last["src"], last["rev"] = "", 0  # theirs from now on
                     changed = True
                 continue
             at = datetime.combine(date.fromisoformat(d), time(8, 0), tzinfo=tz).isoformat(timespec="seconds")
@@ -309,11 +314,29 @@ async def prefill(db: AsyncSession, user: User, kind: str, data: dict) -> dict:
     data = copy.deepcopy(data)
     apply_profile(kind, data, stored(user))
     apply_weights(kind, data, weights, set(), zone_for(user))
+    if kind == "meals":
+        await _water_along(db, user, data)
     return data
 
 
+async def _water_along(db: AsyncSession, user: User, macros: dict) -> None:
+    """Their first Macros takes the water over that Health kept till now."""
+    from app.items.kinds.health.water import move
+    from app.items.service import primary_file
+
+    if await primary_file(db, user, "meals") is not None:
+        return
+    found = await primary_file(db, user, "health")
+    if found is None:
+        return
+    row, doc = found
+    data = copy.deepcopy(doc.data or {})
+    if move(data, macros):
+        await _write(db, user, row, doc, data)
+
+
 async def update_profile(db: AsyncSession, user: User, changes: dict[str, Any]) -> dict[str, Any]:
-    """Account → About you: change the shared details and write them into
+    """Settings, You: change the shared details and write them into
     all three apps."""
     from app.items.service import copy_of
 

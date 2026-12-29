@@ -407,7 +407,7 @@ export function WorkspaceOverviewPane({
                 {indexing.pending > 0 && !searchReady && (
                   <span
                     className="inline-flex items-center gap-1.5 text-[var(--warning)]"
-                    title="Files and pages are indexed once an embedding model is set up (Admin → Models). Until then chats here can't search them."
+                    title="Files and pages are indexed once an embedding model is set up (Settings, This Promptly, Models). Until then chats here can't search them."
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]" />
                     Search is off — no embedding model yet

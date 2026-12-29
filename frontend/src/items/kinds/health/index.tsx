@@ -1,44 +1,21 @@
-import { ClipboardList, HeartPulse, LineChart, Pill, Plus } from "lucide-react";
+import { HeartPulse } from "lucide-react";
 
 import type { ItemModule } from "@/items/types";
 
-import { MedsView } from "./MedsTab";
-import { Onboarding } from "./Onboarding";
-import { openQuickLog } from "./QuickLog";
-import { RecordsView } from "./Records";
-import { TodayView } from "./Today";
-import { TrendsView } from "./Trends";
+import { HealthPage } from "./HealthPage";
 import type { HealthData } from "./types";
 
 /*
- * Body & Health — weight and vitals with a real trend, sleep, mood,
- * symptoms and cycle, medicines with a dose checklist, appointments, labs
- * and vaccinations. Tabs: Today (quick log + meds due), Trends, Meds,
- * Records (visits, labs, symptoms, vaccines, cycle, history, profile).
+ * Health: "How am I?" in one sentence, what to take, what they keep an eye on
+ * and what's coming up (Now), and everything that's kept (Records). The
+ * sentence and what counts come from fixed rules, the same here and on the
+ * server: ./how.ts mirrors backend/app/items/kinds/health/how.py.
  */
-
 const module: ItemModule<HealthData> = {
   kind: "health",
   icon: HeartPulse,
-  tabs: [
-    { id: "today", label: "Today", icon: HeartPulse, View: TodayView },
-    { id: "trends", label: "Trends", icon: LineChart, View: TrendsView },
-    { id: "meds", label: "Meds", icon: Pill, View: MedsView },
-    { id: "records", label: "Records", icon: ClipboardList, View: RecordsView },
-  ],
-  primaryAction: (h, { goTo }) =>
-    h.canEdit
-      ? {
-          label: "Log",
-          icon: <Plus className="h-4 w-4" />,
-          onClick: () => {
-            goTo("today");
-            openQuickLog();
-          },
-        }
-      : null,
-  needsOnboarding: (d) => !d?.settings?.onboarded,
-  Onboarding,
+  bare: true,
+  tabs: [{ id: "now", label: "Health", icon: HeartPulse, View: HealthPage }],
 };
 
 export default module;

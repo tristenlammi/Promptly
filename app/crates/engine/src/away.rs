@@ -176,6 +176,8 @@ pub struct News {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NewsKind {
     NeedsYou,
+    /// What it waited for was answered: the news of that can go. Has no title or project.
+    Answered,
     Finished,
     Failed,
 }
@@ -226,6 +228,8 @@ impl Away {
         let mut stop = self.stop.clone();
         tokio::spawn(async move {
             let waiting: Arc<Mutex<HashSet<String>>> = Arc::default();
+            // Threads whose waiting was told of, and which thread was named for each.
+            let told: Arc<Mutex<HashMap<String, String>>> = Arc::default();
             // Each thread's latest turn that ended: an older one's end is no news any more.
             let ended: Arc<Mutex<HashMap<String, String>>> = Arc::default();
             loop {
@@ -247,13 +251,26 @@ impl Away {
                         let mut set = lock(&waiting);
                         if thread.status != ThreadStatus::NeedsYou && thread.waits_for.is_none() {
                             set.remove(&thread.id);
+                            drop(set);
+                            if let Some(thread_id) = lock(&told).remove(&thread.id) {
+                                let _ = tell.try_send(News {
+                                    kind: NewsKind::Answered,
+                                    thread_id,
+                                    title: String::new(),
+                                    project: String::new(),
+                                });
+                            }
                         } else if set.insert(thread.id.clone()) {
-                            let waiting = waiting.clone();
+                            let (waiting, told) = (waiting.clone(), told.clone());
                             tokio::spawn(async move {
                                 tokio::time::sleep(SETTLES).await;
                                 // Answered meanwhile, or waiting again for something else.
-                                if lock(&waiting).contains(&thread.id) {
-                                    send(&engine, &tell, &thread.id, NewsKind::NeedsYou).await;
+                                if !lock(&waiting).contains(&thread.id) {
+                                    return;
+                                }
+                                let kind = NewsKind::NeedsYou;
+                                if let Some(shown) = send(&engine, &tell, &thread.id, kind).await {
+                                    lock(&told).insert(thread.id, shown);
                                 }
                             });
                         }
@@ -297,14 +314,23 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Tells it, if it still is news and the person wants news of this kind.
-async fn send(engine: &Engine, tell: &mpsc::Sender<News>, thread_id: &str, kind: NewsKind) {
+/// Tells it, if it still is news and the person wants news of this kind. Returns the thread it named.
+async fn send(
+    engine: &Engine,
+    tell: &mpsc::Sender<News>,
+    thread_id: &str,
+    kind: NewsKind,
+) -> Option<String> {
     match news_of(engine, thread_id, kind).await {
         Ok(Some(news)) => {
-            let _ = tell.try_send(news);
+            let shown = news.thread_id.clone();
+            tell.try_send(news).ok().map(|()| shown)
         }
-        Ok(None) => {}
-        Err(e) => tracing::warn!("news of a thread could not be told: {e}"),
+        Ok(None) => None,
+        Err(e) => {
+            tracing::warn!("news of a thread could not be told: {e}");
+            None
+        }
     }
 }
 

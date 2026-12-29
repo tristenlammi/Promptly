@@ -129,7 +129,7 @@ function UsageMeter({
   return (
     <div className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
           {icon}
           {label}
         </span>
@@ -196,7 +196,7 @@ function HistoryTable({ history }: { history: AdminUserUsageDay[] }) {
   return (
     <div className="overflow-hidden rounded-card border border-[var(--border)]">
       <header className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-black/[0.02] px-3 py-2 dark:bg-white/[0.03]">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
           <BarChart3 className="h-3.5 w-3.5" />
           Last {history.length} days
         </span>
@@ -208,7 +208,7 @@ function HistoryTable({ history }: { history: AdminUserUsageDay[] }) {
       <div className="max-h-64 overflow-auto">
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            <tr className="text-left text-[10px] text-[var(--text-muted)]">
               <th className="px-3 py-1.5 font-semibold">Day</th>
               <th className="px-3 py-1.5 text-right font-semibold">Prompt</th>
               <th className="px-3 py-1.5 text-right font-semibold">

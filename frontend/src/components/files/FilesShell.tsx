@@ -450,7 +450,7 @@ function StorageMeter() {
         </dl>
       </div>
       {isAdmin ? (
-        <Link to="/admin?tab=backups" className="block hover:underline">
+        <Link to="/settings/server/backups" className="block hover:underline">
           {badge}
         </Link>
       ) : (

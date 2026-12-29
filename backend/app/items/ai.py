@@ -354,7 +354,7 @@ def ai_view(spec: ItemSpec, value: Any) -> Any:
 
 def build_system(spec: ItemSpec, user: User, title: str, data: dict, ctx: Any) -> str:
     raw = json.dumps(ai_view(spec, data), ensure_ascii=False, separators=(",", ":"))
-    if len(raw) <= MAX_DATA_CHARS:
+    if len(raw) <= MAX_DATA_CHARS and not spec.ai_summary:
         block = f"The file's data now (JSON):\n```json\n{raw}\n```"
     else:
         try:
@@ -363,7 +363,7 @@ def build_system(spec: ItemSpec, user: User, title: str, data: dict, ctx: Any) -
             summary = raw[:MAX_DATA_CHARS]
         keys = ", ".join(list(data)[:40])
         block = (
-            "The file is large, so here's its summary — read the exact data you need with read_data "
+            "Here's the file's summary — read the exact data you need with read_data "
             f"(top-level keys: {keys}).\n\n{summary}"
         )
     if spec.ai_context is not None:
@@ -661,7 +661,7 @@ def _model_failure(detail: str) -> str:
     paragraph of network terms."""
     low = detail.lower()
     if any(w in low for w in ("api key", "unauthor", "401", "403", "permission")):
-        return "The model turned the request away (its key or access needs checking in Admin → Models)."
+        return "The model turned the request away (its key or access needs checking in Settings, This Promptly, Models)."
     if any(w in low for w in ("429", "rate limit", "quota", "credit", "billing", "insufficient")):
         return "The model is out of quota or too busy right now."
     if any(w in low for w in ("not found", "404", "does not exist", "no such model")):

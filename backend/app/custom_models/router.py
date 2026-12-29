@@ -982,7 +982,7 @@ async def bootstrap_local_embedding(
             detail=(
                 "There's no local Ollama running for this install, so local "
                 "embeddings aren't available. Use a cloud embedding model "
-                "(Admin → Models), or install Ollama and re-run the installer."
+                "(Settings, This Promptly, Models), or install Ollama and re-run the installer."
             ),
         )
     if default_model not in installed:

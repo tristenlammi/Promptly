@@ -51,7 +51,7 @@ export function ModelCostTable({
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-xs">
-        <thead className="text-left uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
+        <thead className="text-left text-[10px] text-[var(--text-muted)]">
           <tr>
             <th className={th}>Model</th>
             <th className={cn(th, "text-right")} title="Every call to the model: chat replies and everything else done for you.">
@@ -93,7 +93,7 @@ export function SourceCostTable({ rows, display }: { rows: AnalyticsSourceRow[];
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-xs">
-        <thead className="text-left uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
+        <thead className="text-left text-[10px] text-[var(--text-muted)]">
           <tr>
             <th className={th}>What for</th>
             <th className={cn(th, "text-right")}>Calls</th>

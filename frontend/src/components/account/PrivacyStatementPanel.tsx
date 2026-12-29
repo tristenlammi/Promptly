@@ -5,7 +5,7 @@ import { cn } from "@/utils/cn";
 /** The one app-wide statement of what a server admin can and can't see
  *  (admin privacy AP9). Not linked from anywhere in the app (owner's
  *  call, so people aren't put off): it shows only at
- *  /account/privacy#privacy-statement. The same words are in README.md:
+ *  /settings/safe#privacy-statement. The same words are in README.md:
  *  keep them in step. */
 export function PrivacyStatement({ className }: { className?: string }) {
   return (

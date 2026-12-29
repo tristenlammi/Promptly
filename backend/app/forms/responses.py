@@ -686,7 +686,7 @@ async def remove_file(db: AsyncSession, token: str, user: User | None, upload_id
 # Reports
 # --------------------------------------------------------------------
 async def report(db: AsyncSession, token: str, reason: str) -> None:
-    """"Report this form": kept for Admin → Forms, and the admins told."""
+    """"Report this form": kept for Settings, This Promptly, Forms, and the admins told."""
     from app.auth.models import User as UserModel
     from app.notifications.dispatch import notify_user
 
@@ -702,13 +702,13 @@ async def report(db: AsyncSession, token: str, reason: str) -> None:
         await db.execute(select(UserModel.id).where(UserModel.role == "admin", UserModel.disabled.is_(False)))
     ).scalars().all()
     for admin_id in admins:
-        # Never the reporter's words on a lock screen: Admin → Forms shows them.
+        # Never the reporter's words on a lock screen: Settings, This Promptly, Forms shows them.
         await notify_user(
             user_id=admin_id,
             category="system_alert",
             title="A form was reported",
-            body=f"Someone reported “{title}”{f' (made by {owner.username})' if owner else ''}. See Admin → Forms.",
-            url="/admin?tab=forms",
+            body=f"Someone reported “{title}”{f' (made by {owner.username})' if owner else ''}. See Settings, This Promptly, Forms.",
+            url="/settings/server/forms",
             tag=f"form-report:{form.id}",
         )
 

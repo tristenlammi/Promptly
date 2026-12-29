@@ -159,7 +159,7 @@ export function StatCard({
     <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-3">
       <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
         <span className="text-[var(--accent-text)]">{icon}</span>
-        <span className="uppercase tracking-wider">{label}</span>
+        <span>{label}</span>
       </div>
       <div className="mt-1.5 flex items-baseline gap-2">
         <div className="text-2xl font-semibold text-[var(--text)]">
@@ -404,7 +404,7 @@ function SummaryStat({
           style={{ backgroundColor: dotColor }}
         />
       )}
-      <span className="uppercase tracking-wider">{label}</span>
+      <span>{label}</span>
       <span className="font-medium tabular-nums text-[var(--text)]">{value}</span>
     </div>
   );

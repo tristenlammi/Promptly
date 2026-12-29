@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  BarChart3,
   CircleDollarSign,
   MessageSquare,
   TrendingUp,
@@ -77,23 +76,10 @@ export function UsagePanel() {
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="text-[var(--text-muted)]">
-            <BarChart3 className="h-4 w-4" />
-          </span>
-          <h3 className="text-sm font-semibold">Usage &amp; cost</h3>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="ui-small min-w-0 flex-1 basis-64">Chats, and the work behind them: memory, search, AI tasks. In US dollars, as the companies charge it; an estimate says so.</p>
         <RangePicker value={days} onChange={setDays} />
-      </header>
-
-      <p className="text-xs text-[var(--text-muted)]">
-        Everything AI did for you over the last <strong>{days}</strong> days:
-        chat replies and the work behind them (helper agents, memory, search
-        indexing, automations). Costs are in US dollars, the currency
-        providers charge in. Some are the provider's own figure and some are
-        estimates; each one says which.
-      </p>
+      </div>
 
       {summary.isError && (
         <ErrorBanner message="Failed to load your usage summary." />
@@ -272,7 +258,7 @@ function QuotaMeter({
   return (
     <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
           <TrendingUp className="h-3.5 w-3.5" />
           {label}
         </span>

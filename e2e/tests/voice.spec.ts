@@ -507,15 +507,15 @@ test.describe("voice channels", () => {
     await panel(alice).getByRole("button", { name: "Voice & video settings" }).click();
     const settings = alice.getByTestId("voice-settings");
     await expect(settings).toBeVisible();
-    await settings.getByRole("button", { name: "Let's check" }).click();
-    await expect.poll(async () => Number(await settings.getByRole("meter", { name: "Your microphone level" }).getAttribute("aria-valuenow")), { timeout: 15_000 }).toBeGreaterThan(10);
-    await settings.getByRole("radio", { name: "Push to talk" }).click();
+    await settings.getByRole("button", { name: "Check" }).click();
+    await expect.poll(async () => Number(await settings.getByRole("meter", { name: "How loud your microphone is" }).getAttribute("aria-valuenow")), { timeout: 15_000 }).toBeGreaterThan(10);
+    await settings.getByRole("radio", { name: "While you hold a key" }).click();
     await settings.getByTestId("ptt-keybind").click();
     await alice.keyboard.press("KeyV");
     await expect(settings.getByTestId("ptt-keybind")).toContainText("V");
     await shot(alice, "desktop-light-voice-settings.png");
     found.push(...(await axe(alice, "voice settings (light)", "[role=dialog]")));
-    await settings.getByRole("radio", { name: "Voice activity" }).click();
+    await settings.getByRole("radio", { name: "When you talk" }).click();
     await alice.keyboard.press("Escape");
 
     await panel(alice).getByTestId("voice-disconnect").click();

@@ -25,7 +25,7 @@ test("logging a set on a phone: type chip, hold to step, Finish at the bottom, f
     await page.goto(`/apps/workout/${fileId}`);
     // A new Workout app opens on its four set-up questions; one left by a run that
     // was cut short opens on its live workout.
-    const skip = page.getByRole("button", { name: "Skip", exact: true });
+    const skip = page.getByRole("button", { name: "Skip this", exact: true });
     const empty = page.getByRole("button", { name: "Empty workout" });
     const live = page.getByText("Live workout");
     await expect(skip.or(empty).or(live).first()).toBeVisible({ timeout: 30_000 });

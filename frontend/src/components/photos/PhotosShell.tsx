@@ -15,6 +15,7 @@ import { useUploadStore } from "@/store/uploadStore";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 import { SkeletonTileGrid } from "@/components/shared/Skeleton";
+import { useAskedSettings } from "@/settings/asked";
 
 /** The Photos menu, on every Photos page (the timeline, albums, people,
  *  places and the map, clean-up, search…) — it stays put while you move
@@ -60,6 +61,7 @@ export function PhotosShell({ app = false }: { app?: boolean } = {}) {
   const phoneApp = app && isPhone;
   const [params] = useSearchParams();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useAskedSettings(() => setSettingsOpen(true));
   // Uploads go into the Photos folder, by the month each was taken.
   const uploadInput = useRef<HTMLInputElement>(null);
   const startUploads = useUploadStore((s) => s.startUploads);

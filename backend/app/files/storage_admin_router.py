@@ -1,4 +1,4 @@
-"""Admin → Storage: the health of the bytes (WP-7.2, Part C §5.4).
+"""Settings, This Promptly, Storage: the health of the bytes (WP-7.2, Part C §5.4).
 
     GET  /api/admin/storage/health                disk, checksums, hashes, problems, quarantine, runs
     POST /api/admin/storage/check                 run the scrubber now (in the background)

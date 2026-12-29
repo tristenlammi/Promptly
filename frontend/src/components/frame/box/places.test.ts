@@ -14,13 +14,13 @@ describe("where the box can take you", () => {
     expect(names("todo")).toEqual([]); // Tasks isn't one of these apps
   });
   it("finds settings by what people call them", () => {
-    expect(names("dark")).toContain("Appearance");
+    expect(names("dark")).toContain("Light or dark");
     expect(names("notif")[0]).toBe("Notifications");
   });
   it("leaves out what you can't open", () => {
     expect(names("home")).not.toContain("Home");
-    expect(names("admin")).not.toContain("Admin");
-    expect(names("admin", true)).toContain("Admin");
+    expect(names("admin")).toEqual([]);
+    expect(names("admin", true)).toEqual(["This Promptly"]);
   });
   it("never lists more than four", () => {
     expect(names("s").length).toBeLessThanOrEqual(4);

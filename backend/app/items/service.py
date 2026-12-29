@@ -558,6 +558,10 @@ async def save_data(
     from app.items.shared import after_save as _shared_after_save
 
     await _shared_after_save(db, user, row, doc.kind, before or {}, clean)
+    # A mood is entered once, for Health and Journal alike.
+    from app.items.mood import after_save as _mood_after_save
+
+    await _mood_after_save(db, user, row, doc, before or {}, clean)
     # Habits that follow another app tick themselves, and one done together
     # tells the others it's done today.
     from app.items.kinds.habits.follow import after_save as _habits_follow
@@ -571,6 +575,11 @@ async def save_data(
         from app.notes.reminders import after_tasks_save as _notes_after_save
 
         await _notes_after_save(db, row.id, before or {}, clean)
+    if doc.kind in ("tasks", "habits", "health", "budget", "contacts"):
+        # Something done here leaves the bell.
+        from app.bell import soon
+
+        soon(row.user_id)
     return version
 
 

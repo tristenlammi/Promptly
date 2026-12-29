@@ -192,7 +192,7 @@ export function NewSubjectPage() {
           {error && (
             <div role="alert" className="rounded-2xl border border-[var(--st-bad-border)] bg-[var(--st-bad-bg)] p-3.5 text-sm text-[var(--st-bad)]">
               {error.message}
-              {error.code === "no_model" && <span className="mt-1 block text-[var(--text-muted)]">An admin can set one in Admin → Models.</span>}
+              {error.code === "no_model" && <span className="mt-1 block text-[var(--text-muted)]">An admin can set one in Settings, This Promptly, Models.</span>}
             </div>
           )}
 

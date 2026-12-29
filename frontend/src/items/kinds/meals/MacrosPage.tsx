@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import type { ItemViewProps } from "@/items/types";
 import { addDays, useWidth } from "@/items/ui";
+import { useAskedSettings } from "@/settings/asked";
 
 import { AddFood } from "./AddFood";
 import { askMacros } from "./ask";
@@ -59,6 +60,7 @@ export function MacrosPage(props: ItemViewProps<MealsData>) {
   const macros = useMacros(item, day, today, part === "today" && !behind);
   const askPage = useMemo(() => askMacros(item.fileId), [item.fileId]);
   useAskPage(askPage);
+  useAskedSettings(() => setSheet("settings"));
 
   // Left open overnight, "today" stays today.
   const was = useRef(today);

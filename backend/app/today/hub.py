@@ -36,7 +36,7 @@ STAY_DAYS = 2
 # Apps a person could add for more on this page, in the order worth suggesting.
 DISCOVER = (
     ("tasks", "Tasks & Reminders", "Tasks due today, ticked off here"),
-    ("health", "Body & Health", "Medication reminders, weight and more"),
+    ("health", "Health", "How you're going, medicines and results"),
     ("habits", "Habits", "Today's habits, one tap each"),
     ("meals", "Macros", "What's left to eat today, and your usual meal one tap away"),
     ("workout", "Workout", "Today's session"),
@@ -73,10 +73,10 @@ def health_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None
         numbers.append({"metric": mid, "label": label, "value": value})
     weights = sorted((r for r in data.get("readings", []) if r["metric"] == "weight" and r.get("value") is not None), key=lambda r: r["at"])
     goals = []
-    # A new Health app comes with water, sleep and steps goals. One for
+    # Older Health files came with water, sleep and steps goals. One for
     # something this person has never logged isn't theirs yet: "Sleep 0 h"
     # under someone who only weighs in says nothing.
-    logged = {r.get("metric") for r in data.get("readings", [])}
+    logged = {g["metric"] for g in data.get("goals", []) if S.rows(data, g["metric"])}
     for g in data.get("goals", []):
         if g.get("direction") == "daily" and g.get("target") and g["metric"] in logged:
             v = S.daily(data, g["metric"], day, day).get(day, 0)
@@ -455,7 +455,7 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
     if h and h["doses_due"]:
         names = [d["name"] for d in h["doses"] if d["state"] == "due"]
         out.append({"kind": "med", "level": "danger", "title": f"{names[0]} is due" if len(names) == 1 else f"{len(names)} doses are due",
-                    "detail": ", ".join(names[:3]) if len(names) > 1 else "", "url": h["url"], "anchor": "meds"})
+                    "detail": ", ".join(names[:3]) if len(names) > 1 else "", "url": h["url"], "anchor": "meds", "n": len(names)})
     t = sec.get("tasks")
     if t and t["overdue_count"]:
         n = t["overdue_count"]
@@ -505,6 +505,52 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
         n = a["failed_24h"]
         out.append({"kind": "automation", "level": "warn", "title": f"{n} automation run{'' if n == 1 else 's'} failed", "detail": "in the last day", "url": a["url"]})
     return out[:8]
+
+
+async def attention(db: AsyncSession, user: User) -> list[dict]:
+    """The same as the board's, for the bell: only the parts it is made of."""
+    from .core import events_on, tasks_section, zone_of
+
+    tz = zone_of(user)
+    now = datetime.now(tz)
+    today = now.date()
+    sec: dict[str, Any] = {}
+
+    async def app(key: str, kind: str, make: Any) -> None:
+        found = await _primary(db, user, kind)
+        if found is None:
+            return
+        try:
+            value = make(found[0].id, found[1].data or {})
+        except Exception:  # noqa: BLE001 — one app's trouble costs its line
+            await trouble(db, user, None, key)
+            return
+        if value:
+            sec[key] = value
+
+    await app("tasks", "tasks", lambda fid, d: tasks_section(fid, d, today))
+    await app("health", "health", lambda fid, d: health_section(fid, d, now))
+    await app("budget", "budget", lambda fid, d: budget_section(fid, d, today))
+    await app("people", "contacts", lambda fid, d: people_section(fid, d, today))
+    coming: list[dict] = []
+    try:
+        from app.maps.today import maps_section
+        from app.widgets.glance import trips
+
+        sec["events"] = {"events": await events_on(db, user, today, tz)}
+        maps = await maps_section(db, user, sec, now)
+        if maps:
+            sec["maps"] = maps
+        arriving = await trips(db, user, now)
+        if arriving:
+            sec.setdefault("maps", {"next": None, "parked": None})["arriving"] = arriving
+        auto = await automations_section(db, user, now)
+        if auto:
+            sec["automations"] = auto
+        coming = await build_coming(db, user, sec, None, today, tz)
+    except Exception:  # noqa: BLE001
+        await trouble(db, user, None, "bell")
+    return build_attention(sec, today, coming)
 
 
 async def build_coming(

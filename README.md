@@ -161,7 +161,7 @@ Map data comes from OpenStreetMap and is stored on your disk, so searches and
 routes don't go to a mapping company.
 
 A new server has no map data. The admin chooses a country (or several) in
-first-time setup or later under Admin → App settings → "Maps on this server",
+first-time setup or later under Settings, This Promptly, Maps,
 and the download size, disk space and time are shown before anything
 downloads. Live traffic is optional and needs your own TomTom key.
 
@@ -169,7 +169,7 @@ downloads. Live traffic is optional and needs your own TomTom key.
 
 ### More apps
 
-- **Small apps** you add from the built-in store, each with an assistant: Budget, Recipes (with a weekly meal plan and grocery list), Habits, Journal, Body & Health, Macros, Workout, Trip Planner, Contacts, Flashcards and Game Night.
+- **Small apps** you add from the built-in store, each with an assistant: Budget, Recipes (with a weekly meal plan and grocery list), Habits, Journal, Health, Macros, Workout, Trip Planner, Contacts, Flashcards and Game Night.
 - **Forms.** Build a form or quiz, share a link, collect answers.
 - **Workspaces.** A shared space for a project: notes, boards, sheets, whiteboards and chats that know about each other.
 - **AI tasks.** Things the assistant does on a schedule or when something happens, such as a morning summary. There is a visual flow editor for bigger jobs.
@@ -263,8 +263,8 @@ until it is healthy. Then open **http://localhost:8087**. A short setup wizard
 creates your admin account. From there you can set everything up now (about
 ten minutes: an AI service and its models, your country's map, reaching it
 from outside, email and two-step sign-in) or just look around and finish later
-from the "Finish setting up" list on Today and under Admin → Setup. After
-that, add your family under Admin → Users.
+from the "Finish setting up" list on Today and under Settings, This Promptly. After
+that, add your family under Settings, This Promptly, People.
 
 **Updating**
 
@@ -278,7 +278,7 @@ It backs up the database first, updates, and checks everything came back.
 **Backups**
 
 - The database is backed up every night and before every update.
-- Turn on off-site backup in Admin → Backups to send an encrypted copy of everything to another disk, a NAS or a cloud bucket.
+- Turn on off-site backup in Settings, This Promptly, Backups to send an encrypted copy of everything to another disk, a NAS or a cloud bucket.
 - `./scripts/backup.sh` makes one archive of everything, and `./scripts/restore.sh` puts it back.
 
 More in [Updating, backups and storage health](docs/guide-backups.md).
@@ -296,7 +296,7 @@ local model will be noticeably weaker than a top hosted one, and running a
 capable local model needs a strong graphics card.
 
 The built-in assistant is a model called **Promptly**. The admin chooses the
-model behind it, in setup or later under Admin → Models, and people pick
+model behind it, in setup or later under Settings, This Promptly, Models, and people pick
 "Promptly" in chat without having to know which one that is. When an admin
 limits someone to certain models, Promptly is ticked to begin with and can be
 unticked like any other.
@@ -321,7 +321,7 @@ or anyone else.
 
 **What the server admin can and can't see.** The app carries the same
 statement (it isn't linked from the menus; open
-`/account/privacy#privacy-statement`):
+`/settings/safe#privacy-statement`):
 
 > In Promptly, your admin manages accounts, storage and the server. The app
 > never shows them your chats, mail, files, photos, notes, tasks, calendar,
@@ -368,7 +368,7 @@ Not yet. On an iPhone, open Promptly in Safari and add it to the Home Screen. Th
 Partly. Other calendar apps can subscribe to your Promptly calendar (read-only). There is no CalDAV or CardDAV sync yet.
 
 **How do I back it up?**
-It backs up its database every night by itself. For a copy that survives the machine, turn on off-site backup in Admin → Backups. See [the backup guide](docs/guide-backups.md).
+It backs up its database every night by itself. For a copy that survives the machine, turn on off-site backup in Settings, This Promptly, Backups. See [the backup guide](docs/guide-backups.md).
 
 **Can other people join my server?**
 Only if you invite them. There is no public sign-up. You can require two-step sign-in, and connect single sign-on (OIDC) if you use it.

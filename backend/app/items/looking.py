@@ -44,11 +44,11 @@ async def item(db: AsyncSession, user: User, id: str) -> Look | None:
     raw = "" if spec.looking is not None or long else json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
     if spec.looking is not None:
         told.append(spec.looking(doc.data, ctx)[:DATA_CHARS])
-    elif not long and len(raw) <= DATA_CHARS:
+    elif not long and len(raw) <= DATA_CHARS and not spec.ai_summary:
         told.append(f"What's in it now (JSON):\n{raw}")
     else:
         text = await parts.ask(db, doc.data, lambda data: service.text_for(spec, service.title_of(row), data, user))
-        told.append(f"It's large, so this is a summary; read_item with a `path` gives the exact part.\n{text[:DATA_CHARS]}")
+        told.append(f"This is a summary; read_item with a `path` gives the exact part.\n{text[:DATA_CHARS]}")
     if spec.ai_context is not None:
         try:
             told.append((await parts.ask(db, doc.data, lambda data: spec.ai_context(data, ctx)))[:6000])

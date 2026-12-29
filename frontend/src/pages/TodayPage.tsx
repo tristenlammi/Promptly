@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { ToggleRow } from "@/components/shared/Toggle";
 import { Tooltip } from "@/components/shared/Tooltip";
+import { needsYou, useBell } from "@/hooks/useBell";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -127,7 +128,7 @@ const SECTIONS: { key: string; label: string }[] = [
   { key: "habits", label: "Habits" },
   { key: "recent", label: "Go on with" },
   { key: "nutrition", label: "Macros" },
-  { key: "health", label: "Body & Health" },
+  { key: "health", label: "Health" },
   { key: "workout", label: "Workout" },
   { key: "meals", label: "Today's meals" },
   { key: "budget", label: "Budget" },
@@ -187,7 +188,8 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const day = useReadMyDay();
   const [max, setMax] = useState(1158);
 
-  const said = tilesOf(data, hidden, start);
+  const bell = useBell().data;
+  const said = tilesOf(data, hidden, start, needsYou(bell?.lines ?? [], hidden.has("brief") ? [] : data.brief?.covers));
   const defs: Record<string, Omit<BoardTile, "key" | "label"> | undefined> = {
     ...said,
     suggestions: suggestionsTile(data),

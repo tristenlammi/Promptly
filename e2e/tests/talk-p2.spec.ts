@@ -58,14 +58,12 @@ test.describe("talk phase 2", () => {
     await expect(captions).toHaveCount(0);
   });
 
-  test("Account → Voice chooses what it reads", async ({ alice }) => {
+  test("Settings, Apps, Talking with Promptly chooses what it reads", async ({ alice }) => {
     const auth = cachedAuth ?? (await bearer(alice));
     cachedAuth = auth;
-    await alice.goto("/account");
+    await alice.goto("/settings/apps/talk");
     await ready(alice);
-    const voiceTab = alice.getByRole("tab", { name: /Voice/ }).or(alice.getByRole("link", { name: /^Voice$/ })).first();
-    if (await voiceTab.isVisible().catch(() => false)) await voiceTab.click();
-    const mail = alice.getByRole("checkbox", { name: "Who is waiting for a reply" });
+    const mail = alice.getByRole("switch", { name: "Who waits for an answer" });
     await expect(mail).toBeVisible({ timeout: 15_000 });
     await mail.uncheck();
     await expect(mail).not.toBeChecked();

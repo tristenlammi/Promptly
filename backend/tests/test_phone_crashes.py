@@ -1,4 +1,4 @@
-"""Crashes from the Android app land in Admin → Console, once each, with nothing secret."""
+"""Crashes from the Android app land in Settings, This Promptly, What happened, once each, with nothing secret."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -163,9 +163,9 @@ async def test_admins_hear_about_a_new_fault_once_and_again_if_it_returns(client
     await client.post("/api/devices/crashes", headers=h, json=_body(_report("a")))
     assert {t["user_id"] for t in told} == {user.id}
     alert = told[0]
-    assert alert["category"] == "system_alert" and alert["url"] == "/admin?tab=console&view=errors&source=android"
+    assert alert["category"] == "system_alert" and alert["url"] == "/settings/server/log?view=errors&source=android"
     # The number of new faults only: no fault text, no person, no device
-    # (admin privacy G5). The details are in Admin → Console → Errors.
+    # (admin privacy G5). The details are in Settings, This Promptly, What happened → Errors.
     assert alert["body"].startswith("1 new fault")
     assert "IllegalStateException" not in alert["body"] and "plainuser" not in alert["body"]
 

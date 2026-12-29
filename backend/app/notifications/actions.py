@@ -40,6 +40,9 @@ LABELS = {
     "task_snooze": "Snooze 1 hour",
     "habit_done": "Done",
     "habit_snooze": "Later",
+    # Health: this dose, of this day, at this time.
+    "dose_taken": "Taken",
+    "dose_skipped": "Skip",
     # Calls (0282): a ringing DM call. Decline works from the push alone;
     # Answer needs media, so its token is redeemed by the page or the
     # Android incoming-call screen at /api/calls/answer (never here).
@@ -53,6 +56,11 @@ LABELS = {
     "porch_decline": "Not now",
     "porch_tag_yes": "Show it",
     "porch_tag_no": "Not me",
+    # A workspace, or a habit to do together, you were asked to join.
+    "ws_join": "Join",
+    "ws_decline": "Not now",
+    "habit_join": "Join",
+    "habit_decline": "Not now",
     # Rooms: answer a message, or mark its room read, from the notification.
     "room_reply": "Reply",
     "room_read": "Mark as read",
@@ -131,6 +139,18 @@ def habit_buttons(user: User, file_id: uuid.UUID, key: str) -> dict[str, Any] | 
     return buttons(user, ("habit_done", f"{file_id}|{parts[1]}|{parts[2]}"), ("habit_snooze", f"{file_id}|{key}"))
 
 
+def dose_buttons(user: User, file_id: uuid.UUID, key: str) -> dict[str, Any] | None:
+    """A medicine reminder's buttons, from its key ``dose:<med>:<day>T<HH:MM>``
+    (or its second nudge, ``…:again``). They name the very dose the reminder was
+    about, so they're right the next morning and in another time zone."""
+    parts = key.removesuffix(":again").split(":", 2)
+    if len(parts) != 3 or parts[0] != "dose" or "T" not in parts[2]:
+        return None
+    day, _, slot = parts[2].partition("T")
+    target = f"{file_id}|{parts[1]}|{day}|{slot}"
+    return buttons(user, ("dose_taken", target), ("dose_skipped", target))
+
+
 # ------------------------------------------------------------------ doing it
 
 
@@ -157,6 +177,12 @@ async def perform(db: AsyncSession, token: str, text: str | None = None) -> str:
         return await _item_snooze(db, user, target)
     if action == "habit_done":
         return await _habit_done(db, user, target)
+    if action in ("dose_taken", "dose_skipped"):
+        return await _dose(db, user, target, "taken" if action == "dose_taken" else "skipped")
+    if action in ("ws_join", "ws_decline"):
+        return await _workspace(db, user, target, action == "ws_join")
+    if action in ("habit_join", "habit_decline"):
+        return await _circle(db, user, target, action == "habit_join")
     if action == "call_decline":
         return await _call_decline(db, user, target)
     if action in ("room_reply", "room_read"):
@@ -253,6 +279,39 @@ async def _task_done(db: AsyncSession, user: User, target: str) -> str:
     return out.summary if out.summary != "Nothing to change" else "Already done"
 
 
+async def _workspace(db: AsyncSession, user: User, target: str, yes: bool) -> str:
+    """Yes or no to a workspace: the same two calls the page makes."""
+    from sqlalchemy import select
+
+    from app.workspaces import shares
+    from app.workspaces.models import Workspace, WorkspaceShare
+
+    row = await db.scalar(select(WorkspaceShare).where(WorkspaceShare.workspace_id == _uuid(target), WorkspaceShare.invitee_user_id == user.id))
+    if row is None or row.status != "pending":
+        raise ActionRefused("gone")
+    if yes:
+        await shares.accept_workspace_share_invite(row.id, db, user)
+    else:
+        await shares.decline_workspace_share_invite(row.id, db, user)
+    ws = await db.get(Workspace, row.workspace_id)
+    name = ws.title if ws else "the workspace"
+    return f"You joined {name}" if yes else f"You said not now to {name}"
+
+
+async def _circle(db: AsyncSession, user: User, target: str, yes: bool) -> str:
+    from app.items.kinds.habits import together
+
+    try:
+        if yes:
+            await together.join(db, user, _uuid(target))
+        else:
+            await together.decline(db, user, _uuid(target))
+    except together.Refused as exc:
+        raise ActionRefused("gone") from exc
+    await db.commit()
+    return "You're doing it together" if yes else "You said not now"
+
+
 SNOOZE_TASK = timedelta(hours=1)
 
 
@@ -287,6 +346,42 @@ async def _habit_done(db: AsyncSession, user: User, target: str) -> str:
         raise ActionRefused("gone") from exc
     await db.commit()
     return out.summary.split(" on 2")[0]
+
+
+async def _dose(db: AsyncSession, user: User, target: str, status: str) -> str:
+    """Taken or Skip on a medicine's reminder. A dose that's been marked since
+    (on another device, or by the first of two nudges) stays as it was: never
+    twice. The answer names no medicine when their reminders don't either."""
+    import copy
+
+    from app.items import service as items
+    from app.items.kinds.health import meds
+    from app.items.registry import get_spec
+    from app.items.spec import ActionError
+
+    fid_s, mid, day, slot = (target.split("|") + ["", "", "", ""])[:4]
+    try:
+        row, doc, _access = await items.load(db, user, _uuid(fid_s), need="edit", lock=True)
+    except items.ItemNotFound as exc:
+        raise ActionRefused("gone") from exc
+    spec = get_spec(doc.kind)
+    data = doc.data or {}
+    med = next((m for m in data.get("medications") or [] if m.get("id") == mid), None) if doc.kind == "health" else None
+    if spec is None or med is None or row.user_id != user.id or not slot:
+        raise ActionRefused("gone")
+    what = f"Your {slot} dose" if (data.get("settings") or {}).get("discreet_reminders") else med["name"]
+    done = meds.doses_by_slot(data).get((mid, day, slot))
+    if done is not None:
+        return f"{what} was already marked {'skipped' if done['status'] == 'skipped' else 'taken'}"
+    data = copy.deepcopy(data)
+    ctx = items.make_context(db, user, row.id, spec)
+    try:
+        await items.run_action(ctx, spec, data, "log_dose", {"doses": [{"med": mid, "day": day, "slot": slot, "status": status}]})
+        await items.save_data(db, user, row, doc, data, base_revision=None)
+    except (ActionError, items.ItemError) as exc:
+        raise ActionRefused("gone") from exc
+    await db.commit()
+    return f"{what} is marked {status}"
 
 
 async def _item_snooze(db: AsyncSession, user: User, target: str) -> str:
