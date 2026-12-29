@@ -47,7 +47,7 @@ export function questionOf(mid: string, w: RowWords): string {
   return `My ${name} is usually around ${w.value}. Is that all right?`;
 }
 
-export const labQuestion = (l: LabResult, today: string) => `My ${l.test} was ${shown(l)}${l.value !== null && l.unit ? ` ${l.unit}` : ""} on ${dayWords(l.day, today)}. What does that mean for me?`;
+export const labQuestion = (l: LabResult, today: string) => `${l.test} was ${shown(l)}${l.value !== null && l.unit ? ` ${l.unit}` : ""} on ${dayWords(l.day, today)}. Should we do anything about it?`;
 
 /** Not a thing to take to a doctor on its own. */
 export const NO_QUESTION = new Set(["mood", "energy", "steps", "water", "exercise"]);

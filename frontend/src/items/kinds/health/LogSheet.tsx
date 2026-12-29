@@ -145,7 +145,7 @@ function Inside({ start, onClose, item, macros, onAsk, onMore, onPeriod }: Omit<
                 ))}
               </ul>
             )}
-            {unsure?.symptom && <HowBad onPick={(sev) => setText(text.replace(new RegExp(unsure.symptom?.name ?? "", "i"), `$& ${sev}/10`))} />}
+            {unsure?.symptom && <HowBad onPick={(sev) => setText(howBadOf(text, unsure.symptom?.name ?? "", sev))} />}
             {got.wrong.map((w) => (
               <p key={w} className="text-sm text-[var(--danger-ink)]">
                 {w}
@@ -210,6 +210,13 @@ function Inside({ start, onClose, item, macros, onAsk, onMore, onPeriod }: Omit<
       </Grow>
     </div>
   );
+}
+
+/** "headache, 75.4" and a 6: "headache 6/10, 75.4". */
+function howBadOf(text: string, name: string, severity: number): string {
+  const i = text.toLowerCase().indexOf(name.toLowerCase());
+  const end = i < 0 ? text.trimEnd().length : i + name.length;
+  return `${text.slice(0, end)} ${severity}/10${text.slice(end)}`;
 }
 
 function HowBad({ onPick }: { onPick: (severity: number) => void }) {

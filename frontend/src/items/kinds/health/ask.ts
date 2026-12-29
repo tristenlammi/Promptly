@@ -10,8 +10,8 @@ import { nowISO } from "./zone";
  * What Health tells the Ask panel. The examples are questions about their own
  * records only: one touch on them can never write anything down.
  */
-export function askHealth(fileId: string, data?: HealthData): AskPage {
-  return { app: "health", open: { name: "Health", ref: { kind: "item", id: fileId } }, ideas: data ? questions(data) : ["What changed this month?", "How am I sleeping?", "What should I ask my doctor?"] };
+export function askHealth(fileId: string, data?: HealthData, name = "Health"): AskPage {
+  return { app: "health", open: { name, ref: { kind: "item", id: fileId } }, ideas: data ? questions(data) : ["What changed this month?", "How am I sleeping?", "What should I ask my doctor?"] };
 }
 
 /** Up to three worth asking, from what's really there. */

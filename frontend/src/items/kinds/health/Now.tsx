@@ -10,6 +10,7 @@ import { Tick } from "@/components/shared/CheckRow";
 import { prefersReducedMotion, usePresence } from "@/components/shared/usePresence";
 import { addDays, uid } from "@/items/ui/format";
 
+import { NO_QUESTION, questionOf } from "./acts";
 import type { Around } from "./api";
 import { Chart, Spark } from "./Chart";
 import { tell, type Item } from "./edit";
@@ -161,16 +162,6 @@ const RANGES = [
   { value: "90", label: "3 months" },
   { value: "365", label: "Year" },
 ];
-
-/** What to ask the doctor about it, from the numbers themselves. */
-function questionOf(mid: string, w: RowWords): string {
-  const name = w.name.toLowerCase();
-  if (mid === "bp") return `My blood pressure at home is ${w.value} on average. Is that where you want it?`;
-  if (/^(Down|Up) /.test(w.second)) return `My ${name} is ${w.second.charAt(0).toLowerCase()}${w.second.slice(1)}, at ${w.value}. Is that all right?`;
-  return `My ${name} is usually around ${w.value}. Is that all right?`;
-}
-/** Not a thing to take to a doctor on its own. */
-const NO_QUESTION = new Set(["mood", "energy", "steps", "water", "exercise"]);
 
 function Body({ data, mid, w, today, wide, canEdit, doctor, tools }: { data: HealthData; mid: string; w: RowWords; today: string; wide: boolean; canEdit: boolean; doctor: string; tools: Tools }) {
   const [range, setRange] = useState("30");
@@ -391,7 +382,7 @@ function Others({ data, around, wide }: { data: HealthData; around: Around | und
 
 // ------------------------------------------------------------------------ now
 
-export function Now({ item, now, wide, around, tools }: { item: Item; now: string; wide: boolean; around: Around | undefined; tools: Tools }) {
+export function Now({ item, now, wide, around, tools, asked }: { item: Item; now: string; wide: boolean; around: Around | undefined; tools: Tools; asked: { metric: string; n: number } | null }) {
   const { data } = item;
   const today = now.slice(0, 10);
   const said = useMemo(() => how(data, now, countryFor(data)), [data, now]);
@@ -411,6 +402,11 @@ export function Now({ item, now, wide, around, tools }: { item: Item; now: strin
     // Once it has begun to open, bring it where it can be read.
     window.setTimeout(() => document.getElementById(`he-${m}`)?.scrollIntoView({ block: wide ? "nearest" : "start", behavior: prefersReducedMotion() ? "auto" : "smooth" }), 60);
   };
+  // From an answer in the Ask panel: "Show weight".
+  useEffect(() => {
+    if (asked) show(asked.metric);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
   const next = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= today);
   const doctor = next ? next.who || "your visit" : "";
   const watching = <Watching item={item} today={today} wide={wide} open={open} setOpen={setOpen} macros={macros} doctor={doctor} tools={tools} />;

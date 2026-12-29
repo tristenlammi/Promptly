@@ -1,7 +1,8 @@
-import { Eye, FileText, Settings2, Sparkles } from "lucide-react";
+import { BellPlus, ChartLine, Eye, FileText, MessageCircleQuestion, Settings2, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
+import { useAnswerActs } from "@/components/ask/acts";
 import { useAskPage } from "@/components/ask/context";
 import { IconButton } from "@/components/shared/IconButton";
 import type { MenuItem } from "@/components/shared/Menu";
@@ -9,6 +10,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import type { ItemViewProps } from "@/items/types";
 import { useWidth } from "@/items/ui";
 
+import { doctorQuestion, subjectOf } from "./acts";
 import { useAround } from "./api";
 import { askHealth } from "./ask";
 import { putRow, tell, useNow } from "./edit";
@@ -19,6 +21,7 @@ import { LogSheet } from "./LogSheet";
 import { Now, type Tools } from "./Now";
 import "./page.css";
 import { Records } from "./Records";
+import { countryFor, lineFor } from "./lines";
 import { paneOf, type Pane } from "./panes";
 import type { HealthData, Reading } from "./types";
 import { VisitReport } from "./VisitReport";
@@ -81,8 +84,9 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
   const [newVisit, setNewVisit] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [report, setReport] = useState(false);
+  const [shown, setShown] = useState<{ metric: string; n: number } | null>(null);
 
-  const page = useMemo(() => askHealth(item.fileId, data), [item.fileId, data]);
+  const page = useMemo(() => askHealth(item.fileId, data, own ? undefined : doc.title), [item.fileId, data, own, doc.title]);
   useAskPage(page);
 
   // A real warning after something was written down: they have to see it.
@@ -126,6 +130,25 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
 
   const fresh = item.canEdit && own && !data.settings.onboarded && !data.readings.length && !data.medications.length && !data.symptoms.length && !data.labs.length && !data.appointments.length && !Object.keys(data.watch ?? {}).length;
 
+  // Under an answer about their own records: see it, keep it, be reminded.
+  useAnswerActs((answer) => {
+    const s = subjectOf(data, answer);
+    if (!s) return [];
+    const what = s.lab ? s.name : s.name.toLowerCase();
+    const today = now.slice(0, 10);
+    const q = item.canEdit ? doctorQuestion(data, s, today, lineFor(data, countryFor(data), today)) : null;
+    const show = () => {
+      if (s.lab) return go("results", s.lab.id);
+      go(null);
+      setShown((x) => ({ metric: s.metric, n: (x?.n ?? 0) + 1 }));
+    };
+    return [
+      { label: `Show ${what}`, icon: ChartLine, run: show },
+      ...(q ? [{ label: next?.who ? `Question for ${next.who}` : "Question for a doctor", icon: MessageCircleQuestion, run: () => tools.question(q) }] : []),
+      { label: "Remind me", icon: BellPlus, run: () => ask(`Remind me about my ${what} on `, { send: false }) },
+    ];
+  });
+
   const menu: MenuItem[] = [item.canEdit && { label: "What you keep an eye on", icon: Eye, onSelect: () => setFollowing(true) }, { label: "A page for your doctor", icon: FileText, onSelect: () => setReport(true) }, { label: "Settings", icon: Settings2, onSelect: () => go("settings") }, ...(shell?.menu.length ? [{ type: "divider" } as MenuItem, ...shell.menu] : [])];
 
   return (
@@ -150,7 +173,7 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
             ) : (
               width > 0 && (
                 <div key={part} className="he-in">
-                  {part === "now" ? <Now item={item} now={now} wide={wide} around={around} tools={tools} /> : <Records item={item} now={now} wide={wide} own={own} pane={pane as Pane | null} id={params.get("id")} around={around} go={go} tools={tools} onEditEntry={setEditing} onReport={() => setReport(true)} />}
+                  {part === "now" ? <Now item={item} now={now} wide={wide} around={around} tools={tools} asked={shown} /> : <Records item={item} now={now} wide={wide} own={own} pane={pane as Pane | null} id={params.get("id")} around={around} go={go} tools={tools} onEditEntry={setEditing} onReport={() => setReport(true)} />}
                 </div>
               )
             )}

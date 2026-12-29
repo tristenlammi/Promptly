@@ -22,6 +22,6 @@ const IDEAS: Record<string, string[]> = {
 export function askItem(doc: { file_id: string; kind: string; title: string }): AskPage {
   if (doc.kind === "contacts") return askContacts(doc.file_id);
   if (doc.kind === "habits") return askHabits(doc.file_id);
-  if (doc.kind === "health") return askHealth(doc.file_id);
+  if (doc.kind === "health") return askHealth(doc.file_id, undefined, doc.title);
   return { app: doc.kind, open: { name: doc.title, ref: { kind: "item", id: doc.file_id } }, ideas: IDEAS[doc.kind] ?? [] };
 }

@@ -8,6 +8,7 @@ import { Segmented } from "@/components/shared/Segmented";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
 
 import type { Item } from "./edit";
+import { labQuestion } from "./acts";
 import { LabForm } from "./forms";
 import { gauge, historyOf, labWords, outside, rangeWords, reports, sameUnit, shown } from "./labs";
 import { Grow, type Tools } from "./Now";
@@ -86,7 +87,7 @@ export function Results({ item, hit, doctor, tools }: { item: Item; hit: string 
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               {item.canEdit && outside(l) && (
-                <Button onClick={() => tools.question(`${l.test} was ${shown(l)}${l.value !== null && l.unit ? ` ${l.unit}` : ""} on ${dayWords(l.day, today)}. Should we do anything about it?`)}>{doctor ? `Question for ${doctor}` : "Question for a doctor"}</Button>
+                <Button onClick={() => tools.question(labQuestion(l, today))}>{doctor ? `Question for ${doctor}` : "Question for a doctor"}</Button>
               )}
               {past.length > 1 && <Button onClick={() => tools.ask(`How has my ${l.test} changed over the years?`)}>Over the years</Button>}
               {item.canEdit && <Button onClick={() => setEditing(l)}>Correct it</Button>}
