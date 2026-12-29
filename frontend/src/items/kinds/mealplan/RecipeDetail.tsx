@@ -300,7 +300,7 @@ export function RecipeDetail({
                                 type="button"
                                 aria-label={`Start a ${t.label} timer and cook from step ${k + 1}`}
                                 onClick={() => onCook(servings, measures, { step: k, timer: t })}
-                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                className="ui-btn" data-variant="secondary" data-size="sm"
                               >
                                 <Timer className="h-4 w-4 text-[var(--item-accent)]" aria-hidden /> {t.label}
                               </button>

@@ -1130,7 +1130,7 @@ export function DocumentEditorModal({
           <MessageSquare className="h-4 w-4" />
           <span className="hidden lg:inline">Comments</span>
           {comments.openCount > 0 && (
-            <span className="rounded-full bg-[var(--accent-strong)] px-1.5 text-xs font-semibold leading-4 text-white">
+            <span className="rounded-full bg-[var(--accent)] px-1.5 text-xs font-semibold leading-4 text-[var(--on-accent)]">
               {comments.openCount}
             </span>
           )}
@@ -1523,7 +1523,7 @@ export function DocumentEditorModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/70 backdrop-blur-sm md:p-6"
+      className="fixed inset-0 z-50 flex flex-col bg-black/70 md:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="document-editor-title"

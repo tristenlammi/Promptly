@@ -295,7 +295,7 @@ function PdfEditorPanelInner({ attachment, onClose }: InnerProps) {
         type="button"
         aria-label="Close editor"
         onClick={requestClose}
-        className="flex-1 cursor-default bg-black/40 backdrop-blur-[1px]"
+        className="flex-1 cursor-default bg-black/40"
       />
       <aside
         ref={panelRef}
@@ -458,7 +458,7 @@ function PdfPreviewPanelInner({
         type="button"
         aria-label="Close preview"
         onClick={onClose}
-        className="flex-1 cursor-default bg-black/40 backdrop-blur-[1px]"
+        className="flex-1 cursor-default bg-black/40"
       />
       <aside
         ref={panelRef}

@@ -32,7 +32,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Send feedback"
@@ -84,7 +84,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
             onClick={submit}
             disabled={!message.trim() || submitting}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition",
+              "inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] transition",
               "hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             )}
           >

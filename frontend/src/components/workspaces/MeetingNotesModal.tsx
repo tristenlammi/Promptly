@@ -216,7 +216,7 @@ export function MeetingNotesModal({
                   onClose();
                   onOpenItem(itemId);
                 }}
-                className="mt-2.5 w-full rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90"
+                className="ui-btn mt-2.5 w-full" data-variant="primary"
               >
                 Open the page
               </button>
@@ -235,7 +235,7 @@ export function MeetingNotesModal({
                     setActing(false);
                   }
                 }}
-                className="mt-2 w-full rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-50"
+                className="ui-btn mt-2 w-full" data-variant="secondary"
               >
                 Cancel
               </button>
@@ -258,7 +258,7 @@ export function MeetingNotesModal({
                       setActing(false);
                     }
                   }}
-                  className="flex-1 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                  className="ui-btn flex-1" data-variant="primary"
                 >
                   Retry the notes
                 </button>
@@ -277,7 +277,7 @@ export function MeetingNotesModal({
                       setError(apiErrorMessage(e, "Couldn't download the transcript."));
                     }
                   }}
-                  className="flex-1 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text)] transition hover:bg-[var(--hover)]"
+                  className="ui-btn flex-1" data-variant="secondary"
                 >
                   Download transcript
                 </button>
@@ -288,7 +288,7 @@ export function MeetingNotesModal({
               <button
                 type="button"
                 onClick={reset}
-                className="mt-2 w-full rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                className="ui-btn mt-2 w-full" data-variant="secondary"
               >
                 Process another recording
               </button>
@@ -368,7 +368,7 @@ export function MeetingNotesModal({
               type="button"
               disabled={!file || uploading}
               onClick={() => void start()}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-strong)] px-3 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="ui-btn w-full" data-variant="primary"
             >
               {uploading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

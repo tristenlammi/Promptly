@@ -83,11 +83,11 @@ export function PlacePreviewSheet({ address, onClose }: { address: string | null
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to={openLink} onClick={onClose} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-sm font-medium text-white hover:opacity-90">
+          <Link to={openLink} onClick={onClose} className="ui-btn flex-1" data-variant="primary">
             <ExternalLink className="h-4 w-4" />Open in P Maps
           </Link>
           {directions && (
-            <Link to={directions} onClick={onClose} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]">
+            <Link to={directions} onClick={onClose} className="ui-btn flex-1" data-variant="secondary">
               <Navigation className="h-4 w-4" />Directions
             </Link>
           )}

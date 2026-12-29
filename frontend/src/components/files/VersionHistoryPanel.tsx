@@ -140,7 +140,7 @@ export function VersionHistoryPanel({
             <button
               type="button"
               onClick={() => setSaving("")}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               <Plus className="h-3.5 w-3.5" /> Save a version now
             </button>
@@ -160,7 +160,7 @@ export function VersionHistoryPanel({
                 aria-label="Version name"
                 className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--highlight)]"
               />
-              <button type="submit" className="rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white">
+              <button type="submit" className="ui-btn" data-variant="primary" data-size="sm">
                 Save
               </button>
               <button type="button" onClick={() => setSaving(null)} className="rounded-md px-2 py-1 text-xs text-[var(--text-muted)]">
@@ -220,7 +220,7 @@ export function VersionHistoryPanel({
                           <a
                             href={v.download_url}
                             download
-                            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+                            className="ui-btn" data-variant="secondary" data-size="sm"
                           >
                             <Download className="h-3 w-3" /> Download this version
                             <span className="text-[var(--text-muted)]">{humanSize(v.size_bytes)}</span>
@@ -231,7 +231,7 @@ export function VersionHistoryPanel({
                             <button
                               type="button"
                               onClick={() => void restore(v)}
-                              className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white hover:opacity-90"
+                              className="ui-btn" data-variant="primary" data-size="sm"
                             >
                               <RotateCcw className="h-3.5 w-3.5" /> Restore this version
                             </button>
@@ -241,7 +241,7 @@ export function VersionHistoryPanel({
                                 setNaming(v.id);
                                 setName(v.label ?? "");
                               }}
-                              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+                              className="ui-btn" data-variant="secondary" data-size="sm"
                             >
                               <Pencil className="h-3 w-3" /> {v.label ? "Rename" : "Name it"}
                             </button>
@@ -249,7 +249,7 @@ export function VersionHistoryPanel({
                               type="button"
                               aria-pressed={v.keep_forever}
                               onClick={() => update.mutate({ id: v.id, keep_forever: !v.keep_forever })}
-                              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+                              className="ui-btn" data-variant="secondary" data-size="sm"
                             >
                               {v.keep_forever ? <BookmarkCheck className="h-3 w-3" /> : <Bookmark className="h-3 w-3" />}
                               {v.keep_forever ? "Kept forever" : "Keep forever"}
@@ -272,7 +272,7 @@ export function VersionHistoryPanel({
                               aria-label="Name this version"
                               className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--highlight)]"
                             />
-                            <button type="submit" className="rounded-md bg-[var(--accent-strong)] px-2 py-1 text-xs text-white">
+                            <button type="submit" className="ui-btn" data-variant="primary" data-size="sm">
                               Save
                             </button>
                           </form>

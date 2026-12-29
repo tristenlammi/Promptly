@@ -107,7 +107,7 @@ export function WorkspaceAutomationPane({
             className={cn(
               "rounded px-2.5 py-1 transition",
               showFlow === o.flow
-                ? "bg-[var(--accent-strong)] text-white"
+                ? "bg-[var(--active)] text-[var(--text)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
             )}
           >

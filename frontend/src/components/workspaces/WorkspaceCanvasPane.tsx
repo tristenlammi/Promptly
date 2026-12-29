@@ -626,7 +626,7 @@ export function WorkspaceCanvasPane({
           setPickerOpen(true);
         }}
         title="Drop a workspace item onto the board as a linked node"
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+        className="ui-btn whitespace-nowrap" data-variant="secondary" data-size="sm"
       >
         <Plus className="h-3.5 w-3.5" />
         Insert item

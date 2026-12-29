@@ -591,7 +591,7 @@ export function ScorePad({
           ? { label: <>Round {round + 2}</>, onClick: () => setRound(round + 1) }
           : null;
   const phoneBar = !readOnly && (
-    <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] px-4 pb-3 pt-3 backdrop-blur">
+    <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] px-4 pb-3 pt-3">
       {nextStep ? (
         <div className="flex gap-2">
           <ItemButton size="lg" icon={<Flag className="h-5 w-5" />} onClick={onFinish} className="shrink-0">
@@ -691,7 +691,7 @@ export function ScorePad({
       {isPhone ? (
         <>
           {/* Totals stay pinned while you scroll a long score sheet. */}
-          {showScores && <div className="sticky top-0 z-20 -mx-4 bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] px-4 py-2 backdrop-blur">{totalsStrip}</div>}
+          {showScores && <div className="sticky top-0 z-20 -mx-4 bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] px-4 py-2">{totalsStrip}</div>}
           {banner}
           {body()}
           {phoneBar}

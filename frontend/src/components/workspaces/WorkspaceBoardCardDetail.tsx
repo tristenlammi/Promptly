@@ -655,7 +655,7 @@ function LabelsSection({
             <button
               type="button"
               onClick={add}
-              className="shrink-0 rounded-md border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+              className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
             >
               Add
             </button>
@@ -686,7 +686,7 @@ function rel(iso: string): string {
 function Initials({ name }: { name: string }) {
   const txt = (name || "?").trim().slice(0, 2).toUpperCase();
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-xs font-semibold text-white">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-[var(--on-accent)]">
       {txt}
     </span>
   );
@@ -801,7 +801,7 @@ function ActivitySection({
             type="button"
             onClick={submit}
             disabled={!draft.trim() || add.isPending}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white disabled:opacity-50"
+            className="ui-btn shrink-0" data-variant="primary"
           >
             {add.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />

@@ -84,12 +84,12 @@ export function BookingQuickView({ trip, booking, onClose, onOpenFull }: { trip:
           {(b.phone || link) && (
             <div className="flex flex-wrap gap-2">
               {b.phone && (
-                <a href={`tel:${b.phone.replace(/[^\d+]/g, "")}`} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+                <a href={`tel:${b.phone.replace(/[^\d+]/g, "")}`} className="ui-btn" data-variant="secondary">
                   <Phone className="h-4 w-4" /> {b.phone}
                 </a>
               )}
               {link && (
-                <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+                <a href={link} target="_blank" rel="noopener noreferrer" className="ui-btn" data-variant="secondary">
                   <ExternalLink className="h-4 w-4" /> Manage booking
                 </a>
               )}

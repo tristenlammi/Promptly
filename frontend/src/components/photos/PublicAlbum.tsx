@@ -118,7 +118,7 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
         <a
           href={page.zip}
           download
-          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+          className="ui-btn" data-variant="primary"
         >
           <Download className="h-4 w-4" /> Download all
         </a>
@@ -155,7 +155,7 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
         </div>
         {cursor && (
           <div className="mt-6 text-center">
-            <button type="button" onClick={() => void load(cursor)} className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--hover)]">
+            <button type="button" onClick={() => void load(cursor)} className="ui-btn" data-variant="secondary">
               Show more
             </button>
           </div>

@@ -210,7 +210,7 @@ function BriefSheet({ now, onClose }: { now: BriefSettings; onClose: () => void 
           </div>
           <div className="flex justify-end gap-2">
             {on && (
-              <button type="button" disabled={saving} onClick={() => void save(null)} className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] md:min-h-9">
+              <button type="button" disabled={saving} onClick={() => void save(null)} className="ui-btn" data-variant="secondary">
                 Turn off
               </button>
             )}
@@ -218,7 +218,7 @@ function BriefSheet({ now, onClose }: { now: BriefSettings; onClose: () => void 
               type="button"
               disabled={saving || !selected || same}
               onClick={() => selected && void save({ provider_id: selected.provider_id, model_id: selected.model_id })}
-              className="min-h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 md:min-h-9"
+              className="ui-btn" data-variant="primary"
             >
               {on ? "Save" : "Turn on"}
             </button>

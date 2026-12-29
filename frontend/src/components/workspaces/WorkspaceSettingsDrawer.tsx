@@ -100,7 +100,7 @@ export function WorkspaceSettingsDrawer({
       <button
         aria-label="Close settings"
         onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/50"
       />
       <div
         className={cn(
@@ -732,7 +732,7 @@ function SettingsTab({
             <button
               type="button"
               onClick={takeTheirInstructions}
-              className="rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-medium hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               Load their version
             </button>
@@ -984,7 +984,7 @@ function MemoryModeSelector({
               "rounded-[1.25rem] px-2.5 py-1 text-xs font-medium transition",
               "disabled:cursor-not-allowed disabled:opacity-60",
               active
-                ? "bg-[var(--accent-strong)] text-white"
+                ? "bg-[var(--accent)] text-[var(--on-accent)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
             )}
           >

@@ -44,7 +44,7 @@ export function OpenInBrowserGuide({ appName, url }: { appName: string; url: str
           <button
             type="button"
             onClick={() => openInBrowser(url)}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white hover:opacity-90"
+            className="ui-btn" data-variant="primary"
           >
             <ExternalLink className="h-4 w-4" /> Open in browser
           </button>
@@ -52,7 +52,7 @@ export function OpenInBrowserGuide({ appName, url }: { appName: string; url: str
         <button
           type="button"
           onClick={copy}
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
+          className="ui-btn" data-variant="secondary"
         >
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy link"}
         </button>

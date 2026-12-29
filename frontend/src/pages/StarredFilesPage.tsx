@@ -104,7 +104,7 @@ export function StarredFilesPage() {
           {!isLoading && empty && (
             <DriveEmptyState
               icon={<Star className="h-5 w-5" />}
-              title="No starred items"
+              title="Nothing starred yet"
               description="Right-click any folder or file and choose Star to pin it here."
             />
           )}
@@ -127,7 +127,7 @@ export function StarredFilesPage() {
               const n = sel.count;
               void runBulk(async () => {
                 await bulkTrash.mutateAsync(ids);
-                undoToast(`Moved ${n} item${n === 1 ? "" : "s"} to Trash`, async () => {
+                undoToast(`Moved ${n} to the Trash`, async () => {
                   await filesApi.bulkRestore(ids);
                   void invalidateFileQueries(qc);
                 });

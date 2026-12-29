@@ -712,7 +712,7 @@ function KnowledgeHealthCard({
                     title: s.title,
                   })
                 }
-                className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
+                className="ui-btn max-w-full truncate" data-variant="secondary" data-size="sm"
                 title={`Last touched ${s.updated_at ? formatRelativeTime(s.updated_at) : "long ago"}. Bring it up to date, or turn off its bolt`}
               >
                 <Clock className="h-3 w-3 shrink-0 text-[var(--warning)]" />
@@ -740,7 +740,7 @@ function KnowledgeHealthCard({
                     title: h.title,
                   })
                 }
-                className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
+                className="ui-btn max-w-full truncate" data-variant="secondary" data-size="sm"
                 title="A very long page leaves less room for the others. Split it, or turn off its bolt."
               >
                 <Layers className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />

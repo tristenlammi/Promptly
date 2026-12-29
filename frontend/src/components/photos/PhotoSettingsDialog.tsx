@@ -106,14 +106,14 @@ function PhoneBackup() {
               type="button"
               onClick={() => void link()}
               disabled={busy}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent-strong)] px-3 text-xs font-semibold text-white disabled:opacity-60"
+              className="ui-btn" data-variant="primary" data-size="sm"
             >
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Set up backup on this phone
             </button>
             <a
               href="promptlysync://pair"
-              className="inline-flex h-8 items-center rounded-lg border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               Open backup settings
             </a>

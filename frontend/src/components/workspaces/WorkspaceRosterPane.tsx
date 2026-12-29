@@ -833,7 +833,7 @@ export function WorkspaceRosterPane({
                   "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
                   doc.settings.published && !unpublished
                     ? "border border-[var(--border-strong)] text-[var(--text-muted)]"
-                    : "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)]"
+                    : "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90"
                 )}
               >
                 {doc.settings.published && !unpublished ? (
@@ -1184,7 +1184,7 @@ export function WorkspaceRosterPane({
             />
             {memberById(ghost.personId)?.username.split(" ")[0] ?? ""}
             {ghost.count > 1 && (
-              <span className="rounded-full bg-[var(--accent-strong)] px-1.5 text-xs text-white">
+              <span className="rounded-full bg-[var(--accent)] px-1.5 text-xs text-[var(--on-accent)]">
                 ×{ghost.count}
               </span>
             )}
@@ -1412,7 +1412,7 @@ function ShiftEditor({
   const ro = !canEdit;
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4"
       onClick={onClose}
     >
       <div
@@ -1683,7 +1683,7 @@ function Modal({
 }) {
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4"
       onClick={onClose}
     >
       <div
@@ -1954,7 +1954,7 @@ function TagManagerPopover({
             onAdd(newLabel, newColor);
             setNewLabel("");
           }}
-          className="rounded-lg bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
+          className="ui-btn" data-variant="primary" data-size="sm"
         >
           Add
         </button>

@@ -181,7 +181,7 @@ function Composer({
           type="button"
           disabled={!body.trim() || busy}
           onClick={() => void send()}
-          className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 text-xs font-medium text-white disabled:opacity-50"
+          className="ui-btn" data-variant="primary" data-size="sm"
         >
           {busy && <Loader2 className="h-3 w-3 animate-spin" />}
           {submitLabel}
@@ -405,7 +405,7 @@ function ThreadCard({
           ) : (
             <>
               {!resolved && (
-                <button type="button" onClick={() => setReplying(true)} className="h-7 rounded-md border border-[var(--border)] px-2.5 text-xs text-[var(--text)] hover:bg-[var(--hover)]">
+                <button type="button" onClick={() => setReplying(true)} className="ui-btn" data-variant="secondary" data-size="sm">
                   Reply
                 </button>
               )}

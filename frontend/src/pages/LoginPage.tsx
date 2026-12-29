@@ -139,7 +139,7 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 text-[var(--text)]">
       <div className="w-full max-w-md rounded-card border border-[var(--border)] bg-[var(--surface)] p-8 shadow-sm">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
@@ -210,7 +210,7 @@ export function LoginPage() {
                 const next = peekReturnTo("/");
                 window.location.href = `/api/auth/oidc/login?next=${encodeURIComponent(next)}`;
               }}
-              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)]"
+              className="ui-btn w-full" data-variant="secondary"
             >
               {sso.button_label || "Sign in with SSO"}
             </button>

@@ -410,9 +410,9 @@ export function TasksPage() {
           {/* Several steps, branches, sending the result somewhere: still
               here, for a bigger screen, and no longer the first thing asked. */}
           {tab === "scheduled" && !isLoading && !isMobile && (
-            <p className="mt-6 text-xs text-[var(--text-muted)]">
+            <p className="mt-6 text-center text-xs text-[var(--text-muted)]">
               Need several steps, or the result sent somewhere?{" "}
-              <button type="button" onClick={() => void buildFlow()} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2 underline-offset-2">
+              <button type="button" onClick={() => void buildFlow()} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Build a flow
               </button>
               . Automations for your home's lights and speakers are made on the Home page.

@@ -241,7 +241,7 @@ function AlbumLinks({ albumId }: { albumId: string }) {
                       window.setTimeout(() => setCopied(null), 1500);
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-0.5 hover:bg-[var(--hover)]"
+                  className="ui-btn" data-variant="secondary" data-size="sm"
                 >
                   {copied === l.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} Copy link
                 </button>

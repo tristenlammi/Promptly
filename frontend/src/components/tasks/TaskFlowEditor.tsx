@@ -1345,7 +1345,7 @@ function OutputView({ text, nodeId }: { text: string; nodeId: string }) {
               className={cn(
                 "px-1.5 py-0.5 text-xs capitalize transition",
                 tab === k
-                  ? "bg-[var(--accent-strong)] text-white"
+                  ? "bg-[var(--active)] text-[var(--text)]"
                   : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
               )}
             >
@@ -3217,7 +3217,7 @@ export function TaskFlowEditor({
             onClick={() => void handleExplain()}
             disabled={explainBusy || nodes.length < 2}
             title="Explain what this flow does in plain language"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            className="ui-btn" data-variant="secondary" data-size="sm"
           >
             {explainBusy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3230,7 +3230,7 @@ export function TaskFlowEditor({
             type="button"
             onClick={() => void openHistory()}
             title="Browse and restore saved versions of this flow"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+            className="ui-btn" data-variant="secondary" data-size="sm"
           >
             <History className="h-3.5 w-3.5" />
             History
@@ -3279,7 +3279,7 @@ export function TaskFlowEditor({
             type="button"
             onClick={onSave}
             disabled={!dirty || save.isPending}
-            className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-strong-hover)] disabled:opacity-50"
+            className="ui-btn" data-variant="primary" data-size="sm"
           >
             {save.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3397,7 +3397,7 @@ export function TaskFlowEditor({
                 type="button"
                 disabled={copilotBusy || !copilotPrompt.trim()}
                 onClick={() => void handleDraft()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="ui-btn" data-variant="primary"
               >
                 {copilotBusy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -3479,7 +3479,7 @@ export function TaskFlowEditor({
                         type="button"
                         onClick={() => void handleRestore(v.id)}
                         disabled={restoringId !== null}
-                        className="shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                        className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
                       >
                         {restoringId === v.id ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -3722,7 +3722,7 @@ export function TaskFlowEditor({
                 setSelectedId(null);
               }}
               disabled={save.isPending}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--accent-strong-hover)] disabled:opacity-50"
+              className="ui-btn" data-variant="primary"
             >
               {save.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -3823,7 +3823,7 @@ function NodeInspector({
               type="button"
               onClick={onRunToHere}
               disabled={running}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-strong-hover)] disabled:opacity-50"
+              className="ui-btn" data-variant="primary" data-size="sm"
             >
               {running ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -4713,7 +4713,7 @@ function NodeInspector({
                       { id: genCategoryId(), name: "", description: "" },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
+                  className="ui-btn" data-variant="secondary" data-size="sm"
                 >
                   <Plus className="h-3.5 w-3.5" /> Add category
                 </button>
@@ -4751,7 +4751,7 @@ function NodeInspector({
                 className={cn(
                   "rounded px-2 py-1 transition",
                   node.type === o.t
-                    ? "bg-[var(--accent-strong)] text-white"
+                    ? "bg-[var(--active)] text-[var(--text)]"
                     : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
                 )}
               >
@@ -5208,7 +5208,7 @@ function NodeInspector({
                         onClick={() =>
                           void navigator.clipboard.writeText(webhookUrl)
                         }
-                        className="shrink-0 rounded-md border border-[var(--border)] px-2 py-1.5 text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                        className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
                       >
                         Copy
                       </button>

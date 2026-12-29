@@ -39,7 +39,7 @@ export function Summarise({ fileId, questionId, answered, onAnswer }: { fileId: 
           type="button"
           onClick={() => void run()}
           disabled={busy}
-          className="inline-flex min-h-[36px] items-center gap-1.5 self-start rounded-md border border-[var(--border)] px-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-60"
+          className="ui-btn self-start" data-variant="secondary" data-size="sm"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
           {busy ? "Summarising…" : "Summarise"}

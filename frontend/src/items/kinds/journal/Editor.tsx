@@ -1040,7 +1040,7 @@ ${text}
       </div>
 
       {/* Toolbar — rides above the keyboard on a phone */}
-      <div className="shrink-0 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)] pb-safe backdrop-blur">
+      <div className="shrink-0 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)] pb-safe">
         {target && (
           <div className="mx-auto flex max-w-[680px] items-center gap-3 px-5 pt-2">
             <ProgressBar value={words / target} className="h-1.5" />

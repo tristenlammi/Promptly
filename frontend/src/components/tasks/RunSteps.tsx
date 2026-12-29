@@ -82,7 +82,7 @@ export function DiagnoseRun({ run }: { run: TaskRun }) {
               setBusy(false);
             }
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-50"
+          className="ui-btn" data-variant="secondary" data-size="sm"
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           Diagnose

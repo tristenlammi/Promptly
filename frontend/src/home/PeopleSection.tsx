@@ -22,7 +22,7 @@ import { confirm } from "@/components/shared/ConfirmDialog";
 const btn =
   "inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const strong =
-  "inline-flex h-10 items-center justify-center rounded-xl bg-[var(--accent-strong)] px-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
+  "inline-flex h-10 items-center justify-center rounded-xl bg-[var(--accent)] px-3 text-sm font-medium text-[var(--on-accent)] transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 const danger =
   "inline-flex h-10 items-center justify-center rounded-xl border border-[color-mix(in_srgb,var(--danger)_60%,transparent)] px-3 text-sm font-medium text-[var(--danger)] transition hover:bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)]";
 const field =

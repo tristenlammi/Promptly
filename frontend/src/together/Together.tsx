@@ -275,7 +275,7 @@ function Might({ items, sharedWith, onAdd, onNo }: { items: MightItem[]; sharedW
                       setBusy(m);
                       void onAdd(m).finally(() => setBusy(null));
                     }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition hover:border-[var(--highlight)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
+                    className="ui-btn" data-variant="secondary" data-size="sm"
                   >
                     <Check className="h-3.5 w-3.5" aria-hidden /> Add
                   </button>

@@ -66,7 +66,7 @@ export function TrashPage() {
         file_ids: [...sel.files],
         folder_ids: [...sel.folders],
       });
-      toast.success(`Restored ${sel.count} item${sel.count === 1 ? "" : "s"}`);
+      toast.success(`Restored ${sel.count}`);
       sel.clear();
     } catch (e) {
       toast.error(extractError(e));
@@ -84,7 +84,7 @@ export function TrashPage() {
   ) => {
     const ok = await confirm({
       title: "Delete forever?",
-      message: `${count} item${count === 1 ? "" : "s"} will be permanently deleted.`,
+      message: `${count === 1 ? "It goes" : `All ${count} go`} for good. This can't be undone.`,
       confirmLabel: "Delete forever",
       danger: true,
     });
@@ -93,7 +93,7 @@ export function TrashPage() {
       const res = await bulkPurge.mutateAsync(ids);
       const n = res.files + res.folders;
       if (n === 0) toast.error("Nothing was deleted. It may already be gone.");
-      else toast.success(`Deleted ${n} item${n === 1 ? "" : "s"} for good`);
+      else toast.success(`Deleted ${n} for good`);
       return true;
     } catch (e) {
       toast.error(extractError(e));

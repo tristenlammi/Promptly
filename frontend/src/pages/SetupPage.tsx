@@ -270,7 +270,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
         data-step={step}
       >
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
             <Sparkles className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -365,7 +365,7 @@ function PathStep({ onFull, onLook }: { onFull: () => void; onLook: () => void }
       <p className="text-sm text-[var(--text)]">Your account is ready. What next?</p>
       <button type="button" className={card} onClick={onFull} data-testid="setup-path-full">
         <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
             <ListChecks className="h-4 w-4" />
           </div>
           <div>
@@ -1067,7 +1067,7 @@ function ProviderCard({
           className={[
             "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
             selected
-              ? "bg-[var(--accent-strong)] text-white"
+              ? "bg-[var(--accent)] text-[var(--on-accent)]"
               : "bg-[var(--bg)] text-[var(--text-muted)]",
           ].join(" ")}
         >

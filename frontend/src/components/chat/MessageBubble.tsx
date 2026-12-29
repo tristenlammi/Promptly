@@ -777,7 +777,7 @@ function Avatar({ role }: { role: ChatMessage["role"] }) {
     <div
       className={cn(
         "promptly-face flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-        "bg-[var(--accent-strong)] text-white"
+        "bg-[var(--accent)] text-[var(--on-accent)]"
       )}
     >
       <Sparkles className="h-4 w-4" />
@@ -1761,7 +1761,7 @@ function ImageAttachmentTile({
             aria-label={`Download ${attachment.filename}`}
             className={cn(
               "absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center",
-              "rounded-md border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] backdrop-blur",
+              "rounded-md border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)]",
               "text-[var(--text-muted)] opacity-0 transition",
               "hover:text-[var(--text)] group-hover/img:opacity-100",
               "focus-visible:opacity-100"

@@ -138,28 +138,28 @@ export class ErrorBoundary extends Component<
             <button
               type="button"
               onClick={this.reset}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white transition hover:opacity-90"
+              className="ui-btn" data-variant="primary"
             >
               Try again
             </button>
             <button
               type="button"
               onClick={() => window.location.assign("/today")}
-              className="inline-flex h-9 items-center justify-center rounded-md border border-[var(--border)] bg-transparent px-3 text-sm font-medium transition hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary"
             >
               Start again
             </button>
             <button
               type="button"
               onClick={this.hardReload}
-              className="inline-flex h-9 items-center justify-center rounded-md border border-[var(--border)] bg-transparent px-3 text-sm font-medium transition hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary"
             >
               Reload page
             </button>
             <button
               type="button"
               onClick={this.copyStack}
-              className="inline-flex h-9 items-center justify-center rounded-md border border-[var(--border)] bg-transparent px-3 text-sm font-medium transition hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary"
             >
               Copy details
             </button>

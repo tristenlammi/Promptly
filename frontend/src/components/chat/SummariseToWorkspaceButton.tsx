@@ -251,7 +251,7 @@ function Footer({
   );
   const primaryBtn = cn(
     "inline-flex items-center justify-center gap-1.5 rounded-input px-3.5 py-1.5 text-sm font-medium",
-    "bg-[var(--accent-strong)] text-white transition hover:bg-[var(--accent-strong-hover)]",
+    "bg-[var(--accent)] text-[var(--on-accent)] transition hover:opacity-90",
     "disabled:cursor-not-allowed disabled:opacity-60"
   );
 

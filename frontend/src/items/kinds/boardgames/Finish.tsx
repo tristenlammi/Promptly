@@ -378,7 +378,7 @@ export function Celebration({
   const firstTimers = play.seats.filter((s) => s.first_play && s.winner);
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={headline} className="fixed inset-0 z-[80] flex items-center justify-center bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] p-4 backdrop-blur-sm animate-[fadeIn_160ms_ease-out]">
+    <div role="dialog" aria-modal="true" aria-label={headline} className="fixed inset-0 z-[80] flex items-center justify-center bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] p-4 animate-[fadeIn_160ms_ease-out]">
       <Confetti on={confetti} colors={colors} />
       <div className="relative flex w-full max-w-md flex-col items-center gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-[var(--shadow-lg)]">
         <button type="button" aria-label="Close" onClick={onClose} className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]">

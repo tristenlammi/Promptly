@@ -125,7 +125,7 @@ function LinkRow({ link, onRevoke }: { link: OwnedShareLink; onRevoke: () => voi
       <button
         type="button"
         onClick={() => void copy()}
-        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs hover:bg-[var(--hover)]"
+        className="ui-btn" data-variant="secondary" data-size="sm"
       >
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
         {copied ? "Copied" : "Copy link"}

@@ -197,7 +197,7 @@ export function WorkspaceDiscussionPane({
               <button
                 type="button"
                 onClick={() => setComposing((o) => !o)}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)]"
+                className="ui-btn" data-variant="secondary" data-size="sm"
                 title="Start a new thread"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -438,7 +438,7 @@ function NewThreadForm({
           type="button"
           onClick={submit}
           disabled={!title.trim() || pending}
-          className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="ui-btn" data-variant="primary" data-size="sm"
         >
           {pending && <Loader2 className="h-3 w-3 animate-spin" />}
           Create
@@ -649,7 +649,7 @@ function ThreadView({
               type="button"
               onClick={submit}
               disabled={!draft.trim() || post.isPending}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="ui-btn shrink-0" data-variant="primary"
             >
               {post.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

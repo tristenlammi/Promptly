@@ -244,7 +244,7 @@ function PinButton({ name, pinned, onTogglePin }: { name: string; pinned: boolea
       title={pinned ? "In your dock. Press to take it off" : "Keep in the dock"}
       className={cn(
         "absolute -top-1.5 right-1 flex h-6 w-6 items-center justify-center rounded-full shadow-[var(--shadow-md)] sm:right-2",
-        pinned ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--text)]",
+        pinned ? "bg-[var(--active)] text-[var(--text)]" : "bg-[var(--surface-2)] text-[var(--text)]",
       )}
     >
       <Pin className={cn("h-3.5 w-3.5", pinned && "fill-current")} />

@@ -233,7 +233,7 @@ export function UploadProgressPanel() {
                   <button
                     type="button"
                     onClick={() => resolveConflict(t.id, "replace")}
-                    className="rounded border border-[var(--border)] px-2 py-0.5 hover:bg-[var(--hover)]"
+                    className="ui-btn" data-variant="secondary" data-size="sm"
                     title="The file gets the new content; what it had is kept as a version you can go back to"
                   >
                     Replace (keep the old one as a version)
@@ -241,7 +241,7 @@ export function UploadProgressPanel() {
                   <button
                     type="button"
                     onClick={() => resolveConflict(t.id, "keep_both")}
-                    className="rounded border border-[var(--border)] px-2 py-0.5 hover:bg-[var(--hover)]"
+                    className="ui-btn" data-variant="secondary" data-size="sm"
                   >
                     Keep both
                   </button>
@@ -426,7 +426,7 @@ function UnfinishedRow({
         <button
           type="button"
           onClick={() => input.current?.click()}
-          className="rounded border border-[var(--border)] px-2 py-0.5 hover:bg-[var(--hover)]"
+          className="ui-btn" data-variant="secondary" data-size="sm"
         >
           Choose file to continue
         </button>

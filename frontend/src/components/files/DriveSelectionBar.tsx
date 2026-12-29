@@ -130,7 +130,7 @@ export function DriveSelectionBar({
     >
       <div
         role="toolbar"
-        aria-label="Selected items"
+        aria-label="What you selected"
         className={cn(
           "pointer-events-auto flex max-w-full items-center gap-1 rounded-2xl bg-[var(--over)] p-1.5 shadow-[var(--shadow-lg)]",
           "transition duration-200 ease-out",

@@ -27,7 +27,7 @@ export function ThinkingBubble({ label = "Thinking", className }: ThinkingBubble
       <div
         className={cn(
           "promptly-face flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-          "bg-[var(--accent-strong)] text-white"
+          "bg-[var(--accent)] text-[var(--on-accent)]"
         )}
       >
         <Sparkles className="h-4 w-4" />

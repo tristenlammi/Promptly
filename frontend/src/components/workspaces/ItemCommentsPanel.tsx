@@ -288,7 +288,7 @@ export function ItemCommentsPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={captureQuote}
               title="Anchor the next comment to the text selected in the page"
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-[var(--border)] px-2 text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+              className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
             >
               <Quote className="h-3.5 w-3.5" />
               Quote
@@ -299,7 +299,7 @@ export function ItemCommentsPanel({
               disabled={!draft.trim() || posting}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium",
-                "bg-[var(--accent-strong)] text-white hover:opacity-90",
+                "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
             >

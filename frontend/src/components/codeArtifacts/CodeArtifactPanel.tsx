@@ -364,7 +364,7 @@ function ArtifactEditBar({
           title="Ask for a change to this, in place"
           className={cn(
             "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition",
-            "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)]",
+            "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90",
             "disabled:cursor-not-allowed disabled:opacity-50"
           )}
         >
@@ -439,7 +439,7 @@ function FooterButton({
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition",
         variant === "primary"
-          ? "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)]"
+          ? "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90"
           : "border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--surface-1)]",
         disabled && "cursor-not-allowed opacity-60"
       )}

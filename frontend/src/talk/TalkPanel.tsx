@@ -141,7 +141,7 @@ export function TalkPanel({ docked, title, temporary, onClose, onFallback }: Tal
       className={cn(
         "flex min-h-0 flex-col bg-[var(--bg)] outline-none",
         fullScreen
-          ? "fixed inset-0 z-[120] bg-[var(--bg)]/[0.97] backdrop-blur-md"
+          ? "fixed inset-0 z-[120] bg-[var(--bg)]/[0.97]"
           : "h-full w-[min(380px,40vw)] shrink-0 border-l border-[var(--border)]"
       )}
     >
@@ -601,7 +601,7 @@ function AskCard({ ask }: { ask: NonNullable<TalkUi["ask"]> }) {
           type="button"
           onClick={() => talk.confirm("yes")}
           disabled={left <= 0}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--accent-strong)] px-3 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          className="ui-btn flex-1" data-variant="primary"
         >
           <Check className="h-4 w-4" /> Yes
         </button>
@@ -775,7 +775,7 @@ function TypeInstead({ onDone }: { onDone: () => void }) {
         type="submit"
         disabled={!text.trim()}
         aria-label="Send"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white disabled:opacity-40"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] disabled:opacity-40"
       >
         <Send className="h-4 w-4" />
       </button>
@@ -803,7 +803,7 @@ function Problem({ s, onFallback, onClose }: { s: TalkUi; onFallback: () => void
           <button
             type="button"
             onClick={onFallback}
-            className="rounded-full bg-[var(--accent-strong)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            className="ui-btn" data-variant="primary"
           >
             Use tap-to-talk voice mode
           </button>

@@ -535,7 +535,7 @@ export function FilesPage({
       // The folder tree in the rail lists folders too.
       if (res.folders > 0) bumpTree();
       if (moved > 0) {
-        undoToast(`Moved ${moved} item${moved === 1 ? "" : "s"} to Trash`, async () => {
+        undoToast(`Moved ${moved} to the Trash`, async () => {
           await filesApi.bulkRestore(ids);
           refreshAll();
         });
@@ -559,7 +559,7 @@ export function FilesPage({
       try {
         const n = selFiles.size + selFolders.size;
         await bulkStar.mutateAsync({ ...bulkIds(), star });
-        toast.success(`${star ? "Starred" : "Unstarred"} ${n} item${n === 1 ? "" : "s"}`);
+        toast.success(`${star ? "Starred" : "Unstarred"} ${n}`);
         clearSelection();
       } catch (e) {
         toast.error(extractError(e));
@@ -597,7 +597,7 @@ export function FilesPage({
         move_to_root: target === null,
       });
       const count = res.files + res.folders;
-      undoToast(`Moved ${count} item${count === 1 ? "" : "s"}`, async () => {
+      undoToast(`Moved ${count}`, async () => {
         for (const [id, parent] of fromFiles) await filesApi.moveFile(id, parent ?? null);
         for (const [id, parent] of fromFolders) await filesApi.moveFolder(id, parent ?? null);
         refreshAll();
@@ -1203,7 +1203,7 @@ export function FilesPage({
           scope={scope}
           kind="file"
           itemId=""
-          itemName={`${selectionCount} item${selectionCount === 1 ? "" : "s"}`}
+          itemName={selectionCount === 1 ? "this one" : `these ${selectionCount}`}
           currentParentId={folderId}
           onClose={() => setBulkMoveOpen(false)}
           onSubmit={handleBulkMove}
@@ -2188,5 +2188,5 @@ function useSharedFilesPickup() {
 }
 
 function workspaceSkipNote(n: number): string {
-  return `${n} item${n === 1 ? " belongs" : "s belong"} to a workspace and ${n === 1 ? "was" : "were"} left alone, manage ${n === 1 ? "it" : "them"} from the workspace.`;
+  return `${n} ${n === 1 ? "belongs" : "belong"} to a workspace and ${n === 1 ? "was" : "were"} left alone, manage ${n === 1 ? "it" : "them"} from the workspace.`;
 }

@@ -156,7 +156,7 @@ export function MoveItemModal({
       open={open}
       onClose={onClose}
       title={`Move ${kind === "folder" ? "folder" : "file"}`}
-      description={`Choose a destination for “${itemName}”.`}
+      description={`Choose where to put ${itemName}.`}
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onClose}>

@@ -86,7 +86,7 @@ export function StreamErrorCard({
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-3 pl-6 text-xs">
           {isAdmin && (
-            <Link to="/setup?step=models" className="rounded-md bg-[var(--accent-strong)] px-2.5 py-1 font-medium text-white hover:opacity-90">
+            <Link to="/setup?step=models" className="ui-btn" data-variant="primary" data-size="sm">
               Choose its model
             </Link>
           )}
@@ -183,7 +183,7 @@ export function StreamErrorCard({
                 disabled={retryBlocked}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium",
-                  "bg-[var(--accent-strong)] text-white hover:opacity-90",
+                  "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90",
                   retryBlocked && "cursor-not-allowed opacity-50 hover:opacity-50"
                 )}
               >
@@ -200,7 +200,7 @@ export function StreamErrorCard({
                   "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium",
                   onRetry
                     ? "border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                    : "bg-[var(--accent-strong)] text-white hover:opacity-90"
+                    : "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90"
                 )}
               >
                 {body.helpLabel}

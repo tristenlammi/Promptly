@@ -194,7 +194,7 @@ export function EntryReader({
                   onBeforeEdit?.();
                   editor.open({ entryId: entry.id });
                 }}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
+                className="ui-btn shrink-0" data-variant="secondary"
               >
                 <PenLine className="h-4 w-4" /> Edit
               </button>

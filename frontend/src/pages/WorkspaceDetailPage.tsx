@@ -1178,7 +1178,7 @@ function ItemPreviewModal({
       <button
         aria-label="Close preview"
         onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/50"
       />
       <div
         role="dialog"
@@ -1198,7 +1198,7 @@ function ItemPreviewModal({
             <button
               type="button"
               onClick={() => onOpenFully(node)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-strong-hover)]"
+              className="ui-btn" data-variant="primary" data-size="sm"
             >
               <ArrowUpRight className="h-3.5 w-3.5" />
               Open
@@ -2179,7 +2179,7 @@ function NotebookEmptyState({
                 type="button"
                 disabled={adding}
                 onClick={() => onAdd(kind)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                className="ui-btn" data-variant="secondary" data-size="sm"
               >
                 <Icon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 {label}
@@ -2617,7 +2617,7 @@ function BacklinksPanel({
             key={b.id}
             type="button"
             onClick={() => onOpenItem(b)}
-            className="inline-flex max-w-xs items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+            className="ui-btn max-w-xs truncate" data-variant="secondary" data-size="sm"
             title={b.title || "Untitled"}
           >
             <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
