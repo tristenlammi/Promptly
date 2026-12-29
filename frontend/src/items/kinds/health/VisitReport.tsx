@@ -279,7 +279,7 @@ function Inside({ item, open, onClose }: { item: Item; open: boolean; onClose: (
         footer={
           <>
             <Button className="mr-auto" variant="ghost" aria-expanded={more} onClick={() => setMore(!more)}>
-              {more ? "Less" : "Other days, or a table"}
+              {more ? "Less" : "Other days"}
             </Button>
             <Button variant="primary" leftIcon={<Printer className="h-4 w-4" />} disabled={!ok} onClick={() => window.print()}>
               Print or save as PDF
