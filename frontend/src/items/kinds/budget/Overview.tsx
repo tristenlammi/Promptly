@@ -10,11 +10,13 @@ import { Bar, CatBadge, Pill, useMoney } from "./common";
 import { budgetTable, cashflowMonths, catIndex, counts, currentMonth, daysUntil, excludedAccounts, goalProgress, isLive, monthLabel, monthRange, nextPayday, spendingByCategory, upcoming, addMonths } from "./logic";
 import { SettingsSheet, UpConnect } from "./Settings";
 import type { BudgetData } from "./types";
+import { useAskedSettings } from "@/settings/asked";
 
 export function OverviewView({ item, isPhone, ask, goTo }: ItemViewProps<BudgetData>) {
   const data = item.data;
   const fmt = useMoney(item);
   const [settings, setSettings] = useState(false);
+  useAskedSettings(() => setSettings(true));
   const today = todayISO();
   const sd = data.settings.month_start_day || 1;
   const month = currentMonth(data, today);

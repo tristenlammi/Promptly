@@ -1,7 +1,7 @@
 """WebDAV at ``/dav/`` (WP-8.4, Part C §5.7).
 
 Your own Drive ("My files") for sync clients and mounts — Finder, rclone,
-FolderSync, PhotoSync — signed in with an app password (Account → Devices):
+FolderSync, PhotoSync — signed in with an app password (Settings, Passwords and devices, Phones and apps):
 ``dav:read`` to look and download, ``dav:write`` to change anything.
 
 A native async subset, over the same functions the web app uses, so the

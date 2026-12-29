@@ -778,7 +778,7 @@ function CategoryRow({
 
 /** Said under "This device" when a computer has just been set up. */
 const DEVICE_OFF_HINT_HERE = DEVICE_OFF_HINT.replace(
-  " in Account → Notifications.",
+  " in Settings, Notifications.",
   " with the switch under Devices below."
 );
 

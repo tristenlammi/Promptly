@@ -14,6 +14,7 @@ import { MoodPicker } from "./Pickers";
 import { SettingsSheet } from "./SettingsSheet";
 import { editor } from "./store";
 import type { JournalData } from "./types";
+import { useAskedSettings } from "@/settings/asked";
 
 export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
   const data = item.data;
@@ -21,6 +22,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
   const [shuffle, setShuffle] = useState(0);
   const [reading, setReading] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
+  useAskedSettings(() => setSettings(true));
 
   const todays = useMemo(
     () => data.entries.filter((e) => e.date === today).sort((a, b) => a.time.localeCompare(b.time)),

@@ -29,7 +29,7 @@ private chats are excluded even from the owner's bundle (R-312). Every
 export writes an audit row.
 
 The bundle is a human-readable export, not a restorable backup — a full
-restore is the instance backup (Admin → Backups). Importing a bundle
+restore is the instance backup (Settings, This Promptly, Backups). Importing a bundle
 brings back its notes (with their notebooks) and nothing else.
 
 **Import** — ``POST /api/workspaces/import`` accepts a zip of Markdown
@@ -776,7 +776,7 @@ async def _export_response(
                 "limitations": [
                     "This is a readable export, not a restorable backup. "
                     "Importing it brings back the notes only; a full "
-                    "restore is the instance backup (Admin → Backups).",
+                    "restore is the instance backup (Settings, This Promptly, Backups).",
                     "Chats are the exporter's own chats plus chats shared "
                     "with the workspace; other members' private chats and "
                     "private drafts are never included.",

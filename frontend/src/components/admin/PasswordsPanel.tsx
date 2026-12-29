@@ -1,14 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useState } from "react";
 
 import { apiClient } from "@/api/client";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
+import { Button } from "@/components/shared/Button";
+import { More, Rows, Switch, Words } from "@/settings/parts";
+import { numberOf } from "@/settings/server/form";
 
 import { PasswordsBreachSettings } from "./PasswordsBreachSettings";
 import { ResetPasswordModal } from "./ResetPasswordModal";
-import { SettingsCard } from "./SettingsCard";
 
 type Policy = {
   enabled: boolean;
@@ -36,7 +38,7 @@ export function JoinLocks() {
   });
   if (!data?.length) return null;
   return (
-    <section data-testid="join-locks" className="flex flex-col gap-2 rounded-xl border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] p-3">
+    <section data-testid="join-locks" className="ui-card flex flex-col gap-2 p-4">
       <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
         <Lock className="h-4 w-4" aria-hidden /> Locked: adding devices with the vault password
       </h3>
@@ -52,9 +54,9 @@ export function JoinLocks() {
             {l.yourself ? (
               <span className="text-xs text-[var(--text-muted)]">Yours: lift it in Passwords, Settings, on a device you already use, or ask another admin.</span>
             ) : (
-              <button type="button" className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-sm font-medium" onClick={() => setWho(l)}>
+              <Button size="sm" onClick={() => setWho(l)}>
                 New password and unlock
-              </button>
+              </Button>
             )}
           </li>
         ))}
@@ -93,61 +95,39 @@ export function PasswordsPanel() {
   });
   if (!data) return null;
 
-  const box = (key: "enabled" | "preview_badge" | "breach_check", label: string, hint: string) => (
-    <label className="flex items-start gap-2 text-sm text-[var(--text)]">
-      <input type="checkbox" className="mt-0.5" checked={data[key]} onChange={(e) => patch.mutate({ [key]: e.target.checked })} />
-      <span>
-        {label}
-        <span className="block text-xs text-[var(--text-muted)]">{hint}</span>
-      </span>
-    </label>
+  const box = (at: string, key: "enabled" | "preview_badge" | "breach_check", title: string, detail: string) => <Switch at={at} title={title} detail={detail} checked={data[key]} onChange={(on) => patch.mutate({ [key]: on })} />;
+  const number = (at: string, title: string, detail: string | undefined, now: number, min: number, max: number, body: (n: number) => Partial<Policy>) => (
+    <Words
+      at={at}
+      title={title}
+      detail={detail}
+      inputMode="numeric"
+      value={String(now)}
+      onSave={(v) => {
+        const n = numberOf(v, { min, max });
+        if (n == null) {
+          toast.error(`A whole number from ${min} to ${max.toLocaleString()}.`);
+          return false;
+        }
+        patch.mutate(body(n));
+      }}
+    />
   );
-
   return (
-    <SettingsCard title="Passwords" icon={<KeyRound className="h-4 w-4" />}>
-      <div className="flex flex-col gap-3">
-        <p className="text-xs text-[var(--text-muted)]">
-          You can't read anyone's vault from here, and you can't get anyone back into theirs if they lose both their master password and their recovery kit.
-        </p>
-        <JoinLocks />
-        {box("enabled", "Passwords is on", "Off hides it and refuses all vault requests. Nothing is deleted.")}
-        {box(
-          "preview_badge",
-          "Show the Preview warning",
-          "This build has had automated tests and AI-assisted review, not an independent security audit. Turn this off only once you've decided you're happy with that.",
-        )}
-        {box("breach_check", "Allow breach checks", "Clients send the first five characters of a password's hash through this server to the breach service. The service sees this server's address.")}
-        <label className="flex flex-col gap-1 text-sm text-[var(--text)]">
-          Largest attachment, in MB
-          <input
-            className="w-32 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1"
-            type="number"
-            min={1}
-            max={100000}
-            defaultValue={data.max_attachment_mb}
-            onBlur={(e) => {
-              const n = Number(e.target.value);
-              if (Number.isInteger(n) && n >= 1 && n !== data.max_attachment_mb) patch.mutate({ max_attachment_mb: n });
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-[var(--text)]">
-          Lowest key-stretching memory new vaults can use, in MiB
-          <input
-            className="w-32 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1"
-            type="number"
-            min={64}
-            max={4096}
-            defaultValue={Math.round(data.min_kdf_m / 1024)}
-            onBlur={(e) => {
-              const n = Number(e.target.value) * 1024;
-              if (Number.isInteger(n) && n >= 65536 && n !== data.min_kdf_m) patch.mutate({ min_kdf_m: n });
-            }}
-          />
-          <span className="text-xs text-[var(--text-muted)]">Going higher slows unlocking on older phones.</span>
-        </label>
-        <PasswordsBreachSettings />
-      </div>
-    </SettingsCard>
+    <div className="flex flex-col gap-7">
+      <JoinLocks />
+      <Rows hint="Nobody can read a vault from here, or let somebody back in who lost both their vault password and their recovery kit.">
+        {box("vault-on", "enabled", "Passwords is on", "Off, it is hidden and vaults don't open. Nothing is deleted.")}
+        {box("vault-leaks", "breach_check", "Check for leaked passwords", "Five characters of a password's scrambled form go to the leak service, through this server. Never the password.")}
+      </Rows>
+      <PasswordsBreachSettings />
+      <More>
+        <Rows>
+          {box("vault-preview", "preview_badge", "Say that it is a preview", "It was tested and reviewed with AI, not by an independent security firm. Turn this off once you are happy with that.")}
+          {number("vault-attachment", "Largest attachment (MB)", undefined, data.max_attachment_mb, 1, 100000, (n) => ({ max_attachment_mb: n }))}
+          {number("vault-memory", "Memory to unlock a new vault (MB)", "More is harder to break, and slower on an old phone.", Math.round(data.min_kdf_m / 1024), 64, 4096, (n) => ({ min_kdf_m: n * 1024 }))}
+        </Rows>
+      </More>
+    </div>
   );
 }

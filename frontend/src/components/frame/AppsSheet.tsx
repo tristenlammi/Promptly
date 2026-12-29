@@ -99,7 +99,7 @@ function Inside({ close }: { close: () => void }) {
             icon={Settings}
             onClick={() => {
               close();
-              navigate("/account");
+              navigate("/settings");
             }}
           />
           {phone && (

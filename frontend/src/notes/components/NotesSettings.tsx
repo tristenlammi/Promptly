@@ -7,6 +7,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 import { notesApi } from "../api";
 import { Sheet } from "./Sheet";
+import { useAskedSettings } from "@/settings/asked";
 
 /**
  * Notes settings on the rail: "Find notes by meaning" (N2.1). Shown only
@@ -31,6 +32,13 @@ export function NotesSettingsButton() {
       {open && <NotesSettingsSheet onClose={() => setOpen(false)} />}
     </>
   );
+}
+
+/** From Settings, Apps. The rail with the button isn't there on a phone. */
+export function AskedNotesSettings() {
+  const [open, setOpen] = useState(false);
+  useAskedSettings(() => setOpen(true));
+  return open ? <NotesSettingsSheet onClose={() => setOpen(false)} /> : null;
 }
 
 function NotesSettingsSheet({ onClose }: { onClose: () => void }) {

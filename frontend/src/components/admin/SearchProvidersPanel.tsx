@@ -38,7 +38,7 @@ const TYPE_INFO: Record<
 > = {
   openrouter: {
     label: "OpenRouter",
-    hint: "Runs web search on OpenRouter (Exa) — the search happens on their infrastructure, so it dodges the CAPTCHA/rate-limit walls that block SearXNG. Reuses the OpenRouter key from Admin → Models automatically; paste a separate key only if you want to cap search spend on its own budget. Great primary.",
+    hint: "Runs web search on OpenRouter (Exa) — the search happens on their infrastructure, so it dodges the CAPTCHA/rate-limit walls that block SearXNG. Reuses the OpenRouter key from Settings, This Promptly, Models automatically; paste a separate key only if you want to cap search spend on its own budget. Great primary.",
     needsKey: false,
   },
   tavily: {
@@ -239,21 +239,21 @@ export function SearchProvidersPanel() {
                 </span>
                 <Globe className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                 <span className="text-sm font-medium">{p.name}</span>
-                <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
                   {TYPE_INFO[p.type]?.label ?? p.type}
                 </span>
                 {i === 0 && p.enabled && (
-                  <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--accent-text)]">
+                  <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
                     <Star className="h-2.5 w-2.5" /> primary
                   </span>
                 )}
                 {isPaused(p) && (
-                  <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--warning)]">
+                  <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)]">
                     <PauseCircle className="h-2.5 w-2.5" /> paused
                   </span>
                 )}
                 {!p.enabled && (
-                  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
                     disabled
                   </span>
                 )}
@@ -374,7 +374,7 @@ function AddProviderModal({
       return;
     }
     // Required for keyed providers; optional for OpenRouter (blank = reuse the
-    // Admin → Models key).
+    // Settings, This Promptly, Models key).
     if (apiKey.trim()) {
       config.api_key = apiKey.trim();
     }

@@ -1,3 +1,4 @@
+import { Select } from "@/components/shared/Field";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
@@ -326,29 +327,29 @@ export function UsersPanel() {
             aria-label="Search users"
             className="h-8 w-48 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
           />
-          <select
+          <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
             aria-label="Filter users"
-            className="h-8 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 text-xs text-[var(--text)]"
+            className="set-select"
           >
             <option value="all">Everyone</option>
             <option value="active">Active</option>
             <option value="disabled">Disabled</option>
             <option value="locked">Locked</option>
             <option value="admins">Admins</option>
-          </select>
-          <select
+          </Select>
+          <Select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             aria-label="Sort users"
-            className="h-8 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 text-xs text-[var(--text)]"
+            className="set-select"
           >
             <option value="name">Sort: name</option>
             <option value="seen">Sort: last seen</option>
             <option value="created">Sort: newest</option>
             <option value="storage">Sort: most storage</option>
-          </select>
+          </Select>
           <input
             ref={importInputRef}
             type="file"
@@ -419,7 +420,7 @@ export function UsersPanel() {
         <div className="overflow-x-auto rounded-card border border-[var(--border)] bg-[var(--surface)]">
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[11px] uppercase tracking-wider text-[var(--text-muted)] dark:bg-white/[0.03]">
+              <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[11px] text-[var(--text-muted)] dark:bg-white/[0.03]">
                 <th className="px-4 py-2.5 font-semibold">User</th>
                 <th className="px-4 py-2.5 font-semibold">Role</th>
                 <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -603,7 +604,7 @@ function UserRow({
             <div className="flex items-center gap-1.5">
               <span className="truncate text-sm font-medium">{user.username}</span>
               {isSelf && (
-                <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] ring-1 ring-[var(--border)]">
+                <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)] ring-1 ring-[var(--border)]">
                   You
                 </span>
               )}
@@ -703,7 +704,7 @@ function ImportResultModal({
         {result.created.length > 0 && (
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">
                 Temporary passwords (shown once)
               </span>
               <button
@@ -736,7 +737,7 @@ function ImportResultModal({
         )}
         {result.skipped.length > 0 && (
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            <span className="text-xs font-semibold text-[var(--text-muted)]">
               Skipped
             </span>
             <ul className="mt-1 space-y-0.5 text-xs text-[var(--text-muted)]">

@@ -48,7 +48,7 @@ async function getJson(url: string, name: string, signal?: AbortSignal): Promise
     throw new GifLibraryError(`Couldn't reach ${name}. Check your connection and try again.`, "down");
   }
   if (r.status === 429) throw new GifLibraryError(`${name} is taking a break: this server has used its searches for the hour. Try again soon.`, "busy");
-  if (r.status === 401 || r.status === 403) throw new GifLibraryError(`${name} refused this server's key. An admin needs to check it in Admin → Rooms.`, "key");
+  if (r.status === 401 || r.status === 403) throw new GifLibraryError(`${name} refused this server's key. An admin needs to check it in Settings, This Promptly, Rooms.`, "key");
   if (!r.ok) throw new GifLibraryError(`${name} couldn't answer just now. Try again in a moment.`, "down");
   try {
     return await r.json();

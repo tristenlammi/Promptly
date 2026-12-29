@@ -75,7 +75,7 @@ async def check(db: AsyncSession, user) -> bool:  # noqa: ANN001
             body = (
                 f"{amount} went to the trash from “{device}” in the last {minutes} minutes. "
                 "If that wasn't meant to happen, restore them all — and revoke the device in "
-                "Account → Devices if you don't recognise it."
+                "Settings, Passwords and devices, Phones and apps if you don't recognise it."
             )
         else:
             body = (

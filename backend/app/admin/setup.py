@@ -9,7 +9,7 @@ Two things live here:
 * :func:`checklist` — one row per thing an admin sets up, each with an
   honest status (a setting that is saved, a service that answers, a test
   that passed) and a link to where it's done. The first-run wizard's last
-  page, the card on Today and Admin → Setup all read it.
+  page, the card on Today and Settings, This Promptly all read it.
 * :func:`suggest_models` — a pick per model job (chat, the quick helper,
   talking, reading pictures, making pictures) from what the connected
   providers offer, so the wizard can fill them in with one click.
@@ -320,7 +320,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
         add(Row(
             "provider", "Connect an AI service", "essential", "problem",
             f"{providers[0].name} is connected but has no models to chat with yet.",
-            "/admin?tab=models", "Open Models",
+            "/settings/server/models", "Open Models",
         ))
     else:
         names = ", ".join(sorted({p.name for p in providers}))
@@ -435,14 +435,14 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
     elif offsite.configured:
         add(Row(
             "backups", "Keep a backup somewhere else", "recommended", "problem",
-            offsite.warning or "The off-site backup needs a look.", "/admin?tab=backups", "Open Backups",
+            offsite.warning or "The off-site backup needs a look.", "/settings/server/backups", "Open Backups",
         ))
     else:
         add(Row(
             "backups", "Keep a backup somewhere else", "recommended", "todo",
             ("A backup is made on this machine every night. " if last_backup else "Backups are made on this machine every night. ")
             + "If the machine dies or is stolen they go with it, so add a second place.",
-            "/admin?tab=backups", "Set up",
+            "/settings/server/backups", "Set up",
         ))
 
     if people > 1:
@@ -451,7 +451,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
         add(Row(
             "people", "Add your family", "recommended", "todo",
             "You're the only one here. Make an account for each person and Promptly gives you a note to send them.",
-            "/admin?tab=users", "Add someone",
+            "/settings/server/people", "Add someone",
         ))
 
     # ---- Outside Promptly: only what this install has ----
@@ -460,7 +460,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
         if calls_state != "ok":
             add(Row(
                 "calls", "Calls from outside your home", "outside", "problem",
-                "The calls service isn't answering.", "/admin?tab=calls", "Open Calls",
+                "The calls service isn't answering.", "/settings/server/calls", "Open Calls",
             ))
         elif outside_test and outside_test.get("ok"):
             add(Row("calls", "Calls from outside your home", "outside", "done", "A test call from outside your home connected."))
@@ -493,7 +493,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
                 "maps", "Maps", "extra", "problem",
                 where + f"Getting the map stopped while {maps['step'] or 'getting ready'}. It tries again by itself"
                 + (", and the map you have keeps working." if maps["ready"] else "."),
-                None if env else "/admin?tab=settings", None if env else "Open Settings",
+                None if env else "/settings/server/address", None if env else "Open Settings",
             ))
         elif maps["state"] == "building":
             add(Row(
@@ -533,7 +533,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
             add(Row(
                 "talk", "Talk and dictation", "extra", "problem",
                 ("Listening" if not hears else "Speaking") + " isn't answering yet. It can take a few minutes after the first start.",
-                "/admin?tab=talk", "Open Talk",
+                "/settings/server/talk", "Open Talk",
             ))
 
     if has_photos:
@@ -541,7 +541,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
         if state == "ready":
             add(Row("photos", "Photo search and faces", "extra", "done", "Photos are understood on this server. Each person sets up their own library in Photos."))
         elif state == "error":
-            add(Row("photos", "Photo search and faces", "extra", "problem", "The photo models couldn't be prepared.", "/admin?tab=storage", "Open Storage"))
+            add(Row("photos", "Photo search and faces", "extra", "problem", "The photo models couldn't be prepared.", "/settings/server/storage", "Open Storage"))
         else:
             add(Row("photos", "Photo search and faces", "extra", "working", "The photo models are downloading. Nothing for you to do."))
 
@@ -551,7 +551,7 @@ async def checklist(db: AsyncSession, admin: User, redis, *, request_host: str |
         add(Row(
             "web_search", "Searching the web", "extra", "todo",
             "The assistant can't look anything up online until a search service is added.",
-            "/admin?tab=connectors", "Add one",
+            "/settings/server/connectors", "Add one",
         ))
 
     from app.rooms import settings as rooms_settings

@@ -4776,7 +4776,7 @@ async def _stream_generator(
         # Real-time voice turns want the *fastest* model, not necessarily the
         # smartest — model latency dominates the spoken round-trip. When this
         # turn was spoken (``ctx["voice"]``) and the admin has pinned a voice
-        # model (Admin → Models → Defaults), swap it in for this turn only.
+        # model (Settings, This Promptly, Models, What does what), swap it in for this turn only.
         # The text conversation's model is untouched. Same in-place mutation
         # as the custom-model swap above so all downstream helpers pick it up.
         #
@@ -5173,7 +5173,7 @@ async def _stream_generator(
                 "filename but their visual contents won't be sent. "
                 "Pick a vision-capable model to have the AI actually "
                 "see them — or ask an admin to configure a Vision "
-                "relay model under Admin → Settings."
+                "relay model under Settings, This Promptly, Address and email."
             )
 
         # Capture whether this stream will produce the conversation's first

@@ -144,7 +144,7 @@ class Rule:
 
     ``holdable`` — quiet hours may hold it (sent when they end). Anything
     urgent or about safety says False and always gets through.
-    ``summary`` — offered as "Daily summary" in Account → Notifications.
+    ``summary`` — offered as "Daily summary" in Settings, Notifications.
     ``app`` / ``one`` / ``many`` — how held pushes are counted ("3 new
     messages in Rooms"). ``kinds`` — per-kind nouns for an app whose pushes
     carry ``extra={"kind": …}`` (Porch: posts, comments…).
@@ -499,7 +499,7 @@ async def _vapid(db: AsyncSession) -> tuple[str, str] | None:
 
     Read from the DB rather than ``settings`` — the bootstrap
     auto-generates a keypair on first boot and admins can rotate via
-    Admin → Settings without touching ``.env``. Static env vars are
+    Settings, This Promptly, Address and email without touching ``.env``. Static env vars are
     still mirrored into the same column at boot if set, so existing
     deployments behave identically."""
     app_settings_row = await db.get(AppSettings, SINGLETON_APP_SETTINGS_ID)
@@ -509,7 +509,7 @@ async def _vapid(db: AsyncSession) -> tuple[str, str] | None:
     ) or "mailto:admin@localhost"
     if not vapid_private:
         # Should never happen on a healthy install; log loud enough
-        # to surface in Admin → Console without spamming.
+        # to surface in Settings, This Promptly, What happened without spamming.
         logger.warning("push dispatch skipped: VAPID private key not configured")
         return None
     return vapid_private, vapid_contact
@@ -672,7 +672,7 @@ async def send_test_push(user_id: UUID) -> dict[str, int]:
         payload=PushPayload(
             title="Promptly",
             body="Push notifications are set up correctly.",
-            url="/account/notifications",
+            url="/settings/notifications",
             tag="promptly-test",
             category="test",
         ),

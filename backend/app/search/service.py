@@ -337,9 +337,9 @@ async def _pause_provider(
                 body=(
                     f"“{provider_name}” failed with a quota/auth error and has "
                     f"been paused for 7 days. Searches are falling back to the "
-                    f"next provider. Check Admin → Connectors → Web Search."
+                    f"next provider. Check Settings, This Promptly, Web search."
                 ),
-                url="/admin",
+                url="/settings/server/search",
                 # Same tag per provider so a repeat replaces rather than stacks.
                 tag=f"search-provider-paused-{provider_id}",
             )

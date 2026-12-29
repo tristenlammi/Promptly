@@ -177,7 +177,7 @@ interface SSEPayload {
   // vision_relay_started / vision_relay_finished events. Driven by the
   // chat router when a non-vision chat model receives an image
   // attachment and the admin has configured a vision-capable relay
-  // model under Admin → Settings → Vision relay. Each image attached
+  // model under Settings, This Promptly, Models, What does what. Each image attached
   // to the triggering turn produces one started/finished pair.
   index?: number;
   filename?: string;
@@ -309,7 +309,7 @@ function handleAfterReplyEvent(
     toast.info(lines.join("\n"), {
       title: count ? `Learned ${count} thing${count === 1 ? "" : "s"} from your chats` : "A suggestion for your memory",
       duration: 10_000,
-      action: { label: "Review", onClick: () => { window.location.assign("/account/memory"); } },
+      action: { label: "Review", onClick: () => { window.location.assign("/settings/you/memory"); } },
     });
     return true;
   }

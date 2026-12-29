@@ -3,7 +3,7 @@
  *
  * The server decides what to notify exactly as it does for a phone or a
  * browser (categories, quiet hours, the daily summary, blocks, and this
- * device's own switch in Account → Notifications). The desktop app is one
+ * device's own switch in Settings, Notifications). The desktop app is one
  * more row in that device list; it just has no push service, so this page
  * collects what was sent to it (`POST /api/notifications/desktop/next`, which
  * waits until there is something) and shows each one as a toast through the

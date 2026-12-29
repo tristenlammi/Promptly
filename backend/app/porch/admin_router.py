@@ -1,4 +1,4 @@
-"""Admin → Porch (WP-P1.7), mounted at ``/api/admin/porch``: server admins only.
+"""Settings, This Promptly, Porch (WP-P1.7), mounted at ``/api/admin/porch``: server admins only.
 
 * Porch on or off for the whole server, and who may use it (everyone, or
   the people in chosen **user groups** — the admin panel's groups, not

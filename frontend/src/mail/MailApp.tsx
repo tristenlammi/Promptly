@@ -36,6 +36,7 @@ import { LabelPicker, LabelPill, LabelsSheet, NewLabelSheet, RuleSheet, type Lab
 import { labelRows, labelsInside, readFolded, saveFolded, unfolded } from "./labelTree";
 import { MessageBody } from "./MessageBody";
 import { EditMailboxSheet, EventSheet, MailSettingsSheet, ReminderSheet, SnoozeSheet } from "./Sheets";
+import { useAskedSettings } from "@/settings/asked";
 
 const ROLES: { role: string; label: string; icon: LucideIcon }[] = [
   { role: "inbox", label: "Inbox", icon: Inbox },
@@ -160,6 +161,7 @@ export function MailApp() {
   const [snoozing, setSnoozing] = useState<Open[] | null>(null);
   const [editing, setEditing] = useState<MailAccount | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useAskedSettings(() => setSettingsOpen(true));
   // An attachment opened from its name on the list, with the same email's others.
   const [viewing, setViewing] = useState<{ files: ListFile[]; start: number } | null>(null);
   // Full list: the email you just closed, so you can see where you were.

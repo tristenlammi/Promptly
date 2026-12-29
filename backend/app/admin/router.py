@@ -219,7 +219,7 @@ class WelcomeEmailRequest(BaseModel):
 
 
 def welcome_email_text(username: str, address: str, password: str | None, temporary: bool = True) -> str:
-    """The same words as the card in Admin → Users, as plain text."""
+    """The same words as the card in Settings, This Promptly, People, as plain text."""
     lines = [
         f"Hi {username},",
         "",
@@ -1091,7 +1091,7 @@ async def send_reset_link(
         raise HTTPException(
             status_code=409,
             detail="No public address is set for this server, so a safe link can't be made. "
-            "Set it in Admin → General (Public address), or set a temporary password instead.",
+            "Set it in Settings, This Promptly, Address and email (Public address), or set a temporary password instead.",
         ) from e
     except SmtpNotConfiguredError as e:
         raise HTTPException(

@@ -78,7 +78,7 @@ class PushSubscription(UUIDPKMixin, Base):
     label: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # The device's own switch (0442): off means nothing is pushed to it,
     # whatever the category. Phones and tablets start on, computers off
-    # (``devices.starts_on``); changed in Account → Notifications.
+    # (``devices.starts_on``); changed in Settings, Notifications.
     enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )

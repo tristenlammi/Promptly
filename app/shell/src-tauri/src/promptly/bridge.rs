@@ -1,4 +1,4 @@
-//! What the server's page can ask of the app: five things, and that is the list. The names are
+//! What the server's page can ask of the app: seven things, and that is the list. The names are
 //! those Promptly's web app already knows (`frontend/src/lib/desktop.ts`).
 //!
 //! The page is remote. If the server were ever taken over, its page is the attacker, so
@@ -15,9 +15,11 @@
 //!                          It learns nothing of it and cannot reach into it. It says only how
 //!                          much room its menus need, and the vault takes no click in its first
 //!                          moment, so that it cannot be slid under one meant for the page
+//!   desktop_settings       show the app's own settings, at the browser's or at Projects' (counted).
+//!                          It changes none and learns none
 //!
 //! Tauri lets a remote page call a command only when a capability names its origin; the one
-//! made here names the server's origin, the one web view and these five. Each command then
+//! made here names the server's origin, the one web view and these. Each command then
 //! checks its caller again, so a server the person has left has nothing any more.
 
 use serde::{Deserialize, Serialize};
@@ -26,17 +28,20 @@ use tauri::{AppHandle, Manager, Webview};
 use url::Url;
 
 use super::PANE;
+use crate::apart::{self, Side};
+use crate::init_script;
 use crate::notify::{self, Leads};
 use crate::state::{lock, Shell};
 use crate::{checks, tray};
 
-const PERMISSIONS: [&str; 6] = [
+const PERMISSIONS: [&str; 7] = [
     "allow-desktop-info",
     "allow-desktop-open-external",
     "allow-desktop-notify",
     "allow-desktop-badge",
     "allow-desktop-look",
     "allow-desktop-vault",
+    "allow-desktop-settings",
 ];
 const PATH_MAX: usize = 512;
 
@@ -92,6 +97,7 @@ pub struct Info {
     version: String,
     os: &'static str,
     /// Goes up when calls are added. 2: a notification can carry where it leads. 3: `vault`.
+    /// 4: `desktop_settings`.
     bridge: u32,
     /// Projects is on in this app, beside the page, so the page offers none.
     projects: bool,
@@ -106,7 +112,7 @@ pub fn desktop_info(webview: Webview, app: AppHandle) -> Result<Info, String> {
         app: "promptly-desktop",
         version: app.package_info().version.to_string(),
         os: std::env::consts::OS,
-        bridge: 3,
+        bridge: 4,
         projects: super::projects_on(&app),
         vault: crate::web::HAS_VAULT,
     })
@@ -258,6 +264,37 @@ pub async fn desktop_vault(
     crate::web::vault_moved(&app, opened, at.as_deref()).await
 }
 
+/// The parts of the app's own settings a page can lead to, and no others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    Browser,
+    Projects,
+}
+
+impl Place {
+    pub fn name(self) -> &'static str {
+        match self {
+            Place::Browser => "browser",
+            Place::Projects => "projects",
+        }
+    }
+}
+
+/// "Browser" or "Projects" was pressed in Promptly's Settings: the app's own come up, in the
+/// window the page is in.
+#[tauri::command]
+pub fn desktop_settings(webview: Webview, app: AppHandle, place: Place) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    from_server(&webview, &shell)?;
+    if !shell.promptly.may_open_settings() {
+        return Err("Too often.".into());
+    }
+    let page = apart::page_of(&app, Side::Promptly).ok_or("Not available here.")?;
+    page.eval(init_script::settings(place.name()))
+        .map_err(|_| "The settings could not be opened.".to_owned())
+}
+
 /// A screen of the vault's that a page may open it on: a plain name, never one item or a request.
 fn vault_screen(asked: &str) -> Option<String> {
     let name = asked.strip_prefix("#/")?;
@@ -298,6 +335,16 @@ mod tests {
             let [left, top, w, h] = odd.around(1000.0, 1000.0);
             assert!(left >= 0.0 && top >= 0.0 && w >= 550.0 && h >= 550.0);
             assert!(left + w <= 1000.0 && top + h <= 1000.0);
+        }
+    }
+
+    #[test]
+    fn a_page_leads_to_two_parts_of_the_settings_only() {
+        let place = |s: &str| serde_json::from_value::<Place>(serde_json::json!(s)).ok();
+        assert_eq!(place("browser").map(Place::name), Some("browser"));
+        assert_eq!(place("projects").map(Place::name), Some("projects"));
+        for bad in ["", "Browser", "permissions", "general", "browser\"); alert(1); (\""] {
+            assert_eq!(place(bad), None, "{bad}");
         }
     }
 

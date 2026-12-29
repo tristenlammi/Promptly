@@ -82,6 +82,18 @@ pub fn update(state: &str) -> String {
     )
 }
 
+/// The name of the DOM event that has the page show a part of the app's settings.
+pub const SETTINGS_EVENT: &str = "pp-shell:settings";
+
+/// Script for that. `place` is one of the names of `promptly::bridge::Place`.
+pub fn settings(place: &str) -> String {
+    format!(
+        "window.dispatchEvent(new CustomEvent({event}, {{ detail: {place} }}));",
+        event = serde_json::to_string(SETTINGS_EVENT).unwrap_or_default(),
+        place = serde_json::to_string(place).unwrap_or_else(|_| "\"\"".into()),
+    )
+}
+
 /// Script that tells the page a notification about `thread_id` was clicked. The id has been
 /// checked by `checks::thread_id` and is written in as a JSON string either way.
 pub fn open_thread(thread_id: &str) -> String {
@@ -224,5 +236,9 @@ mod tests {
         let e = open_thread("x\"); alert(1); //");
         assert!(e.contains(r#"threadId: "x\"); alert(1); //""#));
         assert!(e.contains(r#"new CustomEvent("pp-shell:open-thread""#));
+        assert_eq!(
+            settings("browser"),
+            r#"window.dispatchEvent(new CustomEvent("pp-shell:settings", { detail: "browser" }));"#
+        );
     }
 }

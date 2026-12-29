@@ -92,6 +92,7 @@ pub struct Promptly {
     watching: AtomicBool,
     notifications: Mutex<Limiter>,
     vault_moves: Mutex<Limiter>,
+    settings_shown: Mutex<Limiter>,
     /// This computer's models, lent to the person's account there (see `lend`).
     pub feed: pp_feed::Feed,
     /// The other way round: an agent on another of the person's computers, for the chat beside
@@ -119,6 +120,7 @@ impl Promptly {
             watching: AtomicBool::new(false),
             notifications: Mutex::new(Limiter::new(6, Duration::from_secs(30))),
             vault_moves: Mutex::new(Limiter::new(40, Duration::from_secs(10))),
+            settings_shown: Mutex::new(Limiter::new(6, Duration::from_secs(30))),
             there: pp_feed::There::new(&there, lend::computer_name(), feed.clone(), borrow.clone()),
             held: Default::default(),
             feed,
@@ -133,6 +135,10 @@ impl Promptly {
 
     fn may_place_vault(&self) -> bool {
         lock(&self.vault_moves).allow(Instant::now())
+    }
+
+    fn may_open_settings(&self) -> bool {
+        lock(&self.settings_shown).allow(Instant::now())
     }
 }
 

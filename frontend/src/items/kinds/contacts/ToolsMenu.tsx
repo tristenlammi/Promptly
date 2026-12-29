@@ -8,6 +8,7 @@ import { ImportSheet } from "./ImportSheet";
 import { duplicateGroups } from "./model";
 import { useHomeCountry, type Handle } from "./shared";
 import { DuplicatesSheet, ExportSheet, SettingsSheet } from "./ToolSheets";
+import { useAskedSettings } from "@/settings/asked";
 
 /*
  * "More" — the address book's tools in one menu: import, export, find
@@ -38,6 +39,7 @@ export function ToolsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [tool, setTool] = useState<Tool | null>(null);
+  useAskedSettings(() => setTool("settings"));
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   usePopoverDismiss(open, ref, close);

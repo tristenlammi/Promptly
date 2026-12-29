@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, CloudUpload, Loader2 } from "lucide-react";
 
 import {
   adminApi,
@@ -11,6 +10,10 @@ import {
 } from "@/api/admin";
 import { extractError, formatRelativeTime, humanSize } from "@/components/files/helpers";
 import { toast } from "@/store/toastStore";
+import { Button } from "@/components/shared/Button";
+import { Callout } from "@/components/shared/Callout";
+import { TextArea, TextInput } from "@/components/shared/Field";
+import { Pick, Row, Rows, Switch } from "@/settings/parts";
 import { cn } from "@/utils/cn";
 
 const TARGETS: { value: OffsiteTargetKind; label: string; hint: string }[] = [
@@ -81,8 +84,8 @@ export function OffsiteBackupCard({ offsite }: { offsite: OffsiteOverview }) {
       setTestResult(
         r.ok
           ? r.created
-            ? "Connected — a new, empty backup store was created there."
-            : `Connected — ${r.snapshots} cop${r.snapshots === 1 ? "y" : "ies"} there${r.latest ? `, latest ${formatRelativeTime(r.latest)}` : ""}.`
+            ? "Connected. A new, empty place for copies was made there."
+            : `Connected. ${r.snapshots} cop${r.snapshots === 1 ? "y" : "ies"} there${r.latest ? `, latest ${formatRelativeTime(r.latest)}` : ""}.`
           : `Couldn't use it: ${r.error}`
       ),
     onError: (e) => setTestResult(extractError(e)),
@@ -109,222 +112,108 @@ export function OffsiteBackupCard({ offsite }: { offsite: OffsiteOverview }) {
     test.mutate();
   };
 
-  const running =
-    [offsite.last_copy, offsite.last_check, offsite.last_restore_test].some((r) => r?.status === "running");
+  const running = [offsite.last_copy, offsite.last_check, offsite.last_restore_test].some((r) => r?.status === "running");
   const ok = offsite.last_copy_ok;
+  const kept = (key: string) => offsite.target_kind === kind && offsite.credentials_set.includes(key);
 
   return (
-    <section className="space-y-4 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="flex items-start gap-3">
-        <CloudUpload className="mt-0.5 h-5 w-5 shrink-0 text-[var(--text-muted)]" />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-[var(--text)]">Off-site backup</h3>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            Encrypted copies of the database, everyone's files and the server's keys, kept
-            somewhere other than this machine. Checked every week; restored into a scratch
-            database every month to prove it works.
-          </p>
-        </div>
-        <label className="flex shrink-0 items-center gap-2 text-xs text-[var(--text)]">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => {
-              setEnabled(e.target.checked);
-              save.mutate(
-                { ...settingsPatch(), enabled: e.target.checked },
-                { onError: () => setEnabled(offsite.enabled) }
-              );
-            }}
-            className="h-4 w-4 accent-[var(--accent)]"
-            aria-label="Off-site backup on"
-          />
-          On
-        </label>
-      </div>
-
-      <div
-        role={offsite.healthy ? "status" : "alert"}
-        className={cn(
-          "flex items-start gap-2 rounded-card border px-3 py-2 text-xs",
-          offsite.healthy
-            ? "border-emerald-500/30 bg-emerald-500/5 text-[var(--text)]"
-            : "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-        )}
-      >
-        {offsite.healthy ? (
-          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-        ) : (
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        )}
-        <span>
-          {offsite.warning ??
-            `Last off-site copy ${ok ? formatRelativeTime(ok.created_at) : "—"}${ok?.detail ? ` · ${ok.detail}` : ""}.`}
-          {offsite.last_copy?.status === "failed" && offsite.last_copy.error && (
-            <span className="mt-0.5 block">{offsite.last_copy.error}</span>
-          )}
-        </span>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs">
-          <span className="mb-1 block font-medium text-[var(--text-muted)]">Where</span>
-          <select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as OffsiteTargetKind);
-              setCreds({});
-              setTestResult(null);
-            }}
-            className={inputClass}
-          >
-            {TARGETS.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-          <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
-            {TARGETS.find((t) => t.value === kind)?.hint}
-          </span>
-        </label>
-        <label className="block text-xs">
-          <span className="mb-1 block font-medium text-[var(--text-muted)]">{LOCATION[kind].label}</span>
-          <input
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder={LOCATION[kind].placeholder}
-            className={inputClass}
-          />
-        </label>
-        {CREDENTIALS[kind].map((c) => (
-          <label key={c.key} className={cn("block text-xs", c.multiline && "sm:col-span-2")}>
-            <span className="mb-1 block font-medium text-[var(--text-muted)]">
-              {c.label}
-              {offsite.target_kind === kind && offsite.credentials_set.includes(c.key) && (
-                <span className="ml-1 font-normal">(saved — leave blank to keep)</span>
-              )}
-            </span>
-            {c.multiline ? (
-              <textarea
-                rows={4}
-                value={creds[c.key] ?? ""}
-                onChange={(e) => setCreds((v) => ({ ...v, [c.key]: e.target.value }))}
-                className={cn(inputClass, "font-mono")}
-                spellCheck={false}
-              />
-            ) : (
-              <input
-                type={c.secret ? "password" : "text"}
-                autoComplete="off"
-                value={creds[c.key] ?? ""}
-                onChange={(e) => setCreds((v) => ({ ...v, [c.key]: e.target.value }))}
-                className={inputClass}
-              />
-            )}
-          </label>
-        ))}
-        <label className="block text-xs">
-          <span className="mb-1 block font-medium text-[var(--text-muted)]">Nightly at (UTC)</span>
-          <select value={hour} onChange={(e) => setHour(Number(e.target.value))} className={inputClass}>
-            {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={h}>
-                {String(h).padStart(2, "0")}:20
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 self-end pb-2 text-xs text-[var(--text)]">
-          <input
-            type="checkbox"
-            checked={restoreTest}
-            onChange={(e) => setRestoreTest(e.target.checked)}
-            className="h-3.5 w-3.5 accent-[var(--accent)]"
-          />
-          Trial restore on the 1st of each month
-        </label>
-      </div>
-
-      {testResult && <p className="text-xs text-[var(--text)]">{testResult}</p>}
-
+    <div data-testid="offsite" className="flex flex-col gap-3">
+      <Rows title="A copy somewhere else" hint="The database, everyone's files and this server's keys, encrypted. For when this machine breaks or is stolen.">
+        <Switch
+          at="offsite"
+          title="Make a copy every night"
+          detail={
+            offsite.warning ?? `Last off-site copy ${ok ? formatRelativeTime(ok.created_at) : "never"}${ok?.detail ? `, ${ok.detail}` : ""}.`
+          }
+          checked={enabled}
+          onChange={(on) => {
+            setEnabled(on);
+            save.mutate({ ...settingsPatch(), enabled: on }, { onError: () => setEnabled(offsite.enabled) });
+          }}
+        />
+        <Pick
+          at="offsite-where"
+          title="Where"
+          detail={TARGETS.find((t) => t.value === kind)?.hint}
+          value={kind}
+          onChange={(v) => {
+            setKind(v as OffsiteTargetKind);
+            setCreds({});
+            setTestResult(null);
+          }}
+        >
+          {TARGETS.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </Pick>
+        <Row title={LOCATION[kind].label} under>
+          <TextInput aria-label={LOCATION[kind].label} value={location} onChange={(e) => setLocation(e.target.value)} placeholder={LOCATION[kind].placeholder} />
+        </Row>
+        {CREDENTIALS[kind].map((c) => {
+          const own = { "aria-label": c.label, value: creds[c.key] ?? "", placeholder: kept(c.key) ? "Kept. Type to put another in its place." : undefined, onChange: (e: { target: { value: string } }) => setCreds((v) => ({ ...v, [c.key]: e.target.value })) };
+          return (
+            <Row key={c.key} title={c.label} under>
+              {c.multiline ? <TextArea {...own} rows={4} spellCheck={false} className="font-mono" /> : <TextInput {...own} type={c.secret ? "password" : "text"} autoComplete="off" />}
+            </Row>
+          );
+        })}
+        <Pick at="offsite-hour" title="At" detail="By this server's clock (UTC)" value={String(hour)} onChange={(v) => setHour(Number(v))}>
+          {Array.from({ length: 24 }, (_, h) => (
+            <option key={h} value={h}>
+              {String(h).padStart(2, "0")}:20
+            </option>
+          ))}
+        </Pick>
+        <Switch at="offsite-trial" title="Try to restore it every month" detail="On the 1st, into a spare database. The only way to know it works." checked={restoreTest} onChange={setRestoreTest} />
+      </Rows>
+      {offsite.last_copy?.status === "failed" && offsite.last_copy.error && <Callout>{offsite.last_copy.error}</Callout>}
+      {testResult && (
+        <p role="status" className="ui-small px-1">
+          {testResult}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <ActionButton busy={save.isPending || test.isPending} onClick={() => void saveAndTest()}>
+        <Button size="sm" variant="primary" loading={save.isPending || test.isPending} onClick={() => void saveAndTest()}>
           Save and test
-        </ActionButton>
-        <ActionButton busy={running} disabled={!offsite.enabled} onClick={() => action.mutate("run")}>
+        </Button>
+        <Button size="sm" loading={running} disabled={!offsite.enabled} onClick={() => action.mutate("run")}>
           Copy now
-        </ActionButton>
-        <ActionButton busy={false} disabled={!offsite.enabled || !ok} onClick={() => action.mutate("check")}>
-          Check copies
-        </ActionButton>
-        <ActionButton busy={false} disabled={!offsite.enabled || !ok} onClick={() => action.mutate("restore-test")}>
-          Trial restore
-        </ActionButton>
+        </Button>
+        <Button size="sm" variant="ghost" disabled={!offsite.enabled || !ok} onClick={() => action.mutate("check")}>
+          Check the copies
+        </Button>
+        <Button size="sm" variant="ghost" disabled={!offsite.enabled || !ok} onClick={() => action.mutate("restore-test")}>
+          Try to restore
+        </Button>
       </div>
-
-      <div className="grid gap-2 text-xs text-[var(--text-muted)] sm:grid-cols-3">
-        <RunFact label="Last copy" run={offsite.last_copy} />
-        <RunFact label="Last check" run={offsite.last_check} />
-        <RunFact label="Last trial restore" run={offsite.last_restore_test} />
-      </div>
-
-      <p className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
-        The copies are encrypted with a password Promptly made for them. If this machine is
-        lost, you need that password to read them: run{" "}
-        <code className="font-mono">scripts/recovery-kit.sh</code> (or{" "}
-        <code className="font-mono">.ps1</code> on Windows) on the server and keep the file it
-        writes somewhere else — a password manager or a printout. It's never shown here.
-      </p>
-    </section>
-  );
-}
-
-const inputClass =
-  "w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none";
-
-function ActionButton({
-  children,
-  busy,
-  disabled,
-  onClick,
-}: {
-  children: React.ReactNode;
-  busy: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={busy || disabled}
-      className="inline-flex items-center gap-1.5 rounded-input border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--hover)] disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-      {children}
-    </button>
-  );
-}
-
-function RunFact({ label, run }: { label: string; run: BackupRun | null }) {
-  return (
-    <div className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
-      <div className="text-[11px] font-medium uppercase tracking-wide">{label}</div>
-      <div
-        className={cn(
-          "mt-0.5",
-          run?.status === "failed" ? "text-red-600 dark:text-red-400" : "text-[var(--text)]"
-        )}
-        title={run?.error ?? run?.detail ?? undefined}
-      >
-        {!run
-          ? "Never"
-          : run.status === "running"
-            ? "Running…"
-            : `${run.status === "ok" ? "OK" : run.status === "skipped" ? "Skipped" : "Failed"} · ${formatRelativeTime(run.created_at)}${
-                run.status === "ok" && run.size_bytes ? ` · ${humanSize(run.size_bytes)}` : ""
-              }`}
-      </div>
+      <Rows>
+        <Last label="Last copy" run={offsite.last_copy} />
+        <Last label="Last check" run={offsite.last_check} />
+        <Last label="Last time it was restored" run={offsite.last_restore_test} />
+        <Row
+          title="Keep the key somewhere else"
+          detail={
+            <>
+              Without its password nobody can read a copy, you neither. Run <code>scripts/recovery-kit.sh</code> (<code>.ps1</code> on Windows) on the server, and keep the file on paper or in a password manager.
+            </>
+          }
+        />
+      </Rows>
     </div>
+  );
+}
+
+function Last({ label, run }: { label: string; run: BackupRun | null }) {
+  const word = !run
+    ? "Never"
+    : run.status === "running"
+      ? "Running"
+      : `${run.status === "ok" ? "OK" : run.status === "skipped" ? "Skipped" : "Failed"}, ${formatRelativeTime(run.created_at)}${run.status === "ok" && run.size_bytes ? `, ${humanSize(run.size_bytes)}` : ""}`;
+  return (
+    <Row title={label} detail={run?.status === "failed" ? run.error : undefined}>
+      <span className={cn("ui-row-right", run?.status === "failed" && "!text-[var(--danger-ink)]")}>{word}</span>
+    </Row>
   );
 }

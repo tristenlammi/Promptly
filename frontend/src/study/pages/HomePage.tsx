@@ -235,7 +235,7 @@ function RemindSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
             className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
           />
         </label>
-        <p className="text-xs text-[var(--text-muted)]">It arrives as a reminder, so the Reminders switch in Account → Notifications, and each device's own switch, apply to it.</p>
+        <p className="text-xs text-[var(--text-muted)]">It arrives as a reminder, so the Reminders switch in Settings, Notifications, and each device's own switch, apply to it.</p>
       </div>
     </Sheet>
   );

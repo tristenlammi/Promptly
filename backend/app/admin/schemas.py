@@ -323,7 +323,7 @@ class AppSettingsUpdate(BaseModel):
 
     # ----- Public origins (CORS allow-list) -----
     # Set from the first-run wizard's "Public URL" step and editable
-    # later under Admin → Settings. The list-shape lets a deployment
+    # later under Settings, This Promptly, Address and email. The list-shape lets a deployment
     # with multiple ingress hostnames (e.g. an internal alias plus a
     # public DNS name) accept both. The router validates each entry
     # is a fully-qualified scheme://host[:port] before persisting.

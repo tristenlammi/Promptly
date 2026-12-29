@@ -29,6 +29,7 @@ import { RestSheet, ReviewsSheet, SettingsSheet, StoppedSheet } from "./Sheets";
 import type { Habit, HabitsData } from "./types";
 import { back, circlesOf, counted, useAround, useHabits, useToday } from "./useHabits";
 import { clock, describeWhen } from "./util";
+import { useAskedSettings } from "@/settings/asked";
 
 const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 const word = (n: number) => WORDS[n] ?? String(n);
@@ -92,6 +93,7 @@ export function HabitsPage({ item, isPhone, doc, shell }: ItemViewProps<HabitsDa
   const [adding, setAdding] = useState(false);
   const [born, setBorn] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"settings" | "stopped" | "reviews" | "data" | "rest" | null>(null);
+  useAskedSettings(() => setSheet("settings"));
 
   const id = params.get("habit");
   const open = (to: string | null) =>

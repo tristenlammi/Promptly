@@ -21,6 +21,7 @@ import {
 import { groupsApi, type UserGroup } from "@/api/groups";
 import { adminApi } from "@/api/admin";
 import type { AdminUser } from "@/api/types";
+import { Select } from "@/components/shared/Field";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
 import { extractError } from "@/components/files/helpers";
@@ -552,19 +553,19 @@ function ConnectorForm({
               )}
           </Field>
         </div>
-        <Field label="Availability">
-          <select
+        <Field label="Who can use it">
+          <Select
+            aria-label="Who can use it"
             value={availability}
             onChange={(e) =>
               setAvailability(e.target.value as ConnectorAvailability)
             }
-            className={inputCls}
           >
-            <option value="global">Global — all users, everywhere</option>
+            <option value="global">Everybody, everywhere</option>
             <option value="restricted">
-              Restricted — selected groups &amp; workspaces
+              Some groups, people and workspaces
             </option>
-          </select>
+          </Select>
         </Field>
 
         {availability === "restricted" && (
@@ -845,7 +846,7 @@ function Badge({
   return (
     <span
       className={cn(
-        "rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+        "rounded-full px-1.5 py-0.5 text-[10px] font-semibold ",
         tone === "muted"
           ? "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
           : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"

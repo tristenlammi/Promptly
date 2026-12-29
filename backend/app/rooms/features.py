@@ -1,5 +1,5 @@
 """Rooms' server-wide switches for voice messages and polls: what the admin
-has turned on for everyone (Admin → Rooms; stored with the rest of Rooms'
+has turned on for everyone (Settings, This Promptly, Rooms; stored with the rest of Rooms'
 settings, ``settings.py``). Read on each use, so a change applies at once."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Admin > Calls: the set-up checklist, Test call results, live usage, and
+"""Settings, This Promptly, Calls: the set-up checklist, Test call results, live usage, and
 the hourly check that notices voice breaking.
 
 Everything here is about whether calls *work*; nothing about what anyone
@@ -275,7 +275,7 @@ async def _alert_admins(title: str, body: str) -> None:
         admins = (await db.execute(select(User).where(User.role == "admin", User.disabled.is_(False)))).scalars().all()
     for a in admins:
         try:
-            await notify_user(user_id=a.id, category="system_alert", title=title, body=body, url="/admin?tab=calls", tag="calls-check")
+            await notify_user(user_id=a.id, category="system_alert", title=title, body=body, url="/settings/server/calls", tag="calls-check")
         except Exception:  # noqa: BLE001
             logger.warning("couldn't alert admin %s about calls", a.id, exc_info=True)
 
@@ -293,7 +293,7 @@ async def hourly(redis, *, enabled: bool) -> dict:
         if await _once_today(redis, "down"):
             await _alert_admins(
                 "Voice channels stopped working",
-                "The calls service isn't answering. Open Admin > Calls for what to do.",
+                "The calls service isn't answering. Open Settings, This Promptly, Calls for what to do.",
             )
         return out
     m = await rtc_metrics.read()
@@ -313,7 +313,7 @@ async def hourly(redis, *, enabled: bool) -> dict:
                 await _alert_admins(
                     "Your home internet address changed",
                     "Voice from outside your home stops working until the calls service restarts: "
-                    "docker compose restart livekit. Admin > Calls has the details.",
+                    "docker compose restart livekit. Settings, This Promptly, Calls has the details.",
                 )
             # The checklist compares with this too.
             await redis.set(SERVER_IP, json.dumps({"ip": rec["ip"], "at": time.time()}), ex=KEEP)

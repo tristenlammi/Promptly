@@ -1,11 +1,11 @@
-"""Porch pushes, settings, reports and Admin → Porch (WP-P1.7).
+"""Porch pushes, settings, reports and Settings, This Promptly, Porch (WP-P1.7).
 
 Pushes: who gets one for a new post (an "All new posts" bell, "Notify me
 when they post"), mentions, tag requests (with buttons), comments, replies,
 reactions (Daily summary by default), invites (Join / Not now), birthdays
 (once a day); never for your own actions, never to someone who can't see
 the post, nothing across a block; each kind On / Daily summary / Off, the
-account switch, quiet hours holding them. Admin → Porch: off, user groups,
+account switch, quiet hours holding them. Settings, This Promptly, Porch: off, user groups,
 limits, Everyone's name, taking a post out of Everyone. Reports are in
 ``test_porch_reports.py``.
 """
@@ -244,7 +244,7 @@ async def test_kinds_on_summary_off_and_the_account_switch(client, db, people, p
     r = await client.patch("/api/porch/me/notifications", headers=H(ann), json={"modes": {"poke": "on"}})
     assert r.status_code == 400
 
-    # Porch off in Account → Notifications: nothing reaches the phone.
+    # Porch off in Settings, Notifications: nothing reaches the phone.
     await modes(client, ann, comment="on")
     s = await ok(await client.patch("/api/porch/me/notifications", headers=H(ann), json={"porch": False}))
     assert s["account"]["porch"] is False

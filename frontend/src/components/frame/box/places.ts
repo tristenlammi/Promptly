@@ -1,8 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import { Archive, Settings, ShieldCheck, Store, Trash2 } from "lucide-react";
+import { Archive, Settings, Store, Trash2 } from "lucide-react";
 
 import { BUILT_IN_APPS, CORE_APPS, type NavApp } from "@/items/builtInApps";
 import { PLACES } from "@/lib/paletteCommands";
+import { findSettings } from "@/settings/all";
 
 /** Somewhere in Promptly the box can take you: an app, a page, a setting. */
 export interface Place {
@@ -13,25 +14,6 @@ export interface Place {
   app?: NavApp;
   icon?: LucideIcon;
 }
-
-/** The parts of Settings, and the words people look for them with. */
-const SETTINGS: [id: string, name: string, words: string][] = [
-  ["profile", "Profile", "name photo picture avatar email username"],
-  ["appearance", "Appearance", "theme colour color dark light mode look font size background"],
-  ["about", "About you", "units time format metric height weight home address personal context timezone"],
-  ["chat", "Chat defaults", "model ai default web search answers"],
-  ["memory", "Memory", "remember forget facts"],
-  ["data", "Import and export", "takeout download backup move data"],
-  ["interface", "Dock & apps", "dock icons names pages hide show pinned order today morning brief"],
-  ["voice", "Voice & video", "microphone camera speaker sound calls push talk noise"],
-  ["usage", "AI usage", "tokens cost limit money spent"],
-  ["prompts", "Saved prompts", "prompt templates snippets"],
-  ["notifications", "Notifications", "push alerts sound quiet hours remind bell"],
-  ["blocked", "Blocked people", "block unblock"],
-  ["devices", "Devices", "phone computer pair sessions connected desktop"],
-  ["security", "Security & MFA", "password two factor authenticator sign out sessions passkey log"],
-  ["privacy", "Recent activity", "history privacy sign ins admin"],
-];
 
 const EXTRA: Place[] = [
   { to: "/apps/store", name: "Get more apps", icon: Store },
@@ -66,13 +48,14 @@ export function placesFor(query: string, apps: NavApp[], admin: boolean): Place[
   const mine = new Set(apps.map((a) => a.to));
   const allApps = new Set([...BUILT_IN_APPS, ...CORE_APPS].map((a) => a.to));
   for (const p of PLACES) {
-    if (mine.has(p.to) || allApps.has(p.to) || /^\/(admin|account|apps|tasks|files\/photos)(\/|$)/.test(p.to)) continue;
+    if (mine.has(p.to) || allApps.has(p.to) || /^\/(settings|apps|tasks|files\/photos)(\/|$)/.test(p.to)) continue;
     add({ to: p.to, name: p.label, app: apps.find((a) => p.to.startsWith(a.to)) }, p.words.join(" "));
   }
   for (const p of EXTRA) add(p, "");
-  add({ to: "/account", name: "Settings", icon: Settings }, "account preferences options");
-  for (const [id, name, also] of SETTINGS) add({ to: `/account/${id}`, name, second: "Settings", icon: Settings }, also);
-  if (admin) add({ to: "/admin", name: "Admin", icon: ShieldCheck }, "users models backups server");
+  add({ to: "/settings", name: "Settings", icon: Settings }, "account preferences options");
+  // Every single setting too, under the names it has there. Two letters are a word on their way.
+  if (q.length > 2)
+    for (const f of findSettings(q, { admin }, 4)) if (f.to !== "/settings") add({ to: f.to, name: f.name, second: f.where === "Settings" ? "Settings" : `Settings, ${f.where}`, icon: f.icon }, f.also);
   return found
     .sort((a, b) => a.rank - b.rank)
     .slice(0, 4)

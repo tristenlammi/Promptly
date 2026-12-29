@@ -255,7 +255,7 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
             {named && <span className="dk-name">All apps</span>}
           </a>
           {!phone && (
-            <a href="/account" className="dk" aria-label="You: settings" title={named ? undefined : "You"}>
+            <a href="/settings" className="dk" aria-label="You: settings" title={named ? undefined : "You"}>
               <PlainFace>
                 <UserAvatar name={dock.me?.username ?? ""} userId={dock.me?.id} avatarUrl={dock.me?.avatar_url} color={dock.me?.avatar_color} size={30} />
               </PlainFace>

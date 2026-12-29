@@ -90,7 +90,7 @@ export function HealthPanel() {
       {/* DB pool — the metric behind the outage loop a busy instance used to
           hit. Exhaustion blocked /api/health too, so the container got
           restarted, killing every in-flight reply. */}
-      <section className="rounded-card border border-[var(--border)] p-4">
+      <section className="ui-card p-4">
         <div className="mb-2 flex items-baseline justify-between">
           <h3 className="text-sm font-medium">Database connections</h3>
           {pool.available && (
@@ -134,7 +134,7 @@ export function HealthPanel() {
         )}
       </section>
 
-      <section className="rounded-card border border-[var(--border)] p-4">
+      <section className="ui-card p-4">
         <h3 className="mb-3 text-sm font-medium">Requests</h3>
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4">
           <Row label="Total" value={data.requests.total.toLocaleString()} />
@@ -181,7 +181,7 @@ export function HealthPanel() {
 function WyomingStatus({ status }: { status: NonNullable<RuntimeMetrics["wyoming"]> }) {
   const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : "never");
   return (
-    <section className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
+    <section className="ui-card p-4">
       <h4 className="mb-2 text-xs font-medium text-[var(--text)]">
         Home Assistant voice (Wyoming)
       </h4>
@@ -217,7 +217,7 @@ function Stat({
   hint?: string;
 }) {
   return (
-    <div className="rounded-card border border-[var(--border)] p-3">
+    <div className="ui-card p-3">
       <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
         {icon}
         <span className="text-xs">{label}</span>

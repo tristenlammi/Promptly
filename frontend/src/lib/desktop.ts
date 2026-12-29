@@ -146,6 +146,13 @@ export async function desktopVaultLeft(): Promise<void> {
   if ((await desktopInfo())?.vault) await call("desktop_vault", { room: null, at: null, left: true });
 }
 
+/** Opens the app's own settings, at the browser's or at Projects' (bridge 4). False where there
+ *  is no such call: a browser, or an older app. */
+export async function desktopSettings(place: "browser" | "projects"): Promise<boolean> {
+  if (((await desktopInfo())?.bridge ?? 0) < 4) return false;
+  return (await call("desktop_settings", { place })) !== null;
+}
+
 const DEVICE_KEY = "promptly.desktop.device";
 const DEVICE_ID = /^[0-9a-f]{32}$/;
 let memoryDevice: string | null = null;

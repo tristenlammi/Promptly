@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, ExternalLink, Gauge } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -10,10 +10,16 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
+import { Segmented } from "@/components/shared/Segmented";
+import { SkeletonRows } from "@/components/shared/Skeleton";
+import { More, Rows, Switch, Words } from "@/settings/parts";
+import { numberOf } from "@/settings/server/form";
+import { WhoMay } from "@/settings/server/WhoMay";
+
 import { SettingsCard } from "./SettingsCard";
 
 /**
- * Admin → Talk (WP-T6): whether people can have live spoken conversations
+ * Settings, This Promptly, Talk (WP-T6): whether people can have live spoken conversations
  * with Promptly, who, how many at once, the speech models behind it, and how
  * fast it's been. The speed numbers are timings only: nothing anyone said is
  * kept for this, or shown here.
@@ -103,6 +109,8 @@ export function TalkAdminPanel() {
     queryFn: async () => (await apiClient.get<TalkAdmin>("/admin/talk")).data,
     refetchInterval: 15_000,
   });
+  // "Some groups", before one is ticked: shown, not saved yet.
+  const [choosing, setChoosing] = useState(false);
   const groups = useQuery({ queryKey: ["admin", "groups"], queryFn: groupsApi.list });
   const patch = useMutation({
     mutationFn: async (body: Partial<Pick<TalkAdmin, "enabled" | "group_ids" | "live_slots" | "weather">>) =>
@@ -130,76 +138,56 @@ export function TalkAdminPanel() {
   }
   if (!data) {
     return (
-      <p className="text-sm text-[var(--text-muted)]" role="status">
-        Loading Talk…
-      </p>
+      <SkeletonRows count={4} label="Loading" />
     );
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <SettingsCard
-        title="Talk"
-        icon={<AudioLines className="h-4 w-4" />}
-        headerExtra={
-          <span className="text-xs text-[var(--text-muted)]" aria-live="polite">
-            {data.talking_now === 0
-              ? "No one talking now"
-              : `${data.talking_now} talking now`}
-          </span>
-        }
+    <div className="flex flex-col gap-7">
+      <Rows
+        hint="Speaking with Promptly, on the web and in the Android app. This server listens and speaks itself, and never keeps the sound."
       >
-        <div className="flex flex-col gap-5">
-          <p className="text-xs text-[var(--text-muted)]">
-            Live spoken conversations with Promptly, on the web and in the Android app. Speech is recognised
-            and spoken on this server; audio is never saved. What people say is kept like any chat message.
-          </p>
-
-          <label className="flex items-start gap-2 text-sm text-[var(--text)]">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={data.enabled}
-              disabled={patch.isPending}
-              onChange={(e) => patch.mutate({ enabled: e.target.checked })}
-            />
-            <span>
-              Talk is on
-              <span className="block text-xs text-[var(--text-muted)]">
-                Off hides the Talk button for everyone. Dictation and the simpler tap-to-talk voice mode keep
-                working.
-              </span>
-            </span>
-          </label>
-
-          <WhoCanTalk
-            data={data}
-            groups={groups.data ?? []}
-            groupsLoading={groups.isLoading}
-            busy={patch.isPending}
-            onChange={(ids) => patch.mutate({ group_ids: ids })}
+        <Switch at="talk-on" title="Talk is on" detail="Off, the button is hidden. Dictation still works." checked={data.enabled} disabled={patch.isPending} onChange={(enabled) => patch.mutate({ enabled })} />
+        <WhoMay
+          at="talk-who"
+          detail={data.talking_now ? `${data.talking_now} talking now` : "Nobody is talking now"}
+          everyone={!data.group_ids.length && !choosing}
+          picked={data.group_ids}
+          groups={groups.data?.map((g) => ({ id: g.id, name: g.name, people: g.members.length }))}
+          disabled={!data.enabled || patch.isPending}
+          note={data.group_ids.length ? "Admins always can." : "Tick a group. Until then, everybody can."}
+          onEveryone={() => {
+            setChoosing(false);
+            if (data.group_ids.length) patch.mutate({ group_ids: [] });
+          }}
+          onSome={() => setChoosing(true)}
+          onPick={(group_ids) => {
+            setChoosing(true);
+            patch.mutate({ group_ids });
+          }}
+        />
+        <Switch at="talk-weather" title="Weather in Read me my day" detail="From Open-Meteo. Only a person's home, rounded to about 10 km, is sent." checked={data.weather ?? true} disabled={patch.isPending} onChange={(weather) => patch.mutate({ weather })} />
+      </Rows>
+      <More>
+        <Rows>
+          <Words
+            at="talk-slots"
+            title="People talking at once"
+            detail={`From 1 to ${data.max_live_slots}. Each keeps about one processor core busy while speaking.`}
+            inputMode="numeric"
+            value={String(data.live_slots)}
+            disabled={!data.enabled || patch.isPending}
+            onSave={(v) => {
+              const n = numberOf(v, { min: 1, max: data.max_live_slots });
+              if (n == null) {
+                toast.error(`A whole number from 1 to ${data.max_live_slots}.`);
+                return false;
+              }
+              patch.mutate({ live_slots: n });
+            }}
           />
-
-          <LiveSlots data={data} busy={patch.isPending} onSave={(n) => patch.mutate({ live_slots: n })} />
-
-          <label className="flex items-start gap-2 text-sm text-[var(--text)]">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={data.weather ?? true}
-              disabled={patch.isPending}
-              onChange={(e) => patch.mutate({ weather: e.target.checked })}
-            />
-            <span>
-              Weather in &ldquo;Read me my day&rdquo;
-              <span className="block text-xs text-[var(--text-muted)]">
-                One line of weather from Open-Meteo, a free forecast service. Only each person&apos;s Home place,
-                rounded to about 10 km, is sent, and answers are shared for 30 minutes.
-              </span>
-            </span>
-          </label>
-        </div>
-      </SettingsCard>
+        </Rows>
+      </More>
 
       <SpeechModels data={data} />
       <SpeedCard />
@@ -207,132 +195,10 @@ export function TalkAdminPanel() {
   );
 }
 
-function WhoCanTalk({
-  data,
-  groups,
-  groupsLoading,
-  busy,
-  onChange,
-}: {
-  data: TalkAdmin;
-  groups: { id: string; name: string; members: unknown[] }[];
-  groupsLoading: boolean;
-  busy: boolean;
-  onChange: (ids: string[]) => void;
-}) {
-  const limited = data.group_ids.length > 0;
-  // Picking "Only some groups" before ticking one: shown, not saved yet.
-  const [choosing, setChoosing] = useState(false);
-  const showGroups = limited || choosing;
-  const toggle = (id: string, on: boolean) => {
-    const next = on ? [...data.group_ids, id] : data.group_ids.filter((g) => g !== id);
-    onChange(next);
-    if (next.length === 0) setChoosing(true);
-  };
-
-  return (
-    <fieldset className="flex flex-col gap-2" disabled={!data.enabled || busy}>
-      <legend className="mb-1 text-sm font-medium text-[var(--text)]">Who can use it</legend>
-      <label className="flex items-center gap-2 text-sm text-[var(--text)]">
-        <input
-          type="radio"
-          name="talk-who"
-          checked={!showGroups}
-          onChange={() => {
-            setChoosing(false);
-            if (limited) onChange([]);
-          }}
-        />
-        Everyone
-      </label>
-      <label className="flex items-center gap-2 text-sm text-[var(--text)]">
-        <input type="radio" name="talk-who" checked={showGroups} onChange={() => setChoosing(true)} />
-        Only people in some groups
-      </label>
-      {showGroups && (
-        <div className="ml-6 flex flex-col gap-1.5">
-          {groupsLoading ? (
-            <p className="text-xs text-[var(--text-muted)]">Loading groups…</p>
-          ) : groups.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)]">
-              There are no groups yet. Make one under{" "}
-              <Link to="/admin?tab=groups" className="font-medium text-[var(--accent)] underline">
-                Groups
-              </Link>
-              , then come back.
-            </p>
-          ) : (
-            <>
-              {groups.map((g) => (
-                <label key={g.id} className="flex items-center gap-2 text-sm text-[var(--text)]">
-                  <input
-                    type="checkbox"
-                    checked={data.group_ids.includes(g.id)}
-                    onChange={(e) => toggle(g.id, e.target.checked)}
-                  />
-                  {g.name}
-                  <span className="text-xs text-[var(--text-muted)]">
-                    {g.members.length} {g.members.length === 1 ? "person" : "people"}
-                  </span>
-                </label>
-              ))}
-              <p className="text-xs text-[var(--text-muted)]">
-                {limited
-                  ? "Admins can always talk. Everyone else needs to be in a ticked group."
-                  : "Tick at least one group. Until then, everyone can talk."}
-              </p>
-            </>
-          )}
-        </div>
-      )}
-    </fieldset>
-  );
-}
-
-function LiveSlots({ data, busy, onSave }: { data: TalkAdmin; busy: boolean; onSave: (n: number) => void }) {
-  const [value, setValue] = useState(String(data.live_slots));
-  useEffect(() => setValue(String(data.live_slots)), [data.live_slots]);
-  const n = Number(value);
-  const valid = Number.isInteger(n) && n >= 1 && n <= data.max_live_slots;
-  const save = () => {
-    if (valid && n !== data.live_slots) onSave(n);
-    else if (!valid) setValue(String(data.live_slots));
-  };
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor="talk-live-slots" className="text-sm font-medium text-[var(--text)]">
-        People talking at once
-      </label>
-      <div className="flex items-center gap-2">
-        <input
-          id="talk-live-slots"
-          className="w-24 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={data.max_live_slots}
-          value={value}
-          disabled={!data.enabled || busy}
-          aria-describedby="talk-live-slots-hint"
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={save}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") save();
-          }}
-        />
-      </div>
-      <span id="talk-live-slots-hint" className="text-xs text-[var(--text-muted)]">
-        Each person talking uses about one CPU core while they speak. Someone who starts when it's full is told
-        to try again in a minute. Between 1 and {data.max_live_slots}.
-      </span>
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 py-2 sm:flex-row sm:gap-4">
-      <dt className="w-40 shrink-0 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</dt>
+      <dt className="w-40 shrink-0 ui-small">{label}</dt>
       <dd className="min-w-0 text-sm text-[var(--text)]">{children}</dd>
     </div>
   );
@@ -348,7 +214,7 @@ function SpeechModels({ data }: { data: TalkAdmin }) {
         ? "Smart Turn is loading"
         : "Silence only (Smart Turn isn't available)";
   return (
-    <SettingsCard title="Speech models in use" icon={<AudioLines className="h-4 w-4" />}>
+    <SettingsCard title="What it speaks and listens with" icon={<AudioLines className="h-4 w-4" />}>
       <div className="flex flex-col gap-3">
         {(!listening.reachable || !speaking.reachable) && (
           <Callout tone="warning">
@@ -367,7 +233,7 @@ function SpeechModels({ data }: { data: TalkAdmin }) {
           </Callout>
         )}
         <dl className="divide-y divide-[var(--border)]">
-          <Row label="Listening">
+          <Fact label="Listening">
             {listening.reachable ? (
               <>
                 Whisper <span className="font-medium">{listening.live_model ?? "off"}</span> for Talk
@@ -384,8 +250,8 @@ function SpeechModels({ data }: { data: TalkAdmin }) {
             ) : (
               <span className="text-[var(--text-muted)]">Not reachable</span>
             )}
-          </Row>
-          <Row label="Speaking">
+          </Fact>
+          <Fact label="Speaking">
             {speaking.reachable ? (
               <>
                 {speaking.model}
@@ -400,8 +266,8 @@ function SpeechModels({ data }: { data: TalkAdmin }) {
             ) : (
               <span className="text-[var(--text-muted)]">Not reachable</span>
             )}
-          </Row>
-          <Row label="Answers">
+          </Fact>
+          <Fact label="Answers">
             {a.voice_model_set ? (
               <>
                 <span className="font-medium">{a.model}</span> from {a.provider}
@@ -421,14 +287,14 @@ function SpeechModels({ data }: { data: TalkAdmin }) {
                 Each chat's own model
                 <span className="block text-xs text-[var(--text-muted)]">
                   A fast voice model makes Talk answer sooner. Pick one under{" "}
-                  <Link to="/admin?tab=models" className="font-medium text-[var(--accent)] underline">
-                    Models → Defaults
+                  <Link to="/settings/server/models?part=defaults" className="font-medium text-[var(--accent)] underline">
+                    Models, Defaults
                   </Link>
                   .
                 </span>
               </>
             )}
-          </Row>
+          </Fact>
         </dl>
         <a
           href={SETUP_NOTES}
@@ -467,24 +333,7 @@ function SpeedCard() {
       title="How fast it's been"
       icon={<Gauge className="h-4 w-4" />}
       headerExtra={
-        <div role="group" aria-label="Time period" className="flex gap-1">
-          {RANGES.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={days === d}
-              onClick={() => setDays(d)}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-medium transition",
-                days === d
-                  ? "bg-[var(--accent-strong)] text-white"
-                  : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-              )}
-            >
-              {d === 1 ? "24 h" : `${d} days`}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Time period" value={String(days)} onChange={(v) => setDays(Number(v))} options={RANGES.map((d) => ({ value: String(d), label: d === 1 ? "24 h" : `${d} days` }))} />
       }
     >
       {isError ? (
@@ -503,24 +352,7 @@ function SpeedCard() {
       ) : (
         <div className="flex flex-col gap-3" data-testid="talk-usage">
           {devices.length > 1 && (
-            <div role="group" aria-label="Device" className="flex flex-wrap gap-1">
-              {["all", ...devices.map((d) => d.device)].map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={device === d}
-                  onClick={() => setDevice(d)}
-                  className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs font-medium transition",
-                    device === d
-                      ? "border-[var(--highlight)] text-[var(--text)]"
-                      : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                  )}
-                >
-                  {d === "all" ? "All devices" : (DEVICE_LABEL[d] ?? d)}
-                </button>
-              ))}
-            </div>
+            <Segmented label="Device" value={device} onChange={setDevice} options={["all", ...devices.map((d) => d.device as string)].map((d) => ({ value: d, label: d === "all" ? "All" : (DEVICE_LABEL[d] ?? d) }))} />
           )}
           {block == null ? (
             <p className="text-sm text-[var(--text-muted)]">Nothing from this device in this period.</p>
@@ -539,7 +371,7 @@ function SpeedCard() {
                     Talk timings, median and slow end, {days === 1 ? "last 24 hours" : `last ${days} days`}
                   </caption>
                   <thead>
-                    <tr className="text-left text-xs uppercase tracking-wide text-[var(--text-muted)]">
+                    <tr className="ui-small text-left">
                       <th scope="col" className="py-1.5 pr-3 font-medium">
                         Step
                       </th>

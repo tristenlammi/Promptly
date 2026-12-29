@@ -2088,7 +2088,7 @@ class ModelRouter:
             # ``/models`` chat catalog — OpenRouter only returns them
             # under the ``output_modalities=image`` slice. Fetch that
             # slice too and merge any ids we don't already have, so
-            # dedicated image models are pickable in Admin → Models →
+            # dedicated image models are pickable in Settings, This Promptly, Models →
             # Defaults. Best-effort: a failure here must not sink the
             # whole catalog refresh (the chat models already fetched are
             # far more important than the handful of image-only ones).

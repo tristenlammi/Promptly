@@ -341,7 +341,7 @@ async def _upsert_subscription(
         user_agent=user_agent,
         label=label,
         # Phones and tablets start on; a computer stays off until its
-        # switch is turned on (Account → Notifications).
+        # switch is turned on (Settings, Notifications).
         enabled=starts_on(user_agent),
     )
     db.add(row)

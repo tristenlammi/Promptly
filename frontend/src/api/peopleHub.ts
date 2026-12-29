@@ -111,7 +111,7 @@ export interface PersonSectionItem {
   kind?: string;
 }
 
-/** Someone you've blocked (Account → Blocked people). */
+/** Someone you've blocked (Settings, You, Blocked people). */
 export interface BlockedPerson extends RoomUser {
   blocked_at: string;
 }

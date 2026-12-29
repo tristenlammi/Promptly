@@ -1,3 +1,4 @@
+import { Select as Pick } from "@/components/shared/Field";
 import { useMemo, useState } from "react";
 import {
   ChevronLeft,
@@ -214,7 +215,7 @@ export function AuditLogPanel() {
           <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[11px] uppercase tracking-wider text-[var(--text-muted)] dark:bg-white/[0.03]">
+              <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[11px] text-[var(--text-muted)] dark:bg-white/[0.03]">
                 <th className="px-4 py-2.5 font-semibold">When</th>
                 <th className="px-4 py-2.5 font-semibold">Event</th>
                 <th className="px-4 py-2.5 font-semibold">User</th>
@@ -337,18 +338,9 @@ function Select({
   ariaLabel: string;
 }) {
   return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label={ariaLabel}
-      className={cn(
-        "h-8 rounded-input border bg-[var(--surface)] px-2 text-xs",
-        "border-[var(--border)] text-[var(--text)]",
-        "focus:border-[var(--highlight)] focus:outline-none"
-      )}
-    >
+    <Pick value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel} className="set-select">
       {children}
-    </select>
+    </Pick>
   );
 }
 

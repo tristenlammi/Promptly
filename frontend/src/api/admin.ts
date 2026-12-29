@@ -255,7 +255,7 @@ export interface AppSettingsPatch {
    * CORS allow-list of fully-qualified origins (scheme://host[:port])
    * the API will accept cross-origin requests from. Set from the
    * first-run wizard's "Public URL" step and editable later under
-   * Admin → Settings. Localhost is always allowed regardless.
+   * Settings, This Promptly, Address and email. Localhost is always allowed regardless.
    */
   public_origins?: string[];
   /**
@@ -318,7 +318,7 @@ export interface OriginPreview {
   warnings: string[];
 }
 
-/** Admin → Storage (WP-7.2). */
+/** Settings, This Promptly, Storage (WP-7.2). */
 export interface StorageCheckRun {
   id: string;
   started_at: string | null;

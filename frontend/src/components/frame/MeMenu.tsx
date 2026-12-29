@@ -1,4 +1,4 @@
-import { Archive, Bell, Download, Inbox, LogOut, MessageSquare, Moon, Palette, Settings, ShieldCheck, Sun, Trash2 } from "lucide-react";
+import { Archive, Bell, Download, Inbox, LogOut, MessageSquare, Moon, Palette, Settings, Sun, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { Menu, type MenuItem } from "@/components/shared/Menu";
@@ -42,13 +42,12 @@ export function MeMenu({ open, onClose, anchor, onPick }: { open: boolean; onClo
 
   const items: MenuItem[] = [
     { type: "label", label: user?.email ? `${user.username}, ${user.email}` : (user?.username ?? "You") },
-    { label: "Settings", icon: Settings, onSelect: go("/account") },
-    user?.role === "admin" && { label: "Admin", icon: ShieldCheck, onSelect: go("/admin") },
+    { label: "Settings", icon: Settings, onSelect: go("/settings") },
     { label: "What's new", icon: Bell, hint: news || undefined, onSelect: then(() => show("inbox")) },
     invites > 0 && { label: "Workspace invites", icon: Inbox, hint: invites, onSelect: then(() => show("invites")) },
     { type: "divider" },
     { label: dark ? "Light" : "Dark", icon: dark ? Sun : Moon, keepOpen: true, onSelect: () => chooseTheme({ mode: dark ? "light" : "dark" }) },
-    { label: "Colours", icon: Palette, onSelect: go("/account/appearance") },
+    { label: "Look", icon: Palette, onSelect: go("/settings/look") },
     { type: "divider" },
     { label: "Archived chats", icon: Archive, onSelect: go("/archive") },
     { label: "Trash", icon: Trash2, onSelect: go("/trash") },

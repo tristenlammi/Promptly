@@ -1,3 +1,4 @@
+import { Select } from "@/components/shared/Field";
 import { useMemo, useState } from "react";
 import {
   Activity,
@@ -501,7 +502,7 @@ function UserTable({
       <div className="overflow-x-auto">
       <table className="w-full border-collapse text-xs">
         <thead>
-          <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[10px] uppercase tracking-wider text-[var(--text-muted)] dark:bg-white/[0.03]">
+          <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[10px] text-[var(--text-muted)] dark:bg-white/[0.03]">
             <SortableHeader
               label="User"
               col="username"
@@ -655,24 +656,18 @@ function UserFilter({
   return (
     <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
       <UsersIcon className="h-3 w-3" />
-      <select
+      <Select aria-label="Whose use" className="set-select"
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
         disabled={loading}
-        className={cn(
-          "h-7 max-w-[14rem] truncate rounded-input border bg-[var(--surface)] px-2 text-[11px]",
-          "border-[var(--border)] text-[var(--text)]",
-          "focus:border-[var(--highlight)] focus:outline-none",
-          "disabled:cursor-not-allowed disabled:opacity-60"
-        )}
-      >
+        >
         <option value="">All users</option>
         {sorted.map((u) => (
           <option key={u.user_id} value={u.user_id}>
             {u.username}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

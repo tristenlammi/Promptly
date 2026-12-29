@@ -44,7 +44,7 @@ import { NoteEditor } from "./components/NoteEditor";
 import { CardSheet } from "./components/CardSheet";
 import { LabelsSheet } from "./components/LabelsSheet";
 import { NoteGrid, NoteGridSkeleton } from "./components/NoteGrid";
-import { NotesSettingsButton } from "./components/NotesSettings";
+import { AskedNotesSettings, NotesSettingsButton } from "./components/NotesSettings";
 import { ColorGrid, LabelChooser } from "./components/pickers";
 import { Pop } from "./components/Pop";
 import { ReminderPicker, reminderMoment, reminderWhen } from "./components/Reminder";
@@ -846,6 +846,7 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
       {!editorPage && noteId && !(open && openFull) && (openState === "loading" || openState === "gone" || !open) && (
         <NoteMissingDialog state={openState} onBack={closeNote} lost={!!(noteId && lost[noteId])} onKeep={() => keep(noteId)} />
       )}
+      <AskedNotesSettings />
       {narrow && drawer && <Drawer onClose={() => setDrawer(false)}>{rail}</Drawer>}
       {menuFor && (notes[menuFor] ?? visible.find((n) => n.id === menuFor)) && (
         <CardSheet note={(notes[menuFor] ?? visible.find((n) => n.id === menuFor))!} trash={place.view === "trash" && !searching} actions={actions} onClose={() => setMenuFor(null)} />
