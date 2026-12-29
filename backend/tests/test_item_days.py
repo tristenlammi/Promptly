@@ -29,6 +29,7 @@ def _ctx(said: str | None, now: datetime = NOW) -> ItemContext:
         "yesterday I had pizza", "a beer last night", "log eggs for Friday", "2 days ago", "the other day", "on the 26th", "26 Dec: toast",
         "December 26 I ran 5 km", "add it to 2026-12-26", "for 26/12", "I did it Mon, Tue and Wed", "every day this week", "on Boxing Day",
         "the day before yesterday", "I’ve had it for 3 days", "over the weekend", "ayer comí arroz",
+        "I forgot to log dinner yesterday", "move it to yesterday", "yesterday's dinner was pizza", "the same as Monday, for yesterday", "copy lunch to Tuesday",
     ],
 )
 def test_words_that_name_a_day(text):
@@ -40,6 +41,9 @@ def test_words_that_name_a_day(text):
     [
         "I had my morning shake", "I just had 2 eggs and toast for breakfast", "tonight's dinner was a burger", "I sat down with a coffee",
         "3 sets of 8 at 80", "1/2 a cup of milk", "another one", "at 10:30 I had a flat white", "I ran 5.2 km in the sun", "same again", "",
+        # Only where to copy from: the food is for today.
+        "same as yesterday", "same breakfast as Monday", "the same lunch I had on Tuesday", "yesterday's breakfast again", "copy yesterday",
+        "I had yesterday's leftovers", "leftover curry from last night", "the sandwich I bought yesterday",
     ],
 )
 def test_words_that_name_none(text):
@@ -67,7 +71,7 @@ def test_only_their_words_and_a_question_just_before_count():
 def test_another_day_needs_their_word(kind, action, args):
     with pytest.raises(days.AnotherDay, match="Monday 2026-12-28"):
         days.check(_ctx("I had my morning shake"), kind, action, args, {})
-    days.check(_ctx("that was on Saturday"), kind, action, args, {})
+    days.check(_ctx("that was on Saturday or Sunday"), kind, action, args, {})
     days.check(_ctx(None), kind, action, args, {})  # the page itself, where you pick the day
 
 

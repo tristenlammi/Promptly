@@ -1,4 +1,4 @@
-"""The Meals & Macros actions — the AI's (and chat's) hands.
+"""The Macros actions — the AI's (and chat's) hands.
 
 Deterministic for (data, args, ctx.now): new ids are hashes of the inputs
 and ``ctx.now``, never random.
@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import date, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.items.kinds.meals import recipes, science
+from app.items.kinds.meals import match, recipes, science
 from app.items.kinds.meals import search as food_search
 from app.items.kinds.meals.foods_db import builtin_foods
 from app.items.kinds.meals.models import DAY_RE, MACRO_KEYS, MAX_VISIBLE_SLOTS, MICROS, TIME_RE, WEEKDAYS, hydrate
@@ -54,12 +55,33 @@ def _day_str(ctx: ItemContext, d: str | None) -> str:
         date.fromisoformat(d)
     except ValueError as e:
         raise ActionError(f"{d} isn't a real date.") from e
+    # Between midnight and 3 an assistant gives the calendar's date for "now",
+    # which is still the evening before here. Only "tomorrow" means tomorrow.
+    if ctx.said is not None and d == ctx.now.date().isoformat() and not re.search(r"\btomorrow\b", ctx.said, re.I):
+        return ctx.today.isoformat()
     return d
 
 
 def _on(ctx: ItemContext, d: str) -> str:
-    """" on Sat 26 Dec", said whenever it isn't today: the wrong day is then seen at once."""
-    return "" if d == ctx.today.isoformat() else f" on {date.fromisoformat(d):%a} {date.fromisoformat(d).day} {date.fromisoformat(d):%b}"
+    """" today", " yesterday, on Mon 28 Dec" or " on Sat 26 Dec". Always said:
+    a wrong day is then seen at once."""
+    day = date.fromisoformat(d)
+    named = f"{day:%a} {day.day} {day:%b}"
+    if day == ctx.today:
+        return " today" if ctx.now.date() == day else f" today, still {named}"
+    near = {-1: " yesterday,", 1: " tomorrow,"}.get((day - ctx.today).days, "")
+    return f"{near} on {named}"
+
+
+def energy(data: dict, kcal: float, guess: bool = False) -> str:
+    """“about 520 calories”: "about" whenever a part of it is a guess."""
+    kj = (data.get("settings") or {}).get("energy_unit") == "kJ"
+    return f"{'about ' if guess else ''}{round(kcal * 4.184) if kj else round(kcal):,} {'kJ' if kj else 'calories'}"
+
+
+def times_words(x: float) -> str:
+    """How much of a saved meal: "half", "one and a half", "2×". Empty for one."""
+    return {0.25: "a quarter", 0.5: "half", 0.75: "three quarters", 1: "", 1.5: "one and a half", 2: "double"}.get(round(x, 3), f"{x:g}×")
 
 
 def _day(data: dict, d: str, create: bool = True) -> dict | None:
@@ -172,6 +194,7 @@ class FoodLine(BaseModel):
     sat_fat: float | None = Field(default=None, ge=0, le=2000)
     sodium_mg: float | None = Field(default=None, ge=0, le=100_000)
     estimate: bool = Field(default=True, description="True when the nutrition is your estimate (always for described food)")
+    why: str | None = Field(default=None, max_length=120, description="With an estimate: what it assumes, in a few plain words the person sees: 'usual size burger', 'cooked in a little oil'")
     time: str | None = Field(default=None, description="HH:MM")
     note: str | None = Field(default=None, max_length=200)
     save_as_food: bool = Field(default=False, description="Also save it to the food library (needs grams)")
@@ -195,6 +218,7 @@ def _portion(data: dict, line: FoodLine, recipe_foods: dict[str, dict] | None = 
             "grams": round(was["grams"] * k, 1) if was.get("grams") else None,
             "n": science.scale_totals(was["n"], k),
             "estimate": bool(was.get("estimate")),
+            "why": was.get("why", ""),
         }
     if recipes.is_recipe(line.food_id):
         food = (recipe_foods or {}).get(line.food_id or "")
@@ -262,6 +286,7 @@ def _portion(data: dict, line: FoodLine, recipe_foods: dict[str, dict] | None = 
         "grams": round(line.grams, 1) if line.grams else _free_grams(amount, unit),
         "n": n,
         "estimate": bool(line.estimate),
+        "why": " ".join((line.why or "").split())[:120] if line.estimate else "",
     }
 
 
@@ -328,6 +353,8 @@ async def log_foods(ctx: ItemContext, data: dict, p: LogFoods) -> ActionOutcome:
     if len(day["entries"]) + len(portions) > 80:
         raise ActionError("That's more than one day can hold (80 entries).")
     made = []
+    per_slot = [slot for _, _, slot, _ in portions]
+    groups = {s: _mkid("g", taken, d, s, ctx.now.isoformat()) for s in dict.fromkeys(per_slot) if per_slot.count(s) > 1}
     now_hm = ctx.now.strftime("%H:%M") if d == ctx.today.isoformat() else None
     for line, por, slot, i in portions:
         eid = _mkid("e", taken, d, slot, por["name"], i, ctx.now.isoformat())
@@ -341,6 +368,7 @@ async def log_foods(ctx: ItemContext, data: dict, p: LogFoods) -> ActionOutcome:
             "source": source,
             "time": line.time if line.time and TIME_RE.match(line.time) else now_hm,
             "note": (line.note or "")[:200],
+            "group": groups.get(slot),
         }
         day["entries"].append(entry)
         if line.save_as_food and not por["food_ref"]:
@@ -350,12 +378,13 @@ async def log_foods(ctx: ItemContext, data: dict, p: LogFoods) -> ActionOutcome:
         made.append(entry)
     kcal = sum(e["n"]["kcal"] for e in made)
     est = any(e["estimate"] for e in made)
-    names = ", ".join(e["name"] for e in made[:4]) + (f" +{len(made) - 4}" if len(made) > 4 else "")
+    names = logged_name(made)
     slots = sorted({_slot_name(data, e["slot"]) for e in made})
     return ActionOutcome(
-        summary=f"Logged {names} to {' & '.join(slots)}{_on(ctx, d)} — {'~' if est else ''}{round(kcal)} kcal",
+        summary=f"Logged {names} to {' & '.join(slots)}{_on(ctx, d)}: {energy(data, kcal, est)}",
         result={
             "date": d,
+            "day": _on(ctx, d).strip(),
             "entries": [{"id": e["id"], "name": e["name"], "slot": e["slot"], **_brief_n(e["n"]), "estimate": e["estimate"]} for e in made],
             "day_total": _brief_n(_day_totals(data, d)),
             "remaining": _remaining(data, d),
@@ -445,27 +474,105 @@ def edit_entry(ctx: ItemContext, data: dict, p: EditEntry) -> ActionOutcome:
     if p.move_to_date:
         to = _day_str(ctx, p.move_to_date)
         if to != d:
-            day["entries"].remove(e)
-            dest = _day(data, to)
-            if len(dest["entries"]) >= 80:
-                raise ActionError("That day is full.")
-            dest["entries"].append(e)
+            _move(ctx, data, day, [e], to)
             where = to
     return ActionOutcome(
-        summary=f"Updated {e['name']} on {where} ({round(e['n']['kcal'])} kcal)",
+        summary=f"Updated {e['name']}{_on(ctx, where)}: {energy(data, e['n']['kcal'], bool(e.get('estimate')))}",
         result={"entry": {"id": e["id"], "date": where, "slot": e["slot"], **_brief_n(e["n"])}},
     )
 
 
+def _move(ctx: ItemContext, data: dict, day: dict, entries: list[dict], to: str) -> None:
+    dest = _day(data, to)
+    if len(dest["entries"]) + len(entries) > 80:
+        raise ActionError("That day is full.")
+    gone = {id(e) for e in entries}
+    day["entries"] = [e for e in day["entries"] if id(e) not in gone]
+    if to != ctx.today.isoformat():
+        for e in entries:  # when it was typed in says nothing about another day
+            e["time"] = None
+    dest["entries"].extend(entries)
+
+
+def group_of(data: dict, ref: str) -> tuple[str, dict, list[dict]]:
+    """(day, that day, entries) of something logged as one: by its group id,
+    or the id of any entry in it."""
+    for d, day in data["days"].items():
+        es = day.get("entries", [])
+        one = next((e for e in es if e["id"] == ref or e.get("group") == ref), None)
+        if one is not None:
+            return d, day, [e for e in es if e is one or (one.get("group") and e.get("group") == one["group"])]
+    raise ActionError("That isn't in the diary any more.")
+
+
+class ChangeLogged(BaseModel):
+    logged: str = Field(description="The group id (from log_saved_meal or log_foods), or the id of any entry in it")
+    servings: float | None = Field(default=None, gt=0, le=20, description="How much of the saved meal it was: 0.5, 1, 1.5, 2")
+    times: float | None = Field(default=None, gt=0, le=20, description="Or: multiply what is there now (0.5 = half of it)")
+    slot: str | None = Field(default=None, description="Move it to another meal of the day")
+    move_to_date: str | None = Field(default=None, description="Move it to another day")
+
+
+def change_logged(ctx: ItemContext, data: dict, p: ChangeLogged) -> ActionOutcome:
+    d, day, es = group_of(data, p.logged)
+    factor = p.times or 1.0
+    if p.servings is not None:
+        factor = p.servings / float(es[0].get("meal_scale") or 1)
+    if abs(factor - 1) > 1e-6:
+        for e in es:
+            e["n"] = science.scale_totals(e["n"], factor)
+            e["amount"] = _neat(e["amount"] * factor)
+            if e.get("grams"):
+                e["grams"] = round(e["grams"] * factor, 1)
+            if e.get("meal_id"):
+                e["meal_scale"] = _neat(float(e.get("meal_scale") or 1) * factor)
+    if p.slot:
+        sid = _slot(data, ctx, p.slot)
+        for e in es:
+            e["slot"] = sid
+    to = _day_str(ctx, p.move_to_date) if p.move_to_date else d
+    if to != d:
+        _move(ctx, data, day, es, to)
+    kcal = sum(e["n"]["kcal"] for e in es)
+    much = times_words(float(es[0].get("meal_scale") or 1)) if es[0].get("meal_name") else ""
+    return ActionOutcome(
+        summary=f"{logged_name(es)}{f' ({much})' if much else ''} in {_slot_name(data, es[0]['slot'])}{_on(ctx, to)}: {energy(data, kcal, any(e.get('estimate') for e in es))}",
+        result={"date": to, "group": es[0].get("group"), "entry_ids": [e["id"] for e in es], "day_total": _brief_n(_day_totals(data, to)), "remaining": _remaining(data, to)},
+    )
+
+
+def _neat(x: float) -> float:
+    """0.333 × 3 is 1, not 0.999."""
+    r = round(x, 3)
+    return float(round(r)) if abs(r - round(r)) < 0.004 else r
+
+
+def short_name(e: dict) -> str:
+    """“Bread” for "Bread, white": the first words name it in a line."""
+    return re.sub(r"\s*\([^)]*\)", "", e["name"]).split(",")[0].split(" / ")[0].strip() or e["name"]
+
+
+def logged_name(es: list[dict]) -> str:
+    """The one line for what was logged together."""
+    if es[0].get("meal_name"):
+        return es[0]["meal_name"]
+    names = list(dict.fromkeys(short_name(e) for e in es))
+    first, rest = names[0], [n[:1].lower() + n[1:] if n[1:2].islower() else n for n in names[1:]]
+    if len(names) > 3:
+        return f"{first}, {', '.join(rest[:2])} and {len(names) - 3} more"
+    return first if not rest else f"{', '.join([first, *rest[:-1]])} and {rest[-1]}"
+
+
 class DeleteEntries(BaseModel):
     date: str | None = Field(default=None, description="Default today")
-    entry_ids: list[str] = Field(min_length=1, max_length=80)
+    entry_ids: list[str] = Field(min_length=1, max_length=80, description="Entry ids; a group id takes everything logged in it")
 
 
 def delete_entries(ctx: ItemContext, data: dict, p: DeleteEntries) -> ActionOutcome:
     d = _day_str(ctx, p.date)
     gone = []
-    for eid in p.entry_ids:
+    ids = [e["id"] for eid in p.entry_ids if eid.startswith("g") for day in data["days"].values() for e in day["entries"] if e.get("group") == eid]
+    for eid in [*ids, *(i for i in p.entry_ids if not i.startswith("g") and i not in ids)]:
         try:
             d, day, e = _find_entry(data, d, eid)
         except ActionError:
@@ -474,7 +581,7 @@ def delete_entries(ctx: ItemContext, data: dict, p: DeleteEntries) -> ActionOutc
         gone.append(e["name"])
     if not gone:
         raise ActionError("None of those entries exist.")
-    return ActionOutcome(summary=f"Removed {', '.join(gone[:4])}{'…' if len(gone) > 4 else ''}", result={"removed": len(gone), "day_total": _brief_n(_day_totals(data, d))})
+    return ActionOutcome(summary=f"Removed {', '.join(gone[:4])}{'…' if len(gone) > 4 else ''}{_on(ctx, d)}", result={"removed": len(gone), "day_total": _brief_n(_day_totals(data, d))})
 
 
 class CopyDay(BaseModel):
@@ -490,12 +597,14 @@ def copy_day(ctx: ItemContext, data: dict, p: CopyDay) -> ActionOutcome:
     dst = _day_str(ctx, p.to_date)
     sday = data["days"].get(src)
     if not sday or not sday.get("entries"):
-        raise ActionError(f"Nothing is logged on {src}.")
+        raise ActionError(f"There's nothing in the diary{_on(ctx, src)}.")
+    if src == dst and not p.to_slot:
+        raise ActionError("That's the same day. Say which day to copy from.")
     slots = {_slot(data, ctx, s) for s in p.slots} if p.slots else None
     to_slot = _slot(data, ctx, p.to_slot) if p.to_slot else None
     pick = [e for e in sday["entries"] if slots is None or e["slot"] in slots]
     if not pick:
-        raise ActionError("Nothing in those meals on that day.")
+        raise ActionError(f"There's nothing in {' or '.join(_slot_name(data, s) for s in sorted(slots or []))}{_on(ctx, src)}.")
     dday = _day(data, dst)
     if p.replace:
         clear = {to_slot} if to_slot else {e["slot"] for e in pick}
@@ -504,6 +613,8 @@ def copy_day(ctx: ItemContext, data: dict, p: CopyDay) -> ActionOutcome:
         raise ActionError("That's more than one day can hold.")
     taken = _all_entry_ids(data)
     visible = {s["id"] for s in _slots(data)}
+    groups: dict[str, str] = {}
+    made = []
     for i, e in enumerate(pick):
         copy = json.loads(json.dumps(e))
         copy["id"] = _mkid("e", taken, dst, e["id"], i, ctx.now.isoformat())
@@ -513,9 +624,18 @@ def copy_day(ctx: ItemContext, data: dict, p: CopyDay) -> ActionOutcome:
             copy["slot"] = to_slot
         elif copy["slot"] not in visible:
             copy["slot"] = _guess_slot(data, ctx)  # from a meal that's since been removed
+        if e.get("group"):
+            if e["group"] not in groups:
+                groups[e["group"]] = _mkid("g", taken, dst, e["group"], ctx.now.isoformat())
+            copy["group"] = groups[e["group"]]
         dday["entries"].append(copy)
+        made.append(copy)
     kcal = sum(e["n"]["kcal"] for e in pick)
-    return ActionOutcome(summary=f"Copied {len(pick)} item(s) from {src} to {dst} ({round(kcal)} kcal)", result={"copied": len(pick), "day_total": _brief_n(_day_totals(data, dst))})
+    what = " and ".join(_slot_name(data, s) for s in dict.fromkeys(e["slot"] for e in pick)) if slots else "everything"
+    return ActionOutcome(
+        summary=f"Copied {what}{_on(ctx, src)} to{_on(ctx, dst)}: {len(pick)} {'food' if len(pick) == 1 else 'foods'}, {energy(data, kcal, any(e.get('estimate') for e in pick))}",
+        result={"copied": len(pick), "date": dst, "day": _on(ctx, dst).strip(), "entry_ids": [e["id"] for e in made], "day_total": _brief_n(_day_totals(data, dst)), "remaining": _remaining(data, dst)},
+    )
 
 
 class LogWater(BaseModel):
@@ -529,7 +649,7 @@ def log_water(ctx: ItemContext, data: dict, p: LogWater) -> ActionOutcome:
     day = _day(data, d)
     day["water_ml"] = max(0, min(20_000, (day["water_ml"] if p.mode == "add" else 0) + p.ml))
     tgt = science.targets_for(data["targets"], d)["water_ml"] or 0
-    return ActionOutcome(summary=f"Water: {day['water_ml']} ml" + (f" of {tgt}" if tgt else ""), result={"water_ml": day["water_ml"], "target_ml": tgt})
+    return ActionOutcome(summary=f"Water{_on(ctx, d)}: {day['water_ml']:,} ml" + (f" of {tgt:,}" if tgt else ""), result={"water_ml": day["water_ml"], "target_ml": tgt})
 
 
 class SetDay(BaseModel):
@@ -548,7 +668,7 @@ def set_day(ctx: ItemContext, data: dict, p: SetDay) -> ActionOutcome:
     if p.note is not None:
         day["note"] = p.note
         bits.append("note saved")
-    return ActionOutcome(summary=f"{d}: {', '.join(bits) or 'no change'}", result={"date": d, "complete": day["complete"]})
+    return ActionOutcome(summary=f"The day{_on(ctx, d)}: {', '.join(bits) or 'no change'}", result={"date": d, "complete": day["complete"]})
 
 
 class LogWeight(BaseModel):
@@ -567,7 +687,7 @@ def log_weight(ctx: ItemContext, data: dict, p: LogWeight) -> ActionOutcome:
     if len(data["weighins"]) > 4000:
         data["weighins"] = data["weighins"][-4000:]
     _sync_weight(data)
-    return ActionOutcome(summary=f"Weigh-in {d}: {p.weight:g} {p.unit}", result={"date": d, "kg": kg})
+    return ActionOutcome(summary=f"Weight{_on(ctx, d)}: {p.weight:g} {p.unit}", result={"date": d, "kg": kg})
 
 
 # ------------------------------------------------------------------- foods
@@ -726,82 +846,175 @@ async def favourite_food(ctx: ItemContext, data: dict, p: Favourite) -> ActionOu
 # ------------------------------------------------------------- saved meals
 
 
+KEEP = ("name", "brand", "food_ref", "amount", "unit", "serving_id", "serving_label", "grams", "n", "estimate", "why")
+
+
 class SaveMeal(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-    from_date: str | None = Field(default=None, description="Save what was logged on this day…")
+    name: str = Field(min_length=1, max_length=80, description="What they call it: 'Usual breakfast', 'Green smoothie'")
+    from_date: str | None = Field(default=None, description="Save what was logged on this day (default today)…")
     from_slot: str | None = Field(default=None, description="…in this meal")
     entry_ids: list[str] | None = Field(default=None, max_length=40, description="…or exactly these entries")
-    items: list[FoodLine] | None = Field(default=None, max_length=40, description="…or these items")
+    items: list[FoodLine] | None = Field(default=None, max_length=40, description="…or these items. A recipe: one item with its 'r:…' food_id, amount 1")
     slot: str | None = Field(default=None, description="The meal it's usually eaten at")
+    nicknames: list[str] | None = Field(default=None, max_length=8, description="Other words the person uses for it")
+
+
+async def _meal_items(ctx: ItemContext, data: dict, p: Any) -> list[dict]:
+    """The foods a saved meal keeps: given ones, or a copy of what was logged."""
+    if p.items:
+        known = await _recipes_in(ctx, p.items)
+        return [_portion(data, line, known) for line in p.items][:40]
+    wanted = set(p.entry_ids or [])
+    if wanted:
+        es = [e for day in data["days"].values() for e in day["entries"] if e["id"] in wanted or e.get("group") in wanted]
+    else:
+        es = (data["days"].get(_day_str(ctx, p.from_date)) or {"entries": []})["entries"]
+        if p.from_slot:
+            sid = _slot(data, ctx, p.from_slot)
+            es = [e for e in es if e["slot"] == sid]
+    return [{k: json.loads(json.dumps(e.get(k))) for k in KEEP if e.get(k) is not None} for e in es][:40]
+
+
+def _free_name(data: dict, name: str, but: str | None = None) -> str:
+    """A saved meal's name, once: two with the same name can't be told apart."""
+    name = " ".join(name.split())[:80]
+    if not name:
+        raise ActionError("Give the meal a name.")
+    if any(m["id"] != but and match.plain(m["name"]) == match.plain(name) for m in data["meals"]):
+        raise ActionError(f"There's already a meal called “{name}”. Change that one, or pick another name.")
+    return name
 
 
 async def save_meal(ctx: ItemContext, data: dict, p: SaveMeal) -> ActionOutcome:
     if len(data["meals"]) >= 300:
-        raise ActionError("You have 300 saved meals — delete some first.")
-    items: list[dict] = []
-    if p.items:
-        known = await _recipes_in(ctx, p.items)
-        items = [_portion(data, line, known) for line in p.items]
-    else:
-        d = _day_str(ctx, p.from_date)
-        day = data["days"].get(d) or {"entries": []}
-        es = day["entries"]
-        if p.entry_ids:
-            es = [e for e in es if e["id"] in set(p.entry_ids)]
-        elif p.from_slot:
-            sid = _slot(data, ctx, p.from_slot)
-            es = [e for e in es if e["slot"] == sid]
-        keys = ("name", "brand", "food_ref", "amount", "unit", "serving_id", "serving_label", "grams", "n", "estimate")
-        items = [{k: json.loads(json.dumps(e.get(k))) for k in keys} for e in es]
+        raise ActionError("You have 300 saved meals. Delete some first.")
+    name = _free_name(data, p.name)
+    items = await _meal_items(ctx, data, p)
     if not items:
-        raise ActionError("There's nothing to save — name the day and meal, entries, or items.")
-    taken = {m["id"] for m in data["meals"]}
-    mid = _mkid("m", taken, p.name, ctx.now.isoformat())
+        raise ActionError("There's nothing to save yet: name the day and meal, entries, or items.")
+    mid = _mkid("m", {m["id"] for m in data["meals"]}, name, ctx.now.isoformat())
     slot = _slot(data, ctx, p.slot or p.from_slot) if (p.slot or p.from_slot) else None
-    data["meals"].append({"id": mid, "name": p.name.strip(), "slot": slot, "items": items[:40], "created": ctx.now.isoformat()})
+    data["meals"].append({"id": mid, "name": name, "slot": slot, "items": items, "created": ctx.now.isoformat(), "nicknames": p.nicknames or []})
     kcal = sum(i["n"]["kcal"] for i in items)
-    return ActionOutcome(summary=f"Saved the meal “{p.name}” ({len(items)} items, {round(kcal)} kcal)", result={"meal_id": mid})
+    return ActionOutcome(
+        summary=f"Saved the meal “{name}”: {len(items)} {'food' if len(items) == 1 else 'foods'}, {energy(data, kcal, any(i.get('estimate') for i in items))}",
+        result={"meal_id": mid, "name": name},
+    )
+
+
+class EditSavedMeal(BaseModel):
+    meal: str = Field(description="Saved meal id or name")
+    name: str | None = Field(default=None, max_length=80, description="A new name")
+    nicknames: list[str] | None = Field(default=None, max_length=8, description="Other words for it (replaces the list)")
+    slot: str | None = Field(default=None, description="The meal it's usually eaten at ('' for any time)")
+    add: list[FoodLine] | None = Field(default=None, max_length=20, description="Foods to add to it")
+    remove: list[str] | None = Field(default=None, max_length=40, description="Names of foods in it to take out")
+    amounts: dict[str, float] | None = Field(default=None, description="Food in it → its new amount, in the unit it has ({'Egg': 3})")
+    items: list[FoodLine] | None = Field(default=None, max_length=40, description="Or: everything in it, replacing what was there")
+    entry_ids: list[str] | None = Field(default=None, max_length=40, description="Or: make it what these diary entries are")
+
+
+def _in_meal(m: dict, name: str) -> dict:
+    found = [(food_search.score(i["name"], i.get("brand", ""), name), n) for n, i in enumerate(m["items"])]
+    best = max(found, default=(0, 0))
+    if best[0] <= 0:
+        raise ActionError(f"There's no {name!r} in “{m['name']}”. It has {', '.join(i['name'] for i in m['items'])}.")
+    return m["items"][best[1]]
+
+
+async def edit_saved_meal(ctx: ItemContext, data: dict, p: EditSavedMeal) -> ActionOutcome:
+    m = _find_meal(data, p.meal)
+    if p.name is not None:
+        m["name"] = _free_name(data, p.name, but=m["id"])
+    if p.nicknames is not None:
+        m["nicknames"] = p.nicknames
+    if p.slot is not None:
+        m["slot"] = _slot(data, ctx, p.slot) if p.slot.strip() else None
+    if p.items or p.entry_ids:
+        items = await _meal_items(ctx, data, p)
+        if not items:
+            raise ActionError("Those aren't in the diary any more.")
+        m["items"] = items
+    for name in p.remove or []:
+        m["items"].remove(_in_meal(m, name))
+    for name, amount in (p.amounts or {}).items():
+        it = _in_meal(m, name)
+        if not 0 < amount <= 100_000:
+            raise ActionError("Amounts are above zero.")
+        k = amount / it["amount"]
+        it.update(amount=_neat(amount), n=science.scale_totals(it["n"], k), grams=round(it["grams"] * k, 1) if it.get("grams") else None)
+    if p.add:
+        known = await _recipes_in(ctx, p.add)
+        m["items"] += [_portion(data, line, known) for line in p.add]
+    if not m["items"]:
+        raise ActionError("A meal needs at least one food. Delete it instead.")
+    if len(m["items"]) > 40:
+        raise ActionError("A meal holds up to 40 foods.")
+    kcal = sum(i["n"]["kcal"] for i in m["items"])
+    return ActionOutcome(
+        summary=f"Changed the meal “{m['name']}”: {energy(data, kcal, any(i.get('estimate') for i in m['items']))}. Days you already logged stay as they were",
+        result={"meal_id": m["id"], "name": m["name"], "items": [f"{_portion_words(i)} {i['name']}" for i in m["items"]]},
+    )
 
 
 class LogSavedMeal(BaseModel):
-    meal: str = Field(description="Saved meal id or name")
-    date: str | None = None
+    meal: str = Field(description="Saved meal id or name (also a nickname, or 'my usual breakfast')")
+    date: str | None = Field(default=None, description="Leave out for today")
     slot: str | None = Field(default=None, description="Default the meal's usual slot, else the time of day")
-    servings: float = Field(default=1, gt=0, le=20, description="Multiply every item (0.5 = half)")
+    servings: float = Field(default=1, gt=0, le=20, description="How much of it: 0.5 = half, 1.5, 2")
+    time: str | None = Field(default=None, description="HH:MM, only when they say one")
 
 
 def _find_meal(data: dict, ref: str) -> dict:
-    m = next((m for m in data["meals"] if m["id"] == ref), None)
-    if m is None:
-        low = ref.strip().lower()
-        m = next((m for m in data["meals"] if m["name"].lower() == low), None) or next(
-            (m for m in data["meals"] if low in m["name"].lower()), None
-        )
-    if m is None:
-        raise ActionError(f"No saved meal {ref!r}.")
-    return m
+    """The saved meal somebody means, or a refusal that says why not."""
+    found = match.find(data["meals"], ref, history=match.times_logged(data))
+    if found.meal is not None:
+        return found.meal
+    if found.choices:
+        names = ", ".join(f"“{m['name']}” (id {m['id']})" for m in found.choices)
+        raise ActionError(f"More than one saved meal could be {ref!r}: {names}. Ask which one they mean.")
+    have = ", ".join(f"“{m['name']}”" for m in data["meals"][:30]) or "none yet"
+    raise ActionError(f"There's no saved meal {ref!r}. Saved meals: {have}.")
+
+
+def meal_slot(data: dict, ctx: ItemContext, m: dict) -> str:
+    """Where a saved meal goes when nobody says: its usual meal, else the time of day."""
+    return m["slot"] if m.get("slot") in {s["id"] for s in _slots(data)} else _guess_slot(data, ctx)
 
 
 def log_saved_meal(ctx: ItemContext, data: dict, p: LogSavedMeal) -> ActionOutcome:
     m = _find_meal(data, p.meal)
     d = _day_str(ctx, p.date)
-    slot = _slot(data, ctx, p.slot) if p.slot else (m.get("slot") if m.get("slot") in {s["id"] for s in _slots(data)} else _guess_slot(data, ctx))
+    slot = _slot(data, ctx, p.slot) if p.slot else meal_slot(data, ctx, m)
     day = _day(data, d)
     if len(day["entries"]) + len(m["items"]) > 80:
         raise ActionError("That day is full.")
     taken = _all_entry_ids(data)
-    now_hm = ctx.now.strftime("%H:%M") if d == ctx.today.isoformat() else None
+    now_hm = p.time if p.time and TIME_RE.match(p.time) else ctx.now.strftime("%H:%M") if d == ctx.today.isoformat() else None
+    group = _mkid("g", {e.get("group") for x in data["days"].values() for e in x["entries"]} - {None}, d, m["id"], ctx.now.isoformat())
+    made = []
     for i, it in enumerate(m["items"]):
         e = json.loads(json.dumps(it))
         if p.servings != 1:
             e["n"] = science.scale_totals(e["n"], p.servings)
-            e["amount"] = round(e["amount"] * p.servings, 2)
+            e["amount"] = _neat(e["amount"] * p.servings)
             if e.get("grams"):
                 e["grams"] = round(e["grams"] * p.servings, 1)
-        e.update(id=_mkid("e", taken, d, m["id"], i, ctx.now.isoformat()), slot=slot, source="meal", time=now_hm, note="")
+        e.update(
+            id=_mkid("e", taken, d, m["id"], i, ctx.now.isoformat()), slot=slot, source="meal", time=now_hm, note="",
+            group=group, meal_id=m["id"], meal_name=m["name"], meal_scale=p.servings,
+        )
         day["entries"].append(e)
-    kcal = sum(i["n"]["kcal"] for i in m["items"]) * p.servings
-    return ActionOutcome(summary=f"Logged “{m['name']}” to {_slot_name(data, slot)}{_on(ctx, d)} — {round(kcal)} kcal", result={"day_total": _brief_n(_day_totals(data, d)), "remaining": _remaining(data, d)})
+        made.append(e)
+    kcal = sum(e["n"]["kcal"] for e in made)
+    much = times_words(p.servings)
+    return ActionOutcome(
+        summary=f"Logged {m['name']}{f' ({much})' if much else ''} to {_slot_name(data, slot)}{_on(ctx, d)}: {energy(data, kcal, any(e.get('estimate') for e in made))}",
+        result={
+            "date": d, "day": _on(ctx, d).strip(), "group": group, "meal_id": m["id"], "name": m["name"], "servings": p.servings, "kcal": round(kcal),
+            "day_total": _brief_n(_day_totals(data, d)), "remaining": _remaining(data, d),
+        },
+    )
 
 
 class MealRef(BaseModel):
@@ -811,7 +1024,7 @@ class MealRef(BaseModel):
 def delete_saved_meal(ctx: ItemContext, data: dict, p: MealRef) -> ActionOutcome:
     m = _find_meal(data, p.meal)
     data["meals"].remove(m)
-    return ActionOutcome(summary=f"Deleted the saved meal “{m['name']}”")
+    return ActionOutcome(summary=f"Deleted the meal “{m['name']}”. Days you already logged keep it")
 
 
 # ----------------------------------------------------------------- targets
@@ -1424,8 +1637,10 @@ ACTIONS = [
     ItemAction("edit_food", "Edit a library food. Past diary entries keep their logged numbers.", EditFood, edit_food),
     ItemAction("delete_food", "Delete a library food (diary history is kept).", FoodRef, delete_food),
     ItemAction("favourite_food", "Star or unstar a food (library or built-in).", Favourite, favourite_food),
-    ItemAction("save_meal", "Save a combo of foods as a reusable meal — from a logged day/meal, entry ids, or items.", SaveMeal, save_meal),
-    ItemAction("log_saved_meal", "Log a saved meal (optionally scaled) to a day and meal.", LogSavedMeal, log_saved_meal),
+    ItemAction("save_meal", "Save foods as a meal with a name, to log again in one go: from what was logged, entry ids, items, or a recipe.", SaveMeal, save_meal),
+    ItemAction("log_saved_meal", "Log one of the person's saved meals ('my usual breakfast', 'half a chicken bowl'), by its id or name, whole or part of it.", LogSavedMeal, log_saved_meal),
+    ItemAction("edit_saved_meal", "Change a saved meal: its name, nicknames, usual time, or what's in it. Days already logged don't change.", EditSavedMeal, edit_saved_meal),
+    ItemAction("change_logged", "Change something logged as one (a saved meal, or several foods together): how much of it, which meal of the day, or which day.", ChangeLogged, change_logged),
     ItemAction("delete_saved_meal", "Delete a saved meal.", MealRef, delete_saved_meal),
     ItemAction("compute_targets", "Work out calorie and macro targets from the profile (Mifflin-St Jeor × activity, goal rate, diet style) — or from the adaptive TDEE with use_adaptive. Updates the profile with any fields given. apply=false previews.", ComputeTargets, compute_targets),
     ItemAction("set_targets", "Set custom targets (kcal, macros, fibre, sodium/sugar limits, water) and per-weekday overrides.", SetTargets, set_targets),

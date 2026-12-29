@@ -9,7 +9,7 @@ Modules: ``models`` (the file), ``foods_db`` (built-in generic foods),
 from __future__ import annotations
 
 from app.items.kinds.meals.actions import ACTIONS, archive
-from app.items.kinds.meals.models import MealsData
+from app.items.kinds.meals.models import DAY_ENDS_AT, MealsData
 from app.items.kinds.meals.off import router
 from app.items.kinds.meals.text import ai_context, reminders, to_text
 from app.items.spec import ItemContext, ItemSpec
@@ -64,7 +64,9 @@ Most messages are "I had X" from someone on their phone who wants it in the diar
 
 SPEC = ItemSpec(
     kind="meals",
-    name="Meals & Macros",
+    name="Macros",
+    was=("Meals & Macros",),
+    day_ends_at=DAY_ENDS_AT,
     tagline="What you eat, and what you can still have today.",
     description="Say what you ate, scan the packet or look it up, and see what's left for today. Your daily amounts follow from your goal, and adjust to how your weight really goes.",
     category="Food",

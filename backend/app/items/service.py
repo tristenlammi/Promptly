@@ -83,7 +83,7 @@ def make_context(db: AsyncSession, user: User, file_id: uuid.UUID | None, spec: 
             return None
         return await latest_of_kind(db, user, kind)
 
-    return ItemContext(db=db, user=user, file_id=file_id, now=datetime.now(tz), tz=tz, read_item=read_item)
+    return ItemContext(db=db, user=user, file_id=file_id, now=datetime.now(tz), tz=tz, read_item=read_item, day_ends_at=spec.day_ends_at if spec else 0)
 
 
 async def latest_of_kind(db: AsyncSession, user: User, kind: str) -> tuple[uuid.UUID, str, dict] | None:
