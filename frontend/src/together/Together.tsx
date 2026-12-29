@@ -361,7 +361,7 @@ export function TogetherGroups({ t, panel = false, extra, empty, title = "Everyt
         </div>
       )}
       {!panel && t.sharedWith.length > 0 && !t.nothing && !t.more && (
-        <p className="px-1 text-xs text-[var(--text-muted)]">Gathered for you: others on this page don't see your emails, files or photos.</p>
+        <p className="px-1 text-xs text-[var(--text-muted)]">Only you see this list. The others get their own.</p>
       )}
       {panel && adding}
       <Modal open={picking} onClose={() => setPicking(false)} title="Add something" widthClass="max-w-md">

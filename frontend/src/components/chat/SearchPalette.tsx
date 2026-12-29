@@ -82,7 +82,7 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
   // Your calendar events, contacts and tasks (#U11) — never Rooms
   // messages, which stay private to each room. Mouse-driven like the
   // workspace hits.
-  const [everyday, setEveryday] = useState<EverydaySearch | null>(null);
+  const [found, setEveryday] = useState<EverydaySearch | null>(null);
   // Trips and people: the pages with everything about them (/api/together).
   const [pages, setPages] = useState<FoundPage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -213,6 +213,11 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
   // Flat list for keyboard navigation — keeps the cursor maths simple
   // without having to worry about section boundaries.
   const flat = useMemo(() => [...owned, ...shared], [owned, shared]);
+  // Someone who has a page isn't listed again under Contacts; the page's row
+  // takes their address and number.
+  const contactOf = (p: FoundPage) => (p.kind === "contact" ? found?.contacts.find((c) => p.id.endsWith(`:${c.id}`)) : undefined);
+  const paged = new Set(pages.map((p) => contactOf(p)?.id));
+  const everyday = found && { ...found, contacts: found.contacts.filter((c) => !paged.has(c.id)) };
   const everydayCount =
     pages.length +
     (everyday?.notes?.length ?? 0) +
@@ -493,7 +498,7 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
           )}
           {!dateRange && pages.length > 0 && (
             <PagesSection
-              pages={pages}
+              pages={pages.map((p) => ({ ...p, detail: contactOf(p)?.detail || p.detail }))}
               onOpen={(url) => {
                 onClose();
                 navigate(url);

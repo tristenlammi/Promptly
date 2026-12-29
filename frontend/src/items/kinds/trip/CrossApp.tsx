@@ -75,7 +75,7 @@ export function TripAlbumStrip({ item }: { item: ItemHandle<Trip> }) {
   const album = data.album;
   return (
     <Section
-      title="Trip photos"
+      title={album ? "Trip photos" : undefined}
       hint={album ? `${album.count} photo${album.count === 1 ? "" : "s"} · your photos from the trip's dates` : undefined}
       action={
         item.canEdit && album ? (

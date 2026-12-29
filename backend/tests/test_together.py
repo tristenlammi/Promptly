@@ -459,3 +459,7 @@ async def test_the_right_one_of_two(client, db):
     assert asked.startswith("Which one?") and asked.count("Bali dinner") == 2
     day = TODAY + timedelta(days=9)
     assert day.isoformat() in (await _ask(db, ann, name="bali dinner", day=day.isoformat()))[0]
+    # A first name is the person before it's an event with them in its name.
+    await mk_item(db, ann, "contacts", {"contacts": [{"id": "c1", "first": "Sam", "last": "Lee"}]})
+    await mk_event(client, ann, title="Chess with Sam", start=f"{day}T10:00:00Z", end=f"{day}T11:00:00Z")
+    assert (await _ask(db, ann, name="Sam"))[0].startswith("Sam Lee (person)")

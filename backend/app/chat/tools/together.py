@@ -70,7 +70,10 @@ class EverythingAboutTool(Tool):
         if len(rows) == 1 or (kind == "trip" and not find._words(name)):  # noqa: SLF001 — "my trip": the next one
             return rows[0]
         current = [r for r in rows if not r["past"]]
-        exact = [r for r in current or rows if set(find._words(r["title"])) == set(find._words(name))]  # noqa: SLF001
+        said = set(find._words(name))  # noqa: SLF001
+        # "Sam" is Sam Okafor before it's an event with Sam in its name.
+        people = [r for r in rows if r["kind"] not in ("trip", "event") and said <= set(find._words(r["title"]))]  # noqa: SLF001
+        exact = [r for r in current or rows if set(find._words(r["title"])) == said] or people  # noqa: SLF001
         for some in (exact, current):
             if len(some) == 1:
                 return some[0]
