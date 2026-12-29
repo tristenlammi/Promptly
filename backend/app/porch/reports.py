@@ -12,7 +12,7 @@ the reporter saw it in, never to someone outside that group.
   themselves, and nobody else is asked.
 * The group's owner and admins get a push ("Something in Family was
   reported") and a line in Activity, and handle it in the group's
-  **Reports** tab (Everyone's also in Admin → Porch). They see the reason,
+  **Reports** tab (Everyone's also in Settings, This Promptly, Porch). They see the reason,
   **never who reported it**, and they see what was reported only while they
   can see it themselves (``access.can_see_post``), it's still in their
   group, and it isn't their own.

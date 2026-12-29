@@ -332,8 +332,15 @@ async def habit_circles(db: AsyncSession, user: User, section: dict) -> list[dic
 
 
 def workout_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
+    """What's planned today, and what was done without a plan (a run, a class)."""
+    from app.items.kinds.workout import science as sci
+
     d = today.isoformat()
     sessions = [s for s in data.get("planned", []) if s.get("date") == d and s.get("status") in ("planned", "done")]
+    sessions += [
+        {"id": w["id"], "name": w.get("name"), "time": sci.began(w), "status": "done", "exercises": w.get("exercises"), "detail": sci.in_short(w, data)}
+        for w in sci.unplanned(data, d, (today + timedelta(days=1)).isoformat())
+    ]
     if not sessions:
         return None
     sessions.sort(key=lambda s: s.get("time") or "99:99")
@@ -347,6 +354,7 @@ def workout_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
                 "time": s.get("time"),
                 "status": s.get("status", "planned"),
                 "exercises": len(s.get("exercises") or []),
+                "detail": s.get("detail") or "",
             }
             for s in sessions
         ],

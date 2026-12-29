@@ -177,7 +177,7 @@ describe("the steps in the browser", () => {
     expect(k("save_recipe", {}, 'This is material to read.\n\nSaved "Tea cake" in Recipes: https://a.example/x')).toBe("Saved Tea cake in Recipes");
     expect(k("save_recipe", {}, "Not saved yet. There are several recipes:")).toBe("Looked for the recipe");
     expect(k("save", { what: "pdf" }, 'Saved "A" in the person\'s Files: https://a.example/x')).toBe("Saved to Files");
-    const logged = "The person said yes. Saved in the person's Promptly. Logged Corn to Dinner — ~130 kcal — in My food (Meals & Macros).\n{}";
+    const logged = "The person said yes. Saved in the person's Promptly. Logged Corn to Dinner — ~130 kcal — in My food (Macros).\n{}";
     expect(k("apps", { tool: "use_item" }, logged)).toBe("Saved to My food");
     expect(k("apps", { tool: "calendar_add_event" }, "The person said yes. Saved in the person's Promptly. Added it")).toBe("Saved to your calendar");
     expect(k("apps", { tool: "use_item" }, "The person said no.")).toBe("Asked to save to your apps");

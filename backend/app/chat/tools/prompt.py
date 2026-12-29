@@ -68,7 +68,7 @@ def build_tools_system_prompt(
             "app previews it. A web page is one complete HTML document; a React component is one self-contained "
             "default export importing only from 'react'."
         )
-    if has & {"my_day", "calendar_events", "my_tasks", "my_habits", "my_study", "use_item"}:
+    if has & {"my_day", "calendar_events", "my_tasks", "my_habits", "my_study", "my_money", "my_training", "use_item"}:
         lines.append(
             "- These are the user's real apps. Do the whole request, calling tools together in one step when they don't "
             "depend on each other. Pass names and days in their own words ('dentist', 'mum', 'thursday 3pm'). When it's "

@@ -30,6 +30,7 @@ import { SelectionBar } from "./Selection";
 import { sheetOpen, typingTarget, useHomeCountry } from "./shared";
 import { soonLines, twice, type Twice } from "./soon";
 import { DuplicatesSheet, ExportSheet, SettingsSheet } from "./ToolSheets";
+import { useAskedSettings } from "@/settings/asked";
 import type { Contact, ContactsData } from "./types";
 
 /*
@@ -64,6 +65,7 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
   const [rootRef, width] = useWidth();
   const both = !isPhone && (width === 0 || width >= BOTH);
   const [sheet, setSheet] = useState<Sheet>(null);
+  useAskedSettings(() => setSheet("settings"));
   const [start, setStart] = useState<{ line: string; known: Partial<Contact> | null }>({ line: "", known: null });
   const [picks, setPicks] = useState<ImportContact[] | null>(null);
   const [form, setForm] = useState<{ id: string | null; initial?: Partial<Contact> } | null>(null);

@@ -157,7 +157,7 @@ async def test_what_is_sent_waits_for_the_app_and_never_goes_to_a_push_service(c
     items = got.json()["items"]
     assert len(items) == 1
     assert items[0]["title"] == "Promptly" and items[0]["category"] == "test"
-    assert items[0]["url"] == "/account/notifications"
+    assert items[0]["url"] == "/settings/notifications"
     assert abs(items[0]["at"] - datetime.now(timezone.utc).timestamp()) < 30
 
     # Carrying on from there: waits, then says nothing.

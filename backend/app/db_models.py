@@ -199,3 +199,6 @@ from app.clock.models import ClockAlarm, ClockPerson, ClockTimer  # noqa: F401
 
 # Habits: one habit done as a family (0550).
 from app.items.kinds.habits.circles import HabitCircle, HabitCircleDay, HabitCircleMember  # noqa: F401
+
+# Budget: one budget for the house (0570).
+from app.items.kinds.budget.house import BudgetMember  # noqa: F401

@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import marshal
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -83,7 +84,7 @@ def make_context(db: AsyncSession, user: User, file_id: uuid.UUID | None, spec: 
             return None
         return await latest_of_kind(db, user, kind)
 
-    return ItemContext(db=db, user=user, file_id=file_id, now=datetime.now(tz), tz=tz, read_item=read_item)
+    return ItemContext(db=db, user=user, file_id=file_id, now=datetime.now(tz), tz=tz, read_item=read_item, day_ends_at=spec.day_ends_at if spec else 0)
 
 
 async def latest_of_kind(db: AsyncSession, user: User, kind: str) -> tuple[uuid.UUID, str, dict] | None:
@@ -426,6 +427,12 @@ async def upgrade(db: AsyncSession, doc: ItemDocument) -> None:
 # --------------------------------------------------------------------- save
 
 
+def copy_of(data: Any) -> Any:
+    """A file's data to change freely. It's plain JSON, which this copies ten
+    times as fast as ``copy.deepcopy`` (a second, for years of days)."""
+    return marshal.loads(marshal.dumps(data))
+
+
 async def save_data(
     db: AsyncSession,
     user: User | None,
@@ -466,6 +473,14 @@ async def save_data(
         clean, moved = await take_from_tasks(db, user, row.user_id, clean)
     if clean == doc.data:
         return None
+    if spec.on_save is not None:
+        whose = user if user is not None and user.id == row.user_id else await db.get(User, row.user_id)
+        try:
+            spec.on_save(doc.data or {}, clean, str(user.id) if user is not None else None, datetime.now(zone_for(whose)).date())  # type: ignore[arg-type]
+            clean = spec.validate(clean)
+        except Exception:  # noqa: BLE001 — never costs them the save
+            logger.exception("on_save failed for %s %s", doc.kind, row.id)
+            clean = spec.validate(data)
     size = len(_serialised(clean))
     if size > spec.max_bytes:
         raise ItemError(f"That's more than one {spec.name} file can hold.")
@@ -518,6 +533,11 @@ async def save_data(
         from app.notes.reminders import after_tasks_save as _notes_after_save
 
         await _notes_after_save(db, row.id, before or {}, clean)
+    if doc.kind in ("tasks", "habits", "health", "budget", "contacts"):
+        # Something done here leaves the bell.
+        from app.bell import soon
+
+        soon(row.user_id)
     return version
 
 
@@ -686,7 +706,9 @@ async def refresh_reminders(db: AsyncSession, row: UserFile, doc: ItemDocument, 
     horizon = ctx.now + REMINDER_HORIZON
     wanted = [r for r in wanted if r.due_at.tzinfo is not None and r.due_at <= horizon]
     recipients = [owner.id]
-    if spec.remind_collaborators:
+    if spec.remind_also is not None:
+        recipients += [u for u in await spec.remind_also(db, row.id) if u != owner.id]
+    elif spec.remind_collaborators:
         recipients += [u for u in await _editors(db, row) if u != owner.id]
     sent = set(
         (
@@ -806,8 +828,20 @@ async def list_items(
 
 
 async def primary_file(db: AsyncSession, user: User, kind: str) -> tuple[UserFile, ItemDocument] | None:
-    """The app's one file for this person (not an archive)."""
+    """The app's one file for this person (not an archive): their own, or
+    the household's when they joined one (``ItemSpec.shared_file``)."""
+    spec = get_spec(kind)
+    if spec is not None and spec.shared_file is not None:
+        theirs = await spec.shared_file(db, user)
+        if theirs is not None:
+            try:
+                row, doc, _access = await load(db, user, theirs, need="edit")
+                return row, doc
+            except ItemNotFound:
+                pass  # taken back or in the trash: their own again
     rows = await list_items(db, user, kind, limit=1, archives=False)
+    if rows:
+        await upgrade(db, rows[0][1])
     return rows[0] if rows else None
 
 

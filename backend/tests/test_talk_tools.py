@@ -451,7 +451,13 @@ async def test_a_command_answers_on_the_fast_path(db, user, conversation, sideca
     assert rows[1].tool_calls[0]["meta"]["source"] == "command" and rows[1].voice["fast_path"] is True
     run = (await db.execute(select(CommandRun))).scalar_one()
     assert run.source == "voice" and run.ok and run.utterance == "Is the garage open?"
-    metric = (await db.execute(select(TalkMetric))).scalar_one()
+    # Written just after the answer; on a busy computer that can be a moment later.
+    for _ in range(100):
+        metric = (await db.execute(select(TalkMetric))).scalar_one_or_none()
+        if metric is not None:
+            break
+        await db.rollback()
+        await asyncio.sleep(0.05)
     assert metric.fast_path is True and metric.ttft_ms is None and metric.first_audio_ms is not None
     # No model in the way: well inside the 1 s command target here (fake
     # sidecars; the real numbers are in the WP-T3 report).

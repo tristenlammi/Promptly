@@ -4,7 +4,7 @@
 * Each kind (new posts, comments, replies, mentions, tags, invites,
   reactions, birthdays) is **On**, **Daily summary** or **Off**, kept with
   Porch in ``porch_profiles.push``. Reactions start on Daily summary.
-* Porch's switch in Account → Notifications (``push_preferences.porch``) is
+* Porch's switch in Settings, Notifications (``push_preferences.porch``) is
   shown here too, so it can be turned back on from Porch.
 * "Notify me when they post" (``porch_alerts``): per person, only people
   Porch is on for and with no block either way.
@@ -70,7 +70,7 @@ async def get_notifications(db: AsyncSession = Depends(get_db), user: User = Dep
 
 class NotificationsPatch(BaseModel):
     modes: dict[str, Mode] | None = None
-    # Porch's switch in Account → Notifications.
+    # Porch's switch in Settings, Notifications.
     porch: bool | None = None
 
 

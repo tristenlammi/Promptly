@@ -361,7 +361,7 @@ async def test_event_reminder_has_snooze(db, people, pushes):
     await notify.reminder(ann, ev, start, 30)
     assert [a["action"] for a in pushes[-1]["extra"]["actions"]] == ["cal_snooze"]
     await notify.reminder(ann, ev, datetime.now(UTC) + timedelta(minutes=5), 5)
-    assert pushes[-1]["extra"] is None
+    assert "actions" not in (pushes[-1]["extra"] or {})
 
 
 async def test_answer_page_get_does_not_record_post_does(client, db, people, pushes, smtp):

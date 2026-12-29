@@ -1,10 +1,10 @@
 """The file as text (search, Drive AI, chat) and its reminders."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from app.items.kinds.meals import science
-from app.items.kinds.meals.models import hydrate
+from app.items.kinds.meals.models import DAY_ENDS_AT, hydrate
 from app.items.spec import ItemContext, Reminder, text_now
 
 MAX_CHARS = 20_000
@@ -15,7 +15,7 @@ def _f(n: float | None) -> str:
 
 
 def to_text(data: dict) -> str:
-    today = text_now().date().isoformat()
+    today = (text_now() - timedelta(hours=DAY_ENDS_AT)).date().isoformat()
     data = _recent_full(data, keep=70)
     prof = data.get("profile") or {}
     t = data.get("targets") or {}
@@ -78,7 +78,7 @@ def to_text(data: dict) -> str:
                 es = [e for e in day.get("entries", []) if e["slot"] == sid]
                 if es:
                     items = ", ".join(
-                        f"{e['name']} ({e['amount']:g} {e.get('serving_label') or e['unit']}, {'~' if e.get('estimate') else ''}{_f(e['n']['kcal'])} kcal)"
+                        f"{e['name']}{' [' + e['meal_name'] + ']' if e.get('meal_name') else ''} ({e['amount']:g} {e.get('serving_label') or e['unit']}, {'~' if e.get('estimate') else ''}{_f(e['n']['kcal'])} kcal)"
                         for e in es
                     )
                     lines.append(f"  {name}: {items}")
@@ -93,7 +93,7 @@ def to_text(data: dict) -> str:
     meals = data.get("meals") or []
     if meals:
         lines.append("")
-        lines.append("Saved meals: " + "; ".join(f"{m['name']} ({_f(sum(i['n']['kcal'] for i in m['items']))} kcal)" for m in meals[:40]))
+        lines.append("Saved meals: " + "; ".join(f"{m['name']} ({_f(sum(i['n']['kcal'] for i in m['items']))} kcal)" for m in meals[:60]))
     foods = data.get("foods") or []
     if foods:
         lines.append("")
@@ -130,10 +130,22 @@ def ai_context(data: dict, ctx: ItemContext) -> str:
     def row(e: dict) -> str:
         return f"{e['name']} ({words(e)}, {'~' if e.get('estimate') else ''}{_f(e['n']['kcal'])} kcal, P {_f(e['n']['protein'])} g)"
 
+    if ctx.now.date() != ctx.today:
+        lines.append(f"It is {ctx.now:%H:%M}, after midnight: the diary's day ends at 3, so this is still {ctx.today:%A} {today}. Leave the date out.")
+    meals = data.get("meals") or []
+    if meals:
+        lines.append("Saved meals (id: name, usual time, what's in it). When they name one, log it with log_saved_meal and that id, never food by food:")
+        for m in meals[:60]:
+            also = f", also called {', '.join(m['nicknames'])}" if m.get("nicknames") else ""
+            when = f", {slots.get(m['slot'], m['slot'])}" if m.get("slot") else ""
+            lines.append(f"- {m['id']}: {m['name']}{also}{when}, {_f(sum(i['n']['kcal'] for i in m['items']))} kcal: {', '.join(i['name'] for i in m['items'][:8])}")
     todays = (days.get(today) or {}).get("entries", [])
     if todays:
-        lines.append("Today's entries (entry id: meal: food):")
-        lines += [f"- {e['id']}: {slots.get(e['slot'], e['slot'])}: {row(e)}" for e in todays[:60]]
+        lines.append("Today's entries (entry id: meal: food; [group id] = logged as one, change it with change_logged):")
+        lines += [
+            f"- {e['id']}: {slots.get(e['slot'], e['slot'])}: {row(e)}{(' [' + e['group'] + (' ' + e['meal_name'] if e.get('meal_name') else '') + ']') if e.get('group') else ''}"
+            for e in todays[:60]
+        ]
     seen: dict[tuple, list] = {}
     for d in sorted((d for d in days if since <= d <= today), reverse=True):
         for e in reversed(days[d].get("entries", [])):
@@ -160,6 +172,11 @@ def _recent_full(data: dict, keep: int) -> dict:
         return {**data, "days": recent}
 
 
+def _at(d: date, hh: int, mm: int, ctx: ItemContext) -> datetime:
+    """That time on the diary's day: 01:00 comes after its evening."""
+    return datetime.combine(d + timedelta(days=1 if hh < DAY_ENDS_AT else 0), time(hh, mm), tzinfo=ctx.tz)
+
+
 def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
     lo, hi = ctx.today.isoformat(), (ctx.today + timedelta(days=8)).isoformat()
     days = data.get("days") or {}
@@ -179,28 +196,28 @@ def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
             if not at or slot.get("hidden") or slot["id"] in logged:
                 continue
             hh, mm = (int(x) for x in at.split(":"))
-            due = datetime.combine(d, time(hh, mm), tzinfo=ctx.tz)
+            due = _at(d, hh, mm, ctx)
             if due <= ctx.now:
                 continue
             out.append(
                 Reminder(
                     key=f"meal:{ds}:{slot['id']}",
                     due_at=due,
-                    title=f"Log your {slot['name'].lower()}",
-                    body="A quick tap now keeps your day accurate.",
+                    title=f"What did you have for {slot['name'].lower()}?",
+                    body="Tap to write it down.",
                 )
             )
         close = s.get("close_day_at")
         if close and not day.get("complete"):
             hh, mm = (int(x) for x in close.split(":"))
-            due = datetime.combine(d, time(hh, mm), tzinfo=ctx.tz)
+            due = _at(d, hh, mm, ctx)
             if due > ctx.now:
                 out.append(
                     Reminder(
                         key=f"close:{ds}",
                         due_at=due,
-                        title="Finish today's food log",
-                        body="Add anything missing and mark the day complete — it sharpens your expenditure estimate.",
+                        title="Anything to add for today?",
+                        body="A minute now, while you still remember it.",
                     )
                 )
     return out

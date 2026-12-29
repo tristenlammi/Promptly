@@ -47,7 +47,8 @@ export function offersFor(text: string, now = new Date()): Offer[] {
   if (/\?$/.test(t)) return [{ kind: "ask", question: t }];
 
   const title = /^([^:\n]{2,60})(?::\s*|\n)(.+)$/s.exec(t);
-  if (title && !/\d$/.test(title[1])) {
+  // "Camping 2027: tent, chairs" has a title; in "swimming 4:30, bring towels" that colon is a time.
+  if (title && !/\d:\d/.test(t.slice(title[1].length - 1, title[1].length + 2))) {
     const items = parts(title[2]);
     if (items.length >= 2) return [{ kind: "list", title: cap(title[1].trim()), items }];
   }

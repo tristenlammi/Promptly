@@ -293,18 +293,24 @@ export interface TodayHub {
     water_target: number | null;
     entries: number;
     meals_left: string[];
+    /** What they usually have about now, one tap from being logged. */
+    usual?: { key: string; name: string; why: string; kcal: number; guess: boolean; day: string; foods: string[] } | null;
   };
   budget?: {
     file_id: string;
     url: string;
-    label: string;
-    spent: string;
-    budgeted: string | null;
-    left: string | null;
+    /** False: it can't say yet, and ``say`` tells what it needs. */
+    ok: boolean;
+    say: string;
+    /** Free to spend until payday (or over by), worked out by Budget. */
+    free?: string;
     over: boolean;
-    pct: number | null;
-    days_left: number;
-    projected_over: string | null;
+    a_day?: string | null;
+    payday?: string;
+    payday_text?: string;
+    late?: boolean;
+    today_is_payday?: boolean;
+    spent?: string;
     bills: { name: string; date: string; amount: string }[];
     overspent: { name: string; by: string }[];
   };
@@ -362,6 +368,8 @@ export interface TodayBrief {
   /** What each sentence is about, and its words; the ones with an address open it. */
   lines: { facts: string[]; section: string; parts: [string, string | null][] }[];
   text: string;
+  /** What it says already (``BellLine.about``), so nothing is said twice. */
+  covers?: string[];
   /** The one button: opens something, or does it (and can be undone). */
   action: { key: string; kind: "open" | "move" | "remind"; label: string; url: string | null; fact: string } | null;
   by: "rules" | "model";

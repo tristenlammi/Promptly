@@ -8,7 +8,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 /**
  * Block and Unblock, shared by the Rooms conversation header, the person
- * page and Account → Blocked people (``/api/people/blocks``). A block is
+ * page and Settings, You, Blocked people (``/api/people/blocks``). A block is
  * private: the other person isn't told.
  */
 

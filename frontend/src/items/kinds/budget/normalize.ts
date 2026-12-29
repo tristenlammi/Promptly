@@ -73,6 +73,8 @@ export function normalizeData(raw: BudgetData): BudgetData {
     subscriptions: raw.subscriptions ?? [],
     up: { ...UP_DEFAULTS, ...(raw.up ?? {}) },
     carry_in: raw.carry_in ?? null,
+    pays: raw.pays ?? [],
+    money: raw.money ?? {},
   };
   dataCache.set(raw, out);
   return out;

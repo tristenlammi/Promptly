@@ -62,9 +62,71 @@ class GlanceWidgetsTest {
         setAppWidgetSize(DpSize(250.dp, 180.dp))
         val h = hub("""{"macros": {"kcal": 1523, "kcal_target": 3110, "protein": 200, "protein_target": 184, "url": "/apps/meals/m", "ask_url": "/apps/meals/m?tab=ask"}}""")
         provideComposable { MacrosWidget().Body(h, emptyPreferences(), now) }
-        onNode(hasText("1,587 kcal left")).assertExists()
+        onNode(hasText("1,587 calories left")).assertExists()
         onNode(hasText("16 g protein over")).assertExists()
         onNode(hasContentDescription("Log food")).assertExists()
+    }
+
+    private val usual = """{"macros": {"kcal": 1000, "kcal_target": 2000, "protein": 50, "protein_target": 100, "file_id": "f", "url": "/apps/meals/m",
+        "usual": {"key": "habit:lunch:a", "name": "Chicken wrap", "why": "Your usual lunch", "kcal": 551, "guess": false}}}"""
+
+    private fun macros(h: HubState, state: WidgetState, at: Long = now, w: Int = 245, tall: Int = 190, look: androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest.() -> Unit) = runGlanceAppWidgetUnitTest {
+        setContext(ctx)
+        setAppWidgetSize(DpSize(w.dp, tall.dp))
+        provideComposable { androidx.compose.runtime.CompositionLocalProvider(LocalWidgetState provides state) { MacrosWidget().Body(h, emptyPreferences(), at) } }
+        look()
+    }
+
+    @Test
+    fun the_usual_meal_is_one_tap_and_a_second_takes_it_back() {
+        macros(hub(usual), WidgetState()) {
+            onNode(hasText("Chicken wrap")).assertExists()
+            onNode(hasText("Your usual lunch, 551")).assertExists()
+            onNode(hasContentDescription("I had it: Chicken wrap, today")).assertExists()
+        }
+        runBlocking { repeat(2) { WidgetStore.tapMeal(ctx, "f", "habit:lunch:a", "", false, "Chicken wrap", 551.0, now) } }
+        assertEquals("two quick taps are one meal", 1, WidgetStore.state.value.ops.size)
+        macros(hub(usual), WidgetStore.state.value) {
+            onNode(hasText("449 calories left")).assertExists()
+            onNode(hasText("In, today")).assertExists()
+            onNode(hasContentDescription("Undo: Chicken wrap, in today")).assertExists()
+        }
+        runBlocking { WidgetStore.tapMeal(ctx, "f", "habit:lunch:a", "", true, "Chicken wrap", 551.0, now) }
+        assertTrue("nothing left to send", WidgetStore.state.value.ops.isEmpty())
+    }
+
+    @Test
+    fun once_its_sent_undo_asks_the_server() = runBlocking {
+        HubStore.save(ctx, JSONObject(usual), now, null)
+        WidgetStore.tapMeal(ctx, "f", "habit:lunch:a", "", false, "Chicken wrap", 551.0, now)
+        val op = WidgetStore.state.value.ops.single()
+        assertEquals("the moment of the tap goes along, for when there's no signal", java.time.Instant.ofEpochMilli(now).toString(), op.body.optString("at"))
+        WidgetStore.done(ctx, op, JSONObject("""{"ok": true, "group": "g_1"}"""))
+        // The next refresh keeps the Undo.
+        HubStore.save(ctx, JSONObject("""{"macros": {"kcal": 1551, "kcal_target": 2000, "protein": 90, "protein_target": 100, "file_id": "f", "usual": null}}"""), now, null)
+        val tap = MealLogic.tap(HubStore.state.value, emptyList(), now + 60_000)!!
+        assertTrue(tap.undo && tap.group == "g_1")
+        assertNull("not for ever", MealLogic.tap(HubStore.state.value, emptyList(), now + MealLogic.UNDO_MS))
+        WidgetStore.tapMeal(ctx, "f", "", "g_1", true, "Chicken wrap", 551.0, now + 60_000)
+        val back = WidgetStore.state.value.ops.single()
+        assertEquals("g_1", back.body.optString("undo"))
+        assertEquals(-551.0, MealLogic.more(WidgetStore.state.value.ops), 0.1)
+        WidgetStore.done(ctx, back, JSONObject("""{"ok": true}"""))
+        assertEquals(1000.0, HubStore.state.value.section("macros")!!.optDouble("kcal"), 0.1)
+        assertNull(HubStore.state.value.section("macros_logged"))
+    }
+
+    @Test
+    fun an_old_suggestion_goes_and_a_small_widget_has_none() {
+        assertNull(MealLogic.tap(hub(usual), emptyList(), now + MealLogic.FRESH_MS + 1))
+        macros(hub(usual), WidgetState(), w = 245, tall = 100) { onNode(hasText("Chicken wrap")).assertDoesNotExist() }
+    }
+
+    @Test
+    fun a_meal_that_cant_be_logged_says_so_on_macros() = runBlocking {
+        WidgetStore.tapMeal(ctx, "f", "k", "", false, "Chicken wrap", 551.0, now)
+        WidgetStore.refused(ctx, WidgetStore.state.value.ops.single(), now)
+        assertEquals("macros", WidgetStore.state.value.notices.single().area)
     }
 
     @Test

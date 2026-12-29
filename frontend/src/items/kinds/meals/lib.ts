@@ -1,6 +1,6 @@
 import { addDays, fmtNum, uid } from "@/items/ui";
 
-import { nowHM, today as todayZ, zonedNow } from "./clock";
+import { DAY_ENDS_AT, nowHM, today as todayZ, zonedNow } from "./clock";
 import type { Day, Entry, Food, MealSlot, MealsData, Nutrients, Portion, SavedMeal, Settings, Targets, Unit, Weekday } from "./types";
 
 /* Nutrition maths for the UI — the same rules as the backend's science.py
@@ -22,10 +22,10 @@ const isHousehold = (u: Unit): u is keyof typeof HOUSEHOLD_ML => u in HOUSEHOLD_
 
 /** Data-viz hues for the macros (readable on light and dark surfaces). */
 export const MACRO_COLOR = {
-  protein: "#4F7FD1",
-  carbs: "#D9902F",
-  fat: "#C2557A",
-  fibre: "#5BAA6A",
+  protein: "var(--mc-protein)",
+  carbs: "var(--mc-carbs)",
+  fat: "var(--mc-fat)",
+  fibre: "var(--mc-fibre)",
 } as const;
 
 export const MICROS: Record<string, { label: string; unit: string; dv: number | null; limit?: boolean }> = {
@@ -326,7 +326,7 @@ export function guessSlot(slots: MealSlot[]): string {
   const vis = slots.filter((x) => !x.hidden);
   const z = zonedNow();
   const h = z.hour + z.minute / 60;
-  const want = h < 10.5 ? "breakfast" : h < 15 ? "lunch" : h < 17 ? "snacks" : h < 21.5 ? "dinner" : "snacks";
+  const want = h < DAY_ENDS_AT ? "snacks" : h < 10.5 ? "breakfast" : h < 15 ? "lunch" : h < 17 ? "snacks" : h < 21.5 ? "dinner" : "snacks";
   return vis.find((s) => s.id === want)?.id ?? vis[vis.length - 1]?.id ?? slots[0]?.id ?? "snacks";
 }
 
@@ -591,28 +591,3 @@ export const STYLE_OPTIONS = [
   { value: "keto", label: "Keto" },
   { value: "low_fat", label: "Low fat" },
 ] as const;
-
-// --------------------------------------------- header "Add food" (shell)
-
-/* The shell's header button lives outside the Diary; it switches to the
- * Diary (goTo) and asks it to open Add food through this tiny signal. A
- * request made before the Diary mounts is kept until it does. */
-let addPending = false;
-const addListeners = new Set<() => void>();
-
-export function requestAddFood(): void {
-  addPending = true;
-  for (const l of addListeners) l();
-}
-
-export function onAddFoodRequest(fn: () => void): () => void {
-  const run = () => {
-    if (addPending) {
-      addPending = false;
-      fn();
-    }
-  };
-  addListeners.add(run);
-  run();
-  return () => void addListeners.delete(run);
-}

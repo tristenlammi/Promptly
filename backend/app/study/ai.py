@@ -4,7 +4,7 @@ is asked for again (with what was wrong), and after ``TRIES`` the call
 fails cleanly with :class:`ModelFailed`. Nothing is ever parsed out of prose.
 What is said to it is in ``prompts.py``.
 
-Two models can be set (Admin → Models): one that writes lessons and one that
+Two models can be set (Settings, This Promptly, Models): one that writes lessons and one that
 marks. With no second one, the first does both.
 
 Tests replace :func:`raw_call` (the one place text comes back from a model).
@@ -47,7 +47,7 @@ class Teacher:
 async def resolve(db: AsyncSession, user: User, job: str = "write") -> Teacher:
     """The model for a job: ``write`` (plans, lessons, talking) or ``mark``
     (marking, looking again). Marking has its own if an admin set one; else
-    Admin → Models → Study, else the default chat model, else the model this
+    Settings, This Promptly, Models, else the default chat model, else the model this
     person last chatted with."""
     from app.app_settings.defaults import load_effective_defaults
     from app.models_config.models import ModelProvider

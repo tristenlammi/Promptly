@@ -29,7 +29,7 @@ The script creates all secrets, builds and starts everything, and waits for it
 to come up healthy. Open **http://localhost:8087** and the setup wizard takes
 it from there: you can set everything up now (about ten minutes) or just look
 around and finish later from the "Finish setting up" list on Today and under
-Admin → Setup.
+Settings, This Promptly.
 
 Measured on a 4-core, 8 GB Linux test box: installing takes about 10 minutes
 (longer on a slow connection) and an update 1 to 4 minutes. Idle memory is
@@ -60,7 +60,7 @@ The choice persists in `COMPOSE_PROFILES` in `.env`.
 ## Promptly Home
 
 Home shows and runs the Home Assistant you already have. Nothing is installed
-for it. Turn it on in Admin → Home, open Home, and type your Home Assistant's
+for it. Turn it on in Settings, This Promptly, Home, open Home, and type your Home Assistant's
 address and an access token; the page shows how to make one. The address can be
 on the same machine, on your home network, or an `https://` address elsewhere.
 
@@ -85,8 +85,8 @@ reach the GPU there).
 ## P Maps
 
 P Maps is on after an install but has no map yet. An admin chooses a country,
-or several, in first-time setup or later under Admin → App settings → "Maps on
-this server". The download size, the disk space it needs and roughly how long
+or several, in first-time setup or later under Settings,
+This Promptly, Maps. The download size, the disk space it needs and roughly how long
 it takes are shown before anything downloads, and a choice that doesn't fit on
 the disk can't be started.
 
@@ -104,6 +104,6 @@ is managed there and the in-app chooser is switched off.
 ## Voice channels
 
 Voice channels (Rooms) run on a self-hosted LiveKit server that the installer
-sets up. Turn voice on in **Admin → Calls**. See
+sets up. Turn voice on in **Settings, This Promptly, Calls**. See
 [Reaching Promptly from outside](guide-remote-access.md#voice-channels-from-outside)
 for the two ports voice needs when people join from outside your home.

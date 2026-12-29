@@ -23,6 +23,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useModelStore } from "@/store/modelStore";
 import { applyTheme } from "@/store/themeStore";
 import { takeUp } from "@/theme/choose";
+import { movedTo } from "@/settings/all";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
 import { partsPageEnabled, voiceHarnessEnabled } from "@/pages/dev/flags";
 import { useDesktopApp } from "@/hooks/useDesktopApp";
@@ -38,13 +39,9 @@ import { openInNewTab, useKeepVoiceForPasswords, voiceIsLive } from "@/rtc/voice
 // ``lazyWithRetry`` (not bare ``React.lazy``) because a redeploy under
 // an open tab invalidates the hashed chunk names a stale page points
 // at; it recovers with a one-time reload instead of a blank screen.
-const AccountSecurityPage = lazyWithRetry(
-  () => import("@/pages/AccountSecurityPage").then((m) => ({ default: m.AccountSecurityPage })),
-  "AccountSecurityPage"
-);
-const AdminPage = lazyWithRetry(
-  () => import("@/pages/AdminPage").then((m) => ({ default: m.AdminPage })),
-  "AdminPage"
+const SettingsPage = lazyWithRetry(
+  () => import("@/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+  "SettingsPage"
 );
 const ArchivePage = lazyWithRetry(
   () => import("@/pages/ArchivePage").then((m) => ({ default: m.ArchivePage })),
@@ -481,6 +478,12 @@ function useSetupPagesFirst(status: string) {
 
 /** /setup once signed in: the wizard where it was left, or one step of it
  *  opened from the "Finish setting up" list (``/setup?step=models``). */
+/** ``/account…`` and ``/admin?tab=…``: where that is in Settings now. */
+function MovedSetting() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={movedTo(pathname, search, hash)} replace />;
+}
+
 function SetupRoute({ isAdmin }: { isAdmin: boolean }) {
   const location = useLocation();
   const open = isAdmin && (setupInProgress() || singleSetupStep(location.search) !== null);
@@ -535,7 +538,6 @@ export default function App() {
   useSetupPagesFirst(status);
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
   // The admin reaches the admin surface.
-  const canManageOrg = useAuthStore((s) => s.user?.role === "admin");
 
   // Keep the model store's "default model" mirror in sync with
   // ``user.settings`` so every new chat starts on the user's preferred
@@ -563,7 +565,7 @@ export default function App() {
 
   // No time zone saved yet: this browser's. The chat's "current time" and
   // the days in Photos for pictures without a zone of their own use it;
-  // Account → Personal context can change it.
+  // Settings, You, Units and time can change it.
   const savedZone = useAuthStore((s) => (s.user?.settings as { timezone?: string } | undefined)?.timezone);
   useEffect(() => {
     if (!userId || savedZone) return;
@@ -825,19 +827,6 @@ export default function App() {
       {/* One person, everywhere: /people/u/<user>, /people/c/<file>/<contact>, /people/p/<photos person>. */}
       <Route path="/people/:kind/:a" element={<PersonHubPage />} />
       <Route path="/people/:kind/:a/:b" element={<PersonHubPage />} />
-      {/* Models management lives inside the Settings (admin) tabs
-          now. Keep the legacy ``/models`` URL working by redirecting
-          straight to the relevant tab so old bookmarks don't 404. */}
-      <Route
-        path="/models"
-        element={
-          isAdmin ? (
-            <Navigate to="/admin?tab=models" replace />
-          ) : (
-            <Navigate to="/today" replace />
-          )
-        }
-      />
       {/* Drive surfaces. Every one has its own deep-linkable URL
           — prereq for the stage-3 "Promptly Drive" PWA split. */}
       {/* The Files shell — rail, drawer, phone tabs (WP-3.5) — wraps
@@ -884,17 +873,12 @@ export default function App() {
       <Route path="/apps/:kind/:fileId" element={<ItemPage />} />
       <Route path="/archive" element={<ArchivePage />} />
       <Route path="/trash" element={<UnifiedTrashPage />} />
-      {/* /account opens at the top (Profile); /account/<section> deep-
-          links to one section — /account/security used to be the only
-          address, whatever it showed (V25). */}
-      <Route path="/account" element={<AccountSecurityPage />} />
-      <Route path="/account/:section" element={<AccountSecurityPage />} />
-      <Route
-        path="/admin"
-        element={
-          canManageOrg ? <AdminPage /> : <Navigate to="/today" replace />
-        }
-      />
+      {/* One Settings (settings/all.ts says what is in it). The addresses from
+          before lead to the same thing there. */}
+      <Route path="/settings/:section?/:page?" element={<SettingsPage />} />
+      <Route path="/account/:section?" element={<MovedSetting />} />
+      <Route path="/admin" element={<MovedSetting />} />
+      <Route path="/models" element={<Navigate to="/settings/server/models" replace />} />
       <Route path="*" element={<Navigate to="/today" replace />} />
   </Routes>
 );

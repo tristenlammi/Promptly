@@ -23,6 +23,7 @@ const SOUND_KEY = "promptly.android.sound";
 const CALLS_KEY = "promptly.android.calls";
 const PROJECTS_KEY = "promptly.android.projects";
 const CALLOUT_KEY = "promptly.android.callout";
+const REST_KEY = "promptly.android.rest";
 const NO_CALL_APP_HASH = "#call-no-app";
 
 /** Remember that this phone has the app (from the launcher's address). */
@@ -37,6 +38,9 @@ export function captureAppCaps(): void {
       // P Projects has an icon of its own on this phone (older apps have none, and it can be turned off).
       if (caps.includes("projects")) window.localStorage.setItem(PROJECTS_KEY, "1");
       else window.localStorage.removeItem(PROJECTS_KEY);
+      // Its Clock buzzes when a rest between sets is over, also with the screen off.
+      if (caps.includes("rest")) window.localStorage.setItem(REST_KEY, "1");
+      else window.localStorage.removeItem(REST_KEY);
     }
     // Calls WP-D3: the app rings DM calls itself.
     if (caps.includes("calls")) window.localStorage.setItem(CALLS_KEY, String(Date.now()));
@@ -158,6 +162,16 @@ export function hasAndroidSoundPicker(): boolean {
   if (!hasAndroidVoiceApp()) return false;
   try {
     return window.localStorage.getItem(SOUND_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** This phone's Clock takes a soft timer from a page (``clock/softly.ts``). */
+export function hasAndroidRest(): boolean {
+  if (!isAndroid()) return false;
+  try {
+    return window.localStorage.getItem(REST_KEY) === "1";
   } catch {
     return false;
   }

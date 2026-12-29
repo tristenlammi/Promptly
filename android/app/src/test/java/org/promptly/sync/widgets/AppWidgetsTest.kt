@@ -152,12 +152,19 @@ class AppWidgetsTest {
 
     @Test fun dinner_shows() = shows(DinnerWidget(), Samples.hub(), "Tonight", "Chicken tacos", "Lentil soup", said = "Grocery list")
 
-    @Test fun budget_shows() = shows(BudgetWidget(), Samples.hub(), "$841", "left", "Internet", "$79.00", said = "Log spending")
+    @Test fun budget_shows() = shows(BudgetWidget(), Samples.hub(), "Free to spend", "$1,141", "Internet", "$79.00", said = "Add spending")
+
+    @Test fun budget_says_when_it_was_never_set_up() = shows(BudgetWidget(), HubState(JSONObject("""{"budget": {"state": "ok", "ok": false, "needs": "pay", "left": null, "url": "/apps/budget/f"}}"""), now), "What's free to spend?")
+
+    /** A server from before the one number, and a tile too small for more than it. */
+    @Test fun budget_from_an_older_server() = shows(BudgetWidget(), HubState(JSONObject("""{"budget": {"state": "ok", "left": "$841.80", "label": "December", "url": "/apps/budget/f"}}"""), now), "$841", "Free to spend")
+
+    @Test fun budget_small() = shows(BudgetWidget(), Samples.hub(), "$1,141", size = DpSize(80.dp, 80.dp))
 
     @Test fun budget_over() {
         val hub = Samples.hub()
-        hub.section("budget")!!.put("over", true).put("left", "-$20.00")
-        shows(BudgetWidget(), hub, "$20", "over budget")
+        hub.section("budget")!!.put("over", true).put("free", "$20").put("left", "-$20")
+        shows(BudgetWidget(), hub, "$20", "Over by")
     }
 
     @Test fun month_lists_whats_coming_when_wide() = shows(MonthWidget(), Samples.hub(), "Coming up", "Swimming", size = DpSize(600.dp, 250.dp))

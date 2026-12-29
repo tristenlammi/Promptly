@@ -167,7 +167,7 @@ async def tell_week(db: AsyncSession, now: datetime | None = None) -> int:
             if not got.rowcount or not line:
                 continue
             await dispatch.notify_user(
-                user_id=viewer.id, category="item_reminder", title=f"{learner.username}'s week in Study", body=line, url="/study", tag=f"study-week:{learner.id}:{week}",
+                user_id=viewer.id, category="item_reminder", title=f"{learner.username}'s week in Study", body=line, url="/study", tag=f"study-week:{learner.id}:{week}", extra={"app": "study"},
             )
             sent += 1
         except Exception:  # noqa: BLE001 — one of them mustn't stop the rest

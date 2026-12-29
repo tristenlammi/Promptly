@@ -8,7 +8,7 @@ import java.io.File
 /**
  * In 1.9.0 the release build (R8) merged the new widget classes into one. Glance
  * tells widgets apart by their class name, so refreshing the App panel redrew
- * Meals & Macros as an App panel. These guard both halves of the fix.
+ * Macros as an App panel. These guard both halves of the fix.
  */
 class WidgetIdentityTest {
     private fun moduleFile(path: String): File =

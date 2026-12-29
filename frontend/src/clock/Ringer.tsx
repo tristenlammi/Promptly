@@ -11,8 +11,9 @@ import { Button } from "@/components/shared/Button";
 
 import "./clock.css";
 import { useClockLive } from "./live";
-import { ring } from "./sound";
-import { addTime, isOver, MINUTE, stopTimer, sync, unsent, useClock, type Timer } from "./store";
+import { ring, softly } from "./sound";
+import { theAppBuzzes } from "./softly";
+import { addTime, isOver, MINUTE, SOFT_FOR, stopTimer, sync, tidy, unsent, useClock, type Timer } from "./store";
 import { short } from "./words";
 
 /** It rings this long; after that the list just says "Done". */
@@ -23,9 +24,20 @@ export default function Ringer() {
   const here = timers.filter((t) => t.here && t.left === null);
   const [, look] = useState(0);
   const now = Date.now();
-  const ringing = here.filter((t) => isOver(t, now) && now - t.ends < RINGS_FOR);
-  const next = Math.min(...here.map((t) => (t.ends > now ? t.ends : t.ends + RINGS_FOR)).filter((at) => at > now));
+  const ringing = here.filter((t) => !t.soft && isOver(t, now) && now - t.ends < RINGS_FOR);
+  const next = Math.min(...here.map((t) => (t.ends > now ? t.ends : t.ends + (t.soft ? SOFT_FOR : RINGS_FOR))).filter((at) => at > now));
   useClockLive(here.length > 0);
+
+  // A rest is over: said once, in one tab, unless this very phone's Clock says it.
+  const over = here.filter((t) => t.soft && isOver(t, now));
+  const last = over.at(-1);
+  useEffect(() => {
+    if (last && Date.now() - last.ends < SOFT_FOR && !theAppBuzzes(last) && firstToSay(last.id)) softly();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last?.id, last?.ends]);
+  useEffect(() => {
+    if (over.length) tidy();
+  });
 
   // Left over from a time without a connection.
   useEffect(() => {
@@ -87,6 +99,17 @@ function Bar({ timers }: { timers: Timer[] }) {
     </div>
   );
 }
+
+function firstToSay(id: string): boolean {
+  try {
+    if (localStorage.getItem(SAID) === id) return false;
+    localStorage.setItem(SAID, id);
+  } catch {
+    /* storage blocked: say it anyway */
+  }
+  return true;
+}
+const SAID = "promptly.clock-said";
 
 /** One tab of this browser makes the sound; the others only show the words. */
 const CLAIM = "promptly.clock-ringing";

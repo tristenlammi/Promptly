@@ -265,7 +265,7 @@ function ModelPrices() {
           </p>
         ) : (
           <table className="w-full min-w-[640px] text-xs">
-            <thead className="text-left text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            <thead className="text-left text-[10px] text-[var(--text-muted)]">
               <tr>
                 <th className="px-2 py-1.5 font-semibold">Model</th>
                 <th className="px-2 py-1.5 font-semibold">Priced by</th>

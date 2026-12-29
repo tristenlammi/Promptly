@@ -417,7 +417,9 @@ export function recordBook(data: WorkoutData, lib: Library): { records: Map<stri
               rec.max_reps = { value: st.reps, date: w.date, workoutId: w.id, kg: st.kg };
             } else if (kg <= least.value + 1e-9) bump("max_reps", st.reps, { kg: st.kg });
           }
-        } else if (ex.log === "duration") bump("longest", st.seconds);
+        } else if (ex.log === "duration") {
+          if (!ex.class) bump("longest", st.seconds); // a longer class isn't a record
+        }
         else if (ex.log === "distance") bump("farthest", st.meters, { reps: st.seconds });
       }
       if (ex.log === "weight_reps") bump("volume", sessionStats(we, ex, s).volume);
@@ -792,9 +794,10 @@ export function finishActive(d: WorkoutData, notes: string, endedAt: string): st
   const w = d.active;
   if (!w) return null;
   if (d.workouts.length >= MAX_WORKOUTS) return null; // the file is full: keep the live workout
+  // Warm-ups alone aren't a workout, nor an exercise done.
+  if (!w.exercises.some((we) => we.sets.some(isHard))) return null;
   for (const we of w.exercises) we.sets = we.sets.filter(isDone);
-  w.exercises = w.exercises.filter((we) => we.sets.length);
-  if (!w.exercises.length) return null;
+  w.exercises = w.exercises.filter((we) => we.sets.some(isHard));
   // Suggestions are live-only: a ticked set with no load typed took its suggestion.
   for (const we of w.exercises)
     for (const st of we.sets) {

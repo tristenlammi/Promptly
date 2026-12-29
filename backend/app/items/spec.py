@@ -37,7 +37,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Any
 from zoneinfo import ZoneInfo
 
@@ -120,10 +120,12 @@ class ItemContext:
     said: str | None = None
     # What ``reminder_facts`` found, for ``reminders``.
     facts: dict = field(default_factory=dict)
+    # ``ItemSpec.day_ends_at``: the hour the app's day ends.
+    day_ends_at: int = 0
 
     @property
     def today(self):  # noqa: ANN201 — datetime.date
-        return self.now.date()
+        return (self.now - timedelta(hours=self.day_ends_at)).date()
 
 
 @dataclass
@@ -186,6 +188,11 @@ class ItemSpec:
     # what it needs for the app's most common ask without a tool call first
     # (Meals: today's entries and recent foods, with ids). Never instructions.
     ai_context: Callable[[dict, "ItemContext"], str] | None = None
+    # What the Ask panel is told of the open file *instead of* its data, for
+    # an app whose tools answer better than the rows would (Budget), and the
+    # chat tools it calls for.
+    looking: Callable[[dict, "ItemContext"], str] | None = None
+    looking_tools: tuple[str, ...] = ()
     ai_web: bool = False
     reads: tuple[str, ...] = ()
     version: int = 1
@@ -217,6 +224,9 @@ class ItemSpec:
     # Names this app used to have. A file (or its Apps folder) still called
     # one of them, because nobody renamed it, follows to ``name``.
     was: tuple[str, ...] = ()
+    # The hour (0-6) this app's day ends: 3 = a snack at 1 in the night still
+    # belongs to the evening before. ``ItemContext.today`` goes by it.
+    day_ends_at: int = 0
     # Reminders also go to everyone the file is shared with for editing
     # (a shared trip, a household grocery list), not just the owner.
     remind_collaborators: bool = False
@@ -230,6 +240,15 @@ class ItemSpec:
     # After a version is restored (Undo / version history): reset server-only
     # state that tracked the replaced data (a bank sync cursor).
     after_restore: Callable[[AsyncSession, uuid.UUID], Awaitable[None]] | None = None
+    # ``on_save(before, after, user_id, today)`` puts the last touch on what's
+    # about to be stored (in ``after``, in place): who added a row, a payday
+    # that passed. ``today`` is the owner's day, whoever saves.
+    on_save: Callable[[dict, dict, str | None, date], None] | None = None
+    # One file for a household: the file ``user`` uses for this app when it's
+    # somebody else's (a budget they joined), or None for their own.
+    shared_file: Callable[[AsyncSession, User], Awaitable[uuid.UUID | None]] | None = None
+    # Who else gets the file's reminders, instead of ``remind_collaborators``.
+    remind_also: Callable[[AsyncSession, uuid.UUID], Awaitable[list[uuid.UUID]]] | None = None
 
     def action(self, name: str) -> ItemAction | None:
         return next((a for a in self.actions if a.name == name), None)

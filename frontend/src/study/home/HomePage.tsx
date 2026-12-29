@@ -56,7 +56,7 @@ export function HomePage() {
   const asked = location.pathname.endsWith("/new");
   const [learn, setLearn] = useState<{ title: string; about?: string } | null>(asked ? { title: params.get("title")?.slice(0, 200) ?? "", about: params.get("about")?.slice(0, 4000) ?? undefined } : null);
   const [photo, setPhoto] = useState(params.get("photo") === "1");
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(params.get("open") === "settings");
   const [away, setAway] = useState(false);
 
   const all = useMemo(() => q.data?.subjects ?? [], [q.data]);

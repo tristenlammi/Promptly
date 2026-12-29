@@ -38,8 +38,8 @@ RANG_LATE_MS = 10 * 60_000
 
 
 @router.get("", dependencies=[Depends(_READ)])
-async def now(db: AsyncSession = Depends(get_db), user: User = Depends(widget_user)) -> dict[str, Any]:
-    return await service.everything(db, user)
+async def now(soft: bool = False, db: AsyncSession = Depends(get_db), user: User = Depends(widget_user)) -> dict[str, Any]:
+    return await service.everything(db, user, soft=soft)
 
 
 @router.post("/sync", dependencies=[Depends(_WRITE)])
@@ -47,7 +47,7 @@ async def sync(body: service.SyncIn, db: AsyncSession = Depends(get_db), user: U
     tell = await service.merge(db, user, body)
     if tell:
         await live.changed(tell, but=body.device if body.device != service.WEB else "")
-    return await service.everything(db, user)
+    return await service.everything(db, user, soft=body.soft)
 
 
 @router.get("/events")

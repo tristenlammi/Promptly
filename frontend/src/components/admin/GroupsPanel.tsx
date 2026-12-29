@@ -69,11 +69,10 @@ export function GroupsPanel() {
   };
 
   return (
-    <>
+    <div>
       <div className="mb-4 max-w-xl text-sm text-[var(--text-muted)]">
-        Group users into named teams (e.g. “Network Engineers”). A group is a
-        role bundle: it scopes which connectors a member can reach AND grants a
-        set of models — added on top of each member’s own access.
+        Give several people the same at once: which models they may use, and which
+        connectors. It comes on top of what each has already.
       </div>
 
       <div className="mb-4 flex items-end gap-2">
@@ -87,7 +86,7 @@ export function GroupsPanel() {
             onKeyDown={(e) => {
               if (e.key === "Enter") void create();
             }}
-            placeholder="Network Engineers"
+            placeholder="Kids"
             className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
           />
         </label>
@@ -178,7 +177,7 @@ export function GroupsPanel() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

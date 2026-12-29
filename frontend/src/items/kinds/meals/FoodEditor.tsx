@@ -193,7 +193,7 @@ export function FoodEditor({
               Serving
             </ItemButton>
           </div>
-          {d.servings.length === 0 && <p className="text-xs text-[var(--text-muted)]">Optional — add "1 bar = 45 g", "1 cup = 240 ml" to log in one tap.</p>}
+          {d.servings.length === 0 && <p className="text-xs text-[var(--text-muted)]">If you like: add "1 bar = 45 g", "1 cup = 240 ml" to log in one tap.</p>}
           {d.servings.map((s, i) => (
             <div key={s.id} className="flex items-center gap-2">
               <TextInput

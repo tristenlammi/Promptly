@@ -1,7 +1,7 @@
 """What the phone's at-a-glance widgets show (``GET /api/widgets/glance``).
 
 One call for every widget that isn't Agenda, Tasks, Notes or Photo: the app
-panel's counts, Today, Meals & Macros, Rooms and Porch, P Maps, who's on
+panel's counts, Today, Macros, Rooms and Porch, P Maps, who's on
 their way, Health, Mail, Study, the weather at Home, today's habits, the
 month, the week's meals and the budget. Built from what the Today page and the sidebar's
 count badges already work out, so the numbers match what Promptly shows.
@@ -127,6 +127,9 @@ def macros(sec: dict[str, Any]) -> dict[str, Any] | None:
         "protein": protein.get("value") or 0,
         "protein_target": protein.get("target"),
         "entries": n.get("entries") or 0,
+        # The usual meal for about now: the widget's button logs it.
+        "file_id": n.get("file_id"),
+        "usual": n.get("usual"),
         "url": n.get("url"),
         "ask_url": f"{n.get('url')}?tab=ask" if n.get("url") else None,
     }
@@ -453,7 +456,7 @@ async def meals(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
 
 
 async def budget(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
-    """The budget month: what's left, the bills coming up and what ran over."""
+    """What's free to spend until payday, and the bills coming up."""
     from app.today.hub import budget_section
 
     own = await _own(db, user, "budget")

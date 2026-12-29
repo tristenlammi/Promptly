@@ -41,7 +41,7 @@ async def teacher(db: AsyncSession, user: User, job: str = "write") -> ai.Teache
     try:
         return await ai.resolve(db, user, job)
     except ai.NoModel:
-        raise StudyError("no_model", "No AI model is set up for Study yet. An admin can pick one in Admin → Models.", 409) from None
+        raise StudyError("no_model", "No AI model is set up for Study yet. An admin can pick one in Settings, This Promptly, Models.", 409) from None
 
 
 async def ask(t: ai.Teacher, task: str, **kw: Any) -> Any:

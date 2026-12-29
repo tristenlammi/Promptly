@@ -98,12 +98,13 @@ export function inAppPath(url: unknown, origin: string = typeof window !== "unde
 }
 
 /** Show a toast through the app. False in a browser, or if it couldn't be shown. */
-export async function desktopNotify(note: { title: string; body?: string; url?: string | null }): Promise<boolean> {
+export async function desktopNotify(note: { title: string; body?: string; url?: string | null; silent?: boolean }): Promise<boolean> {
   const info = await desktopInfo();
   if (!info || !note.title.trim()) return false;
   const args: Record<string, unknown> = { title: note.title, body: note.body ?? "" };
   const path = info.bridge >= 2 ? inAppPath(note.url) : null;
   if (path) args.path = path;
+  if (note.silent) args.silent = true;
   return (await call("desktop_notify", args)) !== null;
 }
 
@@ -144,6 +145,13 @@ export async function desktopVault(room: VaultRoom | null, at?: string): Promise
 /** Whoever was signed in here no longer is: the app locks its vault. */
 export async function desktopVaultLeft(): Promise<void> {
   if ((await desktopInfo())?.vault) await call("desktop_vault", { room: null, at: null, left: true });
+}
+
+/** Opens the app's own settings, at the browser's or at Projects' (bridge 4). False where there
+ *  is no such call: a browser, or an older app. */
+export async function desktopSettings(place: "browser" | "projects"): Promise<boolean> {
+  if (((await desktopInfo())?.bridge ?? 0) < 4) return false;
+  return (await call("desktop_settings", { place })) !== null;
 }
 
 const DEVICE_KEY = "promptly.desktop.device";

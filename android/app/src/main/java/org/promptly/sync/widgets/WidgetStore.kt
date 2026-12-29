@@ -30,6 +30,9 @@ data class Op(val id: String, val type: String, val body: JSONObject, val create
 
         // A tap on the Habits widget: ticked or not ("done"), or one more ("add").
         const val HABIT = "habit"
+
+        // The usual meal on the Macros widget: logged ("key"), or taken back ("undo").
+        const val MEAL = "meal"
         val NOTES = setOf(NEW_NOTE, NOTE_ADD, NOTE_TICK, NOTE_ITEM)
 
         fun from(j: JSONObject) = Op(j.getString("id"), j.getString("type"), j.optJSONObject("body") ?: JSONObject(), j.optLong("created"), j.optString("label"), j.optInt("tries"))
@@ -216,11 +219,12 @@ object WidgetStore {
      *  (so it doesn't flicker back before the next snapshot). */
     suspend fun done(ctx: Context, op: Op, answer: JSONObject) {
         if (op.type == Op.HABIT) answer.optJSONObject("habit")?.let { HubStore.habit(ctx, it) }
+        if (op.type == Op.MEAL) HubStore.meal(ctx, op, answer.text("group"))
         change(ctx) { s -> finished(ctx, s, op, answer) }
     }
 
     private fun finished(ctx: Context, s: WidgetState, op: Op, answer: JSONObject): Pair<WidgetState, Unit> {
-        if (op.type == Op.HABIT) return s.copy(ops = s.ops.filter { it.id != op.id }) to Unit
+        if (op.type == Op.HABIT || op.type == Op.MEAL) return s.copy(ops = s.ops.filter { it.id != op.id }) to Unit
         if (op.type in Op.NOTES) {
             // The server's copy of the note, in at once: no flicker back before the next snapshot.
             val notesRaw = raw.optJSONObject("notes")
@@ -267,12 +271,13 @@ object WidgetStore {
             Op.NOTE_ADD -> "Couldn't add to “$label” — the note isn't there any more."
             Op.NOTE_TICK -> "Couldn't tick “$label” — the list or item is gone."
             Op.HABIT -> "Couldn't tick “$label” — the habit isn't there any more."
+            Op.MEAL -> if (op.body.has("undo")) "Couldn't take “$label” back out. It's easy in P Macros." else "Couldn't log “$label”. It's easy in P Macros."
             Op.NOTE_ITEM -> "Couldn't add “$label” — the list isn't there any more."
             else -> "Couldn't add “$label” to Tasks."
         }
         val ticks = if (op.type == Op.COMPLETE) s.ticks.filter { it.key != op.key() } else s.ticks
         Capture.delete(op)
-        val area = if (op.type in Op.NOTES) "notes" else if (op.type == Op.HABIT) "habits" else "tasks"
+        val area = if (op.type in Op.NOTES) "notes" else if (op.type == Op.HABIT) "habits" else if (op.type == Op.MEAL) "macros" else "tasks"
         s.copy(
             ops = s.ops.filter { it.id != op.id },
             ticks = ticks,
@@ -291,6 +296,24 @@ object WidgetStore {
         val body = JSONObject().put("file_id", fileId).put("habit_id", habitId).put("day", day)
         if (done == null) body.put("add", 1) else body.put("done", done)
         s.copy(ops = if (waiting != null) s.ops - waiting else s.ops + Op(UUID.randomUUID().toString(), Op.HABIT, body, now, label.take(80))) to Unit
+    }
+
+    // ------------------------------------------------------------ macros
+
+    /** The usual meal tapped on the Macros widget. [undo]: it's in, take it back:
+     *  a change that hasn't gone yet is dropped, else the server is asked to. */
+    suspend fun tapMeal(ctx: Context, fileId: String, key: String, group: String, undo: Boolean, name: String, kcal: Double, now: Long) = change(ctx) { s ->
+        val waiting = MealLogic.waiting(s.ops)
+        val body = JSONObject().put("file_id", fileId).put("kcal", kcal)
+        val ops = when {
+            undo && waiting != null -> s.ops - waiting
+            undo && group.isBlank() -> s.ops
+            undo -> if (MealLogic.undoing(s.ops) != null) s.ops else s.ops + Op(UUID.randomUUID().toString(), Op.MEAL, body.put("undo", group), now, name.take(80))
+            // Two quick taps on a widget that hasn't redrawn yet are one meal.
+            waiting != null || key.isBlank() -> s.ops
+            else -> s.ops + Op(UUID.randomUUID().toString(), Op.MEAL, body.put("key", key).put("at", java.time.Instant.ofEpochMilli(now).toString()), now, name.take(80))
+        }
+        s.copy(ops = ops) to Unit
     }
 
     // ------------------------------------------------------------ notes (W1.3)

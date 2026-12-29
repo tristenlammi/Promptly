@@ -1310,7 +1310,7 @@ async def dismiss_admin_notice(
     return UserResponse.model_validate(current_user)
 
 
-# The person's own account history (Account → Security → Recent activity,
+# The person's own account history (Settings, Passwords and devices, Recent activity,
 # admin privacy AP5): sign-ins, password and two-step changes, and every
 # change an admin made to the account. Only these types; the rest of
 # ``auth_events`` (token refreshes, tool calls, workspace events) is noise.

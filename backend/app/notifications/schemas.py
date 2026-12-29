@@ -95,6 +95,9 @@ class PreferencesSchema(BaseModel):
     quiet_weekend_end: str | None = None
     # Categories set to "Daily summary" instead of instant.
     summary_categories: list[str] = Field(default_factory=list)
+    # How each kind reaches the person: ``sound``, ``silent``, ``summary``,
+    # ``list`` (only in the bell) or ``off`` (``dispatch.way_of``).
+    ways: dict[str, str] = Field(default_factory=dict)
     # Read-only context for the settings page.
     summary_capable: list[str] = Field(default_factory=list)
     summary_time: str = "08:00"
@@ -136,6 +139,7 @@ class PreferencesUpdate(BaseModel):
     quiet_weekend_start: str | None = Field(default=None, pattern=_CLOCK)
     quiet_weekend_end: str | None = Field(default=None, pattern=_CLOCK)
     summary_categories: list[str] | None = Field(default=None, max_length=32)
+    ways: dict[str, str] | None = Field(default=None, max_length=40)
 
 
 class NotificationActor(BaseModel):

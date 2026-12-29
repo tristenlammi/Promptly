@@ -123,8 +123,8 @@ object Samples {
             org.json.JSONObject().put("day", t.plusDays(i.toLong()).toString()).put("meals", meals)
         }
         j.put("meals", org.json.JSONObject().put("state", "ok").put("url", "/apps/mealplan/f?tab=plan").put("days", org.json.JSONArray(week)))
-        j.put("budget", org.json.JSONObject("""{"state": "ok", "url": "/apps/budget/f", "label": "${t.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())}", "spent": "${'$'}1,358.20", "budgeted": "${'$'}2,200.00",
-            "left": "${'$'}841.80", "over": false, "pct": 62, "days_left": 12, "bills": [{"name": "Internet", "date": "${t.plusDays(1)}", "amount": "${'$'}79.00"}, {"name": "Car insurance", "date": "${t.plusDays(4)}", "amount": "${'$'}112.40"}, {"name": "Music", "date": "${t.plusDays(6)}", "amount": "${'$'}12.99"}]}"""))
+        j.put("budget", org.json.JSONObject("""{"state": "ok", "ok": true, "url": "/apps/budget/f", "label": "Free to spend", "free": "${'$'}1,141", "left": "${'$'}1,141", "over": false, "late": false,
+            "a_day": "${'$'}127", "payday": "${t.plusDays(9)}", "gone": 5, "length": 14, "days_left": 9, "spent": "${'$'}561.65", "bills": [{"name": "Internet", "date": "${t.plusDays(1)}", "amount": "${'$'}79.00"}, {"name": "Car insurance", "date": "${t.plusDays(4)}", "amount": "${'$'}112.40"}, {"name": "Music", "date": "${t.plusDays(6)}", "amount": "${'$'}12.99"}]}"""))
     }
 
     fun hub(): HubState {
@@ -135,7 +135,8 @@ object Samples {
             {"counts": {"rooms": 3, "tasks": 2, "porch": 1, "mail": 4, "calendar": 2},
              "today": {"greeting": "Good morning", "weather": "Sunny, 27 degrees.", "events_left": 2, "tasks_due": 3, "tasks_overdue": 0,
                        "birthdays": ["Sam"], "later": [{"time": "5:00 pm", "title": "Swimming"}, {"time": "7:30 pm", "title": "Dinner at Kate's"}], "next": {"title": "School pick-up", "time": "3:15 pm", "leave_by": "2:55 pm", "minutes": 14}},
-             "macros": {"kcal": 1240, "kcal_target": 2200, "protein": 72, "protein_target": 140},
+             "macros": {"kcal": 1240, "kcal_target": 2200, "protein": 72, "protein_target": 140, "file_id": "f",
+                        "usual": {"key": "s", "name": "Chicken wrap", "why": "Your usual lunch", "kcal": 551, "guess": false}},
              "social": {"rooms": {"unread": 4, "items": [{"name": "Weekend plans", "unread": 1}, {"name": "Family", "where": "Home", "unread": 2}, {"name": "Sam", "where": "Direct message", "unread": 1}]},
                         "porch": {"new": 2, "from": ["Mum"], "thumb": null}},
              "maps": {"places": [{"kind": "home", "name": "Home", "minutes": 18, "traffic": true}, {"kind": "work", "name": "Work", "minutes": 25}],

@@ -80,6 +80,8 @@ class Look:
     private: bool = False
     # An app file (``app/items``): the tools may do here what the app's page can.
     item: uuid.UUID | None = None
+    # One of their mailboxes: ``mail_search`` looks there first.
+    mailbox: uuid.UUID | None = None
 
 
 Describe = Callable[[AsyncSession, User, str], Awaitable["Look | None"]]
@@ -91,6 +93,7 @@ SOURCES: dict[str, str] = {
     "note": "app.notes.looking",
     "event": "app.calendars.looking",
     "mail": "app.mail.looking",
+    "mailbox": "app.mail.looking",
     "file": "app.files.looking",
     "folder": "app.files.looking",
     "form": "app.forms.looking",
@@ -135,6 +138,7 @@ PAGES: dict[str, Page] = {
     "home": Page("Home, the lights and devices in their house", ("home_devices", "home_control")),
     "forms": Page("their forms", ("draft_form", "read_form_responses")),
     "clock": Page("the Clock: timers, alarms and world times"),
+    "workout": Page("their Workout app (`workout`)", ("my_training", "read_item", "use_item")),
     "study": Page("Study, where an AI teacher gives them lessons", ("my_study",)),
     "workspaces": Page("their workspaces"),
     "automations": Page("AI tasks: things Promptly does for them on a schedule"),
@@ -189,7 +193,7 @@ async def look(db: AsyncSession, user: User, ref: Any) -> Look | None:
         logger.info("looking at: a %s couldn't be described", got["kind"], exc_info=True)
     if seen is None:
         return Look(f"{page.says}. What they had open there can't be opened any more (deleted, or no longer shared with them)", tools=page.tools)
-    return Look(seen.says[:MAX_CHARS], tools=(*seen.tools, *(t for t in page.tools if t not in seen.tools)), private=seen.private, item=seen.item)
+    return Look(seen.says[:MAX_CHARS], tools=(*seen.tools, *(t for t in page.tools if t not in seen.tools)), private=seen.private, item=seen.item, mailbox=seen.mailbox)
 
 
 def as_uuid(raw: str) -> uuid.UUID:

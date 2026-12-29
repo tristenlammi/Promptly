@@ -39,7 +39,7 @@ export function costLabel(row: CostFigure): CostLabel {
       text: "Unknown",
       title:
         "The provider reported no cost and there's no price on file for this model, so what it cost isn't known. " +
-        "It is not counted as zero. An admin can add a price under Admin > Model prices.",
+        "It is not counted as zero. An admin can add a price under Settings, This Promptly, Use and costs.",
     };
   }
   // Some of the calls had a known cost and some didn't: say so, don't hide it.

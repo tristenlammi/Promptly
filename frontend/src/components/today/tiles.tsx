@@ -1,19 +1,25 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
+import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
 
-import type { TodayAttention, TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
+import type { TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
+import type { BellLine } from "@/api/bell";
 import { workspacesApi } from "@/api/workspaces";
 import { timeLabel } from "@/calendar/dates";
+import { useFrame, useInFrame } from "@/components/frame/dockState";
+import { BellFace } from "@/components/frame/News";
 import { Button } from "@/components/shared/Button";
 import { CheckCircle } from "@/components/shared/CheckRow";
 import { IconButton } from "@/components/shared/IconButton";
 import { Mark } from "@/components/shared/Mark";
 import { ProgressBar, ProgressRing } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
+import { useBellActions } from "@/hooks/useBell";
 import { itemsApi } from "@/items/api";
 import { tileHeight } from "@/items/kinds/habits/fit";
 import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
+import { Plate } from "@/items/kinds/meals/plate/Plate";
+import { onDay } from "@/items/kinds/meals/rows";
 import { mailApi } from "@/mail/api";
 import { joinVoice } from "@/rtc/ui/uiStore";
 import { namesList } from "@/rtc/ui/words";
@@ -405,13 +411,23 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
   const { busy, run } = useRun();
   const left = n.kcal_target ? n.kcal_target - n.kcal : null;
   const litres = (ml: number) => (ml / 1000).toFixed(2).replace(/0$/, "");
+  const logUsual = async (u: NonNullable<typeof n.usual>) => {
+    let ids: string[] = [];
+    let day = u.day;
+    const ok = await run("usual", async () => {
+      const r = (await itemsApi.action(n.file_id, "log_suggestion", { key: u.key })) as { result: { entry_ids?: string[]; group: string; date: string } };
+      ids = r.result.entry_ids ?? [r.result.group];
+      day = r.result.date;
+    });
+    if (ok) toast.success(`${u.name} is in, ${onDay(day, u.day)}`, { action: { label: "Undo", onClick: () => void run("undo", () => itemsApi.action(n.file_id, "delete_entries", { date: day, entry_ids: ids })) } });
+  };
   // High and narrow: the ring on top, what it is made of below it.
   const stacked = room.w === 1 && !room.phone;
   const ring = (
-    <ProgressRing value={n.kcal_target ? n.kcal / n.kcal_target : 0} size={stacked ? 104 : 88} stroke={8} color={left !== null && left < 0 ? "var(--danger-fill)" : undefined}>
+    <ProgressRing value={n.kcal_target ? n.kcal / n.kcal_target : 0} size={stacked ? 104 : 88} stroke={8}>
       <span className="text-center leading-tight">
         <span className="block text-[17px]">{Math.abs(Math.round(left ?? n.kcal)).toLocaleString()}</span>
-        <span className="block font-normal text-[var(--text-muted)]">{left === null ? "kcal" : left >= 0 ? "left" : "over"}</span>
+        <span className="block font-normal text-[var(--text-muted)]">{left === null ? "calories" : left >= 0 ? "left" : "over"}</span>
       </span>
     </ProgressRing>
   );
@@ -439,7 +455,17 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
           </div>
         )}
       </div>
-      <div className="mt-auto flex items-center gap-2 pt-3">
+      {n.usual && (
+        <div className="mt-auto flex items-center gap-3 pt-3">
+          <Plate foods={n.usual.foods.length ? n.usual.foods.map((name) => ({ name })) : [{ name: n.usual.name }]} size={40} className="opacity-60" />
+          <span className="min-w-0 flex-1">
+            <span className="ui-row-title block truncate">{n.usual.name}</span>
+            <span className="ui-row-second block truncate">{n.usual.why}</span>
+          </span>
+          <IconButton label={`I had it: ${n.usual.name}, today`} icon={busy === "usual" ? Loader2 : Plus} disabled={!!busy} onClick={() => void logUsual(n.usual!)} />
+        </div>
+      )}
+      <div className={n.usual ? "flex items-center gap-2 pt-2" : "mt-auto flex items-center gap-2 pt-3"}>
         <Droplets className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-[13.5px] tabular-nums">
           <span className="sr-only">Water: </span>
@@ -458,21 +484,30 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
 
 // ----------------------------------------------------------------- budget
 
+/** Free to spend until payday: the same number as in Budget, from the same sum. */
 function BudgetTile({ b, today, room }: { b: Has<"budget">; today: string; room: Room }) {
-  const list = [...b.overspent.map((o) => ({ key: o.name, title: o.name, second: `Over by ${o.by}`, end: "" })), ...b.bills.map((x) => ({ key: `${x.name}${x.date}`, title: x.name, second: dayName(x.date, today), end: x.amount }))];
+  const list = [...b.overspent.map((o) => ({ key: o.name, title: o.name, second: `Over its limit by ${o.by}`, end: "" })), ...b.bills.map((x) => ({ key: `${x.name}${x.date}`, title: x.name, second: dayName(x.date, today), end: x.amount }))];
   const low = room.w > 1 && room.h < 3 && !room.phone;
   const lines = room.h > 2 || room.w > 1 || room.full ? list.slice(0, low ? 2 : 3) : [];
-  const words = b.left ? (b.over ? "over budget" : "left to spend") : "spent";
+  if (!b.ok)
+    return (
+      <Tile mark={<AppMark app="budget" />} title="Budget" to={b.url}>
+        <p className="tl-second">{b.say}</p>
+        {lines.map((r) => (
+          <Line key={r.key} icon={Receipt} title={r.title} second={r.second} end={r.end} />
+        ))}
+      </Tile>
+    );
+  const until = b.late ? "Your pay isn't here yet" : b.over ? `Payday is ${b.payday_text}` : b.a_day ? `${b.a_day} a day until ${b.payday_text}` : `Until ${b.payday_text}`;
   return (
-    <Tile mark={<AppMark app="budget" />} title="Budget" aside={b.label} to={b.url} foot={lines.length ? undefined : b.projected_over && !b.over ? `On the way to ${b.projected_over} over` : `${plural(b.days_left, "day")} to go`}>
+    <Tile mark={<AppMark app="budget" />} title="Budget" to={b.url} foot={lines.length ? undefined : until}>
       <div className={low && lines.length ? "grid grid-cols-2 items-center gap-x-6" : undefined}>
         <div>
           <p className="flex items-baseline gap-2">
-            <span className={b.over ? "tl-num text-[var(--danger)]" : "tl-num"}>{b.left ? b.left.replace("-", "") : b.spent}</span>
-            <span className="tl-second">{words}</span>
+            <span className="tl-num">{b.free}</span>
+            <span className="tl-second">{b.over ? "over" : "free to spend"}</span>
           </p>
-          {b.pct !== null && <ProgressBar value={b.pct / 100} color={b.over ? "var(--danger-fill)" : undefined} className="mt-2" />}
-          {lines.length > 0 && <p className="tl-second mt-1.5">{b.projected_over && !b.over ? `On the way to ${b.projected_over} over` : `${plural(b.days_left, "day")} to go`}</p>}
+          {lines.length > 0 && <p className="tl-second mt-1.5">{until}</p>}
         </div>
         {lines.length > 0 && (
           <div className={low ? "" : "mt-2"}>
@@ -853,33 +888,45 @@ function DiscoverTile({ apps }: { apps: TodayData["discover"] }) {
 
 const ATTENTION_ICON: Record<string, LucideIcon> = { med: Pill, task: ListTodo, appointment: Stethoscope, bill: Receipt, budget: Wallet, person: Cake, message: MessageCircle, automation: Workflow, leave: Navigation, arriving: Navigation, trip: Plane, mail: Mail };
 
-/** What needs you now, most pressing first. */
-function AttentionTile({ items, room }: { items: TodayAttention[]; room: Room }) {
-  const navigate = useNavigate();
-  const go = (a: TodayAttention) => {
-    const here = a.anchor && document.getElementById(`today-${a.anchor}`);
-    if (!here) return navigate(a.url);
-    here.scrollIntoView({ behavior: "smooth", block: "center" });
-    here.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
-  };
+/** What needs you now, most pressing first: the lines of the bell that wait for
+ *  something, with what can be done right here. */
+function AttentionTile({ items, room }: { items: BellLine[]; room: Room }) {
+  const { open, press, callBack } = useBellActions();
+  const inFrame = useInFrame();
+  const all = useFrame((s) => s.show);
   const { shown, more } = cut(items, room, 46);
   return (
     <Tile title="Needs you" aside={items.length > 1 ? items.length : undefined}>
       <Lines two={room.w > 1} label="Needs you">
-        {shown.map((a, i) => {
-          const Icon = ATTENTION_ICON[a.kind] ?? AlertTriangle;
+        {shown.map((a) => {
+          const Icon = ATTENTION_ICON[a.kind] as LucideIcon | undefined;
+          const button = a.call ? { do: "", title: "Call back" } : a.buttons[0];
           return (
-            <button key={`${a.kind}-${i}`} type="button" onClick={() => go(a)} className="tl w-[calc(100%+16px)]">
-              <Icon aria-hidden className={a.level === "danger" ? "!text-[var(--danger)]" : a.level === "warn" ? "!text-[var(--accent)]" : undefined} />
-              <span className="tl-words">
-                <span className="font-medium">{a.title}</span>
-                {a.detail && <span className="tl-second">{a.detail}</span>}
-              </span>
-            </button>
+            <div key={a.id} className="flex min-w-0 items-center gap-1.5">
+              <button type="button" onClick={() => open(a)} className="tl min-w-0 flex-1">
+                {Icon && !a.actor ? <Icon aria-hidden className={a.level === "danger" ? "!text-[var(--danger)]" : a.level === "warn" ? "!text-[var(--accent)]" : undefined} /> : <BellFace line={a} size={22} />}
+                <span className="tl-words">
+                  <span className="font-medium">{a.title}</span>
+                  {a.body && <span className="tl-second">{a.body}</span>}
+                </span>
+              </button>
+              {button && (
+                <Button size="sm" aria-label={`${button.title}: ${a.title}`} onClick={() => void (a.call ? callBack(a) : press(a, button.do))}>
+                  {button.title}
+                </Button>
+              )}
+            </div>
           );
         })}
       </Lines>
-      {more > 0 && <p className="tl-more">and {more} more</p>}
+      {more > 0 &&
+        (inFrame ? (
+          <button type="button" className="tl-more hover:text-[var(--text)]" onClick={() => all("inbox")}>
+            and {more} more
+          </button>
+        ) : (
+          <p className="tl-more">and {more} more</p>
+        ))}
     </Tile>
   );
 }
@@ -896,7 +943,7 @@ function glanceOf(s: Sections, off: (key: string) => boolean): { label: string; 
   }
   if (s.nutrition?.water_target && off("nutrition")) out.push({ label: "Water", value: `${(s.nutrition.water_ml / 1000).toFixed(1)} L`, to: s.nutrition.url });
   if (s.health?.weight && off("health")) out.push({ label: "Weight", value: s.health.weight, to: s.health.url });
-  if (s.budget?.left && off("budget")) out.push({ label: s.budget.over ? "Over budget" : "Left to spend", value: s.budget.left.replace("-", ""), to: s.budget.url });
+  if (s.budget?.ok && off("budget")) out.push({ label: s.budget.over ? "Over by" : "Free to spend", value: s.budget.free ?? "", to: s.budget.url });
   if (s.study?.due && off("study")) out.push({ label: "Cards due", value: String(s.study.due), to: s.study.url });
   return out;
 }
@@ -923,14 +970,14 @@ function healthRows(h: Has<"health">) {
   return rows(52 + line + (mood ? 62 : numbers * 30) + (h.appointments.length ? 50 : 0));
 }
 
-/** The tiles there is something to say on, by their key. */
-export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): Record<string, Def | undefined> {
+/** The tiles there is something to say on, by their key. ``attention``: what
+ *  needs them, from the bell (``useBell``), without what the brief says. */
+export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, attention: BellLine[] = []): Record<string, Def | undefined> {
   const s = data.sections;
   const agenda = agendaOf(data, !hidden.has("events"));
   const calendar = s.events || data.schedule.items.length > 0 || data.schedule.all_day.length > 0;
   const rest = calendar && !hidden.has("events") ? agenda.rest : data.coming;
   const bookings = data.bookings ?? [];
-  const attention = data.attention.filter((a) => !a.said);
   const glance = glanceOf(s, (k) => hidden.has(k));
   const today = Math.min(agenda.left.length, 5);
   const calendarPx = (data.schedule.all_day.length ? 32 : 0) + (today ? today * 46 : 30) + (agenda.next.length ? 28 + agenda.next.length * 46 : 0);

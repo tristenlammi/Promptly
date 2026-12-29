@@ -9,7 +9,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 /**
  * Which countries' maps this server keeps. Nothing is downloaded until one
- * is chosen here (or later in Admin → App settings → Maps on this server):
+ * is chosen here (or later in Settings, This Promptly, Maps):
  * the size, the disk space and the time are shown first, and a choice that
  * doesn't fit on the disk can't be started. "Not now" leaves Maps empty.
  *

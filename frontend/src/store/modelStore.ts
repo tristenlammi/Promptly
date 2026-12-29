@@ -19,7 +19,7 @@ interface ModelState {
   defaultProviderId: string | null;
   defaultModelId: string | null;
   /** Workspace-wide default chat model picked by the admin under
-   *  ``Admin → Models → Defaults``. Mirrored from
+   *  ``Settings, This Promptly, Models, What does what``. Mirrored from
    *  ``GET /api/workspace-defaults`` after auth load. Used as the
    *  *second* fallback (after the user's personal default and before
    *  the catalog's first-available model) so a fresh user without a
@@ -29,7 +29,7 @@ interface ModelState {
   adminDefaultProviderId: string | null;
   adminDefaultModelId: string | null;
   /** Vision relay model picked by the admin under
-   *  ``Admin → Models → Defaults``. Mirrored from the same
+   *  ``Settings, This Promptly, Models, What does what``. Mirrored from the same
    *  workspace-defaults call. The chat composer reads this so it can
    *  soften the "this model can't read images" warning into an
    *  informational chip when an image is queued against a non-vision

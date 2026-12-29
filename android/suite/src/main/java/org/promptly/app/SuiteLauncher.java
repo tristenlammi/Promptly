@@ -206,6 +206,7 @@ public class SuiteLauncher extends LauncherActivity {
         // (the page hands Join over to it, frontend/src/rtc/voice/androidApp.ts).
         // calls: this app rings DM calls itself, full screen (Calls WP-D3), so the
         // page gives its rings the answer token and leaves the ringing to it.
+        // rest: a rest between sets can be handed to the Clock without a connection
         // callout: Call / Video call on the page hands the call to this app too
         // (promptly://call/start, Calls WP-D5), with the phone's own camera.
         // sound: this app has a sound picker for a voice channel it holds
@@ -219,7 +220,7 @@ public class SuiteLauncher extends LauncherActivity {
         // button in a conversation opens it and not the page's own.
         // projects: P Projects has its icon on this phone, so Promptly's own pages have no
         // switch to it.
-        String query = sep + "source=android&caps=voice,calls,callout,sound,camera" + (projectsOn() ? ",projects" : "") + nativePush();
+        String query = sep + "source=android&caps=voice,calls,callout,sound,camera,rest" + (projectsOn() ? ",projects" : "") + nativePush();
         String frag = "pl=" + pageLocationKey();
         int hash = path.indexOf('#');
         String url = hash < 0

@@ -108,7 +108,7 @@ export interface UserSettings {
   /** Preferred Kokoro TTS voice id (e.g. ``"af_heart"``) for read-aloud
    *  and voice mode. Absent = the server default. */
   tts_voice?: string;
-  /** Talk (WP-T4), Account → Voice: speaking speed 0.9–1.3, how you take
+  /** Talk (WP-T4), Settings, Apps, Talking with Promptly: speaking speed 0.9–1.3, how you take
    *  turns, whether talking over it interrupts, captions, and whether a
    *  Talk started outside a chat is kept or temporary. */
   tts_speed?: number;
@@ -124,7 +124,7 @@ export interface UserSettings {
    *  the ambient personal-context block and overrides locale inference.
    *  Absent / ``""`` = infer from location. */
   currency?: string;
-  /** Units and time format every app follows (Account → About you). */
+  /** Units and time format every app follows (Settings, You). */
   units?: "metric" | "imperial";
   clock?: "auto" | "12h" | "24h";
   /** Note-editor spell-check: draw live misspelling underlines. Absent = on. */
@@ -204,7 +204,7 @@ export interface UserPreferencesUpdate {
   /** Preferred display currency (ISO 4217). Pass an empty string to clear
    *  (fall back to locale inference). */
   currency?: string;
-  /** Units and time format every app follows (Account → About you). */
+  /** Units and time format every app follows (Settings, You). */
   units?: "metric" | "imperial";
   clock?: "auto" | "12h" | "24h";
   /** Note-editor spell-check: draw live misspelling underlines. */
@@ -414,7 +414,7 @@ export interface AppSettings {
   /**
    * Per-turn cap on ``web_search`` tool invocations during a single
    * assistant reply. Defaults to 5 (matches ``MAX_TOOL_HOPS`` on the
-   * backend). Admins can tune this under Admin → Settings → Chat
+   * backend). Admins can tune this under Settings, This Promptly, Limits
    * tool limits when a chatty model keeps overshooting.
    */
   chat_max_web_searches_per_turn: number;

@@ -168,7 +168,7 @@ private fun QuickNote(startAsList: Boolean, onDone: () -> Unit) {
                 if (link != Link.LINKED) {
                     Text("New note", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (link == Link.OFF) "Widgets are off for this phone. Turn them on in Promptly → Account → Devices."
+                        if (link == Link.OFF) "Widgets are off for this phone. Turn them on in Promptly, under Settings, Phones and apps."
                         else "Link this phone to Promptly first — the same as photo backup.",
                         style = MaterialTheme.typography.bodyMedium,
                     )

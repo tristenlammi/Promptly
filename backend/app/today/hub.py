@@ -38,9 +38,9 @@ DISCOVER = (
     ("tasks", "Tasks & Reminders", "Tasks due today, ticked off here"),
     ("health", "Body & Health", "Medication reminders, weight and more"),
     ("habits", "Habits", "Today's habits, one tap each"),
-    ("meals", "Meals & Macros", "Calories, macros and water at a glance"),
+    ("meals", "Macros", "What's left to eat today, and your usual meal one tap away"),
     ("workout", "Workout", "Today's session"),
-    ("budget", "Budget", "What's left this month, bills coming up"),
+    ("budget", "Budget", "What's free to spend until payday"),
     ("mealplan", "Recipes", "What's for dinner"),
     ("contacts", "Contacts", "Birthdays and who to catch up with"),
     ("journal", "Journal", "Today's entry and your streak"),
@@ -191,43 +191,30 @@ def nutrition_section(file_id: uuid.UUID, data: dict, today: date) -> dict | Non
     }
 
 
+async def usual_meal(db: AsyncSession, user: User, file_id: uuid.UUID, data: dict) -> dict | None:
+    """The one thing Macros has pencilled in for about now, to log with a tap."""
+    from app.items import service
+    from app.items.kinds.meals import suggest
+    from app.items.kinds.meals.models import hydrate
+    from app.items.registry import get_spec
+
+    ctx = service.make_context(db, user, file_id, get_spec("meals"))
+    full = hydrate(data)
+    s = suggest.now_one(await suggest.of(ctx, full), ctx.now)
+    return None if s is None else {
+        "key": s["key"], "name": s["name"], "why": s["why"], "kcal": round(s["n"]["kcal"]), "guess": s["guess"], "day": ctx.today.isoformat(),
+        "foods": [i["name"] for i in s["items"]][:8],
+    }
+
+
 # ------------------------------------------------------------------ budget
 
 
 def budget_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
-    from app.items.kinds.budget import logic, subscriptions
+    """The one number and the bills of the next days (``budget/glance.py``)."""
+    from app.items.kinds.budget.glance import section
 
-    if not (data.get("transactions") or data.get("subscriptions")):
-        return None
-    cur = (data.get("settings") or {}).get("currency") or "AUD"
-    r = logic.forecast(data, today)
-    t = logic.budget_table(data, r["month"])
-    # From the bills themselves: the forecast only counts this budget month,
-    # from tomorrow — a bill due today or just past payday matters here.
-    t0, end = today.isoformat(), (today + timedelta(days=BILL_DAYS)).isoformat()
-    bills = sorted(
-        (
-            {"name": x["name"], "date": x["next_due"], "amount": logic.fmt(x["amount_cents"], cur), "kind": x.get("kind") or "subscription"}
-            for x in data.get("subscriptions", [])
-            if subscriptions.is_live(x) and x.get("next_due") and t0 <= x["next_due"] <= end
-        ),
-        key=lambda b: b["date"],
-    )
-    assigned = r["assigned"] or 0
-    return {
-        "file_id": str(file_id),
-        "url": item_url("budget", file_id),
-        "label": logic.month_label(r["month"], (data.get("settings") or {}).get("month_start_day", 1)),
-        "spent": logic.fmt(r["spent_so_far"], cur),
-        "budgeted": logic.fmt(assigned, cur) if assigned else None,
-        "left": logic.fmt(assigned - r["spent_so_far"], cur) if assigned else None,
-        "over": bool(assigned and r["spent_so_far"] > assigned),
-        "pct": min(100, round(r["spent_so_far"] / assigned * 100)) if assigned else None,
-        "days_left": r["days_left"],
-        "projected_over": logic.fmt(-r["projected_vs_budget"], cur) if (r["projected_vs_budget"] or 0) < 0 else None,
-        "bills": bills[:6],
-        "overspent": [{"name": o["name"], "by": logic.fmt(-o["available"], cur)} for o in t["overspent"]][:4],
-    }
+    return section(file_id, data, today)
 
 
 # -------------------------------------------------------------------- trip
@@ -416,7 +403,7 @@ def build_schedule(sec: dict, today: date, tz: ZoneInfo) -> dict:
     if w:
         for s in w["sessions"]:
             if s.get("time"):
-                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": f"{s['exercises']} exercises" if s["exercises"] else "",
+                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": s.get("detail") or (f"{s['exercises']} exercises" if s["exercises"] else ""),
                               "url": w["url"], "done": s["status"] == "done"})
             else:
                 all_day.append({"kind": "workout", "title": s["name"], "url": w["url"], "done": s["status"] == "done"})
@@ -484,9 +471,11 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
             if bill["date"] <= soon:
                 when = _day_word(bill["date"], today) or "soon"
                 out.append({"kind": "bill", "key": f"bill:{bill['name']}", "level": "warn", "title": f"{bill['name']} due {when}", "detail": bill["amount"], "url": b["url"]})
+        if b.get("over"):
+            out.append({"kind": "budget", "key": "budget:over", "level": "warn", "title": f"Over by {b['free']} until payday", "detail": b.get("help") or "", "url": b["url"]})
         if b["overspent"]:
             n = len(b["overspent"])
-            out.append({"kind": "budget", "level": "warn", "title": f"{b['overspent'][0]['name']} is over budget" if n == 1 else f"{n} categories over budget",
+            out.append({"kind": "budget", "level": "warn", "title": f"{b['overspent'][0]['name']} is over its limit" if n == 1 else f"{n} kinds of spending are over their limit",
                         "detail": f"over by {b['overspent'][0]['by']}" if n == 1 else "", "url": b["url"]})
     p = sec.get("people")
     if p:
@@ -516,6 +505,52 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
         n = a["failed_24h"]
         out.append({"kind": "automation", "level": "warn", "title": f"{n} automation run{'' if n == 1 else 's'} failed", "detail": "in the last day", "url": a["url"]})
     return out[:8]
+
+
+async def attention(db: AsyncSession, user: User) -> list[dict]:
+    """The same as the board's, for the bell: only the parts it is made of."""
+    from .core import events_on, tasks_section, zone_of
+
+    tz = zone_of(user)
+    now = datetime.now(tz)
+    today = now.date()
+    sec: dict[str, Any] = {}
+
+    async def app(key: str, kind: str, make: Any) -> None:
+        found = await _primary(db, user, kind)
+        if found is None:
+            return
+        try:
+            value = make(found[0].id, found[1].data or {})
+        except Exception:  # noqa: BLE001 — one app's trouble costs its line
+            await trouble(db, user, None, key)
+            return
+        if value:
+            sec[key] = value
+
+    await app("tasks", "tasks", lambda fid, d: tasks_section(fid, d, today))
+    await app("health", "health", lambda fid, d: health_section(fid, d, now))
+    await app("budget", "budget", lambda fid, d: budget_section(fid, d, today))
+    await app("people", "contacts", lambda fid, d: people_section(fid, d, today))
+    coming: list[dict] = []
+    try:
+        from app.maps.today import maps_section
+        from app.widgets.glance import trips
+
+        sec["events"] = {"events": await events_on(db, user, today, tz)}
+        maps = await maps_section(db, user, sec, now)
+        if maps:
+            sec["maps"] = maps
+        arriving = await trips(db, user, now)
+        if arriving:
+            sec.setdefault("maps", {"next": None, "parked": None})["arriving"] = arriving
+        auto = await automations_section(db, user, now)
+        if auto:
+            sec["automations"] = auto
+        coming = await build_coming(db, user, sec, None, today, tz)
+    except Exception:  # noqa: BLE001
+        await trouble(db, user, None, "bell")
+    return build_attention(sec, today, coming)
 
 
 async def build_coming(
@@ -621,7 +656,14 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         return found[1].data
 
     await add("health", "health", lambda fid, d, _f: health_section(fid, d, now))
-    await add("nutrition", "meals", lambda fid, d, _f: nutrition_section(fid, d, today))
+    # Macros' day ends at 3 in the morning.
+    macros_day = service.make_context(db, user, None, get_spec("meals"))
+    food = await add("nutrition", "meals", lambda fid, d, _f: nutrition_section(fid, d, macros_day.today))
+    if food is not None and sec.get("nutrition"):
+        try:
+            sec["nutrition"]["usual"] = await usual_meal(db, user, uuid.UUID(sec["nutrition"]["file_id"]), food)
+        except Exception:  # noqa: BLE001 — the numbers are worth showing without it
+            await trouble(db, user, out, "nutrition")
     await add("budget", "budget", lambda fid, d, _f: budget_section(fid, d, today))
     await add("trip", "trip", lambda fid, d, _f: trip_section(fid, d, now, tz))
     await add("study", "flashcards", lambda fid, d, _f: study_section(fid, d, now, service.make_context(db, user, fid, get_spec("flashcards"))))

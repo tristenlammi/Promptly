@@ -189,6 +189,12 @@ class MyDayTool(Tool):
                     continue
                 at = s.get("time") or ""
                 put(d, at or "23:57", f"{at + ' ' if at else ''}workout: {s.get('name') or 'Workout'}" + (" (done)" if s.get("status") == "done" else ""))
+            from app.items.kinds.workout import science as training
+
+            for w in training.unplanned(found[1].data or {}, "0000", "9999"):  # a run, a class: nothing planned it
+                d = date.fromisoformat(w["date"])
+                at, short = training.began(w) or "", training.in_short(w, found[1].data)
+                put(d, at or "23:57", f"{at + ' ' if at else ''}workout: {w.get('name') or 'Workout'} (done{', ' + short if short else ''})")
 
         # ---- meals
         found = await _primary(ctx, "mealplan")
@@ -210,27 +216,20 @@ class MyDayTool(Tool):
         found = await _primary(ctx, "budget")
         if found:
             from app.items.kinds.budget import logic as B
-            from app.items.kinds.budget import subscriptions as S
+            from app.items.kinds.budget.glance import bills_between
+            from app.items.kinds.budget.money import free_to_spend
 
             files.append(f"Budget {found[0].id}")
             data = found[1].data or {}
             cur = (data.get("settings") or {}).get("currency", "AUD")
             total = 0
-            for s in data.get("subscriptions", []):
-                if not S.is_live(s) or not s.get("next_due"):
+            for x in bills_between(data, first, last + timedelta(days=1), today):
+                if x["paid"]:
                     continue
-                try:
-                    d = B.parse_day(s["next_due"])
-                except ValueError:
-                    continue
-                guard = 0
-                while d <= last and guard < 400:
-                    if d >= first:
-                        amt = int(s.get("amount_cents") or 0)
-                        total += abs(amt)
-                        put(d, "zz8", f"bill due: {s.get('name')} {'~' if s.get('variable') else ''}{B.fmt(abs(amt), cur)}")
-                    d = B.next_due_from(d, s.get("cadence", "monthly"))
-                    guard += 1
+                total += x["cents"]
+                put(x["day"], "zz8", f"bill due: {x['name']} {'~' if x['variable'] else ''}{B.fmt(x['cents'], cur)}")
+            if first <= today <= last and free_to_spend(data, today)["ok"]:
+                notes.append(f"Money: {free_to_spend(data, today)['say']}")
             if total:
                 notes.append(f"Bills due in this range: {B.fmt(total, cur)} in all.")
 

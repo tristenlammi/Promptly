@@ -158,6 +158,8 @@ describe("one line to write anything", () => {
   });
   it("a list", () => {
     expect(offersFor("Packing: passport, charger, socks", now)).toEqual([{ kind: "list", title: "Packing", items: ["Passport", "Charger", "Socks"] }]);
+    expect(offersFor("Camping 2027: tent, chairs", now)).toEqual([{ kind: "list", title: "Camping 2027", items: ["Tent", "Chairs"] }]);
+    expect(offersFor("swimming Thursday 4:30, bring towels", now)[0]).toMatchObject({ kind: "reminder" });
   });
   it("just a note", () => {
     expect(offersFor("The gate code is 4471", now)).toEqual([]);

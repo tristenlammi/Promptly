@@ -5,6 +5,10 @@ import { useSearchParams } from "react-router-dom";
 
 import { computerModelsApi, type Computer } from "@/api/computerModels";
 import { formatRelativeTime } from "@/components/files/helpers";
+import { Callout } from "@/components/shared/Callout";
+import { TextInput } from "@/components/shared/Field";
+import { SkeletonRows } from "@/components/shared/Skeleton";
+import { Row, Rows } from "@/settings/parts";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { AVAILABLE_MODELS_KEY } from "@/hooks/useProviders";
@@ -22,7 +26,7 @@ export function ComputersPanel() {
   const code = params.get("computer");
   const [typed, setTyped] = useState("");
   // A computer that was just allowed connects a moment later.
-  const { data } = useQuery({ queryKey: KEY, queryFn: computerModelsApi.mine, retry: false, refetchInterval: 15_000 });
+  const { data, isError } = useQuery({ queryKey: KEY, queryFn: computerModelsApi.mine, retry: false, refetchInterval: 15_000 });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: KEY });
     void qc.invalidateQueries({ queryKey: AVAILABLE_MODELS_KEY });
@@ -32,8 +36,6 @@ export function ComputersPanel() {
     onSuccess: refresh,
     onError: (e) => toast.error(apiErrorMessage(e, "Couldn't remove it.")),
   });
-  if (!data?.available) return null;
-
   const setCode = (next: string | null) =>
     setParams(
       (p) => {
@@ -44,18 +46,17 @@ export function ComputersPanel() {
       { replace: true },
     );
 
+  if (!data) return isError ? <Callout>Couldn't load your computers. Try again in a moment.</Callout> : <SkeletonRows count={2} label="Loading" />;
+  if (!data.available)
+    return (
+      <Rows title="Your computers">
+        <Row at="computers" title="Not on this server" detail="An admin has turned this off." />
+      </Rows>
+    );
+
   return (
-    <section className="mb-4 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4" aria-label="Your computer">
-      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
-        <Monitor className="h-4 w-4" /> Your computer
-      </h2>
-      <p className="mb-3 text-xs text-[var(--text-muted)]">
-        Chat here, on any device, with the agents on your own computer and your own subscriptions to them. Turn it on in the Promptly
-        Projects app there: Settings, General. In a chat they can use Promptly&apos;s own tools, such as web search, and nothing on that
-        computer. You can also open its projects here, with the switch at the top of the sidebar. Only you can use any of it, and only
-        while that computer is on.
-      </p>
-      {code ? (
+    <>
+      {code && (
         <Asking
           key={code}
           code={code}
@@ -65,64 +66,47 @@ export function ComputersPanel() {
             window.setTimeout(refresh, 4000);
           }}
         />
-      ) : (
-        <form
-          className="mb-3 flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (typed.trim()) setCode(typed.trim().toUpperCase());
-            setTyped("");
-          }}
-        >
-          <input
-            aria-label="Code from the Promptly desktop app"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder="Code from the app"
-            maxLength={16}
-            className="w-44 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm uppercase outline-none placeholder:normal-case focus:border-[var(--highlight)]"
-          />
-          <Button type="submit" size="sm" variant="ghost" disabled={typed.trim().length < 8}>
-            Connect
-          </Button>
-        </form>
       )}
-      {data.computers.length > 0 && (
-        <ul className="divide-y divide-[var(--border)] rounded-md border border-[var(--border)]">
-          {data.computers.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 px-3 py-2 text-xs">
-              <Monitor className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium text-[var(--text)]">{c.name}</div>
-                <div className="truncate text-[var(--text-muted)]">{standing(c)}</div>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={async () => {
-                  const ok = await confirm({
-                    title: `Remove ${c.name}?`,
-                    message: "Its models leave your chats straight away. Your chats stay.",
-                    confirmLabel: "Remove",
-                    danger: true,
-                  });
-                  if (ok) remove.mutate(c.id);
-                }}
-              >
-                Remove
+      <Rows title="Your computers" hint="Open their projects and chat with their agents, on any device. Only you can, and only while the computer is on.">
+        {data.computers.map((c) => (
+          <Row key={c.id} leading={<Monitor className="h-5 w-5" />} title={c.name} detail={standing(c)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={async () => {
+                if (await confirm({ title: `Remove ${c.name}?`, message: "Its models leave your chats straight away. Your chats stay.", confirmLabel: "Remove", danger: true })) remove.mutate(c.id);
+              }}
+            >
+              Remove
+            </Button>
+          </Row>
+        ))}
+        {!code && (
+          <Row at="computers" title="Connect a computer" detail="Turn it on in Promptly for Windows: Projects, Settings, General. It shows a code." under>
+            <form
+              className="flex w-full items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (typed.trim()) setCode(typed.trim().toUpperCase());
+                setTyped("");
+              }}
+            >
+              <TextInput aria-label="Code from the app" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="The code" maxLength={16} className="max-w-52" />
+              <Button type="submit" disabled={typed.trim().length < 8}>
+                Connect
               </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+            </form>
+          </Row>
+        )}
+      </Rows>
+    </>
   );
 }
 
 function standing(c: Computer): string {
-  if (!c.online) return c.last_seen_at ? `Not connected · last seen ${formatRelativeTime(c.last_seen_at)}` : "Not connected yet";
+  if (!c.online) return c.last_seen_at ? `Not connected, last seen ${formatRelativeTime(c.last_seen_at)}` : "Not connected yet";
   const agents = c.agents.map((a) => a.name).join(", ");
-  return agents ? `Connected · ${agents}` : "Connected · no agent is turned on there";
+  return agents ? `Connected: ${agents}` : "Connected, but no agent is on there";
 }
 
 /** Whoever is let in reads what the person writes to its models, so this
@@ -140,10 +124,10 @@ function Asking({ code, onDone }: { code: string; onDone: () => void }) {
       onDone();
     },
   });
-  if (who.isPending) return <p className="mb-3 text-xs text-[var(--text-muted)]">Looking up the code…</p>;
+  if (who.isPending) return <SkeletonRows count={2} label="Looking up the code" />;
   if (who.isError)
     return (
-      <div className="mb-3 flex items-center gap-2 text-xs text-[var(--text)]">
+      <div className="ui-card flex items-center justify-between gap-3 p-4">
         <span>{apiErrorMessage(who.error, "That code isn't known any more. Start again from the app.")}</span>
         <Button size="sm" variant="ghost" onClick={onDone}>
           OK
@@ -151,15 +135,15 @@ function Asking({ code, onDone }: { code: string; onDone: () => void }) {
       </div>
     );
   return (
-    <div role="group" aria-label="Allow this computer?" className="mb-3 rounded-md border border-[var(--border)] p-3 text-sm text-[var(--text)]">
-      <p className="font-medium">
+    <div role="group" aria-label="Allow this computer?" className="ui-card p-4">
+      <p className="ui-heading">
         Allow {who.data.name} to answer your chats?
       </p>
-      <p className="mt-1 text-xs text-[var(--text-muted)]">
+      <p className="ui-small mt-1">
         Say yes only if you just turned this on yourself, in the Promptly desktop app on that computer, and it shows this same code:
       </p>
       <p className="my-2 font-mono text-lg tracking-widest">{code}</p>
-      <p className="text-xs text-[var(--text-muted)]">
+      <p className="ui-small">
         What you write to its models is sent to that computer. If somebody sent you a link to this page, choose Don&apos;t allow.
       </p>
       <div className="mt-3 flex gap-2">

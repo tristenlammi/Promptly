@@ -22,7 +22,7 @@ export const feedbackApi = {
     await apiClient.post("/feedback", { message });
   },
 
-  // Admin → Feedback
+  // Settings, This Promptly, Feedback
   async list(): Promise<FeedbackList> {
     const { data } = await apiClient.get<FeedbackList>("/admin/feedback");
     return data;

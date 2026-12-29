@@ -235,8 +235,7 @@ export const PLACES: Place[] = [
   { label: "Recent files", to: "/files/recent", words: ["recent", "recents"] },
   { label: "Shared with me", to: "/files/shared", words: ["shared", "shared with me"] },
   { label: "Trash", to: "/files/trash", words: ["trash", "bin", "deleted"] },
-  { label: "Account settings", to: "/account", words: ["account", "settings", "preferences", "profile"] },
-  { label: "Admin", to: "/admin", words: ["admin", "admin panel"] },
+  { label: "Settings", to: "/settings", words: ["settings", "account", "account settings", "preferences", "profile", "admin", "admin panel"] },
 ];
 
 /** Where ``text`` names ("calendar", "the budget app"); ``exact`` only

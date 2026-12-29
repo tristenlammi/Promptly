@@ -15,7 +15,7 @@ Nightly, on the worker:
    automatically; an admin looks, then empties it.
 
 Each run is a ``storage_checks`` row. A file newly found missing or damaged
-alerts the admins, shows on Admin → Storage, and puts a "restore from a
+alerts the admins, shows on Settings, This Promptly, Storage, and puts a "restore from a
 backup" banner on the file.
 """
 from __future__ import annotations
@@ -241,7 +241,7 @@ async def _alert(bad: list[Any]) -> None:
     await _notify_admins(
         f"{n} file{'s' if n != 1 else ''} failed the storage check",
         f"{n} file{' is' if n == 1 else 's are'} missing or no longer match what was stored. "
-        "Restore them from a backup — Admin → Storage lists them. Their owners have been told.",
+        "Restore them from a backup — Settings, This Promptly, Storage lists them. Their owners have been told.",
     )
     by_owner: dict[Any, list[str]] = {}
     for row in bad:

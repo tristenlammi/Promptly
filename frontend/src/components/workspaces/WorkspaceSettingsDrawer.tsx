@@ -944,7 +944,7 @@ function SettingsTab({
             pinned files, and a manifest of the structure. A readable export
             for hand-offs and records requests — not a restorable backup
             (importing it brings back the pages only). Full backups are the
-            instance backup, under Admin → Backups.
+            instance backup, under Settings, This Promptly, Backups.
           </p>
         </section>
       )}

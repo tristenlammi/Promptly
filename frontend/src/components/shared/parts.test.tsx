@@ -20,7 +20,7 @@ import { SearchField, TextInput } from "./Field";
 import { IconButton } from "./IconButton";
 import { ListDetail } from "./ListDetail";
 import { List, ListRow } from "./ListRow";
-import { MenuButton } from "./Menu";
+import { Menu, MenuButton } from "./Menu";
 import { PageHeader } from "./PageHeader";
 import { Segmented } from "./Segmented";
 import { ShareDialog } from "./ShareDialog";
@@ -489,4 +489,13 @@ it("the parts take every colour and time from the tokens", () => {
   expect(plain).toEqual([]);
   const times = (css.match(/\btransition:[^;]+;/g) ?? []).filter((t) => /[\d.]+m?s\b/.test(t));
   expect(times).toEqual([]);
+});
+
+it("a right-click menu goes when the page scrolls, not when the page itself says resize", async () => {
+  const onClose = vi.fn();
+  act(() => root.render(<Menu open onClose={onClose} anchor={{ x: 10, y: 10 }} items={[{ label: "Open", onSelect: () => {} }]} label="More" />));
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => { document.dispatchEvent(new Event("scroll")); });
+  expect(onClose).toHaveBeenCalled();
 });

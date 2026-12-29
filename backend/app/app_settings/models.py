@@ -194,7 +194,7 @@ class AppSettings(Base):
     # JSON array of fully-qualified origins (scheme + host [+ :port]) the
     # CORS middleware will accept in addition to the always-allowed
     # localhost defaults. Populated by the first-run wizard ("How will
-    # people reach Promptly?") and editable later under Admin → Settings.
+    # people reach Promptly?") and editable later under Settings, This Promptly, Address and email.
     # Empty array on a fresh install — the wizard prompts for it on the
     # second step, but if the operator skips that step they can still
     # reach the app on http://localhost:8087 indefinitely.
@@ -412,7 +412,7 @@ class AppSettings(Base):
     )
 
     # ----- Calls: voice channels (0280) -----
-    # Off until an admin turns it on (Admin > Calls). ``calls_group_ids``:
+    # Off until an admin turns it on (Settings, This Promptly, Calls). ``calls_group_ids``:
     # NULL = everyone, else only members of these user groups (admins
     # always). The rest cap what a channel may ask for.
     calls_enabled: Mapped[bool] = mapped_column(

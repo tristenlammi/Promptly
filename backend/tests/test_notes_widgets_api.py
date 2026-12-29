@@ -109,7 +109,7 @@ async def test_scope_matrix(client, db):  # noqa: F811
     # The web session works too (testing from a browser).
     assert (await client.get("/api/widgets/snapshot", headers=H(ann))).status_code == 200
 
-    # Revoked in Account → Devices: 401 from the next request (the phone wipes its widgets).
+    # Revoked in Settings, Passwords and devices, Phones and apps: 401 from the next request (the phone wipes its widgets).
     from app.auth.app_passwords import AppPassword, hint
 
     row = (await db.execute(select(AppPassword).where(AppPassword.hint == hint(good[1])))).scalar_one()

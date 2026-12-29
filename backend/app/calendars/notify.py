@@ -46,13 +46,13 @@ def _url(ev: CalEvent) -> str:
 
 async def _send(
     user: User, title: str, body: str, ev_id: uuid.UUID, url: str, actor: uuid.UUID | None, inbox: bool = True,
-    extra: dict | None = None,
+    extra: dict | None = None, until: datetime | None = None,
 ) -> None:
     from app.notifications.dispatch import notify_user
 
     await notify_user(
         user_id=user.id, category="calendar", title=title, body=body, url=url,
-        tag=f"cal:{ev_id}", actor_user_id=actor, inbox=inbox, extra=extra,
+        tag=f"cal:{ev_id}", actor_user_id=actor, inbox=inbox, extra=extra, until=until,
     )
 
 
@@ -61,7 +61,7 @@ async def invited(db: AsyncSession, ev: CalEvent, actor: User, user_ids: set[uui
         when = when_text(ev.start_at, ev.end_at, ev.all_day, _tz(u))
         # Answer from the notification itself (app/notifications/actions.py).
         buttons = actions.buttons(u, ("cal_going", str(ev.id)), ("cal_declined", str(ev.id)))
-        await _send(u, f"{actor.username} invited you", f"{ev.title} · {when}", ev.id, _url(ev), actor.id, extra=buttons)
+        await _send(u, f"{actor.username} invited you", f"{ev.title} · {when}", ev.id, _url(ev), actor.id, extra=buttons, until=None if ev.repeat else ev.end_at)
 
 
 async def added_to_calendar(db: AsyncSession, cal_name: str, actor: User, user_ids: set[uuid.UUID], own: bool = False) -> None:
@@ -113,7 +113,7 @@ async def reminder(user: User, ev: CalEvent, start: datetime, minutes: int) -> N
     extra = None
     if not ev.all_day and start > datetime.now(timezone.utc) + timedelta(minutes=10):
         extra = actions.buttons(user, ("cal_snooze", f"{ev.id}|{recur.stamp(start)}"))
-    await _send(user, ev.title, body, ev.id, _url(ev), None, inbox=False, extra=extra)
+    await _send(user, ev.title, body, ev.id, _url(ev), None, extra={**(extra or {}), "kind": "reminder"}, until=end)
 
 
 async def answered_by_email(db: AsyncSession, ev: CalEvent, who: str, status: str) -> None:

@@ -464,7 +464,7 @@ _OR_KEY_TTL_SECONDS = 60.0
 
 
 async def _instance_openrouter_key() -> str | None:
-    """Reuse the OpenRouter key the admin already configured in Admin → Models
+    """Reuse the OpenRouter key the admin already configured in Settings, This Promptly, Models
     (a ``ModelProvider`` row) so search doesn't ask for it twice. Cached briefly
     so a busy search path (Deep Research fans out many queries) doesn't re-query
     + re-decrypt each time."""
@@ -518,7 +518,7 @@ async def _search_openrouter(
     provider: SearchProvider, query: str, count: int
 ) -> list[SearchResult]:
     # Key precedence: this provider's own key → the OpenRouter key already set
-    # up in Admin → Models → the env var. So an admin who's using OpenRouter
+    # up in Settings, This Promptly, Models → the env var. So an admin who's using OpenRouter
     # for chat can add search with no key at all.
     api_key = (
         _api_key(provider)
