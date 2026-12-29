@@ -127,7 +127,7 @@ async def add_emoji(
 ) -> dict:
     space, me = await core.load_space(db, space_id, user)
     if not core.is_admin(me):
-        raise core.forbidden("Only the space's admins can add emoji")
+        raise core.forbidden("Only the people who manage this group can add emoji")
     e = await media.add_emoji(db, space.id, user, name, file)
     await db.commit()
     await _space_changed(db, space.id)
@@ -143,7 +143,7 @@ async def _load_emoji(db: AsyncSession, emoji_id: uuid.UUID, user: User) -> Room
     except Exception as err:  # not in the space: it doesn't exist for you
         raise core.not_found("Emoji") from err
     if not core.is_admin(me):
-        raise core.forbidden("Only the space's admins can change its emoji")
+        raise core.forbidden("Only the people who manage this group can change its emoji")
     return e
 
 
@@ -190,16 +190,15 @@ async def emoji_file(emoji_id: uuid.UUID, exp: int, sig: str, db: AsyncSession =
 @router.delete("/messages/{message_id}/preview")
 async def remove_preview(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """Take the link preview off your own message. It stays off."""
-    msg = await db.get(RoomMessage, message_id)
-    if msg is None or msg.deleted_at is not None:
+    msg, room, _sm = await core.load_message(db, message_id, user)
+    if msg.deleted_at is not None:
         raise core.not_found("Message")
-    room, _sm = await core.load_room(db, msg.room_id, user)
     if msg.author_id != user.id or msg.kind != "user":
         raise core.forbidden("You can only change your own messages")
     await media.remove_preview(db, msg)
     await db.commit()
     out = await core.message_out(db, msg)
-    await core.publish(await core.member_ids(db, room), {"type": "message_edit", "message": out})
+    await core.tell(db, room, {"type": "message_edit", "message": out}, msg.seq)
     return out
 
 

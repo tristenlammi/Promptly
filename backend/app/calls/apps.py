@@ -1,6 +1,5 @@
-"""Voice channels in the rest of Promptly (Calls WP-V4): the Today line
-("Sam and Jo are in Lounge") and your voice sessions in "Export my
-library". Both read only who was where and for how long; nothing said is
+"""Calls in the rest of Promptly (Calls WP-V4): the Today line ("Sam and Jo
+are in a call in Family") and your sessions in "Export my library". Both read only who was where and for how long; nothing said is
 stored anywhere.
 """
 from __future__ import annotations
@@ -15,43 +14,33 @@ from app.auth.models import User
 
 
 async def today_section(db: AsyncSession, user: User, limit: int = 4) -> dict[str, Any] | None:
-    """Voice channels of your spaces with people in them right now (not
-    counting a channel where you're the only one). None when nobody is
-    hanging out, or voice is off for you."""
-    from app.calls import access, voice
-    from app.rooms.models import Room, RoomSpace, RoomSpaceMember
+    """The calls that are on in your groups right now with somebody else in
+    them. None when there are none, or calls are off for you. (The page still
+    calls them ``channels``: that's what they used to be.)"""
+    from app.calls import access, dm
+    from app.rooms import names
+    from app.rooms.models import Room
 
     if not await access.voice_allowed(db, user):
         return None
-    rows = (
-        await db.execute(
-            select(Room.id, Room.name, RoomSpace.name)
-            .join(RoomSpace, RoomSpace.id == Room.space_id)
-            .join(RoomSpaceMember, (RoomSpaceMember.space_id == Room.space_id) & (RoomSpaceMember.user_id == user.id))
-            .where(Room.kind == "voice")
-            .order_by(RoomSpace.name, Room.position, Room.name)
-        )
-    ).all()
-    if not rows:
-        return None
     me = str(user.id)
-    where = await voice.where(user.id)
     out: list[dict[str, Any]] = []
-    for rid, name, space in rows:
-        ids = [m["user_id"] for m in await voice.members(rid)]
-        others = [u for u in ids if u != me]
-        if not others:
+    for call in await dm.live_for(db, user):
+        if not call["group"] or not [u for u in call["in_call"] if u != me]:
             continue
-        out.append({"room_id": str(rid), "name": name, "space": space, "user_ids": ids, "here": me in ids, "url": f"/rooms/r/{rid}"})
+        room = await db.get(Room, uuid.UUID(call["room_id"]))
+        if room is None:
+            continue
+        name = (await names.label(db, user, room)).name
+        out.append({"room_id": call["room_id"], "name": name, "space": name, "user_ids": call["in_call"], "here": me in call["in_call"], "url": f"/rooms/r/{room.id}?call={call['id']}"})
     if not out:
         return None
-    # People with someone you know first, then the busiest.
     out.sort(key=lambda c: (not c["here"], -len(c["user_ids"])))
     out = out[:limit]
-    users = {str(u.id): u.username for u in (await db.execute(select(User).where(User.id.in_([uuid.UUID(x) for c in out for x in c["user_ids"]])))).scalars()}
+    who = await names.of(db, user, [uuid.UUID(x) for c in out for x in c["user_ids"]])
     for c in out:
-        c["people"] = [users.get(u, "Someone") for u in c["user_ids"] if u != me]
-    return {"channels": out, "in_voice": (where or {}).get("room_id")}
+        c["people"] = [who[uuid.UUID(u)].short if uuid.UUID(u) in who else "Someone" for u in c["user_ids"] if u != me]
+    return {"channels": out, "in_voice": next((c["room_id"] for c in out if c["here"]), None)}
 
 
 async def export_sessions(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:

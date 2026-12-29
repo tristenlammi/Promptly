@@ -33,7 +33,8 @@ APP = Path(__file__).resolve().parent.parent / "app"
 
 # What people wrote or posted there: the rows and tables that hold it.
 CONTENT = re.compile(
-    r"\b(RoomMessage|RoomAttachment|RoomReaction|room_messages|room_attachments|room_reactions"
+    r"\b(RoomMessage|RoomAttachment|RoomReaction|RoomLive|RoomPollVote|room_messages|room_attachments|room_reactions|room_live|room_poll_votes"
+    r"|rooms\.library|rooms\.live|rooms import (?:library|live)"
     r"|PorchPost\w*|PorchComment\w*|PorchStor\w*|PorchPoll\w*|porch_posts|porch_post_media|porch_comments|porch_stor\w*"
     r"|porch\.search|porch\.posts|porch\.talk|porch\.stories|porch\.highlights)\b"
 )
@@ -108,6 +109,20 @@ def test_no_switch_widens_what_promptly_sees():
     assert whole.count("db.get(RoomMessage") == 2 and "select(RoomMessage" not in whole and "RoomAttachment" not in whole
 
 
+def test_promptly_never_hears_what_anybody_calls_anybody():
+    """Names are each reader's own (their Contacts). The answer is posted for
+    everyone, so what goes to the model carries sign-in names only."""
+    from app.rooms import promptly
+
+    whole = inspect.getsource(promptly)
+    assert "import names" not in whole and not re.search(r"\bnames\.", whole) and "people.directory" not in whole
+    # And that it couldn't answer is kept for the one who asked: it is taken
+    # off the message for every other reader, in one place.
+    from app.rooms import core
+
+    assert "unanswered" in inspect.getsource(core._meta_out)
+
+
 async def test_promptly_is_given_the_one_message():
     from types import SimpleNamespace
 
@@ -122,7 +137,7 @@ async def test_promptly_is_given_the_one_message():
             if model is RoomMessage:
                 assert key == 3, "only the message the ask replies to may be fetched"
                 return SimpleNamespace(id=3, room_id=1, deleted_at=None, kind="user", author_id=5, body="250g flour, 3 eggs", meta={}, reply_to_id=2)
-            return SimpleNamespace(name="Family", username="bob")
+            return SimpleNamespace(name="Family", username="bob", main_room_id=1)
 
         async def execute(self, *a, **kw):
             raise AssertionError("@promptly ran a query: it may only be handed the asking message and the one it replies to")

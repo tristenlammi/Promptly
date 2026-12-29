@@ -70,7 +70,7 @@ async def share(body: ShareIn, db: AsyncSession = Depends(get_db), user: User = 
     await db.commit()
     await db.refresh(msg)
     out = await rooms_core.message_out(db, msg)
-    await rooms_core.publish(members, {"type": "message", "message": out})
+    await rooms_core.tell(db, room, {"type": "message", "message": out}, msg.seq)
     if room.space_id is None:
         # A re-opened conversation shows up in the others' lists.
         for uid in members:
@@ -107,12 +107,10 @@ async def share_preview(
 @router.get("/share/card/{message_id}")
 async def share_card(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     from app.rooms import core as rooms_core
-    from app.rooms.models import RoomMessage
 
-    msg = await db.get(RoomMessage, message_id)
-    if msg is None or msg.deleted_at is not None:
+    msg, _room, _sm = await rooms_core.load_message(db, message_id, user)  # 404 unless you can see it
+    if msg.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
-    await rooms_core.load_room(db, msg.room_id, user)  # 404 unless you're in the room
     snap = (msg.meta or {}).get("share")
     if not isinstance(snap, dict):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")

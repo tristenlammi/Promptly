@@ -156,10 +156,9 @@ async def save_attachment(db: AsyncSession, user: User, att_id: uuid.UUID) -> Ro
     att = await db.get(RoomAttachment, att_id)
     if att is None or att.message_id is None or att.removed_at is not None:
         raise core.not_found("GIF")
-    msg = await db.get(RoomMessage, att.message_id)
-    if msg is None or msg.deleted_at is not None:
+    msg, _room, _sm = await core.load_message(db, att.message_id, user)  # 404 if you can't see it
+    if msg.deleted_at is not None:
         raise core.not_found("GIF")
-    await core.load_room(db, att.room_id, user)  # 404 if you can't see it
     if not (att.mime.startswith("image/") and (att.animated or att.mime == "image/gif")):
         raise _bad("Only GIFs can be saved")
     if att.size > MAX_SAVED_BYTES:
@@ -735,7 +734,7 @@ async def _set_preview(db: AsyncSession, message_id: uuid.UUID, got: dict[str, A
     await db.refresh(msg)
     room = await db.get(Room, msg.room_id)
     if room is not None:
-        await core.publish(await core.member_ids(db, room), {"type": "message_edit", "message": await core.message_out(db, msg)})
+        await core.tell(db, room, {"type": "message_edit", "message": await core.message_out(db, msg)}, msg.seq)
 
 
 async def remove_preview(db: AsyncSession, msg: RoomMessage) -> None:

@@ -2,7 +2,7 @@
 ``meta.place`` (a name, an address, a point) and is drawn as a card."""
 from __future__ import annotations
 
-from tests.test_rooms import H, _quiet_background, client, make_space, mk_user, people, say  # noqa: F401
+from tests.test_rooms import H, _quiet_background, client, make_space, mk_user, nobody_welcomed, people, say  # noqa: F401
 
 CAFE = {"name": "  Blue   Door Cafe ", "address": "12 Example St, Newtown", "lat": -27.4698123456, "lon": 153.0251}
 

@@ -31,6 +31,14 @@ def _quiet_background(monkeypatch):
     monkeypatch.setattr(r, "spawn", lambda coro, name=None: coro.close())
 
 
+@pytest.fixture(autouse=True)
+def nobody_welcomed(monkeypatch):
+    """"You're in a group now" is a push of its own; most tests are about the others."""
+    import app.rooms.groups as g
+
+    monkeypatch.setattr(g, "spawn", lambda coro, name=None: coro.close())
+
+
 async def mk_user(db, name: str):
     from app.auth.models import User
 
@@ -59,6 +67,8 @@ async def make_space(client, owner, *members, name="Family"):
     if members:
         r = await client.post(f"/api/rooms/spaces/{sid}/members", headers=H(owner), json={"user_ids": [str(m.id) for m in members]})
         assert r.status_code == 200, r.text
+        for m in members:  # they've seen the "Ann added Bob" line
+            await client.post(f"/api/rooms/rooms/{rid}/read", headers=H(m), json={"seq": 10_000})
     return sid, rid
 
 
@@ -86,11 +96,10 @@ async def test_space_lifecycle_and_access(client, people):
     # Members can't manage; admins can.
     assert (await client.post(f"/api/rooms/spaces/{sid}/rooms", headers=H(bob), json={"name": "x"})).status_code == 403
     r = await client.post(f"/api/rooms/spaces/{sid}/rooms", headers=H(ann), json={"name": "Trip Planning", "topic": "Bali"})
-    assert r.status_code == 201 and r.json()["name"] == "trip-planning"
+    assert r.status_code == 201 and r.json()["name"] == "Trip Planning"
     assert (await client.patch(f"/api/rooms/spaces/{sid}/members/{bob.id}", headers=H(ann), json={"role": "admin"})).status_code == 200
     assert (await client.post(f"/api/rooms/spaces/{sid}/rooms", headers=H(bob), json={"name": "photos"})).status_code == 201
-    # The owner can't leave; others can; admins can't remove the owner.
-    assert (await client.delete(f"/api/rooms/spaces/{sid}/members/{ann.id}", headers=H(ann))).status_code == 403
+    # Whoever helps to manage it can't put out the one who started it.
     assert (await client.delete(f"/api/rooms/spaces/{sid}/members/{ann.id}", headers=H(bob))).status_code == 403
     # Handing over ownership.
     assert (await client.patch(f"/api/rooms/spaces/{sid}/members/{bob.id}", headers=H(bob), json={"role": "owner"})).status_code == 403
@@ -109,21 +118,21 @@ async def test_space_lifecycle_and_access(client, people):
 async def test_messages_seq_pagination_edit_delete(client, people):
     ann, bob, *_ = people
     _sid, room = await make_space(client, ann, bob)
-    for i in range(1, 8):
+    for i in range(2, 9):  # (1 is the line that says Bob was added)
         m = await say(client, ann if i % 2 else bob, room, f"message {i}", client_id=f"c{i}")
         assert m["seq"] == i and m["meta"]["client_id"] == f"c{i}"
     page = (await client.get(f"/api/rooms/rooms/{room}/messages?limit=3", headers=H(bob))).json()
-    assert [m["seq"] for m in page["messages"]] == [5, 6, 7] and page["has_more_before"] and not page["has_more_after"]
-    page = (await client.get(f"/api/rooms/rooms/{room}/messages?before=5&limit=3", headers=H(bob))).json()
-    assert [m["seq"] for m in page["messages"]] == [2, 3, 4] and page["has_more_before"]
-    page = (await client.get(f"/api/rooms/rooms/{room}/messages?after=5", headers=H(bob))).json()
-    assert [m["seq"] for m in page["messages"]] == [6, 7]
-    page = (await client.get(f"/api/rooms/rooms/{room}/messages?around=4&limit=4", headers=H(bob))).json()
-    assert [m["seq"] for m in page["messages"]] == [2, 3, 4, 5] and page["has_more_after"]
+    assert [m["seq"] for m in page["messages"]] == [6, 7, 8] and page["has_more_before"] and not page["has_more_after"]
+    page = (await client.get(f"/api/rooms/rooms/{room}/messages?before=6&limit=3", headers=H(bob))).json()
+    assert [m["seq"] for m in page["messages"]] == [3, 4, 5] and page["has_more_before"]
+    page = (await client.get(f"/api/rooms/rooms/{room}/messages?after=6", headers=H(bob))).json()
+    assert [m["seq"] for m in page["messages"]] == [7, 8]
+    page = (await client.get(f"/api/rooms/rooms/{room}/messages?around=5&limit=4", headers=H(bob))).json()
+    assert [m["seq"] for m in page["messages"]] == [3, 4, 5, 6] and page["has_more_after"]
 
     first = page["messages"][0]
     reply = await say(client, bob, room, "replying", reply_to_id=first["id"])
-    assert reply["reply_to"]["seq"] == 2 and reply["reply_to"]["body"] == "message 2"
+    assert reply["reply_to"]["seq"] == 3 and reply["reply_to"]["body"] == "message 3"
     # Only the author edits; edits are marked.
     assert (await client.patch(f"/api/rooms/messages/{reply['id']}", headers=H(ann), json={"body": "x"})).status_code == 403
     r = await client.patch(f"/api/rooms/messages/{reply['id']}", headers=H(bob), json={"body": "replying (edited)"})
@@ -133,7 +142,7 @@ async def test_messages_seq_pagination_edit_delete(client, people):
     assert r.json()["pinned"] is True
     assert [m["id"] for m in (await client.get(f"/api/rooms/rooms/{room}/pins", headers=H(ann))).json()] == [reply["id"]]
     assert (await client.delete(f"/api/rooms/messages/{reply['id']}", headers=H(bob))).status_code == 204
-    gone = (await client.get(f"/api/rooms/rooms/{room}/messages?around=8&limit=2", headers=H(ann))).json()["messages"]
+    gone = (await client.get(f"/api/rooms/rooms/{room}/messages?around=9&limit=2", headers=H(ann))).json()["messages"]
     deleted = next(m for m in gone if m["id"] == reply["id"])
     assert deleted["deleted"] and deleted["body"] == "" and not deleted["pinned"]
     assert (await client.get(f"/api/rooms/rooms/{room}/pins", headers=H(ann))).json() == []
@@ -171,13 +180,13 @@ async def test_read_state_unread_and_mentions(client, people):
     assert (rb["unread"], rb["mentions"]) == (3, 2)
     ra = (await client.get("/api/rooms/bootstrap", headers=H(ann))).json()["spaces"][0]["rooms"][0]
     assert (ra["unread"], ra["mentions"]) == (0, 0)  # your own messages are read
-    r = await client.post(f"/api/rooms/rooms/{room}/read", headers=H(bob), json={"seq": 2})
-    assert r.json()["last_read_seq"] == 2
+    r = await client.post(f"/api/rooms/rooms/{room}/read", headers=H(bob), json={"seq": 3})
+    assert r.json()["last_read_seq"] == 3
     rb = (await client.get("/api/rooms/bootstrap", headers=H(bob))).json()["spaces"][0]["rooms"][0]
     assert (rb["unread"], rb["mentions"]) == (1, 1)
     # Reading never goes backwards or past the end.
-    assert (await client.post(f"/api/rooms/rooms/{room}/read", headers=H(bob), json={"seq": 1})).json()["last_read_seq"] == 2
-    assert (await client.post(f"/api/rooms/rooms/{room}/read", headers=H(bob), json={"seq": 99})).json()["last_read_seq"] == 3
+    assert (await client.post(f"/api/rooms/rooms/{room}/read", headers=H(bob), json={"seq": 2})).json()["last_read_seq"] == 3
+    assert (await client.post(f"/api/rooms/rooms/{room}/read", headers=H(bob), json={"seq": 99})).json()["last_read_seq"] == 4
 
 
 # ------------------------------------------------------------------ DMs
@@ -202,10 +211,16 @@ async def test_dms(client, people):
     assert (await client.get("/api/rooms/bootstrap", headers=H(bob))).json()["dms"] == []
     await say(client, ann, dm["id"], "you there?")
     assert len((await client.get("/api/rooms/bootstrap", headers=H(bob))).json()["dms"]) == 1
-    # Group conversations; DMs have no admin switches.
+    # Several people at once is a group (an old app still asks it this way),
+    # and asking again opens the same one.
     g = (await client.post("/api/rooms/dms", headers=H(ann), json={"user_ids": [str(bob.id), str(cat.id)]})).json()
-    assert g["kind"] == "group" and len(g["members"]) == 3
-    assert (await client.patch(f"/api/rooms/rooms/{g['id']}", headers=H(cat), json={"name": "Weekend crew"})).json()["name"] == "Weekend crew"
+    assert g["kind"] == "text" and g["space_id"]
+    again = (await client.post("/api/rooms/dms", headers=H(cat), json={"user_ids": [str(bob.id), str(ann.id)]})).json()
+    assert again["id"] == g["id"]
+    mine = (await client.get("/api/rooms/bootstrap", headers=H(ann))).json()["spaces"]
+    assert [s["main_room_id"] for s in mine] == [g["id"]] and len(mine[0]["member_ids"]) == 3
+    # A chat between two goes by their names; nobody can call it something.
+    assert (await client.patch(f"/api/rooms/rooms/{dm['id']}", headers=H(ann), json={"name": "Us"})).status_code == 403
     assert (await client.post("/api/rooms/dms", headers=H(ann), json={"user_ids": [str(ann.id)]})).status_code == 400
 
 
@@ -377,7 +392,7 @@ async def test_push_rules(client, db, people, monkeypatch):
     assert who == {bob.id, cat.id}
     push = next(s for s in sent if s["user_id"] == cat.id)
     assert push["category"] == "room_message" and push["inbox"] is False
-    assert push["title"] == "Family · #general" and push["body"].startswith(f"{ann.username}: @{cat.username}")
+    assert push["title"] == "Family" and push["body"].startswith(f"{ann.username}: @{cat.username}")
     assert push["url"] == f"/rooms/r/{room}" and push["tag"] == f"room:{room}"
     # Stacked in the tray with the sender's picture; the badge is cat's unread total.
     extra = push["extra"]
@@ -574,7 +589,10 @@ async def test_promptly_without_a_model(client, people, monkeypatch):
     q = await say(client, ann, room, "@promptly hi")
     await promptly.answer(uuid.UUID(q["id"]))
     last = (await client.get(f"/api/rooms/rooms/{room}/messages", headers=H(ann))).json()["messages"][-1]
-    assert last["kind"] == "promptly" and "no AI model is set up" in last["body"]
+    # Only the one who asked is told, on their own message: nothing is posted.
+    assert last["id"] == q["id"] and "no AI model set up" in last["meta"]["unanswered"]
+    theirs = (await client.get(f"/api/rooms/rooms/{room}/messages", headers=H(bob))).json()["messages"][-1]
+    assert theirs["id"] == q["id"] and "unanswered" not in theirs["meta"]
 
 
 async def test_rooms_stay_out_of_drive_search(client, people):

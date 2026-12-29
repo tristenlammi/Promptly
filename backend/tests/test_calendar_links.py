@@ -80,18 +80,26 @@ async def test_plan_in_a_room_invites_everyone_and_posts_a_card(client, db, peop
     msgs = (await client.get(f"/api/rooms/rooms/{rid}/messages", headers=H(bob))).json()
     msgs = msgs["messages"] if isinstance(msgs, dict) else msgs
     card = [m for m in msgs if m["meta"].get("event_id") == ev["event_id"]]
-    assert card and card[0]["body"].startswith("📅 BBQ")
-    # Someone who joins the room later sees the card's event and can answer.
+    assert card and card[0]["body"].startswith("BBQ, ")
+    # Someone who joins later doesn't see what was planned before: like the
+    # words of the chat, it starts for them on the day they came in.
     sid = _sid
     await client.post(f"/api/rooms/spaces/{sid}/members", headers=H(ann), json={"user_ids": [str(dan.id)]})
     assert await listing(client, dan) == []
     r = await client.get(f"/api/calendar/events/{ev['event_id']}", headers=H(dan))
-    assert r.status_code == 200 and r.json()["event"]["my_status"] is None and not r.json()["event"]["can_edit"]
+    assert r.status_code == 404
+    # A plan made since then is theirs to answer too.
+    r = await client.post("/api/calendar/events", headers=H(ann), json={
+        "title": "Swim", "start": "2026-11-15T03:00:00Z", "end": "2026-11-15T06:00:00Z", "room_id": rid,
+    })
+    ev = r.json()["event"]
+    r = await client.get(f"/api/calendar/events/{ev['event_id']}", headers=H(dan))
+    assert r.status_code == 200 and not r.json()["event"]["can_edit"]
     r = await client.post(f"/api/calendar/events/{ev['event_id']}/rsvp", headers=H(dan), json={"status": "going"})
     assert r.status_code == 200
-    assert [e["title"] for e in await listing(client, dan)] == ["BBQ"]
+    assert [e["title"] for e in await listing(client, dan)] == ["Swim"]
     up = (await client.get(f"/api/calendar/rooms/{rid}/upcoming", headers=H(dan))).json()["events"]
-    assert [e["title"] for e in up] == ["BBQ"]
+    assert [e["title"] for e in up] == ["Swim"]  # nor the BBQ here
     # Not in the room: still private.
     outsider = await mk_user(db, "eve")
     assert (await client.get(f"/api/calendar/events/{ev['event_id']}", headers=H(outsider))).status_code == 404

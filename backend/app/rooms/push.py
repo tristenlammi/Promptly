@@ -1,8 +1,9 @@
 """Pushes for new room messages. Push only — no inbox row (the app is its
 own inbox). Per person: nothing for your own message or for the room
-you're looking at; then the room's notification level (your room
-override › your space setting › "all"; DMs "all"), where "mentions" means
-an @you, an @everyone, or a reply to you."""
+you're looking at; then what you want to hear from it (a topic's own bell,
+else your setting for the chat, else "all"), where "mentions" means an @you, an
+@everyone, or a reply to you. Each one is worded for the person who gets it,
+with the names they know people by."""
 from __future__ import annotations
 
 import logging
@@ -13,8 +14,9 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 
-from . import core, receipts
-from .models import Room, RoomAttachment, RoomMember, RoomMessage, RoomSpace, RoomSpaceMember
+from . import core, names, polls, receipts
+from . import voice as voices
+from .models import Room, RoomAttachment, RoomMember, RoomMessage, RoomSpaceMember
 
 logger = logging.getLogger("promptly.rooms.push")
 
@@ -25,6 +27,34 @@ def _plain(body: str) -> str:
     s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s[:160] + ("…" if len(s) > 160 else "")
+
+
+_SENT = {"photo": ("a photo", "photos"), "video": ("a video", "videos"), "media": ("a photo or video", "photos and videos"), "file": ("a file", "files")}
+
+
+def said(msg: RoomMessage, mimes: list[str]) -> tuple[str, bool]:
+    """A message in one line, and whether the words are ours ("sent a photo",
+    which reads after a name) rather than the sender's own."""
+    meta = msg.meta or {}
+    what = core.what_is(msg, mimes)
+    kind = what["type"] if what else None
+    if kind == "poll" and (poll := polls.of(msg)):
+        return f"asks: {_plain(str(poll['question']))}", True
+    if kind == "voice" and (v := voices.of(msg)):
+        words = _plain(str(v.get("transcript") or ""))
+        return (f"said: {words}", True) if words else (f"sent a voice message, {voices.clock(int(v.get('duration_ms') or 0))}", True)
+    if kind == "place" and not meta["place"].get("has_note"):
+        return f"sent a place: {_plain(str(meta['place'].get('name') or ''))}", True
+    if kind == "live":
+        return "is sharing where they are", True
+    if kind == "gif" and not meta["gif"].get("has_note"):
+        return "sent a GIF", True
+    if text := _plain(msg.body):
+        return text, False
+    if kind in _SENT and what:
+        one, many = _SENT[kind]
+        return f"sent {one if what['count'] == 1 else str(what['count']) + ' ' + many}", True
+    return "", False
 
 
 def wants(level: str, uid: str, msg: RoomMessage, reply_author: str | None) -> bool:
@@ -57,7 +87,7 @@ async def fan_out(message_id: uuid.UUID) -> int:
         room = await db.get(Room, msg.room_id)
         if room is None:
             return 0
-        members = await core.member_ids(db, room)
+        members = await core.readers(db, room, msg.seq)
         recipients = [u for u in members if u != msg.author_id]
         if not recipients:
             return 0
@@ -67,9 +97,7 @@ async def fan_out(message_id: uuid.UUID) -> int:
             for m in (await db.execute(select(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id.in_(recipients)))).scalars()
         }
         space_levels: dict[uuid.UUID, RoomSpaceMember] = {}
-        space = None
         if room.space_id is not None:
-            space = await db.get(RoomSpace, room.space_id)
             space_levels = {
                 m.user_id: m
                 for m in (await db.execute(select(RoomSpaceMember).where(RoomSpaceMember.space_id == room.space_id))).scalars()
@@ -79,26 +107,8 @@ async def fan_out(message_id: uuid.UUID) -> int:
             parent = await db.get(RoomMessage, msg.reply_to_id)
             reply_author = str(parent.author_id) if parent and parent.author_id else None
         author = await db.get(User, msg.author_id) if msg.author_id else None
-        who = "Promptly" if msg.kind == "promptly" else (author.username if author else "Someone")
-        text = _plain(msg.body)
-        if not text:
-            atts = (await db.execute(select(RoomAttachment.mime).where(RoomAttachment.message_id == msg.id))).scalars().all()
-            if atts:
-                photos = sum(1 for m in atts if m.startswith("image/"))
-                text = (
-                    f"sent {'a photo' if photos == 1 else f'{photos} photos'}"
-                    if photos == len(atts)
-                    else f"sent {'a file' if len(atts) == 1 else f'{len(atts)} files'}"
-                )
-        if space is not None:
-            title = f"{space.name} · {'🔊 ' if room.kind == 'voice' else '#'}{room.name}"
-            body = f"{who}: {text}"
-        elif room.kind == "dm":
-            title, body = who, text
-        else:
-            names = (await db.execute(select(User.username).where(User.id.in_(members)))).scalars().all()
-            title = room.name or ", ".join(sorted(names))[:80]
-            body = f"{who}: {text}"
+        mimes = (await db.execute(select(RoomAttachment.mime).where(RoomAttachment.message_id == msg.id, RoomAttachment.removed_at.is_(None)))).scalars().all()
+        text, ours = said(msg, list(mimes))
         # The service worker stacks a room's messages in one notification
         # (``line`` each), shows the sender's picture, and sets the app
         # icon's badge to ``app_badge``.
@@ -114,6 +124,13 @@ async def fan_out(message_id: uuid.UUID) -> int:
             level = receipts.level(overrides.get(uid), space_levels.get(uid))
             if not wants(level, str(uid), msg, reply_author):
                 continue
+            # The chat and the sender by the names this person knows them by.
+            called = await names.label(db, uid, room)
+            who = "Promptly" if msg.kind == "promptly" else (await names.one(db, uid, msg.author_id)).full
+            if room.space_id is None:
+                title, body = called.name, text[:1].upper() + text[1:] if ours else text
+            else:
+                title, body = called.name, f"{who} {text}" if ours else f"{who}: {text}"
             # Answer, or mark it read, without opening the app.
             to = people.get(uid)
             buttons = [] if to is None or to.disabled else [

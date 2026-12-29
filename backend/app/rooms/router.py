@@ -20,7 +20,7 @@ from app.background import spawn
 from app.database import get_db
 from app.files.storage import absolute_path
 
-from . import camera, core, features, media, polls, receipts, service, uploads
+from . import camera, core, features, groups, library, live, media, names, polls, receipts, service, uploads
 from . import settings as rooms_settings
 from . import voice as voices
 from .media_router import GifIn, gif_for_message
@@ -30,7 +30,7 @@ from .push import fan_out
 
 router = APIRouter()
 
-_HEX = r"^#[0-9a-fA-F]{6}$"
+MAX_PINNED = 3
 
 
 def _now() -> datetime:
@@ -45,20 +45,30 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
     mine = (await db.execute(select(RoomSpaceMember).where(RoomSpaceMember.user_id == user.id))).scalars().all()
     space_ids = [m.space_id for m in mine]
     spaces = {s.id: s for s in (await db.execute(select(RoomSpace).where(RoomSpace.id.in_(space_ids)))).scalars()} if space_ids else {}
-    rooms = list((await db.execute(select(Room).where(Room.space_id.in_(space_ids)).order_by(Room.position, Room.created_at))).scalars()) if space_ids else []
+    rooms = list((await db.execute(select(Room).where(Room.space_id.in_(space_ids), Room.archived_at.is_(None)).order_by(Room.position, Room.created_at))).scalars()) if space_ids else []
     members_by_space: dict[uuid.UUID, list[str]] = {}
     roles_by_space: dict[uuid.UUID, dict[str, str]] = {}
     people: set[uuid.UUID] = {user.id}
     if space_ids:
         rows = await db.execute(
-            select(RoomSpaceMember.space_id, RoomSpaceMember.user_id, RoomSpaceMember.role)
+            select(RoomSpaceMember.space_id, RoomSpaceMember.user_id, RoomSpaceMember.role, User.disabled)
+            .join(User, User.id == RoomSpaceMember.user_id)
             .where(RoomSpaceMember.space_id.in_(space_ids))
             .order_by(RoomSpaceMember.joined_at)
         )
-        for sid, uid, role in rows.all():
+        led: set[uuid.UUID] = set()
+        for sid, uid, role, off in rows.all():
             members_by_space.setdefault(sid, []).append(str(uid))
             roles_by_space.setdefault(sid, {})[str(uid)] = role
             people.add(uid)
+            if role == "owner" and not off:
+                led.add(sid)
+        # Somebody who can sign in looks after every group, also when its
+        # owner's account was switched off or removed.
+        for sid in space_ids:
+            if sid not in led and (heir := await groups.heal(db, sid)):
+                await db.commit()
+                roles_by_space[sid] = {u: "admin" if r == "owner" else r for u, r in roles_by_space[sid].items()} | {str(heir): "owner"}
     dms = list(
         (
             await db.execute(
@@ -86,7 +96,10 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
                 "name": s.name,
                 "emoji": s.emoji,
                 "color": s.color,
-                "role": m.role,
+                "picture_url": groups.picture_url(s),
+                # The chat itself; the other rooms are its topics.
+                "main_room_id": str(s.main_room_id) if s.main_room_id else None,
+                "role": roles_by_space.get(s.id, {}).get(str(user.id), m.role),
                 "notify": m.notify,
                 "muted_until": receipts.iso(m.muted_until),
                 "member_ids": members_by_space.get(s.id, []),
@@ -112,7 +125,7 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
     # This list carries every conversation's latest message, so they have all
     # reached this device: "Delivered" for the people who sent them.
     me_out = core.user_out(user)
-    users_out = await core.users_map(db, people)
+    users_out = await core.users_map(db, people, user)
     missed = await calls_dm.missed_count(db, user.id) if voice_on else 0
     await receipts.delivered_all(db, user.id)
     return {
@@ -150,331 +163,47 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
 
 @router.get("/people")
 async def people(q: str = "", db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
-    """The DM / add-member picker. With 2+ letters: anyone on this Promptly;
-    with none: only people you already share a space or conversation with
-    (the roster isn't listable — same rule as the share picker)."""
+    """The new-chat / add-someone picker. With 2+ letters: anyone on this
+    Promptly, by what you call them, their sign-in name or address; with none:
+    only people you already share a chat with (the roster isn't listable, same
+    rule as the share picker). Each with the name you know them by."""
     term = q.strip()
+    mine = await names.known(db, user)
     if len(term) >= 2:
         esc = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        rows = (
-            await db.execute(
-                select(User)
-                .where(User.disabled.is_(False), User.id != user.id, or_(User.username.ilike(f"%{esc}%", escape="\\"), User.email.ilike(f"%{esc}%", escape="\\")))
-                .order_by(User.username)
-                .limit(30)
-            )
-        ).scalars().all()
-        return [core.user_out(u) for u in rows]
-    spaces = select(RoomSpaceMember.space_id).where(RoomSpaceMember.user_id == user.id)
-    dms = select(RoomMember.room_id).join(Room, Room.id == RoomMember.room_id).where(Room.space_id.is_(None), RoomMember.user_id == user.id)
-    a = select(RoomSpaceMember.user_id).where(RoomSpaceMember.space_id.in_(spaces))
-    b = select(RoomMember.user_id).where(RoomMember.room_id.in_(dms))
-    ids = set((await db.execute(a.union(b))).scalars().all()) - {user.id}
-    rows = (await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False)).order_by(User.username))).scalars().all() if ids else []
-    return [core.user_out(u) for u in rows]
-
-
-# ================================================================== spaces
-
-
-class SpaceIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-    emoji: str = Field(default="", max_length=16)
-    color: str = Field(default="#5B6DD9", pattern=_HEX)
-
-
-class SpacePatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
-    emoji: str | None = Field(default=None, max_length=16)
-    color: str | None = Field(default=None, pattern=_HEX)
-
-
-async def _space_event(db: AsyncSession, space_id: uuid.UUID, extra: list[uuid.UUID] | None = None) -> None:
-    await core.publish(await core.space_member_ids(db, space_id) + (extra or []), {"type": "space", "space_id": str(space_id)})
-
-
-@router.post("/spaces", status_code=201)
-async def create_space(body: SpaceIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    space = RoomSpace(name=body.name.strip(), emoji=body.emoji.strip(), color=body.color, created_by=user.id)
-    db.add(space)
-    await db.flush()
-    start = (await receipts.server(db))[1]
-    db.add(RoomSpaceMember(space_id=space.id, user_id=user.id, role="owner", notify=start))
-    room = Room(space_id=space.id, kind="text", name="general", position=0, created_by=user.id)
-    db.add(room)
-    await db.commit()
-    await _space_event(db, space.id)
-    return {
-        "id": str(space.id),
-        "name": space.name,
-        "emoji": space.emoji,
-        "color": space.color,
-        "role": "owner",
-        "notify": start,
-        "member_ids": [str(user.id)],
-        "member_roles": {str(user.id): "owner"},
-        "rooms": [await core.room_out(db, room, user)],
-        "room_id": str(room.id),
-    }
-
-
-@router.patch("/spaces/{space_id}")
-async def update_space(space_id: uuid.UUID, body: SpacePatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    space, me = await core.load_space(db, space_id, user)
-    if not core.is_admin(me):
-        raise core.forbidden("Only the space's admins can change it")
-    for k, v in body.model_dump(exclude_unset=True).items():
-        if v is not None:
-            setattr(space, k, v.strip() if isinstance(v, str) else v)
-    await db.commit()
-    await _space_event(db, space.id)
-    return {"ok": True}
-
-
-@router.delete("/spaces/{space_id}", status_code=204)
-async def delete_space(space_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
-    space, me = await core.load_space(db, space_id, user)
-    if me.role != "owner":
-        raise core.forbidden("Only the owner can delete a space")
-    members = await core.space_member_ids(db, space.id)
-    room_ids = list((await db.execute(select(Room.id).where(Room.space_id == space.id))).scalars())
-    from app.calls import voice as calls_voice
-
-    await calls_voice.rooms_gone(db, room_ids, space.id)
-    await db.delete(space)
-    await db.commit()
-    for rid in room_ids:
-        service.remove_room_files(rid)
-    media.remove_space_emoji_files(space_id)
-    await core.publish(members, {"type": "space_delete", "space_id": str(space_id)})
-
-
-class MembersIn(BaseModel):
-    user_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
-
-
-@router.post("/spaces/{space_id}/members")
-async def add_members(space_id: uuid.UUID, body: MembersIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    space, me = await core.load_space(db, space_id, user)
-    if not core.is_admin(me):
-        raise core.forbidden("Only the space's admins can add people")
-    found = (await db.execute(select(User.id).where(User.id.in_(body.user_ids), User.disabled.is_(False)))).scalars().all()
-    existing = set(await core.space_member_ids(db, space.id))
-    added = [u for u in found if u not in existing]
-    start = (await receipts.server(db))[1]  # the level the admin starts people on
-    for uid in added:
-        db.add(RoomSpaceMember(space_id=space.id, user_id=uid, role="member", notify=start))
-    await db.commit()
-    await _space_event(db, space.id)
-    return {"added": [str(u) for u in added]}
-
-
-class RoleIn(BaseModel):
-    role: str
-
-    @field_validator("role")
-    @classmethod
-    def _r(cls, v: str) -> str:
-        if v not in core.ROLES:
-            raise ValueError("role is owner, admin or member")
-        return v
-
-
-@router.patch("/spaces/{space_id}/members/{user_id}")
-async def set_role(space_id: uuid.UUID, user_id: uuid.UUID, body: RoleIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    space, me = await core.load_space(db, space_id, user)
-    target = await core.space_member(db, space.id, user_id)
-    if target is None:
-        raise core.not_found("Member")
-    if body.role == "owner" or target.role == "owner":
-        # Handing over ownership: only the owner, and they become an admin.
-        if me.role != "owner" or body.role != "owner" or target.user_id == user.id:
-            raise core.forbidden("Only the owner can hand over the space")
-        me.role = "admin"
-    elif not core.is_admin(me):
-        raise core.forbidden("Only the space's admins can change roles")
-    target.role = body.role
-    await db.commit()
-    from app.calls import voice as calls_voice
-
-    await calls_voice.regrant(db, space.id, target.user_id)
-    if body.role == "owner":
-        await calls_voice.regrant(db, space.id, user.id)
-    await _space_event(db, space.id)
-    return {"ok": True}
-
-
-@router.delete("/spaces/{space_id}/members/{user_id}", status_code=204)
-async def remove_member(space_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
-    space, me = await core.load_space(db, space_id, user)
-    target = await core.space_member(db, space.id, user_id)
-    if target is None:
-        raise core.not_found("Member")
-    if target.role == "owner":
-        raise core.forbidden("The owner can't leave — hand the space over or delete it")
-    if user_id != user.id and not (core.is_admin(me) and (me.role == "owner" or target.role == "member")):
-        raise core.forbidden("You can't remove that person")
-    members = await core.space_member_ids(db, space.id)
-    await db.delete(target)
-    room_ids = select(Room.id).where(Room.space_id == space.id)
-    await db.execute(delete(RoomMember).where(RoomMember.user_id == user_id, RoomMember.room_id.in_(room_ids)))
-    await db.commit()
-    from app.calls import voice as calls_voice
-
-    await calls_voice.space_member_removed(db, space.id, user_id)
-    await core.publish(members, {"type": "space", "space_id": str(space.id)})
-    await core.publish([user_id], {"type": "space_delete", "space_id": str(space.id)})
-
-
-class NotifyIn(BaseModel):
-    notify: str | None = None
-    # Quiet until then (a week at most); null ends a mute.
-    muted_until: datetime | None = None
-
-    @field_validator("notify")
-    @classmethod
-    def _n(cls, v: str | None) -> str | None:
-        if v is not None and v not in core.NOTIFY:
-            raise ValueError("notify is all, mentions or none")
-        return v
-
-
-@router.patch("/spaces/{space_id}/me")
-async def space_me(space_id: uuid.UUID, body: NotifyIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    _space, me = await core.load_space(db, space_id, user)
-    data = body.model_dump(exclude_unset=True)
-    if data.get("notify") is not None:
-        me.notify = data["notify"]
-        # Choosing a level ends a "mute for a while".
-        me.muted_until = None
-    if "muted_until" in data:
-        me.muted_until = receipts.mute_until(data["muted_until"])
-    await db.commit()
-    await core.publish([user.id], {"type": "space", "space_id": str(space_id)})
-    return {"ok": True}
-
-
-# ================================================================== rooms
-
-
-class RoomIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-    topic: str = Field(default="", max_length=300)
-    # "voice": a voice channel (Calls). Its name keeps its spaces and capitals.
-    kind: Literal["text", "voice"] = "text"
-
-
-class RoomPatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
-    topic: str | None = Field(default=None, max_length=300)
-    position: int | None = Field(default=None, ge=0, le=10_000)
-
-
-def _room_name(name: str) -> str:
-    return "-".join(name.strip().lstrip("#").lower().split())[:80] or "room"
-
-
-def _voice_name(name: str) -> str:
-    return " ".join(name.strip().split())[:80] or "Voice"
-
-
-async def _room_event(db: AsyncSession, room: Room) -> None:
-    """Each member gets the room as they see it (unread etc. are personal)."""
-    for uid in await core.member_ids(db, room):
-        u = await db.get(User, uid)
-        if u is not None:
-            await core.publish([uid], {"type": "room", "room": await core.room_out(db, room, u)})
-
-
-@router.post("/spaces/{space_id}/rooms", status_code=201)
-async def create_room(space_id: uuid.UUID, body: RoomIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    space, me = await core.load_space(db, space_id, user)
-    if not core.is_admin(me):
-        raise core.forbidden("Only the space's admins can add rooms")
-    if body.kind == "voice":
-        from app.calls import access as calls_access
-
-        if not await calls_access.voice_allowed(db, user):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Voice isn't turned on for you on this server")
-    top = (await db.execute(select(func.max(Room.position)).where(Room.space_id == space.id))).scalar() or 0
-    name = _voice_name(body.name) if body.kind == "voice" else _room_name(body.name)
-    room = Room(space_id=space.id, kind=body.kind, name=name, topic=body.topic.strip(), position=top + 1, created_by=user.id)
-    db.add(room)
-    if body.kind == "voice":
-        from app.calls.models import RoomVoice
-
-        await db.flush()
-        db.add(RoomVoice(room_id=room.id))
-    await db.commit()
-    await _room_event(db, room)
-    return await core.room_out(db, room, user)
-
-
-@router.patch("/rooms/{room_id}")
-async def update_room(room_id: uuid.UUID, body: RoomPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    room, sm = await core.load_room(db, room_id, user)
-    data = body.model_dump(exclude_unset=True)
-    if room.space_id is None:
-        # A group conversation can be named by any member; nothing else here.
-        if room.kind != "group" or set(data) - {"name"}:
-            raise core.forbidden("Use your own settings for a conversation")
-        room.name = (data.get("name") or "").strip()[:80]
+        called = [uid for uid, n in mine.items() if term.lower() in f"{n.full} {n.short}".lower()]
+        cond = or_(User.username.ilike(f"%{esc}%", escape="\\"), User.email.ilike(f"%{esc}%", escape="\\"), User.id.in_(called))
+        rows = (await db.execute(select(User).where(User.disabled.is_(False), User.id != user.id, cond).order_by(User.username).limit(30))).scalars().all()
     else:
-        if not core.is_admin(sm):
-            raise core.forbidden("Only the space's admins can change rooms")
-        if data.get("name"):
-            room.name = _voice_name(data["name"]) if room.kind == "voice" else _room_name(data["name"])
-        if data.get("topic") is not None:
-            room.topic = data["topic"].strip()
-        if data.get("position") is not None:
-            room.position = data["position"]
-    await db.commit()
-    await _room_event(db, room)
-    return await core.room_out(db, room, user)
+        spaces = select(RoomSpaceMember.space_id).where(RoomSpaceMember.user_id == user.id)
+        dms = select(RoomMember.room_id).join(Room, Room.id == RoomMember.room_id).where(Room.space_id.is_(None), RoomMember.user_id == user.id)
+        a = select(RoomSpaceMember.user_id).where(RoomSpaceMember.space_id.in_(spaces))
+        b = select(RoomMember.user_id).where(RoomMember.room_id.in_(dms))
+        ids = set((await db.execute(a.union(b))).scalars().all()) - {user.id}
+        rows = (await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False)).order_by(User.username))).scalars().all() if ids else []
+    out = [{**core.user_out(u), **({"name": mine[u.id].full, "short": mine[u.id].short} if u.id in mine else {})} for u in rows]
+    return sorted(out, key=lambda p: str(p.get("name") or p["username"]).lower())
 
 
-@router.delete("/rooms/{room_id}", status_code=204)
-async def delete_room(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
-    room, sm = await core.load_room(db, room_id, user)
-    if room.space_id is None or not core.is_admin(sm):
-        raise core.forbidden("Only the space's admins can delete rooms")
-    members = await core.member_ids(db, room)
-    if room.kind == "voice":
-        from app.calls import voice as calls_voice
-
-        await calls_voice.rooms_gone(db, [room.id])
-    await db.delete(room)
-    await db.commit()
-    service.remove_room_files(room_id)
-    await core.publish(members, {"type": "room_delete", "room_id": str(room_id)})
-
-
-async def _system(db: AsyncSession, room: Room, text: str) -> RoomMessage:
-    """A small centred line in the room ("Sam turned on …")."""
-    locked = await db.get(Room, room.id, with_for_update=True)
-    msg = RoomMessage(room_id=room.id, seq=service.next_seq(locked), author_id=None, kind="system", body=text)
-    db.add(msg)
-    await db.flush()
-    spawn(_publish_later(msg.id), name=f"rooms-sys-{msg.id}")
-    return msg
-
-
-async def _publish_later(message_id: uuid.UUID) -> None:
-    from app.database import SessionLocal
-
-    await asyncio.sleep(0.05)
-    async with SessionLocal() as db:
-        msg = await db.get(RoomMessage, message_id)
-        room = await db.get(Room, msg.room_id) if msg else None
-        if msg is None or room is None:
-            return
-        await core.publish(await core.member_ids(db, room), {"type": "message", "message": await core.message_out(db, msg)})
+@router.get("/rooms/{room_id}/where")
+async def where_is(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Where an address leads now: a room that was put away (an old voice
+    room) opens its group's chat. Yours only; else a 404."""
+    room = await db.get(Room, room_id)
+    if room is not None and room.archived_at is not None and room.space_id is not None:
+        space, _me = await core.load_space(db, room.space_id, user)
+        room_id = (await groups.main_room(db, space)).id
+        await db.commit()
+    await core.load_room(db, room_id, user)
+    return {"room_id": str(room_id)}
 
 
 # ================================================================== DMs
 
 
 class DmIn(BaseModel):
+    # One: the conversation of the two of you. Several: the group you already
+    # have with exactly these people, or a new one.
     user_ids: list[uuid.UUID] = Field(min_length=1, max_length=20)
 
 
@@ -491,6 +220,8 @@ class MeIn(BaseModel):
     # Quiet until then (a week at most); null ends a mute.
     muted_until: datetime | None = None
     hidden: bool | None = None
+    # Kept at the top of your list.
+    pinned: bool | None = None
 
     @field_validator("notify")
     @classmethod
@@ -503,21 +234,44 @@ class MeIn(BaseModel):
 @router.patch("/rooms/{room_id}/me")
 async def room_me(room_id: uuid.UUID, body: MeIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     room, _sm = await core.load_room(db, room_id, user)
+    space = await db.get(RoomSpace, room.space_id) if room.space_id else None
+    a_chat = space is None or space.main_room_id == room.id  # not a topic
     st = await core.my_state(db, room.id, user.id)
     data = body.model_dump(exclude_unset=True)
+    if space is not None and a_chat:
+        # The group's chat has one bell: the group's.
+        bell = {k: data.pop(k) for k in ("notify", "muted_until") if k in data}
+        if bell.get("notify") == "default":
+            bell["notify"] = "all"
+        if bell:
+            await groups.set_bell(db, space.id, user.id, bell)
     if "notify" in data:
         st.notify = None if data["notify"] in (None, "default") else data["notify"]
         # Choosing a level ends a "mute for a while".
         st.muted_until = None
     if "muted_until" in data:
         st.muted_until = receipts.mute_until(data["muted_until"])
+    if (data.get("hidden") is not None or data.get("pinned") is not None) and not a_chat:
+        raise core.forbidden("A topic stays with its group")
     if data.get("hidden") is not None:
-        if room.space_id is not None:
-            raise core.forbidden("Only conversations can be closed")
         st.hidden = data["hidden"]
+        if st.hidden:
+            st.pinned_at = None
+    if data.get("pinned") is not None:
+        if data["pinned"] and st.pinned_at is None:
+            have = await db.scalar(
+                select(func.count()).select_from(RoomMember).where(RoomMember.user_id == user.id, RoomMember.pinned_at.is_not(None), RoomMember.room_id.in_(await core.visible_room_ids(db, user.id)))
+            )
+            if (have or 0) >= MAX_PINNED:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"You can keep {MAX_PINNED} chats at the top. Take one down first.")
+        st.pinned_at = (st.pinned_at or _now()) if data["pinned"] else None
     await db.commit()
-    await core.publish([user.id], {"type": "room", "room": await core.room_out(db, room, user)})
-    return await core.room_out(db, room, user)
+    if space is not None and a_chat:
+        await core.publish([user.id], {"type": "space", "space_id": str(space.id)})
+    await db.refresh(room)
+    out = await core.room_out(db, room, user)
+    await core.publish([user.id], {"type": "room", "room": out})
+    return out
 
 
 # ================================================================== messages
@@ -534,7 +288,7 @@ async def list_messages(
     user: User = Depends(get_current_user),
 ) -> dict:
     room, _sm = await core.load_room(db, room_id, user)
-    base = select(RoomMessage).where(RoomMessage.room_id == room.id)
+    base = select(RoomMessage).where(RoomMessage.room_id == room.id, core.readable(user.id))
     if around is not None:
         half = max(1, limit // 2)
         older = list((await db.execute(base.where(RoomMessage.seq < around).order_by(RoomMessage.seq.desc()).limit(half))).scalars())
@@ -651,14 +405,13 @@ async def _sent(db: AsyncSession, room: Room, user: User, msg: RoomMessage) -> d
     await db.refresh(msg)
     await db.refresh(room)
     out = await core.message_out(db, msg)
-    await core.publish(await core.member_ids(db, room), {"type": "message", "message": out})
+    await core.tell(db, room, {"type": "message", "message": out}, msg.seq)
     if room.space_id is None:
-        # A re-opened conversation shows up in the others' lists.
-        for uid in await core.member_ids(db, room):
-            if uid != me:
-                u = await db.get(User, uid)
-                if u is not None:
-                    await core.publish([uid], {"type": "room", "room": await core.room_out(db, room, u)})
+        # A new or re-opened conversation shows up in the others' lists.
+        await groups.tell_room(db, room, [u for u in await core.member_ids(db, room) if u != me])
+    elif reopened := getattr(msg, "reopened", None):
+        # A group they had put away comes back (the page fetches its list).
+        await core.publish(reopened, {"type": "space", "space_id": str(room.space_id)})
     if voices.of(msg) is not None:
         # Its playback copy and its words; the push waits a moment for them.
         spawn(voices.after_send(msg.id), name=f"rooms-voice-{msg.id}")
@@ -680,7 +433,7 @@ async def reply_from_notification(db: AsyncSession, user: User, room_id: uuid.UU
     """"Reply" typed into a message's notification: sent as a normal message
     (which also marks the room read). Returns the room's name for the worker."""
     room, _sm = await core.load_room(db, room_id, user, lock=True)
-    name = room.name or ""
+    name = (await names.label(db, user, room)).name
     msg = await service.post_message(db, room, user, text)
     await _sent(db, room, user, msg)
     return name
@@ -706,17 +459,9 @@ class MessagePatch(BaseModel):
     pinned: bool | None = None
 
 
-async def _load_message(db: AsyncSession, message_id: uuid.UUID, user: User) -> tuple[RoomMessage, Room, RoomSpaceMember | None]:
-    msg = await db.get(RoomMessage, message_id)
-    if msg is None:
-        raise core.not_found("Message")
-    room, sm = await core.load_room(db, msg.room_id, user)
-    return msg, room, sm
-
-
 @router.patch("/messages/{message_id}")
 async def edit_message(message_id: uuid.UUID, body: MessagePatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    msg, room, _sm = await _load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user)
     if msg.deleted_at is not None:
         raise core.not_found("Message")
     data = body.model_dump(exclude_unset=True)
@@ -747,7 +492,7 @@ async def edit_message(message_id: uuid.UUID, body: MessagePatch, db: AsyncSessi
         msg.pinned_by = user.id if data["pinned"] else None
     await db.commit()
     out = await core.message_out(db, msg)
-    await core.publish(await core.member_ids(db, room), {"type": "message_edit", "message": out})
+    await core.tell(db, room, {"type": "message_edit", "message": out}, msg.seq)
     if relink:
         # The link may have changed: the preview follows it (or goes).
         spawn(media.build_preview(msg.id), name=f"rooms-preview-{msg.id}")
@@ -756,11 +501,11 @@ async def edit_message(message_id: uuid.UUID, body: MessagePatch, db: AsyncSessi
 
 @router.delete("/messages/{message_id}", status_code=204)
 async def delete_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
-    msg, room, sm = await _load_message(db, message_id, user)
+    msg, room, sm = await core.load_message(db, message_id, user)
     if msg.deleted_at is not None:
         return
     mine = msg.author_id == user.id
-    # Admins can remove anything in their space, and anyone can remove a
+    # Whoever manages the group can remove anything in it, and anyone can remove a
     # Promptly answer to their own question.
     asked = msg.kind == "promptly" and (msg.meta or {}).get("asked_by") == str(user.id)
     if not (mine or asked or core.is_admin(sm)):
@@ -770,14 +515,14 @@ async def delete_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_d
     # back exactly; nothing serves them in the meantime.
     msg.deleted_at = _now()
     await db.commit()
-    await core.publish(await core.member_ids(db, room), {"type": "message_delete", "room_id": str(room.id), "id": str(msg.id)})
+    await core.tell(db, room, {"type": "message_delete", "room_id": str(room.id), "id": str(msg.id)}, msg.seq)
 
 
 @router.post("/messages/{message_id}/restore")
 async def restore_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """Undo a delete: the message comes back as it was, for everyone. Only
     for a moment after deleting it, and only by someone who could delete it."""
-    msg, room, sm = await _load_message(db, message_id, user)
+    msg, room, sm = await core.load_message(db, message_id, user)
     if msg.deleted_at is not None:
         mine = msg.author_id == user.id
         asked = msg.kind == "promptly" and (msg.meta or {}).get("asked_by") == str(user.id)
@@ -788,7 +533,7 @@ async def restore_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_
         msg.deleted_at = None
         await db.commit()
     out = await core.message_out(db, msg)
-    await core.publish(await core.member_ids(db, room), {"type": "message_edit", "message": out})
+    await core.tell(db, room, {"type": "message_edit", "message": out}, msg.seq)
     return await core.message_out(db, msg, user.id) if "poll" in out else out
 
 
@@ -806,16 +551,30 @@ class RemindIn(BaseModel):
 async def remind_me(message_id: uuid.UUID, body: RemindIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """"Remind me" on a message: a task in your own Tasks that links back to
     the message. Only you see it; nobody in the room is told."""
-    msg, room, _sm = await _load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user)
     if msg.deleted_at is not None:
         raise core.not_found("Message")
-    author = await db.get(User, msg.author_id) if msg.author_id else None
-    return await service.remind_me(db, user, room, msg, author.username if author else None, body.when)
+    author = (await names.one(db, user, msg.author_id)).full if msg.author_id else None
+    return await service.remind_me(db, user, room, msg, author, body.when)
+
+
+@router.post("/messages/{message_id}/ask-again", status_code=202)
+async def ask_again(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """@promptly couldn't answer your message: try once more."""
+    msg, _room, _sm = await core.load_message(db, message_id, user)
+    if msg.deleted_at is not None or msg.author_id != user.id or not (msg.meta or {}).get("unanswered"):
+        raise core.not_found("Message")
+    msg.meta = {k: v for k, v in msg.meta.items() if k != "unanswered"}
+    await db.commit()
+    from .promptly import answer
+
+    spawn(answer(msg.id), name=f"rooms-promptly-{msg.id}")
+    return await core.message_out(db, msg, user.id)
 
 
 @router.put("/messages/{message_id}/reactions")
 async def react(message_id: uuid.UUID, body: ReactionIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    msg, room, _sm = await _load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user)
     if msg.deleted_at is not None:
         raise core.not_found("Message")
     emoji = body.emoji.strip()
@@ -832,7 +591,7 @@ async def react(message_id: uuid.UUID, body: ReactionIn, db: AsyncSession = Depe
 
 @router.delete("/messages/{message_id}/reactions")
 async def unreact(message_id: uuid.UUID, emoji: str = Query(..., max_length=32), db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    msg, room, _sm = await _load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user)
     await db.execute(delete(RoomReaction).where(RoomReaction.message_id == msg.id, RoomReaction.user_id == user.id, RoomReaction.emoji == emoji.strip()))
     await db.commit()
     return await _reaction_event(db, msg, room)
@@ -840,17 +599,18 @@ async def unreact(message_id: uuid.UUID, emoji: str = Query(..., max_length=32),
 
 async def _reaction_event(db: AsyncSession, msg: RoomMessage, room: Room) -> dict:
     reactions = await core.reactions_of(db, msg.id)
-    await core.publish(await core.member_ids(db, room), {"type": "reaction", "room_id": str(room.id), "message_id": str(msg.id), "reactions": reactions})
+    await core.tell(db, room, {"type": "reaction", "room_id": str(room.id), "message_id": str(msg.id), "reactions": reactions}, msg.seq)
     return {"reactions": reactions}
 
 
 @router.get("/rooms/{room_id}/pins")
 async def pins(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
+    """What's kept for everyone in a chat, its topics' among them."""
     room, _sm = await core.load_room(db, room_id, user)
     rows = (
         await db.execute(
             select(RoomMessage)
-            .where(RoomMessage.room_id == room.id, RoomMessage.pinned_at.is_not(None), RoomMessage.deleted_at.is_(None))
+            .where(RoomMessage.room_id.in_(await core.group_room_ids(db, room)), RoomMessage.pinned_at.is_not(None), RoomMessage.deleted_at.is_(None), core.readable(user.id))
             .order_by(RoomMessage.pinned_at.desc())
             .limit(100)
         )
@@ -869,10 +629,7 @@ class VoteIn(BaseModel):
 async def _poll_event(db: AsyncSession, msg: RoomMessage, room: Room, user: User) -> dict:
     """Tell the room the new count (never whose vote it was, in an anonymous
     poll), and hand the caller the same with their own vote."""
-    await core.publish(
-        await core.member_ids(db, room),
-        {"type": "poll", "room_id": str(room.id), "message_id": str(msg.id), "poll": await polls.state(db, msg)},
-    )
+    await core.tell(db, room, {"type": "poll", "room_id": str(room.id), "message_id": str(msg.id), "poll": await polls.state(db, msg)}, msg.seq)
     return {"poll": await polls.state(db, msg, user.id)}
 
 
@@ -880,7 +637,7 @@ async def _poll_event(db: AsyncSession, msg: RoomMessage, room: Room, user: User
 async def poll_vote(message_id: uuid.UUID, body: VoteIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """Vote, change your vote, or take it back. One vote each, kept on the
     server; anyone in the room can."""
-    msg, room, _sm = await _load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user)
     # One vote at a time per poll, so two quick taps can't both count.
     msg = (await db.execute(select(RoomMessage).where(RoomMessage.id == msg.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
     await polls.vote(db, msg, user.id, body.options)
@@ -890,8 +647,8 @@ async def poll_vote(message_id: uuid.UUID, body: VoteIn, db: AsyncSession = Depe
 
 @router.post("/messages/{message_id}/poll/close")
 async def poll_close(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """Close a poll now: whoever asked it, or an admin of the space."""
-    msg, room, sm = await _load_message(db, message_id, user)
+    """Close a poll now: whoever asked it, or whoever manages the group."""
+    msg, room, sm = await core.load_message(db, message_id, user)
     if polls.of(msg) is None or msg.deleted_at is not None:
         raise core.not_found("Poll")
     if msg.author_id != user.id and not core.is_admin(sm):
@@ -899,7 +656,31 @@ async def poll_close(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
     msg = (await db.execute(select(RoomMessage).where(RoomMessage.id == msg.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
     if polls.close(msg):
         await db.commit()
-        await core.publish(await core.member_ids(db, room), {"type": "message_edit", "message": await core.message_out(db, msg)})
+        await core.tell(db, room, {"type": "message_edit", "message": await core.message_out(db, msg)}, msg.seq)
+    return await core.message_out(db, msg, user.id)
+
+
+class PlannedIn(BaseModel):
+    event_id: uuid.UUID
+
+
+@router.put("/messages/{message_id}/poll/planned")
+async def poll_planned(message_id: uuid.UUID, body: PlannedIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """The poll became a plan ("Planned for Saturday"): an event you made and
+    shared with this chat. That ends the voting."""
+    from app.calendars.models import CalEvent, CalEventRoom
+
+    msg, room, _sm = await core.load_message(db, message_id, user)
+    ev = await db.get(CalEvent, body.event_id)
+    shared = ev is not None and await db.scalar(select(CalEventRoom.event_id).where(CalEventRoom.event_id == ev.id, CalEventRoom.room_id == room.id))
+    if polls.of(msg) is None or msg.deleted_at is not None or ev is None or not shared or ev.created_by != user.id:
+        raise core.not_found("Poll")
+    msg = (await db.execute(select(RoomMessage).where(RoomMessage.id == msg.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
+    if not (polls.of(msg) or {}).get("planned"):
+        polls.close(msg)
+        msg.meta = {**msg.meta, "poll": {**msg.meta["poll"], "planned": {"event_id": str(ev.id), "start": ev.start_at.date().isoformat() if ev.all_day else ev.start_at.isoformat(), "all_day": ev.all_day}}}
+        await db.commit()
+        await core.tell(db, room, {"type": "message_edit", "message": await core.message_out(db, msg)}, msg.seq)
     return await core.message_out(db, msg, user.id)
 
 
@@ -976,7 +757,7 @@ async def camera_ticket(room_id: uuid.UUID, body: CameraTicketIn | None = None, 
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Photos go in a text room")
     reply = body.reply_to_id if body else None
     if reply is not None:
-        there = await db.scalar(select(RoomMessage.id).where(RoomMessage.id == reply, RoomMessage.room_id == room.id))
+        there = await db.scalar(select(RoomMessage.id).where(RoomMessage.id == reply, RoomMessage.room_id == room.id, core.readable(user.id)))
         if there is None:
             reply = None
     ticket, exp = camera.mint(user.id, room.id, reply)
@@ -996,9 +777,7 @@ async def camera_ticket(room_id: uuid.UUID, body: CameraTicketIn | None = None, 
 async def _camera_title(db: AsyncSession, room: Room, user: User) -> str:
     """Who it's going to, as this person sees the conversation."""
     try:
-        from app.calls import ring
-
-        return (await ring.conversation_name(db, room, user.id))[:80]
+        return (await names.label(db, user, room)).name[:80]
     except Exception:  # noqa: BLE001 - a name for a button; never a reason to refuse
         return (room.name or "this conversation")[:80]
 
@@ -1106,7 +885,7 @@ async def remove_upload(att_id: uuid.UUID, db: AsyncSession = Depends(get_db), u
     if msg is not None:
         room = await db.get(Room, msg.room_id)
         if room is not None:
-            await core.publish(await core.member_ids(db, room), {"type": "message_edit", "message": await core.message_out(db, msg)})
+            await core.tell(db, room, {"type": "message_edit", "message": await core.message_out(db, msg)}, msg.seq)
 
 
 _INLINE = ("image/", "video/", "audio/")
@@ -1155,24 +934,8 @@ async def get_attachment(att_id: uuid.UUID, exp: int, sig: str, thumb: int = 0, 
 
 @router.get("/search")
 async def search(q: str = Query(..., min_length=1, max_length=200), room_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
-    if room_id is not None:
-        await core.load_room(db, room_id, user)
-        rooms = [room_id]
-    else:
-        rooms = await core.visible_room_ids(db, user.id)
-    if not rooms:
-        return []
-    words = [w for w in q.split() if w][:8]
-    cond = RoomMessage.room_id.in_(rooms)
-    for w in words:
-        esc = w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        cond = cond & RoomMessage.body.ilike(f"%{esc}%", escape="\\")
-    rows = (
-        await db.execute(
-            select(RoomMessage).where(cond, RoomMessage.deleted_at.is_(None), RoomMessage.kind != "system").order_by(RoomMessage.created_at.desc()).limit(50)
-        )
-    ).scalars().all()
-    return [{"message": m, "room_id": m["room_id"]} for m in await core.messages_out(db, list(rows), user.id)]
+    """Messages only (``/find`` in ``library.py`` finds the rest too)."""
+    return (await library.find(q, room_id, db, user))["messages"]
 
 
 # ================================================================== live
@@ -1224,3 +987,8 @@ async def _stream(user_id: uuid.UUID, request: Request) -> AsyncGenerator[str, N
 
 # Saved GIFs, custom emoji and link-preview pictures (``media_router.py``).
 router.include_router(media_router)
+# Groups, their people and topics; a chat's photos, files, search and sending
+# on; where you are, shared with a chat.
+router.include_router(groups.router)
+router.include_router(library.router)
+router.include_router(live.router)
