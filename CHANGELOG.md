@@ -180,6 +180,9 @@ The in-app version tag (in the You menu) reads the injected
 - Deleting or archiving asks less and offers Undo instead, where it can be taken back.
 - Files: Export, Star, Make a copy and Open in workspace are under More at the top of a document or a sheet, so the page itself has the room.
 - Forms: Star, Share, Make a copy and Download are under More while you build one. The ready-made forms are in "New form".
+- The travel app is called Trips and the board game app Games, everywhere. Your file and folder take the new name with them, unless you had named them yourself.
+- Files: the top of the page says which folder you're in. In the Trash, under Devices and under Links there is no New button in the way.
+- Workspaces: plainer words. "Chats read it" and "Keep chats out of it" instead of "context" and "indexing", and a whiteboard is always called a whiteboard.
 - Recipes: sharing your groceries is the Share button of the page, no longer a second line in the menu.
 - Clock: say the alarm or the timer you want with the microphone in the box, also in the browser.
 - The list of AI models looks and works like every other menu.
