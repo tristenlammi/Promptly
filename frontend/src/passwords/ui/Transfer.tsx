@@ -37,6 +37,7 @@ export function TransferScreen() {
   const picker = useRef<HTMLInputElement>(null);
 
   const read = async (f: { name: string; bytes: Uint8Array }, pw?: string) => {
+    const asked = needPw;
     setError("");
     setNeedPw("");
     setBusy("Reading…");
@@ -49,7 +50,11 @@ export function TransferScreen() {
       setDupes(duplicates);
     } catch (e) {
       if (e instanceof NeedsPasswordError) setNeedPw(e.format);
-      else setError(errorText(e));
+      else {
+        setError(errorText(e));
+        // Most likely mistyped: the same file, once more.
+        if (pw) setNeedPw(asked);
+      }
     } finally {
       setBusy("");
     }

@@ -1,15 +1,12 @@
-// Duplicates: found on the device, counted in the vault's list of places, merged one at a time or all at once,
-// "Not a duplicate" kept in the vault, and the merged copies in Trash.
+// Duplicates: found on the device, counted in the check-up, merged one at a time or all at once,
+// "Not the same" kept in the vault, and the merged copies in Recently deleted.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-import { addLogin, makeUsers, onboard, signedIn, unlock } from "./helpers";
+import { addLogin, go, makeUsers, onboard, row, signedIn, unlock } from "./helpers";
 
 test.describe.configure({ timeout: 600_000 });
 
-const navBar = (page: Page) => page.getByRole("navigation", { name: "Passwords" });
-const nav = (page: Page, name: string) => navBar(page).getByText(name, { exact: true }).click();
-const count = (page: Page) => navBar(page).getByTestId("nav-count-Duplicates");
 const group = (page: Page, site: string) => page.getByTestId("dupe-group").filter({ has: page.getByRole("heading", { name: site, exact: true }) });
 
 /** WCAG A/AA problems, less the known accent-button contrast: the brand colour, tracked on its
@@ -18,7 +15,6 @@ async function axe(page: Page, what: string): Promise<string[]> {
   await page.mouse.move(0, 0); // no hover colours
   const { violations } = await new AxeBuilder({ page })
     .include('[data-testid="duplicates-screen"]')
-    .include('nav[aria-label="Passwords"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   const accent = (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent"))).trim().toLowerCase();
@@ -28,7 +24,7 @@ async function axe(page: Page, what: string): Promise<string[]> {
     .map((v) => `${what}: ${v.id} (${v.nodes.map((n) => `${n.target.join(" ")} ${n.any.map((c) => c.message).join("; ")}`).join(" | ")})`);
 }
 
-test("finds duplicates and near-duplicates, merges, dismisses, merges all, and Trash holds the rest", async ({ browser }) => {
+test("finds duplicates and near-duplicates, merges, dismisses, merges all, and Recently deleted holds the rest", async ({ browser }) => {
   const [u] = makeUsers(["dupes"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
@@ -52,8 +48,9 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and T
   await addLogin(page, { title: "Steam main", username: "one", password: "Steam-1!", url: "https://store.steampowered.com/" });
   await addLogin(page, { title: "Steam alt", username: "two", password: "Steam-2!", url: "https://store.steampowered.com/" });
 
-  await expect(count(page)).toHaveText(/^5/);
-  await nav(page, "Duplicates");
+  await go(page, "check-up");
+  await expect(page.getByTestId("duplicates")).toContainText("5");
+  await page.getByTestId("duplicates").click();
   await expect(page.getByTestId("dupes-sure").getByTestId("dupe-group")).toHaveCount(3);
   await expect(page.getByTestId("dupes-likely").getByTestId("dupe-group")).toHaveCount(2);
   await expect(group(page, "example.org")).toHaveCount(0);
@@ -65,11 +62,8 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and T
   await expect(insta).toContainText("tristenlammi");
   await expect(insta).toContainText("Last changed");
 
-  // Phone width: the drawer shows the count, the cards stack, nothing scrolls sideways.
+  // Phone width: the cards stack, nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await expect(count(page)).toHaveText(/^5/);
-  await nav(page, "Duplicates");
   await expect(insta.getByTestId("dupe-login").first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   const bad = await axe(page, "phone");
@@ -84,48 +78,46 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and T
   await insta.getByRole("radio", { name: "Keep Instagram", exact: true }).check();
   await insta.getByRole("button", { name: "Merge", exact: true }).click();
   await expect(page.getByTestId("dupes-done")).toContainText("Merged into Instagram.");
-  await expect(count(page)).toHaveText(/^4/);
+  await expect(page.getByTestId("dupe-group")).toHaveCount(4);
   await page.getByTestId("dupes-done").getByRole("button", { name: "Undo" }).click();
-  await expect(count(page)).toHaveText(/^5/);
+  await expect(page.getByTestId("dupe-group")).toHaveCount(5);
   await expect(insta).toHaveCount(1);
   await insta.getByRole("radio", { name: "Keep Instagram", exact: true }).check();
   await insta.getByRole("button", { name: "Merge", exact: true }).click();
   await expect(page.getByTestId("dupes-done")).toContainText("Merged into Instagram.");
-  await expect(count(page)).toHaveText(/^4/);
+  await expect(page.getByTestId("dupe-group")).toHaveCount(4);
 
-  // Not a duplicate: gone now, and still gone after a reload, since it's kept in the vault.
-  await group(page, "twitch.tv").getByRole("button", { name: "Not a duplicate" }).click();
+  // Not the same: gone now, and still gone after a reload, since it's kept in the vault.
+  await group(page, "twitch.tv").getByRole("button", { name: "Not the same" }).click();
   await expect(page.getByTestId("dupes-done")).toContainText("won't be suggested again");
   await expect(group(page, "twitch.tv")).toHaveCount(0);
-  await expect(count(page)).toHaveText(/^3/);
+  await expect(page.getByTestId("dupe-group")).toHaveCount(3);
   await page.reload();
   await unlock(page);
-  await expect(count(page)).toHaveText(/^3/);
-  await nav(page, "Duplicates");
+  await go(page, "duplicates");
+  await expect(page.getByTestId("dupe-group")).toHaveCount(3);
   await expect(group(page, "twitch.tv")).toHaveCount(0);
   await expect(page.getByText("You've marked 1 pair of logins as not duplicates.")).toBeVisible();
 
   // Merge all the sure ones, after a confirm with the count.
-  await page.getByRole("button", { name: "Merge all sure duplicates (3)" }).click();
-  const dialog = page.getByRole("dialog", { name: "Merge all sure duplicates?" });
+  await page.getByRole("button", { name: "Merge all 3" }).click();
+  const dialog = page.getByRole("dialog", { name: "Merge all of them?" });
   await expect(dialog).toContainText("3 sets of logins saved twice");
-  await expect(dialog).toContainText("3 logins go to Trash for 30 days");
+  await expect(dialog).toContainText("3 logins go to Recently deleted for 30 days");
   await dialog.getByRole("button", { name: "Merge 3" }).click();
-  await expect(page.getByTestId("dupes-done")).toContainText("Merged 3 sets. 3 logins are in Trash for 30 days.");
+  await expect(page.getByTestId("dupes-done")).toContainText("Merged 3 sets. 3 logins are in Recently deleted for 30 days.");
   await expect(page.getByTestId("dupes-empty")).toBeVisible();
-  await expect(count(page)).toHaveCount(0);
 
-  // Security check no longer mentions them.
-  await nav(page, "Security check");
-  await expect(page.getByTestId("duplicates")).toHaveCount(0);
+  await go(page, "check-up");
+  await expect(page.getByTestId("duplicates")).toContainText("None");
 
-  // The kept login has the other username; the copies wait in Trash.
-  await nav(page, "All items");
-  await page.getByRole("list", { name: "Items" }).getByRole("button", { name: /^Instagram/ }).click();
+  // The kept login has the other username; the copies wait in Recently deleted.
+  await go(page, "all");
+  await row(page, "Instagram").click();
   const kept = page.getByRole("article", { name: "Instagram" });
   await expect(kept).toContainText("Other username");
   await expect(kept).toContainText("tristenlammi");
-  await nav(page, "Trash");
+  await go(page, "trash");
   for (const title of ["Instagram 2", "Kickstarter old", "GitHub old", "Reddit old"]) await expect(page.getByText(title, { exact: true })).toBeVisible();
   for (const title of ["Instagram", "Kickstarter", "GitHub", "Reddit", "Twitch", "Twitch 2"]) await expect(page.getByText(title, { exact: true })).toHaveCount(0);
   await ctx.close();

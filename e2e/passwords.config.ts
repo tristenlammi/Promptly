@@ -50,6 +50,7 @@ export default defineConfig({
   outputDir: "./test-results-passwords",
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report-passwords" }]],
   use: {
+    actionTimeout: 30_000,
     baseURL: BASE_URL,
     viewport: { width: 1280, height: 860 },
     trace: "retain-on-failure",

@@ -2,7 +2,7 @@
 // The vault password flow goes through the real UI.
 import { execFileSync } from "node:child_process";
 
-import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 export const BACKEND = process.env.PW_BACKEND ?? "PromptlyPw-Backend";
 export const BASE = process.env.PW_E2E_URL ?? "http://localhost:8092";
@@ -105,41 +105,103 @@ export async function signedIn(browser: Browser, user: User, opts: Parameters<Br
 
 export const MASTER = "correct horse battery staple 7!";
 
-export async function onboard(page: Page, master = MASTER): Promise<string> {
-  await page.goto("/passwords");
+/** The vault's own places are there: it's open, at any width and in either layout. */
+export async function opened(page: Page, timeout = 30_000): Promise<void> {
+  await expect(page.getByRole("tablist", { name: "Passwords" }).or(page.getByRole("navigation", { name: "Passwords", exact: true })).or(page.getByTestId("wallet")).first()).toBeVisible({ timeout });
+}
+
+/** Up to the recovery sheet: what it is, and a vault password. Gives the Secret Key. */
+export async function choosePassword(page: Page, master = MASTER): Promise<string> {
   await page.getByText("I understand").click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Vault password").fill(master);
+  await page.getByLabel("New vault password").fill(master);
   await page.getByLabel("Type it again").fill(master);
-  await page.getByRole("button", { name: "Create vault" }).click();
+  await page.getByRole("button", { name: "Make my vault" }).click();
   const key = page.getByTestId("secret-key");
   await expect(key).toBeVisible({ timeout: 30_000 });
-  const secret = (await key.textContent())!.trim();
-  await page.getByText("I've saved my recovery kit").click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  return (await key.textContent())!.trim();
+}
+
+/** The sheet saved, and its last group typed. */
+export async function proveSheet(page: Page | Locator, secret: string): Promise<void> {
+  await page.getByRole("button", { name: "Save my recovery sheet" }).click();
+  await page.getByRole("button", { name: "It's somewhere safe" }).click();
   await page.getByLabel("Last group of your Secret Key").fill(secret.slice(secret.lastIndexOf("-") + 1));
-  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+}
+
+export async function onboard(page: Page, master = MASTER): Promise<string> {
+  await page.goto("/passwords");
+  const secret = await choosePassword(page, master);
+  await proveSheet(page, secret);
   await page.getByRole("button", { name: "Open my vault" }).click();
-  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible();
+  await opened(page);
   return secret;
 }
 
+/** To a place in the vault by its address, as a link or a bookmark goes there. */
+export async function go(page: Page, route: string): Promise<void> {
+  await page.evaluate((r) => { location.hash = `#/${r}`; }, route);
+}
+
+/** The line of an entry in the list, the part that opens it. */
+export const row = (page: Page, title: string | RegExp): Locator => page.getByRole("list", { name: "Items" }).locator(".pw-row-open").filter({ hasText: title });
+
+/** Everything here is on the server, and everything there is here. */
+export async function synced(page: Page): Promise<void> {
+  // What's in the making (a save's own sync) first, then one from start to end.
+  await page.waitForTimeout(400);
+  const done = page.waitForResponse((r) => /\/api\/passwords\/vaults\/[^/]+\/changes\?/.test(r.url()) && r.ok());
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await done;
+  await page.waitForTimeout(300);
+}
+
+type Kind = "Login" | "Card" | "ID" | "Note" | "Wi-Fi" | "Bank account" | "Name and address" | "One-time code" | "API key" | "SSH key";
+
+/** The sheet for something new, with its kind chosen. */
+export async function newEntry(page: Page, kind: Kind = "Login"): Promise<Locator> {
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  if (["Card", "ID", "Note"].includes(kind)) await sheet.getByRole("radiogroup", { name: "What to add" }).getByRole("radio", { name: kind, exact: true }).click();
+  else if (kind !== "Login") {
+    await sheet.getByRole("button", { name: "More kinds" }).click();
+    await page.getByRole("menuitemradio", { name: kind }).click();
+  }
+  return sheet;
+}
+
 export async function addLogin(page: Page, fields: { title: string; username?: string; password?: string; url?: string; otp?: string }) {
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Login" }).click();
-  await page.getByLabel("Name", { exact: true }).fill(fields.title);
-  if (fields.username) await page.getByLabel("Username or email").fill(fields.username);
-  if (fields.password) await page.getByLabel("Password", { exact: true }).fill(fields.password);
-  if (fields.url) await page.getByLabel("Website 1", { exact: true }).fill(fields.url);
-  if (fields.otp) await page.getByLabel("2FA secret or otpauth link").fill(fields.otp);
-  await page.getByRole("button", { name: "Save" }).click();
+  const sheet = await newEntry(page);
+  await sheet.getByLabel("Website or app").fill(fields.title);
+  await sheet.getByLabel("Username or email").fill(fields.username ?? "");
+  // One is made for them; a test says what it wants, or none.
+  await sheet.getByLabel("Password, made for you").fill(fields.password ?? "");
+  if (fields.otp) {
+    await sheet.getByRole("button", { name: "Add a code or a note" }).click();
+    await sheet.getByLabel("One-time code").fill(fields.otp);
+  }
+  if (fields.url) {
+    await sheet.getByRole("button", { name: "More choices" }).click();
+    await sheet.getByLabel("Website 1", { exact: true }).fill(fields.url);
+  }
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await row(page, fields.title).first().click();
   await expect(page.getByRole("article", { name: fields.title })).toBeVisible();
+}
+
+/** Something from the menu of the entry that's open. */
+export async function fromMenu(page: Page, title: string, what: string): Promise<void> {
+  await page.getByRole("button", { name: `More for ${title}` }).click();
+  await page.getByRole("menuitem", { name: what }).click();
 }
 
 export async function unlock(page: Page, master = MASTER) {
   await page.getByLabel("Vault password").fill(master);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await opened(page);
 }
 
 /** Wait for this page's service worker to be in control, so it can serve offline. */
@@ -158,8 +220,10 @@ export async function swReady(page: Page) {
 
 /** A new device asks for the vault password alone when the server has its locked copy. This goes
  *  past that, to the other ways in, whichever of the two screens comes. */
-export async function otherWaysIn(page: Page): Promise<void> {
-  const past = page.getByRole("button", { name: "Use another device or my recovery kit" });
-  await past.or(page.getByRole("button", { name: "Use my recovery kit" })).first().waitFor();
+export async function otherWaysIn(page: Page, way: "Approve it from another device" | "Use my recovery sheet"): Promise<void> {
+  const past = page.getByRole("button", { name: "Other ways" });
+  const straight = page.getByRole("button", { name: way });
+  await past.or(straight).first().waitFor();
   if (await past.isVisible()) await past.click();
+  await straight.click();
 }

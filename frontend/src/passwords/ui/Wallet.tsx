@@ -36,11 +36,12 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }
   const menu = useFilterMenu(filter);
   const picked = filter.chip !== "all" || !!menu.name;
 
+  const fills = useMemo(() => new Set(people.vaults.filter((v) => v.role === "fill").map((v) => v.id)), [people.vaults]);
   const { everyDay, cards, all } = useMemo(() => {
     void version;
     if (!vault.unlocked) return { everyDay: [], cards: [], all: [] };
     const items = vault.allItems();
-    const here = items.filter((i) => matches(i, filter));
+    const here = items.filter((i) => matches(i, filter, fills.has(i.vaultId)));
     if (picked) return { everyDay: [], cards: [], all: here };
     const most = wide ? 6 : 8;
     const often = oftenUsed(here.filter((i) => !PLASTIC.has(i.body.kind)), uses, most).slice(0, wide ? 12 : 8);
@@ -49,7 +50,7 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }
     return { everyDay: [...often, ...rest], cards: here.filter((i) => PLASTIC.has(i.body.kind)).sort((a, b) => Number(a.body.kind !== "card") - Number(b.body.kind !== "card")), all: here.filter((i) => !PLASTIC.has(i.body.kind)) };
     // Not on every count: a tile mustn't jump away under the finger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vault, version, filter, wide, picked]);
+  }, [vault, version, filter, wide, picked, fills]);
   const groups = people.vaults
     .filter((v) => v.kind === "shared")
     .map((v) => ({ v, name: people.nameOf(v.id), who: people.inVault(v.id), items: all.filter((i) => i.vaultId === v.id) }))
@@ -104,7 +105,7 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }
       <div className="flex min-h-8 items-center gap-2">
         <h2 className="pw-wh2 min-w-0 flex-1 truncate">{menu.name ?? (filter.chip === "codes" ? "One-time codes" : filter.chip === "cards" ? "Cards and IDs" : filter.chip === "other" ? "Other" : "Everything")}</h2>
         {filter.folderId && <FolderTools folderId={filter.folderId} />}
-        {menu.items.length > 0 && <MenuButton label="Folders, tags and vaults" items={menu.items}><FilterIcon className="h-[18px] w-[18px]" /></MenuButton>}
+        {menu.items.length > 0 && <MenuButton label="Folders, tags and vaults" items={menu.items}><span className="sr-only">Folders, tags and vaults</span><FilterIcon className="h-[18px] w-[18px]" /></MenuButton>}
         {picked && <IconButton label="Show everything" onClick={() => go("all")}><X className="h-[18px] w-[18px]" /></IconButton>}
       </div>
       <Everything items={all} version={version} codes={filter.chip === "codes"} onOpen={show} onCopy={(i, l) => void copyLine(i, l)} />

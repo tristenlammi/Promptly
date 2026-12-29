@@ -6,7 +6,7 @@ import { cn } from "@/utils/cn";
 export function Section({ title, action, children, className, hint }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; hint?: ReactNode }) {
   return (
     <section className={cn("flex flex-col gap-2", className)}>
-      {(title || action) && (
+      {(title || action || hint) && (
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="min-w-0">
             {title && <h2 className="ui-heading truncate">{title}</h2>}

@@ -7,19 +7,11 @@ import path from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { BACKEND, makeUsers, onboard, signedIn } from "./helpers";
+import { BACKEND, go, makeUsers, newEntry, onboard, opened, row, signedIn } from "./helpers";
 
 test.describe.configure({ timeout: 300_000 });
 
 const P = (tag: string) => `<img src=x onerror="window.__xss=(window.__xss||[]).concat('${tag}')"><svg onload="window.__xss='${tag}'"><script>window.__xss='${tag}'</script>"'\`><a href="javascript:window.__xss='${tag}'">x</a>`;
-
-async function nav(page: Page, name: string) {
-  const bar = page.getByRole("navigation", { name: "Passwords" });
-  // Some screens sit under More in the vault's list of places.
-  const more = bar.getByRole("button", { name: "More", exact: true });
-  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByText(name, { exact: true }).click();
-}
 
 async function clean(page: Page, where: string) {
   await page.waitForTimeout(250);
@@ -38,51 +30,50 @@ test("payloads in every field of an item show as text on every screen", async ({
   });
   await onboard(page);
 
-  for (const kind of ["Login", "Secure note", "Card", "Identity", "Wi-Fi", "API key", "SSH key", "Bank account", "Document"]) {
-    const add = page.getByRole("button", { name: "New", exact: true });
-    await add.click();
-    const item = page.getByRole("menuitem", { name: new RegExp(kind, "i") }).first();
-    if (!(await item.count())) {
-      await page.keyboard.press("Escape");
-      continue;
-    }
-    await item.click();
+  for (const kind of ["Login", "Note", "Card", "Name and address", "Wi-Fi", "API key", "SSH key", "Bank account", "ID"] as const) {
+    const sheet = await newEntry(page, kind);
+    if (kind === "Login") await sheet.getByRole("button", { name: "Add a code or a note" }).click();
+    await sheet.getByRole("button", { name: "More choices" }).click();
+    await sheet.getByRole("button", { name: "Add a field" }).click();
     // Every text box in the editor gets the payload.
-    const form = page.locator("form").first();
-    const boxes = form.locator("input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=number]):not([type=range]), textarea");
+    const boxes = sheet.locator("input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=number]):not([type=range]), textarea");
     const n = await boxes.count();
     for (let i = 0; i < n; i++) {
       const box = boxes.nth(i);
-      if (await box.isEditable()) await box.fill(P(`${kind}-${i}`)).catch(() => undefined);
+      if ((await box.isEditable()) && !/^One-time code/.test((await box.evaluate((e) => (e as HTMLInputElement).labels?.[0]?.textContent ?? "")))) await box.fill(P(`${kind}-${i}`)).catch(() => undefined);
     }
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.waitForTimeout(400);
-    await clean(page, `the ${kind} view`);
-    // The 2FA box or the like may refuse it. That's fine, so long as nothing runs.
-    if (await page.getByRole("button", { name: "Cancel" }).count()) await page.getByRole("button", { name: "Cancel" }).first().click().catch(() => undefined);
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await clean(page, `the list with a ${kind}`);
+  }
+  // Each of them opened, and its card with it.
+  const entries = page.getByRole("list", { name: "Items" }).locator(".pw-row-open");
+  await expect(entries).toHaveCount(9);
+  for (let i = 0; i < 9; i++) {
+    await entries.nth(i).click();
+    await expect(page.getByRole("article")).toContainText("onerror");
+    await clean(page, `entry ${i}`);
   }
 
-  for (const screen of ["All items", "Favourites", "Logins", "Cards", "Identities", "Secure notes", "Keys and documents", "2FA codes", "Security check", "Trash", "Archive", "Activity", "Devices", "Shared vaults", "Sends"]) {
-    await nav(page, screen);
+  for (const screen of ["codes", "cards", "other", "check-up", "check-up/better", "duplicates", "trash", "archive", "activity", "devices", "family", "sends", "aliases", "generator"]) {
+    await go(page, screen);
     await clean(page, screen);
   }
 
   // A vault name, and a folder name.
-  await nav(page, "Shared vaults");
-  await page.getByRole("button", { name: "New vault" }).click();
-  await page.getByLabel("Name").fill(P("vault"));
-  await page.getByRole("button", { name: "Make vault" }).click();
+  await go(page, "family");
+  await page.getByRole("button", { name: /New shared vault/ }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(P("vault"));
+  await page.getByRole("dialog").getByRole("button", { name: "Make it" }).click();
   await expect(page.getByTestId("shared-vault")).toBeVisible();
   await clean(page, "a shared vault");
 
-  // The command palette searching those items.
-  await nav(page, "All items");
-  await page.getByLabel("Search your vault").fill("onerror");
-  await clean(page, "search");
+  // Searching those entries.
+  await go(page, "all");
   await page.keyboard.press("Control+K");
-  await page.waitForTimeout(200);
   await page.keyboard.type("onerror");
-  await clean(page, "the palette");
+  await expect(entries.first()).toBeVisible();
+  await clean(page, "search");
   await page.keyboard.press("Escape");
   expect(errors, "CSP had to step in, meaning markup got into the page").toEqual([]);
 });
@@ -99,24 +90,23 @@ test("a malicious import shows as text, and a hostile link is never live", async
     file,
     `name,url,username,password,note\n${q(P("imp-name"))},${q("javascript:window.__xss='url'")},${q(P("imp-user"))},${q("Pw-1!")},${q(P("imp-note"))}\n${q("Bad url")},${q("data:text/html,<script>parent.__xss=1</script>")},u,p,n\n`,
   );
-  await nav(page, "Import and export");
-  await page.locator('input[type="file"]').first().setInputFiles(file);
+  await go(page, "transfer");
+  await page.getByRole("button", { name: /^Another file/ }).click();
+  await page.getByLabel("Choose a file to import").setInputFiles(file);
   await page.waitForTimeout(800);
   await clean(page, "the import preview");
-  const go = page.getByRole("button", { name: /^Import \d+$/ });
-  await expect(go).toBeVisible({ timeout: 15_000 });
-  await go.click();
-  await expect(page.getByText("Delete the file you imported from")).toBeVisible({ timeout: 30_000 });
-  await nav(page, "All items");
+  await page.getByRole("button", { name: "Bring them in" }).click();
+  await expect(page.getByTestId("import-done")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Show my vault" }).click();
   await clean(page, "the list after importing");
-  await page.getByText("Bad url").first().click();
+  await row(page, "Bad url").click();
   await clean(page, "the item");
   // Whatever's shown for those addresses, neither is a link you can click into a script.
   expect(await page.locator("a[href^='data:'], a[href^='javascript:']").count()).toBe(0);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("hostile mail stays text in the Security check", async ({ browser }) => {
+test("hostile mail stays text in the check-up", async ({ browser }) => {
   const [u] = makeUsers(["xssmail"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
@@ -143,12 +133,11 @@ async def main():
 asyncio.run(main())
 `,
   });
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Login" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Instagram");
-  await page.getByLabel("Website 1", { exact: true }).fill("https://www.instagram.com/");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await nav(page, "Security check");
+  const sheet = await newEntry(page);
+  await sheet.getByLabel("Website or app").fill("instagram.com");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await go(page, "check-up");
   await expect(page.getByTestId("mail-alerts")).toContainText("onerror");
   await clean(page, "a security email");
 });
@@ -158,9 +147,8 @@ test("a Send's contents can't run on the public page", async ({ browser }) => {
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   await onboard(page);
-  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
-  await nav(page, "Sends");
-  await page.getByRole("button", { name: "New Send" }).click();
+  await go(page, "sends");
+  await page.getByRole("button", { name: "New link" }).click();
   await page.getByLabel("What is it?").fill(P("send-title"));
   await page.getByLabel("What to send").fill(P("send-text"));
   await page.getByRole("button", { name: "Make the link" }).click();

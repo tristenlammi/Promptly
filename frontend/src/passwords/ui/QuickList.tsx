@@ -26,12 +26,13 @@ const CHIPS: { id: Chip; label: string }[] = [
   { id: "other", label: "Other" },
 ];
 
-export function matches(i: Item, f: Filter): boolean {
+/** `fillOnly`: a code they may fill in but not see has no place among the codes. */
+export function matches(i: Item, f: Filter, fillOnly = false): boolean {
   if (!!i.body.archived !== !!f.archived) return false;
   if (f.folderId && i.body.folderId !== f.folderId) return false;
   if (f.tag && !(i.body.tags ?? []).includes(f.tag)) return false;
   if (f.vaultId && i.vaultId !== f.vaultId) return false;
-  return fits(i, f.chip);
+  return fits(i, f.chip) && !(fillOnly && f.chip === "codes");
 }
 
 /** What the filter button offers: only there for who has any of these. */
@@ -109,17 +110,18 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
   const rows = useRef<HTMLDivElement>(null);
   const q = query.trim();
 
+  const fills = useMemo(() => new Set(people.vaults.filter((v) => v.role === "fill").map((v) => v.id)), [people.vaults]);
   const { often, rest } = useMemo(() => {
     void version;
     if (!vault.unlocked) return { often: [], rest: [] };
-    const found = ranked(vault.search(q), q, uses).filter((i) => matches(i, filter));
+    const found = ranked(vault.search(q), q, uses).filter((i) => matches(i, filter, fills.has(i.vaultId)));
     if (q || filter.chip !== "all" || filter.folderId || filter.tag || filter.vaultId || filter.archived) return { often: [], rest: found };
     const top = oftenUsed(found, uses);
     const on = new Set(top.map((i) => i.id));
     return { often: top, rest: found.filter((i) => !on.has(i.id)) };
     // Not on every count: a line mustn't jump away under the finger that copied it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vault, q, filter, version]);
+  }, [vault, q, filter, version, fills]);
   const shown = useMemo(() => [...often, ...rest], [often, rest]);
   const places = useMemo(() => (q.length > 2 ? findTools(q) : []), [q]);
 
@@ -198,7 +200,6 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
     wasOpen.current = openId;
   }, [openId, wide]);
 
-  const role = (vaultId: string) => people.vaults.find((v) => v.id === vaultId)?.role;
   const pick = (id: string, how?: "keys") => {
     if (q && wide) setPicked(id);
     onOpen(id, how);
@@ -233,7 +234,7 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
   const none = nothing && !q && filter.chip === "all" && !menu.name;
 
   return (
-    <div className="pw-list" data-wide={wide || undefined} data-pushed={(!wide && !!openItem) || undefined}>
+    <div className="pw-list" data-wide={wide || undefined} data-empty={(wide && none) || undefined} data-pushed={(!wide && !!openItem) || undefined}>
       <section className="pw-side" aria-label="Your vault" {...off(!wide && !!openItem)}>
         <div className="pw-find">
           <label className="ui-field ui-fieldbox pw-search">
@@ -261,17 +262,18 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
           </label>
           <Button kind="primary" className="pw-add" aria-label="Add" title="Add" onClick={() => open({ t: "add", title: shown.length ? undefined : q || undefined, folderId: filter.folderId, vaultId: filter.vaultId, kind: filter.chip === "cards" ? "card" : filter.chip === "other" ? "note" : "login" })}><Plus className="h-[22px] w-[22px]" /></Button>
         </div>
-        <div className="pw-chips">
+        {!none && <div className="pw-chips">
           {CHIPS.map((c) => (
             <button key={c.id} type="button" className="ui-chip ui-reach" aria-pressed={filter.chip === c.id && !menu.name} data-on={(filter.chip === c.id && !menu.name) || undefined} onClick={() => go(c.id)}>{c.label}</button>
           ))}
           {menu.items.length > 0 && (
             <MenuButton label="Folders, tags and vaults" items={menu.items} placement="bottom-end" className="ui-chip ui-reach ml-auto">
+              <span className="sr-only">Folders, tags and vaults</span>
               <FilterIcon className="h-4 w-4" />
               {menu.name && <span className="max-w-[9rem] truncate">{menu.name}</span>}
             </MenuButton>
           )}
-        </div>
+        </div>}
         {menu.name && (
           <div className="flex items-center gap-2 px-6 pb-1">
             <h2 className="ui-heading min-w-0 flex-1 truncate">{menu.name}</h2>
@@ -286,7 +288,7 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
                 e.head !== undefined ? (
                   <li key={e.head} role="presentation" className="pw-head" style={{ position: "absolute", left: 0, right: 0, top: e.top }}><h3>{e.head}</h3></li>
                 ) : (
-                  <Row key={e.item.id} item={e.item} top={e.top} version={version} selected={e.item.id === (selected ?? (q ? picked : null))} query={q} codes={filter.chip === "codes"} fresh={e.item.id === fresh} fillOnly={role(e.item.vaultId) === "fill"} onOpen={openRow} onCopy={copyRow} />
+                  <Row key={e.item.id} item={e.item} top={e.top} version={version} selected={e.item.id === (selected ?? (q ? picked : null))} query={q} codes={filter.chip === "codes"} fresh={e.item.id === fresh} fillOnly={fills.has(e.item.vaultId)} onOpen={openRow} onCopy={copyRow} />
                 ),
               )}
             </ul>
@@ -310,12 +312,12 @@ export function QuickList({ filter, openId, onOpen, onClose, fresh, focusSearch 
             </div>
           )}
         </div>
-        {wide && <p className="pw-hint"><kbd>↑</kbd><kbd>↓</kbd> to choose, <kbd>Enter</kbd> copies the password</p>}
+        {wide && !none && <p className="pw-hint"><kbd>↑</kbd><kbd>↓</kbd> to choose, <kbd>Enter</kbd> copies the password</p>}
         <span className="sr-only" aria-live="polite">{said}</span>
       </section>
-      <section className="pw-detail promptly-scroll" aria-label="Details" {...off(!wide && !openItem)}>
-        {detail ?? last ? <Detail key={(detail ?? last)!.id} item={(detail ?? last)!} onBack={wide ? undefined : onClose} /> : wide && !none ? <p className="grid h-full place-items-center text-[var(--text-muted)]">Choose something on the left.</p> : null}
-      </section>
+      {!(wide && none) && <section className="pw-detail promptly-scroll" aria-label="Details" {...off(!wide && !openItem)}>
+        {detail ?? last ? <Detail key={(detail ?? last)!.id} item={(detail ?? last)!} onBack={wide ? undefined : onClose} /> : wide ? <p className="grid h-full place-items-center text-[var(--text-muted)]">Choose something on the left.</p> : null}
+      </section>}
     </div>
   );
 }

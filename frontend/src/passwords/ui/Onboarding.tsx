@@ -101,6 +101,8 @@ export function Onboarding({ vault, username, preview, serverUrl, onDone }: Prop
       await new Promise((r) => setTimeout(r, 30));
       const { secretKey } = await vault.setup(fields.password, await calibrate());
       setEncoded(await encodeSecretKey(secretKey));
+      // The setup has just said so; it's only news to who had a vault before.
+      await vault.store.setMeta("join_told", true);
       secretKey.fill(0);
       setStep("sheet");
     } catch (err) {

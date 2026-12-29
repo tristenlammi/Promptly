@@ -177,7 +177,7 @@ async def send_delete(send_id: str, session: VaultSession = Depends(require_sess
 
 def _gone() -> HTTPException:
     # Never there, deleted, expired or used up all read the same to someone guessing.
-    return HTTPException(status.HTTP_404_NOT_FOUND, "This Send has gone. It may have expired or been used up.")
+    return HTTPException(status.HTTP_404_NOT_FOUND, "It's used up, or its time has passed.")
 
 
 async def _live(db: AsyncSession, row: PwSend | None) -> PwSend:
@@ -213,7 +213,7 @@ async def send_open(send_id: str, body: SendOpen, request: Request, response: Re
     if row.password_verifier is not None:
         if body.proof is None:
             # Asking with nothing isn't a guess, so it can't be used to lock someone out.
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "This Send needs its password.")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "This link needs its password.")
         limited = rl._settings.RATE_LIMIT_ENABLED and not await rl._limiter.test(_SEND_GUESSES, "pw_send", str(sid))
         if limited:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many tries. Try again later.")

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { addLogin, BACKEND, makeUsers, MASTER, onboard, signedIn, unlock } from "./helpers";
+import { addLogin, BACKEND, go, makeUsers, MASTER, onboard, row, signedIn, synced, unlock } from "./helpers";
 
 /** The waits are up to an hour, and backend tests time them. Here they're over at once. */
 function noWaits(userId: string): void {
@@ -25,8 +25,15 @@ asyncio.run(main())
 async function guess(page: Page, password: string): Promise<number> {
   const answer = page.waitForResponse((r) => r.url().endsWith("/account/join/open"));
   await page.getByLabel("Vault password").fill(password);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
   return (await answer).status();
+}
+
+async function allow(page: Page): Promise<void> {
+  await page.getByRole("switch", { name: /Add devices with my vault password/ }).click();
+  await page.getByRole("dialog").getByLabel("Your vault password").fill(MASTER);
+  await page.getByRole("dialog").getByRole("button", { name: "Allow it" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30_000 });
 }
 
 test("a new browser opens the vault with only the vault password", async ({ browser }) => {
@@ -37,8 +44,7 @@ test("a new browser opens the vault with only the vault password", async ({ brow
   await onboard(page);
   expect((await kept).status()).toBe(204);
   await addLogin(page, { title: "Only The Password", password: "only-Pass-1" });
-  await page.getByRole("button", { name: "Sync now" }).click();
-  await expect(page.getByText("Synced", { exact: true })).toBeVisible();
+  await synced(page);
 
   const second = await signedIn(browser, u);
   const p2 = await second.newPage();
@@ -46,34 +52,33 @@ test("a new browser opens the vault with only the vault password", async ({ brow
   p2.on("request", (r) => sent.push(r.postData() ?? ""));
   await p2.goto("/passwords");
   expect(await guess(p2, "not the password at all")).toBe(401);
-  await expect(p2.getByText("isn't right")).toBeVisible();
+  await expect(p2.getByRole("alert")).toContainText("right");
   expect(await guess(p2, MASTER)).toBe(200);
-  await expect(p2.getByRole("list", { name: "Items" }).getByRole("button", { name: /Only The Password/ })).toBeVisible({ timeout: 30_000 });
+  await expect(row(p2, "Only The Password")).toBeVisible({ timeout: 30_000 });
   expect(sent.join("\n")).not.toContain(MASTER);
 
-  // Turned off, the next one is asked for another device or the kit, as before.
-  await p2.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Settings" }).click();
-  await p2.getByRole("button", { name: "Always ask for another device or the kit" }).click();
-  await expect(p2.getByTestId("join-panel")).toContainText("needs approving");
+  // Turned off, the next one is asked for another device or the sheet, as before.
+  await go(p2, "devices");
+  await p2.getByRole("switch", { name: /Add devices with my vault password/ }).click();
+  await expect(p2.getByTestId("join-panel")).toContainText("needs a yes from another device");
   const third = await signedIn(browser, u);
   const p3 = await third.newPage();
   await p3.goto("/passwords");
-  await expect(p3.getByRole("button", { name: "Approve from another device" })).toBeVisible();
+  await expect(p3.getByRole("button", { name: "Approve it from another device" })).toBeVisible();
   await expect(p3.getByTestId("join-password")).toHaveCount(0);
   await expect(p3.getByTestId("join-how")).toBeVisible();
   // And the first browser, which has it on in memory, doesn't put it back.
   await page.reload();
   await unlock(page);
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByTestId("join-panel")).toContainText("needs approving");
+  await go(page, "devices");
+  await expect(page.getByTestId("join-panel")).toContainText("needs a yes from another device");
   // Turned off on purpose, so nobody is nagged about it.
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "All items" }).click();
+  await go(page, "all");
   await expect(page.getByTestId("join-wanted")).toHaveCount(0);
 
   // On again, and the new device that was waiting asks for the password without a reload.
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Settings" }).click();
-  await page.getByLabel("Vault password, to allow it with the password alone").fill(MASTER);
-  await page.getByRole("button", { name: "Allow the vault password alone" }).click();
+  await go(page, "devices");
+  await allow(page);
   await expect(p3.getByTestId("join-password")).toBeVisible({ timeout: 20_000 });
   expect(await guess(p3, MASTER)).toBe(200);
 });
@@ -88,10 +93,9 @@ test("a vault opened without a copy on the server says so, and typing the passwo
   await expect(page.getByTestId("join-wanted")).toBeVisible({ timeout: 20_000 });
   await page.unroute("**/api/passwords/account/join");
   await page.getByRole("button", { name: "Type it" }).click();
-  await page.getByLabel("Vault password, to allow it with the password alone").fill(MASTER);
-  await page.getByRole("button", { name: "Allow the vault password alone" }).click();
-  await expect(page.getByTestId("join-panel")).toContainText("needs only your vault password");
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "All items" }).click();
+  await allow(page);
+  await expect(page.getByTestId("join-panel")).toContainText("needs nothing else");
+  await go(page, "all");
   await expect(page.getByTestId("join-wanted")).toHaveCount(0);
 });
 
@@ -126,7 +130,7 @@ test("ten wrong passwords lock new devices only, and an admin's new password lif
 
   const a = await signedIn(browser, admin);
   const pa = await a.newPage();
-  await pa.goto("/admin?tab=passwords");
+  await pa.goto("/settings/server/passwords");
   const row = pa.getByTestId("join-locks").getByRole("listitem").filter({ hasText: u.username });
   await row.getByRole("button", { name: "New password and unlock" }).click();
   const dialog = pa.getByRole("dialog");

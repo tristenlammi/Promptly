@@ -37,7 +37,7 @@ export function SurvivalPanel() {
       key: "offsite",
       kind: "warn",
       text: data.is_admin ? "This server keeps no backup anywhere else. If its disk fails, your vault goes with it, unless a device still has its copy." : "This server keeps no backup anywhere else. Keep one of your own.",
-      action: { label: "Save a backup", run: () => go("transfer") },
+      action: { label: "Save a backup", run: () => go("settings/backup") },
     });
   }
   if (data && (data.backup_age_days === null || data.backup_age_days > BACKUP_WARN_DAYS)) {
@@ -106,6 +106,8 @@ export function FromFiles({ item, onClose }: { item: Item; onClose: () => void }
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [moved, setMoved] = useState<DriveFile | null>(null);
+  const [remind, setRemind] = useState("");
+  const [reminded, setReminded] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -142,6 +144,29 @@ export function FromFiles({ item, onClose }: { item: Item; onClose: () => void }
       <Modal title="It's in the vault" onClose={onClose}>
         <div className="grid gap-4">
           <p>{moved.name} is locked in here now. The original is still in Files, where your server can read it.</p>
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <Label text="Remind me in Calendar on" hint={'Your server can read Calendar, so it only says "Document expires soon".'}>
+                <input className={inputClass} type="date" value={remind} onChange={(e) => { setRemind(e.target.value); setReminded(false); }} />
+              </Label>
+            </div>
+            {remind && (
+              <Button
+                className="mb-[26px]"
+                disabled={reminded}
+                onClick={async () => {
+                  try {
+                    await vault.api.request("POST", "/reminder", { on: remind });
+                    setReminded(true);
+                  } catch (e) {
+                    setError(errorText(e));
+                  }
+                }}
+              >
+                {reminded ? "Added" : "Add it"}
+              </Button>
+            )}
+          </div>
           {error && <Callout kind="danger">{error}</Callout>}
           <div className="grid gap-2">
             <Button

@@ -69,7 +69,7 @@ export async function openSend(api: VaultApi, id: string, keyText: string, meta:
   let proof: Uint8Array | null = null;
   let mix = EMPTY;
   if (meta.has_password) {
-    if (!password || !meta.password_salt) throw new Error("This Send needs its password.");
+    if (!password || !meta.password_salt) throw new Error("This link needs its password.");
     ({ proof, mix } = await fromPassword(password, fromB64u(meta.password_salt)));
   }
   const out = await api.request<{ blob: string; views_left: number | null }>("POST", `/public/sends/${id}/open`, { proof: proof ? b64u(proof) : null }, { public: true });

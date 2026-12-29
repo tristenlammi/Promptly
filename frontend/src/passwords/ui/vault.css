@@ -83,6 +83,7 @@
   /* ---- A: the quick list ------------------------------------------------------------- */
   .pw-list { display: grid; height: 100%; overflow: hidden; }
   .pw-list:where([data-wide]) { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 16px; padding: 2px 16px 16px 0; }
+  .pw-list:where([data-empty]) { grid-template-columns: minmax(0, 480px); justify-content: center; padding-left: 16px; }
   .pw-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; transition: transform 360ms var(--ease-out), opacity 360ms; }
   .pw-list:where([data-pushed]) > .pw-side { transform: translateX(-22%); opacity: 0.4; }
   .pw-find { flex: none; display: flex; gap: 8px; padding: 2px 16px 0 20px; }

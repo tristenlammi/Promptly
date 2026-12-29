@@ -57,11 +57,14 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
   const [busy, setBusy] = useState(false);
   const [otp, setOtp] = useState(body.totp?.secret ?? "");
   const [more, setMore] = useState((!!id || !!start.prefill) && !!(initial.totp || initial.notes || initial.kind !== "login"));
+  /** The name of a folder made along with this, or null while one is chosen from the list. */
+  const [newFolder, setNewFolder] = useState<string | null>(null);
   const [finer, setFiner] = useState(false);
   // An alias made for a login that isn't saved yet gets linked once it is.
   const [newAlias, setNewAlias] = useState<string | null>(null);
   const [picked, setPicked] = useState<Site | null>(null);
-  const made = useRef(initial.password);
+  /** The password made here, until they type one. One that was found somewhere isn't ours. */
+  const made = useRef(start.prefill ? undefined : initial.password);
   const form = useRef<HTMLFormElement>(null);
   const folders = useMemo(() => vault.allItems({ includeSystem: true }).filter((i) => i.body.kind === "folder"), [vault]);
   const vaults = people.vaults.filter((v) => ["manage", "edit"].includes(v.role) && !vault.isDirect(v.id));
@@ -160,6 +163,10 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
           delete clean.totp;
         }
       }
+      if (newFolder?.trim()) {
+        const same = folders.find((f) => f.body.title === newFolder.trim());
+        clean.folderId = (same ?? (await vault.saveNew(await vault.personalVaultId(), newBody("folder", newFolder.trim())))).id;
+      }
       const saved = id ? await vault.update(id, clean) : await vault.saveNew(target || (await vault.personalVaultId()), clean);
       draft.current = null;
       if (newAlias && !id) await aliasApi(vault.api).edit(newAlias, { item_id: saved.id }).catch(() => undefined);
@@ -250,13 +257,13 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
               <input data-user="" className={inputClass} autoComplete="off" autoCapitalize="off" spellCheck={false} value={body.username ?? ""} onChange={(e) => set("username", e.target.value)} />
             </Label>
             <div className="grid gap-2">
-              <Label text={!id && body.password === made.current ? "Password, made for you" : "Password"}>
+              <Label text={!id && body.password && body.password === made.current ? "Password, made for you" : "Password"}>
                 <span className="flex gap-1">
                   <SecretInput label="Password" start={!id} value={body.password ?? ""} onChange={(e) => set("password", e.target.value)} />
                   <IconButton label={id ? "Make a new password" : "Make another password"} onClick={regenerate}><RefreshCw key={made.current} className="pw-turn h-[18px] w-[18px]" /></IconButton>
                 </span>
               </Label>
-              {body.password !== made.current && body.password !== initial.password && <StrengthMeter password={body.password ?? ""} inputs={[body.username ?? "", body.title]} />}
+              {body.password !== made.current && (!!start.prefill || body.password !== initial.password) && <StrengthMeter password={body.password ?? ""} inputs={[body.username ?? "", body.title]} />}
             </div>
             {websites}
           </>
@@ -351,11 +358,16 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
                 </>
               )}
               <div className="grid grid-cols-2 gap-4">
-                <Label text="Folder">
-                  <select className={inputClass} value={body.folderId ?? ""} onChange={(e) => set("folderId", e.target.value || null)}>
-                    <option value="">None</option>
-                    {folders.map((f) => <option key={f.id} value={f.id}>{f.body.title}</option>)}
-                  </select>
+                <Label text={newFolder === null ? "Folder" : "New folder"}>
+                  {newFolder === null ? (
+                    <select className={inputClass} value={body.folderId ?? ""} onChange={(e) => (e.target.value === "new" ? setNewFolder("") : set("folderId", e.target.value || null))}>
+                      <option value="">None</option>
+                      {folders.map((f) => <option key={f.id} value={f.id}>{f.body.title}</option>)}
+                      <option value="new">New folder…</option>
+                    </select>
+                  ) : (
+                    <input className={inputClass} autoFocus maxLength={80} placeholder="Its name" value={newFolder} onChange={(e) => setNewFolder(e.target.value)} />
+                  )}
                 </Label>
                 <Label text="Tags" hint="With commas between">
                   <TagsInput value={body.tags ?? []} onChange={(t) => set("tags", t)} />

@@ -158,7 +158,7 @@ function NewSend({ onClose, onMade }: { onClose: () => void; onMade: () => Promi
   return (
     <Modal title="A new link" onClose={onClose}>
       <div className="grid gap-4">
-        <Segmented label="What to send" className="w-full" value={mode} onChange={setMode} options={[{ value: "text", label: "Words" }, { value: "file", label: "A file" }]} />
+        <Segmented label="Words or a file" className="w-full" value={mode} onChange={setMode} options={[{ value: "text", label: "Words" }, { value: "file", label: "A file" }]} />
         <Label text="What is it?" hint="So you can tell your links apart. They see it too.">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </Label>

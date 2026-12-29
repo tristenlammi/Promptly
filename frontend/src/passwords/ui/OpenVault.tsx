@@ -247,6 +247,7 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
     };
     let live = true;
     let asked = false;
+    let proving = false;
     // The rule is for new ones; an old one that's easy to guess still gets named.
     if (typed.current) void strengthOf(typed.current).then((s) => vault.store.setMeta("weak_password", s.score < 3)).catch(() => undefined);
     const tick = async () => {
@@ -272,8 +273,20 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
           if (live) bump();
         }
       } catch (e) {
-        // The vault session ended (or was revoked): prove again.
-        if (live && e instanceof ApiError && e.status === 401) void lock();
+        if (!live || !(e instanceof ApiError) || e.status !== 401) return;
+        // The server knows no session of ours: it ended, or this opened while the server was away.
+        // The keys are still here, so they prove it once more. If they no longer do, it locks.
+        if (proving) return void lock();
+        proving = true;
+        try {
+          await vault.reprove();
+          await tick();
+        } catch (again) {
+          if (live && again instanceof ApiError) void lock();
+          else if (live) setOffline(true);
+        } finally {
+          proving = false;
+        }
       }
     };
     tickNow.current = tick;

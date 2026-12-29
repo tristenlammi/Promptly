@@ -26,13 +26,22 @@ import { Tile } from "./parts";
 
 type Listing = { reminders: ServerReminder[]; tasks_available: boolean };
 
-const SERVER_NOTE = "Calendar and Tasks aren't end-to-end encrypted, so this puts the wording below and the date on your server in plain text. Nothing else from this item goes there.";
+const SERVER_NOTE = "Your server can read Calendar and Tasks. Only the wording below and the date go there, nothing else.";
 
 export const fetchReminders = (vault: VaultClient) => vault.api.request<Listing>("GET", "/reminders");
 
 /** After an item's saved: tell the server what its reminder should now be. ``synced`` is the
  *  sync already started for the save, so two don't run at once. */
-export async function syncReminder(vault: VaultClient, item: Item, synced?: Promise<unknown>): Promise<ServerReminder | null> {
+export function syncReminder(vault: VaultClient, item: Item, synced?: Promise<unknown>): Promise<ServerReminder | null> {
+  const run = settle(vault, item, synced).finally(() => settling.get(item.id) === run && settling.delete(item.id));
+  settling.set(item.id, run);
+  return run;
+}
+
+/** On its way to the server, so the entry, already open, doesn't say it's gone. */
+const settling = new Map<string, Promise<unknown>>();
+
+async function settle(vault: VaultClient, item: Item, synced?: Promise<unknown>): Promise<ServerReminder | null> {
   const want = wantedReminder(item);
   if (want) {
     // A new item is only on this device until it syncs, and the server checks it's yours.
@@ -116,6 +125,7 @@ export function ReminderPanel({ item, canEdit }: { item: Item; canEdit: boolean 
 
   const load = useCallback(async () => {
     try {
+      await settling.get(item.id)?.catch(() => undefined);
       const l = await fetchReminders(vault);
       setServer(l.reminders.find((r) => r.item_id === item.id) ?? null);
     } catch {

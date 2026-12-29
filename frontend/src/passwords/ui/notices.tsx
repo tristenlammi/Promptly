@@ -41,7 +41,8 @@ type Props = {
 
 export function Notices({ offline, rollback, backIn, helpAsked, draft, onDraft, onNeedKit, onRetry, at }: Props) {
   const { vault, version, go, people } = useVault();
-  const [due, setDue] = useState(false);
+  const [kitAt, setKitAt] = useState<string | null>(null);
+  const [checked, setChecked] = useState<string | null>(null);
   const [requests, setRequests] = useState<string[]>([]);
   const [told, setTold] = useState(true);
   const [wanted, setWanted] = useState(false);
@@ -50,9 +51,8 @@ export function Notices({ offline, rollback, backIn, helpAsked, draft, onDraft, 
   const check = useCallback(async () => {
     try {
       const s = await vault.api.request<SurvivalOut>("GET", "/survival");
-      const checked = await vault.store.getMeta<string>("recovery_checked");
       if (!s.kit_confirmed) onNeedKit();
-      setDue(recoveryDue(s.kit_confirmed_at, checked ?? null));
+      setKitAt(s.kit_confirmed_at);
       setRequests((await vault.api.deviceRequests()).map((r) => r.name));
     } catch {
       /* offline: that has a line of its own */
@@ -66,8 +66,9 @@ export function Notices({ offline, rollback, backIn, helpAsked, draft, onDraft, 
   useEffect(() => {
     let live = true;
     const m = <T,>(k: string) => vault.store.getMeta<T>(k);
-    void Promise.all([m<boolean>("join_told"), m<boolean>("join_wanted"), m<boolean>("join_later"), m<boolean>("weak_password"), m<boolean>("weak_later")]).then(([t, w, l, weakNow, weakLater]) => {
+    void Promise.all([m<boolean>("join_told"), m<boolean>("join_wanted"), m<boolean>("join_later"), m<boolean>("weak_password"), m<boolean>("weak_later"), m<string>("recovery_checked")]).then(([t, w, l, weakNow, weakLater, lately]) => {
       if (!live) return;
+      setChecked(lately ?? null);
       setTold(t !== false);
       setWanted(!!w && !l);
       setWeak(!!weakNow && !weakLater);
@@ -100,6 +101,6 @@ export function Notices({ offline, rollback, backIn, helpAsked, draft, onDraft, 
   if (weak) return <Notice kind="warn" id="weak-notice" action={{ label: "Change it", run: () => go("settings/password") }} onLater={() => { setWeak(false); void vault.store.setMeta("weak_later", true); }}>Your vault password is easy to guess, and it guards everything here.</Notice>;
   if (!told) return <Notice id="join-notice" action={{ label: "See the setting", run: () => { heard(); go("devices"); } }} onLater={heard} later="Fine">A new phone or computer now needs only your vault password.</Notice>;
   if (wanted) return <Notice id="join-wanted" action={{ label: "Type it", run: () => go("devices") }} onLater={() => { setWanted(false); void vault.store.setMeta("join_later", true); }}>A new device can't be added with only your vault password yet. Type it once to allow that.</Notice>;
-  if (due) return <Notice action={{ label: "Check", run: () => go("settings/backin") }}>Do you still have your recovery sheet?</Notice>;
+  if (recoveryDue(kitAt, checked)) return <Notice action={{ label: "Check", run: () => go("settings/backin") }}>Do you still have your recovery sheet?</Notice>;
   return null;
 }

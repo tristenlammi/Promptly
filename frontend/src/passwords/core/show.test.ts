@@ -19,7 +19,7 @@ function answers() {
     names: CASES.names.map(({ name }) => ({ name, hue: hueOf(name), letter: letterOf(name) })),
     entries: CASES.entries.map(({ body }) => {
       const i = item(body);
-      const short = (ls: ReturnType<typeof linesOf>) => ls.map((l) => [l.id, l.label, l.value, l.secret ? "secret" : l.code ? "code" : ""]);
+      const short = (ls: ReturnType<typeof linesOf>) => ls.map((l) => [l.id, l.label, l.value, l.secret ? "secret" : l.as === "code" ? "code" : ""]);
       const main = mainLine(i);
       return { body, lines: short(linesOf(i)), fillOnly: short(linesOf(i, true)).map((l) => l[0]), main: main?.id ?? null, next: main ? (nextLine(i, main.id)?.id ?? null) : null, second: secondLine(i, "Kind").replace(/^Until .*/, "Until") };
     }),

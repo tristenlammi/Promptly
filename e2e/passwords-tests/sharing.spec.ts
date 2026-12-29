@@ -1,9 +1,10 @@
-// M10: sharing, Secure Send and emergency access, across real users in real browsers.
+// Sharing one login, a shared vault, a link that opens once, and a trusted person who helps
+// somebody back in: real people in real browsers.
 import { execFileSync } from "node:child_process";
 
 import { type Browser, expect, type Page, test } from "@playwright/test";
 
-import { addLogin, BACKEND, BASE, makeUsers, onboard, signedIn, type User } from "./helpers";
+import { addLogin, BACKEND, BASE, go, makeUsers, newEntry, onboard, row, signedIn, synced, unlock, type User } from "./helpers";
 
 test.describe.configure({ timeout: 420_000 });
 
@@ -14,93 +15,156 @@ async function person(browser: Browser, u: User): Promise<Page> {
   return page;
 }
 
-async function openShared(page: Page) {
-  await page.getByRole("navigation", { name: "Passwords" }).getByText("Shared vaults").click();
-  await expect(page.getByRole("heading", { name: "Shared vaults" })).toBeVisible();
+/** To Family and up to date, whatever page was open. */
+async function family(page: Page) {
+  await synced(page);
+  await go(page, "all");
+  await go(page, "family");
+  await expect(page.getByTestId("family")).toBeVisible();
 }
 
-test("a vault shared across users: invite, words match, accept, read, remove, passwords to change", async ({ browser }) => {
+/** The switches of who can use an entry, saved; with the words of somebody new said to be right. */
+async function shareWith(page: Page, title: string, names: string[], on = true) {
+  await row(page, title).click();
+  await page.getByRole("article", { name: title }).getByTestId("who").click();
+  const sheet = page.getByRole("dialog");
+  for (const n of names) {
+    const s = sheet.getByRole("switch", { name: n, exact: true });
+    if ((await s.getAttribute("aria-checked")) !== String(on)) await s.click();
+  }
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+}
+
+test("one login shared with a person: words match, they see it, taking it back is honest", async ({ browser }) => {
+  const [a, b, c] = makeUsers(["onea", "oneb", "onec"]);
+  const alice = await person(browser, a);
+  const bob = await person(browser, b);
+  const eve = await person(browser, c);
+  await addLogin(alice, { title: "Streaming", username: "house@example.com", password: "Sh4red-Pass!" });
+  await addLogin(alice, { title: "Only hers", username: "alice", password: "N0t-shared!" });
+
+  await shareWith(alice, "Streaming", [b.username]);
+  // Before anything goes to somebody new: is it really them? Both screens show the same words.
+  const words = (await alice.getByTestId("their-words").textContent())!.trim();
+  await go(bob, "family");
+  await expect(bob.getByTestId("my-words")).toHaveText(words);
+  await alice.getByRole("button", { name: "They're the same" }).click();
+  await expect(alice.getByTestId("pill")).toContainText(`Streaming shared with ${b.username}`, { timeout: 30_000 });
+  await expect(alice.getByRole("article", { name: "Streaming" }).getByTestId("who")).toContainText(b.username);
+
+  await family(bob);
+  await bob.getByTestId("invitation").getByRole("button", { name: "Yes" }).click();
+  await go(bob, "all");
+  await row(bob, "Streaming").click({ timeout: 30_000 });
+  const his = bob.getByRole("article", { name: "Streaming" });
+  await his.getByRole("button", { name: "Show password" }).click();
+  await expect(his.getByText("Sh4red-Pass!")).toBeVisible();
+  await expect(row(bob, "Only hers")).toHaveCount(0);
+
+  // Somebody else on the same server sees nothing of it, and gets nothing about it.
+  await family(eve);
+  await expect(eve.getByTestId("invitation")).toHaveCount(0);
+
+  // A second login to the same person arrives by itself: they've said yes once.
+  await addLogin(alice, { title: "Wi-Fi portal", username: "home", password: "An0ther-One!" });
+  await shareWith(alice, "Wi-Fi portal", [b.username]);
+  await expect(alice.getByTestId("pill")).toContainText("Wi-Fi portal shared", { timeout: 30_000 });
+  await synced(bob);
+  await go(bob, "all");
+  await expect(row(bob, "Wi-Fi portal")).toBeVisible({ timeout: 30_000 });
+
+  // Taken back: gone from there, and said plainly what that can't do.
+  await shareWith(alice, "Streaming", [b.username], false);
+  await expect(alice.getByRole("dialog")).toContainText("may have seen the password, or remember it", { timeout: 30_000 });
+  await alice.getByRole("button", { name: "Change it now" }).click();
+  await expect(alice.getByTestId("change-flow").or(alice.getByRole("dialog", { name: "New password" })).first()).toBeVisible();
+  await alice.keyboard.press("Escape");
+  await synced(bob);
+  await expect(row(bob, "Streaming")).toHaveCount(0, { timeout: 30_000 });
+  await bob.reload();
+  await unlock(bob);
+  await synced(bob);
+  await expect(row(bob, "Wi-Fi portal")).toBeVisible();
+  await expect(row(bob, "Streaming")).toHaveCount(0);
+  await expect(row(alice, "Streaming")).toBeVisible();
+});
+
+test("a vault shared across people: invite, words match, accept, read, take off, passwords to change", async ({ browser }) => {
   const [a, b] = makeUsers(["sharea", "shareb"]);
   const alice = await person(browser, a);
   const bob = await person(browser, b);
 
-  await openShared(alice);
-  await alice.getByRole("button", { name: "New vault" }).click();
-  await alice.getByLabel("Name").fill("Household");
-  await alice.getByRole("button", { name: "Make vault" }).click();
-  const card = alice.getByTestId("shared-vault").filter({ hasText: "Household" });
+  await family(alice);
+  await alice.getByTestId("family-offer").click();
+  await alice.getByRole("dialog").getByLabel("Name").fill("Household");
+  await alice.getByRole("button", { name: "Make it" }).click();
+  const card = alice.getByTestId("shared-vault");
   await expect(card).toBeVisible();
 
-  await card.getByTestId("add-person").selectOption({ label: b.username });
-  await card.getByRole("button", { name: "Invite" }).click();
-  await expect(card.getByTestId("member-row").filter({ hasText: b.username })).toBeVisible();
-
-  // Alice's screen shows the same safety words Bob's does.
-  await card.getByTestId("member-row").filter({ hasText: b.username }).getByRole("button", { name: "Safety words" }).click();
-  await expect(alice.getByTestId("their-words")).not.toBeEmpty();
+  await card.getByTestId("add-person").click();
+  await alice.getByRole("radio", { name: b.username }).click();
+  await alice.getByRole("dialog").getByLabel("They").selectOption("view");
+  await alice.getByRole("button", { name: `Add ${b.username}` }).click();
   const shown = (await alice.getByTestId("their-words").textContent())!.trim();
-  await openShared(bob);
+  await go(bob, "family");
   await expect(bob.getByTestId("my-words")).toHaveText(shown);
-  await alice.getByRole("button", { name: "They match" }).click();
+  await alice.getByRole("button", { name: "They're the same" }).click();
+  await expect(card.getByTestId("member-row").filter({ hasText: b.username })).toContainText("hasn't said yes yet", { timeout: 30_000 });
 
   // Bob accepts.
-  const invite = bob.getByTestId("invitation");
-  await expect(invite).toBeVisible();
-  await invite.getByRole("button", { name: "Accept" }).click();
-  await expect(bob.getByTestId("shared-vault").filter({ hasText: "Household" })).toBeVisible();
+  await family(bob);
+  await bob.getByTestId("invitation").getByRole("button", { name: "Yes" }).click();
+  await expect(bob.getByTestId("shared-group").filter({ hasText: "Household" })).toBeVisible({ timeout: 30_000 });
 
   // Alice puts a login in that vault.
-  await alice.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await alice.getByRole("button", { name: "New", exact: true }).click();
-  await alice.getByRole("menuitem", { name: "Login" }).click();
-  await alice.getByLabel("Name", { exact: true }).fill("Streaming");
-  await alice.getByLabel("Username or email").fill("house@example.com");
-  await alice.getByLabel("Password", { exact: true }).fill("Sh4red-Pass!");
-  await alice.locator("label", { hasText: "Vault" }).locator("select").selectOption({ label: "Household" });
-  await alice.getByRole("button", { name: "Save" }).click();
-  await expect(alice.getByRole("article", { name: "Streaming" })).toBeVisible();
+  await go(alice, "all");
+  const sheet = await newEntry(alice);
+  await sheet.getByLabel("Website or app").fill("Streaming");
+  await sheet.getByLabel("Username or email").fill("house@example.com");
+  await sheet.getByLabel("Password, made for you").fill("Sh4red-Pass!");
+  await sheet.getByRole("button", { name: "More choices" }).click();
+  await sheet.getByRole("combobox", { name: "Vault" }).selectOption({ label: "Household" });
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await synced(alice);
 
-  // Bob sees it after a sync.
-  await bob.reload();
-  await bob.getByLabel("Vault password").fill("correct horse battery staple 7!");
-  await bob.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(bob.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
-  await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await expect(bob.getByText("Streaming").first()).toBeVisible({ timeout: 20_000 });
+  // Bob sees it after a sync, and can't change it.
+  await synced(bob);
+  await go(bob, "all");
+  await row(bob, "Streaming").click({ timeout: 30_000 });
+  await expect(bob.getByRole("article", { name: "Streaming" })).toBeVisible();
+  await expect(bob.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
 
-  // Alice removes Bob, and gets told what to change.
-  await openShared(alice);
-  const again = alice.getByTestId("shared-vault").filter({ hasText: "Household" });
-  await again.getByTestId("member-row").filter({ hasText: b.username }).getByRole("button", { name: "Remove" }).click();
-  await alice.getByRole("button", { name: "Remove and change the key" }).click();
+  // Alice takes Bob off, and gets told what to change.
+  await family(alice);
+  await alice.getByTestId("shared-group").filter({ hasText: "Household" }).getByRole("button", { name: "Who can use it" }).click();
+  await alice.getByRole("button", { name: `More for ${b.username}` }).click();
+  await alice.getByRole("menuitem", { name: "Take off" }).click();
+  await expect(alice.getByTestId("recipients")).toContainText("Only you");
+  await alice.getByRole("dialog").getByRole("button", { name: "Take off" }).click();
   await expect(alice.getByTestId("to-change")).toContainText("Streaming", { timeout: 30_000 });
-  await alice.getByRole("button", { name: "Done" }).click();
+  await alice.getByRole("button", { name: "Later" }).click();
 
   // After a sync, Bob has lost it, including from this device.
   await bob.reload();
-  await bob.getByLabel("Vault password").fill("correct horse battery staple 7!");
-  await bob.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(bob.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
-  await openShared(bob);
-  await expect(bob.getByTestId("shared-vault")).toHaveCount(0);
-  await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await expect(bob.getByText("Streaming")).toHaveCount(0);
+  await unlock(bob);
+  await family(bob);
+  await expect(bob.getByTestId("shared-group")).toHaveCount(0);
+  await go(bob, "all");
+  await expect(row(bob, "Streaming")).toHaveCount(0);
 
   // Alice still has it, under the new key.
   await alice.reload();
-  await alice.getByLabel("Vault password").fill("correct horse battery staple 7!");
-  await alice.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(alice.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
-  await alice.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await expect(alice.getByText("Streaming").first()).toBeVisible({ timeout: 20_000 });
+  await unlock(alice);
+  await go(alice, "all");
+  await expect(row(alice, "Streaming")).toBeVisible({ timeout: 20_000 });
 });
 
 test("Secure Send: opens for someone with no account, key stays out of the request, view limit holds", async ({ browser }) => {
   const [a] = makeUsers(["senda"]);
   const page = await person(browser, a);
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByText("Sends").click();
-  await page.getByRole("button", { name: "New Send" }).click();
+  await go(page, "sends");
+  await page.getByRole("button", { name: "New link" }).click();
   await page.getByLabel("What is it?").fill("Wi-Fi for the sitter");
   await page.getByLabel("What to send").fill("Open-Sesame-4411");
   await page.getByLabel("How many times it can open").fill("1");
@@ -130,15 +194,14 @@ test("Secure Send: opens for someone with no account, key stays out of the reque
   // That was the only view.
   const second = await (await browser.newContext()).newPage();
   await second.goto(link);
-  await expect(second.getByText("This Send has gone")).toBeVisible();
+  await expect(second.getByText("It's used up")).toBeVisible();
 });
 
 test("Secure Send with a password: wrong one refused, right one opens", async ({ browser }) => {
   const [a] = makeUsers(["sendp"]);
   const page = await person(browser, a);
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByText("Sends").click();
-  await page.getByRole("button", { name: "New Send" }).click();
+  await go(page, "sends");
+  await page.getByRole("button", { name: "New link" }).click();
   await page.getByLabel("What to send").fill("With-A-Password-77");
   await page.getByLabel("Password (optional)").fill("tulip-garden");
   await page.getByRole("button", { name: "Make the link" }).click();
@@ -160,90 +223,123 @@ test("Secure Send with a password: wrong one refused, right one opens", async ({
   expect(BASE).toBeTruthy();
 });
 
-test("emergency access: asks, can be refused, and opens read-only after the wait", async ({ browser }) => {
-  const [a, b] = makeUsers(["ema", "emb"]);
-  const alice = await person(browser, a);
-  const bob = await person(browser, b);
-  await addLogin(alice, { title: "Bank of Example", username: "alice", password: "Em3rgency-Only!" });
-
-  await openShared(alice);
-  await alice.getByTestId("em-person").selectOption({ label: b.username });
-  await alice.getByLabel("Wait, in days").fill("2");
-  await alice.getByRole("button", { name: "Add", exact: true }).click();
-  // Nothing happens until the words have been compared, and they're the ones the other person sees.
-  await expect(alice.getByTestId("em-words")).toBeVisible();
-  await expect(alice.getByTestId("em-granted")).toHaveCount(0);
-  await alice.getByRole("button", { name: "They match" }).click();
-  await expect(alice.getByTestId("em-granted")).toContainText("waiting for them to accept");
-
-  await openShared(bob);
-  await bob.getByTestId("em-received").getByRole("button", { name: "Accept" }).click();
-  await expect(bob.getByTestId("em-received")).toContainText("waiting for them to finish");
-
-  // Alice's device finishes it by sealing her keys to Bob.
-  await alice.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await openShared(alice);
-  await expect(alice.getByTestId("em-granted")).toContainText("set up", { timeout: 20_000 });
-
-  bob.on("dialog", (d) => d.accept());
-  await expect(bob.getByRole("button", { name: "Ask for access" })).toBeVisible({ timeout: 20_000 });
-  await bob.getByRole("button", { name: "Ask for access" }).click();
-  await expect(bob.getByTestId("em-received")).toContainText("Opens");
-  await expect(bob.getByRole("button", { name: "Open their vault" })).toHaveCount(0);
-
-  // Alice refuses; Bob asks again.
-  await alice.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await openShared(alice);
-  await alice.getByTestId("em-granted").getByRole("button", { name: "Refuse" }).click();
-  await expect(alice.getByTestId("em-granted")).toContainText("refused");
-  await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await openShared(bob);
-  await expect(bob.getByRole("button", { name: "Ask for access" })).toBeVisible({ timeout: 20_000 });
-  await bob.getByRole("button", { name: "Ask for access" }).click();
-  await expect(bob.getByTestId("em-received")).toContainText("Opens");
-
-  // The wait runs out.
+/** As if the wait had started this much earlier, on the server. */
+function days(userId: string, n: number): void {
   execFileSync("docker", ["exec", "-i", BACKEND, "python"], {
     input: `
 import asyncio, uuid
-from datetime import timedelta
-from sqlalchemy import select
 import app.db_models
+from sqlalchemy import text
 from app.database import SessionLocal
-from app.passwords.models import PwEmergency
 async def main():
     async with SessionLocal() as db:
-        row = (await db.execute(select(PwEmergency).where(PwEmergency.grantee_id == uuid.UUID("${b.id}")))).scalar_one()
-        row.requested_at = row.requested_at - timedelta(days=3)
+        r = await db.execute(text("UPDATE pw_backins SET asked_at = asked_at - make_interval(days => :n), opens_at = opens_at - make_interval(days => :n) WHERE user_id = :u AND state = 'waiting'"), {"n": ${n}, "u": uuid.UUID("${userId}")})
+        assert r.rowcount == 1, r.rowcount
         await db.commit()
 asyncio.run(main())
 `,
     encoding: "utf8",
   });
-  await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await openShared(bob);
-  await expect(bob.getByRole("button", { name: "Open their vault" })).toBeVisible({ timeout: 20_000 });
-  await bob.getByRole("button", { name: "Open their vault" }).click();
-  await expect(bob.getByTestId("em-received")).toContainText("open");
-  await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await expect(bob.getByText("Bank of Example").first()).toBeVisible({ timeout: 20_000 });
+}
 
-  // Alice ends it: new keys, and Bob's copy goes at his next sync.
-  await alice.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await openShared(alice);
-  await expect(alice.getByTestId("em-granted")).toContainText("can read your vault");
-  await alice.getByRole("button", { name: "End and change the keys" }).click();
-  await expect(alice.getByTestId("em-granted")).toHaveCount(0, { timeout: 30_000 });
-  await alice.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await expect(alice.getByText("Bank of Example").first()).toBeVisible();
+test("a trusted person: named, asked, stopped, refused, late, and then they let the owner in", async ({ browser }) => {
+  const [a, b] = makeUsers(["trusta", "trustb"]);
+  const alice = await person(browser, a);
+  const bob = await person(browser, b);
+  await addLogin(alice, { title: "Bank of Example", username: "alice", password: "Em3rgency-Only!" });
+  await synced(alice);
 
+  // Named, and ready only once Bob has said yes and the words were compared.
+  await go(alice, "family/trusted");
+  await alice.getByTestId("choose-trusted").getByRole("button", { name: b.username }).click();
+  await expect(alice.getByTestId("trusted-state")).toContainText("hasn't said yes yet");
+  await family(bob);
+  await bob.getByTestId("trust-invitation").getByRole("button", { name: "Yes" }).click();
+  await expect(bob.getByTestId("trust-invitation")).toHaveCount(0);
+  await synced(alice);
+  await go(alice, "all");
+  await go(alice, "family/trusted");
+  await alice.getByRole("button", { name: "Compare words" }).click();
+  const words = (await alice.getByTestId("their-words").textContent())!.trim();
+  await expect(bob.getByTestId("my-words")).toHaveText(words);
+  await alice.getByRole("button", { name: "They're the same" }).click();
+  await expect(alice.getByTestId("trusted-state")).toContainText("Everything's ready", { timeout: 30_000 });
+
+  // Another device of Alice's, where she has forgotten her password.
+  const ctx = await signedIn(browser, a);
+  const lost = await ctx.newPage();
+  await lost.goto("/passwords");
+  const ask = async () => {
+    await lost.getByRole("button", { name: "Forgot it?" }).click();
+    await lost.getByTestId("forgot").getByRole("button", { name: new RegExp(b.username) }).click();
+    await expect(lost.getByTestId("backin-waiting")).toBeVisible({ timeout: 30_000 });
+  };
+  await ask();
+  await expect(lost.getByTestId("backin-words")).toHaveCount(0);
+
+  // Every other device says so at the top, and one press stops it.
+  await synced(alice);
+  const warning = alice.getByTestId("backin-warning");
+  await expect(warning).toContainText(b.username, { timeout: 45_000 });
+  await warning.getByRole("button", { name: "Stop it" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(lost.getByTestId("backin-waiting")).toHaveCount(0, { timeout: 45_000 });
+
+  // Asked again: Bob can say no, but can't let anyone in before the wait is over.
+  if (await lost.getByRole("dialog").count()) await lost.keyboard.press("Escape");
+  await ask();
+  await family(bob);
+  const help = bob.getByTestId("help-asked");
+  await expect(help).toContainText("You can let them in", { timeout: 45_000 });
+  await expect(help.getByRole("button", { name: /I'm talking to/ })).toHaveCount(0);
+  await help.getByRole("button", { name: "No, stop this" }).click();
+  await expect(help).toHaveCount(0);
+  await expect(lost.getByTestId("backin-waiting")).toHaveCount(0, { timeout: 45_000 });
+
+  // And again, all the way. The server says three days have passed. Bob's device has only just heard
+  // of it and says so: the six words are what a server that lies about the time can't get past.
+  if (await lost.getByRole("dialog").count()) await lost.keyboard.press("Escape");
+  await ask();
+  await family(bob);
+  await expect(help).toBeVisible({ timeout: 45_000 });
+  days(a.id, 3);
   await bob.reload();
-  await bob.getByLabel("Vault password").fill("correct horse battery staple 7!");
-  await bob.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(bob.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
-  await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  // Bob's own vault still lists, so this isn't just an empty screen.
-  await expect(bob.getByRole("heading", { name: "All items" })).toBeVisible();
-  await bob.waitForTimeout(3000);
+  await unlock(bob);
+  await family(bob);
+  await expect(help).toBeVisible({ timeout: 45_000 });
+  await expect(help).toContainText("only heard of it now");
+  await help.getByRole("button", { name: /I'm talking to/ }).click({ timeout: 45_000 });
+  const his = (await bob.getByTestId("help-words").textContent())!.trim();
+  await expect(lost.getByTestId("backin-words")).toHaveText(his, { timeout: 45_000 });
+  await bob.getByRole("button", { name: /They're the same, let/ }).click();
+  await expect(bob.getByTestId("help-given")).toContainText("You never saw anything");
+
+  // Alice chooses a new password; a weak one is refused here as everywhere.
+  const finish = lost.getByTestId("backin-finish");
+  await expect(finish).toBeVisible({ timeout: 45_000 });
+  const fresh = "meadow lantern copper violin 3?";
+  await finish.getByLabel("New vault password").fill("aaaaaaaaaa");
+  await finish.getByLabel("Type it again").fill("aaaaaaaaaa");
+  await finish.getByRole("button", { name: "Open my vault" }).click();
+  await expect(finish).toContainText("too easy to guess");
+  await finish.getByLabel("New vault password").fill(fresh);
+  await finish.getByLabel("Type it again").fill(fresh);
+  await finish.getByRole("button", { name: "Open my vault" }).click();
+  // The old sheet doesn't work any more, so a new one comes first.
+  await expect(lost.getByTestId("secret-key").or(lost.getByRole("tablist", { name: "Passwords" })).first()).toBeVisible({ timeout: 60_000 });
+  if (await lost.getByTestId("secret-key").isVisible()) {
+    const secret = (await lost.getByTestId("secret-key").textContent())!.trim();
+    await lost.getByRole("button", { name: "Save my recovery sheet" }).click();
+    await lost.getByRole("button", { name: "It's somewhere safe" }).click();
+    await lost.getByLabel("Last group of your Secret Key").fill(secret.slice(secret.lastIndexOf("-") + 1));
+    await lost.getByRole("button", { name: "Done", exact: true }).click();
+  }
+  await go(lost, "all");
+  await row(lost, "Bank of Example").click({ timeout: 30_000 });
+  const card = lost.getByRole("article", { name: "Bank of Example" });
+  await card.getByRole("button", { name: "Show password" }).click();
+  await expect(card.getByText("Em3rgency-Only!")).toBeVisible();
+  // Bob never had any of it.
+  await go(bob, "all");
   await expect(bob.getByText("Bank of Example")).toHaveCount(0);
 });

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { addLogin, BACKEND, makeUsers, onboard, signedIn, type User } from "./helpers";
+import { addLogin, BACKEND, fromMenu, go, makeUsers, newEntry, onboard, row, signedIn, type User } from "./helpers";
 
 test.describe.configure({ timeout: 300_000 });
 
@@ -36,32 +36,29 @@ asyncio.run(main())
   return JSON.parse(line.slice("AGENDA ".length));
 }
 
-async function nav(page: Page, name: string) {
-  await page.getByRole("navigation", { name: "Passwords" }).getByText(name, { exact: true }).click();
-}
-
 test("turning on an expiry reminder puts it on the Calendar and in Tasks, and it follows the item", async ({ browser }) => {
   const [u] = makeUsers(["remind"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   await onboard(page);
 
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Licence or ID" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("My passport PA1234567");
+  const sheet = await newEntry(page, "ID");
+  await sheet.getByLabel("Name", { exact: true }).fill("My passport PA1234567");
   await page.getByRole("textbox", { name: /^Type/ }).fill("Passport");
-  await page.getByLabel("Number", { exact: true }).fill("PA1234567");
-  await page.getByLabel("Expires", { exact: true }).fill("2031-05-20");
-  await page.getByLabel("Remind me before the expiry date").check();
+  await sheet.getByLabel("Number", { exact: true }).first().fill("PA1234567");
+  await sheet.getByLabel("Runs out", { exact: true }).fill("2031-05-20");
+  await sheet.getByRole("switch", { name: "Remind me before it runs out" }).click();
   // It says what goes to the server before anything does.
-  await expect(page.getByText("aren't end-to-end encrypted")).toBeVisible();
+  await expect(sheet.getByText("Your server can read Calendar and Tasks.")).toBeVisible();
   await expect(page.getByLabel(/^Reminder wording/)).toHaveValue("Passport");
   await page.getByRole("combobox", { name: /^Remind me/ }).selectOption("4");
-  await page.getByLabel("In Tasks").check();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await sheet.getByRole("switch", { name: "In Tasks" }).click();
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await row(page, "My passport").click();
 
   const view = page.getByRole("article", { name: "My passport PA1234567" });
-  await expect(view.getByTestId("reminder-status")).toContainText('A reminder is on your Calendar and in Tasks: "Passport expires"', { timeout: 30_000 });
+  await expect(view.getByTestId("reminder-status")).toContainText("You'll be reminded", { timeout: 30_000 });
+  await expect(view.getByTestId("reminder-status")).toContainText("in Calendar and in Tasks");
   await expect
     .poll(() => agenda(u), { timeout: 30_000 })
     .toEqual({ events: [["Passport expires in 4 weeks", "2031-04-22"], ["Passport expires", "2031-05-20"]], tasks: [["Passport expires soon", "2031-04-22"]] });
@@ -74,20 +71,19 @@ test("turning on an expiry reminder puts it on the Calendar and in Tasks, and it
   await cal.close();
 
   // A new date moves it.
-  await view.getByRole("button", { name: "Edit" }).click();
-  // Exact: the reminder's wording box mentions "expires" too.
-  await page.getByLabel("Expires", { exact: true }).fill("2032-01-10");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Runs out", { exact: true }).fill("2032-01-10");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(() => agenda(u).events, { timeout: 30_000 })
     .toEqual([["Passport expires in 4 weeks", "2031-12-13"], ["Passport expires", "2032-01-10"]]);
 
   // Deleting the item takes the event and the task away.
-  await view.getByRole("button", { name: "Move to Trash" }).click();
+  await fromMenu(page, "My passport PA1234567", "Delete");
   await expect.poll(() => agenda(u), { timeout: 30_000 }).toEqual({ events: [], tasks: [] });
 });
 
-test("the Security page lists what's expiring and the breaches an address is in", async ({ browser }) => {
+test("the check-up lists what's expiring and the breaches an address is in", async ({ browser }) => {
   const [u] = makeUsers(["breach"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
@@ -96,11 +92,11 @@ test("the Security page lists what's expiring and the breaches an address is in"
 
   const soon = new Date(Date.now() + 10 * 86_400_000);
   const iso = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}`;
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Licence or ID" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Driver licence");
-  await page.getByLabel("Expires", { exact: true }).fill(iso);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const sheet = await newEntry(page, "ID");
+  await sheet.getByLabel("Name", { exact: true }).fill("Driver licence");
+  await sheet.getByLabel("Runs out", { exact: true }).fill(iso);
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await row(page, "Driver licence").click();
   await expect(page.getByRole("article", { name: "Driver licence" })).toBeVisible();
 
   // What the job would have stored: a name and dates per address, and the public catalog.
@@ -124,17 +120,18 @@ async def main():
 asyncio.run(main())
 `);
 
-  await nav(page, "Security check");
+  await go(page, "check-up/expiring");
   const expiring = page.getByTestId("expiring-soon");
   await expect(expiring).toContainText("Driver licence");
-  await expect(expiring).toContainText("Expires in 10 days");
+  await expect(expiring).toContainText("10 days");
 
+  await go(page, "check-up/leaks");
   const breaches = page.getByTestId("breach-alerts");
-  await expect(breaches.getByTestId("breach-row")).toContainText("adobe.com");
-  await expect(breaches.getByTestId("breach-row")).toContainText("Exposed: Email addresses, Passwords");
+  await expect(breaches.getByTestId("breach-row")).toContainText("Adobe");
+  await expect(breaches.getByTestId("breach-row")).toContainText("What got out: email addresses, passwords.");
   await expect(breaches.getByRole("link", { name: "Have I Been Pwned" })).toHaveAttribute("href", "https://haveibeenpwned.com");
   await breaches.getByRole("button", { name: "Change password" }).click();
-  await expect(page.getByRole("dialog", { name: "Change password for Adobe" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New password" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Off forgets what was found.

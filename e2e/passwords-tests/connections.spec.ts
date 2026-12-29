@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { addLogin, BACKEND, makeUsers, MASTER, onboard, signedIn, type User } from "./helpers";
+import { addLogin, BACKEND, fromMenu, go, makeUsers, MASTER, onboard, opened, row, signedIn, unlock, type User } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -36,10 +36,6 @@ asyncio.run(main())
 `);
 }
 
-async function nav(page: Page, name: string) {
-  await page.getByRole("navigation", { name: "Passwords" }).getByText(name, { exact: true }).click();
-}
-
 test("a security email becomes a question, and changing the password keeps the old one", async ({ browser }) => {
   const [u] = makeUsers(["alert"]);
   const ctx = await signedIn(browser, u);
@@ -48,26 +44,30 @@ test("a security email becomes a question, and changing the password keeps the o
   await addLogin(page, { title: "Instagram", username: "ana", password: "Old-Passw0rd!x", url: "https://www.instagram.com/" });
   seedMail(u, "Your password was changed", "security@mail.instagram.com", "Hello");
 
-  await nav(page, "Security check");
+  await go(page, "check-up");
   const alerts = page.getByTestId("mail-alerts");
   await expect(alerts).toContainText("mail.instagram.com says your password changed. Was that you?");
 
-  await alerts.getByRole("button", { name: "Not me: change password" }).click();
+  await alerts.getByRole("button", { name: "Not me, change the password" }).click();
   const flow = page.getByTestId("change-flow");
-  await flow.getByRole("button", { name: "Make a new password" }).click();
-  await expect(flow.getByText("Your new password is saved")).toBeVisible();
-  await expect(flow.getByRole("link", { name: "Open the site's change page" })).toHaveAttribute("href", /instagram\.com/);
+  await expect(flow.getByText("New password, already saved here")).toBeVisible();
+  const site = flow.getByRole("link", { name: /^Copy it and open/ });
+  await expect(site).toHaveAttribute("href", /instagram\.com/);
+  // The site itself isn't opened from a test.
+  await ctx.route(/instagram\.com/, (r) => r.fulfill({ body: "ok" }));
+  const [there] = await Promise.all([ctx.waitForEvent("page"), site.click()]);
+  await there.close();
+  await expect(flow).toContainText("Did Instagram take the new password?");
   await flow.getByRole("button", { name: "Yes, it's changed" }).click();
 
   // "That was me" for the same mail clears it, and stays cleared.
   await alerts.getByRole("button", { name: "That was me" }).click();
   await expect(alerts).toHaveCount(0);
 
-  await nav(page, "All items");
-  await page.getByText("Instagram").first().click();
-  const view = page.getByRole("article", { name: "Instagram" });
-  await view.getByRole("button", { name: "History" }).click();
-  await expect(page.getByRole("heading", { name: "Earlier passwords" })).toBeVisible();
+  await go(page, "all");
+  await row(page, "Instagram").click();
+  await fromMenu(page, "Instagram", "Earlier versions");
+  await expect(page.getByRole("dialog").getByText("Earlier passwords")).toBeVisible();
 });
 
 test("the survival warnings say what could lose the vault, and the recovery check works", async ({ browser }) => {
@@ -75,9 +75,9 @@ test("the survival warnings say what could lose the vault, and the recovery chec
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   await onboard(page);
-  await nav(page, "Security check");
+  await go(page, "check-up");
   const s = page.getByTestId("survival");
-  await expect(s).toContainText("off-site backups");
+  await expect(s).toContainText("keeps no backup anywhere else");
   // The reminder only comes round after six months; pretend they've passed.
   py(`
 import asyncio, uuid
@@ -94,16 +94,17 @@ async def main():
 asyncio.run(main())
 `);
   await page.reload();
-  await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(s).toContainText("Do you still have your recovery kit", { timeout: 30_000 });
-  await s.getByRole("button", { name: "Check my kit" }).click();
+  await unlock(page);
+  await go(page, "settings/backin");
+  const due = page.getByText("It's been half a year. Do you still have the sheet");
+  await expect(due).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Vault password").fill("not this");
-  await page.getByRole("button", { name: "I have the kit" }).click();
+  await page.getByRole("button", { name: "I have the sheet, and this is it" }).click();
   await expect(page.getByText("isn't right")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("dialog").getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "I have the kit" }).click();
-  await expect(s.getByText("Do you still have your recovery kit")).toHaveCount(0, { timeout: 30_000 });
+  await page.getByRole("button", { name: "I have the sheet, and this is it" }).click();
+  await expect(due).toHaveCount(0, { timeout: 30_000 });
 });
 
 test("duplicates merge, and travel mode takes a vault off this browser", async ({ browser }) => {
@@ -113,34 +114,34 @@ test("duplicates merge, and travel mode takes a vault off this browser", async (
   await onboard(page);
   await addLogin(page, { title: "Site one", username: "ana", password: "Pass-One-1!", url: "https://www.example.com/" });
   await addLogin(page, { title: "Site two", username: "ana", password: "Pass-Two-2!", url: "https://login.example.com/" });
-  await nav(page, "Security check");
+  await go(page, "check-up");
   const dupes = page.getByTestId("duplicates");
-  await expect(dupes).toContainText("1 login is saved twice.");
-  await dupes.getByRole("button", { name: "Review duplicates" }).click();
+  await expect(dupes).toContainText("1");
+  await dupes.click();
   const group = page.getByTestId("dupe-group");
   await expect(group).toHaveCount(1);
   await group.getByRole("button", { name: "Merge", exact: true }).click();
   await expect(page.getByTestId("dupes-empty")).toBeVisible();
-  await nav(page, "Security check");
-  await expect(dupes).toHaveCount(0);
+  await go(page, "check-up");
+  await expect(dupes).toContainText("None");
 
-  await nav(page, "Settings");
-  await page.getByTestId("settings-advanced").locator("summary").click();
+  await go(page, "settings/travel");
   const travel = page.getByTestId("travel");
-  page.on("dialog", (d) => d.accept());
-  await travel.getByRole("checkbox", { name: "Personal" }).check();
+  await travel.getByRole("switch", { name: "What's only yours" }).click();
   await travel.getByRole("button", { name: "Take them off this device" }).click();
-  await expect(travel).toContainText("Off this device: Personal");
-  await nav(page, "All items");
+  await page.getByRole("dialog").getByRole("button", { name: "Take them off" }).click();
+  await expect(travel).toContainText("Off this device: your own");
+  await go(page, "all");
   await expect(page.getByText("Site two")).toHaveCount(0);
   await expect(page.getByText("Site one")).toHaveCount(0);
 
-  await nav(page, "Settings");
-  await page.getByTestId("settings-advanced").locator("summary").click();
-  await travel.getByLabel("Vault password, to bring them back").fill(MASTER);
-  await travel.getByRole("button", { name: "Turn off travel mode" }).click();
+  await go(page, "settings/travel");
+  await travel.getByRole("button", { name: "Bring them back" }).click();
+  const back = page.getByRole("dialog", { name: "Bring them back" });
+  await back.getByLabel("Vault password").fill(MASTER);
+  await back.getByRole("button", { name: "Bring them back" }).click();
   await expect(travel.getByRole("button", { name: "Take them off this device" })).toBeVisible({ timeout: 30_000 });
-  await nav(page, "All items");
+  await go(page, "all");
   await expect(page.getByText(/Site (one|two)/).first()).toBeVisible();
 });
 
@@ -165,15 +166,15 @@ asyncio.run(main())
   await onboard(page);
   await addLogin(page, { title: "My passport", username: "ana" });
   const view = page.getByRole("article", { name: "My passport" });
-  await view.getByRole("button", { name: "Add from Files" }).click();
+  await view.getByRole("button", { name: "From Files" }).click();
   await page.getByRole("button", { name: /passport-scan\.pdf/ }).click();
   await expect(page.getByRole("heading", { name: "It's in the vault" })).toBeVisible({ timeout: 30_000 });
   await page.getByLabel("Remind me in Calendar on").fill("2031-05-01");
-  await page.getByRole("button", { name: "Add the reminder" }).click();
-  await expect(page.getByText("Reminder added")).toBeVisible();
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByRole("button", { name: "Added" })).toBeDisabled();
   await page.getByRole("button", { name: "Move the original to Trash" }).click();
-  await expect(page.getByText("Moved to Files' Trash")).toBeVisible();
-  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Moved to the Trash of Files")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click().catch(() => undefined);
   await expect(view.getByText("passport-scan.pdf")).toBeVisible();
 });
 
@@ -188,22 +189,21 @@ test("unlock with a passkey, tested live, and only as a shortcut", async ({ brow
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
   await onboard(page);
-  await nav(page, "Settings");
+  await go(page, "settings/unlock");
   const panel = page.getByTestId("passkey-unlock");
-  await panel.getByLabel("Vault password").fill(MASTER);
-  await panel.getByRole("button", { name: "Set it up" }).click();
-  await expect(panel).toContainText("On for this browser", { timeout: 30_000 });
+  await panel.getByRole("switch", { name: "A passkey" }).click();
+  await page.getByRole("dialog").getByLabel("Vault password").fill(MASTER);
+  await page.getByRole("dialog").getByRole("button", { name: "Make the passkey" }).click();
+  await expect(panel.getByRole("switch", { name: "A passkey" })).toBeChecked({ timeout: 30_000 });
 
   await page.reload();
   await expect(page.getByLabel("Vault password")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Unlock with a passkey" }).click();
-  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Use my passkey" }).click();
+  await opened(page);
 
   // The vault password still works as well.
   await page.reload();
-  await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await unlock(page);
 });
 
 test("a passkey without PRF is told so, and nothing changes", async ({ browser, browserName }) => {
@@ -217,14 +217,14 @@ test("a passkey without PRF is told so, and nothing changes", async ({ browser, 
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   });
   await onboard(page);
-  await nav(page, "Settings");
-  const panel = page.getByTestId("passkey-unlock");
-  await panel.getByLabel("Vault password").fill(MASTER);
-  await panel.getByRole("button", { name: "Set it up" }).click();
-  await expect(panel).toContainText("can't do this", { timeout: 30_000 });
+  await go(page, "settings/unlock");
+  await page.getByTestId("passkey-unlock").getByRole("switch", { name: "A passkey" }).click();
+  await page.getByRole("dialog").getByLabel("Vault password").fill(MASTER);
+  await page.getByRole("dialog").getByRole("button", { name: "Make the passkey" }).click();
+  await expect(page.getByRole("dialog")).toContainText("can't do this", { timeout: 30_000 });
   await page.reload();
   await expect(page.getByLabel("Vault password")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Unlock with a passkey" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use my passkey" })).toHaveCount(0);
 });
 
 test("the main app shows only counts and devices, and the admin can't reach a vault", async ({ browser }) => {
@@ -233,10 +233,10 @@ test("the main app shows only counts and devices, and the admin can't reach a va
   const page = await ctx.newPage();
   await onboard(page);
   await addLogin(page, { title: "Weak login", username: "ana", password: "password", url: "https://weak.example/" });
-  await nav(page, "Security check");
-  await page.getByText("Show \"passwords need attention\" on my Today page").click();
-  await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await expect(page.getByText(/Checked \d+ logins/)).toBeVisible({ timeout: 60_000 });
+  await go(page, "check-up");
+  await page.getByRole("switch", { name: "Show the number on my Today page" }).click();
+  await page.getByRole("button", { name: "Check again now" }).click();
+  await expect(page.getByTestId("to-change-row")).toHaveCount(1, { timeout: 60_000 });
 
   // Today has a count and no names. Allow the health post to land.
   await expect.poll(async () => {

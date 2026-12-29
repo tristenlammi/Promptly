@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { addLogin, BACKEND, makeUsers, onboard, signedIn, unlock, type User } from "./helpers";
+import { addLogin, BACKEND, fromMenu, go, makeUsers, onboard, signedIn, unlock, type User } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -47,10 +47,6 @@ asyncio.run(main())
   return line.slice("PW_MAILBOX ".length).trim();
 }
 
-async function nav(page: Page, name: string) {
-  await page.getByRole("navigation", { name: "Passwords" }).getByText(name, { exact: true }).click();
-}
-
 test("accounts from mail: hides what's in the vault, Add login, Not an account, and deleting", async ({ browser }) => {
   const [u] = makeUsers(["accounts"]);
   const ctx = await signedIn(browser, u);
@@ -66,9 +62,9 @@ test("accounts from mail: hides what's in the vault, Add login, Not an account, 
     { subject: "This week's newsletter", from: "news@paper.test", days: 1 },
   ]);
 
-  await nav(page, "Security check");
+  await go(page, "check-up/accounts");
   const panel = page.getByTestId("mail-accounts");
-  await expect(panel.getByTestId("count-mail-accounts")).toHaveText("3");
+  await expect(panel.getByRole("list", { name: "3 accounts" })).toBeVisible();
   for (const d of ["acme.test", "widgetco.test", "oldshop.test"]) await expect(panel.getByTestId(`mail-account-${d}`)).toBeVisible();
   // In the vault already, forwarded, a newsletter, or in the Trash: not listed.
   for (const d of ["netflix.com", "gmail.com", "paper.test", "binned.test"]) await expect(panel.getByTestId(`mail-account-${d}`)).toHaveCount(0);
@@ -78,29 +74,30 @@ test("accounts from mail: hides what's in the vault, Add login, Not an account, 
   // Add login: the editor opens with the site and the address it wrote to.
   await panel.getByTestId("mail-account-acme.test").getByRole("button", { name: "Add login" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Acme");
+  await expect(dialog.getByLabel("Website or app")).toHaveValue("Acme");
   await expect(dialog.getByLabel("Username or email")).toHaveValue(address);
+  await dialog.getByRole("button", { name: "More choices" }).click();
   await expect(dialog.getByLabel("Website 1", { exact: true })).toHaveValue("https://acme.test");
-  await dialog.getByLabel("Password", { exact: true }).fill("New-Passw0rd!acme");
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("Password, made for you").fill("New-Passw0rd!acme");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(panel.getByTestId("mail-account-acme.test")).toHaveCount(0);
-  await expect(panel.getByTestId("count-mail-accounts")).toHaveText("2");
+  await expect(panel.getByRole("list", { name: "2 accounts" })).toBeVisible();
 
   // Not an account: gone, and still gone after a reload, since it's kept in the vault.
-  await panel.getByTestId("mail-account-widgetco.test").getByRole("button", { name: "Not an account" }).click();
+  await fromMenu(page, "widgetco.test", "Not an account");
   await expect(panel.getByTestId("mail-account-widgetco.test")).toHaveCount(0);
 
   // Delete account: the helper, a draft in Mail, then marked until it's gone.
-  await panel.getByTestId("mail-account-oldshop.test").getByRole("button", { name: "Delete account…" }).click();
+  await fromMenu(page, "oldshop.test", "Delete the account…");
   const help = page.getByTestId("delete-help");
   await expect(help.getByRole("link", { name: "Their account settings" })).toHaveAttribute("href", "https://oldshop.test/.well-known/change-password");
   const draft = help.getByRole("link", { name: "Write a deletion request in Mail" });
   await expect(draft).toHaveAttribute("href", /\/mail\?compose=1#to=privacy%40oldshop\.test&/);
   await expect(help).toContainText("privacy@oldshop.test is a guess");
   const href = (await draft.getAttribute("href"))!;
-  await help.getByRole("button", { name: "Mark as deleting" }).click();
+  await help.getByRole("button", { name: "I'm deleting it" }).click();
   const row = panel.getByTestId("mail-account-oldshop.test");
-  await expect(row).toContainText("Deleting");
+  await expect(row).toContainText("Being deleted");
 
   // The draft opens in Mail, filled in and not sent.
   const mail = await ctx.newPage();
@@ -113,12 +110,12 @@ test("accounts from mail: hides what's in the vault, Add login, Not an account, 
 
   await page.reload();
   await unlock(page);
-  await nav(page, "Security check");
+  await go(page, "check-up/accounts");
   await expect(panel.getByTestId("mail-account-widgetco.test")).toHaveCount(0);
-  await expect(panel.getByTestId("mail-account-oldshop.test")).toContainText("Deleting");
+  await expect(panel.getByTestId("mail-account-oldshop.test")).toContainText("Being deleted");
   await panel.getByTestId("mail-account-oldshop.test").getByRole("button", { name: "It's gone" }).click();
   await expect(panel.getByTestId("mail-account-oldshop.test")).toHaveCount(0);
-  await expect(panel.getByTestId("count-mail-accounts")).toHaveText("0");
+  await expect(page.getByText("Every site your email knows has a login here.")).toBeVisible();
 });
 
 test("no mailbox, no panel; and another user's mail is never listed", async ({ browser }) => {
@@ -127,7 +124,7 @@ test("no mailbox, no panel; and another user's mail is never listed", async ({ b
   const ctx = await signedIn(browser, a);
   const page = await ctx.newPage();
   await onboard(page);
-  await nav(page, "Security check");
-  await expect(page.getByRole("heading", { name: "Security check" })).toBeVisible();
+  await go(page, "check-up/accounts");
+  await expect(page.getByText("Add an address in Mail to use it")).toBeVisible();
   await expect(page.getByTestId("mail-accounts")).toHaveCount(0);
 });

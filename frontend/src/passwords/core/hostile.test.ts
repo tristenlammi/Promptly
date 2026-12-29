@@ -1215,3 +1215,73 @@ describe("what a device notes for itself", () => {
     await expect(c.getNote("uses")).resolves.toBeNull();
   });
 });
+
+describe("a change made while the vault is syncing", () => {
+  /** Runs `then` while the server is still busy with the first call of `name`. */
+  function during(api: any, name: string, then: () => Promise<unknown>) {
+    const real = api[name];
+    api[name] = async (...a: unknown[]) => {
+      api[name] = real;
+      const out = await real(...a);
+      await then();
+      return out;
+    };
+  }
+  const known = async (c: VaultClient, id: string) => {
+    await c.sync();
+    await c.sync();
+    return c.get(id)!.body;
+  };
+
+  it("isn't written over by what the server says about the one before", async () => {
+    const { api, s, c, secretKey } = await fresh();
+    const item = await c.saveNew(await c.personalVaultId(), newBody("login", "Shop", { password: "first" }));
+    await c.sync();
+    await c.update(item.id, { ...c.get(item.id)!.body, password: "second" });
+    during(api, "writeItems", () => c.update(item.id, { ...c.get(item.id)!.body, password: "third" }));
+    await c.sync();
+    expect((await known(c, item.id)).password).toBe("third");
+    // And it got there: another device has it.
+    const d = new VaultClient(api, new MemoryStore());
+    await d.unlock(MASTER, secretKey);
+    await d.sync();
+    expect(d.get(item.id)!.body.password).toBe("third");
+    void s;
+  });
+
+  it("isn't written over by a change from another device", async () => {
+    const { api, c, secretKey } = await fresh();
+    const item = await c.saveNew(await c.personalVaultId(), newBody("login", "Shop", { username: "ana" }));
+    await c.sync();
+    const d = new VaultClient(api, new MemoryStore());
+    await d.unlock(MASTER, secretKey);
+    await d.sync();
+    await d.update(item.id, { ...d.get(item.id)!.body, notes: "from the laptop" });
+    await d.sync();
+    during(api, "changes", () => c.update(item.id, { ...c.get(item.id)!.body, username: "ana.b" }));
+    await c.sync();
+    expect(await known(c, item.id)).toMatchObject({ username: "ana.b", notes: "from the laptop" });
+  });
+
+  it("isn't lost while two versions are put together, and a deletion made then holds", async () => {
+    const { api, c, secretKey } = await fresh();
+    const vault = await c.personalVaultId();
+    const item = await c.saveNew(vault, newBody("login", "Shop", { username: "ana" }));
+    const gone = await c.saveNew(vault, newBody("login", "Old"));
+    await c.sync();
+    const d = new VaultClient(api, new MemoryStore());
+    await d.unlock(MASTER, secretKey);
+    await d.sync();
+    await d.update(item.id, { ...d.get(item.id)!.body, notes: "from the laptop" });
+    await d.sync();
+    await c.update(item.id, { ...c.get(item.id)!.body, username: "ana.b" });
+    await c.update(gone.id, { ...c.get(gone.id)!.body, notes: "one more thing" });
+    during(api, "writeItems", async () => {
+      await c.update(item.id, { ...c.get(item.id)!.body, password: "typed just now" });
+      await c.trashItem(gone.id);
+    });
+    await c.sync();
+    expect(await known(c, item.id)).toMatchObject({ username: "ana.b", notes: "from the laptop", password: "typed just now" });
+    expect(c.get(gone.id)!.deleted).toBe(true);
+  });
+});

@@ -1,151 +1,173 @@
 // M3: the web vault in three browsers.
+import fs from "node:fs";
+
 import { expect, test } from "@playwright/test";
 
-import { otherWaysIn, addLogin, BASE, MASTER, makeUsers, onboard, signedIn, swReady, unlock } from "./helpers";
+import { addLogin, BASE, fromMenu, go, makeUsers, MASTER, newEntry, onboard, opened, otherWaysIn, row, signedIn, swReady, synced, unlock } from "./helpers";
 
-test("onboarding gates on the kit, then the vault opens with a Preview badge", async ({ browser }) => {
+test("onboarding gates on the recovery sheet, says once that this is new, then the vault opens", async ({ browser }) => {
   const [u] = makeUsers(["onboard"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   await page.goto("/passwords");
-  await expect(page.getByText("is gone for good")).toBeVisible();
-  await expect(page.getByText("Preview.")).toBeVisible();
+  await expect(page.getByText("Not even whoever runs it can open your vault")).toBeVisible();
+  await expect(page.getByText("Good to know before you start.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
   await page.getByText("I understand").click();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  // Weak and mismatched passwords are refused.
-  await page.getByLabel("Vault password").fill("password123");
-  await page.getByLabel("Type it again").fill("password123");
-  await page.getByRole("button", { name: "Create vault" }).click();
-  await expect(page.getByText("too easy to guess")).toBeVisible();
-  await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByLabel("Type it again").fill("something else entirely");
-  await page.getByRole("button", { name: "Create vault" }).click();
-  await expect(page.getByText("don't match")).toBeVisible();
+  // Short, weak and mismatched passwords are refused, each in its own words.
+  const make = page.getByRole("button", { name: "Make my vault" });
+  const both = async (one: string, two = one) => {
+    await page.getByLabel("New vault password").fill(one);
+    await page.getByLabel("Type it again").fill(two);
+    await make.click();
+  };
+  await both("kX9!vq2z");
+  await expect(page.getByText("Use at least 10 characters")).toBeVisible();
+  for (const easy of ["aaaaaaaaaa", "password123", "1234567890"]) {
+    await both(easy);
+    await expect(page.getByText("too easy to guess"), easy).toBeVisible();
+  }
+  await both(MASTER, "something else entirely");
+  await expect(page.getByText("Those two aren't the same")).toBeVisible();
 
-  await page.getByLabel("Type it again").fill(MASTER);
-  await page.getByRole("button", { name: "Create vault" }).click();
+  await both(MASTER);
   const key = page.getByTestId("secret-key");
   await expect(key).toBeVisible({ timeout: 30_000 });
   const secret = (await key.textContent())!.trim();
   expect(secret).toMatch(/^PWK1-[0-9A-Z]{7}-[0-9A-Z]{7}-[0-9A-Z]{7}-[0-9A-Z]{7}$/);
 
-  // Can't move on without saving the kit.
-  await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+  // Can't move on without saving the sheet.
+  await expect(page.getByRole("button", { name: "It's somewhere safe" })).toBeDisabled();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save recovery kit (PDF)" }).click();
+  await page.getByRole("button", { name: "Save my recovery sheet" }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toContain("Recovery-Kit");
-  await page.getByRole("button", { name: "Continue" }).click();
+  expect(file.suggestedFilename()).toBe("Promptly-Passwords-Recovery-Sheet.pdf");
+  const bytes = fs.readFileSync(await file.path());
+  expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+  await page.getByRole("button", { name: "It's somewhere safe" }).click();
 
   // Must prove it.
   await page.getByLabel("Last group of your Secret Key").fill("WRONG00");
-  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByText("not the last group")).toBeVisible();
   await page.getByLabel("Last group of your Secret Key").fill(secret.slice(secret.lastIndexOf("-") + 1));
-  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("button", { name: "Open my vault" }).click();
-  await expect(page.getByTestId("preview-badge")).toBeVisible();
+  // Said once: it isn't on every screen after this.
+  await opened(page);
+  await expect(page.getByText(/preview/i)).toHaveCount(0);
   await ctx.close();
 });
 
-test("items: add with 2FA, search, edit keeps history, trash and restore, survives reload", async ({ browser }) => {
+test("entries: add with a code, search, an edit keeps history, delete and undo, survives a reload", async ({ browser }) => {
   const [u] = makeUsers(["items"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   await onboard(page);
 
   await addLogin(page, { title: "Example Site", username: "ana@example.com", password: "first-Pass-1", url: "https://example.com", otp: "JBSWY3DPEHPK3PXP" });
-  await expect(page.getByTestId("totp-code")).toHaveText(/^\d{3} \d{3}$/);
+  const card = page.getByRole("article", { name: "Example Site" });
+  await expect(card.getByTestId("totp-code")).toHaveText(/^\d{3} \d{3}$/);
 
-  // A secret isn't in the page until asked for.
-  expect(await page.content()).not.toContain("first-Pass-1");
-  await page.getByRole("button", { name: "Show Password" }).click();
-  await expect(page.getByText("first-Pass-1")).toBeVisible();
+  // A secret isn't in the page until asked for: neither the password nor what's behind the code.
+  const html = await page.content();
+  expect(html).not.toContain("first-Pass-1");
+  expect(html).not.toContain("JBSWY3DPEHPK3PXP");
+  await card.getByRole("button", { name: "Show password" }).click();
+  await expect(card.getByText("first-Pass-1")).toBeVisible();
 
   await addLogin(page, { title: "Another One", username: "bob" });
-  await page.getByRole("textbox", { name: "Search your vault" }).fill("example");
-  await expect(page.getByRole("list", { name: "Items" }).getByRole("button")).toHaveCount(1);
-  await page.getByRole("textbox", { name: "Search your vault" }).fill("first-Pass");
-  await expect(page.getByText("Nothing matches that.")).toBeVisible();
-  await page.getByRole("textbox", { name: "Search your vault" }).fill("");
+  const search = page.getByRole("searchbox", { name: "Search your vault" });
+  await search.fill("example");
+  await expect(row(page, /./)).toHaveCount(1);
+  // A password is never searched for.
+  await search.fill("first-Pass");
+  await expect(page.getByText("Nothing called")).toBeVisible();
+  await search.fill("");
 
-  await page.getByRole("list", { name: "Items" }).getByRole("button", { name: /Example Site/ }).click();
-  await page.getByRole("button", { name: "Edit" }).click();
-  await page.getByLabel("Password", { exact: true }).fill("second-Pass-2");
-  await page.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await row(page, "Example Site").click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Password", { exact: true }).fill("second-Pass-2");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await fromMenu(page, "Example Site", "Earlier versions");
   await expect(page.getByText("Earlier passwords")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Move to Trash" }).click();
-  await expect(page.getByRole("list", { name: "Items" }).getByRole("button", { name: /Example Site/ })).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Trash" }).click();
-  await page.getByRole("button", { name: "Restore" }).click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "All items" }).click();
-  await expect(page.getByRole("list", { name: "Items" }).getByRole("button", { name: /Example Site/ })).toHaveCount(1);
+  // Deleted, and back with one press.
+  await fromMenu(page, "Example Site", "Delete");
+  await expect(row(page, "Example Site")).toHaveCount(0);
+  await page.getByTestId("pill").getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, "Example Site")).toHaveCount(1);
+  // Deleted again, it waits in Recently deleted.
+  await row(page, "Example Site").click();
+  await fromMenu(page, "Example Site", "Delete");
+  await go(page, "trash");
+  await page.getByRole("button", { name: "Put back" }).click();
+  await go(page, "all");
+  await expect(row(page, "Example Site")).toHaveCount(1);
 
-  // Reload locks. Wrong password says so. Right one brings it all back.
+  // Reload locks. A wrong password says so. The right one brings it all back.
   await page.reload();
   await page.getByLabel("Vault password").fill("not the password");
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByText("isn't right")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByText("That's not the right vault password. Try again.")).toBeVisible({ timeout: 30_000 });
   await unlock(page);
-  await page.getByRole("list", { name: "Items" }).getByRole("button", { name: /Example Site/ }).click();
-  await page.getByRole("button", { name: "Show Password" }).click();
-  await expect(page.getByText("second-Pass-2")).toBeVisible();
+  await row(page, "Example Site").click();
+  await card.getByRole("button", { name: "Show password" }).click();
+  await expect(card.getByText("second-Pass-2")).toBeVisible();
   await ctx.close();
 });
 
-test("a new browser joins with the recovery kit, and sees synced items", async ({ browser }) => {
+test("a new browser joins with the recovery sheet, and sees synced entries", async ({ browser }) => {
   const [u] = makeUsers(["join"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   const secret = await onboard(page);
   await addLogin(page, { title: "Synced Item", password: "sync-Pass-1" });
-  await page.getByRole("button", { name: "Sync now" }).click();
-  await expect(page.getByText("Synced", { exact: true })).toBeVisible();
+  await synced(page);
 
   const ctx2 = await signedIn(browser, u);
   const p2 = await ctx2.newPage();
   await p2.goto("/passwords");
-  await otherWaysIn(p2);
-  await p2.getByRole("button", { name: "Use my recovery kit" }).click();
-  await p2.getByLabel("Secret Key").fill("PWK1-0000000-0000000-0000000-0000000");
-  await p2.getByLabel("Vault password").fill(MASTER);
-  await p2.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(p2.getByText("typo")).toBeVisible();
-  await p2.getByLabel("Secret Key").fill(secret.toLowerCase());
-  await p2.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(p2.getByRole("list", { name: "Items" }).getByRole("button", { name: /Synced Item/ })).toBeVisible({ timeout: 30_000 });
+  await otherWaysIn(p2, "Use my recovery sheet");
+  const sheet = p2.getByRole("dialog", { name: "Use my recovery sheet" });
+  await sheet.getByLabel("Secret Key").fill("PWK1-0000000-0000000-0000000-0000000");
+  await sheet.getByLabel("Vault password").fill(MASTER);
+  await sheet.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(sheet.getByText("typo")).toBeVisible();
+  await sheet.getByLabel("Secret Key").fill(secret.toLowerCase());
+  await sheet.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(row(p2, "Synced Item")).toBeVisible({ timeout: 30_000 });
   await ctx.close();
   await ctx2.close();
 });
 
-test("a new device is approved from an unlocked one, with matching safety words", async ({ browser }) => {
+test("a new device is let in from an open one, with matching safety words", async ({ browser }) => {
   const [u] = makeUsers(["approve"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
   await onboard(page);
   await addLogin(page, { title: "Approved Item" });
-  await page.getByRole("button", { name: "Sync now" }).click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Devices" }).click();
+  await synced(page);
+  await go(page, "devices");
 
   const ctx2 = await signedIn(browser, u);
   const p2 = await ctx2.newPage();
   await p2.goto("/passwords");
-  await otherWaysIn(p2);
-  await p2.getByRole("button", { name: "Approve from another device" }).click();
+  await otherWaysIn(p2, "Approve it from another device");
 
-  await page.getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Look", exact: true }).click();
   const words = await page.getByTestId("safety-words").textContent();
   await expect(p2.getByTestId("safety-words")).toHaveText(words!);
-  await page.getByRole("button", { name: /approve/ }).click();
+  await page.getByRole("button", { name: "They're the same, let it in" }).click();
 
-  await p2.getByLabel("Vault password").fill(MASTER);
-  await p2.getByRole("button", { name: "Unlock" }).click();
-  await expect(p2.getByRole("list", { name: "Items" }).getByRole("button", { name: /Approved Item/ })).toBeVisible({ timeout: 30_000 });
+  await p2.getByRole("dialog").getByLabel("Vault password").fill(MASTER);
+  await p2.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+  await expect(row(p2, "Approved Item")).toBeVisible({ timeout: 30_000 });
   await ctx.close();
   await ctx2.close();
 });
@@ -222,8 +244,7 @@ test("offline: the service worker serves the vault page, with its headers, and i
   const page = await ctx.newPage();
   await onboard(page);
   await addLogin(page, { title: "Offline Item", password: "off-Pass-1" });
-  await page.getByRole("button", { name: "Sync now" }).click();
-  await expect(page.getByText("Synced", { exact: true })).toBeVisible();
+  await synced(page);
   await swReady(page);
   await page.reload();
   await expect(page.getByLabel("Vault password")).toBeVisible();
@@ -234,20 +255,31 @@ test("offline: the service worker serves the vault page, with its headers, and i
   expect(res?.headers()["content-security-policy"]).toContain("wasm-unsafe-eval");
   expect(await page.title()).toBe("Passwords");
   await unlock(page);
-  await page.getByRole("list", { name: "Items" }).getByRole("button", { name: /Offline Item/ }).click();
-  await page.getByRole("button", { name: "Show Password" }).click();
-  await expect(page.getByText("off-Pass-1")).toBeVisible();
+  // It says what still works, and offers to try again.
+  await expect(page.getByTestId("offline")).toContainText("Everything here still works");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  const card = page.getByRole("article", { name: "Offline Item" });
+  await row(page, "Offline Item").click();
+  await card.getByRole("button", { name: "Show password" }).click();
+  await expect(card.getByText("off-Pass-1")).toBeVisible();
 
-  // Edit offline, then it reaches the server when back online.
-  await page.getByRole("button", { name: "Edit" }).click();
-  await page.getByLabel("Password", { exact: true }).fill("off-Pass-2");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("article", { name: "Offline Item" })).toBeVisible();
+  // Changed offline, it reaches the server when back online.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Password", { exact: true }).fill("off-Pass-2");
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await ctx.setOffline(false);
-  await page.reload();
-  await unlock(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("offline")).toHaveCount(0);
+  await synced(page);
   const ctx2 = await signedIn(browser, u);
-  void ctx2;
+  const p2 = await ctx2.newPage();
+  await p2.goto("/passwords");
+  await unlock(p2);
+  await row(p2, "Offline Item").click();
+  const there = p2.getByRole("article", { name: "Offline Item" });
+  await there.getByRole("button", { name: "Show password" }).click();
+  await expect(there.getByText("off-Pass-2")).toBeVisible();
   await ctx.close();
   await ctx2.close();
 });
@@ -258,48 +290,75 @@ test("XSS probes in every field stay inert", async ({ browser }) => {
   const page = await ctx.newPage();
   await onboard(page);
   const probe = `<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>`;
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Login" }).click();
-  await page.getByLabel("Name", { exact: true }).fill(probe);
-  await page.getByLabel("Username or email").fill(probe);
-  await page.getByLabel("Password", { exact: true }).fill(probe);
-  await page.getByLabel("Website 1", { exact: true }).fill(`javascript:window.__xss=3`);
-  await page.getByLabel("Notes").fill(probe);
-  await page.getByRole("button", { name: "Add field" }).click();
-  await page.getByLabel("Field 1 name").fill(probe);
-  await page.getByLabel("Field 1 value").fill(probe);
-  await page.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("button", { name: "Show Password" }).click();
-  await expect(page.getByText("javascript:window.__xss=3")).toBeVisible();
+  const sheet = await newEntry(page);
+  await sheet.getByLabel("Website or app").fill(probe);
+  await sheet.getByLabel("Username or email").fill(probe);
+  await sheet.getByLabel("Password, made for you").fill(probe);
+  await sheet.getByRole("button", { name: "Add a code or a note" }).click();
+  await sheet.getByLabel("Note", { exact: true }).fill(probe);
+  await sheet.getByRole("button", { name: "More choices" }).click();
+  await sheet.getByLabel("Website 1", { exact: true }).fill(`javascript:window.__xss=3`);
+  await sheet.getByLabel("Tags").fill(probe);
+  await sheet.getByRole("button", { name: "Add a field" }).click();
+  await sheet.getByLabel("Field 1 name").fill(probe);
+  await sheet.getByLabel("Field 1 value").fill(probe);
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await row(page, "<img").click();
+  const card = page.getByRole("article");
+  await card.getByRole("button", { name: "Show password" }).click();
+  await expect(card.getByTestId("revealed")).toContainText("<img");
   // A javascript: website gets no link at all.
-  await expect(page.getByRole("link", { name: /javascript:/ })).toHaveCount(0);
+  expect(await page.locator("a").evaluateAll((all) => all.filter((a) => /^javascript:/i.test((a as HTMLAnchorElement).href)).length)).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
   await ctx.close();
 });
 
-test("works at phone width", async ({ browser }) => {
-  const [u] = makeUsers(["phone"]);
-  const ctx = await signedIn(browser, u, { viewport: { width: 390, height: 780 } });
-  const page = await ctx.newPage();
-  await onboard(page).catch(async () => {
-    // At phone width the nav sits in a drawer, so the desktop check doesn't apply.
-    await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
+for (const look of ["Quick list", "Wallet"] as const) {
+  test(`works at phone width, and Back goes one step at a time (${look})`, async ({ browser }) => {
+    const [u] = makeUsers(["phone"]);
+    const ctx = await signedIn(browser, u, { viewport: { width: 390, height: 780 }, hasTouch: true });
+    const page = await ctx.newPage();
+    await onboard(page);
+    if (look === "Wallet") {
+      await go(page, "settings/look");
+      await page.getByRole("radio", { name: /Wallet/ }).click();
+      await go(page, "all");
+      await expect(page.getByTestId("wallet")).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("radiogroup", { name: "What to add" }).getByRole("radio", { name: "Note", exact: true }).click();
+    await sheet.getByLabel("Name", { exact: true }).fill("Phone note");
+    await sheet.getByLabel("Note", { exact: true }).fill("hello");
+
+    // Back with something half typed asks, and doesn't lose it.
+    await page.evaluate(() => history.back());
+    await expect(page.getByText("Throw this away?")).toBeVisible();
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await expect(sheet.locator("textarea")).toHaveValue("hello");
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+
+    // Into the entry, and Back is the vault again, not the page before it.
+    await page.getByRole("button", { name: /^Phone note/ }).or(page.locator(".pw-row-open", { hasText: "Phone note" })).first().click();
+    const entry = page.getByRole(look === "Wallet" ? "dialog" : "article", { name: "Phone note" });
+    await expect(entry).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(entry).toBeHidden();
+    await opened(page);
+
+    await go(page, "generator");
+    await expect(page.getByTestId("generated")).not.toBeEmpty();
+    for (const route of ["all", "check-up", "family", "settings", "settings/tools", "generator", "devices", "transfer"]) {
+      await go(page, route);
+      await page.waitForTimeout(250);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, route).toBeLessThanOrEqual(0);
+    }
+    await ctx.close();
   });
-  await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Secure note" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Phone note");
-  await page.getByLabel("Notes").fill("hello");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("article", { name: "Phone note" })).toBeVisible();
-  await page.getByRole("button", { name: /Back/ }).click();
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "Generator" }).click();
-  await expect(page.getByTestId("generated")).not.toBeEmpty();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-  await ctx.close();
-});
+}
 
 test("the main app reaches the vault by a full page load", async ({ browser }) => {
   const [u] = makeUsers(["wire"]);
@@ -327,7 +386,7 @@ test("connect flow approves a client and hands it a device token once", async ({
   await page.goto(`/passwords/connect?code=${started.code}`);
   await expect(page.getByText("Test Extension")).toBeVisible();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByText("Connected.")).toBeVisible();
+  await expect(page.getByText("Connected")).toBeVisible();
   const poll = await (await request.post(`${BASE}/api/passwords/connect/poll`, { data: { id: started.id, poll_secret: started.poll_secret } })).json();
   expect(poll.token).toMatch(/^pwd_/);
   await ctx.close();

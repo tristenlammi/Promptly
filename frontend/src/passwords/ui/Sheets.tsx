@@ -20,6 +20,9 @@ import type { Person } from "./people";
 /** The people to choose from, with everyone at home as one line when there are a few of them. */
 export function useCandidates(): { ready: Person[]; without: Person[]; home: string[] } {
   const { people } = useVault();
+  const { refresh } = people;
+  // Somebody may have made their vault since the names were last asked for.
+  useEffect(() => void refresh(), [refresh]);
   return useMemo(() => {
     const byHome = (a: Person, b: Person) => Number(!!b.home) - Number(!!a.home) || a.username.localeCompare(b.username);
     const ready = people.all.filter((p) => p.has_vault).sort(byHome);

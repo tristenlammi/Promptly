@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { BACKEND, makeUsers, onboard, signedIn, type User } from "./helpers";
+import { BACKEND, go, makeUsers, newEntry, onboard, row as entry, signedIn, type User } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -60,10 +60,6 @@ asyncio.run(main())
 `);
 }
 
-async function nav(page: Page, name: string) {
-  await page.getByRole("navigation", { name: "Passwords" }).getByText(name, { exact: true }).click();
-}
-
 test("an alias made in the item editor is saved with the login, counted, flagged and turned off", async ({ browser }) => {
   const [u] = makeUsers(["alias"]);
   seedMailbox(u);
@@ -72,8 +68,7 @@ test("an alias made in the item editor is saved with the login, counted, flagged
   await onboard(page);
 
   // Set up the domain.
-  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
-  await nav(page, "Aliases");
+  await go(page, "aliases");
   await page.getByLabel("Alias domain").fill(DOMAIN);
   await page.getByRole("button", { name: "Add domain" }).click();
   const card = page.getByTestId("alias-domain");
@@ -81,21 +76,21 @@ test("an alias made in the item editor is saved with the login, counted, flagged
   await expect(card.getByTestId("domain-status")).toHaveText("Not checked yet");
 
   // Make an alias from the item editor: it becomes the username.
-  await nav(page, "All items");
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Login" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Shop");
+  await go(page, "all");
+  const sheet = await newEntry(page);
+  await sheet.getByLabel("Website or app").fill("Shop");
+  await sheet.getByRole("button", { name: "More choices" }).click();
   await page.getByLabel("Website 1", { exact: true }).fill("https://shop.example");
   await page.getByTestId("new-alias").click();
   const username = page.getByLabel("Username or email");
   await expect(username).toHaveValue(/^[a-z0-9]{3,9}\.[a-z2-9]{4}@aliases-e2e\.test$/);
   const address = await username.inputValue();
-  await page.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await entry(page, "Shop").click();
   await expect(page.getByRole("article", { name: "Shop" })).toBeVisible();
 
   // Linked to the login, with no mail yet.
-  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
-  await nav(page, "Aliases");
+  await go(page, "aliases");
   const row = page.getByTestId("alias-row").filter({ hasText: address });
   await expect(row).toContainText("Shop");
   await expect(row).toContainText("0 emails");
@@ -104,9 +99,9 @@ test("an alias made in the item editor is saved with the login, counted, flagged
   arrive(u, address, "Shop <hello@shop.example>");
   arrive(u, address, "Deals <win@cheap-pills.example>");
   // The screen reads them again when it opens.
-  await nav(page, "Generator");
-  { const more = page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }); if ((await more.getAttribute("aria-expanded")) !== "true") await more.click(); }
-  await nav(page, "Aliases");
+  await go(page, "generator");
+  await expect(page.getByTestId("aliases")).toHaveCount(0);
+  await go(page, "aliases");
   await expect(row).toContainText("2 emails");
   await expect(row.getByTestId("alias-warning")).toContainText("cheap-pills.example");
   await expect(row.getByTestId("alias-warning")).toContainText("doesn't look like this login's site");
@@ -115,8 +110,8 @@ test("an alias made in the item editor is saved with the login, counted, flagged
   await row.getByRole("button", { name: "This sender is fine" }).click();
   await expect(row.getByTestId("alias-warning")).toHaveCount(0);
   // The box follows the server, so it changes once the answer is back, not on the click.
-  await row.getByLabel(`${address} is on`).click();
-  await expect(row.getByLabel(`${address} is on`)).not.toBeChecked();
-  await expect(row).toContainText("off since");
+  await row.getByRole("switch", { name: `${address} is on` }).click();
+  await expect(row.getByRole("switch", { name: `${address} is on` })).not.toBeChecked();
+  await expect(row).toContainText("Off since");
   await ctx.close();
 });

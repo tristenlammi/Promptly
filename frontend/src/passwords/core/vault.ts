@@ -566,6 +566,7 @@ export class VaultClient {
     this.ownership = { contacts: {}, made: [], shared: [], joinOff: 0, direct: {} };
     this.ownVaultIds = new Set();
     this.homeMissing = false;
+    this.sayAgain = false;
     if (this.state) {
       this.state.keyset.x25519.fill(0);
       this.state.keyset.ed25519.fill(0);
@@ -778,6 +779,8 @@ export class VaultClient {
   private ownVaultIds = new Set<string>();
   /** One of them has no signed statement in it yet, so other devices can't tell it's theirs. */
   private homeMissing = false;
+  /** What's kept in it says less than this device knows, so it has to be written again. */
+  private sayAgain = false;
   /** Who's a trusted person, and which vaults were made alone: synced beside the trust book. */
   private ownership: Required<TrustState> = { contacts: {}, made: [], shared: [], joinOff: 0, direct: {} };
 
@@ -869,9 +872,9 @@ export class VaultClient {
     const counters = withListed(mergeCounters(...states.map((t) => t?.contacts)), [...remote.contacts, ...contacts]);
     const union = (pick: (t: TrustState) => unknown) => [...new Set(states.flatMap((t) => (t && Array.isArray(pick(t)) ? (pick(t) as unknown[]).filter((x): x is string => typeof x === "string") : [])))];
     // An older app that saved this item last knew nothing of the switch: say it again.
-    if (this.ownership.joinOff && !items.some((i) => (i.body.trustState as TrustState | undefined)?.joinOff === this.ownership.joinOff)) this.homeMissing = true;
+    this.sayAgain = !!this.ownership.joinOff && !items.some((i) => (i.body.trustState as TrustState | undefined)?.joinOff === this.ownership.joinOff);
     // Nor of who a login's vault is for.
-    if (Object.keys(this.ownership.direct).some((id) => !items.some((i) => (i.body.trustState as TrustState | undefined)?.direct?.[id]))) this.homeMissing = true;
+    if (Object.keys(this.ownership.direct).some((id) => !items.some((i) => (i.body.trustState as TrustState | undefined)?.direct?.[id]))) this.sayAgain = true;
     this.ownership = { contacts: counters, made: union((t) => t.made), shared: union((t) => t.shared), joinOff: Math.max(0, ...states.map((t) => (Number.isSafeInteger(t?.joinOff) ? t!.joinOff! : 0))), direct: mergeDirect(...states.map((t) => t?.direct)) };
     this.book = {
       people,
@@ -1087,6 +1090,29 @@ export class VaultClient {
     };
   }
 
+  private lastWrite: Promise<unknown> = Promise.resolve();
+
+  /** One at a time for whatever reads an entry from the store and writes it back. A sync waits on the
+   *  network in between, and an edit made meanwhile must not be written over by what it brings. */
+  private alone<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.lastWrite.then(fn);
+    this.lastWrite = run.catch(() => undefined);
+    return run;
+  }
+
+  /** The server has `sent`. If it was changed here since, that change is still to be sent. */
+  private noteSent(sent: CachedItem, revision: number): Promise<void> {
+    return this.alone(async () => {
+      const now = await this.store.getItem(sent.id);
+      const gone = !!sent.purgeRequested;
+      if (now?.dirty && (now.blob !== sent.blob || now.deleted !== sent.deleted || !!now.purgeRequested !== gone)) {
+        await this.store.putItems([{ ...now, revision, baseBlob: gone ? null : sent.blob }]);
+      } else await this.store.putItems([{ ...sent, revision, dirty: false, baseBlob: null, purged: gone, blob: gone ? null : sent.blob, purgeRequested: false }]);
+      const known = this.need().items.get(sent.id);
+      if (known) known.revision = revision;
+    });
+  }
+
   /** Delta sync: push local edits first (a conflict is merged, nothing is lost),
    *  then pull what changed. Safe to call any time; offline it just says so. */
   async sync(): Promise<SyncResult> {
@@ -1181,7 +1207,7 @@ export class VaultClient {
       if (!trustFresh) await this.mergeTrustBook();
       else await this.refreshOwnPins();
       // Sign their own vault as theirs, once, so their other devices can tell it from the rest.
-      const unsigned = this.homeMissing;
+      const unsigned = this.homeMissing || this.sayAgain;
       if (generationsMoved || unsigned) await this.saveTrustBook();
       if (unsigned) {
         const own = (await this.store.getVaults()).find((v) => this.isOwnVault(v) && !v.hidden);
@@ -1243,12 +1269,8 @@ export class VaultClient {
     for (;;) {
       const page = await this.api.changes(v.id, since);
       top = Math.max(top, page.revision);
-      const writes: CachedItem[] = [];
       for (const r of page.items) {
         since = Math.max(since, r.revision);
-        const local = await this.store.getItem(r.id);
-        // A local edit still waiting wins for now: the next push merges them.
-        if (local?.dirty) continue;
         const c: CachedItem = {
           id: r.id,
           vaultId: v.id,
@@ -1258,29 +1280,33 @@ export class VaultClient {
           purged: r.purged,
           updatedAt: r.updated_at,
         };
-        writes.push(c);
-        if (r.purged) {
-          this.unindex(r.id);
-        } else {
+        let item: Item | null = null;
+        let opens = true;
+        if (!r.purged) {
           try {
-            const item = await this.decode(c, v);
-            const known = this.need().items.get(r.id);
-            // The revision's the server's word. The number inside the encryption isn't.
-            if (item && known && (item.body.seq ?? 0) < (known.body.seq ?? 0)) {
-              writes.pop();
-              out.rollback.push(v.id);
-              this.rollbackWarnings.push(v.id);
-              continue;
-            }
-            if (item) this.index(item);
-            this.undecryptable.delete(r.id);
+            item = await this.decode(c, v);
           } catch {
-            this.undecryptable.add(r.id);
+            opens = false;
           }
         }
-        out.pulled++;
+        await this.alone(async () => {
+          // A local edit still waiting wins for now: the next push merges them.
+          if ((await this.store.getItem(r.id))?.dirty) return;
+          const known = this.need().items.get(r.id);
+          // The revision's the server's word. The number inside the encryption isn't.
+          if (item && known && (item.body.seq ?? 0) < (known.body.seq ?? 0)) {
+            out.rollback.push(v.id);
+            this.rollbackWarnings.push(v.id);
+            return;
+          }
+          await this.store.putItems([c]);
+          if (r.purged) this.unindex(r.id);
+          else if (item) this.index(item);
+          if (opens) this.undecryptable.delete(r.id);
+          else this.undecryptable.add(r.id);
+          out.pulled++;
+        });
       }
-      await this.store.putItems(writes);
       if (!page.more) break;
     }
     await this.store.putVault({ ...v, revision: top, highWater: Math.max(v.highWater, top) });
@@ -1311,15 +1337,10 @@ export class VaultClient {
         throw e;
       }
       const byId = new Map(chunk.map((c) => [c.id, c]));
-      const writes: CachedItem[] = [];
       for (const id of res.applied) {
-        const c = byId.get(id)!;
-        writes.push({ ...c, revision: res.revision, dirty: false, baseBlob: null, purged: c.purgeRequested ?? false, blob: c.purgeRequested ? null : c.blob, purgeRequested: false });
-        const known = this.need().items.get(id);
-        if (known) known.revision = res.revision;
+        await this.noteSent(byId.get(id)!, res.revision);
         out.pushed++;
       }
-      await this.store.putItems(writes);
       for (const conflict of res.conflicts) {
         const c = byId.get(conflict.id);
         if (!c || conflict.reason !== "changed") continue;
@@ -1341,19 +1362,18 @@ export class VaultClient {
             again.map((c) => ({ id: c.id, base_revision: c.revision, blob: c.blob, deleted: c.deleted })),
             v.generation,
           );
-          const writes2: CachedItem[] = [];
           for (const id of second.applied) {
-            const c = again.find((x) => x.id === id)!;
-            writes2.push({ ...c, revision: second.revision, dirty: false, baseBlob: null });
+            await this.noteSent(again.find((x) => x.id === id)!, second.revision);
             out.pushed++;
           }
-          await this.store.putItems(writes2);
         }
       }
     }
   }
 
-  private async resolveConflict(v: CachedVault, key: CryptoKey, local: CachedItem, serverBlob: string | null, serverRevision: number, serverDeleted: boolean): Promise<void> {
+  private async resolveConflict(v: CachedVault, key: CryptoKey, sent: CachedItem, serverBlob: string | null, serverRevision: number, serverDeleted: boolean): Promise<void> {
+    // As it is now, not as it was when it was sent: it may have been changed since.
+    const local = (await this.store.getItem(sent.id)) ?? sent;
     if (!serverBlob) {
       // Purged elsewhere, edited here: the edit comes back as a new item rather
       // than vanish without a trace.
@@ -1387,8 +1407,15 @@ export class VaultClient {
       deleted: (local.deleted && serverDeleted) || movedOnly,
       dirty: true,
     };
-    await this.store.putItems([merged]);
-    this.index({ id: local.id, vaultId: v.id, revision: serverRevision, deleted: merged.deleted, updatedAt: body.updatedAt, body });
+    const kept = await this.alone(async () => {
+      const now = await this.store.getItem(local.id);
+      if (now && (now.blob !== local.blob || now.deleted !== local.deleted || !!now.purgeRequested !== !!local.purgeRequested)) return false;
+      await this.store.putItems([merged]);
+      this.index({ id: local.id, vaultId: v.id, revision: serverRevision, deleted: merged.deleted, updatedAt: body.updatedAt, body });
+      return true;
+    });
+    // Changed while this was being put together: again, with what it is now.
+    if (!kept) await this.resolveConflict(v, key, local, serverBlob, serverRevision, serverDeleted);
   }
 
   // ---- Reading -------------------------------------------------------------
@@ -1538,34 +1565,39 @@ export class VaultClient {
     const key = await this.vaultKey(v);
     const clean = touch(prev.body, body);
     const blob = b64u(await encryptItem(key, v.id, id, clean));
-    const cached = await this.store.getItem(id);
-    const at = new Date().toISOString();
-    await this.store.putItems([
-      {
-        id,
-        vaultId: v.id,
-        revision: cached?.revision ?? prev.revision,
-        blob,
-        deleted: cached?.deleted ?? false,
-        purged: false,
-        updatedAt: at,
-        dirty: true,
-        // The first edit since the last sync is what a merge compares against.
-        baseBlob: cached?.dirty ? cached.baseBlob : cached?.blob ?? null,
-      },
-    ]);
-    const item: Item = { ...prev, deleted: cached?.deleted ?? false, updatedAt: at, body: clean };
-    this.index(item);
+    const item = await this.alone(async () => {
+      const cached = await this.store.getItem(id);
+      const at = new Date().toISOString();
+      await this.store.putItems([
+        {
+          id,
+          vaultId: v.id,
+          revision: cached?.revision ?? prev.revision,
+          blob,
+          deleted: cached?.deleted ?? false,
+          purged: false,
+          updatedAt: at,
+          dirty: true,
+          // The first edit since the last sync is what a merge compares against.
+          baseBlob: cached?.dirty ? cached.baseBlob : cached?.blob ?? null,
+        },
+      ]);
+      const now: Item = { ...prev, revision: cached?.revision ?? prev.revision, deleted: cached?.deleted ?? false, updatedAt: at, body: clean };
+      this.index(now);
+      return now;
+    });
     this.changed();
     return item;
   }
 
   private async setDeleted(id: string, deleted: boolean): Promise<void> {
-    const cached = await this.store.getItem(id);
-    if (!cached) throw new Error("Unknown item");
-    await this.store.putItems([{ ...cached, deleted, dirty: true, baseBlob: cached.dirty ? cached.baseBlob : cached.blob }]);
-    const item = this.get(id);
-    if (item) item.deleted = deleted;
+    await this.alone(async () => {
+      const cached = await this.store.getItem(id);
+      if (!cached) throw new Error("Unknown item");
+      await this.store.putItems([{ ...cached, deleted, dirty: true, baseBlob: cached.dirty ? cached.baseBlob : cached.blob }]);
+      const item = this.get(id);
+      if (item) item.deleted = deleted;
+    });
     this.itemChanges++;
     this.changed();
   }
@@ -1574,14 +1606,16 @@ export class VaultClient {
   restoreItem = (id: string) => this.setDeleted(id, false);
 
   async purgeItem(id: string): Promise<void> {
-    const cached = await this.store.getItem(id);
-    if (!cached) throw new Error("Unknown item");
-    if (cached.revision === 0) {
-      await this.store.deleteItem(id);
-    } else {
-      await this.store.putItems([{ ...cached, dirty: true, purgeRequested: true }]);
-    }
-    this.unindex(id);
+    await this.alone(async () => {
+      const cached = await this.store.getItem(id);
+      if (!cached) throw new Error("Unknown item");
+      if (cached.revision === 0) {
+        await this.store.deleteItem(id);
+      } else {
+        await this.store.putItems([{ ...cached, dirty: true, purgeRequested: true }]);
+      }
+      this.unindex(id);
+    });
     this.changed();
   }
 
