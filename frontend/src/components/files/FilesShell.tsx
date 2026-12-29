@@ -467,6 +467,8 @@ function StorageMeter() {
 // ---------------------------------------------------------------------
 /** The parts of Files, under the page's name (``DriveSubNav`` puts them there). */
 export function FilesPhoneTabs() {
+  // The links are a part of Shared, at an address of their own.
+  const onLinks = !!useMatch("/files/links");
   const setDrawerOpen = useFilesShellStore((s) => s.setDrawerOpen);
   const one = ({ isActive }: { isActive: boolean }) =>
     cn(
@@ -481,7 +483,7 @@ export function FilesPhoneTabs() {
       <NavLink to="/files" end className={one}>
         My files
       </NavLink>
-      <NavLink to="/files/shared" className={one}>
+      <NavLink to="/files/shared" className={({ isActive }) => one({ isActive: isActive || onLinks })} aria-current={onLinks ? "page" : undefined}>
         Shared
       </NavLink>
       <button type="button" onClick={() => setDrawerOpen(true)} aria-haspopup="dialog" className={one({ isActive: false })}>
