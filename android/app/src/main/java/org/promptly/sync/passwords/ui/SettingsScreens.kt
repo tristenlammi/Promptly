@@ -197,7 +197,7 @@ internal fun SettingsScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
             LineRow("Save a backup", Modifier.testTag("open-backup"), Marks.Upload) { desk.go(Go.ExportNow) }
             LineRow("Devices", Modifier.testTag("open-devices"), Marks.Phone, value = devices?.takeIf { it > 0 }?.toString()) { desk.go(Go.Devices) }
             LineRow("If I get locked out", Modifier.testTag("open-locked-out"), Marks.Buoy, value = helper?.ifEmpty { "Nobody yet" }) { desk.go(Go.LockedOut) }
-            LineRow("Recently deleted", Modifier.testTag("open-trash"), Marks.Trash, value = desk.trashed.takeIf { it > 0 }?.toString()) { desk.go(Go.Trash) }
+            LineRow("Trash", Modifier.testTag("open-trash"), Marks.Trash, value = desk.trashed.takeIf { it > 0 }?.toString()) { desk.go(Go.Trash) }
         }
         Lines {
             LineRow("Look", Modifier.testTag("open-look"), Marks.Look, value = if (desk.wallet) "Wallet" else "Quick list", first = true) { desk.go(Go.Look) }
@@ -526,19 +526,19 @@ internal fun openAutofillPicker(ctx: Context) {
     runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:${ctx.packageName}"))) }
 }
 
-// ---- Recently deleted -----------------------------------------------------------------------------------------------------------
+// ---- Trash -----------------------------------------------------------------------------------------------------------
 
 @Composable
 internal fun TrashScreen() {
     val desk = desk
     val client = desk.client
     val items = remember(desk.everything, desk.trashed) { runCatching { client.trash() }.getOrDefault(emptyList()).filter { !it.body.isSystem } }
-    Page("Recently deleted", { desk.back() }, "trash") {
+    Page("Trash", { desk.back() }, "trash") {
         if (items.isEmpty()) return@Page Notice("Nothing here. What you delete stays for 30 days.", Modifier.testTag("trash-empty"))
         Lines {
             items.forEachIndexed { n, i ->
                 LineRow(i.body.title, Modifier.testTag("trash-${i.body.title}"), detail = "Deleted ${dayText(i.updatedAt)}", first = n == 0, lead = { EntryTile(i) }, end = {
-                    TextButton({ desk.act({ client.restoreItem(i.id) }) { desk.say("${i.body.title} is back"); desk.sync() } }, Modifier.testTag("trash-restore"), !desk.busy) { Text("Put back") }
+                    TextButton({ desk.act({ client.restoreItem(i.id) }) { desk.say("${i.body.title} is back"); desk.sync() } }, Modifier.testTag("trash-restore"), !desk.busy) { Text("Restore") }
                     IconPress(Marks.Trash, "Delete ${i.body.title} for good", Modifier.testTag("trash-purge")) {
                         desk.question = Question("Delete ${i.body.title} for good?", "Nobody can bring it back after this.", "Delete for good", danger = true) { desk.act({ client.purgeItem(i.id) }) { desk.say("Deleted for good"); desk.sync() } }
                     }

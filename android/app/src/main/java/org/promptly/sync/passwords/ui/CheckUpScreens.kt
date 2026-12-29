@@ -203,7 +203,7 @@ internal fun DuplicatesScreen() {
             val r = withContext(Dispatchers.IO) { runCatching { withSession(desk.client) { for (g in list) desk.client.mergeDuplicates(g) { d, t -> busy = "Moving files: $d of $t MB" } } } }
             busy = null
             desk.reread()
-            r.onSuccess { desk.say("Done. The others are in Recently deleted for 30 days.") }.onFailure { desk.say(errorText(it), bad = true) }
+            r.onSuccess { desk.say("Done. The others are in the Trash for 30 days.") }.onFailure { desk.say(errorText(it), bad = true) }
         }
     }
     Page("Saved twice", { desk.back() }, "duplicates", sub = "The same site and the same username. Merging keeps the newest and puts other passwords in its history, so nothing is lost.") {
@@ -219,7 +219,7 @@ internal fun DuplicatesScreen() {
                 }
             }
             if (g.size > 1) OutlinedButton({
-                desk.question = Question("Merge all ${g.size}?", "For each, the newest stays and the others go to Recently deleted.", "Merge them") { merge(g) }
+                desk.question = Question("Merge all ${g.size}?", "For each, the newest stays and the others go to the Trash.", "Merge them") { merge(g) }
             }, Modifier.fillMaxWidth(), busy == null) { Text("Merge all") }
         }
         busy?.let { Box(Modifier.testTag("duplicate-busy")) { Working(it) } }

@@ -80,7 +80,7 @@ class FakeBrowser implements BrowserSide {
 class FakeVault implements VaultSide {
   items = new Map<string, BookmarkItem>();
   gone = new Set<string>();
-  /** Recently deleted: kept, and not in read(). */
+  /** In the Trash: kept, and not in read(). */
   trash = new Map<string, DeletedBookmark>();
   async read() {
     return [...this.items.values()].map((i) => ({ ...i }));

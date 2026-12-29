@@ -871,7 +871,7 @@ const MORE_LINKS: { route: string; label: string; icon: keyof typeof PATHS }[] =
   { route: "sends", label: "Send once", icon: "external" },
   { route: "devices", label: "Devices", icon: "globe" },
   { route: "transfer", label: "Bring in passwords", icon: "folder" },
-  { route: "trash", label: "Recently deleted", icon: "note" },
+  { route: "trash", label: "Trash", icon: "note" },
   { route: "settings", label: "Settings", icon: "menu" },
 ];
 

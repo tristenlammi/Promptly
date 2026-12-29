@@ -1,5 +1,5 @@
 // Duplicates: logins saved more than once, found on this device (core/duplicates.ts). Merging
-// keeps one, moves everything else onto it, and puts the others in Recently deleted for 30 days. What
+// keeps one, moves everything else onto it, and puts the others in the Trash for 30 days. What
 // someone says isn't a duplicate is kept in their personal vault, encrypted.
 import { KeyRound, Paperclip, ShieldCheck, StickyNote } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -149,7 +149,7 @@ export function DuplicatesScreen() {
       const step = await mergeGroup(vault, platform.api, items, keepOf(g));
       const kept = vault.get(step.keepId)?.body.title ?? "the login you kept";
       const n = step.dropped.length;
-      return { text: `Merged into ${kept}. ${n === 1 ? "The other one is" : `The other ${n} are`} in Recently deleted for 30 days.`, undo: undoable([step]) };
+      return { text: `Merged into ${kept}. ${n === 1 ? "The other one is" : `The other ${n} are`} in the Trash for 30 days.`, undo: undoable([step]) };
     });
 
   const mergeAll = () =>
@@ -167,7 +167,7 @@ export function DuplicatesScreen() {
       if (failed.length) toast(`Couldn't merge ${failed.join(", ")}. The rest are done.`, "err");
       const dropped = steps.reduce((n, s) => n + s.dropped.length, 0);
       if (!steps.length) return null;
-      return { text: `Merged ${steps.length} ${steps.length === 1 ? "set" : "sets"}. ${dropped} ${dropped === 1 ? "login is" : "logins are"} in Recently deleted for 30 days.`, undo: undoable(steps) };
+      return { text: `Merged ${steps.length} ${steps.length === 1 ? "set" : "sets"}. ${dropped} ${dropped === 1 ? "login is" : "logins are"} in the Trash for 30 days.`, undo: undoable(steps) };
     });
 
   const notDuplicate = (g: DupeGroup) =>
@@ -196,7 +196,7 @@ export function DuplicatesScreen() {
       title="Saved twice"
       parent="check-up"
       wide
-      sub="Merging keeps the one you choose, puts the other passwords in its history, and brings across websites, notes, codes, passkeys and files. The others go to Recently deleted for 30 days."
+      sub="Merging keeps the one you choose, puts the other passwords in its history, and brings across websites, notes, codes, passkeys and files. The others go to the Trash for 30 days."
       action={mergeable.length > 1 && <Button kind="primary" disabled={!!busy} onClick={() => setConfirmAll(true)}>Merge all {mergeable.length}</Button>}
     >
       {done && (
@@ -245,7 +245,7 @@ export function DuplicatesScreen() {
         <Modal title="Merge all of them?" onClose={() => setConfirmAll(false)}>
           <div className="grid gap-3">
             <p>
-              {mergeable.length} {mergeable.length === 1 ? "set" : "sets"} of logins saved twice will each keep the newest. {totalDrop} {totalDrop === 1 ? "login goes" : "logins go"} to Recently deleted for 30 days, and nothing in them is lost: passwords go to history, and everything else comes across.
+              {mergeable.length} {mergeable.length === 1 ? "set" : "sets"} of logins saved twice will each keep the newest. {totalDrop} {totalDrop === 1 ? "login goes" : "logins go"} to the Trash for 30 days, and nothing in them is lost: passwords go to history, and everything else comes across.
             </p>
             {likely.length > 0 && <p className="text-[var(--text-muted)]">Logins that are only probably the same aren't included. Look at those one by one.</p>}
             <p className="text-[var(--text-muted)]">You can undo this straight after.</p>

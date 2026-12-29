@@ -20,7 +20,7 @@ The owner asked for this during the build (2026-11-07): the extension keeps book
 - A run that would empty one side, from two bookmarks up, changes nothing and asks, however few there are: a server reset or a wiped profile looks like this.
 - A run that would delete more than 25 items, or 20% of the total if that's more, changes nothing and asks. "Keep them everywhere" starts the comparison again, which brings each side's bookmarks back to the other.
 - More than that within a day counts too, so a lot can't go a little at a time. "Yes, delete them" covers the number shown, and if it's grown it asks again.
-- Deleted bookmarks stay for 30 days. "Recently deleted" on the Bookmarks screen restores them to every browser.
+- Deleted bookmarks stay for 30 days. the Trash on the Bookmarks screen restores them to every browser.
 - "Save a copy of this browser's bookmarks" writes an ordinary bookmarks HTML file.
 - Travel mode pauses it, since those items being off the device isn't a deletion.
 

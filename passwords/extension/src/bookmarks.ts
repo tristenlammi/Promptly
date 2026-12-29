@@ -132,7 +132,7 @@ export class VaultBookmarks implements VaultSide {
       .map((i) => ({ id: i.id, title: i.body.title, parent: i.body.bookmark!.parent, url: i.body.bookmark!.url, pos: i.body.bookmark!.pos }));
   }
 
-  /** What's in "Recently deleted". The time is the server's, from when the deletion reached it. */
+  /** What's in the Trash. The time is the server's, from when the deletion reached it. */
   async deleted(): Promise<DeletedBookmark[]> {
     return this.client
       .allItems({ includeSystem: true, includeDeleted: true })

@@ -24,7 +24,7 @@ internal object Places {
         Tool("Look", Marks.Look, "layout list wallet icons theme", Go.Look),
         Tool("Open without the password", Marks.Finger, "fingerprint face biometrics lock", Go.Opening),
         Tool("Filling", Marks.Edit, "autofill chrome fill passkey", Go.Filling),
-        Tool("Recently deleted", Marks.Trash, "trash bin undo restore", Go.Trash),
+        Tool("Trash", Marks.Trash, "recently deleted bin undo restore", Go.Trash),
         Tool("Check-up", Marks.CheckUp, "security weak reused leaked duplicates", place = Place.Check),
         Tool("Family", Marks.Family, "shared vaults sharing people trusted", place = Place.Family),
     )

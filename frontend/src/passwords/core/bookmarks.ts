@@ -23,7 +23,7 @@ const FALLBACK = rootKey("other");
 export type BookmarkNode = { node: string; parent: string; title: string; url?: string; index: number; /** When the browser says it was added, in ms. */ added?: number };
 /** The same in the vault. `parent` is an item id or a root key. A folder has no url. */
 export type BookmarkItem = { id: string; parent: string; title: string; url?: string; pos: number };
-/** One that was deleted and is still in "Recently deleted". `at` is when, in ms. */
+/** One that was deleted and is still in the Trash. `at` is when, in ms. */
 export type DeletedBookmark = BookmarkItem & { at: number };
 
 export interface BrowserSide {
@@ -279,7 +279,7 @@ export async function reconcile(browser: BrowserSide, vault: VaultSide, base: Ba
   // With nothing remembered (a first run, off and on, a reinstalled extension) every bookmark here
   // looks new. One that was deleted in another browser would go back to the vault as a new item
   // and reappear everywhere, so the deletion never took. If it's the same bookmark in the same
-  // place as one in "Recently deleted", and it was here before that was deleted, it goes from here
+  // place as one in the Trash, and it was here before that was deleted, it goes from here
   // too. It counts as a deletion below, so a lot of them still stops and asks, and "Keep them
   // everywhere" (keepAll) skips this. One added again after the deletion is a new bookmark.
   const stale = new Map<string, DeletedBookmark>();

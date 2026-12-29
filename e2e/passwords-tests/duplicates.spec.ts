@@ -1,5 +1,5 @@
 // Duplicates: found on the device, counted in the check-up, merged one at a time or all at once,
-// "Not the same" kept in the vault, and the merged copies in Recently deleted.
+// "Not the same" kept in the vault, and the merged copies in the Trash.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -24,7 +24,7 @@ async function axe(page: Page, what: string): Promise<string[]> {
     .map((v) => `${what}: ${v.id} (${v.nodes.map((n) => `${n.target.join(" ")} ${n.any.map((c) => c.message).join("; ")}`).join(" | ")})`);
 }
 
-test("finds duplicates and near-duplicates, merges, dismisses, merges all, and Recently deleted holds the rest", async ({ browser }) => {
+test("finds duplicates and near-duplicates, merges, dismisses, merges all, and the Trash holds the rest", async ({ browser }) => {
   const [u] = makeUsers(["dupes"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();
@@ -103,15 +103,15 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and R
   await page.getByRole("button", { name: "Merge all 3" }).click();
   const dialog = page.getByRole("dialog", { name: "Merge all of them?" });
   await expect(dialog).toContainText("3 sets of logins saved twice");
-  await expect(dialog).toContainText("3 logins go to Recently deleted for 30 days");
+  await expect(dialog).toContainText("3 logins go to the Trash for 30 days");
   await dialog.getByRole("button", { name: "Merge 3" }).click();
-  await expect(page.getByTestId("dupes-done")).toContainText("Merged 3 sets. 3 logins are in Recently deleted for 30 days.");
+  await expect(page.getByTestId("dupes-done")).toContainText("Merged 3 sets. 3 logins are in the Trash for 30 days.");
   await expect(page.getByTestId("dupes-empty")).toBeVisible();
 
   await go(page, "check-up");
   await expect(page.getByTestId("duplicates")).toContainText("None");
 
-  // The kept login has the other username; the copies wait in Recently deleted.
+  // The kept login has the other username; the copies wait in the Trash.
   await go(page, "all");
   await row(page, "Instagram").click();
   const kept = page.getByRole("article", { name: "Instagram" });

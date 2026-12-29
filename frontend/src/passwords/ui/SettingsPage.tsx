@@ -132,7 +132,7 @@ function Settings() {
           <GoRow icon={FileUp} title="Save a backup" onClick={() => go("settings/backup")} />
           <GoRow icon={MonitorSmartphone} title="Devices" value={devices || undefined} onClick={() => go("devices")} />
           <GoRow icon={LifeBuoy} title="If I get locked out" value={helper === null ? undefined : helper || "Nobody yet"} onClick={() => go("settings/backin")} />
-          <GoRow icon={Trash2} title="Recently deleted" value={deleted || undefined} onClick={() => go("trash")} />
+          <GoRow icon={Trash2} title="Trash" value={deleted || undefined} onClick={() => go("trash")} />
         </div>
       </Group>
 
@@ -467,7 +467,7 @@ function PlusRule({ address }: { address: string }) {
   );
 }
 
-// ---- Recently deleted --------------------------------------------------------------------------------
+// ---- Trash --------------------------------------------------------------------------------
 
 function TrashPage() {
   const { vault, version, bump, toast } = useVault();
@@ -490,7 +490,7 @@ function TrashPage() {
     await act(() => vault.purgeItem(item.id), "Deleted for good");
   };
   return (
-    <Page title="Recently deleted" parent="settings">
+    <Page title="Trash" parent="settings">
       {items.length === 0 ? (
         <Callout>Nothing here. What you delete stays for 30 days.</Callout>
       ) : (
@@ -500,7 +500,7 @@ function TrashPage() {
               <li key={i.id} className="pw-line">
                 <Tile item={i} />
                 <span className="pw-line-words pl-3"><span className="truncate font-medium">{i.body.title}</span><span className="pw-line-label truncate">Deleted {dayText(i.updatedAt)}</span></span>
-                <Button onClick={() => void act(() => vault.restoreItem(i.id), `${i.body.title} is back`)}>Put back</Button>
+                <Button onClick={() => void act(() => vault.restoreItem(i.id), `${i.body.title} is back`)}>Restore</Button>
                 <button type="button" className="ui-ib ui-reach" aria-label={`Delete ${i.body.title} for good`} onClick={() => void forever(i)}><Trash2 className="h-[18px] w-[18px]" /></button>
               </li>
             ))}

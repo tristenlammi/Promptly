@@ -25,7 +25,7 @@ const PLACES: Tool[] = [
   { id: "password", route: "settings/password", label: "Change my vault password", icon: LockKeyhole, words: "vault password change secret key" },
   { id: "look", route: "settings/look", label: "Look", icon: Palette, words: "layout list wallet icons theme" },
   { id: "unlock", route: "settings/unlock", label: "Open with a fingerprint or PIN", icon: Fingerprint, words: "passkey hello pin biometrics" },
-  { id: "trash", route: "trash", label: "Recently deleted", icon: Trash2, words: "trash bin undo restore" },
+  { id: "trash", route: "trash", label: "Trash", icon: Trash2, words: "recently deleted bin undo restore" },
   { id: "check", route: "check-up", label: "Check-up", icon: ShieldCheck, words: "security weak reused leaked duplicates" },
   { id: "family", route: "family", label: "Family", icon: Users, words: "shared vaults sharing people trusted" },
 ];

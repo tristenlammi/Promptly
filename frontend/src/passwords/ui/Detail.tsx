@@ -173,7 +173,7 @@ export function Attachments({ item, canEdit }: { item: Item; canEdit: boolean })
   };
 
   const remove = async (ref: AttachmentRef) => {
-    if (!(await confirm({ title: `Remove ${ref.name}?`, message: "The file is deleted for good. It isn't kept in Recently deleted.", confirmLabel: "Remove", danger: true }))) return;
+    if (!(await confirm({ title: `Remove ${ref.name}?`, message: "The file is deleted for good. It isn't kept in the Trash.", confirmLabel: "Remove", danger: true }))) return;
     try {
       await platform.api.attachmentDelete(item.vaultId, ref.id);
     } catch {

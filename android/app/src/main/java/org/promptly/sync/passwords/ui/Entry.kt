@@ -422,7 +422,7 @@ private fun AttachmentsPanel(item: Item, canEdit: Boolean, onFromFiles: () -> Un
                     saver.launch(a.name)
                 }
                 if (canEdit) IconPress(Marks.Trash, "Remove ${a.name}", Modifier.testTag("attachment-delete")) {
-                    desk.question = Question("Remove ${a.name}?", "The file is deleted for good. It isn't kept in Recently deleted.", "Remove", danger = true) { work("Removing ${a.name}…", { client.removeAttachment(item.id, a) }) { scope.launch { desk.reread() } } }
+                    desk.question = Question("Remove ${a.name}?", "The file is deleted for good. It isn't kept in the Trash.", "Remove", danger = true) { work("Removing ${a.name}…", { client.removeAttachment(item.id, a) }) { scope.launch { desk.reread() } } }
                 }
             }) { open(a) }
         }

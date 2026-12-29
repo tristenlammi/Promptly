@@ -104,15 +104,15 @@ export function BookmarksScreen() {
       )}
       {deleted.length > 0 && (
         <details data-testid="bookmarks-deleted">
-          <summary className="ui-small cursor-pointer px-1">Recently deleted ({deleted.length})</summary>
+          <summary className="ui-small cursor-pointer px-1">Trash ({deleted.length})</summary>
           <div className="grid gap-3 pt-3">
             <p className="ui-small px-1">Kept for 30 days. Putting them back puts them in every browser that keeps up with these.</p>
-            <Button className="w-fit" onClick={() => void restore(deleted.map((d) => d.id))}>Put all back</Button>
+            <Button className="w-fit" onClick={() => void restore(deleted.map((d) => d.id))}>Restore all</Button>
             <ul className="ui-list">
               {deleted.slice(0, 200).map((d) => (
                 <li key={d.id} className="ui-row">
                   <span className="min-w-0 flex-1 truncate">{d.body.title || d.body.bookmark!.url}</span>
-                  <Button kind="ghost" onClick={() => void restore([d.id])}>Put back</Button>
+                  <Button kind="ghost" onClick={() => void restore([d.id])}>Restore</Button>
                 </li>
               ))}
             </ul>

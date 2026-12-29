@@ -102,11 +102,11 @@ test("entries: add with a code, search, an edit keeps history, delete and undo, 
   await expect(row(page, "Example Site")).toHaveCount(0);
   await page.getByTestId("pill").getByRole("button", { name: "Undo" }).click();
   await expect(row(page, "Example Site")).toHaveCount(1);
-  // Deleted again, it waits in Recently deleted.
+  // Deleted again, it waits in the Trash.
   await row(page, "Example Site").click();
   await fromMenu(page, "Example Site", "Delete");
   await go(page, "trash");
-  await page.getByRole("button", { name: "Put back" }).click();
+  await page.getByRole("button", { name: "Restore" }).click();
   await go(page, "all");
   await expect(row(page, "Example Site")).toHaveCount(1);
 
