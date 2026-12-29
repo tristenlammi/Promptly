@@ -27,7 +27,7 @@ test("a device gets its own password once, and revoking it cuts it off", async (
   const panel = page.locator("main");
 
   const name = `E2E phone ${stamp}`;
-  await panel.getByRole("button", { name: "Connect one" }).click();
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Connect a phone or an app" });
   await form.getByLabel("Name").fill(name);
   await form.getByRole("checkbox", { name: /big files/ }).click();

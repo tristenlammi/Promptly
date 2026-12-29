@@ -28,7 +28,7 @@ house.)
    ```
 
 2. Open its address (`bash scripts/stack.sh ls`), make an admin account, turn
-   Home on in Admin → Home, and connect: the Home Assistant's address, and a
+   Home on in Settings, This Promptly, Home, and connect: the Home Assistant's address, and a
    token made for this test. A separate Home Assistant user that isn't an
    administrator is best. The address must be one a container can reach: the
    machine's address on the network, or `http://host.docker.internal:8123` when
