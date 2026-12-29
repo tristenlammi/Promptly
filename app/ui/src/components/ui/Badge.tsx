@@ -4,12 +4,12 @@ import { cn } from "@/lib/cn";
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
 
 const tones: Record<Tone, string> = {
-  neutral: "bg-subtle text-fg-muted border-border",
-  accent: "bg-accent-soft text-accent-text border-transparent",
-  success: "bg-success-soft text-success-text border-success-border",
-  warning: "bg-warning-soft text-warning-text border-warning-border",
-  danger: "bg-danger-soft text-danger-text border-danger-border",
-  info: "bg-info-soft text-info-text border-info-border",
+  neutral: "bg-well text-fg-muted",
+  accent: "bg-accent-soft text-accent-text",
+  success: "bg-success-soft text-success-text",
+  warning: "bg-warning-soft text-warning-text",
+  danger: "bg-danger-soft text-danger-text",
+  info: "bg-info-soft text-info-text",
 };
 
 const dots: Record<Tone, string> = {
@@ -39,7 +39,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex h-[18px] max-w-full shrink-0 items-center gap-1 rounded-sm border px-1.5 text-2xs font-medium",
+        "inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-sm px-1.5 text-2xs font-medium",
         "[&_svg]:size-3 [&_svg]:shrink-0",
         mono && "font-mono",
         tones[tone],

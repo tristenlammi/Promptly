@@ -128,7 +128,7 @@ export function KeyboardSection() {
       {groups.length === 0 ? <p className="text-sm text-fg-muted">No shortcut matches "{query}".</p> : null}
       {groups.map(([group, list]) => (
         <section key={group} aria-label={group} className="mb-5">
-          <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-accent-text">{group}</h2>
+          <h2 className="mb-1 text-sm font-semibold text-fg-muted">{group}</h2>
           <ul>
             {list.map((a) => {
               const chord = chordFor(a.id);

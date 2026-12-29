@@ -24,23 +24,23 @@ export function EmptyState({
     <div
       className={cn(
         "flex flex-col items-center justify-center text-center",
-        compact ? "gap-1.5 px-4 py-6" : "gap-2 px-6 py-12",
+        compact ? "gap-1 px-4 py-6" : "gap-1 px-6 py-12",
         className,
       )}
     >
       {icon ? (
         <div
           className={cn(
-            "mb-1 flex items-center justify-center rounded-lg border border-border bg-subtle text-fg-subtle",
-            compact ? "size-8 [&_svg]:size-4" : "size-10 [&_svg]:size-5",
+            "flex items-center justify-center rounded-full bg-well text-fg-muted",
+            compact ? "mb-1 size-[34px] [&_svg]:size-4" : "mb-2 size-11 [&_svg]:size-5",
           )}
         >
           {icon}
         </div>
       ) : null}
-      <div className={cn("font-medium text-fg", compact ? "text-sm" : "text-md")}>{title}</div>
-      {description ? <div className="max-w-sm text-sm text-fg-muted">{description}</div> : null}
-      {action ? <div className="mt-2 flex items-center gap-2">{action}</div> : null}
+      <div className={cn("font-semibold text-fg", compact ? "text-base" : "text-[16px] leading-[22px]")}>{title}</div>
+      {description ? <div className={cn("text-balance text-fg-muted", compact ? "max-w-xs text-xs" : "max-w-[360px] text-sm")}>{description}</div> : null}
+      {action ? <div className={cn("flex flex-wrap items-center justify-center gap-2", compact ? "mt-2" : "mt-3.5")}>{action}</div> : null}
     </div>
   );
 }
@@ -115,7 +115,7 @@ export function Callout({
     <div
       role={tone === "danger" ? "alert" : undefined}
       className={cn(
-        "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
+        "flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
         calloutTones[tone],
         className,
       )}

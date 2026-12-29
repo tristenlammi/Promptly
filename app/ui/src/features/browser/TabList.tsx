@@ -272,7 +272,7 @@ function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; c
           {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} app={tab.app} />}
           <span className="n">{name}</span>
         </button>
-        {working ? <Sparkles className="i work" aria-label="The chat is using this tab" /> : null}
+        {working ? <Sparkles className="i work" aria-label="Ask is using this tab" /> : null}
         <Sound tab={tab} />
         <button type="button" className="x" aria-label={cell && tab.pinned ? `Take ${name} out of the split` : `Close ${name}`} title={cell && tab.pinned ? "Take out of the split. It stays pinned" : "Close"} onPointerDown={(e) => e.stopPropagation()} onClick={() => void web("close", { id: tab.id })}>
           <X className="i" />

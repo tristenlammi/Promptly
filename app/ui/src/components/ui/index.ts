@@ -1,6 +1,6 @@
 // The shared components. Import from "@/components/ui".
 export { Badge, StatusDot, type Tone } from "./Badge";
-export { Button, buttonClasses, type ButtonProps, type ButtonVariant, type ButtonSize } from "./Button";
+export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from "./Button";
 export { Checkbox } from "./Checkbox";
 export { CodeBlock, type CodeBlockProps } from "./code/CodeBlock";
 export { languageFromPath, tokenize } from "./code/highlighter";

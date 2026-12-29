@@ -67,7 +67,7 @@ export function SuggestionMenu({
           return (
             <div key={s.id}>
               {heading ? (
-                <div className="px-2 pb-1 pt-1.5 text-2xs font-medium uppercase tracking-wide text-fg-subtle">{heading}</div>
+                <div className="px-2 pb-1 pt-1.5 text-2xs font-semibold text-fg-muted">{heading}</div>
               ) : null}
               <div
                 id={`${id}-${i}`}

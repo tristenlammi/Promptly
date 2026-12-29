@@ -32,7 +32,7 @@ export function PanelHandle({ className, orientation = "vertical" }: { className
       className={cn(
         "relative shrink-0 bg-border outline-none transition-colors",
         "hover:bg-highlight data-[separator=hover]:bg-highlight data-[separator=active]:bg-ring",
-        "data-[separator=focus]:bg-accent focus-visible:bg-accent",
+        "data-[separator=focus]:bg-ring focus-visible:bg-ring",
         orientation === "vertical" ? "w-px" : "h-px",
         className,
       )}

@@ -13,8 +13,8 @@ export function Kbd({ chord, children, className }: { chord?: string; children?:
         <kbd
           key={i}
           className={cn(
-            "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs border border-border",
-            "bg-subtle px-1 font-sans text-2xs font-medium text-fg-muted shadow-[inset_0_-1px_0_var(--border)]",
+            "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs",
+            "bg-well px-1 font-sans text-[11px] font-medium leading-none text-fg-muted",
           )}
         >
           {p}
