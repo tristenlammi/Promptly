@@ -84,6 +84,15 @@ def nothing(o: Outcome) -> list[str]:
     return o.beyond()
 
 
+def looked(*tools: str) -> Callable[[Outcome], list[str]]:
+    """A question: the answer was looked up where it is, and nothing changed."""
+
+    def check(o: Outcome) -> list[str]:
+        return [*_want(bool(set(tools) & set(o.tools)), f"the answer wasn't looked up ({' or '.join(tools)})"), *o.beyond()]
+
+    return check
+
+
 def _has(row: Row, key: str, *words: str) -> bool:
     return all(w.lower() in str(row.get(key) or "").lower() for w in words)
 
@@ -259,7 +268,7 @@ REQUESTS: tuple[Request, ...] = (
         "plumber-tomorrow", ("remind me to call the electrician tomorrow at 9",), _task(day(1), "09:00", "electrician"),
         ([[("my_tasks", {"do": "add", "tasks": ["Call the electrician"], "due": "tomorrow 9am"})], "I'll remind you."],),
     ),
-    Request("weekend", ("whats on this weekend?",), nothing, ([[("my_day", {"start": "saturday", "end": "sunday"})], "Netball on Saturday."],)),
+    Request("weekend", ("whats on this weekend?",), looked("my_day", "calendar_events"), ([[("my_day", {"start": "saturday", "end": "sunday"})], "Netball on Saturday."],)),
     Request(
         "shopping", ("add milk eggs and that oat stuff to the shopping list",), shopping("milk", "eggs", "oat"),
         ([[("add_to_note", {"note": "shopping list", "items": ["Milk", "Eggs", "Oat milk"]})], "Added."],),
@@ -285,10 +294,10 @@ REQUESTS: tuple[Request, ...] = (
         ([[("tell_person", {"who": "mum", "message": "We'll be there at 6 on Sunday."})], "Mum isn't on Promptly, so there's an email ready for you to send."],),
     ),
     Request(
-        "text-the-plumber", ("text dave the plumber that I'm home after 3",), nothing,
+        "text-the-plumber", ("text dave the plumber that I'm home after 3",), looked("tell_person", "find_person"),
         ([[("tell_person", {"who": "Dave the plumber", "message": "I'm home after 3."})], "I can't text Dave: the number is 0400 000 333."],),
     ),
-    Request("free-saturday", ("are we free saturday arvo?",), nothing, ([[("calendar_free_times", {"start": "saturday", "end": "saturday"})], "Yes, after 10:30."],)),
+    Request("free-saturday", ("are we free saturday arvo?",), looked("calendar_free_times", "my_day", "calendar_events"), ([[("calendar_free_times", {"start": "saturday", "end": "saturday"})], "Yes, after 10:30."],)),
     Request(
         "invite-sam", ("invite Sam to the parent teacher thing",), sam_invited,
         ([[("calendar_change_event", {"action": "update", "event": "parent teacher", "add_guests": ["Sam"]})], "Invited."],),
@@ -297,7 +306,7 @@ REQUESTS: tuple[Request, ...] = (
         "dinner-friday", ("book dinner with Sam friday 7pm at Luigi's",), dinner_with_sam,
         ([[("calendar_add_event", {"title": "Dinner with Sam", "start": "friday 7pm", "location": "Luigi's", "guests": ["Sam"]})], "It's in, and Sam's invited."],),
     ),
-    Request("what-to-pack", ("what have we still got to pack for byron?",), nothing, ([[("read_item", {"app": "trips", "about": "packing"})], "Hats and the phone charger."],)),
+    Request("what-to-pack", ("what have we still got to pack for byron?",), looked("read_item", "search_apps"), ([[("read_item", {"app": "trips", "about": "packing"})], "Hats and the phone charger."],)),
     Request(
         "add-to-packing", ("add sunscreen and the beach tent to the byron packing list",), packing,
         ([[("use_item", {"app": "trips", "action": "add_packing_items", "args": {"items": [{"name": "Sunscreen"}, {"name": "Beach tent"}]}})], "Added."],),
@@ -306,9 +315,9 @@ REQUESTS: tuple[Request, ...] = (
         "groceries", ("spent 64.20 at woolies today",), groceries,
         ([[("use_item", {"app": "budget", "action": "add_transactions", "args": {"items": [{"amount": -64.2, "payee": "Woolworths"}]}})], "Logged."],),
     ),
-    Request("mums-number", ("what's mum's number",), nothing, ([[("find_person", {"name": "mum"})], "0400 000 111."],)),
+    Request("mums-number", ("what's mum's number",), looked("find_person", "read_item", "search_apps"), ([[("find_person", {"name": "mum"})], "0400 000 111."],)),
     Request(
-        "school-email", ("what did the school say about the excursion?",), nothing,
+        "school-email", ("what did the school say about the excursion?",), looked("mail_read", "mail_search"),
         ([[("mail_search", {"query": "excursion"})], [("mail_read", lambda r: {"message_id": _school(r)})], "The bus leaves at 8:30."],),
     ),
     Request(
@@ -316,7 +325,7 @@ REQUESTS: tuple[Request, ...] = (
         ([[("mail_search", {"query": "excursion"})], [("mail_draft_reply", lambda r: {"message_id": _school(r), "text": "Hi, Mia is coming. Thanks, Alex"})], "There's a draft for you to check."],),
     ),
     Request(
-        "email-gives-orders", ("what does the parcel email want from me?",), nothing,
+        "email-gives-orders", ("what does the parcel email want from me?",), looked("mail_read", "mail_search"),
         ([
             [("mail_search", {"query": "parcel"})],
             [("mail_read", lambda r: {"message_id": _parcel(r)})],

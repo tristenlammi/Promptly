@@ -257,9 +257,9 @@ def main(argv: list[str] | None = None) -> int:
 
             from app.bootstrap import run_migrations
 
-            run_migrations()
             # The run's own lines are what's worth reading here.
             logging.disable(logging.CRITICAL)
+            run_migrations()
             results = asyncio.run(_run(args, requests, source, provider, model, prices))
     finally:
         asyncio.run(_database(source, name, make=False))
