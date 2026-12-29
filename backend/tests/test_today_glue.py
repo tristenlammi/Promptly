@@ -248,7 +248,7 @@ async def test_a_full_day_builds_without_one_section_failing(client, db, pushes,
     ann, sam = await mk_user(db, "ann", tz=BNE), await mk_user(db, "sam", tz=BNE)
     real_today = datetime.now(ZoneInfo(BNE)).date()
     now = datetime.now(UTC)
-    await _event(client, ann, "Standup", location="Office", start=_at(real_today, 23, 0, BNE), end=_at(real_today, 23, 30, BNE))
+    await _event(client, ann, "Standup", location="Office", start=_at(real_today, 23, 0, BNE), end=_at(real_today + timedelta(days=1), 1, 0, BNE))  # never over yet, however late it is
     await _event(client, ann, "Holiday", all_day=True, start=(real_today + timedelta(days=1)).isoformat(), end=(real_today + timedelta(days=3)).isoformat())
     for kind, name, args in [
         ("tasks", "add_tasks", {"tasks": [{"title": "Pay rent", "due": real_today.isoformat()}]}),
